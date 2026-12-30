@@ -4,6 +4,7 @@ use crate::actions::{SelectLeft, SelectRight};
 use crate::beyond_window::ExtendBeyondWindow as _;
 use crate::menu::menu_item::MenuItemElement;
 use crate::scroll::ScrollableElement;
+use crate::styled::menu_shadow;
 use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_flex};
 use crate::{Side, Size, kbd::Kbd};
 use gpui::{
@@ -1780,6 +1781,7 @@ impl Render for PopupMenu {
             .on_action(cx.listener(Self::dismiss))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .popover_style(cx)
+            .shadow(menu_shadow(cx))
             .text_color(cx.theme().popover_foreground)
             .relative()
             .occlude()

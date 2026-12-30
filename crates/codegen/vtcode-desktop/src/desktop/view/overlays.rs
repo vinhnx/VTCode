@@ -315,12 +315,8 @@ impl DesktopView {
             self.close_palette(window, cx);
         } else if self.config_page.config_page_open {
             self.config_page.config_page_open = false;
-            let _changed = self.settings_page.settings_motion.update(
-                self.settings_page_index(),
-                true,
-                false,
-                cx.background_executor().now(),
-            );
+            // Going back keeps the scroll position instead of opening at the top.
+            self.settings_page.shown_page = Some(self.settings_page_index());
             self.focus_route(Route::Settings, window, cx);
             cx.notify();
         } else if self.routes.route_history.can_back() {

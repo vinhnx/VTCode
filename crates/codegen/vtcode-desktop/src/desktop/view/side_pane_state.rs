@@ -20,6 +20,8 @@ pub(super) const CONVERSATION_MIN_WIDTH: f32 = 380.;
 pub(in crate::desktop) enum SidePaneTab {
     Overview,
     Plan,
+    Goal,
+    Tasks,
     Activity,
     Changes,
     Files,
@@ -31,9 +33,11 @@ pub(in crate::desktop) enum SidePaneTab {
 
 impl SidePaneTab {
     /// The fixed destinations. File tabs are opened by path instead.
-    pub(in crate::desktop) const ALL: [Self; 7] = [
+    pub(in crate::desktop) const ALL: [Self; 9] = [
         Self::Overview,
         Self::Plan,
+        Self::Goal,
+        Self::Tasks,
         Self::Activity,
         Self::Changes,
         Self::Files,
@@ -46,6 +50,8 @@ impl SidePaneTab {
         Cow::Borrowed(match self {
             Self::Overview => "overview",
             Self::Plan => "plan",
+            Self::Goal => "goal",
+            Self::Tasks => "tasks",
             Self::Activity => "activity",
             Self::Changes => "changes",
             Self::Files => "files",
@@ -70,6 +76,8 @@ impl SidePaneTab {
         match self {
             Self::Overview => rust_i18n::t!("app.side_pane.tab_overview").to_string(),
             Self::Plan => rust_i18n::t!(i18n::TRANSCRIPT_PLAN_TITLE).to_string(),
+            Self::Goal => rust_i18n::t!("app.side_pane.tab_goal").to_string(),
+            Self::Tasks => rust_i18n::t!("app.side_pane.tab_tasks").to_string(),
             Self::Activity => rust_i18n::t!("app.side_pane.tab_activity").to_string(),
             Self::Changes => rust_i18n::t!("app.side_pane.tab_changes").to_string(),
             Self::Files => rust_i18n::t!("app.side_pane.tab_files").to_string(),
@@ -83,7 +91,14 @@ impl SidePaneTab {
     pub(super) const fn command(&self) -> Option<shortcuts::CommandId> {
         match self {
             Self::Terminal => Some(shortcuts::CommandId::Terminal),
-            Self::Overview | Self::Plan | Self::Activity | Self::Files | Self::Browser | Self::File(_) => None,
+            Self::Overview
+            | Self::Plan
+            | Self::Goal
+            | Self::Tasks
+            | Self::Activity
+            | Self::Files
+            | Self::Browser
+            | Self::File(_) => None,
             Self::Changes => Some(shortcuts::CommandId::WorkspaceReview),
         }
     }
@@ -92,6 +107,8 @@ impl SidePaneTab {
         match self {
             Self::Overview => IconName::ListTree,
             Self::Plan => IconName::NotebookText,
+            Self::Goal => IconName::Target,
+            Self::Tasks => IconName::ListChecks,
             Self::Activity => IconName::Activity,
             Self::Changes => IconName::GitCompare,
             Self::Files => IconName::Folder,
@@ -152,6 +169,8 @@ pub(super) struct SidePaneState {
     pub(super) resize_focus: FocusHandle,
     pub(super) strip_scroll: ScrollHandle,
     pub(super) overview_scroll: ScrollHandle,
+    pub(super) goal_scroll: ScrollHandle,
+    pub(super) tasks_scroll: ScrollHandle,
 }
 
 impl SidePaneState {
@@ -171,6 +190,8 @@ impl SidePaneState {
             resize_focus: cx.focus_handle().tab_stop(true),
             strip_scroll: ScrollHandle::default(),
             overview_scroll: ScrollHandle::default(),
+            goal_scroll: ScrollHandle::default(),
+            tasks_scroll: ScrollHandle::default(),
         }
     }
 

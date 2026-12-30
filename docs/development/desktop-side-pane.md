@@ -2,7 +2,7 @@
 
 Part of the [VT Code Desktop Workspace](desktop-workspace.md).
 
-The side pane docks secondary work beside a conversation that stays mounted. With no tab open it lists its seven
+The side pane docks secondary work beside a conversation that stays mounted. With no tab open it lists its nine
 destinations, each with what is already known about it (`2 running`, `+120 −14`); unknown values are left out rather
 than shown as zero. Each tab opens at most once, and each file can have a tab of its own. Width, visibility, and open
 tabs persist in `desktop/preferences.json`. Drag the pane's edge, or focus it and use the arrow keys, to resize.
@@ -40,6 +40,9 @@ Closing several tabs asks first when that would end a program running in Termina
 - **Changes** shows the [agent's recorded edits or the working tree](desktop-workspace.md#changes).
 - **Plan** shows the plan waiting for approval, or the newest one in the conversation, and says when it was not updated
   since your last message.
+- **Goal** shows the thread's goal: its state, the whole objective, time, tokens, and continuation turns, with the same
+  Pause, Resume, and Clear as the goal row above the composer.
+- **Tasks** shows the agent's checklist as a tree, with the count of completed tasks. Long tasks wrap.
 - **Files** shows the workspace tree with a filter. A file opens in a tab of its own: selecting another file reuses that
   tab until you choose **Keep open**. The viewer is read-only, with a breadcrumb, a preview for Markdown, and word wrap.
   Links to workspace files in messages and plans open here. Rename, move to Trash,

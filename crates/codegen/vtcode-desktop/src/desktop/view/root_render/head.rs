@@ -1,5 +1,5 @@
 //! Root-layout preparation: native title application, visibility flags,
-//! picker-popover retirement, route motion, and center-route selection.
+//! picker-popover retirement, and center-route selection.
 
 use super::*;
 
@@ -58,27 +58,27 @@ impl DesktopView {
                 self.workspace_selection.workspace_picker_popover = None;
             }
         }
-        let route_changed =
-            self.routes
-                .route_motion
-                .update(route, route == Route::Workspace, false, cx.background_executor().now());
-        if route_changed && route == Route::Settings {
-            self.settings_page.settings_motion = NavigationMotion::default();
+        if route != Route::Settings {
+            self.settings_page.shown_page = None;
         }
         // Route panels embed in the content slot beneath the persistent
         // toolbar: chrome stays mounted and the panel inherits the pane
         // rhythm instead of taking over the window.
         let center: AnyElement = match route {
-            Route::Workspace => self.render_workspace_route(window, route_changed, cx),
+            Route::Workspace => self.render_workspace_route(window, cx),
             Route::Settings => self.render_settings_page(window, cx),
             Route::Browser => self.render_thread_browser(window, cx),
         };
         let center = if route == Route::Workspace {
             center
         } else {
-            self.routes
-                .route_motion
-                .fade(div().flex_1().min_w_0().min_h_0().h_full().flex().child(center), false, window, cx)
+            div()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .h_full()
+                .flex()
+                .child(center)
                 .into_any_element()
         };
         RootLayout {

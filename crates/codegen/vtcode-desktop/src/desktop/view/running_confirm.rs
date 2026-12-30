@@ -219,7 +219,6 @@ impl DesktopView {
                             ),
                     ),
             )
-            .navigation_fade("running-confirm-fade", true, false, cx.theme())
             .into_any_element()
     }
 }

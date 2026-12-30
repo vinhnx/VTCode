@@ -44,6 +44,28 @@ fn the_queue_stacks_with_the_goal(cx: &mut TestAppContext) {
     .unwrap();
 }
 
+/// An entry is one line whatever its prompt holds, its order number sits under
+/// the header's icon, and its text starts where the count does.
+#[gpui_kit::test]
+fn a_long_prompt_stays_on_one_line_under_the_count(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| queue_two_prompts(view));
+        window.render_frame(cx);
+        let short = window.find("queued-messages").bounds();
+        view.update(cx, |view, cx| {
+            view.prompt_queue.queued_submissions[0].prompt = "A long line of the prompt\n".repeat(40);
+            cx.notify();
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("queued-messages").bounds(), short);
+        let title = window.find("queued-messages-title").bounds();
+        let row = super::super::queue::queued_prompt_element_id(0, Some("echo-1"));
+        assert_eq!(window.find(row).bounds().left(), title.left());
+    })
+    .unwrap();
+}
+
 #[gpui_kit::test]
 fn a_collapsed_queue_names_the_next_prompt(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);

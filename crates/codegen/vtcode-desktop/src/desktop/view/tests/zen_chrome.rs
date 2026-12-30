@@ -25,7 +25,14 @@ fn zen_floating_chrome_keeps_the_toggle_slot_and_exposes_navigation(cx: &mut Tes
             "toggle keeps its trailing x across the mode switch: docked={docked:?} floating={floating:?}"
         );
 
+        let brand = window.find("zen-brand-mark").bounds();
         let new_thread = window.find("nav-new-thread").bounds();
+        assert!(brand.right() <= new_thread.origin.x, "brand mark leads the zen chrome: {brand:?} {new_thread:?}");
+        assert!(brand.origin.x > px(640.), "brand mark stays in the top-right zen chrome: {brand:?}");
+        assert!(
+            window.try_find("navigation-brand-mark").is_none(),
+            "zen chrome carries the mark instead of the hidden rail"
+        );
         let back = window.find("navigate-back").bounds();
         let forward = window.find("navigate-forward").bounds();
         assert!(new_thread.right() <= back.origin.x, "New thread precedes Back: {new_thread:?} {back:?}");
@@ -157,4 +164,35 @@ fn zen_new_thread_button_starts_a_thread(cx: &mut TestAppContext) {
         assert!(view.read(cx).pane_layout.zen_mode);
     })
     .unwrap();
+}
+
+/// The mark holds the window's bottom corner on the navigation side, and stays
+/// there when the sidebar opens or closes.
+#[gpui_kit::test]
+fn the_brand_mark_holds_the_bottom_corner_on_the_navigation_side(cx: &mut TestAppContext) {
+    for on_right in [false, true] {
+        let (window, view) = open_desktop(cx);
+        let mut marks = Vec::new();
+        for sidebar_open in [false, true] {
+            view.update(cx, |view, cx| {
+                view.preferences.navigation_on_right = Some(on_right);
+                view.pane_layout.sidebar_open = sidebar_open;
+                cx.notify();
+            });
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                let rail = window.find("navigation-rail").bounds();
+                let mark = window.find("navigation-brand-mark").bounds();
+                assert!((mark.center().x - rail.center().x).abs() <= px(1.), "{mark:?} {rail:?}");
+                assert!(mark.bottom() <= rail.bottom() && mark.bottom() > rail.bottom() - px(24.));
+                let width = window.viewport_size().width;
+                let edge = if on_right { width - mark.right() } else { mark.left() };
+                assert!(edge >= px(0.) && edge < px(24.), "mark sits {edge:?} from its window edge");
+                assert_eq!(window.try_find("project-thread-sidebar").is_some(), sidebar_open);
+                marks.push(mark);
+            })
+            .unwrap();
+        }
+        assert_eq!(marks[0], marks[1], "opening the sidebar must not move the mark");
+    }
 }

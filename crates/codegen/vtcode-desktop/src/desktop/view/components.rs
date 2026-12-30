@@ -453,12 +453,14 @@ impl From<UiIcon> for Icon {
     }
 }
 
+mod brand;
 mod buttons;
 mod route_page;
 mod segmented;
 mod settings;
 mod workspace;
 
+pub(super) use brand::brand_seal;
 pub(in crate::desktop) use buttons::desktop_ghost_button;
 pub(super) use buttons::{
     DesktopButtonExt, desktop_danger_button, desktop_dismiss_button, desktop_primary_button, desktop_secondary_button,
@@ -835,28 +837,6 @@ pub(super) fn running_indicator(
         .child(Spinner::new().xsmall().color(colors.muted_foreground))
         .into_any_element()
 }
-
-/// The shared mount fade: every toggle, panel, and popup that appears fades
-/// opacity 0→1 on mount through the theme's enter motion. All fades go through
-/// `motion::opacity_fade`, so the animation builder and its duration/curve
-/// policy have one owner. `with_animation` renders the end state statically
-/// under reduced motion and requests no frames once settled, so no manual
-/// gate is needed.
-pub(super) trait FadeInExt: AnimationExt + Sized {
-    /// Apply the shared appearance fade with a stable per-mount id. The
-    /// element/id types stay fully qualified so the shared import surface
-    /// (`use super::*`) never widens and re-flags existing call sites.
-    fn fade_in(self, id: impl Into<gpui_kit::ElementId>, theme: &Theme) -> gpui_kit::AnimationElement<Self>
-    where
-        Self: Styled,
-    {
-        // `returning` is the decelerating enter curve; a mount reveal has the
-        // normal duration and that enter curve.
-        motion::opacity_fade(self, id, theme, false, true)
-    }
-}
-
-impl<T: AnimationExt + Sized> FadeInExt for T {}
 
 #[cfg(test)]
 mod tests;

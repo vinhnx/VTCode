@@ -540,16 +540,24 @@ pub(super) fn render_task_line(
     is_current: bool,
     colors: &gpui_kit::component::theme::ThemeColor,
 ) -> AnyElement {
+    task_text(item, is_current, colors).truncate().into_any_element()
+}
+
+/// The same description without the one-line limit, for a surface with room
+/// to wrap it.
+pub(super) fn task_text(
+    item: &TrackerItemState,
+    is_current: bool,
+    colors: &gpui_kit::component::theme::ThemeColor,
+) -> gpui_kit::Div {
     div()
         .min_w_0()
         .flex_1()
-        .truncate()
         .text_sm()
         .text_color(task_row_color(item.status, colors))
         .when(item.status == TrackerItemStatus::Completed, |line| line.italic().line_through())
         .when(is_current, |line| line.font_semibold())
         .child(item.description.clone())
-        .into_any_element()
 }
 
 fn render_activity_spinner(id_prefix: &str, row_id: &str, color: gpui_kit::Hsla) -> AnyElement {
@@ -566,7 +574,10 @@ fn render_activity_spinner(id_prefix: &str, row_id: &str, color: gpui_kit::Hsla)
 /// Status text color for one task row, mirroring the CLI tracker block:
 /// completed reads dim, in-progress reads primary (the current row adds
 /// semibold plus the marker), blocked reads warning, pending reads default.
-fn task_row_color(status: TrackerItemStatus, colors: &gpui_kit::component::theme::ThemeColor) -> gpui_kit::Hsla {
+pub(super) fn task_row_color(
+    status: TrackerItemStatus,
+    colors: &gpui_kit::component::theme::ThemeColor,
+) -> gpui_kit::Hsla {
     match status {
         TrackerItemStatus::Completed => colors.muted_foreground,
         TrackerItemStatus::Blocked => colors.warning,

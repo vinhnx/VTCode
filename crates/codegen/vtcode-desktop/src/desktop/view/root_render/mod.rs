@@ -13,7 +13,7 @@ mod pane;
 
 /// Record `title` as applied to the native window and report whether a call is
 /// needed. Keeping the guard in one place means a frame rendered for any other
-/// reason (a backend event, a fade, a resize) cannot re-issue the native call.
+/// reason (a backend event, a resize) cannot re-issue the native call.
 fn title_needs_update(applied: &RefCell<Option<String>>, title: &str) -> bool {
     let unchanged = applied.borrow().as_deref() == Some(title);
     if unchanged {
@@ -158,12 +158,7 @@ impl DesktopView {
             .into_any_element()
     }
 
-    fn render_workspace_route(
-        &mut self,
-        window: &mut Window,
-        route_changed: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn render_workspace_route(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let conversation = div()
             .id("conversation-column")
@@ -180,7 +175,7 @@ impl DesktopView {
             .when(self.pending_navigation.is_some() && !self.thread_opening(), |column| {
                 column.child(self.render_navigation_loading(cx))
             })
-            .child(self.render_transcript(route_changed, window, cx))
+            .child(self.render_transcript(window, cx))
             .child(self.render_composer_mark(cx))
             .child(self.render_composer(window, cx));
         // The conversation, the chrome, and the side pane share one fill. Only

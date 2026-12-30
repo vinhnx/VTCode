@@ -153,7 +153,6 @@ impl DesktopView {
                             .on_click(cx.listener(|view, _, _, cx| view.dismiss_trust_banner(cx))),
                     ),
             )
-            .fade_in("workspace-trust-banner-fade", cx.theme())
             .into_any_element()
     }
 

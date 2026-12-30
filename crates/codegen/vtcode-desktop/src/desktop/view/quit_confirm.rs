@@ -310,7 +310,6 @@ impl DesktopView {
                             ),
                     ),
             )
-            .navigation_fade("quit-confirm-fade", true, false, cx.theme())
             .into_any_element()
     }
 }

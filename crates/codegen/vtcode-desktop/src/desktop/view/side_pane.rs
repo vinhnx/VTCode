@@ -13,11 +13,13 @@ use gpui_kit::component::menu::PopupMenuItem;
 mod activity;
 mod changes;
 mod files;
+mod goal;
 mod launcher;
 mod overview;
 mod plan;
 mod subagent;
 mod tab_strip;
+mod tasks;
 mod terminal;
 mod web;
 
@@ -174,7 +176,7 @@ impl DesktopView {
                 self.web_pane.close();
             }
             SidePaneTab::Plan => self.plan_pane.picked = None,
-            SidePaneTab::Overview => {}
+            SidePaneTab::Overview | SidePaneTab::Goal | SidePaneTab::Tasks => {}
         }
     }
 
@@ -205,9 +207,14 @@ impl DesktopView {
                 .map(OutputViewer::focus)
                 .or_else(|| self.activity.agent.as_ref().map(|agent| &agent.focus))
                 .unwrap_or(&self.side_pane.content_focus),
-            Some(SidePaneTab::Overview | SidePaneTab::Plan | SidePaneTab::Terminal) | None => {
-                &self.side_pane.content_focus
-            }
+            Some(
+                SidePaneTab::Overview
+                | SidePaneTab::Plan
+                | SidePaneTab::Goal
+                | SidePaneTab::Tasks
+                | SidePaneTab::Terminal,
+            )
+            | None => &self.side_pane.content_focus,
         }
         .focus(window, cx);
     }
@@ -328,6 +335,8 @@ impl DesktopView {
             None => self.render_side_pane_launcher(cx),
             Some(SidePaneTab::Overview) => self.render_overview_pane(cx),
             Some(SidePaneTab::Plan) => self.render_plan_pane(cx),
+            Some(SidePaneTab::Goal) => self.render_goal_pane(cx),
+            Some(SidePaneTab::Tasks) => self.render_tasks_pane(cx),
             Some(SidePaneTab::Activity) => self.render_activity_pane(cx),
             Some(SidePaneTab::Changes) => self.render_changes_pane(cx),
             Some(SidePaneTab::Files) => self.render_files_pane(window, cx),

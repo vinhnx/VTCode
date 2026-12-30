@@ -434,9 +434,6 @@ fn config_rail_sits_beside_content_when_wide_and_above_when_narrow(cx: &mut Test
 fn config_boolean_switch_writes_the_toggled_value_in_both_directions(cx: &mut TestAppContext) {
     let workspace = tempfile::tempdir().expect("workspace");
     let (window, view) = open_desktop(cx);
-    // Reduce motion so trailing row controls land inside the viewport on
-    // the first frame instead of mid-fade.
-    cx.update(|cx| cx.set_reduce_motion(true));
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {

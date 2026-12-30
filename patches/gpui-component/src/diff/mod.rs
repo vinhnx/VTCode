@@ -1729,6 +1729,7 @@ fn render_gutter(
         })
         .when_some(ix, |this, ix| {
             let position = code.position(file, side, ix);
+            let number = code.files[file].patch_line_number(side, ix);
             let down = code.state.clone();
             let moved = code.state.clone();
             let dragged = position.clone();
@@ -1748,14 +1749,9 @@ fn render_gutter(
                     .hover(|this| this.text_color(cx.theme().foreground))
                     .role(gpui::accesskit::Role::Button)
                     .aria_label(
-                        t!(
-                            "Diff.SelectLine",
-                            side = side_label(side),
-                            line = position.line()
-                        )
-                        .to_string(),
+                        t!("Diff.SelectLine", side = side_label(side), line = number).to_string(),
                     )
-                    .child(position.line().to_string())
+                    .child(number.to_string())
                     .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                         down.update(cx, |state, cx| {
                             state.begin_line_selection(

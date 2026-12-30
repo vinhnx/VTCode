@@ -74,16 +74,6 @@ fn opened_thread(view: &Entity<DesktopView>, cx: &mut impl AppContext) -> (FakeS
     (service, loads.remove(0))
 }
 
-/// Settles Kit fade animations (e.g. `pick-model-fade`, 180ms) by moving the
-/// executor clock. Since gpui-kit 0.9.0, `Animation` follows the test clock,
-/// so a fade stays at opacity 0 — and its controls fail click visibility —
-/// until the clock advances. Call after the last fade-triggering state
-/// change and before clicking faded controls; the next `render_frame`
-/// samples the settled opacity.
-fn settle_fade_animations(cx: &mut TestAppContext) {
-    cx.executor().advance_clock(Duration::from_millis(250));
-}
-
 /// Snapshot observed elements (path, role, label, value, rounded bounds,
 /// visibility, and state flags) against a named, committed `.snap` file in
 /// `view/tests/snapshots/`. Labels are accessibility names, not rendered
@@ -864,6 +854,7 @@ mod shared_patches;
 mod shortcuts_editor;
 mod side_pane;
 mod side_pane_cover;
+mod side_pane_goal_tasks;
 mod sidebar_organization;
 mod skills_consent;
 mod slash_options;
@@ -902,26 +893,6 @@ mod zen_chrome;
 mod zen_options;
 mod zen_thread_transitions;
 mod zen_workspace;
-
-#[test]
-fn navigation_motion_tracks_visits_and_keeps_direction_on_redraw() {
-    let mut motion = super::NavigationMotion::default();
-    let start = std::time::Instant::now();
-    let next = start + Duration::from_millis(16);
-    assert!(!motion.update(Route::Workspace, false, false, start));
-    assert_eq!(motion.started_at, None);
-    assert!(motion.update(Route::Settings, false, false, start));
-    assert_eq!(motion.started_at, Some(start));
-    assert!(!motion.returning);
-    assert!(motion.update(Route::Browser, false, false, next));
-    assert_eq!(motion.started_at, Some(next));
-    assert!(motion.update(Route::Workspace, true, false, start));
-    assert!(!motion.update(Route::Workspace, false, false, next));
-    assert!(motion.returning);
-    assert_eq!(motion.started_at, Some(start));
-    assert!(motion.update(Route::Workspace, true, true, next));
-    assert_eq!(motion.started_at, Some(next));
-}
 
 #[gpui_kit::test]
 fn root_render_workspace_snapshot(cx: &mut TestAppContext) {

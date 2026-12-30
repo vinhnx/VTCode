@@ -350,7 +350,6 @@ impl DesktopView {
                     .text_xs()
                     .text_color(colors.muted_foreground),
             )
-            .fade_in("status-bar-fade", cx.theme())
     }
 
     pub(super) fn toggle_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -646,8 +645,7 @@ impl DesktopView {
                                                 });
                                             }
                                         })
-                                }))
-                                .fade_in("theme-profile-row-fade", &theme),
+                                })),
                         )
                     })
                     .child(

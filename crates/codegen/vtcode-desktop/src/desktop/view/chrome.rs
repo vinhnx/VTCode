@@ -122,7 +122,6 @@ impl DesktopView {
                     .desktop_disabled(self.selected_session_id.is_none())
                     .dispatches_desktop_action(OpenCliHandoff, self.focus_handle.clone()),
             )
-            .fade_in("thread-header-fade", theme)
     }
 
     /// Back/Forward pair shared by the normal toolbar and the zen floating
@@ -236,7 +235,6 @@ impl DesktopView {
                     }),
             )
             .child(self.render_header_actions(show_details, window, cx))
-            .fade_in("title-bar-fade", cx.theme())
             .into_any_element()
     }
 
@@ -331,7 +329,8 @@ impl DesktopView {
             .border_1()
             .border_color(themes::soft_edge_color(&colors))
             .shadow_md()
-            .fade_in("zen-toggle-float", cx.theme())
+            // The rail and its mark are hidden in Zen; the chrome carries it.
+            .child(div().pl(px(2.)).child(brand_seal("zen-brand-mark", 20., &colors)))
             .child(self.render_new_thread_button())
             .child(self.render_navigation_buttons())
             // The trust CTA stays reachable in Zen even though the status bar

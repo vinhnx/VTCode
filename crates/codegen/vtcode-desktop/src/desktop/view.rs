@@ -140,10 +140,8 @@ mod launch_bounds;
 mod licenses;
 mod login_items;
 mod menu_bar;
-mod motion;
 mod navigation;
 mod navigation_history;
-use motion::{NavigationFadeExt as _, NavigationMotion};
 mod output_viewer;
 mod overlays;
 mod palette;
@@ -459,13 +457,13 @@ struct DesktopView {
     pub(super) restored_history: RestoredHistoryState,
     /// In-flight, first-session, and retained submission drafts.
     pub(super) submissions: SubmissionDraftsState,
-    /// Settings tab, section fade, scroll positions, and focus stops.
+    /// Settings tab, shown page, scroll positions, and focus stops.
     pub(super) settings_page: SettingsPageState,
     /// Native folder dialog, picker popover, and folder canonicalization.
     pub(super) workspace_selection: WorkspaceSelectionState,
     /// Full-access, skills consent, and running-switch confirmations.
     pub(super) confirm_dialogs: ConfirmDialogsState,
-    /// Panel route history and the route and chat fades.
+    /// Panel route history.
     pub(super) routes: RouteNavigationState,
     /// Transcript focus, hover, search matches, flash, and layout settling.
     pub(super) transcript_view: TranscriptViewState,

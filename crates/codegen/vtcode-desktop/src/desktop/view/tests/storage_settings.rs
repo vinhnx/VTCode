@@ -65,7 +65,7 @@ fn open_storage_tab(
 }
 
 /// Guard that the reopened settings page sits fully on-screen after one
-/// frame settles fades and scroll geometry.
+/// frame settles scroll geometry.
 fn settle_settings_page(window: &mut gpui_kit::Window, cx: &mut gpui_kit::App) {
     window.render_frame(cx);
     let viewport = window.viewport_size();
@@ -201,11 +201,8 @@ fn navigation_click_fetches_the_storage_summary(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         assert!(requests.try_recv().is_err(), "no fetch before Storage displays");
-        assert_eq!(view.read(cx).settings_page.settings_motion.started_at, None);
         window.click("settings-nav-storage", cx);
         window.render_frame(cx);
-        assert!(view.read(cx).settings_page.settings_motion.started_at.is_some(), "the visible page starts a reveal");
-        assert!(!view.read(cx).settings_page.settings_motion.returning);
     })
     .unwrap();
     drain_summary_request(&mut requests);

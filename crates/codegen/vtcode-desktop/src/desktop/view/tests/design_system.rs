@@ -23,7 +23,6 @@ fn segmented_choice_paints_capsules_at_both_ends_and_zoom_levels(cx: &mut TestAp
         scroll_settings_into_view(window, "reduced-motion-tabs", cx);
     })
     .unwrap();
-    settle_fade_animations(cx);
     for (theme_id, base_size) in [
         (themes::SYSTEM_LIGHT_ID, 14.),
         (themes::SYSTEM_LIGHT_ID, 16.),

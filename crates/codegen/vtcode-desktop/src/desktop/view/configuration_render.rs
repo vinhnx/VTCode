@@ -891,7 +891,6 @@ impl DesktopView {
                     )
                     .focus_trap("cli-config-editor-trap", &self.config_page.config_editor_focus),
             )
-            .navigation_fade("cli-config-editor-fade", true, false, cx.theme())
             .into_any_element()
     }
 }

@@ -165,6 +165,24 @@ fn an_edited_line_that_mentions_a_gap_is_source() {
 }
 
 #[test]
+fn sections_of_one_file_combine_into_one_entry() {
+    let edit_patch = |old: &str, new: &str| format!("--- a/same.rs\n+++ b/same.rs\n@@ -1 +1 @@\n-{old}\n+{new}\n");
+    let mut transcript = Transcript::default();
+    transcript.push(edit("a", "one", edit_patch("old", "new")));
+    transcript.push(edit("b", "two", edit_patch("new", "old")));
+    let edits = transcript.recorded_edits(&RecordedScope::Conversation);
+    assert_eq!(paths(&edits), ["same.rs"]);
+    assert_eq!((edits.files[0].additions(), edits.files[0].deletions()), (2, 2));
+    assert_eq!(
+        edits.files[0]
+            .source_lines()
+            .map(|(_, text)| text.to_string())
+            .collect::<Vec<_>>(),
+        ["old", "new", "new", "old"]
+    );
+}
+
+#[test]
 fn a_group_lists_only_the_edits_it_counts() {
     let mut transcript = Transcript::default();
     let call = |id: &str| TranscriptItem::new(id.into(), "tool".into(), "Apply patch".into(), "completed".into());

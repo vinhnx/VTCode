@@ -12,7 +12,6 @@ use vtcode_desktop_protocol as protocol;
 
 use super::composer_highlight::ComposerHighlightStyles;
 use super::composer_render::ComposerPillBounds;
-use super::motion::ComposerHeightMotion;
 
 /// Retained per-view composer state. Owned by `DesktopView` as
 /// `composer_panel`; field doc comments carry the invariants.
@@ -22,8 +21,6 @@ pub(crate) struct ComposerPanelState {
     pub(super) composer_expanded: bool,
     /// Manual collapse override, retired in render once the draft fits again.
     pub(super) composer_collapse_override: Cell<bool>,
-    /// Sampled rows easing the composer between its two surfaces.
-    pub(super) composer_height_motion: ComposerHeightMotion,
     /// Theme-derived token decoration colors.
     pub(super) composer_highlight_styles: ComposerHighlightStyles,
     pub(super) _composer_subscription: Subscription,
@@ -65,7 +62,6 @@ impl ComposerPanelState {
             composer,
             composer_expanded: false,
             composer_collapse_override: Cell::new(false),
-            composer_height_motion: ComposerHeightMotion::default(),
             composer_highlight_styles,
             _composer_subscription: composer_subscription,
             last_escape_press: None,

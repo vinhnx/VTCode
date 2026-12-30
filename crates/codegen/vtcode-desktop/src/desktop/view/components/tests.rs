@@ -1,7 +1,3 @@
-use std::time::Duration;
-
-use gpui_kit::component::theme::MotionTokens;
-
 use super::*;
 
 /// Transparent brand mark: exactly the stroke-only V path, no tile rect.
@@ -167,31 +163,6 @@ fn shimmer_tones_dim_while_animating_and_hold_the_tone_when_static(cx: &mut gpui
         assert_eq!(resting, tone, "reduced motion keeps the full readable tone");
         assert_eq!(highlight, tone, "a static label has no bright band to preserve");
     });
-}
-
-/// Motion-policy ratchet: every duration token our fades consume must stay
-/// under the 300ms UI-animation ceiling, the enter curve must stay
-/// ease-out-shaped (front-loaded progress), and the exit curve must stay
-/// ease-in-shaped (the forward reveal's accelerating ramp). Pins the upstream
-/// contract the unified `motion::fade_animation` depends on; `duration_slow`
-/// is intentionally unpinned (nothing consumes it).
-#[test]
-fn shared_motion_tokens_stay_within_ui_animation_policy() {
-    let motion = MotionTokens::default();
-    for (name, duration) in [
-        ("duration_fast", motion.duration_fast),
-        ("duration_normal", motion.duration_normal),
-    ] {
-        assert!(duration <= Duration::from_millis(300), "{name} must stay under the 300ms UI-animation ceiling");
-    }
-    assert!(
-        motion.easing_enter.sample(0.25) > 0.25 && motion.easing_enter.sample(0.5) > 0.5,
-        "enter curve must stay ease-out-shaped for instant feedback"
-    );
-    assert!(
-        motion.easing_exit.sample(0.25) < 0.25 && motion.easing_exit.sample(0.5) < 0.5,
-        "exit curve must stay ease-in-shaped for the forward reveal"
-    );
 }
 
 #[test]

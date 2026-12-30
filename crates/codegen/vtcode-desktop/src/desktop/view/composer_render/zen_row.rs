@@ -35,7 +35,6 @@ impl DesktopView {
                         .border_color(themes::soft_edge_color(&colors))
                         .rounded(cx.theme().radius_lg)
                         .shadow(themes::elevated_card_shadows())
-                        .fade_in("composer-context-fade", cx.theme())
                         .child(self.render_workspace_picker(cx))
                         .child(
                             desktop_ghost_button("composer-connect-cli")

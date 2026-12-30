@@ -153,7 +153,6 @@ fn status_bar_is_opt_in_and_keyboard_toggle_persists_without_losing_draft(cx: &m
 fn composer_popups_align_above_the_input_and_preserve_the_draft(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 900., 800.);
     let (commands, _requests) = tokio::sync::mpsc::channel(16);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             view.backend = Some(BackendHandle { commands });
@@ -194,7 +193,6 @@ fn composer_popups_align_above_the_input_and_preserve_the_draft(cx: &mut TestApp
 fn model_popup_follows_composer_above_growing_input(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 900., 800.);
     let (commands, _requests) = tokio::sync::mpsc::channel(4);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _cx| {
             view.backend = Some(BackendHandle { commands });
@@ -395,7 +393,6 @@ fn compact_model_picker_wraps_long_model_names_and_labels_the_current_effort(cx:
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(2);
     let model_name = "DeepSeek V4.1 Flash 1214 (Merge Gateway Compatible Route)";
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -482,7 +479,6 @@ fn permission_picker_emits_typed_selection_and_preserves_draft_sources(cx: &mut 
 fn quick_model_picker_omits_recommendations_and_keeps_full_search_visible(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 450., 800.);
     let (commands, _requests) = tokio::sync::mpsc::channel(4);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -528,7 +524,6 @@ fn quick_model_picker_omits_recommendations_and_keeps_full_search_visible(cx: &m
 fn quick_model_step_control_sends_supported_effort_and_full_search_remains_available(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -570,7 +565,6 @@ fn quick_model_step_control_sends_supported_effort_and_full_search_remains_avail
     };
     assert_eq!(method, vtcode_desktop_protocol::method::CONFIG_OPTIONS);
     assert_eq!(params["reasoningEffort"], "high");
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| view.session_load.session_request = None);
         window.click("composer-effort", cx);
@@ -608,7 +602,6 @@ fn quick_model_step_control_sends_supported_effort_and_full_search_remains_avail
 fn compact_model_picker_shows_current_options_and_full_search_selects_the_real_route(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -730,7 +723,6 @@ fn palette_triggers_show_open_state_while_their_popup_is_up(cx: &mut TestAppCont
 
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(16);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _cx| {
             view.backend = Some(BackendHandle { commands });

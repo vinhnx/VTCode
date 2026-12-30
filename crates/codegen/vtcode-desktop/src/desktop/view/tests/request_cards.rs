@@ -237,7 +237,12 @@ fn restored_edits_of_an_earlier_request_stay_off_the_newest_answer(cx: &mut Test
         assert_eq!(window.find("turn-files-title-e:changes").label(), Some("Changed 2 files"));
         view.update(cx, |view, _| {
             let all = view.transcript.recorded_edits(&RecordedScope::Conversation);
-            assert_eq!(all.files.len(), 6, "the Changes tab still lists every edit");
+            let edits = all.files.iter().map(|file| (file.path().as_str(), file.additions()));
+            assert_eq!(
+                edits.collect::<Vec<_>>(),
+                [("src/third.rs", 4), ("src/first.rs", 4), ("src/second.rs", 4)],
+                "the Changes tab still has every edit, under its file"
+            );
         });
     })
     .unwrap();

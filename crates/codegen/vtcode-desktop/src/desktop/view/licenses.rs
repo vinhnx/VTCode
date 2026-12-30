@@ -576,7 +576,6 @@ impl DesktopView {
                             ),
                     ),
             )
-            .navigation_fade("license-viewer-fade", true, false, cx.theme())
             .into_any_element()
     }
 }

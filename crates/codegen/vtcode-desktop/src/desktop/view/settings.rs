@@ -142,7 +142,7 @@ impl DesktopView {
             self.render_command_palette(state, window, cx)
         } else {
             let content = self.render_settings_content(narrow, window, cx);
-            self.render_settings_section_motion(content, window, cx)
+            self.render_settings_section(content)
         };
         let heading = div()
             .id("settings-title")
@@ -250,25 +250,19 @@ impl DesktopView {
         .into_any_element()
     }
 
-    /// Fade between pages; [`Self::settings_page_index`] is the fade's key.
-    fn render_settings_section_motion(
-        &mut self,
-        content: AnyElement,
-        window: &Window,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        let page_index = self.settings_page_index();
-        let changed =
-            self.settings_page
-                .settings_motion
-                .update(page_index, false, false, cx.background_executor().now());
-        if changed {
+    fn render_settings_section(&mut self, content: AnyElement) -> AnyElement {
+        let page = self.settings_page_index();
+        if self.settings_page.shown_page.replace(page).is_some_and(|shown| shown != page) {
             // Pages share one scroller; each opens at its top.
             self.settings_page.settings_scroll.set_offset(point(px(0.), px(0.)));
         }
-        self.settings_page
-            .settings_motion
-            .fade(div().flex_1().min_h_0().min_w_0().flex().flex_col().child(content), true, window, cx)
+        div()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(content)
             .into_any_element()
     }
 

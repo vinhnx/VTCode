@@ -230,7 +230,6 @@ fn model_palette_preserves_catalog_generation_order_within_group(cx: &mut TestAp
 fn opening_the_full_model_palette_selects_and_reveals_the_current_model(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 520., 700.);
     let (commands, _requests) = tokio::sync::mpsc::channel(2);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -296,7 +295,6 @@ fn clicking_an_open_composer_cta_dismisses_its_panel(cx: &mut TestAppContext) {
 
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(4);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });

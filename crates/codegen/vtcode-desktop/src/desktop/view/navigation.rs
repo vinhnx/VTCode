@@ -195,6 +195,9 @@ impl DesktopView {
                 &[NavMenuAction::Settings],
             ))
             .child(div().flex_grow(1.0))
+            // The rail is the window's outer edge on either side, so its foot
+            // is the bottom corner whether the sidebar is open or not.
+            .child(brand_seal("navigation-brand-mark", 24., &colors))
             .into_any_element();
         let navigation = div()
             .id("primary-navigation")
@@ -257,7 +260,7 @@ impl DesktopView {
         } else {
             navigation.child(rail).children(sidebar)
         };
-        navigation.fade_in("navigation-fade", cx.theme()).into_any_element()
+        navigation.into_any_element()
     }
     pub(super) fn render_chrome_menu(&self, id: &'static str, label: String) -> AnyElement {
         self.render_nav_overflow(

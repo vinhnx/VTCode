@@ -29,6 +29,10 @@ before adoption; the vendored patch carries seven deltas (see `patches/gpui-comp
 > returned later in December 2026 as side pane tabs; a [browser](desktop-browser.md) followed.
 > There is still no WebMCP or MCP App surface.
 
+Superseded 2026-12-30: the desktop's own mount, navigation, and composer-height animations are removed, because they
+delayed interaction. `view/motion.rs`, `NavigationMotion`, `FadeInExt`, and `NavigationFadeExt` no longer exist. The two
+motion reviews below are kept as decision history.
+
 Base motion reviewed 2026-11-24 against the
 [GPUI Kit motion guide](https://gpui-kit.com/base/motion/) (site v0.11.0; claims re-verified against pinned
 `gpui-base 0.10.0` and `gpui-fast 0.1.17`). Keyed reduced-motion-aware animations, absolute-time sampling and

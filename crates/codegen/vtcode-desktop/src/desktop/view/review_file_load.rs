@@ -13,10 +13,12 @@ pub(super) struct ReviewFileLoad {
 }
 
 /// The files of a review patch, or `None` when there is nothing to show as a
-/// diff. A patch past the size limit ends within a file.
+/// diff. A patch past the size limit ends within a file. Git writes a type
+/// change as two sections of one path, which show as one file.
 pub(super) fn parse_review(patch: &str, truncated: bool) -> Option<Vec<PatchFile>> {
     let options = DiffParseOptions::new().truncated_hunks(truncated);
-    PatchFile::parse_with(patch, options).ok().filter(|files| !files.is_empty())
+    let sections = PatchFile::parse_with(patch, options).ok()?;
+    Some(PatchFile::join_sections(sections)).filter(|files| !files.is_empty())
 }
 
 impl DesktopView {

@@ -180,6 +180,19 @@ And in `src/highlighter/wasm_stub.rs` / `src/highlighter/syntect_backend.rs`
   `markup.inserted` and `markup.deleted` scopes. Upstream drops both scopes, so
   a fenced `diff` block had no colors. Unset, they change nothing.
 
+And in `src/diff/document.rs` / `src/diff/mod.rs` (one entry per file):
+
+- `DiffFile::join_sections` puts the sections of one path into one file, in
+  order. A record of successive edits repeats a path, and Diff keys collapse
+  state by path, so one click folded every copy. Joined lines keep unique,
+  ordered keys, and the gutter shows `patch_line_number`, the number the patch
+  gave the line.
+
+And in `src/styled.rs` / `src/menu/popup_menu.rs` (menu depth):
+
+- `menu_shadow` replaces `popover_shadow` on `PopupMenu`, so a context menu
+  stands out from the text it opens over. Other popups keep upstream's shadow.
+
 Re-vendor procedure (per `=1.0.0` bump): copy the new registry source
 over `src/`, `locales/`, `tests/`, `build.rs`, `Cargo.toml`,
 `LICENSE-APACHE`, and `README.md`, drop `Cargo.lock`, `Cargo.toml.orig`,
@@ -196,8 +209,8 @@ separation, `press_when_clipped` opt-in, and disabled caret color, the `TabBar::
 the `caret_opacity` builder on `Input`/`Editor`/`Textarea`/`InputGroup`,
 the `CommandState::pending_selection_index` timing fix, the
 first-row height seed, the `Radio` content-column flex fix, the
-`language_name` visibility lift, the two `Diff` text colors, and the two
-patch-line syntax colors; then diff
+`language_name` visibility lift, the two `Diff` text colors, the two
+patch-line syntax colors, the joined diff sections, and the menu shadow; then diff
 `src/icon.rs`, `src/spinner.rs`, `src/shimmer.rs`,
 `src/message_scroller.rs`, `src/sidebar/menu.rs`, `src/tab/tab.rs`,
 `src/tab/tab_bar.rs`, `src/select.rs`, `src/button/button.rs`,
@@ -205,7 +218,8 @@ patch-line syntax colors; then diff
 `src/input/editor.rs`, `src/input/group.rs`,
 `src/highlighter/language_name.rs`, `src/highlighter/mod.rs`,
 `src/highlighter/wasm_stub.rs`, `src/highlighter/syntect_backend.rs`,
-`src/diff/mod.rs`, and `src/radio.rs` against the registry copy to confirm the deltas contain
+`src/diff/mod.rs`, `src/diff/document.rs`, `src/styled.rs`,
+`src/menu/popup_menu.rs`, and `src/radio.rs` against the registry copy to confirm the deltas contain
 only these changes
 (`diff -u` each file; `Cargo.toml` must differ only by the machete
 stanza). See `.vtcode/memory/gotchas.md` for the general re-vendor

@@ -41,6 +41,11 @@ Use the tokens or their Kit equivalents (`px_2`, `text_sm`, `size_4`). Do not re
   so `title_bar_leading_inset` adds only the normal inset. A splitter shows its pill only on hover, drag, or focus.
 - What floats is raised: the sidebar preview takes the popover fill and a hairline edge below the title bar, and
   a modal's scrim covers the whole window.
+- `brand_seal` marks the bottom corner of the navigation side, at the foot of the rail, so it stays put when the sidebar
+  opens. Zen hides the rail and carries the seal at the start of its top-right chrome. Never show two at once.
+- A menu opens over arbitrary content, so it takes `menu_shadow` (vendored Kit): a stronger ring, a contact shadow, and
+  an ambient one that is deeper on dark themes. Popovers beside their trigger keep Kit's `popover_shadow`.
+- Do not animate an appearance, a route change, or a height. Only Kit's own motion and the agent cursor move.
 - A sidebar on the left starts below the title bar, and `LEFT_NAVIGATION_TOP_INSET` keeps Home and New thread on a line.
 - Translucent chrome is one sheet: the root body paints `translucent_chrome_surface`, and the rail and toolbar stay
   unpainted over it. GPUI strips the macOS material tint, so contrast is proven against a white and a black window.

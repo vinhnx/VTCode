@@ -2,7 +2,7 @@
 source: crates/codegen/vtcode-desktop/src/desktop/view/tests/mod.rs
 expression: dump
 ---
-command role=None label=None value=None bounds=(520,492,392,338) visible=false checked=None selected=None expanded=None focused=Some(false) disabled=None
+command role=None label=None value=None bounds=(520,492,392,338) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
 input role=None label=None value=None bounds=(532,535,366,32) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
 input-state role=Some(TextInput) label=Some("Search providers, models, or IDs…") value=Some("") bounds=(552,535,346,32) visible=true checked=None selected=None expanded=None focused=Some(false) disabled=None
 index-path(0,0,0) role=Some(ListBoxOption) label=Some("gpt-5.6-sol") value=None bounds=(524,604,382,64) visible=true checked=None selected=Some(true) expanded=None focused=None disabled=None

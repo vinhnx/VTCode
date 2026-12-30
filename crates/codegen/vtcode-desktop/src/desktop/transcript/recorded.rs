@@ -1,12 +1,10 @@
 //! Patches recorded with the agent's edits, collected for the Changes tab.
 //!
-//! Every edit is kept as its own section instead of being folded into a net
-//! diff: an edit that a later one undoes still happened, and the recorded
+//! A file lists once, with the hunks of every edit in order, instead of being
+//! folded into a net diff: an edit that a later one undoes still happened, and the recorded
 //! hunks only number lines against the file as it was at that moment.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 
 use gpui_kit::SharedString;
 use gpui_kit::component::diff::{DiffFile as PatchFile, DiffParseOptions};
@@ -43,8 +41,8 @@ impl RecordedScope {
 
 #[derive(Default)]
 pub(in crate::desktop) struct RecordedEdits {
-    /// One section per edit, in order. Sections of one file are adjacent, and
-    /// files keep the order in which they were first edited.
+    /// One file per path, in the order the files were first edited, with the
+    /// hunks of all its edits.
     pub files: Vec<PatchFile>,
     /// The patches behind `files`, in the order they were applied.
     pub patch: String,
@@ -148,8 +146,7 @@ impl Transcript {
 
 fn collect<'a>(diffs: impl IntoIterator<Item = &'a DiffCard>) -> RecordedEdits {
     let mut edits = RecordedEdits::default();
-    let mut by_path: Vec<Vec<PatchFile>> = Vec::new();
-    let mut indices: HashMap<SharedString, usize> = HashMap::new();
+    let mut sections = Vec::new();
     for diff in diffs {
         let files = parse_recorded(&diff.patch);
         edits.partial |= diff.incomplete || files.is_empty();
@@ -160,21 +157,9 @@ fn collect<'a>(diffs: impl IntoIterator<Item = &'a DiffCard>) -> RecordedEdits {
         if !edits.patch.ends_with('\n') {
             edits.patch.push('\n');
         }
-        for file in files {
-            match indices.entry(file.path().clone()) {
-                Entry::Occupied(entry) => {
-                    if let Some(sections) = by_path.get_mut(*entry.get()) {
-                        sections.push(file);
-                    }
-                }
-                Entry::Vacant(entry) => {
-                    let _index = entry.insert(by_path.len());
-                    by_path.push(vec![file]);
-                }
-            }
-        }
+        sections.extend(files);
     }
-    edits.files = by_path.into_iter().flatten().collect();
+    edits.files = PatchFile::join_sections(sections);
     edits
 }
 

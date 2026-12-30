@@ -55,3 +55,19 @@ fn review_rejects_lines_past_the_declared_counts() {
     assert!(parse_review(malformed, false).is_none());
     assert!(parse_review(malformed, true).is_none());
 }
+
+/// Git writes a file that became a symlink as a deletion and a creation of the
+/// same path.
+#[test]
+fn a_type_change_reads_as_one_file() {
+    let patch = "diff --git a/link b/link\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/link\n+++ /dev/null\n\
+        @@ -1,2 +0,0 @@\n-one\n-two\n\
+        diff --git a/link b/link\nnew file mode 120000\nindex 0000000..2222222\n--- /dev/null\n+++ b/link\n\
+        @@ -0,0 +1 @@\n+target\n\\ No newline at end of file\n";
+    let files = parse_review(patch, false).unwrap();
+    let shown: Vec<_> = files
+        .iter()
+        .map(|file| (file.path().to_string(), file.additions(), file.deletions()))
+        .collect();
+    assert_eq!(shown, [("link".to_owned(), 1, 2)]);
+}

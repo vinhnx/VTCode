@@ -4,7 +4,6 @@ use super::*;
 fn reasoning_effort_rail_labels_every_stop_and_home_end_jump(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(4);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -64,7 +63,6 @@ fn reasoning_effort_rail_labels_every_stop_and_home_end_jump(cx: &mut TestAppCon
 fn reasoning_effort_options_accessible_label_tracks_the_cli_level(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(1);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -96,7 +94,6 @@ fn reasoning_effort_options_accessible_label_tracks_the_cli_level(cx: &mut TestA
 fn reasoning_effort_option_click_commits_the_selected_level(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(2);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -133,7 +130,6 @@ fn reasoning_effort_option_click_commits_the_selected_level(cx: &mut TestAppCont
 fn reasoning_effort_option_does_not_submit_at_its_boundary(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(2);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -157,7 +153,6 @@ fn reasoning_effort_option_does_not_submit_at_its_boundary(cx: &mut TestAppConte
 fn compact_model_panel_disables_effort_rows_with_the_effort_button(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(1);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });
@@ -208,7 +203,6 @@ fn compact_model_panel_disables_effort_rows_with_the_effort_button(cx: &mut Test
 fn composer_clicks_stay_at_logical_coordinates_after_display_scale_change(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(1);
-    settle_fade_animations(cx);
     view.update(cx, |view, _| {
         view.backend = Some(BackendHandle { commands });
         view.configuration = Some(runtime_options_config());
@@ -249,7 +243,6 @@ fn composer_clicks_stay_at_logical_coordinates_after_display_scale_change(cx: &m
 fn reasoning_effort_slider_subscriptions_follow_palette_lifecycle(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(1);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _cx| {
             view.backend = Some(BackendHandle { commands });

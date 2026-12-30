@@ -89,6 +89,12 @@ fn an_edit_and_its_revert_both_stay_listed_under_one_file(cx: &mut TestAppContex
         assert_eq!(window.find("workspace-review-summary").label(), Some("2 files changed · +4 · −3"));
         assert_eq!(copied(window, cx), format!("{FIRST_EDIT}{SECOND_EDIT}{FIRST_REVERT}"));
 
+        // The repeated file is one entry in the viewer, with all its changes.
+        let files = view.read(cx).review_screen.shown_viewer().unwrap().read(cx).files().to_vec();
+        assert_eq!(files.len(), 2, "sections of one file combine into one entry");
+        assert_eq!((files[0].path().as_str(), files[0].additions(), files[0].deletions()), ("src/first.rs", 2, 2));
+        assert_eq!(window.find_all("file-header").len(), 2);
+
         // The repeated file is one stop, so navigation reaches the other file
         // and wraps instead of stalling on the second section.
         for expected in ["File 2 of 2 · src/second.rs", "File 1 of 2 · src/first.rs"] {
@@ -96,6 +102,50 @@ fn an_edit_and_its_revert_both_stay_listed_under_one_file(cx: &mut TestAppContex
             window.render_frame(cx);
             assert_eq!(window.find("workspace-review-current-file").label(), Some(expected));
         }
+    })
+    .unwrap();
+}
+
+/// Collapse state belongs to a path, so two entries with one path would fold
+/// together. Each header folds its own file only.
+#[gpui_kit::test]
+fn collapsing_a_file_edited_twice_leaves_the_others_open(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        let _requests = arm_review_backend(&view, cx);
+        view.update(cx, |view, cx| {
+            push_edit(view, "a:changes", "one", "src/first.rs", FIRST_EDIT);
+            push_edit(view, "b:changes", "one", "src/second.rs", SECOND_EDIT);
+            push_edit(view, "c:changes", "two", "src/first.rs", FIRST_REVERT);
+            view.open_side_pane_tab(SidePaneTab::Changes, window, cx);
+        });
+        window.render_frame(cx);
+        let folded = |view: &Entity<DesktopView>, cx: &gpui_kit::App| {
+            let state = view.read(cx).review_screen.shown_viewer().unwrap().read(cx);
+            ["src/first.rs", "src/second.rs"].map(|path| state.is_file_collapsed(path))
+        };
+        // The header pinned over the list repeats the top file's button, so a
+        // file is found by the path in its label.
+        let toggle = |window: &mut gpui_kit::Window, path: &str, cx: &mut gpui_kit::App| {
+            // The list measures its rows on one frame and places them on the next.
+            window.render_frame(cx);
+            let at = window
+                .find_all("collapse-file")
+                .iter()
+                .find(|button| button.label().is_some_and(|label| label.contains(path)))
+                .unwrap_or_else(|| panic!("no collapse button for {path}"))
+                .bounds()
+                .center();
+            let pane = window.find("side-pane").bounds().origin;
+            window.click_at("side-pane", at - pane, cx);
+            window.render_frame(cx);
+        };
+        toggle(window, "src/second.rs", cx);
+        assert_eq!(folded(&view, cx), [false, true]);
+        toggle(window, "src/first.rs", cx);
+        assert_eq!(folded(&view, cx), [true, true]);
+        toggle(window, "src/second.rs", cx);
+        assert_eq!(folded(&view, cx), [true, false]);
     })
     .unwrap();
 }

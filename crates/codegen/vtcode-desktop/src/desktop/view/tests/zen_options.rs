@@ -97,7 +97,6 @@ fn zen_policy_button_changes_permission_and_blocks_during_active_work(cx: &mut T
         window.render_frame(cx);
     })
     .unwrap();
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         // Active work renders the controls but leaves them inert.
         for button in ["pick-model", "composer-effort", "composer-mode", "composer-policy"] {
@@ -152,7 +151,6 @@ fn zen_composer_popups_stay_above_input_in_narrow_window(cx: &mut TestAppContext
         window.render_frame(cx);
     })
     .unwrap();
-    settle_fade_animations(cx);
 
     cx.update_window(window, |_, window, cx| {
         let viewport = window.viewport_size();

@@ -759,4 +759,6 @@ impl DesktopView {
 mod pause;
 mod render;
 #[cfg(test)]
+pub(super) use render::queued_prompt_element_id;
+#[cfg(test)]
 pub(super) use render::queued_steer_element_id;

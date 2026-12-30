@@ -1,4 +1,4 @@
-//! Settings page state: the selected tab, the section fade between tabs,
+//! Settings page state: the selected tab, the page on screen,
 //! the content and navigation scroll positions, and their focus stops.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
@@ -7,9 +7,9 @@ use super::*;
 /// Retained per-view state owned by `DesktopView` as `settings_page`; field
 /// doc comments carry the invariants.
 pub(crate) struct SettingsPageState {
-    /// Fade between settings sections; reset whenever the Settings route is
-    /// entered.
-    pub(super) settings_motion: NavigationMotion<usize>,
+    /// The page on screen, or `None` outside Settings. Pages share one scroller,
+    /// so a change of page returns it to the top.
+    pub(super) shown_page: Option<usize>,
     /// Scroll positions of the section content and the tab navigation list.
     pub(super) settings_scroll: ScrollHandle,
     pub(super) settings_nav_scroll: ScrollHandle,
@@ -25,7 +25,7 @@ pub(crate) struct SettingsPageState {
 impl SettingsPageState {
     pub(super) fn new(cx: &mut Context<DesktopView>) -> Self {
         Self {
-            settings_motion: NavigationMotion::default(),
+            shown_page: None,
             settings_scroll: ScrollHandle::default(),
             settings_nav_scroll: ScrollHandle::default(),
             settings_focus: cx.focus_handle().tab_stop(true),

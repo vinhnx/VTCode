@@ -356,7 +356,7 @@ impl DesktopView {
             );
         row = row.child(
             stack_lane().child(
-                desktop_danger_button("goal-clear")
+                desktop_ghost_button("goal-clear")
                     .icon(IconName::Trash)
                     .accessibility_label(rust_i18n::t!("app.composer.goal_clear").to_string())
                     .tooltip(rust_i18n::t!("app.composer.goal_clear").to_string())

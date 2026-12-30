@@ -1,5 +1,4 @@
-//! Route navigation state: the panel route history and the fades that play
-//! when the route or the visible conversation changes.
+//! Route navigation state: the panel route history.
 //! Extracted from `DesktopView` as an embedded sub-state cluster.
 
 use super::*;
@@ -10,8 +9,4 @@ use super::*;
 pub(crate) struct RouteNavigationState {
     /// Panel route history; see [`RouteHistory`] for its cursor invariant.
     pub(super) route_history: RouteHistory,
-    /// Fade for the visible route.
-    pub(super) route_motion: NavigationMotion<Route>,
-    /// Fade keyed by the visible conversation and whether it is empty.
-    pub(super) chat_motion: NavigationMotion<(Option<String>, bool)>,
 }

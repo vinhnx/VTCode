@@ -38,8 +38,6 @@ pub(super) fn assert_follows_code_theme(
 #[gpui_kit::test]
 fn a_code_theme_is_chosen_by_keyboard_and_cleared_by_reset(cx: &mut TestAppContext) {
     let (window, view) = open_desktop_sized(cx, 1280., 1100.);
-    // A page still fading in paints nothing.
-    cx.update(|cx| cx.set_reduce_motion(true));
     // The dark choice must apply at once; the light one only waits.
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {

@@ -223,7 +223,6 @@ impl DesktopView {
                             ),
                     ),
             )
-            .navigation_fade("custom-section-fade", true, false, cx.theme())
             .into_any_element()
     }
 }

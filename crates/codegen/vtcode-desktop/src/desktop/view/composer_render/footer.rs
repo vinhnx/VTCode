@@ -32,7 +32,6 @@ impl DesktopView {
                     .gap_1()
                     .min_w_0()
                     .when(single_row_footer, |options| options.flex_shrink_0())
-                    .fade_in("composer-secondary-fade", cx.theme())
                     .child(self.composer_trigger_pill(ComposerPill::Attach, self.render_attach_button(cx), cx))
                     .child(self.composer_trigger_pill(ComposerPill::Policy, self.render_policy_button(cx), cx))
                     .when(self.session_options_expected(), |options| {
@@ -83,8 +82,7 @@ impl DesktopView {
         // owns the right edge, and the shrinkable wrapper still truncates
         // long labels when the row is tight.
         let model_button = self.render_model_button(cx).max_w(px(COMPOSER_MODEL_MAX_WIDTH_PX));
-        let model_trigger =
-            self.composer_trigger_pill(ComposerPill::Model, model_button.fade_in("pick-model-fade", cx.theme()), cx);
+        let model_trigger = self.composer_trigger_pill(ComposerPill::Model, model_button, cx);
         let mut model_actions = div()
             .min_w_0()
             .max_w_full()

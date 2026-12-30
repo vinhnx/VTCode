@@ -1,4 +1,4 @@
-//! Composer draft input construction: geometry motion and the
+//! Composer draft input construction: geometry and the
 //! textarea element inside the composer box.
 
 use super::*;
@@ -12,19 +12,14 @@ impl DesktopView {
         // transcript tool rows).
         let composer_size = gpui_kit::component::Size::default();
         // The compact surface rests at one row and follows the draft up to
-        // five, one row at a time without easing, so the row being typed is
-        // never clipped. The tall surface is a fixed sixteen rows, so the
+        // five, one row at a time. The tall surface is a fixed sixteen rows, so the
         // toggle always shows. Long drafts switch surfaces instead of fighting
-        // for more rows; the sampled motion eases only that switch.
-        let target_lines = if composer_expanded {
+        // for more rows.
+        let lines = if composer_expanded {
             COMPOSER_EXPANDED_LINES
         } else {
             self.composer_compact_rows(cx)
         } as f32;
-        let lines = self
-            .composer_panel
-            .composer_height_motion
-            .sample(target_lines, cx.theme(), window, cx);
         let line_height = self
             .composer_panel
             .composer

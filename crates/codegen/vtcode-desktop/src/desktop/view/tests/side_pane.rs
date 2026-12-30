@@ -317,7 +317,6 @@ fn zen_hides_an_open_pane_until_asked_and_keeps_chrome_clear(cx: &mut TestAppCon
     })
     .unwrap();
     cx.run_until_parked();
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         let pane = window.find("side-pane").bounds();

@@ -1,4 +1,4 @@
-use std::{ops::Range, sync::Arc};
+use std::{collections::HashMap, ops::Range, sync::Arc};
 
 use gpui::SharedString;
 
@@ -153,7 +153,11 @@ impl DiffLineRange {
 /// One supplied source line and its display form.
 #[derive(Debug)]
 pub(crate) struct SourceLine {
+    /// Ascending within a side, so positions resolve by binary search.
     line_number: usize,
+    /// The number the patch gives the line. It differs from `line_number` only
+    /// in a file joined from several sections, whose numbers can start over.
+    patch_line_number: usize,
     text: SharedString,
     display: SharedString,
     chunks: SmallVec<[DisplayChunk; 1]>,
@@ -296,6 +300,9 @@ pub(crate) struct Hunk {
     original_lines: Range<usize>,
     /// Whether the hunk ended before its declared line counts.
     truncated: bool,
+    /// The gap before this hunk in a joined file, where the previous hunk can
+    /// belong to another section and its numbers do not measure the gap.
+    hidden_before: Option<usize>,
 }
 
 impl Hunk {
@@ -314,13 +321,16 @@ impl Hunk {
             label,
             original_lines,
             truncated,
+            hidden_before: None,
         }
     }
     /// Original lines between the previous hunk, or the file start, and this
     /// one that the patch does not supply.
     pub(crate) fn hidden_lines_before(&self, previous: Option<&Hunk>) -> usize {
-        let after = previous.map_or(1, |previous| previous.original_lines.end);
-        self.original_lines.start.saturating_sub(after)
+        self.hidden_before.unwrap_or_else(|| {
+            let after = previous.map_or(1, |previous| previous.original_lines.end);
+            self.original_lines.start.saturating_sub(after)
+        })
     }
     pub(crate) fn pairs(&self) -> Range<usize> {
         self.pairs.clone()
@@ -366,6 +376,47 @@ impl FileSide {
             source: source.into(),
             lines,
         }
+    }
+}
+
+/// One side of a file joined from several sections.
+#[derive(Default)]
+struct JoinedSide {
+    source: String,
+    lines: Vec<(usize, Range<usize>)>,
+    patch_line_numbers: Vec<usize>,
+}
+
+impl JoinedSide {
+    /// Appends a section's lines. Numbers that would repeat or go back are
+    /// moved past the last one, so every position stays unique and ordered.
+    fn append(&mut self, side: &FileSide) {
+        // A section can end without a newline; its last line must not run into
+        // the next section's first one.
+        if !self.source.is_empty() && !self.source.ends_with('\n') {
+            self.source.push('\n');
+        }
+        let first = side.lines.first().map_or(1, SourceLine::line_number);
+        let last = self.lines.last().map_or(0, |(number, _)| *number);
+        let shift = (last + 1).saturating_sub(first);
+        let base = self.source.len();
+        self.source.push_str(&side.source);
+        for line in &side.lines {
+            let source = line.source();
+            self.lines.push((
+                line.line_number + shift,
+                base + source.start..base + source.end,
+            ));
+            self.patch_line_numbers.push(line.patch_line_number);
+        }
+    }
+
+    fn finish(self, path: Option<SharedString>) -> FileSide {
+        let mut side = FileSide::new(path, self.source, self.lines);
+        for (line, number) in side.lines.iter_mut().zip(self.patch_line_numbers) {
+            line.patch_line_number = number;
+        }
+        side
     }
 }
 
@@ -443,6 +494,107 @@ impl DiffFile {
     /// errors.
     pub fn parse_with(patch: &str, options: DiffParseOptions) -> Result<Vec<Self>, DiffParseError> {
         super::parser::parse(patch, options)
+    }
+
+    /// Joins the sections that share a path into one file each, in the order the
+    /// paths first appear, so a viewer lists, counts, and collapses files rather
+    /// than sections.
+    ///
+    /// Sections are never merged into a net change: every hunk is kept, in
+    /// order, with the line numbers its own patch gives. A [`DiffLinePosition`]
+    /// in a joined file is an ordered key, which can be past those numbers.
+    /// Conflicted and unchanged files are kept as they are.
+    pub fn join_sections(files: impl IntoIterator<Item = Self>) -> Vec<Self> {
+        let mut groups: Vec<Vec<Self>> = Vec::new();
+        let mut indices: HashMap<SharedString, usize> = HashMap::new();
+        for file in files {
+            if file.is_single_column() {
+                groups.push(vec![file]);
+                continue;
+            }
+            let index = *indices.entry(file.path().clone()).or_insert(groups.len());
+            match groups.get_mut(index) {
+                Some(sections) => sections.push(file),
+                None => groups.push(vec![file]),
+            }
+        }
+        groups.into_iter().filter_map(Self::join).collect()
+    }
+
+    /// Joins sections of one path; `None` only without sections.
+    fn join(mut sections: Vec<Self>) -> Option<Self> {
+        if sections.len() < 2 {
+            return sections.pop();
+        }
+        let (first, last) = (sections.first()?, sections.last()?);
+        let status = match (first.status(), last.status()) {
+            (_, DiffFileStatus::Deleted) => DiffFileStatus::Deleted,
+            (
+                status @ (DiffFileStatus::Added | DiffFileStatus::Renamed | DiffFileStatus::Copied),
+                _,
+            ) => status,
+            _ => DiffFileStatus::Modified,
+        };
+        let original_path = first.original_path().cloned();
+        // A file added and then deleted has neither path at the ends.
+        let modified_path = last.modified_path().cloned().or_else(|| {
+            original_path
+                .is_none()
+                .then(|| first.modified_path().cloned())
+                .flatten()
+        });
+        let language = sections
+            .iter()
+            .find_map(|file| file.language_override().cloned());
+        let binary = sections.iter().any(Self::is_binary);
+        let digits = sections.iter().map(Self::line_number_digits).max()?;
+
+        let (mut original, mut modified) = (JoinedSide::default(), JoinedSide::default());
+        let (mut pairs, mut hunks) = (Vec::new(), Vec::new());
+        let mut extended_headers: Vec<SharedString> = Vec::new();
+        for file in &sections {
+            for header in file.extended_headers() {
+                if !extended_headers.contains(header) {
+                    extended_headers.push(header.clone());
+                }
+            }
+            let shifted = |range: &Range<usize>, by: usize| range.start + by..range.end + by;
+            let (old_base, new_base, pair_base) =
+                (original.lines.len(), modified.lines.len(), pairs.len());
+            let mut previous = None;
+            for hunk in file.hunks() {
+                hunks.push(Hunk {
+                    pairs: shifted(&hunk.pairs, pair_base),
+                    original: shifted(&hunk.original, old_base),
+                    modified: shifted(&hunk.modified, new_base),
+                    hidden_before: Some(hunk.hidden_lines_before(previous)),
+                    ..hunk.clone()
+                });
+                previous = Some(hunk);
+            }
+            pairs.extend(file.pairs().iter().map(|pair| {
+                LinePair::new(
+                    pair.original.map(|ix| ix + old_base),
+                    pair.modified.map(|ix| ix + new_base),
+                    pair.changed,
+                )
+            }));
+            original.append(file.side(DiffSide::Original));
+            modified.append(file.side(DiffSide::Modified));
+        }
+        let mut file = Self::new(
+            status,
+            original.finish(original_path),
+            modified.finish(modified_path),
+            pairs,
+            hunks,
+            extended_headers,
+            binary,
+        );
+        // The ordered keys can be wider than any number that is shown.
+        Arc::get_mut(&mut file.inner)?.line_number_digits = digits;
+        file.language = language;
+        Some(file)
     }
 
     /// Assembles a parsed file, pairing counterpart lines and deriving its
@@ -627,6 +779,11 @@ impl DiffFile {
     pub(crate) fn line_number(&self, side: DiffSide, index: usize) -> usize {
         self.lines(side)[index].line_number
     }
+    /// The number shown for the line at `index` on `side`: the one its own patch
+    /// gives, also in a file from [`Self::join_sections`].
+    pub(crate) fn patch_line_number(&self, side: DiffSide, index: usize) -> usize {
+        self.lines(side)[index].patch_line_number
+    }
     pub(crate) fn line_index(&self, side: DiffSide, line: usize) -> Option<usize> {
         self.lines(side)
             .binary_search_by_key(&line, |source| source.line_number)
@@ -776,6 +933,7 @@ fn source_line(source: &str, range: Range<usize>, line_number: usize) -> SourceL
         .collect();
     SourceLine {
         line_number,
+        patch_line_number: line_number,
         text,
         display,
         chunks,
@@ -945,6 +1103,98 @@ mod tests {
         let deleted = fixture::document(Some(("old", "one\n")), None);
         assert_eq!((deleted.additions(), deleted.deletions()), (0, 1));
         assert!(fixture::document(None, Some(("empty", ""))).has_changes());
+    }
+
+    fn numbers(file: &DiffFile, side: DiffSide) -> Vec<(usize, usize)> {
+        (0..file.lines_count(side))
+            .map(|ix| (file.line_number(side, ix), file.patch_line_number(side, ix)))
+            .collect()
+    }
+
+    #[test]
+    fn joined_sections_keep_every_change_under_its_own_line_numbers() {
+        // An edit, an edit of another file, and the revert of the first one.
+        let files = DiffFile::parse(concat!(
+            "--- a/one.rs\n+++ b/one.rs\n@@ -8,2 +8,3 @@\n keep\n+added\n tail\n",
+            "--- a/two.rs\n+++ b/two.rs\n@@ -1 +1 @@\n-x\n+y\n",
+        ))
+        .unwrap();
+        let revert =
+            DiffFile::parse("--- a/one.rs\n+++ b/one.rs\n@@ -8,3 +8,2 @@\n keep\n-added\n tail\n")
+                .unwrap();
+        let joined = DiffFile::join_sections(files.into_iter().chain(revert));
+        let paths: Vec<_> = joined.iter().map(|file| file.path().as_str()).collect();
+        assert_eq!(paths, ["one.rs", "two.rs"]);
+        let file = &joined[0];
+        assert_eq!((file.additions(), file.deletions()), (1, 1));
+        assert_eq!(file.status(), DiffFileStatus::Modified);
+        // Positions stay unique and ordered; the shown numbers start over.
+        assert_eq!(
+            numbers(file, DiffSide::Original),
+            [(8, 8), (9, 9), (10, 8), (11, 9), (12, 10)]
+        );
+        assert_eq!(
+            numbers(file, DiffSide::Modified),
+            [(8, 8), (9, 9), (10, 10), (11, 8), (12, 9)]
+        );
+        for (ix, (key, _)) in numbers(file, DiffSide::Original).into_iter().enumerate() {
+            assert_eq!(file.line_index(DiffSide::Original, key), Some(ix));
+        }
+        // Each section reports the gap its own patch leaves.
+        let hunks = file.hunks();
+        assert_eq!(hunks[0].hidden_lines_before(None), 7);
+        assert_eq!(hunks[1].hidden_lines_before(hunks.first()), 7);
+        let texts: Vec<_> = file.source_lines().map(|(_, text)| text.as_str()).collect();
+        assert_eq!(texts, ["keep", "added", "tail", "keep", "added", "tail"]);
+    }
+
+    #[test]
+    fn joining_separates_a_section_that_ends_without_a_newline() {
+        let patch = |old: &str, new: &str| {
+            let end = "\\ No newline at end of file\n";
+            DiffFile::parse(&format!(
+                "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-{old}\n{end}+{new}\n{end}"
+            ))
+            .unwrap()
+        };
+        let joined =
+            DiffFile::join_sections(patch("one", "two").into_iter().chain(patch("two", "three")));
+        assert_eq!(joined.len(), 1);
+        assert_eq!(joined[0].source(DiffSide::Modified), "two\nthree");
+        assert_eq!(
+            joined[0].text_for_lines(DiffSide::Original, 1, 2),
+            "one\ntwo"
+        );
+    }
+
+    #[test]
+    fn a_joined_file_reports_its_overall_status_and_paths() {
+        let added = "--- /dev/null\n+++ b/a.rs\n@@ -0,0 +1 @@\n+a\n";
+        let edited = "--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-a\n+b\n";
+        let deleted = "--- a/a.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-b\n";
+        for (patches, status, original, modified) in [
+            ([added, edited], DiffFileStatus::Added, false, true),
+            ([edited, deleted], DiffFileStatus::Deleted, true, false),
+            ([added, deleted], DiffFileStatus::Deleted, false, true),
+            // A type change is a deletion and an addition of one path.
+            ([deleted, added], DiffFileStatus::Modified, true, true),
+        ] {
+            let sections = patches
+                .iter()
+                .flat_map(|patch| DiffFile::parse(patch).unwrap());
+            let joined = DiffFile::join_sections(sections);
+            assert_eq!(joined.len(), 1);
+            let file = &joined[0];
+            assert_eq!((file.path().as_str(), file.status()), ("a.rs", status));
+            assert_eq!(
+                (
+                    file.original_path().is_some(),
+                    file.modified_path().is_some()
+                ),
+                (original, modified)
+            );
+        }
+        assert!(DiffFile::join_sections([]).is_empty());
     }
 
     #[test]

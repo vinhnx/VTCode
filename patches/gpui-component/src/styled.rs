@@ -76,6 +76,41 @@ pub(crate) fn popover_shadow(ring: Hsla, strength: f32) -> Vec<BoxShadow> {
     ]
 }
 
+/// Ink of the ring around a menu, stronger than [`POPOVER_RING_INK`].
+const MENU_RING_INK: f32 = 0.18;
+
+/// The same ring on a dark surface, where black shadows barely show and the
+/// ring has to carry the edge.
+const MENU_RING_INK_DARK: f32 = 0.28;
+
+/// The shadow of a menu, which opens over arbitrary content at the pointer.
+///
+/// VT Code addition: [`popover_shadow`] is tuned for a panel beside its
+/// trigger, and leaves a menu over dense text hard to tell from that text.
+/// Three layers lift it: the ring draws the edge in either appearance, a tight
+/// contact shadow grounds it, and a wide ambient one dims what lies around it.
+/// A dark surface swallows black ink, so it spends twice as much.
+///
+/// Every layer is drawn at rest; a menu opens without an animation.
+pub(crate) fn menu_shadow(cx: &App) -> Vec<BoxShadow> {
+    let theme = cx.theme();
+    let (ring, depth) = if theme.is_dark() {
+        (MENU_RING_INK_DARK, 2.)
+    } else {
+        (MENU_RING_INK, 1.)
+    };
+    let ink = |alpha: f32| hsla(0., 0., 0., alpha * depth);
+    vec![
+        BoxShadow::new(px(0.), px(0.), theme.foreground.alpha(ring))
+            .blur_radius(px(0.))
+            .spread_radius(px(1.)),
+        BoxShadow::new(px(0.), px(2.), ink(0.14)).blur_radius(px(3.)),
+        BoxShadow::new(px(0.), px(12.), ink(0.22))
+            .blur_radius(px(16.))
+            .spread_radius(px(-2.)),
+    ]
+}
+
 /// shadcn/ui's `shadow-lg`, the elevation it lifts a toast to, at `strength` of
 /// its full ink.
 ///

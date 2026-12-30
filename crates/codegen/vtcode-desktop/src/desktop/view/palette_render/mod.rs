@@ -198,7 +198,7 @@ impl DesktopView {
             })
             .on_action(|_: &gpui_kit::base::actions::Cancel, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(command.navigation_fade(("command-palette-content", state.entity_id()), true, false, cx.theme()))
+            .child(command)
             .focus_trap(COMMAND_PALETTE_ELEMENT_ID, &self.palette_panel.palette_focus);
         if composer_popup {
             // Pill-owned kinds anchor to their trigger pill's recorded

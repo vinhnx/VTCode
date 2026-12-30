@@ -72,7 +72,6 @@ fn composer_labels_scale_with_the_ui_font_size(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         view.submissions.first_submission = None;
     });
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.click("composer-effort", cx);
@@ -160,7 +159,6 @@ fn composer_popup_rows_scale_with_the_ui_font_size(cx: &mut TestAppContext) {
         provider: "anthropic".into(),
         model: "claude-sonnet-5".into(),
     });
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
         window.click("composer-effort", cx);

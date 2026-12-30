@@ -71,6 +71,18 @@ impl DesktopView {
     fn side_pane_tab_meta(&self, tab: &SidePaneTab, cx: &App) -> Option<String> {
         match tab {
             SidePaneTab::Overview => self.context_percent().map(|percent| format!("{percent}%")),
+            SidePaneTab::Goal => self.goal_bar.goal_snapshot.as_ref().map(|snapshot| {
+                format!(
+                    "{} · {}",
+                    super::super::goal::goal_state_label(snapshot.state),
+                    super::super::goal::goal_live_elapsed_label(snapshot, self.goal_bar.goal_snapshot_at)
+                )
+            }),
+            SidePaneTab::Tasks => self
+                .tracker_snapshot
+                .as_ref()
+                .filter(|snapshot| !snapshot.items.is_empty())
+                .map(|snapshot| format!("{}/{}", snapshot.completed, snapshot.total)),
             SidePaneTab::Activity => {
                 let running = self.activity_tasks().running.len();
                 (running > 0).then(|| rust_i18n::t!("app.side_pane.running_count", count = running).to_string())

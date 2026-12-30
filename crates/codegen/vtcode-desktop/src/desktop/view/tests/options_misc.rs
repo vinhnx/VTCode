@@ -327,13 +327,11 @@ fn thread_browser_row_load_selects_thread_and_closes(cx: &mut TestAppContext) {
 
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let chat_motion = view.read(cx).routes.chat_motion.started_at;
         window.click("nav-browse-threads", cx);
         window.render_frame(cx);
         window.click("browser-session-load-me", cx);
         window.render_frame(cx);
         assert!(window.try_find("thread-browser").is_none(), "loading dismisses the browser");
-        assert_eq!(view.read(cx).routes.chat_motion.started_at, chat_motion, "the old workspace does not fade");
     })
     .unwrap();
     let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
@@ -344,7 +342,7 @@ fn thread_browser_row_load_selects_thread_and_closes(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn thread_browser_fast_load_reveals_the_new_thread_forward(cx: &mut TestAppContext) {
+fn thread_browser_fast_load_opens_the_new_thread(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, _requests) = tokio::sync::mpsc::channel(4);
     let session = browser_session("fast-load", "/work/other", Some(9), 0);
@@ -376,8 +374,6 @@ fn thread_browser_fast_load_reveals_the_new_thread_forward(cx: &mut TestAppConte
         window.render_frame(cx);
         let view = view.read(cx);
         assert_eq!(view.selected_session_id.as_deref(), Some("fast-load"));
-        assert!(view.routes.chat_motion.started_at.is_some());
-        assert!(!view.routes.chat_motion.returning);
     })
     .unwrap();
 }
@@ -711,7 +707,6 @@ fn effort_option_click_commits_the_supported_level(cx: &mut TestAppContext) {
 fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
     let (window, view) = open_desktop(cx);
     let (commands, mut requests) = tokio::sync::mpsc::channel(8);
-    settle_fade_animations(cx);
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, _| {
             view.backend = Some(BackendHandle { commands });

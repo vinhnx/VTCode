@@ -93,7 +93,6 @@ impl DesktopView {
                             ),
                     ),
             )
-            .navigation_fade("workspace-trust-consent-fade", true, false, cx.theme())
             .into_any_element()
     }
 }

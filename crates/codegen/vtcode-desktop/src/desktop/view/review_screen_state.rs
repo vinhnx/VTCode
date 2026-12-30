@@ -31,7 +31,7 @@ pub(crate) struct ReviewScreenState {
     pub(super) review_scroll: ScrollHandle,
 }
 
-/// One file in a diff, however many sections the diff gives it.
+/// One file in a diff.
 pub(super) struct ReviewFile<'a> {
     pub(super) path: &'a str,
     pub(super) additions: usize,
@@ -40,19 +40,13 @@ pub(super) struct ReviewFile<'a> {
     pub(super) complete: bool,
 }
 
-/// Recorded edits repeat a file in adjacent sections, one per edit. Counting
-/// and navigation work on files.
-fn review_files(sections: &[PatchFile]) -> impl Iterator<Item = ReviewFile<'_>> {
-    sections
-        .chunk_by(|left, right| left.path() == right.path())
-        .filter_map(|sections| {
-            Some(ReviewFile {
-                path: sections.first()?.path().as_str(),
-                additions: sections.iter().map(PatchFile::additions).sum(),
-                deletions: sections.iter().map(PatchFile::deletions).sum(),
-                complete: true,
-            })
-        })
+fn review_files(files: &[PatchFile]) -> impl Iterator<Item = ReviewFile<'_>> {
+    files.iter().map(|file| ReviewFile {
+        path: file.path().as_str(),
+        additions: file.additions(),
+        deletions: file.deletions(),
+        complete: true,
+    })
 }
 
 impl ReviewScreenState {
@@ -90,18 +84,18 @@ impl ReviewScreenState {
         let Some(viewer) = self.shown_viewer() else {
             return Vec::new();
         };
-        let sections = review_files(viewer.read(cx).files());
+        let files = review_files(viewer.read(cx).files());
         let review = self.workspace_review.as_ref().filter(|_| self.recorded.is_none());
         let Some((review, listed)) = review
             .and_then(|review| Some((review, &review.snapshot.as_ref()?.files)))
-            .filter(|(_, files)| !files.is_empty())
+            .filter(|(_, listed)| !listed.is_empty())
         else {
-            return sections.collect();
+            return files.collect();
         };
         let mut in_diff: HashMap<&str, ReviewFile<'a>> = HashMap::new();
         let mut unlisted = Vec::new();
         let listed_paths: HashSet<&str> = listed.iter().map(|file| file.path.as_str()).collect();
-        for file in sections {
+        for file in files {
             if listed_paths.contains(file.path) {
                 let _previous = in_diff.insert(file.path, file);
             } else {

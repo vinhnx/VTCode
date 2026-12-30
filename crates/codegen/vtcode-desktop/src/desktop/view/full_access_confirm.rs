@@ -197,7 +197,6 @@ impl DesktopView {
                             ),
                     ),
             )
-            .navigation_fade("full-access-confirm-fade", true, false, cx.theme())
             .into_any_element()
     }
 }

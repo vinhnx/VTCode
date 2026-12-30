@@ -165,47 +165,23 @@ fn composer_expand_toggles_a_tall_edit_surface_without_losing_the_draft(cx: &mut
 }
 
 #[gpui_kit::test]
-fn composer_height_toggle_eases_between_surfaces(cx: &mut TestAppContext) {
-    let (window, view) = open_desktop(cx);
-    let expanded_rows = super::super::composer_render::COMPOSER_EXPANDED_LINES as f32;
-    let compact = cx
-        .update_window(window, |_, window, cx| {
+fn composer_height_toggle_applies_on_the_next_frame(cx: &mut TestAppContext) {
+    let (window, _view) = open_desktop(cx);
+    // The clock never advances, so an eased height would show here.
+    cx.update_window(window, |_, window, cx| {
+        let mut height_after_toggle = || {
+            window.click("composer-expand", cx);
             window.render_frame(cx);
-            view.read(cx).composer_panel.composer_height_motion.sampled()
-        })
-        .unwrap();
-
-    cx.update_window(window, |_, window, cx| window.click("composer-expand", cx))
-        .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(60));
-    let mid = cx
-        .update_window(window, |_, window, cx| {
+            let next = window.find("message-composer-frame").bounds().size.height;
             window.render_frame(cx);
-            view.read(cx).composer_panel.composer_height_motion.sampled()
-        })
-        .unwrap();
-    assert!(mid > compact && mid < expanded_rows, "the toggle must ease, not jump: {compact} -> {mid}");
-
-    cx.executor().advance_clock(Duration::from_secs(1));
-    let settled = cx
-        .update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            view.read(cx).composer_panel.composer_height_motion.sampled()
-        })
-        .unwrap();
-    assert_eq!(settled, expanded_rows);
-
-    // Retarget mid-flight: the reverse starts from the painted value.
-    cx.update_window(window, |_, window, cx| window.click("composer-expand", cx))
-        .unwrap();
-    cx.executor().advance_clock(Duration::from_millis(60));
-    let reversing = cx
-        .update_window(window, |_, window, cx| {
-            window.render_frame(cx);
-            view.read(cx).composer_panel.composer_height_motion.sampled()
-        })
-        .unwrap();
-    assert!(reversing < expanded_rows && reversing > compact, "reversal must resume mid-surface: {reversing}");
+            assert_eq!(window.find("message-composer-frame").bounds().size.height, next, "the first frame is final");
+            next
+        };
+        let expanded = height_after_toggle();
+        let compact = height_after_toggle();
+        assert!(expanded > compact, "{expanded:?} vs {compact:?}");
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]
