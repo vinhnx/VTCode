@@ -33,10 +33,12 @@ pub(super) struct CachedDynamicModelStore {
 }
 
 /// Merge `entries` into the saved ones. Another process can have asked a server
-/// since these were loaded, so an older entry never replaces a newer one.
-fn merge_newer(saved: &mut CacheEntries, entries: CacheEntries) {
+/// since these were loaded, so an older entry never replaces a newer one. A date
+/// after `now` comes from a clock that was wrong and counts as the oldest.
+fn merge_newer(saved: &mut CacheEntries, entries: CacheEntries, now: u64) {
+    let date = |entry: &CachedDynamicModelEntry| Some(entry.fetched_at).filter(|&date| date <= now);
     for (key, entry) in entries {
-        if saved.get(&key).is_none_or(|known| known.fetched_at <= entry.fetched_at) {
+        if saved.get(&key).is_none_or(|known| date(known) <= date(&entry)) {
             saved.insert(key, entry);
         }
     }
@@ -148,7 +150,7 @@ impl CachedDynamicModelStore {
                 Err(error) if is_not_found(&error) => HashMap::new(),
                 Err(error) => return Err(error),
             };
-            merge_newer(&mut merged, entries);
+            merge_newer(&mut merged, entries, unix_now());
             let serialized = serde_json::to_vec_pretty(&merged)?;
             VtCodePaths::write_private_file_atomic(&path, &serialized)?;
             Ok(())
@@ -200,7 +202,7 @@ impl CachedDynamicModelStore {
         let (normalized_base_url, resolved_base) = normalize_base_url(provider, base_url.as_deref());
         base_url = normalized_base_url;
         let key = Self::cache_key(provider, &resolved_base);
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let now = unix_now();
 
         if let Some(models) = self.fresh_models_for_base(provider, &resolved_base) {
             debug_assert!(self.entries.contains_key(&key));
@@ -243,12 +245,17 @@ impl CachedDynamicModelStore {
 
     fn fresh_models_for_base(&self, provider: Provider, resolved_base: &str) -> Option<Vec<String>> {
         let key = Self::cache_key(provider, resolved_base);
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let now = unix_now();
         self.entries.get(&key).and_then(|entry| {
-            (!self.expired && now.saturating_sub(entry.fetched_at) <= DYNAMIC_MODEL_CACHE_TTL_SECS)
-                .then(|| entry.models.clone())
+            // A date in the future has no age, so it cannot be fresh.
+            let age = now.checked_sub(entry.fetched_at)?;
+            (!self.expired && age <= DYNAMIC_MODEL_CACHE_TTL_SECS).then(|| entry.models.clone())
         })
     }
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
 fn normalize_base_url(provider: Provider, base_url: Option<&str>) -> (Option<String>, String) {
@@ -394,10 +401,34 @@ mod tests {
         };
         for (fetched_at, kept) in [(99, "saved"), (100, "probed"), (101, "probed")] {
             let mut entries = saved("saved", 100);
-            merge_newer(&mut entries, saved("probed", fetched_at));
+            merge_newer(&mut entries, saved("probed", fetched_at), 101);
             let models: Vec<_> = entries.into_values().flat_map(|entry| entry.models).collect();
             assert_eq!(models, [kept], "probed at {fetched_at}");
         }
+
+        // The clock was ahead when a list was dated 100, so that date proves
+        // nothing, whether the list is on disk or still in memory.
+        for (on_disk, in_memory) in [(("wrong", 100), ("right", 98)), (("right", 98), ("wrong", 100))] {
+            let mut entries = saved(on_disk.0, on_disk.1);
+            merge_newer(&mut entries, saved(in_memory.0, in_memory.1), 99);
+            assert!(entries.into_values().all(|entry| entry.models == ["right"]), "{on_disk:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_list_saved_in_the_future_is_not_fresh() {
+        let mut store = CachedDynamicModelStore::with_entries([(
+            Provider::Ollama,
+            default_provider_base(Provider::Ollama),
+            unix_now() + 86_400,
+            "saved",
+        )]);
+        assert!(store.fresh_models(Provider::Ollama, None).is_none());
+        let (result, warning) = store
+            .fetch_with_cache(Provider::Ollama, None, |_| async { Ok(vec!["probed".to_string()]) })
+            .await;
+        assert_eq!(result.unwrap(), ["probed"]);
+        assert!(warning.is_none());
     }
 
     #[tokio::test]
