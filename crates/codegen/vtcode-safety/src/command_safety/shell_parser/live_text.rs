@@ -30,6 +30,9 @@ pub(super) enum LiveText {
     Ambiguous(usize),
 }
 
+/// Deepest parentheses that are followed inside `$((`.
+const MAX_ARITHMETIC_DEPTH: usize = 32;
+
 struct Heredoc {
     delimiter: Vec<u8>,
     /// A quoted delimiter turns off expansion in the body.
@@ -60,6 +63,7 @@ pub(super) fn has_live_expansion(script: &str) -> bool {
     scan(script, |event| {
         found = match event {
             LiveText::Substitution(..) | LiveText::QuotedDollar | LiveText::Escaped(_) | LiveText::Ambiguous(_) => true,
+            LiveText::Plain(at, b'(') => !starts_command_group(script.as_bytes(), at),
             LiveText::Plain(_, byte) => is_expansion_byte(byte),
             LiveText::HeredocBodies { .. } => false,
         };
@@ -77,6 +81,19 @@ fn is_expansion_byte(byte: u8) -> bool {
     matches!(byte, b'\\' | b'$' | b'`' | b'{' | b'}' | b'*' | b'?' | b'[' | b']')
 }
 
+/// Whether the `(` at `at` stands where a command can, or directly after `<` or
+/// `>`. Anywhere else zsh reads a glob, whose qualifiers can run code: `.(e:id:)`.
+fn starts_command_group(bytes: &[u8], at: usize) -> bool {
+    let before = &bytes[..at];
+    if matches!(before.last(), Some(b'<' | b'>')) {
+        return true;
+    }
+    before
+        .iter()
+        .rfind(|byte| !matches!(byte, b' ' | b'\t'))
+        .is_none_or(|byte| matches!(byte, b';' | b'&' | b'|' | b'(' | b'\n'))
+}
+
 /// Report the live text of `script` until it ends, `visit` breaks, or the
 /// script becomes ambiguous.
 pub(super) fn scan(script: &str, mut visit: impl FnMut(LiveText) -> ControlFlow<()>) {
@@ -86,15 +103,20 @@ pub(super) fn scan(script: &str, mut visit: impl FnMut(LiveText) -> ControlFlow<
 fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>) -> ControlFlow<()> {
     let mut at = 0;
     let mut in_double_quote = false;
+    // Closing bytes of the expansions open inside the current double quotes.
+    let mut quoted_closers: Vec<u8> = Vec::new();
     let mut in_comment = false;
     // `#` starts a comment only here.
     let mut at_word_start = true;
     // Unescaped `$` directly before this byte: an odd count makes `'` ANSI-C.
     let mut dollars = 0usize;
+    // Whether the current word holds a `$`, so that `[` may be a subscript.
+    let mut word_expands = false;
     // Closing bytes of open `((`, `[`, and `${`, where `<<` can be a shift.
     let mut closers: Vec<u8> = Vec::new();
-    // Depth of `closers` around the outermost `((` or `$[`.
-    let mut arithmetic: Option<usize> = None;
+    // Depth of `closers` around the outermost arithmetic, `${`, or subscript.
+    // Shells differ there on whether single quotes stop expansion.
+    let mut unclear_quotes: Option<usize> = None;
     let mut heredocs: Vec<Heredoc> = Vec::new();
     let mut unclear_heredoc = false;
 
@@ -105,9 +127,23 @@ fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>
         if in_double_quote {
             match byte {
                 b'\\' => at += 1,
-                b'"' => in_double_quote = false,
-                b'$' => visit(LiveText::QuotedDollar)?,
-                _ => {}
+                b'"' if quoted_closers.is_empty() => in_double_quote = false,
+                // Such a quote can close the outer one, nest, or be plain text.
+                b'"' | b'\'' if !quoted_closers.is_empty() => {
+                    let Some(end) = plain_quote_end(bytes, at) else {
+                        return visit(LiveText::Ambiguous(at));
+                    };
+                    at = end;
+                    continue;
+                }
+                b'$' => {
+                    visit(LiveText::QuotedDollar)?;
+                    if let Some((close, opener)) = expansion_opener(bytes, at) {
+                        quoted_closers.extend(close);
+                        at = opener;
+                    }
+                }
+                _ => track_nesting(&mut quoted_closers, byte),
             }
             at += 1;
             continue;
@@ -134,9 +170,15 @@ fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>
         let after_dollar = dollars % 2 == 1;
         at_word_start = is_word_boundary(byte);
         dollars = if byte == b'$' { dollars + 1 } else { 0 };
+        word_expands = byte == b'$' || (word_expands && !word_started_here);
         match byte {
-            // Arithmetic expands even inside single quotes.
-            b'\'' if arithmetic.is_some() => return visit(LiveText::Ambiguous(at)),
+            b'\'' if unclear_quotes.is_some() => {
+                let Some(end) = plain_quote_end(bytes, at) else {
+                    return visit(LiveText::Ambiguous(at));
+                };
+                at = end;
+                continue;
+            }
             b'\'' => {
                 let Some(end) = single_quoted_end(bytes, at + 1, after_dollar) else {
                     return visit(LiveText::Ambiguous(at));
@@ -153,20 +195,23 @@ fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>
                 in_comment = true;
             }
             b'(' if bytes.get(skip_continuations(bytes, at + 1)) == Some(&b'(') => {
-                arithmetic = arithmetic.or(Some(closers.len()));
+                unclear_quotes = unclear_quotes.or(Some(closers.len()));
                 closers.push(b')');
             }
             b'(' if !closers.is_empty() => closers.push(b')'),
             b'[' => {
-                if after_dollar {
-                    arithmetic = arithmetic.or(Some(closers.len()));
+                if word_expands {
+                    unclear_quotes = unclear_quotes.or(Some(closers.len()));
                 }
                 closers.push(b']');
             }
-            b'{' if after_dollar => closers.push(b'}'),
+            b'{' if after_dollar => {
+                unclear_quotes = unclear_quotes.or(Some(closers.len()));
+                closers.push(b'}');
+            }
             _ if closers.last() == Some(&byte) => {
                 let _closed = closers.pop();
-                arithmetic = arithmetic.filter(|depth| closers.len() > *depth);
+                unclear_quotes = unclear_quotes.filter(|depth| closers.len() > *depth);
             }
             b'<' if bytes[at..].starts_with(b"<<<") => {
                 at += 3;
@@ -217,19 +262,97 @@ fn scan_events(bytes: &[u8], visit: &mut impl FnMut(LiveText) -> ControlFlow<()>
     ControlFlow::Continue(())
 }
 
-/// Whether a substitution starts at `at`. `$((` is arithmetic: the scan goes
-/// on inside it, so a nested substitution is reported at its own offset.
+/// Whether a substitution starts at `at`. The scan goes on inside arithmetic,
+/// so a nested substitution is reported at its own offset.
 fn substitution_at(bytes: &[u8], at: usize) -> Option<SubstitutionKind> {
     match bytes.get(at)? {
         b'`' => Some(SubstitutionKind::Backtick),
         b'$' => {
             let open = skip_continuations(bytes, at + 1);
-            let is_substitution =
-                bytes.get(open) == Some(&b'(') && bytes.get(skip_continuations(bytes, open + 1)) != Some(&b'(');
-            is_substitution.then_some(SubstitutionKind::DollarParen)
+            let inner = skip_continuations(bytes, open + 1);
+            match bytes.get(open)? {
+                b'(' => (!is_arithmetic(bytes, inner)).then_some(SubstitutionKind::DollarParen),
+                // Bash 5.3 runs `${ command; }` and `${| command; }`.
+                b'{' => matches!(bytes.get(inner), Some(b' ' | b'\t' | b'\n' | b'|'))
+                    .then_some(SubstitutionKind::DollarBrace),
+                _ => None,
+            }
         }
         _ => None,
     }
+}
+
+/// Whether the second `(` of a `$((` is at `open` and `))` closes it. Otherwise
+/// a subshell starts a command substitution, as in `$((date) )`. Quotes or a
+/// comment that could hide the end count against arithmetic.
+fn is_arithmetic(bytes: &[u8], open: usize) -> bool {
+    if bytes.get(open) != Some(&b'(') {
+        return false;
+    }
+    let mut depth = 0usize;
+    let mut at = open;
+    while let Some(&byte) = bytes.get(at) {
+        match byte {
+            // The limit keeps deeply nested input from being read over and over.
+            b'(' if depth == MAX_ARITHMETIC_DEPTH => return false,
+            b'(' => depth += 1,
+            b')' if depth == 1 => return bytes.get(skip_continuations(bytes, at + 1)) == Some(&b')'),
+            b')' => depth -= 1,
+            b'\'' | b'"' => {
+                let text = &bytes[at + 1..];
+                let Some(length) = text.iter().position(|other| *other == byte) else {
+                    return false;
+                };
+                if text[..length].iter().any(|byte| b"()'\"\\".contains(byte)) {
+                    return false;
+                }
+                at += length + 1;
+            }
+            b'\\' if bytes.get(at + 1) != Some(&b'\n') => return false,
+            b'#' if is_word_boundary(bytes[at - 1]) => return false,
+            _ => {}
+        }
+        at += 1;
+    }
+    false
+}
+
+/// Closing bytes of the `${`, `$[`, or `$((` that starts at `at`, and the offset
+/// of its last byte.
+fn expansion_opener(bytes: &[u8], at: usize) -> Option<(&'static [u8], usize)> {
+    let open = skip_continuations(bytes, at + 1);
+    match bytes.get(open)? {
+        b'{' => Some((b"}", open)),
+        b'[' => Some((b"]", open)),
+        b'(' => {
+            let second = skip_continuations(bytes, open + 1);
+            (bytes.get(second) == Some(&b'(')).then_some((b"))", second))
+        }
+        _ => None,
+    }
+}
+
+/// Follow `byte` inside the innermost expansion of `closers`.
+fn track_nesting(closers: &mut Vec<u8>, byte: u8) {
+    match (closers.last(), byte) {
+        (Some(b'}'), b'{') | (Some(b']'), b'[') | (Some(b')'), b'(') => closers.extend_from_within(closers.len() - 1..),
+        (Some(close), _) if *close == byte => {
+            let _closed = closers.pop();
+        }
+        _ => {}
+    }
+}
+
+/// Offset after the quoted text that starts at `at`, when that text is so plain
+/// that the script reads the same whether or not its quotes count.
+fn plain_quote_end(bytes: &[u8], at: usize) -> Option<usize> {
+    let quote = bytes.get(at)?;
+    let text = bytes.get(at + 1..)?;
+    let length = text.iter().position(|byte| byte == quote)?;
+    text[..length]
+        .iter()
+        .all(|byte| byte.is_ascii_alphanumeric() || b" _-./,:".contains(byte))
+        .then_some(at + length + 2)
 }
 
 /// The shell removes a backslash and newline before it reads tokens.

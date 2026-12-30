@@ -186,6 +186,26 @@ const LIVE_HEREDOC_SUBSTITUTIONS: &[(&str, &str)] = &[
     ("single quotes in arithmetic", "echo $(('$(RAN)'))"),
     ("single quotes in old arithmetic", "echo $['$(RAN)']"),
     ("shift in arithmetic", "echo $((1<<2))\n'\n2\n' $(RAN)\n"),
+    ("double quotes nested in a default", "echo \"${x:-\"'$(RAN)'\"}\""),
+    ("double quotes nested after a brace", "echo \"${x:-{\"'$(RAN)'\"}\""),
+    ("double quotes nested in arithmetic", "echo \"$(( \"'$(RAN)'\" ))\""),
+    ("double quotes nested in old arithmetic", "echo \"$[ \"'$(RAN)'\" ]\""),
+    ("heredoc opener nested in a default", "echo \"${x:-\"<<'E'\n$(RAN)\nE\n\"}\""),
+    ("single quotes in a pattern", "echo \"'${x#\"'$(RAN)'\"}'\""),
+    ("single quotes in an offset", "echo ${x:1:'$(RAN)'}"),
+    ("single quotes in a braced subscript", "echo ${a['$(RAN)']}"),
+    ("single quotes in a subscript", "echo $a['$(RAN)']"),
+    ("single quotes in a special subscript", "echo $@['$(RAN)']"),
+    ("single quotes in a second index", "echo $a[1,'$(RAN)']"),
+    ("ANSI-C quotes in nested patterns", "echo ${x#${x#$'$(RAN)'}}"),
+    ("subshell first in a substitution", "echo $((RAN) )"),
+    ("subshell first in a quoted substitution", "echo \"$((RAN); (RAN))\""),
+    ("quoted end of arithmetic", "echo $((echo \"))\"; RAN) )"),
+    ("commented end of arithmetic", "echo $((RAN # ))\n) )"),
+    ("function substitution", "echo ${ RAN; }"),
+    ("function substitution on its own line", "echo \"${\nRAN\n}\""),
+    ("function substitution with a reply", "echo ${| RAN; }"),
+    ("single quotes in a default in an array", "echo a=(${x:-'[[ $(RAN) ]]'})"),
 ];
 
 #[test]
@@ -228,6 +248,32 @@ fn live_substitutions_count_as_dynamic_syntax() {
         assert!(shell_parser::contains_dynamic_shell_syntax(script), "{script:?}");
     }
     for script in ["rg 'it$x' src # its", "cat 'a' # b\nls '*.rs'"] {
+        assert!(!shell_parser::contains_dynamic_shell_syntax(script), "{script:?}");
+    }
+}
+
+/// zsh runs `RAN` here: a group after a word can carry glob qualifiers.
+#[test]
+fn zsh_glob_qualifiers_count_as_dynamic_syntax() {
+    for script in [
+        "ls .(e:RAN:)",
+        "ls .(e:'RAN':)",
+        "ls .(+RAN)",
+        "ls '.'(e:RAN:)",
+        "ls =(RAN)",
+        "ls a=('[[ $(RAN) ]]')",
+        "ls ('[[ $(RAN) ]]')",
+    ] {
+        assert!(shell_parser::contains_dynamic_shell_syntax(script), "{script:?}");
+    }
+    for script in [
+        "(cd src && ls)",
+        "ls; (pwd)",
+        "true && ( (pwd) )",
+        "pwd\n(ls)",
+        "diff <(ls a) <(ls b)",
+        "rg 'f(x)'",
+    ] {
         assert!(!shell_parser::contains_dynamic_shell_syntax(script), "{script:?}");
     }
 }
@@ -390,6 +436,7 @@ fn substitution_finder_reports_construct_and_byte_offset() {
         // First hit wins when both constructs are present.
         ("echo `a` $(b)", SubstitutionKind::Backtick, 5),
         ("echo $(a) `b`", SubstitutionKind::DollarParen, 5),
+        ("echo ${ a; }", SubstitutionKind::DollarBrace, 5),
     ] {
         assert_eq!(
             find_command_substitution(script),
@@ -408,6 +455,17 @@ fn substitution_finder_preserves_predicate_exclusions() {
         "echo '$(x)'",              // single-quoted text is inert
         "echo \\$(x)",              // escaped dollar is inert
         "cat <<'EOF'\n$(x)\nEOF\n", // quoted heredoc body is literal data
+        // Closed expansions, tests, and globs leave later quotes literal.
+        "echo \"${x:-a}\" '$(x)'",
+        "echo \"$((a[1] + (2)))\" '$(x)'",
+        "echo ${a[1]}'$(x)'",
+        "echo $a[1] '$(x)'",
+        "[ \"$x\" = '$(x)' ]",
+        "[[ $x == '$(x)' ]]",
+        "ls [a-z]'$(x)'",
+        "a=(b 'c'); [ $y = '$(x)' ]",
+        // Plain text reads the same whether or not its quotes count.
+        "echo \"${x:-\"a b\"}\" ${y:-'c.d'} $((a['k'])) '$(x)'",
     ] {
         assert_eq!(find_command_substitution(clean), None, "must stay clean: {clean:?}");
         assert!(!contains_command_substitution(clean), "predicate must agree: {clean:?}");
@@ -426,7 +484,11 @@ fn substitution_scanners_agree_on_arithmetic_expansion() {
         "echo $((1 + 2))",
         "echo $((x * 2)) && echo done",
         "echo $((a[1 + 2]))",
+        "echo $(( (1 + 2) * ${#x} + \"$y\" ))",
+        "echo $((16#ff + (3) ))",
+        "echo ${(j:,:)x}",
         "grep -n '```mermaid' README.md",
+        "echo \"${x:-\"a b\"}\" ${y:-'c.d'}",
     ] {
         assert_eq!(find_command_substitution(clean), None, "finder must stay clean: {clean:?}");
         assert!(shell_parser::split_shell_segments(clean).is_ok(), "segment splitter must stay clean: {clean:?}");

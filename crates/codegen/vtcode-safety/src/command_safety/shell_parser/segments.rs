@@ -14,6 +14,7 @@ use super::live_text::{LiveText, scan};
 pub(crate) enum SubstitutionKind {
     Backtick,
     DollarParen,
+    DollarBrace,
 }
 
 impl SubstitutionKind {
@@ -21,6 +22,7 @@ impl SubstitutionKind {
         match self {
             Self::Backtick => "backtick",
             Self::DollarParen => "'$('",
+            Self::DollarBrace => "'${ '",
         }
     }
 
@@ -33,6 +35,7 @@ impl SubstitutionKind {
         match self {
             Self::Backtick => "use single quotes for literal backticks",
             Self::DollarParen => "use a literal value instead of $('...'",
+            Self::DollarBrace => "use a literal value instead of ${ ...; }",
         }
     }
 }
