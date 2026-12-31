@@ -455,6 +455,7 @@ where
                     }
 
                     if let Ok(value) = serde_json::from_str::<Value>(trimmed) {
+                        crate::providers::error_handling::check_stream_event(provider_name, &value)?;
                         on_chunk(value)?;
                     }
                 }

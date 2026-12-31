@@ -2,10 +2,10 @@
 
 use super::OpenResponsesProvider;
 use crate::provider::{
-    LLMError, LLMNormalizedStream, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, Message,
-    ResponsesCompactionOptions,
+    FinishReason, LLMError, LLMNormalizedStream, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent,
+    Message, ResponsesCompactionOptions,
 };
-use crate::providers::error_handling::{format_network_error, format_parse_error};
+use crate::providers::error_handling::{check_stream_event, format_network_error, format_parse_error};
 use crate::providers::shared::{
     ResponsesNormalizedStreamOptions, Utf8StreamDecoder, create_responses_normalized_stream,
 };
@@ -15,20 +15,20 @@ use async_trait::async_trait;
 use futures::StreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::borrow::Cow;
 
 /// Borrowed fields used by the native Responses SSE hot path.
 ///
 /// Responses events carry a discriminator and a small set of fields consumed
 /// by this provider. Deserializing into `Value` first allocates the complete
 /// event tree, including fields that are ignored by the streaming loop.
+/// Text is a `Cow` because `&str` rejects JSON escapes, such as a newline.
 #[derive(Debug, Deserialize)]
 struct NativeStreamEventWire<'a> {
     #[serde(rename = "type")]
     event_type: Option<&'a str>,
-    #[serde(borrow)]
-    delta: Option<&'a str>,
-    #[serde(borrow)]
-    item_id: Option<&'a str>,
+    delta: Option<Cow<'a, str>>,
+    item_id: Option<Cow<'a, str>>,
     item: Option<Value>,
 }
 
@@ -183,7 +183,11 @@ impl LLMProvider for OpenResponsesProvider {
 
                     if let Some(data_payload) = crate::providers::shared::extract_data_payload(event) {
                         let trimmed = data_payload.trim();
-                        if trimmed.is_empty() || trimmed == "[DONE]" {
+                        if trimmed == "[DONE]" {
+                            aggregator.mark_ended();
+                            continue;
+                        }
+                        if trimmed.is_empty() {
                             continue;
                         }
 
@@ -194,7 +198,7 @@ impl LLMProvider for OpenResponsesProvider {
                                 "response.output_text.delta" => {
                                     if let Some(delta) = event.delta {
                                         // Use aggregator's sanitizer to extract reasoning tags from content
-                                        for ev in aggregator.handle_content(delta) {
+                                        for ev in aggregator.handle_content(&delta) {
                                             yield ev;
                                         }
                                     }
@@ -239,6 +243,13 @@ impl LLMProvider for OpenResponsesProvider {
                                         aggregator.append_reasoning_detail(item);
                                     }
                                 }
+                                "response.completed" => aggregator.mark_ended(),
+                                "response.incomplete" => aggregator.set_finish_reason(FinishReason::Length),
+                                "error" | "response.failed" => {
+                                    let event = serde_json::from_str::<Value>(trimmed)
+                                        .map_err(|error| format_parse_error("OpenResponses", &error))?;
+                                    check_stream_event("OpenResponses", &event)?;
+                                }
                                 _ => {}
                             }
                         }
@@ -252,7 +263,7 @@ impl LLMProvider for OpenResponsesProvider {
                     .map_err(|overflow| format_parse_error("OpenResponses", &overflow))?;
             }
 
-            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize()) };
+            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize_ended("OpenResponses")?) };
         };
 
         Ok(Box::pin(stream))

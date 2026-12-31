@@ -349,6 +349,8 @@ fn create_chat_event_stream(
                             .into_llm_error("OpenAI")
                     })?;
 
+                    crate::providers::error_handling::check_stream_event("OpenAI", &payload)?;
+
                     if let Some(usage_val) = payload.get_mut("usage") {
                         let cached_prompt_tokens = parse_cached_prompt_tokens_from_usage(usage_val, true);
                         let cache_creation_tokens = parse_cache_write_tokens_from_usage(usage_val, true);
@@ -673,6 +675,9 @@ pub(crate) fn create_responses_stream(
                                 done = true;
                             }
                             "response.failed" | "response.incomplete" => {
+                                if super::responses_api::persistent_deadline_exceeded_message(&payload).is_none() {
+                                    crate::providers::error_handling::check_stream_event("OpenAI", &payload)?;
+                                }
                                 let error_message = if let Some(message) =
                                     super::responses_api::persistent_deadline_exceeded_message(&payload)
                                 {
@@ -693,18 +698,7 @@ pub(crate) fn create_responses_stream(
                                     metadata: None,
                                 })?;
                             }
-                            "error" => {
-                                let error_message = payload
-                                    .get("error")
-                                    .and_then(|error| error.get("message"))
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("Unknown error from Responses API");
-                                let formatted_error = error_display::format_llm_error("OpenAI", error_message);
-                                Err(provider::LLMError::Provider {
-                                    message: formatted_error,
-                                    metadata: None,
-                                })?;
-                            }
+                            "error" => crate::providers::error_handling::check_stream_event("OpenAI", &payload)?,
                             _ => {
                                 Err(StreamAssemblyError::InvalidPayload(format!(
                                     "unhandled Responses stream event type `{event_type}`"
@@ -738,11 +732,10 @@ pub(crate) fn create_responses_stream(
         let response_value = match final_response {
             Some(value) => value,
             None => {
-                let formatted_error = error_display::format_llm_error(
+                Err(crate::providers::error_handling::format_network_error(
                     "OpenAI",
-                    "Stream ended without a completion event",
-                );
-                Err(provider::LLMError::Provider { message: formatted_error, metadata: None })?
+                    &"stream ended without a completion event",
+                ))?
             }
         };
 

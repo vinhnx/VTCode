@@ -8,7 +8,7 @@ use crate::provider::LLMStreamEvent;
 use crate::providers::anthropic_types::{
     AnthropicContentBlock, AnthropicStreamDelta, AnthropicStreamEvent, CacheControl,
 };
-use crate::providers::error_handling::format_network_error;
+use crate::providers::error_handling::{anthropic_stream_error, format_network_error};
 use crate::providers::shared;
 
 use async_stream::try_stream;
@@ -358,11 +358,9 @@ pub fn create_stream(
                                 stop_details_detail = Some(detail);
                             }
                         }
+                        AnthropicStreamEvent::MessageStop => aggregator.mark_ended(),
                         AnthropicStreamEvent::Error { error } => {
-                            Err(LLMError::Provider {
-                                message: error.message,
-                                metadata: None,
-                            })?
+                            Err(anthropic_stream_error(&error.error_type, &error.message))?
                         }
                         _ => {}
                     }
@@ -388,7 +386,7 @@ pub fn create_stream(
             finalized_reasoning_details.into_iter().map(|detail| detail.detail).collect();
         finalized_reasoning_details.extend(stop_details_detail);
 
-        let mut response = aggregator.finalize();
+        let mut response = aggregator.finalize_ended("Anthropic")?;
         if !finalized_reasoning_details.is_empty() {
             response.reasoning_details = Some(finalized_reasoning_details);
         }

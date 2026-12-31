@@ -71,3 +71,46 @@ pub(crate) fn spawn_openai_compatible_stream(
 
     Box::pin(stream)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use futures::StreamExt;
+
+    use super::*;
+
+    /// The HTTP client owns the time limits, so a stream that keeps sending is
+    /// never cut here, however long it runs.
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_longer_than_five_minutes_completes() {
+        let body = async_stream::stream! {
+            for _ in 0..4 {
+                tokio::time::sleep(Duration::from_secs(100)).await;
+                yield Ok::<_, std::io::Error>("data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n");
+            }
+            yield Ok("data: [DONE]\n\n");
+        };
+        let response = reqwest::Response::from(tokio_tungstenite::tungstenite::http::Response::new(
+            reqwest::Body::wrap_stream(body),
+        ));
+        let started = tokio::time::Instant::now();
+
+        let events: Vec<_> = spawn_openai_compatible_stream(
+            response,
+            "Compat",
+            "m".to_string(),
+            &[],
+            crate::providers::shared::OpenAiDeltaOrder::ContentFirst,
+            false,
+        )
+        .collect()
+        .await;
+
+        assert_eq!(started.elapsed().as_secs(), 400);
+        let Some(Ok(LLMStreamEvent::Completed { response })) = events.last() else {
+            panic!("expected a completed response, got {:?}", events.last());
+        };
+        assert_eq!(response.content.as_deref(), Some("xxxx"));
+    }
+}

@@ -1,5 +1,6 @@
 use crate::error_display;
 use crate::provider::{LLMError, LLMNormalizedStream, LLMResponse, NormalizedStreamEvent};
+use crate::providers::error_handling::{check_stream_event, format_network_error};
 use crate::providers::shared::responses_adapter::{ResponsesStreamAdapter, ResponsesStreamEvent};
 /// Usage-block alias chains accepted across Responses-style payloads.
 pub(crate) const RESPONSES_PROMPT_TOKEN_KEYS: &[&str] = &["input_tokens", "prompt_tokens"];
@@ -167,6 +168,12 @@ where
 
     pub(crate) fn handle_payload_data(&mut self, payload: &str) -> Result<Vec<NormalizedStreamEvent>, LLMError> {
         let event = ResponsesStreamAdapter::parse_sse_data_for_provider(self.options.provider_name, payload)?;
+        // The parsed event keeps only the message, so classify the raw one.
+        if matches!(event, ResponsesStreamEvent::Error { .. })
+            && let Ok(raw) = serde_json::from_str::<Value>(payload)
+        {
+            check_stream_event(self.options.provider_name, &raw)?;
+        }
         self.handle_event(event)
     }
 
@@ -300,10 +307,10 @@ where
 
     pub(crate) fn finish(self) -> Result<Vec<NormalizedStreamEvent>, LLMError> {
         if self.final_response.is_none() && self.options.require_completion_event {
-            return Err(provider_error(self.options.provider_name, "stream ended without a completed response"));
+            return Err(format_network_error(self.options.provider_name, &"stream ended without a completed response"));
         }
-        let streamed = self.aggregator.finalize();
         let response = if let Some(final_response) = self.final_response {
+            let streamed = self.aggregator.finalize();
             match (self.parse_final_response)(final_response.clone()) {
                 Ok(mut response) => {
                     merge_streamed_response(&mut response, streamed, self.options.prefer_completed_text);
@@ -321,7 +328,7 @@ where
                 Err(err) => return Err(err),
             }
         } else {
-            streamed
+            self.aggregator.finalize_ended(self.options.provider_name)?
         };
 
         let mut events = Vec::new();
@@ -375,10 +382,7 @@ where
         let mut decoder = Utf8StreamDecoder::new();
 
         'body: while let Some(chunk_result) = body_stream.next().await {
-            let chunk = chunk_result.map_err(|err| provider_error(
-                provider_name,
-                format!("streaming error: {err}"),
-            ))?;
+            let chunk = chunk_result.map_err(|err| format_network_error(provider_name, &err))?;
             decoder.push_bytes(&chunk, &mut buf);
 
             while let Some((split_idx, delimiter_len)) = find_sse_boundary_bytes(&buf, offset) {
@@ -390,7 +394,11 @@ where
                     if trimmed_payload == "[DONE]" && require_completion_event {
                         break 'body;
                     }
-                    if trimmed_payload.is_empty() || trimmed_payload == "[DONE]" {
+                    if trimmed_payload == "[DONE]" {
+                        processor.aggregator.mark_ended();
+                        continue;
+                    }
+                    if trimmed_payload.is_empty() {
                         continue;
                     }
 

@@ -145,6 +145,7 @@ fn hidden_reasoning_is_retained_when_public_emission_is_disabled() {
         .expect("continuation event should parse");
     assert!(events.is_empty(), "continuation details must remain hidden");
 
+    processor.aggregator.mark_ended();
     let finished = processor.finish().expect("processor should retain hidden reasoning");
     assert!(matches!(
         finished.as_slice(),
@@ -328,6 +329,7 @@ fn tool_call_deltas_emit_start_and_finish_with_assembled_tool_call() {
             if call_id == "call_1" && delta == "code\"}"
     ));
 
+    processor.aggregator.mark_ended();
     let finished = processor.finish().expect("finish should succeed");
     let response = match finished.as_slice() {
         [NormalizedStreamEvent::Done { response }] => response,
@@ -463,6 +465,7 @@ fn tool_call_deltas_use_provider_call_id_when_item_id_differs() {
         }))
         .expect("second tool delta should parse");
 
+    processor.aggregator.mark_ended();
     let finished = processor.finish().expect("finish should succeed");
     let response = match finished.as_slice() {
         [NormalizedStreamEvent::Done { response }] => response,
@@ -575,6 +578,7 @@ fn refusal_delta_streams_visible_output() {
             if delta == "I can't help with that"
     ));
 
+    processor.aggregator.mark_ended();
     let finished = processor.finish().expect("finish should succeed");
     assert!(matches!(
         finished.as_slice(),
@@ -654,6 +658,7 @@ fn documented_non_runtime_events_are_ignored() {
         }))
         .expect("documented code interpreter value-bearing event should be ignored downstream");
 
+    processor.aggregator.mark_ended();
     let finished = processor.finish().expect("finish should succeed");
     assert!(matches!(finished.as_slice(), [NormalizedStreamEvent::Done { .. }]));
 }
@@ -679,6 +684,7 @@ fn completed_compaction_item_is_preserved_without_replaying_added_snapshot() {
         }))
         .expect("completed compaction item should parse");
 
+    processor.aggregator.mark_ended();
     let finished = processor.finish().expect("stream should finish");
     let NormalizedStreamEvent::Done { response } = &finished[0] else {
         panic!("expected normalized stream completion");

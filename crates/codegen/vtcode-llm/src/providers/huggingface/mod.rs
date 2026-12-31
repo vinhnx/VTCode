@@ -24,7 +24,7 @@ use super::common::{
     assistant_interleaved_history_text, ensure_model, impl_llm_client, is_minimax_m2_model, map_finish_reason_common,
     normalize_reasoning_detail_objects, override_base_url, parse_response_openai_format, resolve_model,
 };
-use super::error_handling::{format_network_error, handle_openai_http_error};
+use super::error_handling::{check_stream_event, format_network_error, handle_openai_http_error};
 
 const PROVIDER_NAME: &str = "HuggingFace";
 const PROVIDER_KEY: &str = "huggingface";
@@ -587,6 +587,7 @@ impl HuggingFaceProvider {
                     };
 
                     offset = newline_pos + 1;
+                    check_stream_event(PROVIDER_NAME, &event)?;
 
                     if use_responses_api {
                         let event_type = event.get("type").and_then(|t| t.as_str()).unwrap_or("");

@@ -43,6 +43,8 @@ pub mod shared;
 pub use shared::TagStreamSanitizer;
 
 #[cfg(test)]
+mod stream_end_tests;
+#[cfg(test)]
 mod test_support;
 
 // Re-export commonly used constants from vtcode-commons::tool_types

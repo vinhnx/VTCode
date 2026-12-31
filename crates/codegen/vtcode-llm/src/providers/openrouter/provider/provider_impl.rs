@@ -3,7 +3,7 @@ use crate::provider::{
     LLMError, LLMNormalizedStream, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent,
     NormalizedStreamEvent, ReasoningSource,
 };
-use crate::providers::error_handling::{format_network_error, format_parse_error};
+use crate::providers::error_handling::{check_stream_event, format_network_error, format_parse_error};
 use crate::providers::shared::Utf8StreamDecoder;
 
 use async_stream::try_stream;
@@ -97,6 +97,7 @@ impl LLMProvider for OpenRouterProvider {
                         }
 
                         if let Ok(payload) = serde_json::from_str::<Value>(trimmed) {
+                            check_stream_event("OpenRouter", &payload)?;
                             if let Some(choices) = payload.get("choices").and_then(|v| v.as_array()) {
                                 if let Some(choice) = choices.first() {
                                     if let Some(delta) = choice.get("delta") {
@@ -204,6 +205,7 @@ impl LLMProvider for OpenRouterProvider {
                         }
 
                         if let Ok(payload) = serde_json::from_str::<Value>(trimmed) {
+                            check_stream_event("OpenRouter", &payload)?;
                             if let Some(choices) = payload.get("choices").and_then(|v| v.as_array()) {
                                 if let Some(choice) = choices.first() {
                                     if let Some(delta) = choice.get("delta") {

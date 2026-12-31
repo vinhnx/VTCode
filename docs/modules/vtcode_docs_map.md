@@ -1557,7 +1557,7 @@ below based on the topic area.
 
 - **File**: `docs/development/maintainer-notes/vtcode-llm.md`
   - **Content**: vtcode-llm maintainer notes
-  - **Topics**: Key Modules, Architecture Notes, Dependencies, Coding Conventions, OpenAI-Compatible Providers
+  - **Topics**: Key Modules, Architecture Notes, Dependencies, Coding Conventions, How a Stream Ends
   - **User Questions**: "What can you tell me about vtcode-llm maintainer notes?", "How does Key Modules work?", "How
     does Architecture Notes work?"
 

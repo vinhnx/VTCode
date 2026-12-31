@@ -55,6 +55,7 @@ crossterm = { workspace = true }
 hotpath = { workspace = true, optional = true }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tokio-util = { workspace = true }
 assert_fs = { workspace = true }
 serial_test = { workspace = true }

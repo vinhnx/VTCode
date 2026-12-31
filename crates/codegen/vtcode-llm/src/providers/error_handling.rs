@@ -131,6 +131,78 @@ pub(crate) fn parse_api_error(
     parse_api_error_with_metadata(provider_name, status, body, extract_response_metadata(headers))
 }
 
+/// The error a provider reports inside a stream it opened with HTTP 200, if
+/// `event` is one. Chat streams carry a top-level `error`; Responses streams use
+/// an `error` or `response.failed` event.
+///
+/// Gateways such as OpenRouter put the upstream HTTP status in `error.code`, so
+/// a numeric code classifies the error exactly as that status would.
+#[cold]
+pub(crate) fn stream_error(provider_name: &'static str, event: &Value) -> LLMError {
+    let body = match event.get("response") {
+        Some(response) if response.get("error").is_some_and(|error| !error.is_null()) => response,
+        _ => event,
+    };
+    let detail = |key| body.get("error").and_then(|error| error.get(key)).or_else(|| body.get(key));
+    let code = detail("code").filter(|code| !code.is_null());
+    let status = code
+        .and_then(Value::as_u64)
+        .and_then(|code| u16::try_from(code).ok())
+        .filter(|code| (400..600).contains(code))
+        .and_then(|code| reqwest::StatusCode::from_u16(code).ok());
+    if let Some(status) = status {
+        return parse_api_error(provider_name, status, &HeaderMap::new(), &body.to_string());
+    }
+
+    let message = sanitize_provider_diagnostic(extract_human_error_message(&body.to_string()).as_bytes());
+    LLMError::Provider {
+        message: error_display::format_llm_error(provider_name, &message),
+        metadata: Some(LLMErrorMetadata::new(
+            provider_name,
+            None,
+            code.and_then(Value::as_str).map(ToOwned::to_owned),
+            None,
+            None,
+            None,
+            Some(message),
+        )),
+    }
+}
+
+/// The error Anthropic reports inside a stream it opened with HTTP 200.
+///
+/// The event has no status, but each documented error type stands for one, so
+/// the error is classified exactly as the same failure before the stream.
+#[cold]
+pub(crate) fn anthropic_stream_error(error_type: &str, message: &str) -> LLMError {
+    let status = match error_type {
+        "invalid_request_error" => Some(400),
+        "authentication_error" => Some(401),
+        "billing_error" => Some(402),
+        "permission_error" => Some(403),
+        "not_found_error" => Some(404),
+        "request_too_large" => Some(413),
+        "rate_limit_error" => Some(429),
+        "api_error" => Some(500),
+        "timeout_error" => Some(504),
+        "overloaded_error" => Some(529),
+        _ => None,
+    };
+    let code = status.map_or_else(|| Value::from(error_type), Value::from);
+    stream_error("Anthropic", &serde_json::json!({ "error": { "code": code, "message": message } }))
+}
+
+/// Fail when `event` reports an error. See [`stream_error`].
+pub(crate) fn check_stream_event(provider_name: &'static str, event: &Value) -> Result<(), LLMError> {
+    let failed = matches!(event.get("type").and_then(Value::as_str), Some("error" | "response.failed"))
+        || event.get("error").is_some_and(|error| !error.is_null());
+    if failed {
+        Err(stream_error(provider_name, event))
+    } else {
+        Ok(())
+    }
+}
+
 /// Rate-limit error for providers whose quota wording also covers short
 /// per-minute limits.
 ///

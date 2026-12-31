@@ -392,13 +392,9 @@ impl GeminiProvider {
             }
             "content.stop" => {}
             "error" => {
-                let error_message = payload
-                    .get("error")
-                    .and_then(Value::as_object)
-                    .and_then(|error| error.get("message"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("Unknown Gemini interactions streaming error");
-                let formatted = error_display::format_llm_error("Gemini", error_message);
+                crate::providers::error_handling::check_stream_event("Gemini", payload)?;
+                let formatted =
+                    error_display::format_llm_error("Gemini", "Unknown Gemini interactions streaming error");
                 return Err(LLMError::Provider { message: formatted, metadata: None });
             }
             _ => {}
