@@ -80,7 +80,7 @@ const STATE_GITIGNORE: &str = "\
 /// An existing file, or a symlink on the way to it, is left alone.
 fn ensure_state_is_git_ignored(workspace: &Path) {
     let relative = Path::new(".vtcode").join(".gitignore");
-    let result = workspace.canonicalize().and_then(|root| {
+    let result = vtcode_commons::canonicalize(workspace).and_then(|root| {
         bound_file::ensure_directory_beneath(&root, Path::new(".vtcode"))?;
         bound_file::write_file_beneath(&root, &relative, STATE_GITIGNORE.as_bytes())
     });
