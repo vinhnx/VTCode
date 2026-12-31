@@ -60,6 +60,22 @@ fn parsed_arguments_rejects_incomplete_json() {
     assert!(call.parsed_arguments().is_err());
 }
 
+/// An output limit can stop a call in the middle of a value. Running it would
+/// save half a file or act on a shortened path.
+#[test]
+fn parsed_arguments_rejects_a_value_that_was_cut_off() {
+    for arguments in [
+        r#"{"path":"src/main.rs","content":"fn main() {\n    let a = "#,
+        r#"{"command":"rm -rf build"#,
+        r#"{"command":"echo \"#,
+        r#"{"paths":["a.rs","b"#,
+    ] {
+        let call = ToolCall::function("call".to_string(), "write_file".to_string(), arguments.to_string());
+        let error = call.execution_arguments().expect_err(arguments);
+        assert!(error.to_string().contains("cut off"), "{arguments}: {error}");
+    }
+}
+
 #[test]
 fn llm_error_debug_and_json_redact_provider_secrets() {
     let secret = concat!("sk-", "test1234567890abcdefghij");

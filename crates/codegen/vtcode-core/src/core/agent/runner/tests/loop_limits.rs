@@ -4,11 +4,15 @@ use super::*;
 use crate::core::loop_detector::HARD_STOP_PREFIX;
 
 async fn run_calls(calls: Vec<(&str, serde_json::Value)>) -> (TempDir, TaskResults, Vec<LLMRequest>) {
+    run_responses(calls.into_iter().map(|(name, args)| tool_call_response(name, args)).collect()).await
+}
+
+async fn run_responses(mut responses: Vec<LLMResponse>) -> (TempDir, TaskResults, Vec<LLMRequest>) {
     let temp = TempDir::new().unwrap();
     let mut cfg = VTCodeConfig::default();
     cfg.agent.harness.orchestration_mode = vtcode_config::core::agent::HarnessOrchestrationMode::Single;
     cfg.agent.harness.verification.default_verifier_override = Some("rustc --version".to_owned());
-    cfg.automation.full_auto.max_turns = calls.len() + 4;
+    cfg.automation.full_auto.max_turns = responses.len() + 4;
     let mut runner = Box::pin(make_runner(&temp, cfg, "loop-limits")).await;
     runner
         .enable_full_auto(&[
@@ -21,7 +25,6 @@ async fn run_calls(calls: Vec<(&str, serde_json::Value)>) -> (TempDir, TaskResul
     for index in 0..40 {
         fs::write(workspace_root(&temp).join(format!("in{index}.txt")), format!("body-{index}-end\n")).unwrap();
     }
-    let mut responses: Vec<_> = calls.into_iter().map(|(name, args)| tool_call_response(name, args)).collect();
     responses.extend((0..4).map(|_| text_response("The task is complete.")));
     let provider = RecordingQueuedProvider::new(responses);
     runner.provider_client = Box::new(provider.clone());
@@ -165,4 +168,19 @@ async fn an_exhausted_read_budget_still_lets_the_edit_land() {
     assert!(!text.contains("body-29-end"), "the 30th read must not run");
     assert!(text.contains("body-30-end"), "the edit refills the budget");
     assert_ne!(result.outcome, TaskOutcome::LoopDetected);
+}
+
+#[tokio::test]
+async fn a_call_cut_off_by_the_output_limit_does_not_run() {
+    let mut cut = tool_call_response(tools::EXEC_COMMAND, json!({}));
+    cut.finish_reason = FinishReason::Length;
+    let function = cut.tool_calls.as_mut().unwrap()[0].function.as_mut().unwrap();
+    function.arguments = r#"{"cmd":"cat in0.txt"#.to_owned();
+    let whole = tool_call_response(tools::EXEC_COMMAND, json!({"cmd": "cat in1.txt"}));
+    let (_temp, _, requests) = run_responses(vec![cut, whole]).await;
+
+    let transcript = transcript(&requests);
+    assert!(!transcript.contains("body-0-end"), "{transcript}");
+    assert!(transcript.contains("cut off inside a text value"), "{transcript}");
+    assert!(transcript.contains("body-1-end"), "{transcript}");
 }
