@@ -277,6 +277,12 @@ pub trait LLMProvider: Send + Sync {
         false
     }
 
+    /// Whether [`ReasoningEffortLevel::None`](vtcode_config::types::ReasoningEffortLevel::None)
+    /// switches thinking off for the model, instead of leaving the provider's default on.
+    fn can_disable_reasoning(&self, _model: &str) -> bool {
+        false
+    }
+
     /// Exact levels accepted by this route; providers may override catalog metadata.
     fn supported_reasoning_efforts(&self, model: &str) -> &'static [&'static str] {
         if !self.supports_reasoning_effort(model) {
@@ -545,6 +551,10 @@ impl LLMProvider for ContextWindowProvider {
 
     fn supports_reasoning_effort(&self, model: &str) -> bool {
         self.inner.supports_reasoning_effort(model)
+    }
+
+    fn can_disable_reasoning(&self, model: &str) -> bool {
+        self.inner.can_disable_reasoning(model)
     }
 
     fn supported_reasoning_efforts(&self, model: &str) -> &'static [&'static str] {

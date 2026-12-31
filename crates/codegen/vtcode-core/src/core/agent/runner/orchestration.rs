@@ -8,7 +8,6 @@ use crate::core::agent::harness_artifacts;
 use crate::core::agent::session::AgentSessionState;
 use crate::core::agent::task::Task;
 use crate::exec::events::HarnessEventKind;
-use crate::llm::provider::{FinishReason, LLMRequest, Message, ToolDefinition};
 use crate::prompts::runtime_guidance::HARNESS_SCOPE_GUIDANCE;
 use crate::tools::handlers::TaskTrackerTool;
 use crate::tools::traits::Tool;
@@ -20,10 +19,12 @@ use vtcode_commons::fs::canonicalize_with_context_async;
 
 mod evidence;
 mod json_payload;
+mod structured_response;
 
 use evidence::{format_evaluator_tool_evidence, format_string_list, format_verification_results};
 
 use json_payload::parse_json_response;
+use structured_response::StructuredResponseCutOff;
 
 const EVIDENCE_BOUNDED_GUIDANCE: &str = "Prefer the smallest claim the evidence supports: keep every claim within its explicit scope, cite concrete evidence, and state a falsifier. These observations are task-scoped and must not become global beliefs or persistent memory automatically.";
 
@@ -32,7 +33,6 @@ const EVIDENCE_BOUNDED_GUIDANCE: &str = "Prefer the smallest claim the evidence 
 const UNREAD_FILES_GUIDANCE: &str = "You see file names, not contents. A file name does not show what the file is for or whether the task concerns it. Do not plan to delete or change a file, command, or symbol, and do not list it under files, unless the user's request names it or evaluator feedback shows it is needed. Otherwise state the outcome in the user's words and let the builder find the place by reading the code. Never require that a word disappears from a file: a similar name can belong to something the user wants kept.";
 
 const TRACKER_VERIFICATION_GUIDANCE: &str = "Choose verify commands only from what the listed files and detected checks show the project can run. Never assume a language, test runner, or build tool. When no listed file supports a command, leave verify empty: the builder then picks the check, and completion still requires one to pass. The same rule applies to commands named in the spec, contract, and feature list. Every non-empty tracker verify field must contain an executable assertion of the successful final state, not setup/write/delete actions or natural-language instructions. All mandatory checks must be satisfiable together after implementation and cleanup. Check transient states during implementation. For required task checks, express failure conditions as positive executable success assertions.";
-const EVALUATOR_MAX_TOKENS: u32 = 4096;
 
 /// Shared by the single evaluator and every skeptic-panel model so both judge
 /// against the same contract.
@@ -241,6 +241,44 @@ impl AgentRunner {
         )
     }
 
+    /// End the evaluation when the evaluator's reply was cut off on every
+    /// attempt. Silence is not approval, and it carries no feedback a revision
+    /// round could act on, so the run stops unapproved with its changes and
+    /// verification results on record.
+    async fn close_evaluation_without_verdict(
+        &self,
+        error: &Error,
+        event_recorder: &mut ExecEventRecorder,
+        verification_results: &[VerificationResult],
+    ) -> Result<EvaluatorGateOutcome> {
+        let reason = format!(
+            "Not approved: the evaluator gave no verdict ({error:#}). The changes stay in the workspace and need a review."
+        );
+        // Replaces an earlier round's verdict, which no longer describes the changes.
+        let evaluation_path = harness_artifacts::write_evaluation(
+            &self._workspace,
+            &format!(
+                "# Evaluation\n\n## Verdict\nnone\n\n## Summary\n{reason}\n\n## Verification\n{}\n",
+                vtcode_commons::sanitizer::redact_secrets(self.verification_summary(verification_results))
+            ),
+        )
+        .await?;
+        event_recorder.harness_event(
+            HarnessEventKind::EvaluationFailed,
+            Some(reason.clone()),
+            None,
+            Some(evaluation_path.display().to_string()),
+            None,
+            None,
+            None,
+        );
+        Ok(EvaluatorGateOutcome::Exhausted { reason })
+    }
+
+    fn verification_summary(&self, verification_results: &[VerificationResult]) -> String {
+        format_verification_results(verification_results, &self.tool_registry.current_completion_verifier_results())
+    }
+
     pub(super) async fn apply_evaluator_gate(
         &mut self,
         task: &Task,
@@ -250,9 +288,18 @@ impl AgentRunner {
         revision_rounds_used: &mut usize,
         max_revision_rounds: usize,
     ) -> Result<EvaluatorGateOutcome> {
-        let evaluation = self
+        let evaluation = match self
             .run_evaluator_phase(task, session_state, event_recorder, verification_results)
-            .await?;
+            .await
+        {
+            Ok(evaluation) => evaluation,
+            Err(error) if error.is::<StructuredResponseCutOff>() => {
+                return self
+                    .close_evaluation_without_verdict(&error, event_recorder, verification_results)
+                    .await;
+            }
+            Err(error) => return Err(error),
+        };
         if evaluation.passed {
             event_recorder.harness_event(
                 HarnessEventKind::EvaluationPassed,
@@ -329,75 +376,34 @@ impl AgentRunner {
         }
     }
 
-    /// Issue a tool-less, single-turn JSON-only request against the active
-    /// provider and decode the response into `T`. Used by harness sub-roles
-    /// (planner, evaluator) that need structured output with no tool calls.
+    /// Request a JSON-only reply from the session model and decode it into `T`.
+    /// Used by harness sub-roles (planner, evaluator) that need structured
+    /// output with no tool calls.
     async fn request_json_only<T>(
-        &mut self,
+        &self,
         system_prompt: &str,
         user_prompt: String,
         temperature: f32,
-        max_tokens: u32,
         request_label: &'static str,
         parse_label: &'static str,
     ) -> Result<T>
     where
         T: for<'de> Deserialize<'de>,
     {
-        let model = self.get_selected_model();
-        let mut request = LLMRequest {
-            messages: std::sync::Arc::new(vec![Message::user(user_prompt)]),
-            system_prompt: Some(std::sync::Arc::from(system_prompt)),
-            tools: Some(std::sync::Arc::new(Vec::<ToolDefinition>::new())),
-            model,
-            stream: false,
-            temperature: Some(temperature),
-            max_tokens: Some(max_tokens),
-            // The harness depends on machine-readable planner/evaluator
-            // output. Prompt wording alone does not enforce JSON mode at
-            // providers that support structured responses.
-            output_format: Some(serde_json::json!({ "type": "json_object" })),
-            ..Default::default()
-        };
-        // Anthropic Messages (API 2026-10-21) rejects sampling on every
-        // request, so drop it for routes that do rather than failing the
-        // whole planner/evaluator call.
-        if self
-            .provider_client
-            .sampling_overrides(&request.model)
-            .drops_sampling_params(false, false)
-        {
-            request.temperature = None;
-        }
-        let mut response = self.generate_with_retry(request.clone()).await.context(request_label)?;
-        if response.finish_reason == FinishReason::Length {
-            std::sync::Arc::make_mut(&mut request.messages).push(Message::user(
-                "The structured response exceeded its output budget. Return one concise, complete JSON object satisfying the original field types. Keep every required field and score; shorten summaries and details instead of repeating the contract. No tools, prose, or Markdown.".into(),
-            ));
-            // Reasoning models count thinking against the completion budget,
-            // so asking for shorter JSON alone can truncate again: give the
-            // retry room, and a light reasoning budget where the route takes
-            // one. First attempts keep the default reasoning.
-            let model_output_cap =
-                crate::config::models::model_catalog_entry(self.provider_client.name(), &request.model)
-                    .and_then(|entry| entry.max_output_tokens());
-            let retry_max_tokens = structured_retry_max_tokens(max_tokens, model_output_cap);
-            request.max_tokens = Some(retry_max_tokens);
-            if self.provider_client.supports_reasoning_effort(&request.model) {
-                request.reasoning_effort = Some(crate::config::types::ReasoningEffortLevel::Low);
-            }
-            response = self.generate_with_retry(request).await.context(request_label)?;
-            if response.finish_reason == FinishReason::Length {
-                return Err(Error::msg(format!(
-                    "structured response truncated after one retry (output limits {max_tokens} then {retry_max_tokens})"
-                )))
-                .context(parse_label);
-            }
-        }
+        let response = self
+            .request_structured_response(
+                self.get_selected_model(),
+                system_prompt,
+                user_prompt,
+                temperature,
+                request_label,
+                parse_label,
+            )
+            .await?;
         let finish_reason = response.finish_reason;
         let content = response.content.unwrap_or_default();
         parse_json_response::<T>(content.as_str())
-            .with_context(|| format!("{parse_label} (finish reason {finish_reason:?}, output limit {max_tokens})"))
+            .with_context(|| format!("{parse_label} (finish reason {finish_reason:?})"))
     }
 
     async fn request_planner_response(&mut self, task: &Task) -> Result<PlannerResponse> {
@@ -412,15 +418,8 @@ impl AgentRunner {
             task.description,
             task.instructions.as_deref().unwrap_or("(none)")
         );
-        self.request_json_only(
-            &system_prompt,
-            user_prompt,
-            0.2,
-            4096,
-            "planner request failed",
-            "parse planner response",
-        )
-        .await
+        self.request_json_only(&system_prompt, user_prompt, 0.2, "planner request failed", "parse planner response")
+            .await
     }
 
     /// Build a fallback feature list from tracker items when the planner LLM
@@ -475,7 +474,7 @@ impl AgentRunner {
             format_generalization_notes(&evaluation.generalization_notes),
         );
 
-        self.request_json_only(&system_prompt, user_prompt, 0.2, 4096, "replan request failed", "parse replan response")
+        self.request_json_only(&system_prompt, user_prompt, 0.2, "replan request failed", "parse replan response")
             .await
             .ok()
     }
@@ -491,10 +490,7 @@ impl AgentRunner {
         let (spec_content, contract_content, tracker_content, feature_list_content) =
             read_harness_artifacts(&self._workspace).await;
         let changed_files = load_changed_file_snapshots(&self._workspace, &session_state.modified_files).await;
-        let verification_summary = format_verification_results(
-            verification_results,
-            &self.tool_registry.current_completion_verifier_results(),
-        );
+        let verification_summary = self.verification_summary(verification_results);
         let execution_evidence = format_evaluator_tool_evidence(&session_state.messages, task);
         let system_prompt = format!("{EVALUATOR_SYSTEM_PROMPT}\n{HARNESS_SCOPE_GUIDANCE}\n{EVIDENCE_BOUNDED_GUIDANCE}");
         let user_prompt = format!(
@@ -524,7 +520,6 @@ impl AgentRunner {
                 &system_prompt,
                 user_prompt.clone(),
                 0.1,
-                EVALUATOR_MAX_TOKENS,
                 "evaluator request failed",
                 "parse evaluator response",
             )
@@ -555,7 +550,6 @@ impl AgentRunner {
                     &system_prompt,
                     retry_prompt,
                     0.1,
-                    EVALUATOR_MAX_TOKENS,
                     "evaluator request failed",
                     "parse evaluator response",
                 )
@@ -591,37 +585,27 @@ impl AgentRunner {
 
         let (system_prompt, user_prompt) = self.evaluator_prompts(task, session_state, verification_results).await;
 
-        let base_request = LLMRequest {
-            messages: std::sync::Arc::new(vec![Message::user(user_prompt)]),
-            system_prompt: Some(std::sync::Arc::from(system_prompt)),
-            tools: Some(std::sync::Arc::new(Vec::<ToolDefinition>::new())),
-            model: String::new(),
-            stream: false,
-            temperature: Some(0.1),
-            max_tokens: Some(EVALUATOR_MAX_TOKENS),
-            output_format: Some(json!({"type":"json_object"})),
-            ..Default::default()
-        };
-
-        let mut handles = Vec::with_capacity(models.len());
-        for model in models {
-            let req = LLMRequest { model: model.clone(), ..base_request.clone() };
-            let runner = &*self;
-            handles.push(async move {
+        let runner = &*self;
+        let handles = models.into_iter().map(|model| {
+            let (system_prompt, user_prompt) = (system_prompt.as_str(), user_prompt.clone());
+            async move {
                 let response = runner
-                    .generate_with_retry(req)
-                    .await
-                    .context(format!("skeptic evaluator request failed for model {model}"));
+                    .request_structured_response(
+                        model.clone(),
+                        system_prompt,
+                        user_prompt,
+                        0.1,
+                        &format!("skeptic evaluator request failed for model {model}"),
+                        &format!("parse skeptic evaluator response for model {model}"),
+                    )
+                    .await;
                 (model, response)
-            });
-        }
+            }
+        });
 
-        let mut entries = Vec::with_capacity(handles.len());
+        let mut entries = Vec::new();
         for (model, response) in futures::future::join_all(handles).await {
             let response = response?;
-            if response.finish_reason == FinishReason::Length {
-                return Err(Error::msg(format!("skeptic evaluator response truncated for model {model}")));
-            }
             let content = response.content.unwrap_or_default();
             let parsed: Result<EvaluatorResponse> = parse_json_response(content.as_str())
                 .context(format!("parse skeptic evaluator response for model {model}"));
@@ -754,14 +738,6 @@ fn truncate_chars(text: &str, limit: usize) -> String {
         return String::new();
     }
     vtcode_commons::formatting::truncate_within(text, limit, "...")
-}
-
-/// Output budget for the one structured-response retry: double the first
-/// attempt, but never past the model's documented output cap (a provider
-/// rejects an over-cap `max_tokens` outright) nor below the first attempt.
-fn structured_retry_max_tokens(max_tokens: u32, model_output_cap: Option<usize>) -> u32 {
-    let doubled = max_tokens.saturating_mul(2);
-    model_output_cap.map_or(doubled, |cap| doubled.min(u32::try_from(cap).unwrap_or(u32::MAX)).max(max_tokens))
 }
 
 #[cfg(test)]

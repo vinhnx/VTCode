@@ -21,12 +21,10 @@ async fn evaluator_length_recovery_retries_only_the_tool_free_response_once() {
             });
         let observed = provider.clone();
         runner.provider_client = Box::new(provider);
-        let result = Box::pin(runner.execute_task(&task("Evaluator length recovery", "exec-task"), &[])).await;
-        if truncate_retry {
-            assert!(format!("{:#}", result.unwrap_err()).contains("truncated after one retry"));
-        } else {
-            assert_eq!(result.unwrap().outcome, TaskOutcome::Success);
-        }
+        let result = Box::pin(runner.execute_task(&task("Evaluator length recovery", "exec-task"), &[]))
+            .await
+            .expect("a cut-off evaluator reply must not abort the run");
+        assert_eq!(result.outcome.is_success(), !truncate_retry, "{:?}", result.outcome);
         let requests = observed.recorded_requests();
         let evaluator_requests: Vec<_> = requests
             .iter()
@@ -52,6 +50,190 @@ async fn evaluator_length_recovery_retries_only_the_tool_free_response_once() {
         );
     }
 }
+
+/// What a reasoning model returns when thinking uses the whole output limit.
+fn reasoning_only_cut_off() -> LLMResponse {
+    LLMResponse {
+        content: None,
+        reasoning: Some("Weighing the contract again".into()),
+        finish_reason: FinishReason::Length,
+        ..Default::default()
+    }
+}
+
+/// The run ended without approval, and says so everywhere a caller looks.
+fn assert_closed_without_verdict(temp: &TempDir, result: &TaskResults) {
+    let TaskOutcome::Failed { reason, .. } = &result.outcome else {
+        panic!("a cut-off reply must not count as approval: {:?}", result.outcome);
+    };
+    assert!(reason.contains("Not approved: the evaluator gave no verdict"), "{reason}");
+    assert!(reason.contains("4096, 8192"), "the reason names the limits: {reason}");
+    let events = harness_events(result);
+    assert!(!events.contains(&HarnessEventKind::EvaluationPassed));
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| **event == HarnessEventKind::EvaluationStarted)
+            .count(),
+        events
+            .iter()
+            .filter(|event| **event == HarnessEventKind::EvaluationFailed)
+            .count(),
+        "every evaluation that starts also ends"
+    );
+    let evaluation =
+        fs::read_to_string(temp.path().join(".vtcode/tasks/current_evaluation.md")).expect("evaluation file");
+    assert!(evaluation.contains("## Verdict\nnone"), "{evaluation}");
+    assert!(evaluation.contains("- [PASS] pwd"), "the passed check stays on record: {evaluation}");
+    assert_eq!(harness_paths(result, HarnessEventKind::BlockedHandoffWritten).len(), 2);
+}
+
+#[tokio::test]
+async fn cut_off_evaluator_after_a_revision_ends_the_run_unapproved_with_its_work_on_record() {
+    let temp = TempDir::new().unwrap();
+    let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "evaluator-cut-off")).await;
+    runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+    let mut provider = RoleQueuedProvider::new();
+    provider
+        .planner(json_response(planner_response_json("pwd")))
+        .build(tool_call_response(tools::TASK_TRACKER, json!({"action":"update","index":1,"status":"completed"})))
+        .build(text_response("The task is complete."))
+        .evaluator(json_response(evaluator_response_json("fail", "No focused tests were added.", 1)))
+        .replanner(text_response("Revision 1: task is complete."))
+        .evaluator(reasoning_only_cut_off())
+        .evaluator(reasoning_only_cut_off());
+    let observed = provider.clone();
+    runner.provider_client = Box::new(provider);
+
+    let result = Box::pin(runner.execute_task(&task("Evaluator cut off", "exec-task"), &[]))
+        .await
+        .expect("a cut-off evaluator reply must not abort the run");
+
+    assert_closed_without_verdict(&temp, &result);
+    let evaluation = fs::read_to_string(temp.path().join(".vtcode/tasks/current_evaluation.md")).unwrap();
+    assert!(!evaluation.contains("No focused tests were added."), "the earlier verdict is stale: {evaluation}");
+    let roles: Vec<_> = observed.recorded_requests().iter().map(harness_role_of).collect();
+    assert_eq!(roles.iter().filter(|role| **role == HarnessRole::Evaluator).count(), 3);
+    assert_eq!(
+        roles.last(),
+        Some(&HarnessRole::Evaluator),
+        "without feedback there is nothing for another builder round to fix"
+    );
+}
+
+/// Thinking shares the output limit, so a route that can take the larger limit gets it at once,
+/// thinks only as hard as configured, and thinks as little as it can when that was too much.
+#[tokio::test]
+async fn structured_replies_leave_room_for_thinking_and_cut_it_on_the_retry() {
+    use crate::config::types::ReasoningEffortLevel::{High, Low, None as Off};
+
+    struct Route {
+        configured: crate::config::types::ReasoningEffortLevel,
+        efforts: &'static [&'static str],
+        can_disable: bool,
+        pinned: Option<u32>,
+        sent_efforts: [Option<crate::config::types::ReasoningEffortLevel>; 2],
+    }
+    let reasoning = Route {
+        configured: High,
+        efforts: &["low", "high"],
+        can_disable: true,
+        pinned: None,
+        sent_efforts: [Some(High), Some(Off)],
+    };
+    for route in [
+        Route {
+            can_disable: false,
+            sent_efforts: [Some(High), Some(Low)],
+            ..reasoning
+        },
+        // `none` is the unset default, so like build turns it leaves thinking to the provider.
+        Route {
+            configured: Off,
+            sent_efforts: [None, Some(Off)],
+            ..reasoning
+        },
+        // A custom route that states a limit but no reasoning controls: the observed benchmark run.
+        Route {
+            efforts: &[],
+            can_disable: false,
+            pinned: Some(262_144),
+            sent_efforts: [None, None],
+            ..reasoning
+        },
+        reasoning,
+    ] {
+        let temp = TempDir::new().unwrap();
+        let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "structured-effort")).await;
+        runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+        runner.reasoning_effort = Some(route.configured);
+        let mut provider = RoleQueuedProvider::new();
+        provider.reasoning_efforts = route.efforts;
+        provider.can_disable_reasoning = route.can_disable;
+        provider.pinned_max_tokens = route.pinned;
+        provider
+            .planner(reasoning_only_cut_off())
+            .planner(json_response(planner_response_json("pwd")))
+            .build(tool_call_response(tools::TASK_TRACKER, json!({"action":"update","index":1,"status":"completed"})))
+            .build(text_response("The task is complete."))
+            .evaluator(reasoning_only_cut_off())
+            .evaluator(json_response(evaluator_response_json("pass", "Checked", 0)));
+        let observed = provider.clone();
+        runner.provider_client = Box::new(provider);
+
+        let result = Box::pin(runner.execute_task(&task("Structured effort", "exec-task"), &[]))
+            .await
+            .unwrap();
+
+        assert_eq!(result.outcome, TaskOutcome::Success);
+        for role in [HarnessRole::Planner, HarnessRole::Evaluator] {
+            let sent: Vec<_> = observed
+                .recorded_requests()
+                .iter()
+                .filter(|request| harness_role_of(request) == role)
+                .map(|request| (request.max_tokens, request.reasoning_effort))
+                .collect();
+            assert_eq!(sent, route.sent_efforts.map(|effort| (Some(8192), effort)), "{role:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn skeptic_panel_recovers_a_cut_off_reply_and_never_approves_without_every_verdict() {
+    for recovers in [true, false] {
+        let temp = TempDir::new().unwrap();
+        let mut config = VTCodeConfig::default();
+        config.agent.harness.skeptic_panel.enabled = true;
+        config.agent.harness.skeptic_panel.models = vec!["skeptic-a".into(), "skeptic-b".into()];
+        let mut runner = Box::pin(make_runner(&temp, config, "panel-cut-off")).await;
+        runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+        let mut provider = RoleQueuedProvider::new();
+        provider
+            .planner(json_response(planner_response_json("pwd")))
+            .build(tool_call_response(tools::TASK_TRACKER, json!({"action":"update","index":1,"status":"completed"})))
+            .build(text_response("The task is complete."))
+            // The first panelist is cut off and retries; the second approves either way.
+            .evaluator(reasoning_only_cut_off())
+            .evaluator(if recovers {
+                json_response(evaluator_response_json("pass", "Checked", 0))
+            } else {
+                reasoning_only_cut_off()
+            })
+            .evaluator(json_response(evaluator_response_json("pass", "Checked", 0)));
+        runner.provider_client = Box::new(provider);
+
+        let result = Box::pin(runner.execute_task(&task("Panel cut off", "exec-task"), &[]))
+            .await
+            .expect("a cut-off panel reply must not abort the run");
+
+        if recovers {
+            assert_eq!(result.outcome, TaskOutcome::Success);
+        } else {
+            assert_closed_without_verdict(&temp, &result);
+        }
+    }
+}
+
 #[tokio::test]
 async fn evaluator_notes_remain_evidence_and_replan_adds_only_executable_task_checks() {
     let temp = TempDir::new().expect("tempdir");

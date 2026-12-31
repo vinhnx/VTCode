@@ -178,6 +178,10 @@ Because the harness requires a check, the evaluator is told that a test or check
 file added to verify the change is in scope, even when the contract names only
 other files, unless the user's request rules it out.
 
+An evaluator reply that is cut off on both attempts is not a verdict. It never approves the run, and it does not start a
+revision round, because it holds no feedback to act on. The run ends as `failed`, with the verification results in
+`current_evaluation.md` in place of any earlier verdict. In the skeptic panel, one such panelist is enough.
+
 If no verifier is available or recovery budgets are exhausted, changes remain in
 place and the run returns the existing blocked/failure outcome with unverified
 status. Report the command, observed evidence, and blocker. A passing build

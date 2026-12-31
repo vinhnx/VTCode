@@ -456,7 +456,7 @@ async fn planner_failure_falls_back_instead_of_aborting_the_run() {
         .collect::<Vec<_>>();
     assert_eq!(completed.len(), 1);
     assert!(
-        completed[0].contains("planner unavailable") && completed[0].contains("truncated after one retry"),
+        completed[0].contains("planner unavailable") && completed[0].contains("cut off on every attempt"),
         "the fallback reason keeps the full error chain: {}",
         completed[0]
     );
