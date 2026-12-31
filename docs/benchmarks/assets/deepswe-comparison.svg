@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 820" width="800" height="820" role="img" aria-labelledby="t d">
 <title id="t">DeepSWE: the same 12 tasks, one run per version</title>
-<desc id="d">0.191.1 solved none, run by the board. 0.195.3 solved 10 for $2.12. The unreleased build solved 11 for $1.14.</desc>
+<desc id="d">Solved: 0.191.1 none, run by the board; 0.195.3 ten; the unreleased build eleven. Cost: $2.12 and $1.14. Uncached input tokens: 10.83 and 3.63 million.</desc>
 <style>
 text { font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #191919; }
 .title { font-size: 17px; font-weight: 600; }

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 312" width="800" height="312" role="img" aria-labelledby="t d">
+<title id="t">DeepSWE: the same 12 tasks, one run per version</title>
+<desc id="d">Solved: 0.191.1 none, run by the board; 0.195.3 ten; the unreleased build eleven. Cost: $2.12 and $1.14. Uncached input tokens: 10.83 and 3.63 million.</desc>
+<style>
+text { font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #191919; }
+.title { font-size: 17px; font-weight: 600; }
+.panel { font-weight: 600; }
+.muted { fill: #666666; }
+.surface { fill: #ffffff; }
+.axis { stroke: #c8c8c8; }
+.a { fill: #257de0; }
+.b { fill: #f47230; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #efefef; }
+  .muted { fill: #9c9c9c; }
+  .surface { fill: #191919; }
+  .axis { stroke: #4a4a4a; }
+  .a { fill: #338ced; }
+  .b { fill: #e76624; }
+}
+</style>
+<rect class="surface" width="800" height="312" rx="8"/>
+<text x="24" y="34" class="title" text-anchor="start">DeepSWE: the same 12 tasks, one run per version</text>
+<text x="24" y="55" class="muted" text-anchor="start">DeepSeek-V4.1-Flash, low effort</text>
+<rect class="a" x="24" y="72" width="12" height="12" rx="2"/>
+<text x="42" y="83" class="" text-anchor="start">0.195.3</text>
+<rect class="b" x="124" y="72" width="12" height="12" rx="2"/>
+<text x="142" y="83" class="" text-anchor="start">Unreleased build</text>
+<text x="24" y="120" class="panel" text-anchor="start">Tasks solved, of 12</text>
+<path class="axis" d="M250 130V202"/>
+<text x="240" y="146" class="" text-anchor="end">0.191.1 (run by the board)</text>
+<text x="257" y="146" class="" text-anchor="start">0</text>
+<text x="240" y="170" class="" text-anchor="end">0.195.3</text>
+<path class="a" d="M250 156h329.3a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-329.3z"/>
+<text x="590.333" y="170" class="" text-anchor="start">10</text>
+<text x="240" y="194" class="" text-anchor="end">Unreleased build</text>
+<path class="b" d="M250 180h362.7a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-362.7z"/>
+<text x="623.667" y="194" class="" text-anchor="start">11</text>
+<text x="24" y="238" class="panel" text-anchor="start">Cost at normal prices</text>
+<path class="axis" d="M24 248V292"/>
+<path class="a" d="M24 250h276.0a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-276.0z"/>
+<text x="311" y="264" class="" text-anchor="start">$2.12</text>
+<path class="b" d="M24 271h146.6a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-146.6z"/>
+<text x="181.566" y="285" class="" text-anchor="start">$1.14</text>
+<text x="414" y="238" class="panel" text-anchor="start">Uncached input tokens</text>
+<path class="axis" d="M414 248V292"/>
+<path class="a" d="M414 250h276.0a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-276.0z"/>
+<text x="701" y="264" class="" text-anchor="start">10.83M</text>
+<path class="b" d="M414 271h89.9a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-89.9z"/>
+<text x="514.85" y="285" class="" text-anchor="start">3.63M</text>
+</svg>

@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Draw the SVG charts for docs/benchmarks/deepswe-comparison.md. The numbers are the published results."""
+"""Draw the SVG charts for README.md and docs/benchmarks/deepswe-comparison.md. The numbers are the published results."""
 
 from __future__ import annotations
 
@@ -89,7 +89,8 @@ def svg(height: int, title: str, description: str, body: list[str]) -> str:
     return "\n".join([head, STYLE, surface, *(line for line in body if line), "</svg>"]) + "\n"
 
 
-def deepswe() -> str:
+def deepswe(per_task: bool) -> str:
+    """The totals, for the README, and with `per_task` also the cost of each task."""
     title = "DeepSWE: the same 12 tasks, one run per version"
     body = [text(24, 34, title, "title"), text(24, 55, "DeepSeek-V4.1-Flash, low effort", "muted")]
     for i, (css, name) in enumerate(BUILDS):
@@ -106,6 +107,12 @@ def deepswe() -> str:
         for j, (value, label) in enumerate(values):
             width = 280 * value / largest
             body += [bar(x, 250 + j * 21, width, 19, BUILDS[j][0]), text(x + width + 7, 264 + j * 21, label)]
+    description = (
+        "Solved: 0.191.1 none, run by the board; 0.195.3 ten; the unreleased build eleven. "
+        "Cost: $2.12 and $1.14. Uncached input tokens: 10.83 and 3.63 million."
+    )
+    if not per_task:
+        return svg(312, title, description, body)
     body.append(text(24, 330, "Cost per task at normal prices", "panel"))
     left, top, row = 250, 344, 38
     body.append(axis(left, top, top + row * len(TASKS)))
@@ -116,12 +123,7 @@ def deepswe() -> str:
             width = 1350 * cost
             label = f"${cost:.3f}" + (" (not solved)" if unsolved == j else "")
             body += [bar(left, y + j * 15, width, 13, BUILDS[j][0]), text(left + width + 7, y + 11 + j * 15, label)]
-    return svg(
-        top + row * len(TASKS) + 20,
-        title,
-        "0.191.1 solved none, run by the board. 0.195.3 solved 10 for $2.12. The unreleased build solved 11 for $1.14.",
-        body,
-    )
+    return svg(top + row * len(TASKS) + 20, title, description, body)
 
 
 def lite() -> str:
@@ -141,7 +143,8 @@ def lite() -> str:
 
 def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    (OUTPUT / "deepswe-comparison.svg").write_text(deepswe())
+    (OUTPUT / "deepswe-summary.svg").write_text(deepswe(per_task=False))
+    (OUTPUT / "deepswe-comparison.svg").write_text(deepswe(per_task=True))
     (OUTPUT / "leaderboard-lite.svg").write_text(lite())
 
 
