@@ -190,19 +190,63 @@ performance on them—not general coding ability. See the eval guide for
 failures and caveats:
 [Agent-loop comparison](./docs/guides/eval.md#agent-loop-comparison).
 
-On 12 DeepSWE tasks, run on 2026-12-30 and 2026-12-31 with DeepSeek-V4.1-Flash at
-low effort, an unreleased build with looser headless limits was compared with
-0.195.3:
+### DeepSWE
 
-| Build | Solved | Cost | Uncached input tokens |
-| ----- | ------ | ---- | --------------------- |
-| 0.195.3 | 10/12 | $2.12 | 10.83M |
-| Unreleased | 11/12 | $1.14 | 3.63M |
+![DeepSWE on 12 tasks: 0.195.3 solved 10 for $2.12, the unreleased build solved 11 for $1.14](./docs/benchmarks/assets/deepswe-comparison.svg)
+
+Run on 2026-12-30 and 2026-12-31 with DeepSeek-V4.1-Flash at low effort. The
+unreleased build has looser headless limits.
+
+| Build | Solved | Cost | Uncached input tokens | Turns | Read commands |
+| ----- | ------ | ---- | --------------------- | ----- | ------------- |
+| 0.195.3 | 10/12 | $2.12 | 10.83M | 845 | 1,129 |
+| Unreleased | 11/12 | $1.14 | 3.63M | 629 | 503 |
 
 Each task ran once per build, so one more solved task is not evidence of a better
 solve rate. No other model was tested, and the build lacks fixes made after the
-run. This is not a leaderboard score:
+run. This is not a leaderboard score.
+
+<details>
+<summary>Results for each task</summary>
+
+"Reported" is the outcome that VT Code gave for its own run.
+
+| Task | 0.195.3 | Reported | Turns | Cost | Unreleased | Reported | Turns | Cost |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `numba-stencil-boundary-modes` | solved | failed | 80 | $0.212 | solved | success | 57 | $0.086 |
+| `fastapi-implicit-head-options` | solved | success | 49 | $0.130 | solved | success | 62 | $0.099 |
+| `psd-tools-blend-range-api` | solved | success | 35 | $0.073 | solved | success | 54 | $0.071 |
+| `vitest-duration-sharding` | solved | loop detected | 89 | $0.265 | solved | success | 69 | $0.108 |
+| `eicrud-keyset-pagination-cursor` | solved | success | 98 | $0.250 | solved | success | 56 | $0.093 |
+| `task-task-graph-export` | solved | success | 95 | $0.217 | solved | error | 42 | $0.098 |
+| `wasmi-trap-coredumps` | **not solved** | turn limit | 100 | $0.298 | solved | success | 68 | $0.219 |
+| `mobly-grouped-test-barriers` | solved | success | 57 | $0.160 | solved | success | 24 | $0.046 |
+| `mnamer-daemon-watch-lifecycle` | solved | success | 39 | $0.085 | solved | success | 29 | $0.069 |
+| `cliffy-config-file-parsing` | **not solved** | turn limit | 100 | $0.232 | solved | failed | 83 | $0.133 |
+| `igel-persist-feature-schema` | solved | success | 68 | $0.156 | **not solved** | success | 57 | $0.074 |
+| `ytt-jsonpath-query-api` | solved | success | 35 | $0.046 | solved | success | 28 | $0.040 |
+
+</details>
+
+Causes, limits and method:
 [DeepSWE comparison](./docs/benchmarks/deepswe-comparison.md).
+
+### Terminal-Bench and DeepSWE on Leaderboard Lite
+
+![Leaderboard Lite pass rates of VT Code 0.191.1 on Terminal-Bench 2.1 and DeepSWE v1.1 with three models](./docs/benchmarks/assets/leaderboard-lite.svg)
+
+[Leaderboard Lite](https://harness-hub-harness-leaderboard.hf.space/lite) ran
+VT Code 0.191.1 itself, with one attempt per task. As listed on 2026-12-31:
+
+| Model | Terminal-Bench 2.1 | DeepSWE v1.1 | Cost per task |
+| ----- | ------------------ | ------------ | ------------- |
+| GLM-5.3-Flash (low) | 50/87 | 3/50 | $0.100 |
+| DeepSeek-V4.1-Flash (low) | 60/87 | 2/50 | $0.120 |
+| Inkling 2 Mini (max) | 40/87 | 0/50 | $0.141 |
+
+VT Code ranked last of 16 harnesses. The board notes that most of its DeepSWE
+attempts ended on VT Code's own limits. Later versions loosened those limits, but
+the board has not rerun them, and no newer build has been run on Terminal-Bench.
 
 ## Desktop app
 

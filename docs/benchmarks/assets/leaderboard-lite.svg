@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 222" width="800" height="222" role="img" aria-labelledby="t d">
+<title id="t">Leaderboard Lite: VT Code 0.191.1, tasks passed</title>
+<desc id="d">Terminal-Bench 2.1: 50, 60 and 40 of 87. DeepSWE v1.1: 3, 2 and 0 of 50.</desc>
+<style>
+text { font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #191919; }
+.title { font-size: 17px; font-weight: 600; }
+.panel { font-weight: 600; }
+.muted { fill: #666666; }
+.surface { fill: #ffffff; }
+.axis { stroke: #c8c8c8; }
+.a { fill: #257de0; }
+.b { fill: #f47230; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #efefef; }
+  .muted { fill: #9c9c9c; }
+  .surface { fill: #191919; }
+  .axis { stroke: #4a4a4a; }
+  .a { fill: #338ced; }
+  .b { fill: #e76624; }
+}
+</style>
+<rect class="surface" width="800" height="222" rx="8"/>
+<text x="24" y="34" class="title" text-anchor="start">Leaderboard Lite: VT Code 0.191.1, tasks passed</text>
+<text x="24" y="55" class="muted" text-anchor="start">Run by the board, one attempt per task, as listed on 2026-12-31</text>
+<text x="210" y="125" class="" text-anchor="end">GLM-5.3-Flash (low)</text>
+<text x="210" y="157" class="" text-anchor="end">DeepSeek-V4.1-Flash (low)</text>
+<text x="210" y="189" class="" text-anchor="end">Inkling 2 Mini (max)</text>
+<text x="220" y="92" class="panel" text-anchor="start">Terminal-Bench 2.1, 87 tasks</text>
+<path class="axis" d="M220 104V202"/>
+<path class="a" d="M220 110h139.7a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-139.7z"/>
+<text x="370.678" y="126" class="" text-anchor="start">57%</text>
+<path class="a" d="M220 142h168.4a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-168.4z"/>
+<text x="399.414" y="158" class="" text-anchor="start">69%</text>
+<path class="a" d="M220 174h110.9a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-110.9z"/>
+<text x="341.943" y="190" class="" text-anchor="start">46%</text>
+<text x="520" y="92" class="panel" text-anchor="start">DeepSWE v1.1, 50 tasks</text>
+<path class="axis" d="M520 104V202"/>
+<path class="a" d="M520 110h11.0a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-11.0z"/>
+<text x="542" y="126" class="" text-anchor="start">6%</text>
+<path class="a" d="M520 142h6.0a4 4 0 0 1 4 4v14a4 4 0 0 1 -4 4h-6.0z"/>
+<text x="537" y="158" class="" text-anchor="start">4%</text>
+<text x="527" y="190" class="" text-anchor="start">0%</text>
+</svg>

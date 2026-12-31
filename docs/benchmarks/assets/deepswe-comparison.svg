@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 702" width="800" height="702" role="img" aria-labelledby="t d">
+<title id="t">DeepSWE: 12 tasks, one run per build</title>
+<desc id="d">0.195.3 solved 10 tasks for $2.12. The unreleased build solved 11 for $1.14.</desc>
+<style>
+text { font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #191919; }
+.title { font-size: 17px; font-weight: 600; }
+.panel { font-weight: 600; }
+.muted { fill: #666666; }
+.surface { fill: #ffffff; }
+.axis { stroke: #c8c8c8; }
+.a { fill: #257de0; }
+.b { fill: #f47230; }
+@media (prefers-color-scheme: dark) {
+  text { fill: #efefef; }
+  .muted { fill: #9c9c9c; }
+  .surface { fill: #191919; }
+  .axis { stroke: #4a4a4a; }
+  .a { fill: #338ced; }
+  .b { fill: #e76624; }
+}
+</style>
+<rect class="surface" width="800" height="702" rx="8"/>
+<text x="24" y="34" class="title" text-anchor="start">DeepSWE: 12 tasks, one run per build</text>
+<text x="24" y="55" class="muted" text-anchor="start">DeepSeek-V4.1-Flash, low effort, on one Mac</text>
+<rect class="a" x="24" y="72" width="12" height="12" rx="2"/>
+<text x="42" y="83" class="" text-anchor="start">0.195.3</text>
+<rect class="b" x="124" y="72" width="12" height="12" rx="2"/>
+<text x="142" y="83" class="" text-anchor="start">Unreleased build</text>
+<text x="24" y="120" class="panel" text-anchor="start">Tasks solved, of 12</text>
+<path class="axis" d="M24 130V174"/>
+<path class="a" d="M24 132h133.5a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-133.5z"/>
+<text x="168.5" y="146" class="" text-anchor="start">10</text>
+<path class="b" d="M24 153h147.2a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-147.2z"/>
+<text x="182.25" y="167" class="" text-anchor="start">11</text>
+<text x="284" y="120" class="panel" text-anchor="start">Cost at normal prices</text>
+<path class="axis" d="M284 130V174"/>
+<path class="a" d="M284 132h161.0a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-161.0z"/>
+<text x="456" y="146" class="" text-anchor="start">$2.12</text>
+<path class="b" d="M284 153h84.7a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-84.7z"/>
+<text x="379.726" y="167" class="" text-anchor="start">$1.14</text>
+<text x="544" y="120" class="panel" text-anchor="start">Uncached input tokens</text>
+<path class="axis" d="M544 130V174"/>
+<path class="a" d="M544 132h161.0a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-161.0z"/>
+<text x="716" y="146" class="" text-anchor="start">10.83M</text>
+<path class="b" d="M544 153h51.3a4 4 0 0 1 4 4v11a4 4 0 0 1 -4 4h-51.3z"/>
+<text x="606.305" y="167" class="" text-anchor="start">3.63M</text>
+<text x="24" y="212" class="panel" text-anchor="start">Cost per task at normal prices</text>
+<path class="axis" d="M250 226V682"/>
+<text x="240" y="249" class="" text-anchor="end">numba-stencil-boundary-modes</text>
+<path class="a" d="M250 230h282.2a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-282.2z"/>
+<text x="543.2" y="241" class="" text-anchor="start">$0.212</text>
+<path class="b" d="M250 245h112.1a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-112.1z"/>
+<text x="373.1" y="256" class="" text-anchor="start">$0.086</text>
+<text x="240" y="287" class="" text-anchor="end">fastapi-implicit-head-options</text>
+<path class="a" d="M250 268h171.5a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-171.5z"/>
+<text x="432.5" y="279" class="" text-anchor="start">$0.130</text>
+<path class="b" d="M250 283h129.7a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-129.7z"/>
+<text x="390.65" y="294" class="" text-anchor="start">$0.099</text>
+<text x="240" y="325" class="" text-anchor="end">psd-tools-blend-range-api</text>
+<path class="a" d="M250 306h94.5a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-94.5z"/>
+<text x="355.55" y="317" class="" text-anchor="start">$0.073</text>
+<path class="b" d="M250 321h91.8a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-91.8z"/>
+<text x="352.85" y="332" class="" text-anchor="start">$0.071</text>
+<text x="240" y="363" class="" text-anchor="end">vitest-duration-sharding</text>
+<path class="a" d="M250 344h353.8a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-353.8z"/>
+<text x="614.75" y="355" class="" text-anchor="start">$0.265</text>
+<path class="b" d="M250 359h141.8a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-141.8z"/>
+<text x="402.8" y="370" class="" text-anchor="start">$0.108</text>
+<text x="240" y="401" class="" text-anchor="end">eicrud-keyset-pagination-cursor</text>
+<path class="a" d="M250 382h333.5a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-333.5z"/>
+<text x="594.5" y="393" class="" text-anchor="start">$0.250</text>
+<path class="b" d="M250 397h121.5a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-121.5z"/>
+<text x="382.55" y="408" class="" text-anchor="start">$0.093</text>
+<text x="240" y="439" class="" text-anchor="end">task-task-graph-export</text>
+<path class="a" d="M250 420h288.9a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-288.9z"/>
+<text x="549.95" y="431" class="" text-anchor="start">$0.217</text>
+<path class="b" d="M250 435h128.3a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-128.3z"/>
+<text x="389.3" y="446" class="" text-anchor="start">$0.098</text>
+<text x="240" y="477" class="" text-anchor="end">wasmi-trap-coredumps</text>
+<path class="a" d="M250 458h398.3a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-398.3z"/>
+<text x="659.3" y="469" class="" text-anchor="start">$0.298 (not solved)</text>
+<path class="b" d="M250 473h291.6a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-291.6z"/>
+<text x="552.65" y="484" class="" text-anchor="start">$0.219</text>
+<text x="240" y="515" class="" text-anchor="end">mobly-grouped-test-barriers</text>
+<path class="a" d="M250 496h212.0a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-212.0z"/>
+<text x="473" y="507" class="" text-anchor="start">$0.160</text>
+<path class="b" d="M250 511h58.1a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-58.1z"/>
+<text x="319.1" y="522" class="" text-anchor="start">$0.046</text>
+<text x="240" y="553" class="" text-anchor="end">mnamer-daemon-watch-lifecycle</text>
+<path class="a" d="M250 534h110.8a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-110.8z"/>
+<text x="371.75" y="545" class="" text-anchor="start">$0.085</text>
+<path class="b" d="M250 549h89.2a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-89.2z"/>
+<text x="350.15" y="560" class="" text-anchor="start">$0.069</text>
+<text x="240" y="591" class="" text-anchor="end">cliffy-config-file-parsing</text>
+<path class="a" d="M250 572h309.2a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-309.2z"/>
+<text x="570.2" y="583" class="" text-anchor="start">$0.232 (not solved)</text>
+<path class="b" d="M250 587h175.6a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-175.6z"/>
+<text x="436.55" y="598" class="" text-anchor="start">$0.133</text>
+<text x="240" y="629" class="" text-anchor="end">igel-persist-feature-schema</text>
+<path class="a" d="M250 610h206.6a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-206.6z"/>
+<text x="467.6" y="621" class="" text-anchor="start">$0.156</text>
+<path class="b" d="M250 625h95.9a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-95.9z"/>
+<text x="356.9" y="636" class="" text-anchor="start">$0.074 (not solved)</text>
+<text x="240" y="667" class="" text-anchor="end">ytt-jsonpath-query-api</text>
+<path class="a" d="M250 648h58.1a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-58.1z"/>
+<text x="319.1" y="659" class="" text-anchor="start">$0.046</text>
+<path class="b" d="M250 663h50.0a4 4 0 0 1 4 4v5a4 4 0 0 1 -4 4h-50.0z"/>
+<text x="311" y="674" class="" text-anchor="start">$0.040</text>
+</svg>

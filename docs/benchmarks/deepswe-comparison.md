@@ -4,6 +4,8 @@ On 12 [DeepSWE](https://github.com/datacurve-ai/deep-swe) tasks run on 2026-12-3
 loosens VT Code's headless limits solved 11 and VT Code 0.195.3 solved 10. The branch cost 46% less and sent 66% fewer
 uncached input tokens. A difference of one task, with one run each, is too small to show that the branch solves more.
 
+![DeepSWE on 12 tasks: 0.195.3 solved 10 for $2.12, the branch, labeled "Unreleased build", solved 11 for $1.14](assets/deepswe-comparison.svg)
+
 | | 0.195.3 | Branch |
 | --- | --- | --- |
 | Tasks solved | 10 of 12 | 11 of 12 |
@@ -111,6 +113,16 @@ To run it yourself, see
 On 2026-12-31, [Leaderboard Lite](https://harness-hub-harness-leaderboard.hf.space/lite) listed VT Code 0.191.1 with 2 of
 50 DeepSWE tasks solved on this model and effort. None of those two is among the 12 tasks above. According to the board's
 public trial files, 8 of the 12 runs reached the 100-turn limit and 4 were stopped by the loop guard, all without a patch.
+
+![Leaderboard Lite pass rates of VT Code 0.191.1 on Terminal-Bench 2.1 and DeepSWE v1.1 with three models](assets/leaderboard-lite.svg)
+
+| Model | Terminal-Bench 2.1 | DeepSWE v1.1 | Cost per task |
+| --- | --- | --- | --- |
+| GLM-5.3-Flash (low) | 50/87 | 3/50 | $0.100 |
+| DeepSeek-V4.1-Flash (low) | 60/87 | 2/50 | $0.120 |
+| Inkling 2 Mini (max) | 40/87 | 0/50 | $0.141 |
+
+VT Code 0.191.1 ranked last of 16 harnesses. No newer build has been run on Terminal-Bench.
 
 Most of the distance from 0 to 10 of 12 was therefore there before this branch. Two fixes released before 0.195.3 fit
 those failures: successful edits no longer count toward the loop guard's limit of six edits (since 0.194.1), and a reply

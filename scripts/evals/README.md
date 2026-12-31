@@ -204,3 +204,4 @@ uv run --env-file .env scripts/evals/harbor/compare.py --deep-swe ../deep-swe --
   only the first of them.
 - Twelve tasks can show that a failure is gone. They cannot predict a leaderboard score.
 - Results of the 2026-12-31 run: [DeepSWE comparison](../../docs/benchmarks/deepswe-comparison.md).
+  `harbor/charts.py` holds the published numbers and draws the charts.
