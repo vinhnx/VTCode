@@ -422,7 +422,8 @@ impl AgentRuntime {
         self.steering.poll_tool_control().await
     }
 
-    /// Wait before a request is sent again. Returns early when a stop arrives.
+    /// Wait before a request is sent again. Returns early when a stop arrives,
+    /// and late when a pause outlasts `delay`.
     pub(crate) async fn wait_for_retry(&mut self, delay: std::time::Duration) -> RuntimeControl {
         let backoff = tokio::time::sleep(delay);
         tokio::pin!(backoff);
@@ -434,8 +435,12 @@ impl AgentRuntime {
                         return control;
                     }
                 }
-                () = &mut backoff => return RuntimeControl::Continue,
+                () = &mut backoff => break,
             }
+        }
+        match self.steering.poll_retry_control().await {
+            RuntimeControl::StopRequested => RuntimeControl::StopRequested,
+            RuntimeControl::Continue | RuntimeControl::Resumed => RuntimeControl::Continue,
         }
     }
 
@@ -478,6 +483,8 @@ impl AgentRuntime {
 
     fn finalize_assistant_lifecycle(&mut self, text: &str) {
         if text.trim().is_empty() {
+            // Only a failed attempt can have opened the item: close it empty.
+            let _ = self.lifecycle.complete_assistant_stream();
             return;
         }
 
@@ -490,6 +497,8 @@ impl AgentRuntime {
 
     fn finalize_reasoning_lifecycle(&mut self, text: &str) {
         if text.trim().is_empty() {
+            // Only a failed attempt can have opened the item: close it empty.
+            let _ = self.lifecycle.complete_reasoning_stream();
             return;
         }
 

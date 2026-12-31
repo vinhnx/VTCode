@@ -556,6 +556,27 @@ async fn paused_runtime_stop_request_wins() {
     assert!(!runtime.has_pending_follow_up_inputs());
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_pause_during_retry_backoff_outlasts_the_backoff() {
+    for (message, expected) in [
+        (SteeringMessage::Resume, RuntimeControl::Continue),
+        (SteeringMessage::SteerStop, RuntimeControl::StopRequested),
+    ] {
+        let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let mut runtime = AgentRuntime::new(state, None, Some(receiver));
+        sender.send(SteeringMessage::Pause).expect("pause should send");
+
+        let wait = runtime.wait_for_retry(std::time::Duration::from_secs(1));
+        tokio::pin!(wait);
+        let paused = tokio::time::timeout(std::time::Duration::from_secs(60), &mut wait).await;
+        assert!(paused.is_err(), "the request must not be sent again while paused");
+
+        sender.send(message).expect("message should send");
+        assert_eq!(wait.await, expected);
+    }
+}
+
 #[tokio::test]
 async fn run_turn_once_uses_completed_payload_when_no_deltas_exist() {
     let response = LLMResponse {

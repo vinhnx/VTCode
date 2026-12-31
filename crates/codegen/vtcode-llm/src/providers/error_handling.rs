@@ -136,7 +136,8 @@ pub(crate) fn parse_api_error(
 /// an `error` or `response.failed` event.
 ///
 /// Gateways such as OpenRouter put the upstream HTTP status in `error.code`, so
-/// a numeric code classifies the error exactly as that status would.
+/// a numeric code classifies the error exactly as that status would. OpenAI names
+/// its transient failures instead, in `code` or, without one, in `type`.
 #[cold]
 pub(crate) fn stream_error(provider_name: &'static str, event: &Value) -> LLMError {
     let body = match event.get("response") {
@@ -149,6 +150,11 @@ pub(crate) fn stream_error(provider_name: &'static str, event: &Value) -> LLMErr
         .and_then(Value::as_u64)
         .and_then(|code| u16::try_from(code).ok())
         .filter(|code| (400..600).contains(code))
+        .or_else(|| match code.or_else(|| detail("type")).and_then(Value::as_str) {
+            Some("server_error") => Some(500),
+            Some("rate_limit_exceeded") => Some(429),
+            _ => None,
+        })
         .and_then(|code| reqwest::StatusCode::from_u16(code).ok());
     if let Some(status) = status {
         return parse_api_error(provider_name, status, &HeaderMap::new(), &body.to_string());
@@ -527,6 +533,31 @@ mod tests {
                 assert_eq!(metadata.as_ref().and_then(|meta| meta.code.as_deref()), Some("authentication_error"));
             }
             other => panic!("expected authentication error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn stream_errors_with_a_transient_code_are_retryable() {
+        use vtcode_commons::error_category::{ErrorCategory, classify_anyhow_error};
+
+        let category = |event: Value| {
+            let error = check_stream_event("OpenAI", &event).expect_err("an error event");
+            classify_anyhow_error(&anyhow::Error::new(error))
+        };
+        let message = "The server had an error while processing your request";
+        for event in [
+            serde_json::json!({"type": "error", "code": "server_error", "message": message}),
+            serde_json::json!({"type": "response.failed", "response": {"error": {"code": "server_error", "message": message}}}),
+            serde_json::json!({"error": {"type": "server_error", "code": null, "message": message}}),
+        ] {
+            assert_eq!(category(event.clone()), ErrorCategory::ServiceUnavailable, "{event}");
+        }
+        let limited = serde_json::json!({"type": "error", "code": "rate_limit_exceeded", "message": "Slow down."});
+        assert_eq!(category(limited), ErrorCategory::RateLimit);
+
+        for code in ["insufficient_quota", "invalid_prompt"] {
+            let event = serde_json::json!({"type": "error", "code": code, "message": "No."});
+            assert!(!category(event).is_retryable(), "{code}");
         }
     }
 

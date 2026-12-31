@@ -460,13 +460,13 @@ fn parse_tool_arguments(raw_arguments: &str) -> Result<serde_json::Value, serde_
             {
                 return Ok(parsed);
             }
-            if let Some((repaired, cut_in_string)) = close_incomplete_json_prefix(trimmed)
-                && let Ok(parsed) = serde_json::from_str(&repaired)
+            if let Some(closed) = close_incomplete_json_prefix(trimmed)
+                && let Ok(parsed) = serde_json::from_str(&closed.json)
             {
                 // Only the closing brackets may be missing. A value that stops
                 // midway was cut off, usually by the output limit, and running
                 // it would write half a file or a shortened command.
-                if cut_in_string {
+                if closed.cut_in_string {
                     return Err(serde::de::Error::custom(
                         "the arguments were cut off inside a text value, so the call did not run; \
                          send it again with less text, or split it into smaller calls",
@@ -533,8 +533,11 @@ fn repair_tag_polluted_json(input: &str) -> Option<String> {
         return None;
     }
 
-    // The markup replaced the closing quote, so the value before it is whole.
-    close_incomplete_json_prefix(candidate.get(..boundary)?.trim_end()).map(|(repaired, _)| repaired)
+    // The markup replaced the closing quote, so the value before it is whole,
+    // unless it stops inside an escape.
+    close_incomplete_json_prefix(candidate.get(..boundary)?.trim_end())
+        .filter(|closed| !closed.cut_in_escape)
+        .map(|closed| closed.json)
 }
 
 fn find_provider_markup_boundary(input: &str) -> Option<usize> {
@@ -556,9 +559,15 @@ fn find_provider_markup_boundary(input: &str) -> Option<usize> {
     })
 }
 
-/// Close the open string and brackets of `prefix`. The flag tells whether it
-/// ended inside a string.
-fn close_incomplete_json_prefix(prefix: &str) -> Option<(String, bool)> {
+/// JSON whose open string and brackets were closed, and where it had stopped.
+struct ClosedJson {
+    json: String,
+    cut_in_string: bool,
+    cut_in_escape: bool,
+}
+
+/// Close the open string and brackets of `prefix`.
+fn close_incomplete_json_prefix(prefix: &str) -> Option<ClosedJson> {
     if prefix.is_empty() {
         return None;
     }
@@ -605,7 +614,11 @@ fn close_incomplete_json_prefix(prefix: &str) -> Option<(String, bool)> {
     // Innermost container closes first: the stack unwinds in reverse.
     repaired.extend(expected_closers.iter().rev());
 
-    Some((repaired, in_string))
+    Some(ClosedJson {
+        json: repaired,
+        cut_in_string: in_string,
+        cut_in_escape: escaped,
+    })
 }
 
 /// Universal LLM response structure

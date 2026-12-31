@@ -66,7 +66,7 @@ const STATE_GITIGNORE: &str = "\
 /mcp/
 /session-guards/
 /sessions/
-/skills/INDEX.md
+/skills/index.md
 /state/
 /tasks/
 /terminals/
@@ -335,6 +335,7 @@ mod tests {
                 "code_temp/exec_1.py",
                 "ipc/request.json",
                 "tool-output/run.txt",
+                "skills/index.md",
             ];
             let shared = ["rules/style.md", "skills/deploy/SKILL.md"];
             for file in state.iter().chain(&shared) {

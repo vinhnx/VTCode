@@ -239,18 +239,26 @@ async fn read_diff(workspace: PathBuf, max_bytes: usize, request: &WorkspaceRevi
 async fn filter_overrides(workspace: &Path) -> Result<Vec<String>> {
     let (_directory, mut config) = super::worktree::git_command_at(workspace)?;
     configure_read_only(&mut config);
-    config.args([
-        "config",
-        "--null",
-        "--get-regexp",
-        r"^filter\..*\.(clean|process|required)$",
-    ]);
+    config.args(LIST_FILTERS);
     let filters = read_output(config, MAX_DIFF_BYTES).await?;
     if filters.truncated || !filters.success && !(filters.exit_code == Some(1) && filters.text.is_empty()) {
         bail!("Git filter configuration could not be safely inspected");
     }
+    parse_filter_overrides(&filters.text)
+}
+
+/// `git` arguments that list the settings [`parse_filter_overrides`] reads. Git
+/// exits with 1 when there are none.
+pub(super) const LIST_FILTERS: [&str; 4] = [
+    "config",
+    "--null",
+    "--get-regexp",
+    r"^filter\..*\.(clean|process|required)$",
+];
+
+/// The `-c` values that turn off every filter `git` listed for [`LIST_FILTERS`].
+pub(super) fn parse_filter_overrides(filters: &str) -> Result<Vec<String>> {
     filters
-        .text
         .split('\0')
         .filter(|record| !record.is_empty())
         .map(|record| {

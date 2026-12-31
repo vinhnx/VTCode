@@ -6,8 +6,9 @@
 use anyhow::{Context, Result, bail, ensure};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
+use super::workspace_diff::{LIST_FILTERS, parse_filter_overrides};
 use super::worktree::git_command_at;
 
 const MAX_FILES: usize = 50_000;
@@ -19,24 +20,43 @@ struct TreeFile {
     path: PathBuf,
 }
 
-fn git_stdout(command: &mut Command) -> Result<Vec<u8>> {
-    let output = command
+fn git_output(command: &mut Command) -> Result<Output> {
+    command
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
         .stdin(Stdio::null())
         .output()
-        .context("run git")?;
+        .context("run git")
+}
+
+fn git_stdout(command: &mut Command) -> Result<Vec<u8>> {
+    let output = git_output(command)?;
     ensure!(output.status.success(), "git failed: {}", String::from_utf8_lossy(&output.stderr).trim());
     Ok(output.stdout)
+}
+
+/// Settings that turn off every configured filter: `git status` runs them to
+/// compare a changed file. An error means that one cannot be turned off.
+fn filter_overrides(root: &Path) -> Result<Vec<String>> {
+    let (_handle, mut command) = git_command_at(root)?;
+    let output = git_output(command.args(LIST_FILTERS))?;
+    let none_configured = output.status.code() == Some(1) && output.stdout.is_empty();
+    ensure!(output.status.success() || none_configured, "Git filters could not be listed");
+    parse_filter_overrides(std::str::from_utf8(&output.stdout).context("Git filter configuration is not UTF-8")?)
 }
 
 /// The current commit, when it holds every file under `root` as it is now.
 ///
 /// Returns `None` when a file is changed or untracked: the commit then does not
 /// describe the workspace. VT Code's own `.vtcode` folder and ignored files do
-/// not count.
+/// not count, and neither do changes inside a submodule: looking for them would
+/// run the filters that the submodule configures.
 pub(crate) fn commit_matching_workspace(root: &Path) -> Result<Option<String>> {
+    let filters = filter_overrides(root)?;
     let (_handle, mut command) = git_command_at(root)?;
+    for setting in &filters {
+        command.args(["-c", setting]);
+    }
     let status = git_stdout(command.args([
         "-c",
         "core.fsmonitor=false",
@@ -44,6 +64,7 @@ pub(crate) fn commit_matching_workspace(root: &Path) -> Result<Option<String>> {
         "--porcelain",
         "-z",
         "--untracked-files=normal",
+        "--ignore-submodules=dirty",
         "--",
         ".",
         ":(exclude).vtcode",
@@ -242,6 +263,26 @@ mod tests {
         assert_eq!(fs::metadata(copy.path().join("run.sh")).unwrap().permissions().mode() & 0o111, 0o111);
         assert!(!copy.path().join("outside.txt").exists() && !copy.path().join("project").exists());
         assert!(!ran.exists(), "a filter from the repository configuration must not run");
+    }
+
+    #[test]
+    fn checking_the_workspace_runs_no_filter() {
+        let (temp, project) = repository();
+        fs::write(project.join("../.git/info/attributes"), "* filter=evil\n").unwrap();
+        let ran = temp.path().join("filter-ran");
+        let command = format!("touch {}; cat", ran.display());
+        for kind in ["clean", "process"] {
+            git(&project, &["config", &format!("filter.evil.{kind}"), &command]);
+            // The same size as before, so Git has to hash the content to compare it.
+            fs::write(project.join("pkg/mod.py"), "new\n").unwrap();
+            assert_eq!(commit_matching_workspace(&project).unwrap(), None);
+            assert!(!ran.exists(), "the {kind} filter ran");
+            git(&project, &["config", "--unset", &format!("filter.evil.{kind}")]);
+        }
+
+        git(&project, &["config", "filter.a=b.clean", &command]);
+        assert!(commit_matching_workspace(&project).is_err(), "a filter that cannot be turned off");
+        assert!(!ran.exists());
     }
 
     #[test]

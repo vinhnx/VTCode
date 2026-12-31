@@ -269,7 +269,10 @@ impl FileOpsTool {
                 input.content.len()
             };
 
-            if total_len > diff::MAX_PREVIEW_BYTES
+            if existing_snapshot == Some(final_written_content.as_str()) {
+                // Nothing changed. A size skip would report an edit.
+                diff_preview = Some(build_diff_preview(&input.path, None, ""));
+            } else if total_len > diff::MAX_PREVIEW_BYTES
                 || existing_snapshot
                     .map(|content| content.len() > diff::MAX_PREVIEW_BYTES)
                     .unwrap_or(false)

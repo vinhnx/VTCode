@@ -1,9 +1,11 @@
 use super::*;
 use crate::exec::events::{ItemCompletedEvent, ItemStartedEvent, ItemUpdatedEvent, ThreadItemDetails};
 
-/// Streams `partial` and drops the connection, then answers in full.
+/// Streams a partial thought and answer and drops the connection, then answers
+/// with `answer` and no thought.
 struct DropsOnceProvider {
     dropped: std::sync::atomic::AtomicBool,
+    answer: &'static str,
 }
 
 #[async_trait]
@@ -26,10 +28,14 @@ impl LLMProvider for DropsOnceProvider {
     async fn stream_normalized(&self, _request: LLMRequest) -> Result<LLMNormalizedStream, LLMError> {
         let text = |delta: &str| Ok(NormalizedStreamEvent::TextDelta { delta: delta.to_string() });
         if !self.dropped.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            return Ok(Box::pin(stream::iter(vec![text("Partial. ")])));
+            let thought = Ok(NormalizedStreamEvent::ReasoningDelta {
+                delta: "Thinking. ".to_string(),
+                source: ReasoningSource::ProviderSummary,
+            });
+            return Ok(Box::pin(stream::iter(vec![thought, text("Partial. ")])));
         }
-        let response = Box::new(LLMResponse::new("test-model", "Whole answer."));
-        Ok(Box::pin(stream::iter(vec![text("Whole answer."), Ok(NormalizedStreamEvent::Done { response })])))
+        let response = Box::new(LLMResponse::new("test-model", self.answer));
+        Ok(Box::pin(stream::iter(vec![text(self.answer), Ok(NormalizedStreamEvent::Done { response })])))
     }
 
     fn supported_models(&self) -> Vec<String> {
@@ -41,11 +47,12 @@ impl LLMProvider for DropsOnceProvider {
     }
 }
 
-#[tokio::test]
-async fn a_resent_request_replaces_the_text_its_failed_attempt_streamed() {
+/// Every text event of a cut-off attempt and its resend: item id, text, and
+/// whether the event completed the item.
+async fn events_of_a_resent_request(answer: &'static str) -> (Vec<TextEvent>, Vec<TextEvent>) {
     let state = AgentSessionState::new("session".to_string(), 16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
-    let mut provider: Box<dyn LLMProvider> = Box::new(DropsOnceProvider { dropped: false.into() });
+    let mut provider: Box<dyn LLMProvider> = Box::new(DropsOnceProvider { dropped: false.into(), answer });
 
     let error = runtime
         .run_turn_once(&mut provider, LLMRequest::default(), None)
@@ -61,20 +68,44 @@ async fn a_resent_request_replaces_the_text_its_failed_attempt_streamed() {
         .await
         .expect("the second attempt completes");
 
-    let texts: Vec<_> = runtime
-        .take_emitted_events()
-        .into_iter()
-        .filter_map(|event| match event {
+    let (mut answers, mut thoughts) = (Vec::new(), Vec::new());
+    for event in runtime.take_emitted_events() {
+        let (item, completed) = match event {
             ThreadEvent::ItemStarted(ItemStartedEvent { item })
-            | ThreadEvent::ItemUpdated(ItemUpdatedEvent { item })
-            | ThreadEvent::ItemCompleted(ItemCompletedEvent { item }) => match item.details {
-                ThreadItemDetails::AgentMessage(message) => Some((item.id, message.text)),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect();
-    assert_eq!(texts.first().map(|(_, text)| text.as_str()), Some("Partial. "));
-    assert!(texts.iter().skip(1).all(|(_, text)| text == "Whole answer."), "{texts:?}");
-    assert!(texts.iter().all(|(id, _)| *id == texts[0].0), "one transcript row: {texts:?}");
+            | ThreadEvent::ItemUpdated(ItemUpdatedEvent { item }) => (item, false),
+            ThreadEvent::ItemCompleted(ItemCompletedEvent { item }) => (item, true),
+            _ => continue,
+        };
+        match item.details {
+            ThreadItemDetails::AgentMessage(message) => answers.push((item.id, message.text, completed)),
+            ThreadItemDetails::Reasoning(reasoning) => thoughts.push((item.id, reasoning.text, completed)),
+            _ => {}
+        }
+    }
+    (answers, thoughts)
+}
+
+type TextEvent = (String, String, bool);
+
+/// The first event shows `partial`; the last completes the same item with `end`.
+fn assert_replaced(events: &[TextEvent], partial: &str, end: &str) {
+    let (Some(first), Some(last)) = (events.first(), events.last()) else {
+        panic!("no events for {partial:?}");
+    };
+    assert_eq!((first.1.as_str(), first.2), (partial, false), "{events:?}");
+    assert_eq!((last.1.as_str(), last.2), (end, true), "{events:?}");
+    assert!(events.iter().skip(1).all(|(id, text, _)| *id == first.0 && text == end), "{events:?}");
+}
+
+#[tokio::test]
+async fn a_resent_request_replaces_the_text_its_failed_attempt_streamed() {
+    let (answers, thoughts) = events_of_a_resent_request("Whole answer.").await;
+    assert_replaced(&answers, "Partial. ", "Whole answer.");
+    assert_replaced(&thoughts, "Thinking. ", "");
+}
+
+#[tokio::test]
+async fn a_resent_request_without_text_closes_the_partial_answer() {
+    let (answers, _) = events_of_a_resent_request("").await;
+    assert_replaced(&answers, "Partial. ", "");
 }

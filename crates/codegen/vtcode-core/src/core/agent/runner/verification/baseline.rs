@@ -83,7 +83,7 @@ fn pytest_failures(output: &str) -> Option<BTreeMap<String, String>> {
         let Some(entry) = line.strip_prefix("FAILED ").or_else(|| line.strip_prefix("ERROR ")) else {
             continue;
         };
-        let (test, error) = entry.split_once(" - ").unwrap_or((entry, ""));
+        let (test, error) = split_test_id(entry);
         // Captured log lines can start with `ERROR` too.
         if test.split_whitespace().next().is_some_and(|word| word.contains(".py")) && !test.starts_with(' ') {
             failures.insert(test.to_owned(), format!("{} {error}", line.get(..6).unwrap_or_default()));
@@ -91,6 +91,19 @@ fn pytest_failures(output: &str) -> Option<BTreeMap<String, String>> {
     }
     let expected: usize = output.lines().rev().find_map(failure_count)?;
     (expected > 0 && failures.len() == expected).then_some(failures)
+}
+
+/// Split `t/test_a.py::test_x[1 - 2] - error`. A parameter can hold the separator,
+/// so an ID with a parameter ends at a closing bracket.
+fn split_test_id(entry: &str) -> (&str, &str) {
+    entry
+        .match_indices(" - ")
+        .map(|(at, separator)| (&entry[..at], &entry[at + separator.len()..]))
+        .find(|(test, _)| {
+            let name = test.split_once("::").map_or("", |(_, name)| name);
+            !name.contains('[') || name.ends_with(']')
+        })
+        .unwrap_or((entry, ""))
 }
 
 /// Failures and errors in a line like `== 2 failed, 1 error, 3 passed in 0.10s ==`.
@@ -253,6 +266,27 @@ mod tests {
 
         let other_error = report(&["FAILED t/test_a.py::test_x[1 - 2] - other"], "1 failed");
         assert_eq!(BaselineComparison::new(&other_error, &old), None);
+    }
+
+    #[test]
+    fn a_test_id_keeps_its_whole_parameter() {
+        let output = report(
+            &[
+                "FAILED t/test_a.py::test_x[1 - 2] - boom - bang",
+                "FAILED t/test_a.py::test_x[1 - 3] - boom",
+                "FAILED t/test_a.py::test_y[4 - 5]",
+                "FAILED t/test_a.py::test_z - expected [a - b]",
+            ],
+            "4 failed",
+        );
+        let failures = pytest_failures(&output).unwrap();
+        let expected = [
+            ("t/test_a.py::test_x[1 - 2]", "FAILED boom - bang"),
+            ("t/test_a.py::test_x[1 - 3]", "FAILED boom"),
+            ("t/test_a.py::test_y[4 - 5]", "FAILED "),
+            ("t/test_a.py::test_z", "FAILED expected [a - b]"),
+        ];
+        assert_eq!(failures, expected.map(|(test, error)| (test.to_owned(), error.to_owned())).into());
     }
 
     #[test]

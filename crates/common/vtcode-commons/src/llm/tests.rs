@@ -76,6 +76,20 @@ fn parsed_arguments_rejects_a_value_that_was_cut_off() {
     }
 }
 
+/// Markup may stand where a closing quote belongs, but not inside an escape:
+/// the value before it is then incomplete.
+#[test]
+fn parsed_arguments_rejects_markup_after_an_unfinished_escape() {
+    for (arguments, accepted) in [
+        (r#"{"path":"a.txt","content":"abc\</parameter>"#, false),
+        (r#"{"path":"a.txt","content":"abc\\</parameter>"#, true),
+        (r#"{"path":"a.txt","content":"abc</parameter>"#, true),
+    ] {
+        let call = ToolCall::function("call".to_string(), "write_file".to_string(), arguments.to_string());
+        assert_eq!(call.execution_arguments().is_ok(), accepted, "{arguments}");
+    }
+}
+
 #[test]
 fn llm_error_debug_and_json_redact_provider_secrets() {
     let secret = concat!("sk-", "test1234567890abcdefghij");
