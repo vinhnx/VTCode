@@ -62,12 +62,12 @@ fn reasoning_only_cut_off() -> LLMResponse {
 }
 
 /// The run ended without approval, and says so everywhere a caller looks.
-fn assert_closed_without_verdict(temp: &TempDir, result: &TaskResults) {
+fn assert_closed_without_verdict(temp: &TempDir, result: &TaskResults, cause: &str) {
     let TaskOutcome::Failed { reason, .. } = &result.outcome else {
-        panic!("a cut-off reply must not count as approval: {:?}", result.outcome);
+        panic!("a missing verdict must not count as approval: {:?}", result.outcome);
     };
     assert!(reason.contains("Not approved: the evaluator gave no verdict"), "{reason}");
-    assert!(reason.contains("4096, 8192"), "the reason names the limits: {reason}");
+    assert!(reason.contains(cause), "the reason names the cause: {reason}");
     let events = harness_events(result);
     assert!(!events.contains(&HarnessEventKind::EvaluationPassed));
     assert_eq!(
@@ -109,7 +109,7 @@ async fn cut_off_evaluator_after_a_revision_ends_the_run_unapproved_with_its_wor
         .await
         .expect("a cut-off evaluator reply must not abort the run");
 
-    assert_closed_without_verdict(&temp, &result);
+    assert_closed_without_verdict(&temp, &result, "output limits 4096, 8192");
     let evaluation = fs::read_to_string(temp.path().join(".vtcode/tasks/current_evaluation.md")).unwrap();
     assert!(!evaluation.contains("No focused tests were added."), "the earlier verdict is stale: {evaluation}");
     let roles: Vec<_> = observed.recorded_requests().iter().map(harness_role_of).collect();
@@ -229,7 +229,61 @@ async fn skeptic_panel_recovers_a_cut_off_reply_and_never_approves_without_every
         if recovers {
             assert_eq!(result.outcome, TaskOutcome::Success);
         } else {
-            assert_closed_without_verdict(&temp, &result);
+            assert_closed_without_verdict(&temp, &result, "output limits 4096, 8192");
+        }
+    }
+}
+
+/// An approval needs every panelist's verdict. A rejection stands without the missing ones, and its
+/// feedback still starts a revision.
+#[tokio::test]
+async fn skeptic_panel_never_approves_when_a_reply_is_unreadable() {
+    let unreadable = || text_response("Looks good to me, approved.");
+    let approval = || json_response(evaluator_response_json("pass", "Checked", 0));
+    let rejection = || json_response(evaluator_response_json("fail", "No focused tests were added.", 1));
+    for (replies, unapproved_because) in [
+        ([unreadable(), approval()], Some("no readable reply from skeptic-a)")),
+        ([approval(), unreadable()], Some("no readable reply from skeptic-b)")),
+        ([unreadable(), unreadable()], Some("no readable reply from skeptic-a, skeptic-b)")),
+        ([unreadable(), rejection()], None),
+    ] {
+        let temp = TempDir::new().unwrap();
+        let mut config = VTCodeConfig::default();
+        config.agent.harness.skeptic_panel.enabled = true;
+        config.agent.harness.skeptic_panel.models = vec!["skeptic-a".into(), "skeptic-b".into()];
+        let mut runner = Box::pin(make_runner(&temp, config, "panel-unreadable")).await;
+        runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+        let [first, second] = replies;
+        let mut provider = RoleQueuedProvider::new();
+        provider
+            .planner(json_response(planner_response_json("pwd")))
+            .build(tool_call_response(tools::TASK_TRACKER, json!({"action":"update","index":1,"status":"completed"})))
+            .build(text_response("The task is complete."))
+            .evaluator(first)
+            .evaluator(second)
+            // Only the round after a rejection reaches these.
+            .replanner(text_response("Revision 1: task is complete."))
+            .evaluator(approval())
+            .evaluator(approval());
+        let observed = provider.clone();
+        runner.provider_client = Box::new(provider);
+
+        let result = Box::pin(runner.execute_task(&task("Panel unreadable", "exec-task"), &[]))
+            .await
+            .expect("an unreadable panel reply must not abort the run");
+
+        let evaluator_requests = observed
+            .recorded_requests()
+            .iter()
+            .filter(|request| harness_role_of(request) == HarnessRole::Evaluator)
+            .count();
+        if let Some(cause) = unapproved_because {
+            assert_closed_without_verdict(&temp, &result, cause);
+            assert_eq!(evaluator_requests, 2);
+        } else {
+            assert_eq!(result.outcome, TaskOutcome::Success);
+            assert!(harness_events(&result).contains(&HarnessEventKind::RevisionStarted));
+            assert_eq!(evaluator_requests, 4);
         }
     }
 }

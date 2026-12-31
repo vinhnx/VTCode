@@ -24,7 +24,7 @@ mod structured_response;
 use evidence::{format_evaluator_tool_evidence, format_string_list, format_verification_results};
 
 use json_payload::parse_json_response;
-use structured_response::StructuredResponseCutOff;
+use structured_response::{StructuredResponseCutOff, UnreadablePanelReplies};
 
 const EVIDENCE_BOUNDED_GUIDANCE: &str = "Prefer the smallest claim the evidence supports: keep every claim within its explicit scope, cite concrete evidence, and state a falsifier. These observations are task-scoped and must not become global beliefs or persistent memory automatically.";
 
@@ -242,8 +242,9 @@ impl AgentRunner {
     }
 
     /// End the evaluation when the evaluator's reply was cut off on every
-    /// attempt. Silence is not approval, and it carries no feedback a revision
-    /// round could act on, so the run stops unapproved with its changes and
+    /// attempt, or when a panelist's reply was unreadable and nobody rejected.
+    /// Silence is not approval, and it carries no feedback a revision round
+    /// could act on, so the run stops unapproved with its changes and
     /// verification results on record.
     async fn close_evaluation_without_verdict(
         &self,
@@ -293,7 +294,7 @@ impl AgentRunner {
             .await
         {
             Ok(evaluation) => evaluation,
-            Err(error) if error.is::<StructuredResponseCutOff>() => {
+            Err(error) if error.is::<StructuredResponseCutOff>() || error.is::<UnreadablePanelReplies>() => {
                 return self
                     .close_evaluation_without_verdict(&error, event_recorder, verification_results)
                     .await;
@@ -559,7 +560,8 @@ impl AgentRunner {
     }
 
     /// Run the adversarial skeptic panel: query every configured skeptic model
-    /// in parallel and aggregate the strictest verdict/scorecard.
+    /// in parallel and aggregate the strictest verdict/scorecard. An approval
+    /// needs a readable verdict from every model.
     async fn run_skeptic_panel(
         &mut self,
         task: &Task,
@@ -604,6 +606,7 @@ impl AgentRunner {
         });
 
         let mut entries = Vec::new();
+        let mut unreadable = Vec::new();
         for (model, response) in futures::future::join_all(handles).await {
             let response = response?;
             let content = response.content.unwrap_or_default();
@@ -615,12 +618,15 @@ impl AgentRunner {
                 }
                 Err(err) => {
                     tracing::warn!(model = %model, error = %err, "skeptic evaluator parse failed");
+                    unreadable.push(model);
                 }
             }
         }
 
-        if entries.is_empty() {
-            anyhow::bail!("skeptic panel produced no valid responses");
+        // A rejection stands without the missing verdicts, and its feedback can
+        // drive a revision round.
+        if !unreadable.is_empty() && entries.iter().all(|entry| entry.response.passed()) {
+            return Err(UnreadablePanelReplies { models: unreadable }.into());
         }
 
         Ok(SkepticPanelAggregate::from_entries(entries))

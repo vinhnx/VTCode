@@ -182,6 +182,10 @@ An evaluator reply that is cut off on both attempts is not a verdict. It never a
 revision round, because it holds no feedback to act on. The run ends as `failed`, with the verification results in
 `current_evaluation.md` in place of any earlier verdict. In the skeptic panel, one such panelist is enough.
 
+The skeptic panel approves only when every panelist returns a readable verdict. If a complete reply cannot be read as a
+verdict, a rejection from another panelist still counts and starts a revision round. Without a rejection, the run ends
+as `failed` in the same way, and the reason names the models that gave no readable reply.
+
 If no verifier is available or recovery budgets are exhausted, changes remain in
 place and the run returns the existing blocked/failure outcome with unverified
 status. Report the command, observed evidence, and blocker. A passing build

@@ -25,6 +25,14 @@ pub(super) struct StructuredResponseCutOff {
     retry_limit: u32,
 }
 
+/// Skeptic-panel models whose complete reply held no readable verdict, when no
+/// other panelist rejected the run.
+#[derive(Debug, thiserror::Error)]
+#[error("no readable reply from {}", models.join(", "))]
+pub(super) struct UnreadablePanelReplies {
+    pub(super) models: Vec<String>,
+}
+
 impl AgentRunner {
     /// Issue a tool-less, single-turn JSON-only request against the active
     /// provider, retrying a reply that hit its output limit once.
