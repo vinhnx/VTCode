@@ -656,6 +656,7 @@ pub(super) async fn apply_runtime_sandbox_to_command(
     shell_script: Option<&str>,
     working_dir: &Path,
     sandbox_policy: Option<SandboxPolicy>,
+    manager: &SandboxManager,
 ) -> Result<Vec<String>> {
     let Some(policy) = sandbox_policy else {
         return Ok(command);
@@ -669,7 +670,8 @@ pub(super) async fn apply_runtime_sandbox_to_command(
 
     enforce_sandbox_preflight_guards(requested_command, shell_script, &policy, working_dir).await?;
     let proxy = proxy_for_policy(&policy).await?;
-    transform_command_with_sandbox_policy(command, &policy, working_dir, proxy.as_ref().map(|proxy| proxy.endpoints()))
+    let endpoints = proxy.as_ref().map(|proxy| proxy.endpoints());
+    transform_command_with_sandbox_policy(command, &policy, working_dir, endpoints, manager)
 }
 
 /// One proxy per distinct allowlist, kept alive for the process so descendants
@@ -711,6 +713,7 @@ fn transform_command_with_sandbox_policy(
     policy: &SandboxPolicy,
     sandbox_cwd: &Path,
     proxy: Option<ProxyEndpoints>,
+    manager: &SandboxManager,
 ) -> Result<Vec<String>> {
     if command.is_empty() {
         return Err(anyhow!("Sandbox transform received an empty command"));
@@ -719,7 +722,6 @@ fn transform_command_with_sandbox_policy(
     let spec = SandboxCommandSpec::new(command[0].clone())
         .with_args(command[1..].to_vec())
         .with_cwd(sandbox_cwd.to_path_buf());
-    let manager = SandboxManager::new();
     let linux_sandbox_launcher = resolve_linux_sandbox_launcher();
     let exec_env = manager
         .transform_with_proxy(spec, policy, sandbox_cwd, linux_sandbox_launcher.as_ref(), proxy.as_ref())
@@ -745,9 +747,9 @@ fn map_sandbox_transform_error(error: SandboxTransformError, policy: &SandboxPol
             policy.description()
         ),
         SandboxTransformError::UnavailableSandboxType(sandbox_type) => anyhow!(
-            "Sandbox policy '{}' requires {:?}, which is unavailable on this platform.",
+            "Sandbox policy '{}' requires {sandbox_type:?}, which is unavailable on this platform.{}",
             policy.description(),
-            sandbox_type
+            sandbox_type.unavailable_hint()
         ),
         SandboxTransformError::CreationFailed(msg) | SandboxTransformError::InvalidPolicy(msg) => {
             anyhow!("Failed to initialize sandbox for command execution: {msg}")

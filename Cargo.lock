@@ -12720,6 +12720,7 @@ name = "vtcode-safety"
 version = "0.196.0"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
  "criterion",
  "dirs 7.0.0",
  "hashbrown 0.17.2",
@@ -12742,6 +12743,7 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-bash",
  "vtcode-commons",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

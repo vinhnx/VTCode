@@ -107,7 +107,7 @@ pub use core::{
     ResolvedCustomProviderProfile, ResourceLimitsConfig, ResourceLimitsPreset, SandboxConfig, SandboxPolicy,
     SeccompConfig, SeccompProfilePreset, SecurityConfig, SensitivePathsConfig, SkillsConfig, SkillsRenderMode,
     ThinkingDisplayMode, ThinkingPrefixMismatchBehavior, ToolPolicy, ToolProfile, ToolSearchAlgorithm, ToolsConfig,
-    WebFetchConfig, WebFetchMode, WebSearchConfig, WebSearchProvider,
+    WebFetchConfig, WebFetchMode, WebSearchConfig, WebSearchProvider, WindowsSandboxBackend,
 };
 pub use debug::{DebugConfig, TraceLevel};
 pub use defaults::{

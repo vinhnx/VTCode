@@ -464,7 +464,8 @@ fn create_async_mcp_manager_inner(
                     return None;
                 }
             };
-        Some(vtcode_core::mcp::McpSandboxContext::new(policy, workspace_root))
+        let context = vtcode_core::mcp::McpSandboxContext::new(policy, workspace_root);
+        Some(context.with_windows_mxc(cfg.sandbox.uses_windows_mxc()))
     } else {
         None
     };

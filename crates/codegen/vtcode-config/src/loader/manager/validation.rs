@@ -298,6 +298,8 @@ impl ConfigManager {
                 "sandbox.default_policy" => value
                     .and_then(toml::Value::as_str)
                     .is_some_and(|policy| matches!(policy, "danger_full_access" | "external")),
+                // Not a relaxation, but MXC sends telemetry, so it needs the user's own choice.
+                "sandbox.windows_backend" => value.and_then(toml::Value::as_str) == Some("mxc"),
                 "sandbox.network.policy" => value.and_then(toml::Value::as_str) == Some("allow_all"),
                 "sandbox.network.allow_all" => value.and_then(toml::Value::as_bool) == Some(true),
                 "sandbox.sensitive_paths.use_defaults" => value.and_then(toml::Value::as_bool) == Some(false),

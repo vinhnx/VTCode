@@ -17,6 +17,12 @@ pub(crate) async fn handle_sandbox_debug_command(startup: &StartupContext, comma
             Ok(())
         }
         DebugCommand::Seatbelt { command } => run_sandboxed(startup, SandboxType::MacosSeatbelt, &command).await,
+        DebugCommand::Mxc { command } => {
+            if !startup.config.sandbox.uses_windows_mxc() {
+                bail!("MXC is off.{}", SandboxType::WindowsRestrictedToken.unavailable_hint());
+            }
+            run_sandboxed(startup, SandboxType::WindowsMxc, &command).await
+        }
         DebugCommand::Landlock { command } => run_sandboxed(startup, SandboxType::LinuxLandlock, &command).await,
     }
 }

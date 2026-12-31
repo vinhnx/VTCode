@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 use super::{ExecSettlementMode, ToolRegistry};
 use crate::config::constants::tools;
+use crate::sandboxing::SandboxManager;
 use crate::tools::exec_session::MonitorSpec;
 use crate::tools::file_tracker::FileTracker;
 use crate::tools::registry::unified_actions::CommandSessionAction;
@@ -414,12 +415,22 @@ impl ToolRegistry {
             sandbox_request.additional_permissions.as_ref(),
         )?;
         let sandbox_active = sandbox_plan.sandbox_policy.is_some();
+        let sandbox_manager = SandboxManager::new().with_windows_mxc(sandbox_config.uses_windows_mxc());
+        if matches!(backend, ExecRunBackendKind::Pty)
+            && sandbox_plan
+                .sandbox_policy
+                .as_ref()
+                .is_some_and(|policy| sandbox_manager.uses_windows_mxc(policy))
+        {
+            bail!("the MXC sandbox has no interactive terminal; run the command again without tty");
+        }
         prepared_command.command = apply_runtime_sandbox_to_command(
             prepared_command.command,
             &prepared_command.requested_command,
             Some(&prepared_command.shell_script),
             &sandbox_request.working_dir_path,
             sandbox_plan.sandbox_policy,
+            &sandbox_manager,
         )
         .await?;
 

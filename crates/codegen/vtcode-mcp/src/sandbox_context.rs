@@ -15,6 +15,7 @@ pub struct McpSandboxContext {
     policy: SandboxPolicy,
     sandbox_cwd: PathBuf,
     linux_sandbox_executable: Option<LinuxSandboxLauncher>,
+    windows_mxc: bool,
 }
 
 impl McpSandboxContext {
@@ -25,7 +26,15 @@ impl McpSandboxContext {
             policy,
             sandbox_cwd: sandbox_cwd.into(),
             linux_sandbox_executable: LinuxSandboxLauncher::resolve(),
+            windows_mxc: false,
         }
+    }
+
+    /// Use Microsoft MXC on Windows. No effect elsewhere.
+    #[must_use]
+    pub fn with_windows_mxc(mut self, enabled: bool) -> Self {
+        self.windows_mxc = enabled;
+        self
     }
 
     /// Return the policy carried by this context.
@@ -63,6 +72,7 @@ impl McpSandboxContext {
             policy,
             sandbox_cwd: self.sandbox_cwd.clone(),
             linux_sandbox_executable: self.linux_sandbox_executable.clone(),
+            windows_mxc: self.windows_mxc,
         })
     }
 
@@ -87,6 +97,7 @@ impl McpSandboxContext {
                     .collect(),
             );
         let exec_env = SandboxManager::new()
+            .with_windows_mxc(self.windows_mxc)
             .transform(spec, &self.policy, &cwd, self.linux_sandbox_executable.as_ref())
             .map_err(|error| anyhow!("failed to apply MCP sandbox: {error}"))?;
 
@@ -142,6 +153,17 @@ mod tests {
             .narrowed(&McpSandboxOverrideConfig::default())
             .expect("empty overrides inherit");
         assert_eq!(narrowed.policy().resource_limits(), parent.policy().resource_limits());
+    }
+
+    #[test]
+    fn narrowed_keeps_the_windows_sandbox_choice() {
+        for enabled in [false, true] {
+            let parent = session_context(SandboxPolicy::workspace_write(vec![])).with_windows_mxc(enabled);
+            let narrowed = parent
+                .narrowed(&McpSandboxOverrideConfig::default())
+                .expect("empty overrides inherit");
+            assert_eq!(narrowed.windows_mxc, enabled);
+        }
     }
 
     #[test]

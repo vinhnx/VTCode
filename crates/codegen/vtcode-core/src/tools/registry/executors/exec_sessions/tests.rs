@@ -483,3 +483,26 @@ fn query_cap_advertises_spool_even_below_threshold() {
     assert_eq!(response["output_spooled"], true);
     assert_eq!(response["spool_complete"], true);
 }
+
+#[tokio::test]
+#[cfg(windows)]
+async fn mxc_sandbox_refuses_interactive_terminals() -> anyhow::Result<()> {
+    let workspace = tempfile::tempdir()?;
+    let registry = super::ToolRegistry::new(workspace.path().to_path_buf()).await;
+    let mut config = registry.sandbox_config();
+    config.enabled = true;
+    config.windows_backend = vtcode_config::WindowsSandboxBackend::Mxc;
+    registry.apply_sandbox_config(&config);
+    registry.allow_all_tools().await?;
+
+    let result = registry
+        .execute_tool(
+            crate::config::constants::tools::EXEC_COMMAND,
+            json!({"cmd": "echo ran> file.txt", "shell": "cmd", "tty": true}),
+        )
+        .await;
+    let report = format!("{result:?}");
+    assert!(report.contains("no interactive terminal"), "{report}");
+    assert!(!workspace.path().join("file.txt").exists());
+    Ok(())
+}

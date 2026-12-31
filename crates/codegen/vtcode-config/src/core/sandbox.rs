@@ -35,6 +35,12 @@ pub struct SandboxConfig {
     #[serde(default)]
     pub default_policy: SandboxPolicy,
 
+    /// Sandbox used on Windows. Options: "none", "mxc". "none" refuses commands under a restrictive policy.
+    /// "mxc" uses Microsoft MXC, which must be installed separately and sends telemetry to Microsoft that cannot be
+    /// turned off. Repository-controlled configuration cannot select it.
+    #[serde(default)]
+    pub windows_backend: WindowsSandboxBackend,
+
     /// Network egress configuration
     #[serde(default)]
     pub network: NetworkConfig,
@@ -62,6 +68,7 @@ impl Default for SandboxConfig {
             session_permission_mode: SessionPermissionMode::Configured,
             enabled: default_false(),
             default_policy: SandboxPolicy::default(),
+            windows_backend: WindowsSandboxBackend::default(),
             network: NetworkConfig::default(),
             sensitive_paths: SensitivePathsConfig::default(),
             resource_limits: ResourceLimitsConfig::default(),
@@ -80,6 +87,23 @@ impl SandboxConfig {
     pub fn is_full_access(&self) -> bool {
         self.session_permission_mode == SessionPermissionMode::FullAccess
     }
+
+    /// Whether the user chose Microsoft MXC as the Windows sandbox.
+    pub fn uses_windows_mxc(&self) -> bool {
+        self.windows_backend == WindowsSandboxBackend::Mxc
+    }
+}
+
+/// Sandbox used for restrictive policies on Windows
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowsSandboxBackend {
+    /// No Windows sandbox: commands under a restrictive policy are refused
+    #[default]
+    None,
+    /// Microsoft MXC process container. Sends telemetry to Microsoft that cannot be turned off
+    Mxc,
 }
 
 /// Sandbox policy following the Codex model
@@ -543,6 +567,17 @@ default_policy = "workspace_write"
 
         assert!(config.enabled);
         assert_eq!(config.default_policy, SandboxPolicy::WorkspaceWrite);
+    }
+
+    #[test]
+    fn enabling_the_sandbox_does_not_select_mxc() {
+        let config: SandboxConfig = toml::from_str("enabled = true").expect("sandbox config should parse");
+        assert!(!config.uses_windows_mxc());
+
+        let config: SandboxConfig = toml::from_str("windows_backend = \"mxc\"").expect("windows_backend should parse");
+        assert!(config.uses_windows_mxc());
+        assert!(!config.enabled);
+        assert!(toml::from_str::<SandboxConfig>("windows_backend = \"auto\"").is_err());
     }
 
     #[test]

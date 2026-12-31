@@ -89,7 +89,8 @@ async fn attach_mcp_client(
         && !matches!(config.sandbox.default_policy, vtcode_config::SandboxPolicy::DangerFullAccess)
     {
         let policy = crate::tools::registry::sandbox_policy_from_runtime_config(&config.sandbox, workspace)?;
-        Some(crate::mcp::McpSandboxContext::new(policy, workspace))
+        let context = crate::mcp::McpSandboxContext::new(policy, workspace);
+        Some(context.with_windows_mxc(config.sandbox.uses_windows_mxc()))
     } else {
         None
     };

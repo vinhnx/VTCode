@@ -26,6 +26,7 @@ async fn require_escalated_bypasses_runtime_sandbox_enforcement() {
         None,
         PathBuf::from(".").as_path(),
         plan.sandbox_policy,
+        &SandboxManager::new(),
     )
     .await
     .expect("require_escalated should bypass sandbox transform");

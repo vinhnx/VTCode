@@ -237,9 +237,54 @@ Platform behavior is explicit:
   allowlist still fails closed. `vtcode debug seatbelt --cmd …` exercises the same proxy path.
 - Linux and Windows keep hostname allowlists fail-closed: seccomp cannot inspect `connect()` destinations and this
   build has no network-namespace relay, so permitting IP sockets for a proxy would also permit direct egress.
-- Windows restrictive policies fail closed because native restricted-token isolation is not yet implemented. Native
-  Windows isolation remains outside this release's scope.
+- Windows restrictive policies fail closed unless you opt in to Microsoft MXC, described in
+  [Windows sandbox (MXC)](#windows-sandbox-mxc). Native restricted-token isolation is not implemented.
 - `DangerFullAccess` intentionally preserves the unsandboxed compatibility path.
+
+### Windows sandbox (MXC)
+
+[Microsoft MXC](https://github.com/microsoft/mxc) runs commands and MCP stdio servers in a Windows process container.
+VT Code does not include it, and it stays off until you choose it. Turning on `sandbox.enabled` does not start it.
+
+**Before you turn it on:** official MXC builds send
+[required telemetry to Microsoft](https://github.com/microsoft/mxc/blob/main/docs/telemetry.md) that cannot be turned
+off.
+
+1. Install a recent Windows 11 update: build 26100.9278 (24H2), 26200.9278 (25H2), 26300.9550 or 28000.2804 (26H1), or
+   later. On older builds, commands are refused.
+2. Download `mxc-release-binaries.zip` from the [MXC releases](https://github.com/microsoft/mxc/releases), or install the
+   npm package `@microsoft/mxc-sdk`. Set `MXC_BIN_DIR` to the folder that contains `x64\wxc-exec.exe` (or
+   `arm64\wxc-exec.exe`). Use a full path. `PATH` is not searched, and a copy in the workspace, another writable folder,
+   or the temporary folder is refused, because a command could replace it.
+3. Add this to your user `vtcode.toml`. A repository's own `vtcode.toml` cannot turn MXC on.
+
+   ```toml
+   [sandbox]
+   enabled = true
+   default_policy = "workspace_write"
+   windows_backend = "mxc"
+   ```
+
+4. Check it with `vtcode debug mxc --cmd cmd /c "echo test > %USERPROFILE%\mxc-test.txt"`. It should print
+   `Access is denied.`
+
+Commands can write only to the workspace and to a temporary folder that MXC creates for them. The read-only folders
+listed above, workspace `.env` files, credential paths, and `sandbox.network.policy` are enforced by Windows. If MXC is
+missing, Windows is too old, or a rule cannot be enforced, the command does not run.
+
+Limits:
+
+- `sandbox.resource_limits` is not enforced.
+- Hostname allowlists are refused. Use `block_all` or `allow_all`.
+- A working folder, read-only folder, or hidden file that is reached through a link inside the workspace is refused. The
+  workspace itself can be opened through a link.
+- `vtcode.exe` must not be in the workspace, because a command could replace it. This affects working on VT Code with its
+  own debug build.
+- While a command runs, its workspace and working folder cannot be renamed or deleted.
+- Commands get no interactive terminal; full-screen programs do not work.
+- Git Bash needs Git for Windows 2.98 or later. With older versions, set the `SHELL` environment variable to the full path
+  of `powershell.exe` or `cmd.exe`.
+- `vtcode webmcp` checks are still refused on Windows.
 
 ### Provider diagnostic boundaries
 

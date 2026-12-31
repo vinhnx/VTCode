@@ -56,7 +56,7 @@ pub use provider_override::ProviderOverrideConfig;
 pub use sandbox::{
     DockerSandboxConfig, ExternalSandboxConfig, ExternalSandboxType, MicroVMSandboxConfig, MicroVmProvider,
     NetworkAllowlistEntryConfig, NetworkConfig, NetworkPolicy, ResourceLimitsConfig, ResourceLimitsPreset,
-    SandboxConfig, SandboxPolicy, SeccompConfig, SeccompProfilePreset, SensitivePathsConfig,
+    SandboxConfig, SandboxPolicy, SeccompConfig, SeccompProfilePreset, SensitivePathsConfig, WindowsSandboxBackend,
 };
 pub use security::{GatekeeperConfig, SecurityConfig};
 pub use skills::{BundledSkillsConfig, PromptFormat, SkillsConfig, SkillsRenderMode};

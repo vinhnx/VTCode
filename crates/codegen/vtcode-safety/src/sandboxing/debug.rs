@@ -9,7 +9,7 @@ use std::process::Stdio;
 use anyhow::{Context, Result};
 use tokio::process::Command;
 
-use super::{CommandSpec, LinuxSandboxLauncher, SandboxManager, SandboxPolicy, SandboxType};
+use super::{CommandSpec, LinuxSandboxLauncher, SandboxManager, SandboxPolicy, SandboxType, build_sanitized_env};
 
 /// Result of a sandbox debug test.
 #[derive(Debug)]
@@ -57,7 +57,10 @@ impl SandboxDebugResult {
         Self {
             success: false,
             stdout: String::new(),
-            stderr: format!("Sandbox type {sandbox_type:?} is not available on this platform"),
+            stderr: format!(
+                "Sandbox type {sandbox_type:?} is not available on this platform.{}",
+                sandbox_type.unavailable_hint()
+            ),
             sandbox_active: false,
         }
     }
@@ -88,9 +91,16 @@ pub async fn debug_sandbox(
 
     let program = command.first().context("Command cannot be empty")?;
     let args = command.get(1..).unwrap_or_default().to_vec();
-    let spec = CommandSpec::new(program).with_args(args).with_cwd(cwd);
+    let mut spec = CommandSpec::new(program).with_args(args).with_cwd(cwd);
+    if sandbox_type == SandboxType::WindowsMxc {
+        // Windows programs need more than the empty environment used elsewhere.
+        let env = std::env::vars_os()
+            .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+            .collect();
+        spec = spec.with_env(build_sanitized_env(&env, false, false, "", &[]));
+    }
 
-    let manager = SandboxManager::new();
+    let manager = SandboxManager::new().with_windows_mxc(sandbox_type == SandboxType::WindowsMxc);
     let exec_env = manager
         .transform_with_proxy(spec, policy, cwd, linux_launcher, proxy)
         .context("Failed to transform command for sandbox")?;
@@ -125,6 +135,9 @@ pub fn sandbox_capabilities_summary() -> String {
     ] {
         let available = if sandbox_type.is_available() { "✓" } else { "✗" };
         summary.push_str(&format!("  {available} {sandbox_type:?}\n"));
+    }
+    if cfg!(windows) {
+        summary.push_str("  - WindowsMxc: opt-in, see \"Windows sandbox (MXC)\" in docs/guides/security.md\n");
     }
 
     summary.push_str("\nSandbox policies:\n");

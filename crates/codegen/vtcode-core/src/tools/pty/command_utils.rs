@@ -126,7 +126,7 @@ pub(super) fn is_sandbox_wrapper_program(program: &str, args: &[String]) -> bool
     args.iter().any(|arg| {
         matches!(
             arg.as_str(),
-            "--sandbox-policy" | "--sandbox-policy-cwd" | "--seccomp-profile" | "--resource-limits"
+            "--sandbox-policy" | "--sandbox-policy-cwd" | "--seccomp-profile" | "--resource-limits" | "--mxc-launch"
         )
     })
 }

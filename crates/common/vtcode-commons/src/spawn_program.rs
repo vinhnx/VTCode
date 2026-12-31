@@ -66,6 +66,18 @@ pub fn command_for_spawn(program: &OsStr, child_path: ChildPath<'_>, cwd: Option
     command
 }
 
+/// Create a `cmd /C` command that runs programs only from `PATH`.
+///
+/// By default `cmd` looks in the current folder first, where a sandboxed
+/// command could have left a program with the same name.
+#[cfg(windows)]
+#[must_use]
+pub fn windows_shell_command(command: &str) -> std::process::Command {
+    let mut shell = std::process::Command::new("cmd");
+    let _ = shell.arg("/C").arg(command).env("NoDefaultCurrentDirectoryInExePath", "1");
+    shell
+}
+
 /// Resolve `program` to the absolute executable path the child would run.
 ///
 /// Returns `None` when no rewrite is needed (absolute program, inherited
@@ -146,3 +158,19 @@ fn is_executable_file(_path: &Path) -> bool {
 
 #[cfg(all(test, unix))]
 mod tests;
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+    #[test]
+    fn shell_command_does_not_run_a_program_from_the_current_folder() {
+        let folder = tempfile::tempdir().expect("folder");
+        std::fs::write(folder.path().join("vtcode-planted.cmd"), "@echo ran> ran.txt").expect("program");
+
+        let output = super::windows_shell_command("vtcode-planted")
+            .current_dir(folder.path())
+            .output()
+            .expect("cmd");
+        assert!(!output.status.success());
+        assert!(!folder.path().join("ran.txt").exists());
+    }
+}

@@ -223,7 +223,7 @@ impl From<CanonicalSandboxType> for SandboxType {
             CanonicalSandboxType::None => Self::None,
             CanonicalSandboxType::MacosSeatbelt => Self::Seatbelt,
             CanonicalSandboxType::LinuxLandlock => Self::LinuxSandbox,
-            CanonicalSandboxType::WindowsRestrictedToken => Self::None,
+            CanonicalSandboxType::WindowsRestrictedToken | CanonicalSandboxType::WindowsMxc => Self::None,
         }
     }
 }

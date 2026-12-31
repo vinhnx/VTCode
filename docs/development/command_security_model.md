@@ -353,7 +353,8 @@ library callers. MCP stderr is capped and secret-redacted before logging.
 
 The platform contract is intentionally conservative. Linux restrictive policies are enforced by the built-in launcher
 (below) when the kernel supports Landlock and fail closed otherwise. Windows restrictive policies return an explicit
-unsupported error because native restricted-token isolation is not implemented. macOS keeps full-network and
+unsupported error unless the user selects Microsoft MXC (below), because native restricted-token isolation is not
+implemented. macOS keeps full-network and
 blocked-network modes, but rejects hostname allowlists rather than widening them to port-wide access: Seatbelt is not a
 documented, reliable third-party domain-filtering contract.
 
@@ -384,6 +385,26 @@ Enforcement (see `vtcode-safety/src/sandboxing/linux.rs`):
 Tests: `vtcode-safety` unit tests cover grant computation and filter construction; `tests/sandbox_exec_integration.rs`
 exercises the real binary on Linux and needs a Landlock-capable kernel (in containers, run with
 `--security-opt seccomp=unconfined`).
+
+### Windows enforcement (Microsoft MXC, opt-in)
+
+With `sandbox.windows_backend = "mxc"`, `SandboxManager` resolves an `MxcLaunch` (executable, path rules, network) and
+wraps commands as `vtcode sandbox-exec --mxc-launch <json> -- <command>`. The launcher passes the request to
+`wxc-exec.exe` in an environment variable, so the command's own variables are in no file and on no command line. See
+`vtcode-safety/src/sandboxing/mxc/`:
+
+- The executable and rules are resolved in the VT Code process, not from the command's environment. `wxc-exec.exe` comes
+  only from `MXC_BIN_DIR`. It and `vtcode.exe` are refused, before anything starts, in a folder commands can write to.
+- MXC applies the rule nearest to a path: drives are readable, writable roots override them, and protected folders and
+  sensitive paths override the roots.
+- Rules follow the path name, so the launcher keeps the writable roots and the folders that hold a protected path open
+  while the command runs. Windows then refuses to rename or replace them. A root that is reached through a link in another
+  writable folder is refused.
+- A job object ends the command when the launcher ends.
+- `wxc-exec.exe --probe` must report the `base-container` tier. Other tiers may ignore read-only and hidden paths.
+
+User setup, telemetry, and limits are in [Windows sandbox (MXC)](../guides/security.md#windows-sandbox-mxc).
+`tests/mxc_sandbox_integration.rs` runs the real binary and is skipped when MXC cannot run.
 
 ### Rule-file layers
 
