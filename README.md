@@ -192,17 +192,21 @@ failures and caveats:
 
 ### DeepSWE
 
-![DeepSWE on 12 tasks: 0.195.3 solved 10 for $2.12, the unreleased build solved 11 for $1.14](./docs/benchmarks/assets/deepswe-comparison.svg)
+![The same 12 DeepSWE tasks: 0.191.1 solved 0, 0.195.3 solved 10, the unreleased build solved 11](./docs/benchmarks/assets/deepswe-comparison.svg)
 
-Run on 2026-12-30 and 2026-12-31 with DeepSeek-V4.1-Flash at low effort. The
-unreleased build has looser headless limits.
+Three VT Code versions on the same 12 tasks, with DeepSeek-V4.1-Flash at low
+effort (December 2026):
 
-| Build | Solved | Cost | Uncached input tokens | Turns | Read commands |
-| ----- | ------ | ---- | --------------------- | ----- | ------------- |
-| 0.195.3 | 10/12 | $2.12 | 10.83M | 845 | 1,129 |
-| Unreleased | 11/12 | $1.14 | 3.63M | 629 | 503 |
+| Version | Solved | Cost | Uncached input tokens | Turns | Run by |
+| ------- | ------ | ---- | --------------------- | ----- | ------ |
+| 0.191.1 | 0/12 | not compared | not compared | not compared | Leaderboard Lite |
+| 0.195.3 | 10/12 | $2.12 | 10.83M | 845 | this project |
+| Unreleased | 11/12 | $1.14 | 3.63M | 629 | this project |
 
-Each task ran once per build, so one more solved task is not evidence of a better
+The 0.191.1 runs all ended on VT Code's own turn limit or loop guard. They ran on
+other machines, so the version may not explain the whole difference.
+
+Each task ran once per version, so one more solved task is not evidence of a better
 solve rate. No other model was tested, and the build lacks fixes made after the
 run. This is not a leaderboard score.
 
@@ -231,22 +235,9 @@ run. This is not a leaderboard score.
 Causes, limits and method:
 [DeepSWE comparison](./docs/benchmarks/deepswe-comparison.md).
 
-### Terminal-Bench and DeepSWE on Leaderboard Lite
-
-![Leaderboard Lite pass rates of VT Code 0.191.1 on Terminal-Bench 2.1 and DeepSWE v1.1 with three models](./docs/benchmarks/assets/leaderboard-lite.svg)
-
-[Leaderboard Lite](https://harness-hub-harness-leaderboard.hf.space/lite) ran
-VT Code 0.191.1 itself, with one attempt per task. As listed on 2026-12-31:
-
-| Model | Terminal-Bench 2.1 | DeepSWE v1.1 | Cost per task |
-| ----- | ------------------ | ------------ | ------------- |
-| GLM-5.3-Flash (low) | 50/87 | 3/50 | $0.100 |
-| DeepSeek-V4.1-Flash (low) | 60/87 | 2/50 | $0.120 |
-| Inkling 2 Mini (max) | 40/87 | 0/50 | $0.141 |
-
-VT Code ranked last of 16 harnesses. The board notes that most of its DeepSWE
-attempts ended on VT Code's own limits. Later versions loosened those limits, but
-the board has not rerun them, and no newer build has been run on Terminal-Bench.
+Terminal-Bench has not been run on a version after 0.191.1. That version's results
+are listed under
+[Leaderboard Lite](./docs/benchmarks/deepswe-comparison.md#leaderboard-lite).
 
 ## Desktop app
 

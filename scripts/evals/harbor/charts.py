@@ -31,9 +31,10 @@ text { font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #19191
 </style>"""
 
 BUILDS = (("a", "0.195.3"), ("b", "Unreleased build"))
+# Tasks solved of the same 12. Leaderboard Lite ran 0.191.1; the other two ran on one Mac.
+SOLVED = (("", "0.191.1 (run by the board)", 0), ("a", "0.195.3", 10), ("b", "Unreleased build", 11))
 # Panel name, largest value on its scale, and each build's value and label.
 TOTALS = (
-    ("Tasks solved, of 12", 12.0, ((10, "10"), (11, "11"))),
     ("Cost at normal prices", 2.12, ((2.12, "$2.12"), (1.14, "$1.14"))),
     ("Uncached input tokens", 10.83, ((10.83, "10.83M"), (3.63, "3.63M"))),
 )
@@ -89,19 +90,24 @@ def svg(height: int, title: str, description: str, body: list[str]) -> str:
 
 
 def deepswe() -> str:
-    title = "DeepSWE: 12 tasks, one run per build"
-    body = [text(24, 34, title, "title"), text(24, 55, "DeepSeek-V4.1-Flash, low effort, on one Mac", "muted")]
+    title = "DeepSWE: the same 12 tasks, one run per version"
+    body = [text(24, 34, title, "title"), text(24, 55, "DeepSeek-V4.1-Flash, low effort", "muted")]
     for i, (css, name) in enumerate(BUILDS):
         x = 24 + i * 100
         body += [f'<rect class="{css}" x="{x}" y="72" width="12" height="12" rx="2"/>', text(x + 18, 83, name)]
+    body += [text(24, 120, "Tasks solved, of 12", "panel"), axis(250, 130, 202)]
+    for i, (css, name, count) in enumerate(SOLVED):
+        width = 400 * count / 12
+        body += [text(240, 146 + i * 24, name, anchor="end"), bar(250, 132 + i * 24, width, 20, css)]
+        body.append(text(250 + width + 7, 146 + i * 24, str(count)))
     for i, (name, largest, values) in enumerate(TOTALS):
-        x = 24 + i * 260
-        body += [text(x, 120, name, "panel"), axis(x, 130, 174)]
+        x = 24 + i * 390
+        body += [text(x, 238, name, "panel"), axis(x, 248, 292)]
         for j, (value, label) in enumerate(values):
-            width = 165 * value / largest
-            body += [bar(x, 132 + j * 21, width, 19, BUILDS[j][0]), text(x + width + 7, 146 + j * 21, label)]
-    body.append(text(24, 212, "Cost per task at normal prices", "panel"))
-    left, top, row = 250, 226, 38
+            width = 280 * value / largest
+            body += [bar(x, 250 + j * 21, width, 19, BUILDS[j][0]), text(x + width + 7, 264 + j * 21, label)]
+    body.append(text(24, 330, "Cost per task at normal prices", "panel"))
+    left, top, row = 250, 344, 38
     body.append(axis(left, top, top + row * len(TASKS)))
     for i, (task, costs, unsolved) in enumerate(TASKS):
         y = top + i * row + 4
@@ -113,7 +119,7 @@ def deepswe() -> str:
     return svg(
         top + row * len(TASKS) + 20,
         title,
-        "0.195.3 solved 10 tasks for $2.12. The unreleased build solved 11 for $1.14.",
+        "0.191.1 solved none, run by the board. 0.195.3 solved 10 for $2.12. The unreleased build solved 11 for $1.14.",
         body,
     )
 

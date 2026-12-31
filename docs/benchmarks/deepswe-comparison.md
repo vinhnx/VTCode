@@ -4,7 +4,9 @@ On 12 [DeepSWE](https://github.com/datacurve-ai/deep-swe) tasks run on 2026-12-3
 loosens VT Code's headless limits solved 11 and VT Code 0.195.3 solved 10. The branch cost 46% less and sent 66% fewer
 uncached input tokens. A difference of one task, with one run each, is too small to show that the branch solves more.
 
-![DeepSWE on 12 tasks: 0.195.3 solved 10 for $2.12, the branch, labeled "Unreleased build", solved 11 for $1.14](assets/deepswe-comparison.svg)
+![The same 12 DeepSWE tasks: 0.191.1 solved 0, 0.195.3 solved 10, the branch, labeled "Unreleased build", solved 11](assets/deepswe-comparison.svg)
+
+The chart also shows 0.191.1, which [Leaderboard Lite](#leaderboard-lite) ran on its own machines.
 
 | | 0.195.3 | Branch |
 | --- | --- | --- |
