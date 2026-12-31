@@ -5,6 +5,21 @@ All notable changes to vtcode will be documented in this file.
 <!-- markdownlint-disable MD012 MD013 MD024 MD033 -->
 <!-- Rules relaxed for this generated file only: MD012 (a full regeneration leaves one blank line at end-of-file), MD013 (commit subjects are unbounded so entries can exceed 120 columns), MD024 (two tags can normalize to the same version heading), MD033 (commit subjects may contain `<Type>` spellings). -->
 
+## 0.196.0 - 2026-12-31
+
+### Highlights
+
+#### Bug Fixes
+
+- Unblock dependency audit (9fb552b1) (@vinhnx)
+- Stop headless runs from ending on their own limits (db1b4c11) (@vinhnx)
+
+#### Documentation
+
+- Fix README video previews on GitHub (c44d97cf) (@vinhnx)
+
+### Other Changes
+
 ## 0.195.3 - 2026-12-30
 
 ### Highlights
