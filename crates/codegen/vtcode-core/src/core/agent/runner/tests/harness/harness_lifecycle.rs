@@ -643,6 +643,8 @@ async fn planner_and_replanner_see_the_projects_files() {
         let system = request.system_prompt.as_deref().unwrap();
         assert!(system.contains("Never assume a language, test runner, or build tool"), "{system}");
         assert!(system.contains("leave verify empty"), "{system}");
+        // A check against a missing `main` failed a solved task.
+        assert!(system.contains("A Git check may name only a branch or commit from the Git line"), "{system}");
         // A plan that guessed a file's role from its name had it deleted.
         assert!(system.contains("A file name does not show what the file is for"), "{system}");
         assert!(system.contains("unless the user's request names it"), "{system}");

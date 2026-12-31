@@ -200,6 +200,10 @@ run ends as `failed` with the reason "Not approved: the evaluator gave no verdic
 the task again. For a custom provider, setting `max_tokens` to 8192 or more, or `supports_reasoning = true`, gives the
 first attempt the larger limit.
 
+The planner and the replanner see a short list of the project's files, its Git branches, and the current commit, because
+they choose the checks. If a task says "branch from `main`" and the project has no `main`, they are told to check against
+the current commit instead of a branch that does not exist.
+
 If the final check fails on pytest tests that already failed before the task, VT Code tells the model which ones they
 are, so that it does not change your code to fix them. This needs a Git repository without uncommitted changes at the
 start of the run. The run still completes only when a check passes. See
