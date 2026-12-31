@@ -69,6 +69,9 @@ UserPromptSubmit/Stop with stderr as the block reason; other non-zero exits only
 
 Failure payloads and continuation prompts append the content-free shape from `vtcode-commons::verification_signal`; raw output stays in the bounded tail only. This keeps harness events and model-facing prompts localized without leaking command text.
 
+- Large verifier output arrives as `preview` plus `spool_path`, without `output`. `summarize_verification_output` keeps
+  both ends and names the file; reading only `output` left the model with a bare exit code and forced a second run.
+
 ## Execution funnel and turn-loop stage contracts
 
 `execute_tool_ref_internal` (`tools/registry/execution_facade/`) is a linear orchestrator over per-stage siblings: `preflight` (prepare/admit/loop gate), `authorize` (full-auto, policy, constraints), `route` (resolution, MCP breaker, PTY start), `execute` (middleware, baselines, dispatch, timeout), `record` (breakers, history, middleware completion). The pool, reentrancy, span, and PTY guards are created and held by the orchestrator so drop timing is unchanged; the PTY guard is returned from `route_call` for exactly that reason. `CallContext` is the owned state threaded through stages; `FailureRecorder` (in `gates.rs`) replaced the inline closure and owns the admission snapshot. Denial order (matrix role, reentrancy/preflight, shared breaker, loop gate, full-auto, policy, constraints, route, MCP breaker) is pinned by `registry/tests/order_denials.rs` with instance-owned handler counters; run those tests before reordering any stage.
