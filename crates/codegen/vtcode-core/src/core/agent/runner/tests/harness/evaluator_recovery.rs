@@ -234,18 +234,59 @@ async fn skeptic_panel_recovers_a_cut_off_reply_and_never_approves_without_every
     }
 }
 
+/// A complete reply that breaks the reply format holds no verdict either. It ends the run the same
+/// way as a cut-off, whichever part of the format it breaks.
+#[tokio::test]
+async fn malformed_evaluator_reply_ends_the_run_unapproved_with_its_work_on_record() {
+    let secret = format!("sk-{}", "test1234567890abcdef");
+    let mut quotes_a_secret = evaluator_response_json("pass", "Checked", 0);
+    quotes_a_secret["high_severity_findings"] = json!(secret);
+    let blank_note = json!([{"claim": " ", "scope": "s", "evidence": "e", "falsifier": "f"}]);
+    for (reply, cause) in [
+        (text_response("Looks good to me, approved."), "unreadable reply (finish reason Stop)"),
+        (text_response(""), "empty model response"),
+        (json_response(quotes_a_secret), "expected usize"),
+        (
+            json_response(evaluator_response_json_with_notes("pass", "Checked", 0, blank_note)),
+            "generalization note claim must not be empty",
+        ),
+    ] {
+        let temp = TempDir::new().unwrap();
+        let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "evaluator-malformed")).await;
+        runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
+        let mut provider = RoleQueuedProvider::new();
+        provider
+            .planner(json_response(planner_response_json("pwd")))
+            .build(tool_call_response(tools::TASK_TRACKER, json!({"action":"update","index":1,"status":"completed"})))
+            .build(text_response("The task is complete."))
+            .evaluator(reply);
+        runner.provider_client = Box::new(provider);
+
+        let result = Box::pin(runner.execute_task(&task("Evaluator malformed", "exec-task"), &[]))
+            .await
+            .expect("a malformed evaluator reply must not abort the run");
+
+        assert_closed_without_verdict(&temp, &result, cause);
+        let evaluation = fs::read_to_string(temp.path().join(".vtcode/tasks/current_evaluation.md")).unwrap();
+        assert!(!evaluation.contains(&secret), "{evaluation}");
+        assert!(!format!("{:?}", result.outcome).contains(&secret), "{:?}", result.outcome);
+    }
+}
+
 /// An approval needs every panelist's verdict. A rejection stands without the missing ones, and its
 /// feedback still starts a revision.
 #[tokio::test]
-async fn skeptic_panel_never_approves_when_a_reply_is_unreadable() {
+async fn skeptic_panel_without_every_verdict_never_approves_but_keeps_a_rejection() {
     let unreadable = || text_response("Looks good to me, approved.");
     let approval = || json_response(evaluator_response_json("pass", "Checked", 0));
     let rejection = || json_response(evaluator_response_json("fail", "No focused tests were added.", 1));
     for (replies, unapproved_because) in [
-        ([unreadable(), approval()], Some("no readable reply from skeptic-a)")),
-        ([approval(), unreadable()], Some("no readable reply from skeptic-b)")),
-        ([unreadable(), unreadable()], Some("no readable reply from skeptic-a, skeptic-b)")),
-        ([unreadable(), rejection()], None),
+        // The first panelist is cut off on both attempts.
+        (vec![reasoning_only_cut_off(), reasoning_only_cut_off(), rejection()], None),
+        (vec![unreadable(), approval()], Some("(skeptic-a: unreadable reply")),
+        (vec![approval(), unreadable()], Some("(skeptic-b: unreadable reply")),
+        (vec![unreadable(), unreadable()], Some("; skeptic-b: unreadable reply")),
+        (vec![unreadable(), rejection()], None),
     ] {
         let temp = TempDir::new().unwrap();
         let mut config = VTCodeConfig::default();
@@ -253,14 +294,16 @@ async fn skeptic_panel_never_approves_when_a_reply_is_unreadable() {
         config.agent.harness.skeptic_panel.models = vec!["skeptic-a".into(), "skeptic-b".into()];
         let mut runner = Box::pin(make_runner(&temp, config, "panel-unreadable")).await;
         runner.enable_full_auto(&[tools::TASK_TRACKER.into()]).await;
-        let [first, second] = replies;
+        let first_round = replies.len();
         let mut provider = RoleQueuedProvider::new();
         provider
             .planner(json_response(planner_response_json("pwd")))
             .build(tool_call_response(tools::TASK_TRACKER, json!({"action":"update","index":1,"status":"completed"})))
-            .build(text_response("The task is complete."))
-            .evaluator(first)
-            .evaluator(second)
+            .build(text_response("The task is complete."));
+        for reply in replies {
+            provider.evaluator(reply);
+        }
+        provider
             // Only the round after a rejection reaches these.
             .replanner(text_response("Revision 1: task is complete."))
             .evaluator(approval())
@@ -279,11 +322,11 @@ async fn skeptic_panel_never_approves_when_a_reply_is_unreadable() {
             .count();
         if let Some(cause) = unapproved_because {
             assert_closed_without_verdict(&temp, &result, cause);
-            assert_eq!(evaluator_requests, 2);
+            assert_eq!(evaluator_requests, first_round);
         } else {
             assert_eq!(result.outcome, TaskOutcome::Success);
             assert!(harness_events(&result).contains(&HarnessEventKind::RevisionStarted));
-            assert_eq!(evaluator_requests, 4);
+            assert_eq!(evaluator_requests, first_round + 2);
         }
     }
 }

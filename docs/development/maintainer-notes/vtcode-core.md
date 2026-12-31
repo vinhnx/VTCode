@@ -55,11 +55,11 @@ UserPromptSubmit/Stop with stderr as the block reason; other non-zero exits only
   off where `LLMProvider::can_disable_reasoning` is true. Override that only where the API honours the switch: VT Code
   sends Z.AI `thinking: disabled` for `none`, but its guide says thinking cannot be disabled. Do not raise 8192 without moving these requests to
   streaming: until a non-streaming reply is complete it counts as silence, which `timeouts.default_ceiling_seconds`
-  (180 s) ends. `StructuredResponseCutOff` is
-  typed so that the evaluator gate can end the run unapproved; the planner and replanner already have fallbacks.
-  `UnreadablePanelReplies` does the same for a skeptic panel in which no panelist rejected and at least one reply did not
-  parse. Never drop such a reply from the aggregate: `SkepticPanelAggregate` sees only the entries it is given, so the
-  remaining panelists, or none at all, would count as a unanimous pass.
+  (180 s) ends. `NoUsableReply` (cut off, malformed, or a panel
+  with a missing verdict and no rejection) is typed so that the evaluator gate can end the run unapproved; the planner
+  and replanner already have fallbacks, and a failed request stays an error. Validate evaluator fields while decoding, so
+  that a bad value becomes `NoUsableReply` too. Never drop a missing panel verdict silently: `SkepticPanelAggregate`
+  sees only the entries it is given, so the remaining panelists, or none at all, would count as a unanimous pass.
 - Evaluator `generalization_notes` are bounded, validated, task-scoped evidence; replans preserve scopes without promoting notes into new acceptance criteria or global memory. Harness-generated tracker additions reconcile through `runner/replan_helpers/tracker_updates.rs`: preserve exact repeats and completed progress; keep changed criteria pending. `SessionProgressSink` coalesces snapshots through a bounded writer, so progress mutations must not perform synchronous filesystem I/O.
 - `SessionToolCatalog` projection caches are private and lazy per entry/documentation mode; stable cached definitions must rebind planning metadata to the live mode; rebuild the catalog when registrations change. Basic directory-list caches are keyed by canonical workspace and response shape. Pipe and PTY commands share default search paths; explicit pipe `PATH` overrides remain intact, and sandbox environment filtering still applies.
 - Zed and VS Code terminal setup return manual keymap instructions before config path resolution, backups, or writes. `TerminalAppLauncher::launch_editor_target_non_waiting` is for existing-file GUI opens; preserve adapter-specific reuse/location flags, keep temporary-file `/edit` flows on the waiting API, and keep `editor_args_with_wait_policy` injecting the adapter wait flag (`--wait`/`-w`/`-W`) when a waiting launch's command omitted it.

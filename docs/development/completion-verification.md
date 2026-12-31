@@ -180,11 +180,12 @@ other files, unless the user's request rules it out.
 
 An evaluator reply that is cut off on both attempts is not a verdict. It never approves the run, and it does not start a
 revision round, because it holds no feedback to act on. The run ends as `failed`, with the verification results in
-`current_evaluation.md` in place of any earlier verdict. In the skeptic panel, one such panelist is enough.
+`current_evaluation.md` in place of any earlier verdict. A complete reply that breaks the reply format ends the run in
+the same way. A request that fails is different: it says nothing about the changes, and the run ends with an error.
 
-The skeptic panel approves only when every panelist returns a readable verdict. If a complete reply cannot be read as a
-verdict, a rejection from another panelist still counts and starts a revision round. Without a rejection, the run ends
-as `failed` in the same way, and the reason names the models that gave no readable reply.
+The skeptic panel approves only when every panelist returns a usable verdict. If one is cut off or malformed, a
+rejection from another panelist still counts and starts a revision round. Without a rejection, the run ends as `failed`,
+and the reason names each model that gave no verdict and why.
 
 If no verifier is available or recovery budgets are exhausted, changes remain in
 place and the run returns the existing blocked/failure outcome with unverified

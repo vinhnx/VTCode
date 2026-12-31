@@ -12,7 +12,6 @@ use crate::prompts::runtime_guidance::HARNESS_SCOPE_GUIDANCE;
 use crate::tools::handlers::TaskTrackerTool;
 use crate::tools::traits::Tool;
 use anyhow::{Context, Error, Result};
-use serde::Deserialize;
 use serde_json::json;
 use std::fmt::Write;
 use vtcode_commons::fs::canonicalize_with_context_async;
@@ -23,8 +22,8 @@ mod structured_response;
 
 use evidence::{format_evaluator_tool_evidence, format_string_list, format_verification_results};
 
-use json_payload::parse_json_response;
-use structured_response::{StructuredResponseCutOff, UnreadablePanelReplies};
+use json_payload::redacted_failure_sample;
+use structured_response::NoUsableReply;
 
 const EVIDENCE_BOUNDED_GUIDANCE: &str = "Prefer the smallest claim the evidence supports: keep every claim within its explicit scope, cite concrete evidence, and state a falsifier. These observations are task-scoped and must not become global beliefs or persistent memory automatically.";
 
@@ -210,13 +209,9 @@ impl AgentRunner {
         };
         let summary = evaluator.effective_summary();
         let passed = evaluator.passed();
-        let generalization_notes = evaluator
-            .validated_generalization_notes()
-            .map_err(|error| anyhow::anyhow!(error))
-            .context("validate evaluator generalization notes")?;
         let evaluation_path = harness_artifacts::write_evaluation(
             &self._workspace,
-            &self.render_evaluation(&evaluator, &generalization_notes),
+            &self.render_evaluation(&evaluator, &evaluator.generalization_notes),
         )
         .await?;
 
@@ -226,7 +221,7 @@ impl AgentRunner {
             summary,
             required_tracker_updates: evaluator.required_tracker_updates,
             unmet_contract_items: evaluator.unmet_contract_items,
-            generalization_notes,
+            generalization_notes: evaluator.generalization_notes,
         })
     }
 
@@ -241,11 +236,10 @@ impl AgentRunner {
         )
     }
 
-    /// End the evaluation when the evaluator's reply was cut off on every
-    /// attempt, or when a panelist's reply was unreadable and nobody rejected.
-    /// Silence is not approval, and it carries no feedback a revision round
-    /// could act on, so the run stops unapproved with its changes and
-    /// verification results on record.
+    /// End the evaluation when the evaluator gave no usable reply, or when a
+    /// panelist gave none and nobody rejected. Silence is not approval, and it
+    /// carries no feedback a revision round could act on, so the run stops
+    /// unapproved with its changes and verification results on record.
     async fn close_evaluation_without_verdict(
         &self,
         error: &Error,
@@ -253,7 +247,9 @@ impl AgentRunner {
         verification_results: &[VerificationResult],
     ) -> Result<EvaluatorGateOutcome> {
         let reason = format!(
-            "Not approved: the evaluator gave no verdict ({error:#}). The changes stay in the workspace and need a review."
+            "Not approved: the evaluator gave no verdict ({}). The changes stay in the workspace and need a review.",
+            // A decode error can quote the model's reply.
+            redacted_failure_sample(&format!("{error:#}"))
         );
         // Replaces an earlier round's verdict, which no longer describes the changes.
         let evaluation_path = harness_artifacts::write_evaluation(
@@ -294,7 +290,7 @@ impl AgentRunner {
             .await
         {
             Ok(evaluation) => evaluation,
-            Err(error) if error.is::<StructuredResponseCutOff>() || error.is::<UnreadablePanelReplies>() => {
+            Err(error) if error.is::<NoUsableReply>() => {
                 return self
                     .close_evaluation_without_verdict(&error, event_recorder, verification_results)
                     .await;
@@ -377,36 +373,6 @@ impl AgentRunner {
         }
     }
 
-    /// Request a JSON-only reply from the session model and decode it into `T`.
-    /// Used by harness sub-roles (planner, evaluator) that need structured
-    /// output with no tool calls.
-    async fn request_json_only<T>(
-        &self,
-        system_prompt: &str,
-        user_prompt: String,
-        temperature: f32,
-        request_label: &'static str,
-        parse_label: &'static str,
-    ) -> Result<T>
-    where
-        T: for<'de> Deserialize<'de>,
-    {
-        let response = self
-            .request_structured_response(
-                self.get_selected_model(),
-                system_prompt,
-                user_prompt,
-                temperature,
-                request_label,
-                parse_label,
-            )
-            .await?;
-        let finish_reason = response.finish_reason;
-        let content = response.content.unwrap_or_default();
-        parse_json_response::<T>(content.as_str())
-            .with_context(|| format!("{parse_label} (finish reason {finish_reason:?})"))
-    }
-
     async fn request_planner_response(&mut self, task: &Task) -> Result<PlannerResponse> {
         const SYSTEM_PROMPT: &str = "You are the VT Code exec harness planner. Expand the task into a concise execution spec, a concrete execution contract, a feature list, and a tracker. Return strict JSON only with keys: spec_markdown, contract_markdown, feature_list_markdown, task_title, items. Keep spec_markdown high-level and implementation-agnostic. Use contract_markdown and items to define observable done conditions and verification. feature_list_markdown should enumerate the project's features with acceptance criteria as a markdown checklist. Each item must include description, outcome, and verify (an array, empty when no command fits); files is optional. Keep scope tight to the user request and do not invent speculative work.";
         let system_prompt = format!(
@@ -419,8 +385,15 @@ impl AgentRunner {
             task.description,
             task.instructions.as_deref().unwrap_or("(none)")
         );
-        self.request_json_only(&system_prompt, user_prompt, 0.2, "planner request failed", "parse planner response")
-            .await
+        self.request_json_only(
+            self.get_selected_model(),
+            &system_prompt,
+            user_prompt,
+            0.2,
+            "planner request failed",
+            "parse planner response",
+        )
+        .await
     }
 
     /// Build a fallback feature list from tracker items when the planner LLM
@@ -475,9 +448,16 @@ impl AgentRunner {
             format_generalization_notes(&evaluation.generalization_notes),
         );
 
-        self.request_json_only(&system_prompt, user_prompt, 0.2, "replan request failed", "parse replan response")
-            .await
-            .ok()
+        self.request_json_only(
+            self.get_selected_model(),
+            &system_prompt,
+            user_prompt,
+            0.2,
+            "replan request failed",
+            "parse replan response",
+        )
+        .await
+        .ok()
     }
 
     /// System and user prompts for an evaluator request, shared by the single
@@ -518,6 +498,7 @@ impl AgentRunner {
         let (system_prompt, user_prompt) = self.evaluator_prompts(task, session_state, verification_results).await;
         let response: EvaluatorResponse = self
             .request_json_only(
+                self.get_selected_model(),
                 &system_prompt,
                 user_prompt.clone(),
                 0.1,
@@ -548,6 +529,7 @@ impl AgentRunner {
             );
             return self
                 .request_json_only(
+                    self.get_selected_model(),
                     &system_prompt,
                     retry_prompt,
                     0.1,
@@ -592,13 +574,13 @@ impl AgentRunner {
             let (system_prompt, user_prompt) = (system_prompt.as_str(), user_prompt.clone());
             async move {
                 let response = runner
-                    .request_structured_response(
+                    .request_json_only::<EvaluatorResponse>(
                         model.clone(),
                         system_prompt,
                         user_prompt,
                         0.1,
                         &format!("skeptic evaluator request failed for model {model}"),
-                        &format!("parse skeptic evaluator response for model {model}"),
+                        "parse evaluator response",
                     )
                     .await;
                 (model, response)
@@ -606,27 +588,25 @@ impl AgentRunner {
         });
 
         let mut entries = Vec::new();
-        let mut unreadable = Vec::new();
+        let mut missing = Vec::new();
         for (model, response) in futures::future::join_all(handles).await {
-            let response = response?;
-            let content = response.content.unwrap_or_default();
-            let parsed: Result<EvaluatorResponse> = parse_json_response(content.as_str())
-                .context(format!("parse skeptic evaluator response for model {model}"));
-            match parsed {
-                Ok(evaluator) => {
-                    entries.push(SkepticPanelEntry { response: evaluator });
-                }
-                Err(err) => {
-                    tracing::warn!(model = %model, error = %err, "skeptic evaluator parse failed");
-                    unreadable.push(model);
+            match response {
+                Ok(response) => entries.push(SkepticPanelEntry { response }),
+                Err(error) => {
+                    let Some(cause) = error.downcast_ref::<NoUsableReply>() else {
+                        return Err(error);
+                    };
+                    let logged_cause = redacted_failure_sample(&cause.to_string());
+                    tracing::warn!(model = %model, cause = %logged_cause, "skeptic evaluator gave no verdict");
+                    missing.push(format!("{model}: {cause}"));
                 }
             }
         }
 
         // A rejection stands without the missing verdicts, and its feedback can
         // drive a revision round.
-        if !unreadable.is_empty() && entries.iter().all(|entry| entry.response.passed()) {
-            return Err(UnreadablePanelReplies { models: unreadable }.into());
+        if !missing.is_empty() && entries.iter().all(|entry| entry.response.passed()) {
+            return Err(NoUsableReply::PanelIncomplete(missing.join("; ")).into());
         }
 
         Ok(SkepticPanelAggregate::from_entries(entries))

@@ -1,6 +1,7 @@
-use super::json_payload::{PLANNER_PARSE_FAILURE_SAMPLE_BYTES, bounded_failure_sample, redacted_failure_sample};
+use super::json_payload::{PLANNER_PARSE_FAILURE_SAMPLE_BYTES, bounded_failure_sample, parse_json_response};
 use super::structured_response::output_limits;
 use super::*;
+use serde::Deserialize;
 
 #[test]
 fn evaluator_tool_evidence_pairs_prior_calls_and_bounds_redacted_results() {

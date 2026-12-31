@@ -70,7 +70,7 @@ pub(super) struct EvaluatorResponse {
     pub(super) residual_risks: Vec<String>,
     #[serde(default)]
     pub(super) required_tracker_updates: Vec<String>,
-    /// Task-scoped observations. These are validated before rendering and are
+    /// Task-scoped observations. These are validated while decoding and are
     /// never copied into global beliefs or persistent memory automatically.
     #[serde(default, deserialize_with = "deserialize_generalization_notes")]
     pub(super) generalization_notes: Vec<GeneralizationNote>,
@@ -86,7 +86,10 @@ where
             "at most {MAX_GENERALIZATION_NOTES} generalization notes are allowed"
         )));
     }
-    Ok(notes)
+    notes
+        .into_iter()
+        .map(|note| note.validate().map_err(serde::de::Error::custom))
+        .collect()
 }
 
 /// A single finding from the evaluator.
@@ -184,14 +187,6 @@ impl EvaluatorScorecard {
 }
 
 impl EvaluatorResponse {
-    pub(super) fn validated_generalization_notes(&self) -> Result<Vec<GeneralizationNote>, String> {
-        self.generalization_notes
-            .iter()
-            .cloned()
-            .map(GeneralizationNote::validate)
-            .collect()
-    }
-
     fn effective_scorecard(&self) -> EvaluatorScorecard {
         self.scorecard.unwrap_or_default()
     }
@@ -364,7 +359,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn response_with_notes(notes: serde_json::Value) -> EvaluatorResponse {
+    fn response_with_notes(notes: serde_json::Value) -> serde_json::Result<EvaluatorResponse> {
         serde_json::from_value(json!({
             "verdict": "pass",
             "summary": "checked",
@@ -376,7 +371,6 @@ mod tests {
             },
             "generalization_notes": notes,
         }))
-        .expect("evaluator response should deserialize")
     }
 
     #[test]
@@ -388,7 +382,7 @@ mod tests {
             "falsifier": "  another test  ",
         }]));
 
-        let notes = response.validated_generalization_notes().expect("note should validate");
+        let notes = response.expect("note should validate").generalization_notes;
         assert_eq!(notes[0].claim, "claim");
         assert_eq!(notes[0].scope, "one task");
         assert_eq!(notes[0].evidence, "a test");
@@ -400,7 +394,7 @@ mod tests {
             "evidence": "evidence",
             "falsifier": "falsifier",
         }]));
-        assert!(invalid.validated_generalization_notes().is_err());
+        assert!(invalid.is_err());
 
         let oversized_claim = "x".repeat(MAX_GENERALIZATION_NOTE_FIELD_CHARS + 1);
         let oversized = response_with_notes(json!([{
@@ -409,7 +403,7 @@ mod tests {
             "evidence": "evidence",
             "falsifier": "falsifier",
         }]));
-        assert!(oversized.validated_generalization_notes().is_err());
+        assert!(oversized.is_err());
     }
 
     #[test]
@@ -516,8 +510,8 @@ mod tests {
             "evidence": "evidence",
             "falsifier": "falsifier",
         });
-        let first = response_with_notes(json!(vec![note.clone(); MAX_GENERALIZATION_NOTES]));
-        let second = response_with_notes(json!([note]));
+        let first = response_with_notes(json!(vec![note.clone(); MAX_GENERALIZATION_NOTES])).unwrap();
+        let second = response_with_notes(json!([note])).unwrap();
         let aggregate = SkepticPanelAggregate::from_entries(vec![
             SkepticPanelEntry { response: first },
             SkepticPanelEntry { response: second },

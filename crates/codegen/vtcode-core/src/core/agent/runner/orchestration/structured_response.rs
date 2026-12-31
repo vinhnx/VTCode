@@ -2,10 +2,12 @@
 //! skeptic panel: request shape, output limits, and recovery from a cut-off.
 
 use super::super::AgentRunner;
+use super::json_payload::parse_json_response;
 use crate::config::models::model_catalog_entry;
 use crate::config::types::ReasoningEffortLevel;
 use crate::llm::provider::{FinishReason, LLMRequest, LLMResponse, Message, ToolDefinition};
 use anyhow::{Context, Error, Result};
+use serde::Deserialize;
 use std::sync::Arc;
 
 /// Output limit a model of unknown capacity is expected to accept. It holds
@@ -17,23 +19,49 @@ const LARGE_OUTPUT_LIMIT: u32 = 8192;
 
 const CUT_OFF_RETRY_PROMPT: &str = "The structured response exceeded its output budget. Return one concise, complete JSON object satisfying the original field types. Keep every required field and score; shorten summaries and details instead of repeating the contract. No tools, prose, or Markdown.";
 
-/// Every attempt hit its output limit, so there is no complete reply to read.
+/// The model answered, but its reply holds nothing the harness can use. A
+/// failed request is a different error: it says nothing about the reply.
 #[derive(Debug, thiserror::Error)]
-#[error("structured response cut off on every attempt (output limits {first_limit}, {retry_limit})")]
-pub(super) struct StructuredResponseCutOff {
-    first_limit: u32,
-    retry_limit: u32,
-}
-
-/// Skeptic-panel models whose complete reply held no readable verdict, when no
-/// other panelist rejected the run.
-#[derive(Debug, thiserror::Error)]
-#[error("no readable reply from {}", models.join(", "))]
-pub(super) struct UnreadablePanelReplies {
-    pub(super) models: Vec<String>,
+pub(super) enum NoUsableReply {
+    #[error("structured response cut off on every attempt (output limits {first_limit}, {retry_limit})")]
+    CutOff { first_limit: u32, retry_limit: u32 },
+    #[error("unreadable reply (finish reason {finish_reason:?}): {detail}")]
+    Unreadable {
+        finish_reason: FinishReason,
+        detail: String,
+    },
+    /// Skeptic panel without a rejection: each model with no verdict, and why.
+    #[error("{0}")]
+    PanelIncomplete(String),
 }
 
 impl AgentRunner {
+    /// Issue a tool-less, single-turn JSON-only request and decode the reply.
+    ///
+    /// Used by harness sub-roles that need structured output with no tool
+    /// calls. A reply that cannot be used fails with [`NoUsableReply`].
+    pub(super) async fn request_json_only<T>(
+        &self,
+        model: String,
+        system_prompt: &str,
+        user_prompt: String,
+        temperature: f32,
+        request_label: &str,
+        parse_label: &str,
+    ) -> Result<T>
+    where
+        T: for<'de> Deserialize<'de>,
+    {
+        let response = self
+            .request_structured_response(model, system_prompt, user_prompt, temperature, request_label, parse_label)
+            .await?;
+        let finish_reason = response.finish_reason;
+        parse_json_response(response.content.as_deref().unwrap_or_default()).map_err(|error| {
+            let detail = format!("{error:#}");
+            Error::new(NoUsableReply::Unreadable { finish_reason, detail }).context(parse_label.to_owned())
+        })
+    }
+
     /// Issue a tool-less, single-turn JSON-only request against the active
     /// provider, retrying a reply that hit its output limit once.
     ///
@@ -41,7 +69,7 @@ impl AgentRunner {
     /// bound it: a low-effort reply can still think until the limit. So the
     /// first attempt gets the large limit unless the model might reject it,
     /// and the retry switches thinking off where the route can, or lowers it.
-    pub(super) async fn request_structured_response(
+    async fn request_structured_response(
         &self,
         model: String,
         system_prompt: &str,
@@ -105,7 +133,7 @@ impl AgentRunner {
         if response.finish_reason != FinishReason::Length {
             return Ok(response);
         }
-        Err(Error::new(StructuredResponseCutOff { first_limit, retry_limit }).context(parse_label.to_owned()))
+        Err(Error::new(NoUsableReply::CutOff { first_limit, retry_limit }).context(parse_label.to_owned()))
     }
 }
 
