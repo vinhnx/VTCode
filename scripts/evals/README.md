@@ -197,6 +197,9 @@ uv run --env-file .env scripts/evals/harbor/compare.py --deep-swe ../deep-swe --
   effort as the leaderboard does, and refuses requests once `--cap-usd` (default 5) is spent. Running again with the
   same `--output` skips finished trials. Every call is logged to `spend.jsonl` there and counts toward the cap, also when
   its trial was interrupted.
+- `harbor/forward.pl` runs inside the container and passes a loopback port on to the meter, because VT Code accepts plain
+  HTTP only for loopback addresses. The task image needs Perl.
+- A trial that makes no model call stops the comparison and is not recorded: the setup is broken, not the build.
 - The sample is the `--count` task names with the lowest SHA-256, so it is fixed before the first run. `--limit` runs
   only the first of them.
 - Twelve tasks can show that a failure is gone. They cannot predict a leaderboard score.

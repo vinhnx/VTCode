@@ -127,9 +127,9 @@ def run_trial(args: argparse.Namespace, task: str, build: str, binary: Path, por
     command = [
         "harbor", "run", "--yes", "--quiet",
         "--path", str(args.deep_swe / "tasks"), "--include-task-name", f"*{task}",
-        "--agent-import-path", "vtcode_agent:VtCode",
+        "--agent", "vtcode_agent:VtCode",
         "--agent-kwarg", f"binary={binary}",
-        "--agent-kwarg", f"base_url=http://{CONTAINER_HOST}:{port}/v1",
+        "--agent-kwarg", f"meter=http://{CONTAINER_HOST}:{port}",
         "--allow-agent-host", CONTAINER_HOST,
         "--jobs-dir", str(jobs_dir), "--job-name", job,
         "--n-concurrent", "1", "--max-retries", "0",
@@ -185,6 +185,9 @@ def main() -> int:
             before, first_call = ledger.spent_usd, len(ledger.calls)
             row = run_trial(args, task, build, binary, server.server_port, token)
             calls = ledger.calls[first_call:]
+            if not calls:
+                # The setup is broken, so every later trial would fail too. Unrecorded, this one runs again next time.
+                raise SystemExit(f"{task} on {build} made no model call (harbor exit {row['harbor_exit']}). Stopped.")
             row |= {
                 "cost_usd": ledger.spent_usd - before,
                 "requests": len(calls),

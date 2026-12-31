@@ -3,8 +3,11 @@ from __future__ import annotations
 import http.client
 import io
 import json
+import socket
+import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import unittest
 from datetime import UTC, datetime
@@ -42,6 +45,40 @@ class MeterTests(unittest.TestCase):
         connection.request("POST", "/v1/chat/completions", body, {"Authorization": f"Bearer {token}"})
         response = connection.getresponse()
         return response.status, response.read()
+
+    def test_the_container_forwarder_reaches_the_meter_under_its_own_host_name(self) -> None:
+        ledger, connection = self.start(cap=1)
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            local_port = probe.getsockname()[1]
+        script = Path(compare.__file__).with_name("forward.pl")
+        forwarder = subprocess.Popen(["perl", script, str(local_port), "localhost", str(connection.port)])
+        self.addCleanup(forwarder.wait)
+        self.addCleanup(forwarder.terminate)
+        for _ in range(100):
+            with socket.socket() as probe:
+                if probe.connect_ex(("127.0.0.1", local_port)) == 0:
+                    break
+            time.sleep(0.05)
+        hosts = []
+        send = meter.BaseHTTPRequestHandler.parse_request
+
+        def record_host(handler: meter.BaseHTTPRequestHandler) -> bool:
+            parsed = send(handler)
+            hosts.append(handler.headers.get("Host"))
+            return parsed
+
+        stream = b"data: " + b"x" * 200_000 + b"\n\n"
+        with (
+            mock.patch.object(meter.BaseHTTPRequestHandler, "parse_request", record_host),
+            mock.patch.object(meter.urllib.request, "urlopen", side_effect=lambda *_, **__: FakeUpstream(stream)),
+        ):
+            for _ in range(2):
+                through = http.client.HTTPConnection("127.0.0.1", local_port, timeout=10)
+                self.addCleanup(through.close)
+                self.assertEqual(self.post(through, "sandbox-token"), (200, stream))
+        self.assertEqual(hosts, [f"localhost:{connection.port}"] * 2)
+        self.assertEqual(len(ledger.calls), 2)
 
     def test_price_counts_cached_tokens_once_and_doubles_at_peak(self) -> None:
         usage = {"prompt_tokens": 3_000_000, "prompt_cache_hit_tokens": 1_000_000, "completion_tokens": 1_000_000}
@@ -139,6 +176,29 @@ class CompareTests(unittest.TestCase):
             {"turns": 100, "outcome": "turn_limit_reached", "inspections": 3, "most_repeated_inspection": 2},
         )
         self.assertEqual(compare.summarize_events([])["outcome"], "no_result")
+
+
+
+class RunTests(unittest.TestCase):
+    def test_a_trial_that_never_called_the_model_stops_the_run_and_is_not_recorded(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "tasks.json").write_text('["a", "b"]')
+            argv = ["compare.py", "--deep-swe", folder, "--baseline", "old", "--candidate", "new"]
+            argv += ["--tasks-file", str(root / "tasks.json"), "--output", str(root / "out")]
+            head = mock.Mock(stdout=compare.DEEP_SWE_COMMIT)
+            row = {"task": "a", "build": "baseline", "harbor_exit": 1}
+            with (
+                mock.patch.object(sys, "argv", argv),
+                mock.patch.dict(compare.os.environ, {"DEEPSEEK_API_KEY": "test"}),
+                mock.patch.object(compare.subprocess, "run", return_value=head),
+                mock.patch.object(compare.meter, "serve"),
+                mock.patch.object(compare, "run_trial", return_value=row) as run_trial,
+                self.assertRaisesRegex(SystemExit, "no model call"),
+            ):
+                compare.main()
+            self.assertEqual(run_trial.call_count, 1)
+            self.assertFalse((root / "out" / "results.jsonl").exists())
 
 
 if __name__ == "__main__":
