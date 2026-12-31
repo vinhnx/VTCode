@@ -556,7 +556,7 @@ async fn paused_runtime_stop_request_wins() {
     assert!(!runtime.has_pending_follow_up_inputs());
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn a_pause_during_retry_backoff_outlasts_the_backoff() {
     for (message, expected) in [
         (SteeringMessage::Resume, RuntimeControl::Continue),
@@ -567,9 +567,9 @@ async fn a_pause_during_retry_backoff_outlasts_the_backoff() {
         let mut runtime = AgentRuntime::new(state, None, Some(receiver));
         sender.send(SteeringMessage::Pause).expect("pause should send");
 
-        let wait = runtime.wait_for_retry(std::time::Duration::from_secs(1));
+        let wait = runtime.wait_for_retry(std::time::Duration::from_millis(10));
         tokio::pin!(wait);
-        let paused = tokio::time::timeout(std::time::Duration::from_secs(60), &mut wait).await;
+        let paused = tokio::time::timeout(std::time::Duration::from_millis(200), &mut wait).await;
         assert!(paused.is_err(), "the request must not be sent again while paused");
 
         sender.send(message).expect("message should send");
