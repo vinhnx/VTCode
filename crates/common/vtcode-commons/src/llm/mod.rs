@@ -529,7 +529,7 @@ fn repair_tag_polluted_json(input: &str) -> Option<String> {
     let start = input.find(['{', '['])?;
     let candidate = input.get(start..)?;
     let boundary = find_provider_markup_boundary(candidate)?;
-    if boundary == 0 {
+    if boundary == 0 || !is_closing_markup(candidate.get(boundary..)?) {
         return None;
     }
 
@@ -557,6 +557,34 @@ fn find_provider_markup_boundary(input: &str) -> Option<usize> {
         let rest = input.get(offset..)?;
         PROVIDER_MARKERS.iter().any(|marker| rest.starts_with(marker)).then_some(offset)
     })
+}
+
+/// Whether `tail` holds only closing tags. After a complete one, the last may be
+/// incomplete.
+///
+/// Any other text means that the marker is part of a value, as in a document
+/// about tool calls, or that another parameter follows. Ending the value at the
+/// marker would then lose the rest.
+fn is_closing_markup(tail: &str) -> bool {
+    const CLOSING_TAGS: &[&str] = &["</parameter>", "</invoke>", "</minimax:tool_call>", "</tool_call>"];
+
+    let mut rest = tail.trim_start();
+    let mut closed = false;
+    while !rest.is_empty() {
+        // Some models double the opening bracket: `<</invoke>`.
+        let tag = rest.strip_prefix('<').filter(|inner| inner.starts_with('<')).unwrap_or(rest);
+        if let Some(after) = CLOSING_TAGS.iter().find_map(|closing| tag.strip_prefix(closing)) {
+            rest = after.trim_start();
+            closed = true;
+            continue;
+        }
+        // The quote and brackets that the markup pushed back.
+        let is_json_end = rest
+            .strip_prefix('"')
+            .is_some_and(|end| end.chars().all(|ch| ch.is_whitespace() || matches!(ch, '}' | ']')));
+        return closed && (is_json_end || CLOSING_TAGS.iter().any(|closing| closing.starts_with(tag)));
+    }
+    closed
 }
 
 /// JSON whose open string and brackets were closed, and where it had stopped.
