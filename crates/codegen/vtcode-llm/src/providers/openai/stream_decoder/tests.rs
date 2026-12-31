@@ -3,6 +3,7 @@ use super::{
     create_chat_normalized_stream, create_chat_stream, final_response_output_is_empty, merge_final_response_metadata,
     streamed_response_is_usable,
 };
+use crate::http_client::HttpClientFactory;
 use crate::provider::{LLMResponse, NormalizedStreamEvent, ReasoningSource, ToolCall};
 use crate::providers::shared::StreamAggregator;
 use serde_json::json;
@@ -279,7 +280,7 @@ async fn a_chat_stream_that_closes_early_is_a_network_error() {
             .mount(&server)
             .await;
         for normalized in [false, true] {
-            let response = reqwest::Client::new().post(server.uri()).send().await.unwrap();
+            let response = HttpClientFactory::default_client().post(server.uri()).send().await.unwrap();
             let failure = if normalized {
                 let events: Vec<_> = create_chat_normalized_stream(response, "m".to_string()).collect().await;
                 events.into_iter().find_map(Result::err)
@@ -293,7 +294,7 @@ async fn a_chat_stream_that_closes_early_is_a_network_error() {
                 assert!(matches!(failure, Some(crate::provider::LLMError::Network { .. })), "{body}: {failure:?}");
             }
         }
-        let response = reqwest::Client::new().post(server.uri()).send().await.unwrap();
+        let response = HttpClientFactory::default_client().post(server.uri()).send().await.unwrap();
         let events: Vec<_> = crate::providers::common::spawn_openai_compatible_stream(
             response,
             "Compat",
