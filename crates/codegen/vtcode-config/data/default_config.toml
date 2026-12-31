@@ -488,7 +488,7 @@ highlight_timeout_ms = 5000
 enabled = false
 
 # Maximum number of turns before asking for human input
-max_turns = 100
+max_turns = 500
 
 # Tools allowed in full automation mode (mirrors the compiled default in
 # `automation.rs::default_full_auto_allowed_tools`; entries must name tools

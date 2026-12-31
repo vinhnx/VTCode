@@ -4,16 +4,18 @@ use super::OpenResponsesProvider;
 use crate::error_display;
 use crate::provider::{FinishReason, LLMError, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, ToolCall};
 use crate::providers::common::{chat_completions_url, serialize_message_content_openai};
-use crate::providers::error_handling::{format_network_error, format_parse_error};
+use crate::providers::error_handling::{check_stream_event, format_network_error, format_parse_error};
 use crate::providers::shared::Utf8StreamDecoder;
 use anyhow::Result;
 use async_stream::try_stream;
 use futures::StreamExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::borrow::Cow;
 
 #[derive(Debug, Deserialize)]
 struct ChatCompletionStreamEventWire<'a> {
+    error: Option<Value>,
     #[serde(borrow)]
     choices: Option<Vec<ChatCompletionChoiceWire<'a>>>,
 }
@@ -22,13 +24,23 @@ struct ChatCompletionStreamEventWire<'a> {
 struct ChatCompletionChoiceWire<'a> {
     #[serde(borrow)]
     delta: Option<ChatCompletionDeltaWire<'a>>,
+    finish_reason: Option<Cow<'a, str>>,
 }
 
 #[derive(Debug, Deserialize)]
 struct ChatCompletionDeltaWire<'a> {
-    #[serde(borrow)]
-    content: Option<&'a str>,
+    /// Not `&str`: that rejects text with JSON escapes, such as a newline.
+    content: Option<Cow<'a, str>>,
     tool_calls: Option<Vec<Value>>,
+}
+
+fn finish_reason_from(reason: &str) -> FinishReason {
+    match reason {
+        "stop" => FinishReason::Stop,
+        "length" => FinishReason::Length,
+        "tool_calls" => FinishReason::ToolCalls,
+        other => FinishReason::Error(other.to_string()),
+    }
 }
 
 impl OpenResponsesProvider {
@@ -192,12 +204,7 @@ impl OpenResponsesProvider {
         let finish_reason = choice
             .get("finish_reason")
             .and_then(|fr| fr.as_str())
-            .map(|fr| match fr {
-                "stop" => FinishReason::Stop,
-                "length" => FinishReason::Length,
-                "tool_calls" => FinishReason::ToolCalls,
-                other => FinishReason::Error(other.to_string()),
-            })
+            .map(finish_reason_from)
             .unwrap_or(FinishReason::Stop);
 
         Ok(LLMResponse {
@@ -260,15 +267,26 @@ impl OpenResponsesProvider {
 
                     if let Some(data_payload) = crate::providers::shared::extract_data_payload(event) {
                         let trimmed = data_payload.trim();
-                        if trimmed.is_empty() || trimmed == "[DONE]" {
+                        if trimmed == "[DONE]" {
+                            aggregator.mark_ended();
+                            continue;
+                        }
+                        if trimmed.is_empty() {
                             continue;
                         }
 
-                        if let Ok(payload) = serde_json::from_str::<ChatCompletionStreamEventWire<'_>>(trimmed)
-                            && let Some(delta) = payload.choices.and_then(|choices| choices.into_iter().next()).and_then(|choice| choice.delta)
-                        {
+                        let Ok(payload) = serde_json::from_str::<ChatCompletionStreamEventWire<'_>>(trimmed) else {
+                            continue;
+                        };
+                        if payload.error.is_some() {
+                            check_stream_event("OpenResponses", &json!({ "error": payload.error }))?;
+                        }
+                        let Some(choice) = payload.choices.and_then(|choices| choices.into_iter().next()) else {
+                            continue;
+                        };
+                        if let Some(delta) = choice.delta {
                             if let Some(content) = delta.content {
-                                for ev in aggregator.handle_content(content) {
+                                for ev in aggregator.handle_content(&content) {
                                     yield ev;
                                 }
                             }
@@ -276,6 +294,9 @@ impl OpenResponsesProvider {
                             if let Some(tool_calls) = delta.tool_calls.as_deref() {
                                 aggregator.handle_tool_calls(tool_calls);
                             }
+                        }
+                        if let Some(reason) = choice.finish_reason {
+                            aggregator.set_finish_reason(finish_reason_from(&reason));
                         }
                     }
                 }
@@ -287,7 +308,7 @@ impl OpenResponsesProvider {
                     .map_err(|overflow| format_parse_error("OpenResponses", &overflow))?;
             }
 
-            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize()) };
+            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize_ended("OpenResponses")?) };
         };
 
         Ok(Box::pin(stream))

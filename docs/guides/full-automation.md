@@ -170,11 +170,14 @@ When enabled, `vtcode exec --full-auto` writes a small set of working artefacts 
 This keeps long-running work resumable and makes evaluator-driven revision rounds explicit instead of relying on the
 generator to judge itself.
 
+A run may use up to `automation.full_auto.max_turns` model turns (default 500). The limit is a backstop for runs that
+never finish; set `agent.harness.max_budget_usd` to bound spending.
+
 Each revision round follows a fixed LLM-call lifecycle:
 
 1. **Planner** expands the task into a spec, contract, feature list, and tracker. If the planner call fails (provider
-   error, output truncated after its one retry, or unparseable JSON), the run continues with deterministic fallbacks
-   for every artifact, and the `planning_completed` event names the failure.
+   error after its retries, output truncated after its one retry, or unparseable JSON), the run continues with
+   deterministic fallbacks for every artifact, and the `planning_completed` event names the failure.
 2. **Build** executes the tracker (may issue multiple turns, including tool calls, until it signals completion). A
    tool-free reply counts as a completion signal when it uses a completion phrase, restates the previous reply, or is
    the last reply `agent.idle_turn_limit` allows. A last idle reply that asks a question, reports blocked or
@@ -189,6 +192,19 @@ Each revision round follows a fixed LLM-call lifecycle:
 A round is exhausted once `max_revision_rounds` replans have been attempted; the run then writes a blocked-handoff
 artifact instead of silently accepting the candidate. Because the build phase must complete (produce a
 completion-signaling response) before re-evaluation, every revision round consumes at least one additional build turn.
+
+Thinking counts against a model's output limit, so an evaluator reply can be cut off before its verdict. VT Code retries
+it once with as little thinking as the route allows. If the retry is cut off too, or a complete reply is malformed, the
+run ends as `failed` with the reason "Not approved: the evaluator gave no verdict". The changes stay in the workspace,
+`current_evaluation.md` lists the checks that ran, and a blocked handoff is written. Review the changes yourself, or run
+the task again. For a custom provider, setting `max_tokens` to 8192 or more, or `supports_reasoning = true`, gives the
+first attempt the larger limit.
+
+If the final check fails on pytest tests that already failed before the task, VT Code tells the model which ones they
+are, so that it does not change your code to fix them. This needs a Git repository without uncommitted changes at the
+start of the run. The run still completes only when a check passes. See
+[Fresh verification](../development/completion-verification.md#failures-from-before-the-task).
+
 The eval test harness uses a role-aware mock (`RoleQueuedProvider`) that matches responses to the calling sub-agent by
 system prompt and returns a completion default for any build turn it did not explicitly queue, so tests declare _what
 each role says_ rather than the exact wire-order of calls.

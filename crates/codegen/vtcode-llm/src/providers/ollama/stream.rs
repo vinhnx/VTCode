@@ -193,10 +193,7 @@ impl OllamaProvider {
             }
 
             if !completed {
-                Err(LLMError::Provider {
-                    message: "Ollama stream ended without completion signal".to_string(),
-                    metadata: None,
-                })?;
+                Err(format_network_error("Ollama", &"stream ended without completion signal"))?;
             }
 
             let mut response = aggregator.finalize();

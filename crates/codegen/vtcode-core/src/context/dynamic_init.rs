@@ -7,6 +7,7 @@ use anyhow::Result;
 use std::path::Path;
 use tokio::fs;
 use tracing::{debug, trace, warn};
+use vtcode_commons::fs::bound_file;
 
 use crate::exec::skill_manager::SKILLS_INDEX_READ_DIRECTIVE;
 
@@ -46,6 +47,51 @@ impl DynamicContextDirs {
     }
 }
 
+/// Ignore rules for the state VT Code writes into a workspace. Files people
+/// write and share, such as rules, skills, and agents, stay visible to git. The
+/// file ignores itself, so it adds nothing to `git status`.
+const STATE_GITIGNORE: &str = "\
+# Written by VT Code. Session state can hold private conversation text.
+# Edit this file freely: VT Code never overwrites it.
+/.gitignore
+/README.md
+/checkpoints/
+/code_temp/
+/context/
+/eval/traces/
+/history/
+/index/
+/ipc/
+/logs/
+/mcp/
+/session-guards/
+/sessions/
+/skills/index.md
+/state/
+/tasks/
+/terminals/
+/tmp/
+/tool-output/
+/tool-policy.json
+/worktrees/
+/worktrees.lock
+";
+
+/// Keep session state out of commits: agents and people run `git add -A`.
+/// An existing file, or a symlink on the way to it, is left alone.
+fn ensure_state_is_git_ignored(workspace: &Path) {
+    let relative = Path::new(".vtcode").join(".gitignore");
+    let result = vtcode_commons::canonicalize(workspace).and_then(|root| {
+        bound_file::ensure_directory_beneath(&root, Path::new(".vtcode"))?;
+        bound_file::write_file_beneath(&root, &relative, STATE_GITIGNORE.as_bytes())
+    });
+    match result {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => debug!(%error, "Failed to create .vtcode/.gitignore"),
+    }
+}
+
 /// Initialize dynamic context discovery directories and index files
 ///
 /// This should be called at agent startup when dynamic context is enabled.
@@ -53,6 +99,9 @@ pub async fn initialize_dynamic_context(
     workspace: &Path,
     config: &vtcode_config::DynamicContextConfig,
 ) -> Result<DynamicContextDirs> {
+    // Sessions and logs are written even when dynamic context is off.
+    ensure_state_is_git_ignored(workspace);
+
     if !config.enabled {
         debug!("Dynamic context discovery is disabled, skipping initialization");
         return Ok(DynamicContextDirs::from_workspace(workspace));
@@ -258,6 +307,75 @@ mod tests {
     use super::*;
     use tempfile::tempdir;
 
+    fn git(workspace: &Path, args: &[&str]) -> String {
+        let output = std::process::Command::new("git")
+            .args(["-c", "core.excludesFile=/dev/null"])
+            .args(args)
+            .current_dir(workspace)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    #[tokio::test]
+    async fn staging_everything_leaves_session_state_out_and_keeps_shared_files() {
+        for enabled in [true, false] {
+            let temp = tempdir().unwrap();
+            let workspace = temp.path();
+            git(workspace, &["init", "-q"]);
+            let config = vtcode_config::DynamicContextConfig { enabled, ..Default::default() };
+            initialize_dynamic_context(workspace, &config).await.unwrap();
+
+            let state = [
+                "sessions/s1/events.jsonl",
+                "logs/trajectory.jsonl",
+                "context/x.txt",
+                "tool-policy.json",
+                "eval/traces/task-attempt-1.jsonl",
+                "code_temp/exec_1.py",
+                "ipc/request.json",
+                "tool-output/run.txt",
+                "skills/index.md",
+                "tmp/before-task-x/file.py",
+            ];
+            let shared = ["rules/style.md", "skills/deploy/SKILL.md"];
+            for file in state.iter().chain(&shared) {
+                let path = workspace.join(".vtcode").join(file);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, "x").unwrap();
+            }
+            git(workspace, &["add", "-A"]);
+            let staged = git(workspace, &["diff", "--cached", "--name-only"]);
+            assert_eq!(staged, ".vtcode/rules/style.md\n.vtcode/skills/deploy/SKILL.md\n", "enabled: {enabled}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_existing_state_gitignore_is_kept() {
+        let temp = tempdir().unwrap();
+        let ignore = temp.path().join(".vtcode").join(".gitignore");
+        std::fs::create_dir_all(ignore.parent().unwrap()).unwrap();
+        std::fs::write(&ignore, "mine\n").unwrap();
+        initialize_dynamic_context(temp.path(), &Default::default()).await.unwrap();
+        assert_eq!(std::fs::read_to_string(&ignore).unwrap(), "mine\n");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_state_gitignore_is_not_written_through_a_symlink() {
+        let temp = tempdir().unwrap();
+        let outside = tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), temp.path().join(".vtcode")).unwrap();
+        initialize_dynamic_context(
+            temp.path(),
+            &vtcode_config::DynamicContextConfig { enabled: false, ..Default::default() },
+        )
+        .await
+        .unwrap();
+        assert!(!outside.path().join(".gitignore").exists());
+    }
+
     #[tokio::test]
     async fn test_initialize_dynamic_context() {
         let temp = tempdir().unwrap();
@@ -294,7 +412,8 @@ mod tests {
         let dirs = initialize_dynamic_context(temp.path(), &config).await.unwrap();
 
         // Directories should not be created when disabled
-        assert!(!dirs.vtcode_dir.exists());
+        assert!(!dirs.tool_outputs.exists() && !dirs.history.exists() && !dirs.terminals.exists());
+        assert!(!dirs.vtcode_dir.join("README.md").exists());
     }
 
     #[tokio::test]

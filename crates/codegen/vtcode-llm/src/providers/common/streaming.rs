@@ -22,42 +22,37 @@ pub(crate) fn spawn_openai_compatible_stream(
     let (event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel::<Result<LLMStreamEvent, LLMError>>();
     let tx = event_tx.clone();
 
-    // Timeout for the entire streaming task (5 minutes).
-    // Prevents indefinite hangs when upstream server stops responding.
-    let stream_timeout = std::time::Duration::from_secs(300);
+    // The provider's HTTP client bounds both silence and the whole response from
+    // `[timeouts]`, so this task needs no deadline of its own.
     let handle = tokio::spawn(async move {
-        let aggregator_model = model.clone();
-        let mut aggregator = crate::providers::shared::StreamAggregator::new(aggregator_model);
+        let mut aggregator = crate::providers::shared::StreamAggregator::new(model);
 
-        let result = tokio::time::timeout(
-            stream_timeout,
-            crate::providers::shared::process_openai_stream(bytes_stream, provider_name, model, |value| {
-                crate::providers::shared::handle_openai_compatible_chunk(
-                    &value,
-                    &mut aggregator,
-                    &tx,
-                    reasoning_fields,
-                    delta_order,
-                    include_cache_metrics,
-                );
-                Ok(())
-            }),
-        )
+        let result = crate::providers::shared::process_openai_stream(bytes_stream, provider_name, |value| {
+            crate::providers::shared::handle_openai_compatible_chunk(
+                &value,
+                &mut aggregator,
+                &tx,
+                reasoning_fields,
+                delta_order,
+                include_cache_metrics,
+            );
+            Ok(())
+        })
         .await;
 
         match result {
-            Ok(Ok(_)) => {
-                let response = aggregator.finalize();
-                let _ = tx.send(Ok(LLMStreamEvent::Completed { response: Box::new(response) }));
+            Ok(saw_done) => {
+                if saw_done {
+                    aggregator.mark_ended();
+                }
+                let _ = tx.send(
+                    aggregator
+                        .finalize_ended(provider_name)
+                        .map(|response| LLMStreamEvent::Completed { response: Box::new(response) }),
+                );
             }
-            Ok(Err(err)) => {
+            Err(err) => {
                 let _ = tx.send(Err(err));
-            }
-            Err(_elapsed) => {
-                let _ = tx.send(Err(LLMError::Provider {
-                    message: format!("{provider_name}: streaming timed out after 5 minutes"),
-                    metadata: None,
-                }));
             }
         }
     });
@@ -65,7 +60,7 @@ pub(crate) fn spawn_openai_compatible_stream(
     let stream = try_stream! {
         let mut receiver = event_rx;
         // Abort the stream task when the consumer drops the stream: a client
-        // disconnect would otherwise leave it streaming for the full 5-minute
+        // disconnect would otherwise leave it streaming until the HTTP
         // timeout, wasting network and memory. Aborting an already-finished
         // task is a no-op.
         let _abort_guard = vtcode_commons::TaskGuard::with_label(handle, "openai-compatible-stream");
@@ -75,4 +70,47 @@ pub(crate) fn spawn_openai_compatible_stream(
     };
 
     Box::pin(stream)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use futures::StreamExt;
+
+    use super::*;
+
+    /// The HTTP client owns the time limits, so a stream that keeps sending is
+    /// never cut here, however long it runs.
+    #[tokio::test(start_paused = true)]
+    async fn a_stream_longer_than_five_minutes_completes() {
+        let body = async_stream::stream! {
+            for _ in 0..4 {
+                tokio::time::sleep(Duration::from_secs(100)).await;
+                yield Ok::<_, std::io::Error>("data: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n");
+            }
+            yield Ok("data: [DONE]\n\n");
+        };
+        let response = reqwest::Response::from(tokio_tungstenite::tungstenite::http::Response::new(
+            reqwest::Body::wrap_stream(body),
+        ));
+        let started = tokio::time::Instant::now();
+
+        let events: Vec<_> = spawn_openai_compatible_stream(
+            response,
+            "Compat",
+            "m".to_string(),
+            &[],
+            crate::providers::shared::OpenAiDeltaOrder::ContentFirst,
+            false,
+        )
+        .collect()
+        .await;
+
+        assert_eq!(started.elapsed().as_secs(), 400);
+        let Some(Ok(LLMStreamEvent::Completed { response })) = events.last() else {
+            panic!("expected a completed response, got {:?}", events.last());
+        };
+        assert_eq!(response.content.as_deref(), Some("xxxx"));
+    }
 }

@@ -12,30 +12,35 @@ in that projection.
 Neither operation rewrites original outputs in session history or canonical `ThreadEvent` records. Actual compaction
 replaces live history and records a recoverable full-history artifact and `thread.compact_boundary`.
 
-The existing `agent.harness.tool_result_clearing` policy is enabled by default. Its configured trigger is 40,000 tokens
-and both `keep_tool_uses` and `keep_recent_tool_batches` are 2. For local clearing, the runtime resolves:
+The existing `agent.harness.tool_result_clearing` policy is enabled by default. `trigger_tokens` is unset, so clearing
+starts at a share of the model's window, and both `keep_tool_uses` and `keep_recent_tool_batches` are 2. The runtime
+resolves:
 
 ```text
 history_budget = capacity - reserved_output - system_and_tool_schema_overhead
-local_trigger = min(configured_trigger, max(1, floor(history_budget * 3 / 5)))
+cap = max(1, floor(history_budget * 3 / 5))
+trigger = min(configured_trigger, cap)   # cap when unset
 ```
 
-Subtractions saturate at zero. `capacity` is the intersection of positive provider and session limits; a zero session
-ceiling means automatic capacity resolution. If capacity remains unknown, the configured trigger is preserved. For a
-32,000-token capacity with 4,000 tokens reserved for output and 2,000 for the prefix, the local cap is 15,600 tokens.
-Lower configured triggers still win. `enabled = false` opts out; native edit thresholds retain their configured values.
+A fixed 40,000-token default used to apply to every model. On large windows it erased source the agent still needed,
+and headless runs spent most of their turns reading the same files again.
 
-Retention protects a recent evidence window bounded by half the resolved local trigger (20,000 tokens with the
-default 40,000-token trigger), counting both assistant inputs and tool results. It walks complete batches newest-first
-and stops before the next batch would exceed that budget. This keeps source available across short follow-up searches
-without leaving an unbounded tail when projecting full durable history. Count-based retention additionally protects
-the union of the newest `keep_tool_uses` results (expanded to their complete originating
-assistant tool-call batches) and the newest `keep_recent_tool_batches` assistant messages containing tool calls.
-Recent batches are selected by originating message order, independently of completion order. For batches of 1, 4,
-and 3 results, the default count policy protects the newest two rounds: 7 results; the evidence window may retain more.
-Setting `keep_recent_tool_batches = 0`
-disables additional batch-count retention; the bounded evidence window still applies.
-The `clear_old_tool_results` API remains a wrapper with zero additional recent batches.
+Subtractions saturate at zero. `capacity` is the intersection of positive provider and session limits; a zero session
+ceiling means automatic capacity resolution. If capacity remains unknown, the configured trigger applies as written, or
+40,000 when unset. For a 32,000-token capacity with 4,000 tokens reserved for output and 2,000 for the prefix, the cap is
+15,600 tokens; for a 1,000,000-token capacity it is 596,400. Lower configured triggers still win. `enabled = false` opts
+out. Anthropic's native edit uses the same rule without subtracting the prefix, because its trigger counts the whole
+prompt.
+
+Retention protects a recent evidence window bounded by half the resolved trigger, counting both assistant inputs and
+tool results. It walks complete batches newest-first and stops before the next batch would exceed that budget. This
+keeps source available across short follow-up searches without leaving an unbounded tail when projecting full durable
+history. Count-based retention additionally protects the union of the newest `keep_tool_uses` results (expanded to their
+complete originating assistant tool-call batches) and the newest `keep_recent_tool_batches` assistant messages
+containing tool calls. Recent batches are selected by originating message order, independently of completion order. For
+batches of 1, 4, and 3 results, the default count policy protects the newest two rounds: 7 results; the evidence window
+may retain more. Setting `keep_recent_tool_batches = 0` disables additional batch-count retention; the bounded evidence
+window still applies. The `clear_old_tool_results` API remains a wrapper with zero additional recent batches.
 
 Call-ID matching handles reused IDs, reordered completions, and intervening system messages. Unmatched results retain
 the count-based policy. Small results stay unchanged when a stub would not reduce estimated tokens. Paired arguments

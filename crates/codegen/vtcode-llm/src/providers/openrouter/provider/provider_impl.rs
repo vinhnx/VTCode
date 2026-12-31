@@ -3,7 +3,7 @@ use crate::provider::{
     LLMError, LLMNormalizedStream, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent,
     NormalizedStreamEvent, ReasoningSource,
 };
-use crate::providers::error_handling::{format_network_error, format_parse_error};
+use crate::providers::error_handling::{check_stream_event, format_network_error, format_parse_error};
 use crate::providers::shared::Utf8StreamDecoder;
 
 use async_stream::try_stream;
@@ -88,11 +88,16 @@ impl LLMProvider for OpenRouterProvider {
 
                     if let Some(data_payload) = crate::providers::shared::extract_data_payload(event) {
                         let trimmed = data_payload.trim();
-                        if trimmed.is_empty() || trimmed == "[DONE]" {
+                        if trimmed == "[DONE]" {
+                            aggregator.mark_ended();
+                            continue;
+                        }
+                        if trimmed.is_empty() {
                             continue;
                         }
 
                         if let Ok(payload) = serde_json::from_str::<Value>(trimmed) {
+                            check_stream_event("OpenRouter", &payload)?;
                             if let Some(choices) = payload.get("choices").and_then(|v| v.as_array()) {
                                 if let Some(choice) = choices.first() {
                                     if let Some(delta) = choice.get("delta") {
@@ -158,7 +163,7 @@ impl LLMProvider for OpenRouterProvider {
                     .map_err(|overflow| format_parse_error("OpenRouter", &overflow))?;
             }
 
-            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize()) };
+            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize_ended("OpenRouter")?) };
         };
 
         Ok(Box::pin(stream))
@@ -191,11 +196,16 @@ impl LLMProvider for OpenRouterProvider {
                         crate::providers::shared::extract_data_payload(event)
                     {
                         let trimmed = data_payload.trim();
-                        if trimmed.is_empty() || trimmed == "[DONE]" {
+                        if trimmed == "[DONE]" {
+                            aggregator.mark_ended();
+                            continue;
+                        }
+                        if trimmed.is_empty() {
                             continue;
                         }
 
                         if let Ok(payload) = serde_json::from_str::<Value>(trimmed) {
+                            check_stream_event("OpenRouter", &payload)?;
                             if let Some(choices) = payload.get("choices").and_then(|v| v.as_array()) {
                                 if let Some(choice) = choices.first() {
                                     if let Some(delta) = choice.get("delta") {
@@ -335,7 +345,7 @@ impl LLMProvider for OpenRouterProvider {
             }
 
             yield NormalizedStreamEvent::Done {
-                response: Box::new(aggregator.finalize()),
+                response: Box::new(aggregator.finalize_ended("OpenRouter")?),
             };
         };
 

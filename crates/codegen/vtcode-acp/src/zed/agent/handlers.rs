@@ -493,7 +493,17 @@ async fn run_prompt(
             let Some(event) = next else {
                 break;
             };
-            let event = event.map_err(|err| SdkError::internal_error().data(err.to_string()))?;
+            let event = match event {
+                Ok(event) => event,
+                Err(error) => {
+                    // The client keeps showing this text, so the model has to
+                    // know about it when the user follows up.
+                    if !assistant_message.is_empty() {
+                        agent.push_message(&session, Message::assistant(assistant_message));
+                    }
+                    return Err(SdkError::internal_error().data(error.to_string()));
+                }
+            };
 
             match event {
                 LLMStreamEvent::Token { delta } => {

@@ -119,7 +119,9 @@ async fn session_232419_read_evidence_survives_request_clearing() {
     for parallel in [false, true] {
         let mut backing = TestTurnProcessingBacking::new().await;
         std::fs::write(backing.workspace_path().join("README.md"), reads[1]["output"].as_str().unwrap()).unwrap();
-        let cfg = VTCodeConfig::default();
+        let mut cfg = VTCodeConfig::default();
+        // The recorded session cleared at this fixed trigger.
+        cfg.agent.harness.tool_result_clearing.trigger_tokens = Some(40_000);
         backing.set_vt_cfg_for_test(cfg);
         let mut history = {
             let mut ctx = backing.turn_processing_context();
@@ -235,7 +237,7 @@ async fn local_clearing_uses_session_budget_and_preserves_recent_batch() {
         let mut cfg = VTCodeConfig::default();
         cfg.agent.harness.inspection.mode = vtcode_core::config::core::agent::InspectionMode::Enforce;
         cfg.context.max_context_tokens = 16_000;
-        cfg.agent.harness.tool_result_clearing.trigger_tokens = 40_000;
+        cfg.agent.harness.tool_result_clearing.trigger_tokens = Some(40_000);
         cfg.agent.harness.tool_result_clearing.enabled = enabled;
         cfg.agent.harness.tool_result_clearing.keep_recent_tool_batches = recent_batches;
         backing.set_vt_cfg_for_test(cfg);
@@ -291,6 +293,31 @@ async fn local_clearing_uses_session_budget_and_preserves_recent_batch() {
     }
 }
 #[tokio::test]
+async fn native_clearing_trigger_scales_with_the_session_budget() {
+    // The provider counts the whole prompt, so only the output reserve (320)
+    // is subtracted before the 60% share.
+    for (configured, expected) in [(None, 59_808), (Some(30_000), 30_000), (Some(120_000), 59_808)] {
+        let mut backing = TestTurnProcessingBacking::new().await;
+        let mut cfg = VTCodeConfig::default();
+        cfg.agent.provider = "anthropic".to_string();
+        cfg.context.max_context_tokens = 100_000;
+        cfg.agent.harness.auto_compaction_enabled = false;
+        cfg.agent.harness.tool_result_clearing.trigger_tokens = configured;
+        backing.set_vt_cfg_for_test(cfg);
+        let mut ctx = backing.turn_processing_context();
+        let mut snapshot = capture_turn_request_snapshot(&mut ctx, "claude-sonnet-5", false);
+        snapshot.provider_name = "anthropic".to_string();
+        snapshot.capabilities.context_edits = true;
+
+        let built = build_turn_request(&mut ctx, 1, "claude-sonnet-5", &snapshot, Some(320), None, false)
+            .await
+            .expect("anthropic request should build");
+
+        let edits = &built.request.context_management.as_ref().expect("clearing edit")["edits"];
+        assert_eq!(edits[0]["trigger"]["value"], json!(expected), "configured={configured:?}");
+    }
+}
+#[tokio::test]
 async fn anthropic_request_build_combines_clearing_and_compaction_when_enabled() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let mut cfg = VTCodeConfig::default();
@@ -300,7 +327,7 @@ async fn anthropic_request_build_combines_clearing_and_compaction_when_enabled()
     cfg.agent.harness.tool_result_clearing.enabled = true;
     // The default advisory policy preserves supported native clearing.
     assert_eq!(cfg.agent.harness.inspection.mode, vtcode_core::config::core::agent::InspectionMode::Warn);
-    cfg.agent.harness.tool_result_clearing.trigger_tokens = 120_000;
+    cfg.agent.harness.tool_result_clearing.trigger_tokens = Some(70_000);
     cfg.agent.harness.tool_result_clearing.keep_tool_uses = 5;
     cfg.agent.harness.tool_result_clearing.clear_at_least_tokens = 40_000;
     cfg.provider.anthropic.memory.enabled = true;
@@ -321,7 +348,7 @@ async fn anthropic_request_build_combines_clearing_and_compaction_when_enabled()
         Some(json!({
             "edits": [{
                 "type": "clear_tool_uses_20250919",
-                "trigger": { "type": "input_tokens", "value": 120000 },
+                "trigger": { "type": "input_tokens", "value": 70000 },
                 "keep": { "type": "tool_uses", "value": 5 },
                 "clear_at_least": { "type": "input_tokens", "value": 40000 },
                 "clear_tool_inputs": true,

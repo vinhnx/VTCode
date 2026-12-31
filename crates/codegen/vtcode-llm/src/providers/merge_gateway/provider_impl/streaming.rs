@@ -149,16 +149,7 @@ impl MergeGatewayProvider {
                 }
             }
             "response.failed" | "response.error" | "error" => {
-                let message = data
-                    .get("error")
-                    .and_then(Value::as_object)
-                    .and_then(|error| error.get("message"))
-                    .and_then(Value::as_str)
-                    .or_else(|| data.get("error").and_then(Value::as_str))
-                    .or_else(|| data.get("message").and_then(Value::as_str))
-                    .unwrap_or("Merge Gateway stream failed")
-                    .to_string();
-                return Err(provider_error(message));
+                return Err(crate::providers::error_handling::stream_error("Merge Gateway", &data));
             }
             _ => {}
         }

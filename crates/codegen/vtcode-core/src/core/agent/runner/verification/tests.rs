@@ -173,3 +173,50 @@ async fn headless_verification_cancellation_and_execution_limit_remain_unverifie
         }
     }
 }
+
+/// Test runners print long reports and put the reason for the failure last.
+#[tokio::test]
+async fn a_long_failing_verifier_reports_its_last_lines() {
+    use super::super::tests::make_runner;
+    use crate::config::loader::VTCodeConfig;
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let mut cfg = VTCodeConfig::default();
+    cfg.commands.allow_list.push("./rustc".into());
+    let script = temp.path().join("rustc");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\nsleep 1.2\ni=0\nwhile [ $i -lt 3000 ]; do echo \"traceback line $i of a long report\"; i=$((i+1)); done\necho 'ERROR tests/test_a.py - missing module'\nexit 2\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let runner = Box::pin(make_runner(&temp, cfg, "long-verifier")).await;
+    let mut recorder = ExecEventRecorder::new("verification", None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new("verification".into(), 3, 10000), None, None);
+    let results = runner
+        .run_verification_commands(&["./rustc --version".to_string()], &mut recorder, &mut runtime)
+        .await
+        .unwrap();
+    assert_eq!(results[0].exit_code, Some(2));
+    assert!(results[0].output.contains("ERROR tests/test_a.py - missing module"), "{:?}", results[0]);
+    let path = results[0]
+        .output
+        .rsplit_once("Full output: ")
+        .expect("path of the full report")
+        .1;
+    let report = std::fs::read_to_string(temp.path().join(path)).unwrap();
+    assert!(report.contains("traceback line 0 of") && report.contains("traceback line 2999 of"));
+}
+
+#[test]
+fn verifier_output_keeps_both_ends() {
+    use super::super::execute_helpers::summarize_verification_output;
+    let output = |count: usize| {
+        let lines: Vec<_> = (1..=count).map(|index| format!("line {index}")).collect();
+        summarize_verification_output(&serde_json::json!({"output": lines.join("\n")}))
+    };
+    assert!(output(40).contains("line 20\nline 21"));
+    assert!(output(41).contains("line 20\n...\nline 22"));
+    assert_eq!(summarize_verification_output(&serde_json::json!({"output": "", "stderr": "boom"})), "boom");
+    assert_eq!(summarize_verification_output(&serde_json::json!({"output": " "})), "");
+}

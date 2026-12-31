@@ -57,11 +57,12 @@ impl AgentRunner {
             planning_failure_detail,
         } = params;
 
-        let turn_output = match runtime
-            .run_turn_once(&mut self.provider_client, request, streaming_timeout)
+        let turn_output = match self
+            .run_turn_with_retry(runtime, event_recorder, request, streaming_timeout)
             .await
         {
-            Ok(output) => output,
+            Ok(Some(output)) => output,
+            Ok(None) => return Ok(CallOutcome::Break),
             Err(error) if self.tool_registry.is_planning_active() => {
                 if matches!(runtime.state.outcome, TaskOutcome::Cancelled) {
                     return Ok(CallOutcome::Break);

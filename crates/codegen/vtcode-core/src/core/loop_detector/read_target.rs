@@ -2,7 +2,7 @@
 
 use super::{
     HARD_LIMIT_MULTIPLIER, HARD_STOP_PREFIX, LoopDetector, MAX_SIMILAR_READ_TARGET_CALLS,
-    MAX_SIMILAR_READ_TARGET_VARIANTS, base_tool_name, is_command_tool_name,
+    MAX_SIMILAR_READ_TARGET_VARIANTS, READ_PAUSE_PREFIX, base_tool_name, is_command_tool_name,
 };
 use crate::config::constants::tools;
 use hashbrown::HashSet;
@@ -38,6 +38,8 @@ impl LoopDetector {
         // Only mutating tools (write, edit, patch) and non-read commands break the streak.
         let mut same_target_streak = 0usize;
         let mut variants = HashSet::new();
+        let latest_hash = self.recent_calls.back().map(|record| record.args_hash);
+        let mut latest_repeats = 0usize;
         for record in self.recent_calls.iter().rev() {
             let rec_base = base_tool_name(&record.tool_name);
             let rec_has_read_target = record.read_target.is_some();
@@ -58,10 +60,24 @@ impl LoopDetector {
             if rec_is_read_tool && record.read_target.as_deref() == Some(current_target) {
                 same_target_streak += 1;
                 variants.insert(record.args_hash);
+                latest_repeats += usize::from(Some(record.args_hash) == latest_hash);
             }
         }
 
         if same_target_streak >= MAX_SIMILAR_READ_TARGET_CALLS && variants.len() <= MAX_SIMILAR_READ_TARGET_VARIANTS {
+            let current_target = current_target.to_owned();
+            // A slice not read before returns something new, so let it run.
+            if self.reads_can_pause() && latest_repeats < 2 {
+                return None;
+            }
+            if self.pause_read() {
+                self.forget_latest_call(tool_name);
+                return Some(format!(
+                    "{READ_PAUSE_PREFIX} {same_target_streak} reads of '{current_target}' in a row returned nearly \
+                     the same content, so this call did not run. The earlier results are already in the \
+                     conversation. Use them, or read a different file or range."
+                ));
+            }
             let hard_limit = self.get_limit_for_tool(tool_name).saturating_mul(HARD_LIMIT_MULTIPLIER);
             self.tool_counts.insert(tool_name.to_string(), hard_limit);
             // A read-only agent has no `exec_command` to point at.

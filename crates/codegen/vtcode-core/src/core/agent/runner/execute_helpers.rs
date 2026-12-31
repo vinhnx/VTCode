@@ -91,24 +91,33 @@ pub(super) fn emit_blocked_handoff_events(
     }
 }
 
-/// Summarize verification output from a tool result JSON.
+/// The first and last lines of a verifier's output, from a tool result JSON.
+///
+/// Both ends matter: compilers name the first error early, test runners put the
+/// failures last. Large output is saved to a file and arrives as `preview`; the
+/// path lets the model read the rest instead of running a slow suite again.
 pub(super) fn summarize_verification_output(result: &serde_json::Value) -> String {
-    result
-        .get("output")
-        .and_then(serde_json::Value::as_str)
-        .or_else(|| result.get("stderr").and_then(serde_json::Value::as_str))
-        .or_else(|| result.get("stdout").and_then(serde_json::Value::as_str))
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(|text| {
-            let truncated = text.lines().take(20).collect::<Vec<_>>().join("\n").trim().to_string();
-            if truncated.len() < text.len() {
-                format!("{truncated}\n...")
-            } else {
-                truncated
-            }
-        })
-        .unwrap_or_default()
+    const EDGE_LINES: usize = 20;
+    let field = |key: &str| result.get(key).and_then(serde_json::Value::as_str).map(str::trim);
+    let Some(text) = ["output", "preview", "stderr", "stdout"]
+        .into_iter()
+        .filter_map(field)
+        .find(|text| !text.is_empty())
+    else {
+        return String::new();
+    };
+    let lines: Vec<_> = text.lines().collect();
+    let mut summary = if lines.len() > 2 * EDGE_LINES {
+        let (head, rest) = lines.split_at(EDGE_LINES);
+        let (_, tail) = rest.split_at(rest.len() - EDGE_LINES);
+        format!("{}\n...\n{}", head.join("\n"), tail.join("\n"))
+    } else {
+        lines.join("\n")
+    };
+    if let Some(path) = field("spool_path") {
+        summary.push_str(&format!("\nFull output: {path}"));
+    }
+    summary
 }
 
 /// Map a FinishReason to a stop_reason string for the turn event.

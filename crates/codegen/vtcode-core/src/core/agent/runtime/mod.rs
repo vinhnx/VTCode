@@ -7,7 +7,7 @@ use crate::core::agent::steering::{
 };
 use crate::exec::events::{ThreadEvent, ToolCallStatus, ToolOutcome};
 use crate::llm::provider::{
-    AssistantPhase, FinishReason, LLMProvider, LLMRequest, LLMResponse, NormalizedStreamEvent, ToolCall,
+    AssistantPhase, FinishReason, LLMError, LLMProvider, LLMRequest, LLMResponse, NormalizedStreamEvent, ToolCall,
     Usage as ProviderUsage,
 };
 use crate::llm::providers::gemini::wire::{Content, Part};
@@ -206,7 +206,10 @@ impl RuntimeModelAdapter for ProviderRuntimeModelAdapter<'_> {
                 output_tokens = final_usage.completion_tokens,
                 "model stream ended before the provider reported completion"
             );
-            return Err(anyhow::anyhow!("model stream ended before the provider reported completion"));
+            return Err(anyhow::Error::new(LLMError::Network {
+                message: "model stream ended before the provider reported completion".to_string(),
+                metadata: None,
+            }));
         };
         if response.model.is_empty() {
             response.model = request_model;
@@ -419,6 +422,28 @@ impl AgentRuntime {
         self.steering.poll_tool_control().await
     }
 
+    /// Wait before a request is sent again. Returns early when a stop arrives,
+    /// and late when a pause outlasts `delay`.
+    pub(crate) async fn wait_for_retry(&mut self, delay: std::time::Duration) -> RuntimeControl {
+        let backoff = tokio::time::sleep(delay);
+        tokio::pin!(backoff);
+        loop {
+            tokio::select! {
+                biased;
+                control = self.steering.wait_for_retry_control() => {
+                    if matches!(control, RuntimeControl::StopRequested) {
+                        return control;
+                    }
+                }
+                () = &mut backoff => break,
+            }
+        }
+        match self.steering.poll_retry_control().await {
+            RuntimeControl::StopRequested => RuntimeControl::StopRequested,
+            RuntimeControl::Continue | RuntimeControl::Resumed => RuntimeControl::Continue,
+        }
+    }
+
     /// Take all emitted lifecycle events, leaving the internal buffer empty.
     pub fn take_emitted_events(&mut self) -> Vec<ThreadEvent> {
         std::mem::take(&mut self.emitted_events)
@@ -458,6 +483,8 @@ impl AgentRuntime {
 
     fn finalize_assistant_lifecycle(&mut self, text: &str) {
         if text.trim().is_empty() {
+            // Only a failed attempt can have opened the item: close it empty.
+            let _ = self.lifecycle.complete_assistant_stream();
             return;
         }
 
@@ -470,6 +497,8 @@ impl AgentRuntime {
 
     fn finalize_reasoning_lifecycle(&mut self, text: &str) {
         if text.trim().is_empty() {
+            // Only a failed attempt can have opened the item: close it empty.
+            let _ = self.lifecycle.complete_reasoning_stream();
             return;
         }
 
@@ -566,6 +595,10 @@ impl AgentRuntime {
         let start_time = Instant::now();
         self.output.reset();
         self.reasoning.reset();
+        // A completed turn leaves no text here. Text from a failed attempt is
+        // replaced in its own row instead of being joined to the new answer.
+        let _ = self.lifecycle.replace_assistant_text("");
+        let _ = self.lifecycle.replace_reasoning_text("");
         let mut full_text = String::new();
         let mut full_reasoning = String::new();
         let mut on_progress = |event| self.record_model_progress(event, &mut full_text, &mut full_reasoning);

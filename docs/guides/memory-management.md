@@ -263,6 +263,12 @@ input keeps the displayed value.
 
 Use `/init --force` when you want to regenerate the root guidance file and refresh workspace scaffolding in one pass.
 
+## Session State and Git
+
+At startup VT Code creates `.vtcode/.gitignore` if it does not exist. It keeps sessions, logs, spooled tool output, and
+other runtime state out of commits, because these files can hold private conversation text. Rules, skills, and agents
+stay visible to git. VT Code never overwrites the file, so you can edit it. Files that git already tracks stay tracked.
+
 ## Recommended Practices
 
 - Keep authored guidance concise, reviewable, and intentionally human-written.

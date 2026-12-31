@@ -259,14 +259,10 @@ impl LLMProvider for GeminiProvider {
                     }
 
                     if !state.completed {
-                        let formatted_error = error_display::format_llm_error(
+                        Err(format_network_error(
                             "Gemini",
-                            "Interactions stream ended without an interaction.complete event",
-                        );
-                        Err(LLMError::Provider {
-                            message: formatted_error,
-                            metadata: None,
-                        })?;
+                            &"the interactions stream ended without an interaction.complete event",
+                        ))?;
                     }
 
                     let response =
@@ -323,6 +319,20 @@ impl LLMProvider for GeminiProvider {
 
             let result = processor.process_stream(response, &mut on_chunk).await;
             match result {
+                // Gemini names a finish reason on the last chunk. Output without
+                // one was cut off; an empty response has its own error below.
+                Ok(streaming_response)
+                    if (!aggregator.content.is_empty() || !streaming_response.candidates.is_empty())
+                        && streaming_response
+                            .candidates
+                            .iter()
+                            .all(|candidate| candidate.finish_reason.is_none()) =>
+                {
+                    let _ = completion_sender.send(Err(format_network_error(
+                        "Gemini",
+                        &"the stream closed before the response was complete",
+                    )));
+                }
                 Ok(mut streaming_response) => {
                     if streaming_response.candidates.is_empty() && !aggregator.content.trim().is_empty() {
                         streaming_response.candidates.push(StreamingCandidate {

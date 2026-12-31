@@ -238,7 +238,7 @@ fn test_tool_result_clearing_defaults() {
     let clearing = config.harness.tool_result_clearing;
 
     assert!(clearing.enabled);
-    assert_eq!(clearing.trigger_tokens, 40_000);
+    assert_eq!(clearing.trigger_tokens, None, "unset scales with the model window");
     assert_eq!(clearing.keep_tool_uses, 2);
     assert_eq!(clearing.keep_recent_tool_batches, 2);
     assert_eq!(clearing.clear_at_least_tokens, 30_000);
@@ -271,6 +271,15 @@ fn tool_result_clearing_recent_batches_round_trip_including_compatibility() {
         let restored: AgentHarnessConfig = toml::from_str(&toml::to_string(&parsed).unwrap()).unwrap();
         assert_eq!(restored.tool_result_clearing.keep_recent_tool_batches, batches);
     }
+}
+
+#[test]
+fn tool_result_clearing_automatic_trigger_round_trips_and_validates() {
+    let parsed: AgentHarnessConfig = toml::from_str("[tool_result_clearing]\nkeep_tool_uses = 3").unwrap();
+    assert_eq!(parsed.tool_result_clearing.trigger_tokens, None);
+    assert!(parsed.tool_result_clearing.validate().is_ok());
+    let restored: AgentHarnessConfig = toml::from_str(&toml::to_string(&parsed).unwrap()).unwrap();
+    assert_eq!(restored.tool_result_clearing.trigger_tokens, None);
 }
 
 #[test]
@@ -324,7 +333,7 @@ fn test_tool_result_clearing_parses_and_validates() {
     .expect("valid harness config");
 
     assert!(parsed.tool_result_clearing.enabled);
-    assert_eq!(parsed.tool_result_clearing.trigger_tokens, 123_456);
+    assert_eq!(parsed.tool_result_clearing.trigger_tokens, Some(123_456));
     assert_eq!(parsed.tool_result_clearing.keep_tool_uses, 6);
     assert_eq!(parsed.tool_result_clearing.clear_at_least_tokens, 4_096);
     assert!(parsed.tool_result_clearing.clear_tool_inputs);
@@ -334,7 +343,7 @@ fn test_tool_result_clearing_parses_and_validates() {
 #[test]
 fn test_tool_result_clearing_rejects_zero_values() {
     let clearing = ToolResultClearingConfig {
-        trigger_tokens: 0,
+        trigger_tokens: Some(0),
         ..ToolResultClearingConfig::default()
     };
     assert!(clearing.validate().is_err());

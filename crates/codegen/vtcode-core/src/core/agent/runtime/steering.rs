@@ -22,6 +22,9 @@ pub struct RuntimeSteering {
     /// flight. Follow-ups are admitted immediately, but pause/resume/stop keep
     /// their existing boundary semantics and are replayed here in arrival order.
     deferred_control_messages: VecDeque<SteeringMessage>,
+    /// A pause seen during retry backoff has not ended. It is kept here because
+    /// the backoff timer can drop the future that waits for the resume.
+    retry_paused: bool,
 }
 
 impl Default for RuntimeSteering {
@@ -42,6 +45,7 @@ impl RuntimeSteering {
             admission_closed: false,
             cancellation_precedence: false,
             deferred_control_messages: VecDeque::new(),
+            retry_paused: false,
         }
     }
 
@@ -433,7 +437,8 @@ impl RuntimeSteering {
         self.poll_control().await
     }
 
-    /// Poll steering for retry admission without waiting. A stop observed in
+    /// Poll steering for retry admission. Waits only while a pause from the
+    /// backoff lasts. A stop observed in
     /// the drained batch rejects that batch's follow-ups before they can be
     /// admitted, matching the normal turn-boundary precedence rule.
     pub async fn poll_retry_control(&mut self) -> RuntimeControl {
@@ -446,7 +451,7 @@ impl RuntimeSteering {
                 pending.push(message);
             }
         }
-        if pending.is_empty() {
+        if pending.is_empty() && !self.retry_paused {
             return RuntimeControl::Continue;
         }
         self.handle_retry_control_batch(pending).await
@@ -479,6 +484,7 @@ impl RuntimeSteering {
     }
 
     async fn handle_retry_control_batch(&mut self, pending: Vec<SteeringMessage>) -> RuntimeControl {
+        let mut paused = std::mem::take(&mut self.retry_paused);
         if pending.iter().any(|message| matches!(message, SteeringMessage::SteerStop)) {
             self.cancellation_precedence = true;
             for message in pending {
@@ -492,7 +498,6 @@ impl RuntimeSteering {
             return RuntimeControl::StopRequested;
         }
 
-        let mut paused = false;
         let mut resumed = false;
         for message in pending {
             match message {
@@ -511,7 +516,10 @@ impl RuntimeSteering {
             }
         }
         if paused {
-            match self.wait_for_resume().await {
+            self.retry_paused = true;
+            let control = self.wait_for_resume().await;
+            self.retry_paused = false;
+            match control {
                 RuntimeControl::StopRequested => RuntimeControl::StopRequested,
                 RuntimeControl::Continue | RuntimeControl::Resumed => RuntimeControl::Resumed,
             }

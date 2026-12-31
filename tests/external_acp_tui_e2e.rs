@@ -201,6 +201,17 @@ def pump_until(needle, seconds, start=0):
         if not read_chunk():
             return False
     return needle in data[start:]
+def pump_until_shown(needle, seconds, start):
+    # The terminal rewrites only the cells that changed, so a line that is on
+    # the screen can arrive in pieces. A new size makes it draw every line whole.
+    end = time.monotonic() + seconds
+    width = 110
+    while time.monotonic() < end:
+        if pump_until(needle, 2, start):
+            return True
+        width = 111 if width == 110 else 110
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 30, width, 0, 0))
+    return False
 def open_picker():
     mark = len(data)
     os.write(fd, b'/model')
@@ -218,7 +229,7 @@ pump(1)
 steps['filtered-codex'] = pump_until(b'Codex (ACP adapter)', 15)
 mark = len(data)
 os.write(fd, b'\r')
-steps['selected-codex'] = pump_until(b'applies from your next session', 20, mark)
+steps['selected-codex'] = pump_until_shown(b'Codex (ACP adapter). It applies from your next session', 20, mark)
 pump(1)
 steps['picker2'] = open_picker()
 mark = len(data)
@@ -226,7 +237,7 @@ os.write(fd, b'antigravity')
 pump(1)
 steps['filtered-agy'] = pump_until(b'Antigravity', 15, mark)
 os.write(fd, b'\r')
-steps['selected'] = pump_until(b'applies from your next session', 20, mark)
+steps['selected'] = pump_until_shown(b'Antigravity. It applies from your next session', 20, mark)
 pump(1)
 os.write(fd, b'/exit')
 pump(0.5)

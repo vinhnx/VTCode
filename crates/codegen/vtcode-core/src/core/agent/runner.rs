@@ -161,6 +161,10 @@ pub struct AgentRunner {
     thread_handle: ThreadRuntimeHandle,
     /// Maximum number of autonomous turns before halting
     max_turns: usize,
+    /// Times one model request may be resent after transient failures:
+    /// `agent.max_task_retries`, unless [`Self::execute_task_with_retry`]
+    /// overrides it for one task.
+    request_retries: u32,
     /// Loop detector to prevent infinite exploration
     loop_detector: Mutex<LoopDetector>,
     /// Cached shell policy patterns to avoid recompilation
@@ -398,10 +402,8 @@ impl AgentRunner {
                 warn!("Failed to attach MCP client: {err:#}");
             }
         }
-        if session_config.effective().context.dynamic.enabled
-            && let Err(err) =
-                crate::context::initialize_dynamic_context(&workspace, &session_config.effective().context.dynamic)
-                    .await
+        if let Err(err) =
+            crate::context::initialize_dynamic_context(&workspace, &session_config.effective().context.dynamic).await
         {
             warn!("Failed to initialize dynamic context directories: {}", err);
         }
@@ -525,6 +527,7 @@ impl AgentRunner {
             }
         };
 
+        let request_retries = session_config.effective().agent.max_task_retries;
         Ok(Self {
             agent_type,
             client,
@@ -546,6 +549,7 @@ impl AgentRunner {
             event_sink: None,
             thread_handle,
             max_turns,
+            request_retries,
             loop_detector: Mutex::new(loop_detector),
             steering_receiver: Mutex::new(steering_receiver),
             undelivered_follow_ups: Mutex::new(Vec::new()),

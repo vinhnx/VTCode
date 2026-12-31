@@ -133,7 +133,7 @@ alone do not prove the requested 1/4/3 evidence protocol was followed, so inspec
 binary, source hashes, provider/model, reasoning effort, fixtures, prompts, and limits stay frozen. Studies:
 
 - `tool-profile`: `tools.profile=vt_code` (control) vs `advanced_vtcode` (variant).
-- `clearing-trigger`: `agent.harness.tool_result_clearing.trigger_tokens=40000` (control, the product default)
+- `clearing-trigger`: `agent.harness.tool_result_clearing.trigger_tokens=40000` (control, the fixed default until 0.195)
   vs `2500` (variant, aggressive old-result masking).
 
 Cases are an oversized-read repair, a cross-file fix, and a small control that stays below both clearing triggers.
@@ -181,3 +181,27 @@ uv run scripts/evals/agent_loop/runner.py --variant v1 --binary <path-to-vtcode>
 After editing a case, run `uv run scripts/evals/agent_loop/cases.py --write`. It checks every case against a correct, a
 wrong and an empty solution and regenerates `CASES.md`. `uv run scripts/evals/agent_loop/test_runner.py` tests the runner
 without spending anything.
+
+## DeepSWE comparison through Harbor
+
+`harbor/compare.py` runs the same DeepSWE tasks on two VT Code Linux builds with the settings Leaderboard Lite uses, and
+writes solved tasks, turns, repeated reads, prompt size, and cost to `results.jsonl`. It needs Docker, Harbor 0.32, and
+a DeepSWE checkout at the commit the script names.
+
+```bash
+uv run --env-file .env scripts/evals/harbor/compare.py --deep-swe ../deep-swe --tasks-file tasks.json \
+  --baseline builds/old/vtcode --candidate builds/new/vtcode --output .vtcode/harbor --limit 2
+```
+
+- `harbor/meter.py` proxies the model calls. It keeps `DEEPSEEK_API_KEY` out of the containers, sets the reasoning
+  effort as the leaderboard does, and refuses requests once `--cap-usd` (default 5) is spent. Running again with the
+  same `--output` skips finished trials. Every call is logged to `spend.jsonl` there and counts toward the cap, also when
+  its trial was interrupted.
+- `harbor/forward.pl` runs inside the container and passes a loopback port on to the meter, because VT Code accepts plain
+  HTTP only for loopback addresses. The task image needs Perl.
+- A trial that makes no model call stops the comparison and is not recorded: the setup is broken, not the build.
+- The sample is the `--count` task names with the lowest SHA-256, so it is fixed before the first run. `--limit` runs
+  only the first of them.
+- Twelve tasks can show that a failure is gone. They cannot predict a leaderboard score.
+- Results of the 2026-12-31 run: [DeepSWE comparison](../../docs/benchmarks/deepswe-comparison.md).
+  `harbor/charts.py` holds the published numbers and draws the charts.

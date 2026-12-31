@@ -125,20 +125,31 @@ async fn sdk_v1_handshake_negotiates_v1_and_routes_lifecycle_extensions() {
 async fn with_model_server(
     scenario: impl AsyncFnOnce(ConnectionTo<Agent>, SessionId, TcpListener, Arc<ZedAgent>) -> Result<(), Error>,
 ) {
+    let anthropic = |agent: &mut ZedAgent, endpoint: String| {
+        agent.config.provider = "anthropic".to_string();
+        agent.config.model = "claude-sonnet-5-5".to_string();
+        agent.config.api_key = "fixture-anthropic-key".to_string();
+        agent
+            .settings
+            .provider_overrides
+            .entry("anthropic".to_string())
+            .or_default()
+            .base_url = Some(endpoint);
+    };
+    with_configured_model_server(anthropic, scenario).await;
+}
+
+/// [`with_model_server`] for a model that `configure` sets up on the endpoint.
+async fn with_configured_model_server(
+    configure: impl FnOnce(&mut ZedAgent, String),
+    scenario: impl AsyncFnOnce(ConnectionTo<Agent>, SessionId, TcpListener, Arc<ZedAgent>) -> Result<(), Error>,
+) {
     let temp = TempDir::new().expect("workspace");
     let model_server = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let endpoint = format!("http://{}/v1", model_server.local_addr().expect("address"));
 
     let mut agent = build_agent(temp.path()).await;
-    agent.config.provider = "anthropic".to_string();
-    agent.config.model = "claude-sonnet-5-5".to_string();
-    agent.config.api_key = "fixture-anthropic-key".to_string();
-    agent
-        .settings
-        .provider_overrides
-        .entry("anthropic".to_string())
-        .or_default()
-        .base_url = Some(endpoint);
+    configure(&mut agent, endpoint);
     let agent = Arc::new(agent);
 
     let (agent_channel, client_channel) = Channel::duplex();
@@ -217,6 +228,10 @@ async fn a_prompt_sent_right_after_a_cancel_does_not_revive_the_cancelled_one() 
 
 /// Accept one model request and answer it with `status` and `body`.
 async fn answer_model_request(model: &TcpListener, status: &str, body: &Value) {
+    answer_model_request_with(model, status, "application/json", &body.to_string()).await;
+}
+
+async fn answer_model_request_with(model: &TcpListener, status: &str, content_type: &str, body: &str) {
     let (mut connection, _) = model.accept().await.expect("model request");
     let mut request = Vec::new();
     loop {
@@ -238,9 +253,8 @@ async fn answer_model_request(model: &TcpListener, status: &str, body: &Value) {
             break;
         }
     }
-    let body = body.to_string();
     let response = format!(
-        "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status}\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
     );
     connection.write_all(response.as_bytes()).await.expect("write response");
@@ -313,6 +327,42 @@ async fn cancel_stops_the_command_the_prompt_is_running() {
         let running: Vec<_> = registry.in_progress_exec_sessions(8).await.into_iter().map(|s| s.id).collect();
         assert_eq!(running, others, "only the cancelled prompt's command must stop");
         registry.terminate_all_exec_sessions_async().await.expect("cleanup");
+        Ok(())
+    })
+    .await;
+}
+
+/// Text the client already shows stays in the history when the stream fails, so
+/// a follow-up such as "continue" refers to something the model can see.
+#[tokio::test]
+async fn text_shown_before_a_failed_stream_stays_in_the_history() {
+    // Only a model without tools streams its answer to the client.
+    let toolless = |agent: &mut ZedAgent, endpoint: String| {
+        vtcode_core::llm::factory::register_custom_providers(&[vtcode_config::core::CustomProviderConfig {
+            name: "toolless".to_string(),
+            display_name: "Toolless".to_string(),
+            base_url: endpoint,
+            model: "plain".to_string(),
+            supports_tools: Some(false),
+            ..Default::default()
+        }]);
+        agent.config.provider = "toolless".to_string();
+        agent.config.model = "plain".to_string();
+        agent.config.reasoning_effort = vtcode_core::config::types::ReasoningEffortLevel::None;
+        agent.config.api_key = "fixture-key".to_string();
+    };
+    with_configured_model_server(toolless, async |cx, session, model, agent| {
+        let handle = agent.session_handle(&session).expect("session");
+        let prompt = cx.send_request(PromptRequest::new(session, vec!["explain".into()]));
+        let body = "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"first half\"}}]}\n\n";
+        answer_model_request_with(&model, "200 OK", "text/event-stream", body).await;
+        assert!(prompt.block_task().await.is_err(), "the failure must reach the client");
+        let history = agent.resolved_messages(&handle);
+        let last = history.last().expect("history");
+        assert_eq!(
+            (&last.role, last.content.as_text().as_ref()),
+            (&vtcode_core::llm::provider::MessageRole::Assistant, "first half")
+        );
         Ok(())
     })
     .await;

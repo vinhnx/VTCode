@@ -554,7 +554,7 @@ impl MergeGatewayProvider {
             }
 
             if !state.done {
-                Err(provider_error("Merge Gateway stream ended before a terminal response event"))?;
+                Err(format_network_error("Merge Gateway", &"stream ended before a terminal response event"))?;
             }
 
             if let Some(response) = state.native_snapshot.take() {

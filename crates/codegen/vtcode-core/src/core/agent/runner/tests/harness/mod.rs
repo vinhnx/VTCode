@@ -59,6 +59,8 @@ fn refusal_response(content: Option<&str>, category: &str) -> LLMResponse {
     }
 }
 
+#[cfg(unix)]
+mod baseline_failures;
 mod evaluator_recovery;
 mod evaluator_scorecard;
 mod execution_modes;

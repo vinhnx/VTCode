@@ -1,9 +1,11 @@
-use super::json_payload::{PLANNER_PARSE_FAILURE_SAMPLE_BYTES, bounded_failure_sample, redacted_failure_sample};
+use super::json_payload::{PLANNER_PARSE_FAILURE_SAMPLE_BYTES, bounded_failure_sample, parse_json_response};
+use super::structured_response::output_limits;
 use super::*;
+use serde::Deserialize;
 
 #[test]
 fn evaluator_tool_evidence_pairs_prior_calls_and_bounds_redacted_results() {
-    use crate::llm::provider::ToolCall;
+    use crate::llm::provider::{Message, ToolCall};
 
     let task = Task {
         id: "evidence".into(),
@@ -158,14 +160,14 @@ fn bounded_failure_sample_respects_cap_and_char_boundaries() {
 }
 
 #[test]
-fn structured_retry_budget_doubles_within_the_model_output_cap() {
-    // Review finding: an unclamped doubling past the model's output cap makes
-    // the provider reject the retry outright instead of answering.
-    assert_eq!(structured_retry_max_tokens(4096, None), 8192, "unknown cap doubles");
-    assert_eq!(structured_retry_max_tokens(4096, Some(128_000)), 8192, "roomy cap doubles");
-    assert_eq!(structured_retry_max_tokens(4096, Some(6000)), 6000, "clamped to the cap");
-    assert_eq!(structured_retry_max_tokens(8192, Some(8192)), 8192, "at the cap stays put");
-    assert_eq!(structured_retry_max_tokens(8192, Some(1000)), 8192, "never below the first try");
+fn structured_output_limits_give_thinking_room_without_passing_the_model_cap() {
+    // An over-cap limit makes the provider reject the request outright, so an
+    // unknown model that is not known to think starts small.
+    assert_eq!(output_limits(None, false), (4096, 8192), "unknown model");
+    assert_eq!(output_limits(None, true), (8192, 8192), "unknown cap, thinks");
+    assert_eq!(output_limits(Some(262_144), false), (8192, 8192), "stated roomy cap");
+    assert_eq!(output_limits(Some(6000), true), (6000, 6000), "clamped to the cap");
+    assert_eq!(output_limits(Some(1000), true), (4096, 4096), "never below the small limit");
 }
 
 #[cfg(unix)]

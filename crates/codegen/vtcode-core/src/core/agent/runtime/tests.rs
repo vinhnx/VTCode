@@ -1,13 +1,12 @@
 use super::*;
 
+mod resend;
 mod throttle;
 use crate::core::agent::steering::{SteerOutcome, SteerRejection};
 use async_trait::async_trait;
 use futures::stream;
 
-use crate::llm::provider::{
-    LLMError, LLMNormalizedStream, LLMStream, LLMStreamEvent, NormalizedStreamEvent, ReasoningSource,
-};
+use crate::llm::provider::{LLMNormalizedStream, LLMStream, LLMStreamEvent, NormalizedStreamEvent, ReasoningSource};
 
 #[derive(Clone)]
 struct CompletedOnlyStreamProvider {
@@ -555,6 +554,27 @@ async fn paused_runtime_stop_request_wins() {
 
     assert_eq!(runtime.poll_turn_control().await, RuntimeControl::StopRequested);
     assert!(!runtime.has_pending_follow_up_inputs());
+}
+
+#[tokio::test]
+async fn a_pause_during_retry_backoff_outlasts_the_backoff() {
+    for (message, expected) in [
+        (SteeringMessage::Resume, RuntimeControl::Continue),
+        (SteeringMessage::SteerStop, RuntimeControl::StopRequested),
+    ] {
+        let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let mut runtime = AgentRuntime::new(state, None, Some(receiver));
+        sender.send(SteeringMessage::Pause).expect("pause should send");
+
+        let wait = runtime.wait_for_retry(std::time::Duration::from_millis(10));
+        tokio::pin!(wait);
+        let paused = tokio::time::timeout(std::time::Duration::from_millis(200), &mut wait).await;
+        assert!(paused.is_err(), "the request must not be sent again while paused");
+
+        sender.send(message).expect("message should send");
+        assert_eq!(wait.await, expected);
+    }
 }
 
 #[tokio::test]

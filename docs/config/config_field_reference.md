@@ -97,7 +97,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.harness.tool_result_clearing.enabled` | `boolean` | no | `true` | Enables native or request-only local clearing; set `false` to opt out. Durable history and events retain full outputs. |
 | `agent.harness.tool_result_clearing.keep_recent_tool_batches` | `integer` | no | `2` | Local clearing additionally protects the newest assistant messages with tool calls, selected by originating message order (default 2). Protection is the union with keep_tool_uses; 0 restores count-based batch retention. Native Anthropic context edits continue to use keep_tool_uses only. |
 | `agent.harness.tool_result_clearing.keep_tool_uses` | `integer` | no | `2` | Protect newest results. Local clearing also retains all results from their originating assistant tool-call batches, matching call IDs across reordered completions and intervening directives. |
-| `agent.harness.tool_result_clearing.trigger_tokens` | `integer` | no | `40000` | Local clearing caps this at 60% of the provider/session history budget after output reserves and system/tool-schema overhead (minimum positive cap: 1). Lower configured triggers win; unknown capacity keeps this value. Configured values must be positive. Native edit thresholds keep the configured value. |
+| `agent.harness.tool_result_clearing.trigger_tokens` | `integer \| null` | no | `null` | Token count at which clearing starts. Unset (the default) scales with the model: 60% of the provider/session budget after the output reserve, and for local clearing also after system/tool-schema overhead (minimum positive value: 1), or 40000 when the capacity is unknown. A configured value must be positive and only lowers that point, except for an unknown capacity, where it applies as written. |
 | `agent.harness.verification.auto_execute` | `boolean` | no | `true` | Run missing interactive completion checks through the normal pipeline. Default: true. False disables automatic interactive execution and corrective recovery; headless mandatory verification remains required. |
 | `agent.harness.verification.cross_turn_turns` | `integer` | no | `2` | Legacy cross-turn recovery bound. Zero disables the corrective pass; nonzero values permit at most one pass per request. Default: 2 for compatibility. |
 | `agent.harness.verification.default_verifier_override` | `null \| string` | no | `null` | Explicit verifier command overriding project-marker detection (e.g. `"cargo nextest run -p mycrate"`). Must be a standalone verifier or pure `&&` chain; pipes and `;`/`\|\|` joins are rejected at use. |
@@ -116,7 +116,7 @@ python3 scripts/generate_config_field_reference.py
 | `agent.max_conversation_turns` | `integer` | no | `150` | Maximum number of conversation turns before auto-termination |
 | `agent.max_review_passes` | `integer` | no | `1` | Maximum number of self-review passes |
 | `agent.max_system_prompt_tokens` | `integer` | no | `8000` | Soft token budget for the fully composed system prompt (character-based estimate, ~4 chars/token). Includes workspace instructions, guidelines, and runtime addenda on top of the base prompt. |
-| `agent.max_task_retries` | `integer` | no | `2` | Maximum number of retries for agent task execution (default: 2) When an agent task fails due to retryable errors (timeout, network, 503, etc.), it will be retried up to this many times with exponential backoff |
+| `agent.max_task_retries` | `integer` | no | `2` | Maximum number of retries for one model request (default: 2) When a request fails due to retryable errors (timeout, network, 503, etc.), it is sent again up to this many times with exponential backoff. The conversation and finished work are kept; the task is not restarted. |
 | `agent.onboarding.chat_placeholder` | `null \| string` | no | `null` | Placeholder suggestion for the chat input bar |
 | `agent.onboarding.enabled` | `boolean` | no | `true` | Toggle onboarding message rendering |
 | `agent.onboarding.guideline_highlight_limit` | `integer` | no | `3` | Maximum number of guideline bullets to surface |
@@ -215,7 +215,7 @@ python3 scripts/generate_config_field_reference.py
 | `automation.full_auto.allowed_tools` | `array` | no | `["exec_command", "write_stdin", "apply_patch", "code_search", "task_tracker", "start_planning", "request_user_input",...` | Allow-list of tools that may execute automatically. |
 | `automation.full_auto.allowed_tools[]` | `string` | no | `-` | - |
 | `automation.full_auto.enabled` | `boolean` | no | `false` | Enable the runtime flag once the workspace is configured for autonomous runs. |
-| `automation.full_auto.max_turns` | `integer` | no | `100` | Maximum number of autonomous agent turns before the exec runner pauses. |
+| `automation.full_auto.max_turns` | `integer` | no | `500` | Maximum number of autonomous agent turns before the exec runner pauses. |
 | `automation.full_auto.profile_path` | `null \| string` | no | `null` | Optional path to a profile describing acceptable behaviors. |
 | `automation.full_auto.require_profile_ack` | `boolean` | no | `true` | Require presence of a profile/acknowledgement file before activation. |
 | `automation.full_auto.verify_mutations` | `boolean` | no | `false` | Accepted for compatibility but has no effect: no verifier runs after mutating tool calls. |
@@ -513,7 +513,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
 | `mcp.server.port` | `integer` | no | `3000` | Port for the MCP server |
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
-| `mcp.server.version` | `string` | no | `"0.195.2"` | Server version |
+| `mcp.server.version` | `string` | no | `"0.195.3"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
 | `mcp.tool_cache_capacity` | `integer` | no | `100` | Accepted for compatibility but has no effect: discovered tools are cached per provider |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |

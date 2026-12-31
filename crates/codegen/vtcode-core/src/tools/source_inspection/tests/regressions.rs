@@ -1,4 +1,20 @@
 use super::*;
+use crate::tools::file_ops::diff_output_has_effective_change;
+
+/// The preview of a large file is skipped. A write that changed nothing must
+/// still not count as an edit, or it refills the read budget.
+#[tokio::test]
+async fn a_large_file_written_without_a_change_is_not_an_edit() {
+    let (dir, registry) = fixture().await;
+    registry.set_inspection_mode(InspectionMode::Off);
+    let large = "line\n".repeat(50_000);
+    std::fs::write(dir.path().join("large.txt"), &large).unwrap();
+    for (mode, content, changed) in [("append", "", false), ("append", "more\n", true)] {
+        let args = json!({"path":"large.txt","mode":mode,"content":content});
+        let output = registry.file_ops_tool().write_file(args).await.unwrap();
+        assert_eq!(diff_output_has_effective_change(&output), Some(changed), "{mode} {} bytes", content.len());
+    }
+}
 
 #[tokio::test]
 async fn advisory_binary_operations_preserve_bytes_and_strict_rejection() {

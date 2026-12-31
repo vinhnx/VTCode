@@ -1,10 +1,11 @@
 use super::AgentRunner;
 use crate::config::VTCodeConfig;
 use crate::config::api_keys::resolve_agent_api_key_env;
-use crate::config::types::{AgentConfig as CoreAgentConfig, ModelSelectionSource};
+use crate::config::types::{AgentConfig as CoreAgentConfig, ModelSelectionSource, ReasoningEffortLevel};
 use crate::core::agent::config::resolve_checkpointing_storage_dir;
 use crate::core::agent::task::ContextItem;
 use crate::core::agent::task::Task;
+use crate::llm::reasoning_effort::ReasoningEffortMapper;
 
 impl AgentRunner {
     pub(super) fn is_simple_task(task: &Task, contexts: &[ContextItem]) -> bool {
@@ -29,6 +30,25 @@ impl AgentRunner {
 
     pub(super) fn config(&self) -> &VTCodeConfig {
         self.session_config.effective()
+    }
+
+    /// The effort to send `model`: the provider's sampling override, else the
+    /// session's configured value. Either can outlive the route that created
+    /// it (e.g. `persistent`, supported on one OpenAI route only), so an
+    /// unsupported value is omitted and the provider default applies.
+    pub(super) fn configured_reasoning_effort(&self, model: &str) -> Option<ReasoningEffortLevel> {
+        let requested = self
+            .provider_client
+            .sampling_overrides(model)
+            .reasoning_effort
+            .or(self.reasoning_effort)?;
+        ReasoningEffortMapper::resolve_or_omit(
+            self.provider_client.as_ref(),
+            model,
+            requested,
+            self.config().agent.allow_reasoning_effort_downgrade,
+        )
+        .map(|mapping| mapping.effective)
     }
 
     pub(super) fn core_agent_config(&self) -> CoreAgentConfig {

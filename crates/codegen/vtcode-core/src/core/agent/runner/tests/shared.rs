@@ -205,6 +205,11 @@ pub struct RoleQueuedProvider {
     pub evaluator: Arc<Mutex<VecDeque<LLMResponse>>>,
     pub replanner: Arc<Mutex<VecDeque<LLMResponse>>>,
     pub requests: Arc<Mutex<Vec<LLMRequest>>>,
+    /// Reasoning controls of the route; the default route does not reason.
+    pub reasoning_efforts: &'static [&'static str],
+    pub can_disable_reasoning: bool,
+    /// Output limit pinned in a custom provider's profile.
+    pub pinned_max_tokens: Option<u32>,
 }
 
 impl RoleQueuedProvider {
@@ -215,6 +220,9 @@ impl RoleQueuedProvider {
             evaluator: Arc::new(Mutex::new(VecDeque::new())),
             replanner: Arc::new(Mutex::new(VecDeque::new())),
             requests: Arc::new(Mutex::new(Vec::new())),
+            reasoning_efforts: &[],
+            can_disable_reasoning: false,
+            pinned_max_tokens: None,
         }
     }
 
@@ -273,6 +281,29 @@ impl LLMProvider for RoleQueuedProvider {
         } else {
             Ok(default_response_for(role))
         }
+    }
+
+    fn supports_reasoning(&self, _model: &str) -> bool {
+        !self.reasoning_efforts.is_empty()
+    }
+
+    fn supports_reasoning_effort(&self, _model: &str) -> bool {
+        !self.reasoning_efforts.is_empty()
+    }
+
+    fn supported_reasoning_efforts(&self, _model: &str) -> &'static [&'static str] {
+        self.reasoning_efforts
+    }
+
+    fn sampling_overrides(&self, _model: &str) -> crate::llm::provider::SamplingOverrides {
+        crate::llm::provider::SamplingOverrides {
+            max_tokens: self.pinned_max_tokens,
+            ..Default::default()
+        }
+    }
+
+    fn can_disable_reasoning(&self, _model: &str) -> bool {
+        self.can_disable_reasoning
     }
 
     fn supported_models(&self) -> Vec<String> {

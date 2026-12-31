@@ -616,3 +616,83 @@ async fn skill_executor_answers_calls_left_after_a_blocked_one() {
 
     assert_eq!(result, "finalized with paired calls");
 }
+
+/// Calls a tool with arguments that were cut off, then answers.
+struct CutOffCallProvider {
+    tool_name: &'static str,
+    requests: Mutex<Vec<LLMRequest>>,
+}
+
+#[async_trait]
+impl LLMProvider for CutOffCallProvider {
+    fn name(&self) -> &str {
+        "cut-off-call"
+    }
+
+    fn supported_models(&self) -> Vec<String> {
+        vec!["gpt-5.1-codex".to_string()]
+    }
+
+    fn validate_request(&self, _request: &LLMRequest) -> Result<(), LLMError> {
+        Ok(())
+    }
+
+    async fn generate(&self, request: LLMRequest) -> Result<LLMResponse, LLMError> {
+        let mut requests = self.requests.lock().expect("requests mutex");
+        requests.push(request);
+        let mut response = LLMResponse::new("gpt-5.1-codex", "done");
+        if requests.len() == 1 {
+            let arguments = r#"{"command":"rm -rf build"#.to_string();
+            response.tool_calls = Some(vec![ToolCall::function(
+                "cut".to_string(),
+                self.tool_name.to_string(),
+                arguments,
+            )]);
+            response.finish_reason = FinishReason::ToolCalls;
+        }
+        Ok(response)
+    }
+}
+
+#[tokio::test]
+async fn skill_executor_reports_a_cut_off_call_instead_of_running_it() {
+    let manifest = SkillManifest {
+        name: "test-skill".to_string(),
+        description: "Test skill".to_string(),
+        vtcode_native: Some(true),
+        ..Default::default()
+    };
+    let skill = Skill::new(manifest, PathBuf::from("/tmp"), "# Test Instructions".to_string()).unwrap();
+    let workspace = tempdir().unwrap();
+    let mut registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
+    let tool_name = "cut_off_skill_test_tool";
+    let tool_calls = Arc::new(Mutex::new(0usize));
+    let tool = CountingSkillTool { calls: Arc::clone(&tool_calls) };
+    let registration = ToolRegistration::from_tool_instance(tool_name, CapabilityLevel::CodeSearch, tool)
+        .with_network_access(ToolNetworkAccess::Local);
+    registry.register_tool(registration).await.unwrap();
+    registry.allow_all_tools().await.unwrap();
+    let provider = CutOffCallProvider { tool_name, requests: Mutex::new(Vec::new()) };
+    let tools = vec![ToolDefinition::function(
+        tool_name.to_string(),
+        "Cut-off test tool".to_string(),
+        json!({"type": "object"}),
+    )];
+
+    let input = "review".to_string();
+    execute_skill_with_sub_llm(&skill, input, &provider, &mut registry, tools, "gpt-5.1-codex".to_string())
+        .await
+        .unwrap();
+
+    assert_eq!(*tool_calls.lock().unwrap(), 0, "the call must not run");
+    let requests = provider.requests.lock().unwrap();
+    let messages = &requests[1].messages;
+    for call in messages.iter().flat_map(|message| message.tool_calls.iter().flatten()) {
+        call.validate().expect("a provider refuses a request with an unreadable call");
+    }
+    let result = messages
+        .iter()
+        .find(|message| message.tool_call_id.as_deref() == Some("cut"))
+        .unwrap();
+    assert!(result.content.as_text().contains("cut off inside a text value"), "{result:?}");
+}

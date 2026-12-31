@@ -40,17 +40,16 @@
 <!-- markdownlint-enable MD033 -->
 
 **Jump to:** [Quick start](#quick-start) · [Usage](#usage) ·
-[Evaluation results](#evaluation-results) · [Desktop app](#desktop-app) ·
+[Desktop app](#desktop-app) · [Evaluation results](#evaluation-results) ·
 [Documentation](#documentation) · [Development](#development) ·
 [Contributing](#contributing) · [Security](#security) ·
 [Community](#community) · [Support](#support-vt-code) · [License](#license)
 
 ## Overview
 
-Use VT Code in either the terminal TUI or native macOS app. Both interfaces share
-the same runloop, provider configuration, tool policy, and session store, so you
-can start a task in one and continue it in the other. VT Code is available under
-**MIT OR Apache-2.0**; see [License](#license).
+Use VT Code in the terminal TUI or the native macOS app. Both share the same
+runloop, provider configuration, tool policy, and session store, so you can start
+a task in one and continue it in the other.
 
 The default profile includes six tools: `apply_patch`, `exec_command`,
 `write_stdin`, `search_tools`, `record_decision`, and `message_user`. The
@@ -72,9 +71,8 @@ planning. See [Tool Specifications](./docs/tools/tool_specs.md).
 
 ## Quick start
 
-Install VT Code, configure a provider, and run your first task on macOS, Linux,
-or Windows/WSL. For installation methods, upgrades, and platform details, see the
-[installation guide](./docs/installation/README.md).
+VT Code runs on macOS, Linux, and Windows/WSL. For upgrades and platform details,
+see the [installation guide](./docs/installation/README.md).
 
 ### 1. Install
 
@@ -91,8 +89,7 @@ Review the [installer script](https://github.com/vinhnx/vtcode/blob/main/scripts
 before running it. After installation, verify with `vtcode --version`. If your
 shell cannot find `vtcode`, reopen it to refresh `PATH`. Windows builds are
 best-effort and may lag behind macOS and Linux. Install optional search tools
-with `vtcode dependencies install search-tools`. For the Desktop app, see
-[Desktop app](#desktop-app).
+with `vtcode dependencies install search-tools`.
 
 ### 2. Configure
 
@@ -154,47 +151,11 @@ before committing. See
 [exec mode](./docs/user-guide/exec-mode.md), and
 [full automation](./docs/guides/full-automation.md).
 
-## Evaluation results
-
-These are dated baseline results, not scores for the current release. They were
-measured on 2026-12-13 with VT Code 0.190.0, `meta` / `muse-ember-1.1`, a debug
-build, and the repository's full-auto config. Each suite ran autonomously in an
-isolated worktree. A task counted as passed only after environment probes and
-process grading; the agent's own report did not count.
-
-<!-- markdownlint-disable MD060 -- compact table; keep pipes unpadded -->
-
-| Suite | pass@3 | pass^3 | Passed | Known cost |
-| ----- | ------ | ------ | ------ | ---------- |
-| `smoke-workspace-basics` (post-fix) | 1.000 | 1.000 | 12/12 | $0.0755 |
-| `skill-trigger-basics` (post-fix) | 1.000 | 1.000 | 9/9 | $0.0725 |
-
-<!-- markdownlint-enable MD060 -->
-
-Harness fixes raised smoke from 11/12 to 12/12 and skill-trigger from 3/9 to
-9/9. The eval guide explains the diagnosis and provides task-level results and
-caveats:
-[Measured results](./docs/guides/eval.md#measured-results).
-
-The agent-loop comparison on 2026-12-26 used the same model on an unreleased
-build. It covered 20 small coding tasks with three attempts each, graded by
-hidden checks:
-
-| Build | Passed | Passed and reported `success` | Cost |
-| ----- | ------ | ----------------------------- | ---- |
-| Before the fixes | 28/60 | 5/60 | $0.60 (+1 unpriced) |
-| After the fixes | 59/60 | 57/60 | $1.27 |
-
-The fixes were developed against these same tasks, so this comparison measures
-performance on them—not general coding ability. See the eval guide for
-failures and caveats:
-[Agent-loop comparison](./docs/guides/eval.md#agent-loop-comparison).
-
 ## Desktop app
 
-The native macOS app supports macOS 15+ on Apple Silicon and Intel. It shares
-the CLI's runloop, providers, tool policy, sandboxing, sessions, configuration,
-and credentials. Configure a provider first ([Quick start](#quick-start)).
+The native app supports macOS 15+ on Apple Silicon and Intel, and uses the same
+configuration, credentials, and sandboxing as the CLI. Configure a provider first
+([Quick start](#quick-start)).
 
 ```bash
 brew install --cask vinhnx/tap/vtcode-desktop
@@ -212,43 +173,36 @@ build from source. See the
 > Applications, then **System Settings › Privacy & Security › Open Anyway**, then reopen it.
 > Notarized releases skip this. Details: [desktop workspace](./docs/development/desktop-workspace.md).
 
+## Evaluation results
+
+![DeepSWE, same 12 tasks. Solved: 0.191.1 none, 0.195.3 ten, unreleased build eleven. Cost: $2.12 for 0.195.3, $1.14 for the unreleased build.](./docs/benchmarks/assets/deepswe-summary.svg)
+
+Three VT Code versions on the same 12 [DeepSWE](https://deepswe.datacurve.ai/)
+tasks, with DeepSeek-V4.1-Flash at low effort (December 2026). This is a small
+comparison, not a leaderboard score:
+
+- Each task ran once per version. The step from 10 to 11 is within noise; the
+  lower cost is the clearer change.
+- Leaderboard Lite ran 0.191.1 on its own machines, so the version may not explain
+  the whole step from 0 to 10.
+- No other model was tested, and the unreleased build lacks a few later fixes.
+
+[Results per task, causes and method](./docs/benchmarks/deepswe-comparison.md) ·
+[other eval results](./docs/guides/eval.md#measured-results) ·
+[all benchmarks](./docs/benchmarks/README.md)
+
 ## Documentation
 
 Use the [documentation index](./docs/index.md) for a repo-wide map, or the
 [documentation hub](./docs/README.md) for a user and developer overview.
 
-### Start
-
-- [Installation](./docs/installation/README.md) and [getting started](./docs/user-guide/getting-started.md)
-- [Providers](./docs/providers/provider_guides.md) and [OAuth login](./docs/guides/oauth-authentication.md)
-- [FAQ](./docs/faq.md) · [Compatibility](./docs/compatibility.md)
-
-### Use
-
-- [Interactive mode](./docs/user-guide/interactive-mode.md) and [command reference](./docs/user-guide/commands.md)
-- [Configuration](./docs/config/config_field_reference.md) and [security model](./docs/security/security_model.md)
-- [Computer Use](./docs/user-guide/computer-use.md) — isolated offline browser preview, per-turn approval
-
-### Automate
-
-- [Full automation](./docs/guides/full-automation.md) and [scheduled tasks](./docs/user-guide/scheduled-tasks.md)
-- [Hooks](./docs/guides/hooks-guide.md) · [Decisions probe](./docs/guides/decisions-probe.md)
-
-### Extend
-
-- [Skills](./docs/skills/skills_guide.md), [plugins](./docs/guides/agent-plugins.md),
-  and [MCP](./docs/guides/mcp-integration.md)
-- [Editors (ACP)](./docs/guides/zed-acp.md) · [WebMCP](./docs/user-guide/webmcp.md) ·
-  [A2A](./docs/a2a/README.md) · [Companion](./docs/user-guide/vtcode-companion.md)
-
-### Develop
-
-- [Architecture](./docs/architecture.md) ·
-  [desktop workspace](./docs/development/desktop-workspace.md) ·
-  [loop engineering](./docs/loop-engineering.md) ·
-  [protocols](./docs/protocols/open_responses.md)
-- [Development](./docs/development/README.md), [testing](./docs/development/testing.md),
-  and [evals](./docs/guides/eval.md)
+| Topic | Guides |
+| ----- | ------ |
+| **Start** | [Installation](./docs/installation/README.md) · [Getting started](./docs/user-guide/getting-started.md) · [Providers](./docs/providers/provider_guides.md) · [OAuth login](./docs/guides/oauth-authentication.md) · [FAQ](./docs/faq.md) · [Compatibility](./docs/compatibility.md) |
+| **Use** | [Interactive mode](./docs/user-guide/interactive-mode.md) · [Commands](./docs/user-guide/commands.md) · [Configuration](./docs/config/config_field_reference.md) · [Security model](./docs/security/security_model.md) · [Computer Use](./docs/user-guide/computer-use.md) |
+| **Automate** | [Full automation](./docs/guides/full-automation.md) · [Scheduled tasks](./docs/user-guide/scheduled-tasks.md) · [Hooks](./docs/guides/hooks-guide.md) · [Decisions probe](./docs/guides/decisions-probe.md) |
+| **Extend** | [Skills](./docs/skills/skills_guide.md) · [Plugins](./docs/guides/agent-plugins.md) · [MCP](./docs/guides/mcp-integration.md) · [Editors (ACP)](./docs/guides/zed-acp.md) · [WebMCP](./docs/user-guide/webmcp.md) · [A2A](./docs/a2a/README.md) · [Companion](./docs/user-guide/vtcode-companion.md) |
+| **Develop** | [Architecture](./docs/architecture.md) · [Desktop workspace](./docs/development/desktop-workspace.md) · [Loop engineering](./docs/loop-engineering.md) · [Protocols](./docs/protocols/open_responses.md) · [Development](./docs/development/README.md) · [Testing](./docs/development/testing.md) · [Evals](./docs/guides/eval.md) |
 
 ## Development
 

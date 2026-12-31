@@ -151,6 +151,10 @@ impl_openai_compat_provider!(DeepSeekProvider, DeepSeekSpec, {
             || normalized == "deepseek-reasoner"
     }
 
+    fn can_disable_reasoning(&self, _model: &str) -> bool {
+        true
+    }
+
     async fn get_balance(&self) -> Result<Option<vtcode_commons::llm::BalanceInfo>, LLMError> {
         // Strip /v1 suffix to get the root API URL for the balance endpoint.
         let base = self.core.base_url.trim_end_matches('/');
@@ -266,6 +270,7 @@ mod tests {
     fn golden_payload_thinking_disabled_and_sampling_suppression() {
         let provider = DeepSeekProvider::new("test-key".to_string());
 
+        assert!(provider.can_disable_reasoning(models::deepseek::DEFAULT_MODEL));
         let mut request = base_request();
         request.reasoning_effort = Some(ReasoningEffortLevel::None);
         let payload = provider.core.convert_request(&request).unwrap();

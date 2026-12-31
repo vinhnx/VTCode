@@ -186,6 +186,7 @@ pub(crate) struct StreamAggregator {
     pub(crate) tool_builders: Vec<ToolCallBuilder>,
     pub(crate) usage: Option<crate::provider::Usage>,
     finish_reason: crate::provider::FinishReason,
+    ended: bool,
     pub(crate) sanitizer: TagStreamSanitizer,
     pub(crate) compaction: Option<String>,
 }
@@ -282,6 +283,7 @@ impl StreamAggregator {
             tool_builders: Vec::new(),
             usage: None,
             finish_reason: crate::provider::FinishReason::Stop,
+            ended: false,
             sanitizer: TagStreamSanitizer::new(),
             compaction: None,
         }
@@ -336,6 +338,26 @@ impl StreamAggregator {
     /// Set finish reason.
     pub(crate) fn set_finish_reason(&mut self, reason: crate::provider::FinishReason) {
         self.finish_reason = reason;
+        self.ended = true;
+    }
+
+    /// Note the provider's end-of-stream marker, such as `[DONE]`.
+    pub(crate) fn mark_ended(&mut self) {
+        self.ended = true;
+    }
+
+    /// [`Self::finalize`] for a stream whose connection closed. Without a
+    /// finish reason or end marker the answer was cut off, so report a
+    /// retryable network error instead of passing half an answer as complete.
+    pub(crate) fn finalize_ended(self, provider_name: &str) -> Result<LLMResponse, LLMError> {
+        if self.ended {
+            Ok(self.finalize())
+        } else {
+            Err(crate::providers::error_handling::format_network_error(
+                provider_name,
+                &"the stream closed before the response was complete",
+            ))
+        }
     }
 
     /// Finalize and produce the completed LLMResponse.
@@ -389,16 +411,16 @@ impl StreamAggregator {
     }
 }
 
-/// Common helper for processing OpenAI-compatible SSE streams.
+/// Common helper for processing OpenAI-compatible SSE streams. Returns whether
+/// the provider sent its `[DONE]` marker.
 ///
 /// This simplifies stream implementations across providers like DeepSeek, ZAI, Moonshot, etc.
 /// Especially optimized for high-performance models like Gemini 3 and GLM-5.
 pub(crate) async fn process_openai_stream<S, E, F>(
     mut byte_stream: S,
     provider_name: &'static str,
-    model: String,
     mut on_chunk: F,
-) -> Result<LLMResponse, LLMError>
+) -> Result<bool, LLMError>
 where
     S: futures::Stream<Item = Result<bytes::Bytes, E>> + Unpin,
     E: std::fmt::Display,
@@ -410,7 +432,7 @@ where
     let mut buf: Vec<u8> = Vec::new();
     let mut offset = 0usize;
     let mut decoder = Utf8StreamDecoder::new();
-    let mut last_response_value = None;
+    let mut saw_done = false;
 
     while let Some(chunk_result) = byte_stream.next().await {
         let chunk_bytes = chunk_result.map_err(|e| format_network_error(provider_name, &e.to_string()))?;
@@ -422,6 +444,7 @@ where
 
             if let Some(data) = extract_data_payload(event) {
                 if data == "[DONE]" {
+                    saw_done = true;
                     break;
                 }
 
@@ -432,8 +455,8 @@ where
                     }
 
                     if let Ok(value) = serde_json::from_str::<Value>(trimmed) {
-                        on_chunk(value.clone())?;
-                        last_response_value = Some(value);
+                        crate::providers::error_handling::check_stream_event(provider_name, &value)?;
+                        on_chunk(value)?;
                     }
                 }
             }
@@ -449,28 +472,7 @@ where
         })?;
     }
 
-    // Attempt to extract final response metadata (usage, etc) from last chunk if not already done
-    let mut final_response = LLMResponse {
-        content: None,
-        tool_calls: None,
-        model,
-        usage: None,
-        finish_reason: crate::provider::FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        request_id: None,
-        organization_id: None,
-        compaction: None,
-    };
-
-    if let Some(value) = last_response_value
-        && value.get("usage").is_some()
-    {
-        final_response.usage = crate::providers::common::parse_usage_openai_format(&value, true);
-    }
-
-    Ok(final_response)
+    Ok(saw_done)
 }
 
 pub(crate) fn parse_openai_tool_calls(calls: &[Value]) -> Vec<ToolCall> {

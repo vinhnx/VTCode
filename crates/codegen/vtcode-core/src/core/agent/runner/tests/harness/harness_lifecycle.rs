@@ -134,75 +134,66 @@ async fn evaluator_failure_forces_revision_before_success() {
     assert!(events.contains(&HarnessEventKind::EvaluationPassed));
 }
 #[tokio::test]
-async fn evaluator_errors_finalize_the_canonical_session_and_restore_runner_state() {
-    for malformed_response in [true, false] {
-        let temp = TempDir::new().unwrap();
-        let session_id = "thread-evaluator-error";
-        let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), session_id)).await;
-        runner.enable_full_auto(&[tools::TASK_TRACKER.to_string()]).await;
-        let (steering_sender, steering_receiver) = tokio::sync::mpsc::unbounded_channel();
-        *runner.steering_receiver.lock() = Some(steering_receiver);
-        let observed_events = Arc::new(Mutex::new(Vec::new()));
-        let observer = Arc::clone(&observed_events);
-        runner.set_event_handler(move |event| observer.lock().push(event.clone()));
-        let mut responses = vec![
-            json_response(planner_response_json("pwd")),
-            tool_call_response(tools::TASK_TRACKER, json!({"action":"update", "index":1, "status":"completed"})),
-            text_response("The task is complete."),
-        ];
-        if malformed_response {
-            responses.push(text_response("This is not an evaluator JSON response."));
-        }
-        runner.provider_client = Box::new(QueuedProvider::new(responses));
+async fn failed_evaluator_request_finalizes_the_canonical_session_and_restores_runner_state() {
+    let temp = TempDir::new().unwrap();
+    let session_id = "thread-evaluator-error";
+    let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), session_id)).await;
+    runner.enable_full_auto(&[tools::TASK_TRACKER.to_string()]).await;
+    let (steering_sender, steering_receiver) = tokio::sync::mpsc::unbounded_channel();
+    *runner.steering_receiver.lock() = Some(steering_receiver);
+    let observed_events = Arc::new(Mutex::new(Vec::new()));
+    let observer = Arc::clone(&observed_events);
+    runner.set_event_handler(move |event| observer.lock().push(event.clone()));
+    let responses = vec![
+        json_response(planner_response_json("pwd")),
+        tool_call_response(tools::TASK_TRACKER, json!({"action":"update", "index":1, "status":"completed"})),
+        text_response("The task is complete."),
+    ];
+    // Nothing is queued for the evaluator, so its request fails.
+    runner.provider_client = Box::new(QueuedProvider::new(responses));
 
-        let error = Box::pin(runner.execute_task(&task("Evaluator error", "exec-task"), &[]))
-            .await
-            .unwrap_err();
-        let expected = if malformed_response {
-            "parse evaluator response"
-        } else {
-            "evaluator request failed"
-        };
-        assert!(format!("{error:#}").contains(expected), "{error:#}");
-        assert!(runner.steering_receiver.lock().is_some());
-        assert!(!steering_sender.is_closed());
-        assert!(runner.tool_registry.harness_context_snapshot().task_id.is_none());
-        let events = observed_events.lock();
-        assert_eq!(
-            events
-                .iter()
-                .filter(|event| matches!(event, ThreadEvent::TurnFailed(_)))
-                .count(),
-            1
-        );
-        let completions: Vec<_> = events
+    let error = Box::pin(runner.execute_task(&task("Evaluator error", "exec-task"), &[]))
+        .await
+        .unwrap_err();
+    let expected = "evaluator request failed";
+    assert!(format!("{error:#}").contains(expected), "{error:#}");
+    assert!(runner.steering_receiver.lock().is_some());
+    assert!(!steering_sender.is_closed());
+    assert!(runner.tool_registry.harness_context_snapshot().task_id.is_none());
+    let events = observed_events.lock();
+    assert_eq!(
+        events
             .iter()
-            .filter_map(|event| match event {
-                ThreadEvent::ThreadCompleted(event) => Some(event),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(completions.len(), 1);
-        assert_eq!(completions[0].subtype, vtcode_exec_events::ThreadCompletionSubtype::ErrorDuringExecution);
-        assert!(completions[0].stop_reason.as_deref().unwrap().contains(expected));
-        drop(events);
-        let session = workspace_root(&temp).join(".vtcode/sessions").join(session_id);
-        let manifest: serde_json::Value =
-            serde_json::from_str(&fs::read_to_string(session.join("manifest.json")).unwrap()).unwrap();
-        assert_ne!(manifest["status"], "active");
-        assert_eq!(manifest["in_turn"], false);
-        let persisted = fs::read_to_string(session.join("events.jsonl")).unwrap();
-        let events: Vec<serde_json::Value> =
-            persisted.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
-        assert_eq!(events.iter().filter(|entry| entry["event"]["type"] == "turn.failed").count(), 1);
-        assert_eq!(
-            events
-                .iter()
-                .filter(|entry| entry["event"]["type"] == "thread.completed")
-                .count(),
-            1
-        );
-    }
+            .filter(|event| matches!(event, ThreadEvent::TurnFailed(_)))
+            .count(),
+        1
+    );
+    let completions: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            ThreadEvent::ThreadCompleted(event) => Some(event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(completions.len(), 1);
+    assert_eq!(completions[0].subtype, vtcode_exec_events::ThreadCompletionSubtype::ErrorDuringExecution);
+    assert!(completions[0].stop_reason.as_deref().unwrap().contains(expected));
+    drop(events);
+    let session = workspace_root(&temp).join(".vtcode/sessions").join(session_id);
+    let manifest: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(session.join("manifest.json")).unwrap()).unwrap();
+    assert_ne!(manifest["status"], "active");
+    assert_eq!(manifest["in_turn"], false);
+    let persisted = fs::read_to_string(session.join("events.jsonl")).unwrap();
+    let events: Vec<serde_json::Value> = persisted.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert_eq!(events.iter().filter(|entry| entry["event"]["type"] == "turn.failed").count(), 1);
+    assert_eq!(
+        events
+            .iter()
+            .filter(|entry| entry["event"]["type"] == "thread.completed")
+            .count(),
+        1
+    );
 }
 #[tokio::test]
 async fn evaluator_request_includes_verification_results() {
@@ -456,7 +447,7 @@ async fn planner_failure_falls_back_instead_of_aborting_the_run() {
         .collect::<Vec<_>>();
     assert_eq!(completed.len(), 1);
     assert!(
-        completed[0].contains("planner unavailable") && completed[0].contains("truncated after one retry"),
+        completed[0].contains("planner unavailable") && completed[0].contains("cut off on every attempt"),
         "the fallback reason keeps the full error chain: {}",
         completed[0]
     );

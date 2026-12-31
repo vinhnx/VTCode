@@ -22,7 +22,7 @@ use crate::providers::common::{
     ensure_model, impl_llm_client, override_base_url, parse_json_response, resolve_env_api_key, resolve_model,
     sampling_param_f64, validate_supported_models,
 };
-use crate::providers::error_handling::{format_network_error, handle_openai_http_error};
+use crate::providers::error_handling::{check_stream_event, format_network_error, handle_openai_http_error};
 use crate::providers::openai::tool_serialization::sanitize_openai_function_parameters;
 use crate::providers::shared::{
     ResponsesNormalizedStreamOptions, StreamAggregator, Utf8StreamDecoder, create_responses_normalized_stream,
@@ -300,13 +300,18 @@ impl StepFunProvider {
                         continue;
                     };
                     let trimmed = data_payload.trim();
-                    if trimmed.is_empty() || trimmed == "[DONE]" {
+                    if trimmed == "[DONE]" {
+                        aggregator.mark_ended();
+                        continue;
+                    }
+                    if trimmed.is_empty() {
                         continue;
                     }
 
                     let Ok(event) = serde_json::from_str::<Value>(trimmed) else {
                         continue;
                     };
+                    check_stream_event(PROVIDER_NAME, &event)?;
                     let event_type = event.get("type").and_then(Value::as_str).unwrap_or("");
 
                     match event_type {
@@ -368,24 +373,13 @@ impl StepFunProvider {
                             yield LLMStreamEvent::Completed { response: Box::new(response) };
                             return;
                         }
-                        "response.incomplete" | "response.failed" => {
+                        "response.incomplete" => {
                             let message = event
                                 .get("response")
                                 .and_then(|response| response.get("error"))
                                 .and_then(|error| error.get("message"))
                                 .and_then(Value::as_str)
                                 .unwrap_or("Response generation failed");
-                            Err(LLMError::Provider {
-                                message: error_display::format_llm_error(PROVIDER_NAME, message),
-                                metadata: None,
-                            })?;
-                        }
-                        "error" => {
-                            let message = event
-                                .get("error")
-                                .and_then(|error| error.get("message"))
-                                .and_then(Value::as_str)
-                                .unwrap_or("Unknown error from StepFun Responses API");
                             Err(LLMError::Provider {
                                 message: error_display::format_llm_error(PROVIDER_NAME, message),
                                 metadata: None,
@@ -404,7 +398,7 @@ impl StepFunProvider {
                 })?;
             }
 
-            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize()) };
+            yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize_ended(PROVIDER_NAME)?) };
         };
 
         Ok(Box::pin(stream))

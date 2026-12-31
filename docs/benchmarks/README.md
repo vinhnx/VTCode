@@ -10,6 +10,11 @@ VT Code is evaluated on industry-standard benchmarks to measure:
 - **Performance**: Response latency and throughput
 - **Cost Efficiency**: Token usage and API costs across providers
 
+## DeepSWE
+
+[DeepSWE comparison](deepswe-comparison.md): VT Code 0.195.3 and an unreleased build on 12 tasks with
+DeepSeek-V4.1-Flash, one run each (2026-12-31).
+
 ## Next.js AI Agent Evaluations
 
 [Next.js AI Agent Evaluations](https://nextjs.org/evals) measure AI coding agents on Next.js code generation and
