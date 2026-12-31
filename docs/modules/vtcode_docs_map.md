@@ -1601,6 +1601,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Benchmark Visualization Guide?", "How does Chart Components work?",
     "How does Generating Charts work?"
 
+- **File**: `docs/benchmarks/deepswe-comparison.md`
+  - **Content**: DeepSWE Comparison: 0.195.3 and the Headless-Limits Branch
+  - **Topics**: Limits of this comparison, Results by task, What the branch changes, Fixed after the run, Method
+  - **User Questions**: "What can you tell me about DeepSWE Comparison: 0.195.3 and the Headless-Limits Branch?", "How
+    does Limits of this comparison work?", "How does Results by task work?"
+
 - **File**: `docs/benchmarks/humaneval_2025-10-22.md`
   - **Content**: HumanEval Benchmark Results - October 22, 2025
   - **Topics**: Executive Summary, Configuration, Results, Methodology, Analysis
@@ -1609,9 +1615,9 @@ below based on the topic area.
 
 - **File**: `docs/benchmarks/README.md`
   - **Content**: VT Code Benchmarks
-  - **Topics**: Overview, Next.js AI Agent Evaluations, HumanEval Benchmark, Contributing, References
-  - **User Questions**: "What can you tell me about VT Code Benchmarks?", "How does Overview work?", "How does Next.js
-    AI Agent Evaluations work?"
+  - **Topics**: Overview, DeepSWE, Next.js AI Agent Evaluations, HumanEval Benchmark, Contributing
+  - **User Questions**: "What can you tell me about VT Code Benchmarks?", "How does Overview work?", "How does DeepSWE
+    work?"
 
 - **File**: `docs/benchmarks/performance_benchmarks.md`
   - **Content**: VT Code Performance Benchmarks

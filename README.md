@@ -190,6 +190,20 @@ performance on them—not general coding ability. See the eval guide for
 failures and caveats:
 [Agent-loop comparison](./docs/guides/eval.md#agent-loop-comparison).
 
+On 12 DeepSWE tasks, run on 2026-12-30 and 2026-12-31 with DeepSeek-V4.1-Flash at
+low effort, an unreleased build with looser headless limits was compared with
+0.195.3:
+
+| Build | Solved | Cost | Uncached input tokens |
+| ----- | ------ | ---- | --------------------- |
+| 0.195.3 | 10/12 | $2.12 | 10.83M |
+| Unreleased | 11/12 | $1.14 | 3.63M |
+
+Each task ran once per build, so one more solved task is not evidence of a better
+solve rate. No other model was tested, and the build lacks fixes made after the
+run. This is not a leaderboard score:
+[DeepSWE comparison](./docs/benchmarks/deepswe-comparison.md).
+
 ## Desktop app
 
 The native macOS app supports macOS 15+ on Apple Silicon and Intel. It shares
