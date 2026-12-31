@@ -70,6 +70,7 @@ const STATE_GITIGNORE: &str = "\
 /state/
 /tasks/
 /terminals/
+/tmp/
 /tool-output/
 /tool-policy.json
 /worktrees/
@@ -336,6 +337,7 @@ mod tests {
                 "ipc/request.json",
                 "tool-output/run.txt",
                 "skills/index.md",
+                "tmp/before-task-x/file.py",
             ];
             let shared = ["rules/style.md", "skills/deploy/SKILL.md"];
             for file in state.iter().chain(&shared) {

@@ -182,5 +182,9 @@ async fn a_call_cut_off_by_the_output_limit_does_not_run() {
     let transcript = transcript(&requests);
     assert!(!transcript.contains("body-0-end"), "{transcript}");
     assert!(transcript.contains("cut off inside a text value"), "{transcript}");
+    let sent = requests.iter().flat_map(|request| request.messages.iter());
+    for call in sent.flat_map(|message| message.tool_calls.iter().flatten()) {
+        call.validate().expect("a provider refuses a request with an unreadable call");
+    }
     assert!(transcript.contains("body-1-end"), "{transcript}");
 }

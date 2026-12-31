@@ -8,6 +8,7 @@ use std::time::Duration;
 use anyhow::{Result, anyhow};
 use tracing::{debug, info, warn};
 
+use crate::core::agent::state::replace_unreadable_arguments;
 use crate::core::loop_detector::LoopDetector;
 use crate::llm::collect_single_response;
 use crate::llm::provider::{FinishReason, LLMProvider, LLMRequest, Message, ToolCall, ToolDefinition};
@@ -120,8 +121,9 @@ pub async fn execute_skill_with_sub_llm(
 
         // Add assistant response to conversation
         if let Some(tool_calls) = &effective_tool_calls {
-            Arc::make_mut(&mut request.messages)
-                .push(Message::assistant_with_tools(content.clone(), tool_calls.clone()));
+            let mut sent_calls = tool_calls.clone();
+            replace_unreadable_arguments(&mut sent_calls);
+            Arc::make_mut(&mut request.messages).push(Message::assistant_with_tools(content.clone(), sent_calls));
         } else {
             Arc::make_mut(&mut request.messages).push(Message::assistant(content.clone()));
         }
@@ -300,7 +302,17 @@ async fn execute_skill_tool_calls(
                 break;
             }
 
-            let tool_args = tool_call.execution_arguments().unwrap_or_else(|_| serde_json::json!({}));
+            let tool_args = match tool_call.execution_arguments() {
+                Ok(args) => args,
+                Err(error) => {
+                    warn!(skill = skill.name(), tool = %tool_name, %error, "Skill tool call has unreadable arguments");
+                    Arc::make_mut(&mut request.messages).push(Message::tool_response(
+                        tool_call.id.clone(),
+                        serde_json::json!({ "error": format!("Invalid tool arguments: {error}") }).to_string(),
+                    ));
+                    continue;
+                }
+            };
             let tool_args = merge_skill_command_permissions(skill, &tool_name, tool_args);
 
             let loop_warning = loop_detector.record_call(&tool_name, &tool_args);

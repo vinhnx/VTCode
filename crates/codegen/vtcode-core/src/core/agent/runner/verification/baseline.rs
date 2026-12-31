@@ -30,6 +30,15 @@ impl BaselineComparison {
     fn new(current: &str, baseline: &str) -> Option<Self> {
         let current = pytest_failures(current)?;
         let baseline = pytest_failures(baseline)?;
+        // Pytest leaves the error out when the line is too narrow for it. Two
+        // such failures may differ.
+        let unnamed = |error: &str| matches!(error.trim_end(), "FAILED" | "ERROR");
+        if current
+            .iter()
+            .any(|(test, error)| unnamed(error) && baseline.contains_key(test))
+        {
+            return None;
+        }
         // A test that now fails in another way may hide new damage.
         let (already_failing, new_failures): (Vec<_>, Vec<_>) =
             current.into_iter().partition(|(test, error)| baseline.get(test) == Some(error));
@@ -263,6 +272,9 @@ mod tests {
         assert_eq!(comparison.already_failing.len(), 1);
         assert!(comparison.already_failing[0].starts_with("t/test_a.py::test_x"));
         assert_eq!(comparison.new_failures, ["t/test_b.py::test_y", "t/test_c.py::test_z"]);
+
+        let unnamed = report(&["FAILED t/test_a.py::test_x"], "1 failed");
+        assert_eq!(BaselineComparison::new(&unnamed, &unnamed), None, "the errors may differ");
 
         let other_error = report(&["FAILED t/test_a.py::test_x[1 - 2] - other"], "1 failed");
         assert_eq!(BaselineComparison::new(&other_error, &old), None);

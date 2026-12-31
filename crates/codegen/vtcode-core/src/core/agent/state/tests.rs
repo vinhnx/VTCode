@@ -867,3 +867,32 @@ fn request_normalization_repairs_single_empty_call_id_and_drops_unmatched_output
     assert!(!request_history_needs_normalization(&normalized));
     assert_eq!(original[1].content.as_text(), "unattributed output");
 }
+
+/// Providers refuse a request whose tool arguments are not JSON, so a call that
+/// the output limit cut off would fail every later request.
+#[test]
+fn a_cut_off_call_is_sent_again_with_readable_arguments() {
+    use crate::llm::provider::ToolCall;
+
+    let cut = r#"{"path":"a.txt","content":"half"#;
+    let calls = vec![
+        ToolCall::function("cut".to_string(), "write_file".to_string(), cut.to_string()),
+        ToolCall::function("whole".to_string(), "read_file".to_string(), r#"{"path":"b.txt"}"#.to_string()),
+        ToolCall::custom("patch".to_string(), "apply_patch".to_string(), "*** Begin Patch".to_string()),
+    ];
+    let source = Arc::new(vec![
+        Message::assistant_with_tools(String::new(), calls),
+        make_tool_response("cut", "cut off"),
+        make_tool_response("whole", "body"),
+        make_tool_response("patch", "done"),
+    ]);
+    let before = source.as_ref().clone();
+
+    let sent = normalize_history_for_request_shared(Arc::clone(&source));
+
+    let mut expected = before.clone();
+    expected[0].tool_calls.as_mut().unwrap()[0].function.as_mut().unwrap().arguments = "{}".to_string();
+    assert_eq!(sent.as_ref(), &expected);
+    assert_eq!(source.as_ref(), &before, "history keeps what the model wrote");
+    assert!(Arc::ptr_eq(&sent, &normalize_history_for_request_shared(Arc::clone(&sent))));
+}

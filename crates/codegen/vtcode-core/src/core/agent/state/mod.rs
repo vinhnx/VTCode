@@ -196,12 +196,17 @@ struct RequestHistoryAnalysis {
     invalid_result_indices: HashSet<usize>,
     duplicate_call_ids: HashSet<String>,
     has_empty_call_id: bool,
+    has_unreadable_arguments: bool,
     ambiguous_calls: HashSet<(usize, usize)>,
 }
 
 impl RequestHistoryAnalysis {
     fn needs_repair(&self) -> bool {
-        if !self.invalid_result_indices.is_empty() || !self.duplicate_call_ids.is_empty() || self.has_empty_call_id {
+        if !self.invalid_result_indices.is_empty()
+            || !self.duplicate_call_ids.is_empty()
+            || self.has_empty_call_id
+            || self.has_unreadable_arguments
+        {
             return true;
         }
 
@@ -213,6 +218,18 @@ impl RequestHistoryAnalysis {
                     .enumerate()
                     .any(|(offset, result)| result.message_index != batch.assistant_index + offset + 1)
         })
+    }
+}
+
+/// Replace arguments that cannot be read, such as those of a call that the
+/// output limit cut off, with an empty object. The call did not run, and its
+/// result says why. Providers refuse a whole request that holds such a call, so
+/// sending the model's own text would fail every later request.
+pub(crate) fn replace_unreadable_arguments(calls: &mut [crate::llm::provider::ToolCall]) {
+    for call in calls.iter_mut().filter(|call| call.execution_arguments().is_err()) {
+        if let Some(function) = &mut call.function {
+            function.arguments = "{}".to_owned();
+        }
     }
 }
 
@@ -240,6 +257,7 @@ fn analyze_request_history(messages: &[Message]) -> RequestHistoryAnalysis {
 
         for (call_index, call) in tool_calls.iter().enumerate() {
             analysis.has_empty_call_id |= call.id.is_empty();
+            analysis.has_unreadable_arguments |= call.function.is_some() && call.execution_arguments().is_err();
             calls_by_id.entry(call.id.as_str()).or_default().push((batch_index, call_index));
         }
     }
@@ -316,7 +334,7 @@ pub fn request_history_needs_normalization(messages: &[Message]) -> bool {
 /// duplicate results are omitted; repeated call IDs are replaced along with
 /// their matching result IDs, while ambiguous concurrent results are not
 /// attributed to a guessed call; missing calls receive a bounded cancellation
-/// result; and messages interleaved between a call batch and its results move
+/// result; arguments that cannot be read become an empty object; and messages interleaved between a call batch and its results move
 /// after the complete batch. A clean input is returned unchanged; repairs use
 /// copy-on-write and never mutate the source history.
 pub fn normalize_history_for_request_shared(messages: Arc<Vec<Message>>) -> Arc<Vec<Message>> {
@@ -346,6 +364,7 @@ pub fn normalize_history_for_request_shared(messages: Arc<Vec<Message>>) -> Arc<
 
         let batch = &analysis.batches[batch_index];
         let mut assistant = message.clone();
+        replace_unreadable_arguments(assistant.tool_calls.as_deref_mut().unwrap_or_default());
         for call in assistant.tool_calls.iter_mut().flatten() {
             if call.id.is_empty()
                 || (analysis.duplicate_call_ids.contains(&call.id) && !seen_duplicate_ids.insert(call.id.clone()))
