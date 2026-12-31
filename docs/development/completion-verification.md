@@ -187,6 +187,27 @@ The skeptic panel approves only when every panelist returns a usable verdict. If
 rejection from another panelist still counts and starts a revision round. Without a rejection, the run ends as `failed`,
 and the reason names each model that gave no verdict and why.
 
+## Failures from before the task
+
+A final check can fail on tests that never passed in this project, for example because they expect another folder. When
+a headless run's final check fails, VT Code runs the same command once more in a temporary copy of the commit the task
+started from (`runner/verification/baseline.rs`, copied by `git/commit_files.rs`). A failure is old only if the same
+test fails there with the same error. The model is then told which failures are old and which are new. It must fix the
+new ones, must not change product code for the old ones, and can correct the tracker's `verify` command.
+
+This changes what the model is told, never what counts as a pass. Completion still needs a check that exits zero after
+the last code change, and a command that runs in the copy cannot earn that credit. The old failures and the failed
+command are added to the run's warnings, which the evaluator reads, so a check that was narrowed too far is visible.
+
+VT Code makes no claim, and the model gets the usual "fix the failure" message, when any of these is true:
+
+- The workspace had uncommitted or untracked files when the task started, or it is not a Git repository.
+- The output is not a complete pytest report with exit code 1. Other test runners are not compared.
+- The old run loaded a module from the real workspace, as an editable install does, or it ran in parallel with
+  pytest-xdist. A probe in the copy's `conftest.py` checks this. It does not see modules that a test loads in a
+  subprocess.
+- The final check fails again after the one recovery turn. The run then ends as failed.
+
 If no verifier is available or recovery budgets are exhausted, changes remain in
 place and the run returns the existing blocked/failure outcome with unverified
 status. Report the command, observed evidence, and blocker. A passing build

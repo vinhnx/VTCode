@@ -172,6 +172,9 @@ impl AgentRunner {
 
         let orchestration_enabled = self.harness_plan_build_evaluate_enabled(full_auto_active, review_like);
 
+        // Taken before anything in this task can edit a file.
+        let start_commit = self.commit_at_task_start().await;
+
         let planner_artifacts = if orchestration_enabled {
             Some(match self.run_planner_phase(task, &mut event_recorder).await {
                 Ok(artifacts) => artifacts,
@@ -200,6 +203,7 @@ impl AgentRunner {
             self.config().agent.harness.context_reset_stall_threshold,
         )
         .with_transition_identity(self.session_id.clone(), task.id.clone())
+        .with_start_commit(start_commit)
         .with_progress_monitor(
             ProgressMonitor::with_persistence_async(
                 self.workspace().to_path_buf(),
@@ -232,6 +236,24 @@ impl AgentRunner {
             max_budget_usd,
             max_revision_rounds,
         })
+    }
+
+    /// The commit that holds the workspace as it is now. `None` with uncommitted
+    /// changes, or outside a Git repository.
+    async fn commit_at_task_start(&self) -> Option<String> {
+        let workspace = self._workspace.clone();
+        let commit = spawn_blocking(move || crate::git::commit_matching_workspace(&workspace)).await;
+        match commit {
+            Ok(Ok(commit)) => commit,
+            Ok(Err(error)) => {
+                tracing::debug!(error = %format!("{error:#}"), "no start commit for this task");
+                None
+            }
+            Err(error) => {
+                tracing::warn!(%error, "reading the start commit failed");
+                None
+            }
+        }
     }
 
     /// Check for a pending context reset manifest and clear conversation

@@ -11,7 +11,7 @@ use vtcode_commons::diagnostics::{Diagnostic, DiagnosticSeverity};
 use super::super::AgentRunner;
 use super::super::completion::AssessmentResolution;
 use super::super::continuation::{
-    CompletionAssessment, ContinuationController, build_verification_failure_payload,
+    CompletionAssessment, ContinuationController, build_old_failure_prompt, build_verification_failure_payload,
     tracker_incomplete_continue_prompt, tracker_status_force_continue_eligible,
 };
 use crate::config::constants::tools;
@@ -313,7 +313,8 @@ impl AgentRunner {
                         return Ok(CompletionGateFlow::Break);
                     }
 
-                    let post_verification = continuation_controller.after_verification(&verification_results).await?;
+                    let mut post_verification =
+                        continuation_controller.after_verification(&verification_results).await?;
                     if let CompletionAssessment::Continue { reason, .. } = &post_verification {
                         let policy = &self.config().agent.harness.verification;
                         if *verification_recovery_used
@@ -342,6 +343,25 @@ impl AgentRunner {
                             return Ok(CompletionGateFlow::Break);
                         }
                         *verification_recovery_used = true;
+                    }
+                    if let CompletionAssessment::Continue { prompt, .. } = &mut post_verification
+                        && let Some(failure) = verification_results.iter().find(|result| !result.success)
+                    {
+                        let comparison = self
+                            .compare_with_code_before_task(
+                                failure,
+                                continuation_controller.start_commit(),
+                                event_recorder,
+                                runtime,
+                            )
+                            .await;
+                        if matches!(runtime.state.outcome, TaskOutcome::Cancelled) {
+                            return Ok(CompletionGateFlow::Break);
+                        }
+                        if let Some(comparison) = comparison {
+                            *prompt = build_old_failure_prompt(failure, &comparison);
+                            runtime.state.push_warning(comparison.warning(&failure.command));
+                        }
                     }
                     match self
                         .resolve_completion_assessment(

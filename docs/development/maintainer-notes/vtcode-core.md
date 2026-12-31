@@ -60,6 +60,12 @@ UserPromptSubmit/Stop with stderr as the block reason; other non-zero exits only
   and replanner already have fallbacks, and a failed request stays an error. Validate evaluator fields while decoding, so
   that a bad value becomes `NoUsableReply` too. Never drop a missing panel verdict silently: `SkepticPanelAggregate`
   sees only the entries it is given, so the remaining panelists, or none at all, would count as a unanimous pass.
+- `runner/verification/baseline.rs` separates failures that predate a task from new ones after a failed final check. It
+  only edits the follow-up prompt and adds a warning; never let it accept a run, because an old failure can hide new
+  damage in the same test. Run the old code only in a folder below the workspace root: `completion_verifier_command`
+  gives no credit to a command with another working directory. Add another test runner only with its own proof that the
+  copy did not load code from the workspace. `git/commit_files.rs` reads blobs with `cat-file` because the model can
+  write `.git/config`, and a checkout would run its filters and hooks outside the sandbox.
 - Evaluator `generalization_notes` are bounded, validated, task-scoped evidence; replans preserve scopes without promoting notes into new acceptance criteria or global memory. Harness-generated tracker additions reconcile through `runner/replan_helpers/tracker_updates.rs`: preserve exact repeats and completed progress; keep changed criteria pending. `SessionProgressSink` coalesces snapshots through a bounded writer, so progress mutations must not perform synchronous filesystem I/O.
 - `SessionToolCatalog` projection caches are private and lazy per entry/documentation mode; stable cached definitions must rebind planning metadata to the live mode; rebuild the catalog when registrations change. Basic directory-list caches are keyed by canonical workspace and response shape. Pipe and PTY commands share default search paths; explicit pipe `PATH` overrides remain intact, and sandbox environment filtering still applies.
 - Zed and VS Code terminal setup return manual keymap instructions before config path resolution, backups, or writes. `TerminalAppLauncher::launch_editor_target_non_waiting` is for existing-file GUI opens; preserve adapter-specific reuse/location flags, keep temporary-file `/edit` flows on the waiting API, and keep `editor_args_with_wait_policy` injecting the adapter wait flag (`--wait`/`-w`/`-W`) when a waiting launch's command omitted it.

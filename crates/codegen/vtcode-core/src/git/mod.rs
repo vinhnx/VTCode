@@ -5,11 +5,13 @@
 //! The `WorktreeReconciler` handles the diff → verify → merge cycle after
 //! a worktree-isolated subagent completes.
 
+mod commit_files;
 pub mod reconciler;
 pub mod verify;
 mod workspace_diff;
 pub mod worktree;
 
+pub(crate) use commit_files::{commit_matching_workspace, write_commit_files};
 pub use reconciler::{ReconcileResult, WorktreeReconciler};
 pub use verify::{DiffVerifier, HeuristicDiffVerifier, VerifyVerdict};
 pub use workspace_diff::{

@@ -200,6 +200,11 @@ run ends as `failed` with the reason "Not approved: the evaluator gave no verdic
 the task again. For a custom provider, setting `max_tokens` to 8192 or more, or `supports_reasoning = true`, gives the
 first attempt the larger limit.
 
+If the final check fails on pytest tests that already failed before the task, VT Code tells the model which ones they
+are, so that it does not change your code to fix them. This needs a Git repository without uncommitted changes at the
+start of the run. The run still completes only when a check passes. See
+[Fresh verification](../development/completion-verification.md#failures-from-before-the-task).
+
 The eval test harness uses a role-aware mock (`RoleQueuedProvider`) that matches responses to the calling sub-agent by
 system prompt and returns a completion default for any build turn it did not explicitly queue, so tests declare _what
 each role says_ rather than the exact wire-order of calls.

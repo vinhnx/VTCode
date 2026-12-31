@@ -1,3 +1,4 @@
+use super::verification::baseline::BaselineComparison;
 use super::workspace_detection::infer_default_verify_commands;
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -83,6 +84,8 @@ pub(super) struct ContinuationController {
     last_failure_fingerprint: Option<String>,
     /// Consecutive `after_verification` failures sharing one fingerprint.
     fingerprint_streak: u8,
+    /// The commit that held the whole workspace when the task started, if any.
+    start_commit: Option<String>,
 }
 
 impl ContinuationController {
@@ -113,7 +116,18 @@ impl ContinuationController {
             transition_turn_id: None,
             last_failure_fingerprint: None,
             fingerprint_streak: 0,
+            start_commit: None,
         }
+    }
+
+    /// Record the commit the task started from, when it describes the workspace.
+    pub(super) fn with_start_commit(mut self, commit: Option<String>) -> Self {
+        self.start_commit = commit;
+        self
+    }
+
+    pub(super) fn start_commit(&self) -> Option<&str> {
+        self.start_commit.as_deref()
     }
 
     pub(super) fn with_transition_identity(mut self, thread_id: String, turn_id: String) -> Self {
@@ -637,6 +651,16 @@ fn build_verification_failure_prompt(failure: &VerificationResult) -> String {
         prompt.push_str(" Fix the failure and run verification again.");
     }
     prompt
+}
+
+/// The follow-up when some of the failures predate the task.
+pub(super) fn build_old_failure_prompt(failure: &VerificationResult, comparison: &BaselineComparison) -> String {
+    format!(
+        "{}{} Command output:\n{}",
+        build_verification_failure_summary(failure),
+        comparison.instructions(),
+        failure.output.trim()
+    )
 }
 
 pub(super) fn is_review_like_task(task: &Task) -> bool {
