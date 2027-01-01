@@ -1,0 +1,34 @@
+#![allow(
+    missing_docs,
+    clippy::expect_used,
+    reason = "Intentional compatibility, platform, or test-only suppression."
+)]
+#![cfg_attr(
+    not(feature = "a2a-server"),
+    expect(
+        dead_code,
+        reason = "task, webhook, and RPC helpers are only reached by the a2a-server feature"
+    )
+)]
+//! Agent2Agent (A2A) Protocol support for VT Code.
+
+pub mod agent_card;
+pub mod cli;
+pub mod client;
+pub mod errors;
+pub mod rpc;
+pub mod task_manager;
+pub mod types;
+pub mod webhook;
+
+#[cfg(feature = "a2a-server")]
+pub mod server;
+
+// Re-exports for convenience
+pub use agent_card::{AgentCapabilities, AgentCard, AgentProvider, AgentSkill};
+pub use client::A2aClient;
+pub use errors::{A2aError, A2aErrorCode, A2aResult};
+pub use rpc::{StreamingEvent, TaskPushNotificationConfig};
+pub use task_manager::TaskManager;
+pub use types::{Artifact, FileContent, Message, MessageRole, Part, Task, TaskState, TaskStatus};
+pub use webhook::WebhookNotifier;

@@ -66,6 +66,9 @@ created paths get 0700.
 - `web_search` sends the raw query to DuckDuckGo under tool approval; `web_fetch` is SSRF-
   hardened with re-validated redirects. The updater phones home to GitHub releases only
   (version metadata; disable with `check_interval_hours = 0`).
+- The A2A server (feature-gated) requires bearer auth with constant-time comparison on
+  RPC/stream endpoints, binds loopback by default, disables cross-origin CORS, and prints
+  a generated token once at startup (caller-supplied tokens are never echoed).
 
 ## Consent and least privilege
 
@@ -101,5 +104,5 @@ created paths get 0700.
   users who enable them should manage `<ws>/.vtcode/logs/code_mode_audit.jsonl` retention.
 - Legacy OAuth cleanup is best-effort after verified migration; a filesystem deletion failure is
   warned about and may leave the old copy for manual removal.
-- Marketplace/Copilot payloads, PTY scrollback buffers, and OTel exporter
+- A2A server auth, marketplace/Copilot payloads, PTY scrollback buffers, and OTel exporter
   wiring were not fully traced; see the audit report in session memory.

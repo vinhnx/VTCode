@@ -106,6 +106,10 @@ must buffer the surrounding map to decide which flattened shape applies; direct 
 once and construct the tagged payload afterward. VT Code uses this for OpenResponses and ACP streaming notifications.
 Keep flattening when it is the actual contract, such as trace metadata's vendor-extension map.
 
+Bounded A2A task queries clone only the requested history suffix and included artifacts while holding the existing
+read lock. Keep status, identifiers, metadata, discriminator, suffix order, and full stored tasks unchanged; permission
+checks and pagination still belong to the existing server and task-manager paths.
+
 Keep streaming payloads as borrowed SSE text until a consumer needs an owned payload. The normalized Responses adapter
 now avoids the old `Value -> JSON -> Value` round trip; common text, reasoning, tool, and lifecycle events use typed
 decoding, with full payload materialization reserved for completion and compatibility fallbacks.
@@ -173,14 +177,14 @@ export CARGO_PROFILE_BENCH_OVERFLOW_CHECKS=true
 export CARGO_PROFILE_BENCH_DEBUG=1
 export CARGO_PROFILE_BENCH_STRIP=false
 
-cargo bench --locked -p vtcode-core --bench runtime_paths --no-run
-cargo bench --locked -p vtcode-core --bench runtime_paths -- \
+cargo bench --locked -p vtcode-core --features a2a-server --bench runtime_paths --no-run
+cargo bench --locked -p vtcode-core --features a2a-server --bench runtime_paths -- \
   --sample-size 20 --warm-up-time 0.5 --measurement-time 1 --noplot
 ```
 
 These overrides retain full LTO, one codegen unit, portable target flags, and release assertions. Document the remaining
-differences: benchmark harnesses unwind, symbols are retained, and library benchmarks use the
-system allocator. The root executable uses mimalloc by default and disables `vtcode-core` default
+differences: benchmark harnesses unwind, symbols are retained, library benchmarks use the system allocator, and this
+target enables the optional A2A server. The root executable uses mimalloc by default and disables `vtcode-core` default
 features; core's normal benchmark build enables `tui`. Compare identical feature sets, and do not treat a library/PTY
 measurement as a measurement of the default executable's alternate backend. `allocator_throughput` explicitly uses
 the binary's allocator selection.
@@ -204,6 +208,8 @@ loopback/stdio peers; it requires Python 3 for the synthetic MCP peer and does n
 | `runner_cancellation`                                  | Spawn, terminate and reap an owned child, including closed output and exit notification                                                                                                                                                    |
 | `mcp_stdio`                                            | Real client handshake, cached discovery/search, and tool requests to a synthetic stdio peer                                                                                                                                                |
 | `mcp_boundaries`                                       | Five-millisecond peer delay, 32 outstanding requests, cancelled-call recovery and disconnect notification                                                                                                                                  |
+| `a2a_loopback`                                         | Authenticated discovery and bounded-history reads from 8/64/512-message tasks                                                                                                                                                              |
+| `a2a_boundaries`                                       | Five-millisecond authenticated request delay and cancelled-call recovery                                                                                                                                                                   |
 
 The helper benches compile the owning private source files directly to avoid widening public APIs. Pair these with the
 provider entrypoint measurement before claiming an end-to-end streaming improvement. The older `tool_pipeline`
@@ -656,7 +662,7 @@ The default binary links heavy subsystems that most invocations never use:
 
 - `vtcode-eval` — eval framework (only `vtcode eval` commands).
 - `vtcode-acp` — Agent Client Protocol (only `vtcode acp`).
-- transitively via `vtcode-core`: `vtcode-indexer`, `vtcode-mcp`, `vtcode-skills`.
+- transitively via `vtcode-core`: `vtcode-indexer`, `vtcode-mcp`, `vtcode-a2a`, `vtcode-skills`.
 
 These are potential binary-size levers. Cutting them requires feature-gating them out of the default binary (and behind
 an opt-in feature for the commands that need them). That is a product decision, so it is intentionally not done

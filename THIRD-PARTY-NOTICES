@@ -55,7 +55,7 @@ Do not edit by hand — regenerate after dependency changes.
 --------------------------------------------------------------------------------
 License Overview
 --------------------------------------------------------------------------------
-  Apache License 2.0 (563 crates) — SPDX: Apache-2.0
+  Apache License 2.0 (564 crates) — SPDX: Apache-2.0
   MIT License (205 crates) — SPDX: MIT
   Unicode License v3 (19 crates) — SPDX: Unicode-3.0
   ISC License (7 crates) — SPDX: ISC
@@ -1432,6 +1432,9 @@ Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
 Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
+  vtcode-a2a 0.196.0
+    Source: https://github.com/vinhnx/vtcode
+    License: MIT OR Apache-2.0
   vtcode-acp 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0

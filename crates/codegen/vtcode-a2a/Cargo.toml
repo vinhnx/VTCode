@@ -1,0 +1,45 @@
+[package]
+name = "vtcode-a2a"
+version.workspace = true
+edition = "2024"
+rust-version = "1.100.1"
+authors = ["Vinh Nguyen"]
+description = "Agent2Agent (A2A) Protocol support for VT Code"
+license.workspace = true
+readme = "README.md"
+repository = "https://github.com/vinhnx/vtcode"
+documentation = "https://docs.rs/vtcode-a2a"
+categories = ["development-tools"]
+keywords = ["vt", "a2a", "agent", "protocol"]
+
+[features]
+default = []
+a2a-server = ["dep:axum", "dep:tower", "dep:tower-http", "tokio/signal"]
+
+[dependencies]
+anyhow = { workspace = true }
+async-stream = { workspace = true }
+axum = { workspace = true, features = ["json", "macros"], optional = true }
+chrono = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+futures = { workspace = true }
+hashbrown = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt-multi-thread", "sync"] }
+tower = { workspace = true, optional = true }
+tower-http = { workspace = true, features = ["trace"], optional = true }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true, features = ["v4", "serde"] }
+vtcode-commons = { workspace = true }
+
+[package.metadata.docs.rs]
+all-features = true
+default-target = "x86_64-unknown-linux-gnu"
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

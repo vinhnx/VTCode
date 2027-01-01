@@ -26,6 +26,7 @@ The table below maps the primary subcommands to their purpose; detailed sections
 | `vtcode schedule`                                                      | Durable scheduled tasks by cron, interval, or one-shot time         |
 | `vtcode tool-policy`                                                   | Allow or deny specific tools per workspace                          |
 | `vtcode mcp`                                                           | Manage Model Context Protocol servers                               |
+| `vtcode a2a`                                                           | Agent2Agent protocol client and server                              |
 | `vtcode acp`                                                           | Start the Agent Client Protocol bridge for editors                  |
 | `vtcode webmcp`                                                        | Authenticated browser editor bridge and local MCP stdio service     |
 | `vtcode skills`                                                        | Manage Agent Skills (list, create, load, validate)                  |

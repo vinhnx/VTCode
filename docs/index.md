@@ -65,6 +65,7 @@ Last reviewed: 2026-11-06
 - [vtcode-llm](modules/vtcode_llm.md) - LLM provider abstraction and streaming.
 - [vtcode-skills](modules/vtcode_skills.md) - Skill discovery, loading, and validation.
 - [vtcode-safety](modules/vtcode_safety.md) - Command safety, execution policies, sandboxing.
+- [vtcode-a2a](modules/vtcode_a2a.md) - Agent2Agent protocol support.
 - [vtcode-mcp](modules/vtcode_mcp.md) - Model Context Protocol integration.
 - [vtcode-bash-runner](modules/vtcode_bash_runner.md) - Shell execution sandbox.
 - [vtcode-config](modules/vtcode_config_migration.md) - Configuration loading and schema.

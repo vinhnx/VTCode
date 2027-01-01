@@ -108,6 +108,8 @@ syn = "3"
 webbrowser = "1.2"
 tiktoken = { version = "5.2", default-features = false, features = ["vocab-cl100k_base"] }
 axum = { version = "0.8", features = ["ws"] }
+tower = "0.5"
+tower-http = { version = "0.7", features = ["cors"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 rig = { package = "rig-core", version = "0.40", default-features = false, features = ["reqwest", "rustls"] }
 portable-pty = "0.9.0"
@@ -137,6 +139,7 @@ vtcode-indexer = { path = "crates/codegen/vtcode-indexer", version = "0.196.0" }
 vtcode-bash-runner = { path = "crates/codegen/vtcode-bash-runner", version = "0.196.0" }
 vtcode-exec-events = { path = "crates/common/vtcode-exec-events", version = "0.196.0" }
 vtcode-safety = { path = "crates/codegen/vtcode-safety", version = "0.196.0" }
+vtcode-a2a = { path = "crates/codegen/vtcode-a2a", version = "0.196.0" }
 vtcode-mcp = { path = "crates/codegen/vtcode-mcp", version = "0.196.0" }
 vtcode-llm = { path = "crates/codegen/vtcode-llm", version = "0.196.0" }
 vtcode-computer-use = { path = "crates/codegen/vtcode-computer-use", version = "0.196.0" }
@@ -168,6 +171,7 @@ members = [
     "crates/common/vtcode-agent-plugins",
     "crates/common/vtcode-threads",
     "crates/codegen/vtcode-acp",
+    "crates/codegen/vtcode-a2a",
     "crates/codegen/vtcode-auth",
     "crates/codegen/vtcode-bash-runner",
     "crates/codegen/vtcode-config",
@@ -215,6 +219,7 @@ vtcode-indexer = { path = "crates/codegen/vtcode-indexer" }
 vtcode-bash-runner = { path = "crates/codegen/vtcode-bash-runner" }
 vtcode-exec-events = { path = "crates/common/vtcode-exec-events" }
 vtcode-safety = { path = "crates/codegen/vtcode-safety" }
+vtcode-a2a = { path = "crates/codegen/vtcode-a2a" }
 vtcode-mcp = { path = "crates/codegen/vtcode-mcp" }
 vtcode-llm = { path = "crates/codegen/vtcode-llm" }
 vtcode-skills = { path = "crates/codegen/vtcode-skills" }
@@ -485,6 +490,7 @@ hotpath-futures = ["dep:hotpath", "hotpath/futures"]
 # `vtcode bench-allocator`.
 allocator-jemalloc = ["dep:tikv-jemallocator"]
 anthropic-api = ["vtcode-core/anthropic-api", "dep:axum"]
+a2a-server = ["vtcode-core/a2a-server"]   # Enable the Agent-to-Agent protocol HTTP server
 desktop-notifications = ["vtcode-core/desktop-notifications"]
 
 [[bench]]

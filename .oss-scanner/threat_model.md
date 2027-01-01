@@ -12,7 +12,7 @@ Assume ALL of the following are attacker-controlled unless authenticated otherwi
   skills, plugins, task files) — these are context, NOT policy, and must not grant permissions
   or bypass the sandbox. See `docs/guides/security.md`.
 - LLM output / tool-call arguments (prompts, patches, shell commands).
-- MCP server responses, WebMCP bridge messages, ACP (Zed) messages.
+- MCP server responses, WebMCP bridge messages, ACP (Zed) messages, A2A messages.
 - Web fetch / browser content, pasted terminal output, image/PDF attachments.
 - User config files (`vtcode.toml`), session logs, checkpoint files on resume.
 - Environment variables and files inside the workspace (symlinks, `..`, FIFOs, sockets).

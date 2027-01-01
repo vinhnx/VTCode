@@ -259,7 +259,7 @@ if [[ "$RUN_FEATURES" == true ]]; then
 	echo -e "${BLUE}Checking individual crate features...${NC}"
 
 	CRATES=(
-		"vtcode-core:schema,anthropic-api,desktop-notifications"
+		"vtcode-core:schema,anthropic-api,a2a-server,desktop-notifications"
 		"vtcode-config:bootstrap,schema"
 		"vtcode-exec-events:serde-json,schema-export"
 	)

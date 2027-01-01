@@ -2,11 +2,122 @@ use std::{hint::black_box, sync::Arc, time::Duration};
 
 use criterion::{BenchmarkId, Criterion};
 use tokio::runtime::Runtime;
+use vtcode_a2a::{
+    agent_card::AgentCard,
+    client::A2aClient,
+    rpc::MessageSendParams,
+    server::{A2aServerState, create_router},
+    task_manager::TaskManager,
+    types::Message,
+};
 use vtcode_config::mcp::McpClientConfig;
 use vtcode_mcp::{DetailLevel, McpClient, McpToolExecutor, ToolDiscovery};
 
+use super::LoopbackPeer;
+
 pub(super) fn benchmarks(c: &mut Criterion) {
     let runtime = Runtime::new().expect("protocol runtime");
+    let mut group = c.benchmark_group("a2a_loopback");
+    for history_length in [8, 64, 512] {
+        let state = A2aServerState::new_with_auth_token(
+            TaskManager::new(),
+            AgentCard::vtcode_default("http://127.0.0.1"),
+            "benchmark-token",
+        )
+        .expect("authenticated server");
+        let peer = LoopbackPeer::start(&runtime, create_router(state));
+        let client = A2aClient::new(&peer.url)
+            .expect("A2A client")
+            .with_bearer_token("benchmark-token");
+        let task_id = runtime.block_on(async {
+            let first = client
+                .send_message(MessageSendParams::new(Message::user_text("first")))
+                .await
+                .expect("new task");
+            for index in 1..history_length {
+                let _ = client
+                    .send_message(
+                        serde_json::from_value(serde_json::json!({
+                            "message": Message::user_text(format!("message-{index}: {}", "x".repeat(8_192))),
+                            "taskId": first.id,
+                        }))
+                        .expect("send params"),
+                    )
+                    .await
+                    .expect("history message");
+            }
+            first.id
+        });
+        let params: vtcode_a2a::rpc::ListTasksParams =
+            serde_json::from_value(serde_json::json!({"historyLength": 1})).expect("listing params");
+        let _ = group.bench_function(BenchmarkId::new("list_one_history", history_length), |b| {
+            b.iter(|| {
+                runtime.block_on(async {
+                    let result = client.list_tasks(Some(params.clone())).await.expect("list tasks");
+                    let history = result
+                        .get("tasks")
+                        .and_then(|tasks| tasks.get(0))
+                        .and_then(|task| task.get("history"))
+                        .and_then(serde_json::Value::as_array)
+                        .expect("listed history");
+                    assert_eq!(history.len(), 1);
+                    black_box(result)
+                })
+            })
+        });
+        let _ = group.bench_function(BenchmarkId::new("get_default_history", history_length), |b| {
+            b.iter(|| {
+                runtime.block_on(async {
+                    let task = client.get_task(task_id.clone()).await.expect("get task");
+                    // The public get endpoint defaults to an empty history.
+                    assert!(task.history.is_empty());
+                    black_box(task)
+                })
+            })
+        });
+        let _ = group.bench_function(BenchmarkId::new("discovery", history_length), |b| {
+            b.iter(|| black_box(runtime.block_on(client.agent_card()).expect("agent card")))
+        });
+    }
+    group.finish();
+
+    let state = A2aServerState::new_with_auth_token(
+        TaskManager::new(),
+        AgentCard::vtcode_default("http://127.0.0.1"),
+        "benchmark-token",
+    )
+    .expect("slow authenticated server");
+    let router = create_router(state).layer(axum::middleware::from_fn(
+        |request: axum::extract::Request, next: axum::middleware::Next| async move {
+            if request.method() == axum::http::Method::POST {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            next.run(request).await
+        },
+    ));
+    let peer = LoopbackPeer::start(&runtime, router);
+    let client = A2aClient::new(&peer.url)
+        .expect("slow client")
+        .with_bearer_token("benchmark-token");
+    let task = runtime
+        .block_on(client.send_message(MessageSendParams::new(Message::user_text("slow fixture"))))
+        .expect("slow fixture task");
+    let _ = c.bench_function("a2a_boundaries/slow_request", |b| {
+        b.iter(|| black_box(runtime.block_on(client.get_task(task.id.clone())).expect("slow task")))
+    });
+    let _ = c.bench_function("a2a_boundaries/cancel_and_recover", |b| {
+        b.iter(|| {
+            runtime.block_on(async {
+                assert!(
+                    tokio::time::timeout(Duration::from_millis(1), client.get_task(task.id.clone()))
+                        .await
+                        .is_err()
+                );
+                black_box(client.agent_card().await.expect("healthy request after cancellation"))
+            })
+        })
+    });
+
     let peer_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("benches/runtime_paths/mcp_peer.py");
     let python = which::which("python3").expect("python3 for local MCP peer");
     let mut group = c.benchmark_group("mcp_stdio");

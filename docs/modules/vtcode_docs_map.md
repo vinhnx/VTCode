@@ -1077,6 +1077,12 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about `vtcode-exec-events`?", "How does Event taxonomy work?", "How does
     Versioning and compatibility work?"
 
+- **File**: `docs/modules/vtcode_a2a.md`
+  - **Content**: vtcode-a2a
+  - **Topics**: Overview, Module Groups, Key Concepts, Feature Flags, Rules
+  - **User Questions**: "What can you tell me about vtcode-a2a?", "How does Overview work?", "How does Module Groups
+    work?"
+
 - **File**: `docs/modules/vtcode_agent_plugins.md`
   - **Content**: vtcode-agent-plugins
   - **Topics**: Overview, Module Groups, Key Components, Runtime Integration, See Also
@@ -1163,6 +1169,12 @@ below based on the topic area.
   - **Topics**: Discovery, Skill Structure, SKILL.md, Prompting Behavior, Activation Context
   - **User Questions**: "What can you tell me about Agent Skills Guide?", "How does Discovery work?", "How does Skill
     Structure work?"
+
+- **File**: `docs/a2a/README.md`
+  - **Content**: Agent2Agent (A2A) Protocol Support
+  - **Topics**: Overview, Architecture, Usage, JSON-RPC API Reference, Error Handling
+  - **User Questions**: "What can you tell me about Agent2Agent (A2A) Protocol Support?", "How does Overview work?",
+    "How does Architecture work?"
 
 - **File**: `docs/styling/anstyle-crates-research.md`
   - **Content**: Anstyle Git/LS Crates Research & Vtcode Styling Improvements
@@ -1630,6 +1642,7 @@ below based on the topic area.
 
 - "How do I use VT Code inside the Zed editor?"
 - "What is the Agent Client Protocol (ACP) and how is it used?"
+- "What is the Agent2Agent (A2A) protocol?"
 - "How does VT Code conform to the Open Responses specification?"
 - "How do I configure Model Context Protocol (MCP) servers?"
 - "What are lifecycle hooks and how do I configure them?"
@@ -1674,7 +1687,7 @@ below based on the topic area.
 - **Workspace Management**: Automatic project indexing, fuzzy file discovery, and context curation
 - **Tool System**: Modular, extensible tool architecture with 53+ specialized tools
 - **Security**: Enterprise-grade safety with tree-sitter-bash validation, sandboxing, and policy controls
-- **Agent Protocols**: Support for ACP and Open Responses for cross-tool interoperability
+- **Agent Protocols**: Support for ACP, A2A, and Open Responses for cross-tool interoperability
 
 ## Additional Resources
 

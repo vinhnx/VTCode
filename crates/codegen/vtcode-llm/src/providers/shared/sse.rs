@@ -81,8 +81,8 @@ pub(crate) fn drain_and_bound_sse_tail(buf: &mut Vec<u8>, offset: &mut usize) ->
     check_sse_tail_bound(buf.len() - *offset)
 }
 
-// The bound lives in `vtcode-commons` so every SSE consumer (this crate and ACP)
-// shares one limit and one overflow type.
+// The bound lives in `vtcode-commons` so every SSE consumer (this crate, ACP,
+// A2A) shares one limit and one overflow type.
 #[cfg(test)]
 pub(crate) use vtcode_commons::http_body::MAX_SSE_TAIL_BYTES;
 pub(crate) use vtcode_commons::http_body::{SseTailOverflow, check_sse_tail_bound};
