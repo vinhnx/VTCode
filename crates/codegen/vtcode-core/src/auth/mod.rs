@@ -5,12 +5,6 @@
 //! - ACP authentication method handling
 //! - Authentication configuration management
 
-#[cfg(feature = "a2a-server")]
-pub use vtcode_auth::{
-    AuthCallbackOutcome as OAuthResult, OAuthCallbackPage, OAuthProvider,
-    run_auth_code_callback_server as run_oauth_callback_server,
-};
-
 // Re-export config auth types for convenience
 pub use vtcode_config::auth::{
     AuthStatus, OpenRouterOAuthConfig, OpenRouterToken, PkceChallenge, clear_oauth_token, exchange_code_for_token,

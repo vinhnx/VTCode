@@ -61,7 +61,6 @@ absolute-paths-allowed-crates = [
     "vtcode-exec-events",
     "vtcode-acp",
     "vtcode-auth",
-    "vtcode-a2a",
     "vtcode-mcp",
     "vtcode-llm",
     "vtcode-safety",

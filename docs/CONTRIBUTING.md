@@ -87,7 +87,6 @@ Cargo workspace with ~30 crates. Rust stable, MSRV 1.100.1, edition 2024. See
 - **`vtcode-llm/`**: LLM provider abstraction and streaming
 - **`vtcode-skills/`**: Skill discovery, loading, and validation
 - **`vtcode-safety/`**: Command safety detection and sandboxing
-- **`vtcode-a2a/`**: Agent2Agent protocol client and server
 - **`vtcode-mcp/`**: Model Context Protocol client and tool discovery
 - **`crates/codegen/xtask/`**: Release packaging automation
 

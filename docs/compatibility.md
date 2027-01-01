@@ -54,7 +54,6 @@ it.
 | `vtcode-tui-runtime`        | 0.192.3  | 1.100.1 | 2024    | Yes       | TUI/ANSI rendering stack extracted from vtcode-core        |
 | `vtcode-utility-tool-specs` | 0.192.3  | 1.100.1 | 2024    | Yes       | Tool schemas                                               |
 | `vtcode-safety`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Command safety and sandboxing                              |
-| `vtcode-a2a`                | 0.192.3  | 1.100.1 | 2024    | Yes       | Agent2Agent (A2A) protocol client and server               |
 | `vtcode-mcp`                | 0.192.3  | 1.100.1 | 2024    | Yes       | Model Context Protocol                                     |
 | `vtcode-llm`                | 0.192.3  | 1.100.1 | 2024    | Yes       | LLM provider abstraction                                   |
 | `vtcode-skills`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Skill types, discovery, loading, and validation            |
@@ -143,7 +142,6 @@ it.
 | Feature                 | Default | Description                                              | Platform Notes                          |
 | ----------------------- | ------- | -------------------------------------------------------- | --------------------------------------- |
 | `tool-chat`             | Yes     | Compatibility feature flag (currently no-op)             | All platforms                           |
-| `a2a-server`            | No      | Agent-to-Agent protocol HTTP server                      | All platforms                           |
 | `anthropic-api`         | No      | Anthropic API integration and compatibility HTTP server  | All platforms                           |
 | `desktop-notifications` | Yes     | OS desktop notifications                                 | Not on WASM                             |
 | `schema`                | No      | JSON schema export (`vtcode-config`, `vtcode-core`)      | All platforms                           |
@@ -170,7 +168,7 @@ it.
 | ------------- | ------- | ---------------------------------------- | --------------------- |
 | `notify-rust` | 4.19.0  | `desktop-notifications`                  | Linux, macOS, Windows |
 | `schemars`    | 1.2.3   | `schema` (0.9 also appears transitively) | All platforms         |
-| `axum`        | 0.8.9   | Root `anthropic-api`; A2A transitively   | All platforms         |
+| `axum`        | 0.8.9   | Root `anthropic-api`                     | All platforms         |
 
 ---
 

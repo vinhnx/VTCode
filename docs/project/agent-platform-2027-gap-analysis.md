@@ -107,7 +107,7 @@ and agent-written hooks or extensions can run side by side safely.
    explicit lifecycle states, supervisor restart policy in config. No new top-level harness subsystem: config lives under
    `agent.harness`.
 4. Run hooks through the sandbox-aware launch path with a read-only default policy.
-5. Listeners: add `ScheduleAction`-style trigger sources (file watch, inbound webhook via the A2A server) that enqueue a
+5. Listeners: add `ScheduleAction`-style trigger sources (file watch, inbound webhook) that enqueue a
    `Prompt`. Reuse the scheduler store and caps.
 
 ## 3. Environments and computers (N agents to M computers)
@@ -229,7 +229,7 @@ apps, instead of reading threads.
 2. Desktop Inbox view: list every pending `InteractionRequest` from `InteractionRegistry`, answer inline, deep-link to the
    session. Remove the selected-session filter for interaction notifications.
 3. Pair the inbox with pillar 1: each inbox item shows the latest `UserMessage` for context instead of the raw trace.
-4. Later: expose the inbox over A2A or WebMCP for remote answering; interactive MCP Apps as review apps.
+4. Later: expose the inbox over WebMCP for remote answering; interactive MCP Apps as review apps.
 
 **Status (2026-12).** Step 1 shipped as `SessionSummary.needsAttention` with sidebar badges. Step 2 is deferred: each
 desktop window's server runs one session at a time and blocks session switching during a turn, so every pending

@@ -179,7 +179,6 @@ async fn main() -> anyhow::Result<()> {
 | ----------------------- | ------------------------------------- |
 | `tui` (default)         | Terminal UI via crossterm             |
 | `schema`                | JSON Schema generation via `schemars` |
-| `a2a-server`            | Agent2Agent Protocol HTTP server      |
 | `anthropic-api`         | Anthropic-compatible API server       |
 | `desktop-notifications` | Desktop notification support          |
 

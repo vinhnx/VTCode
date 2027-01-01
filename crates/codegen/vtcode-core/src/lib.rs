@@ -149,7 +149,6 @@
 //! including tool implementations, LLM integration, and utility functions.
 
 // Public modules
-pub mod a2a; // Agent2Agent Protocol support
 pub mod acp;
 #[cfg(feature = "anthropic-api")]
 pub mod anthropic_api; // Compatibility facade; canonical implementation lives under llm/providers/anthropic

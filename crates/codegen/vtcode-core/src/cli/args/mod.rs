@@ -457,13 +457,6 @@ pub enum Commands {
         command: crate::mcp::cli::McpCommands,
     },
 
-    /// Agent2Agent (A2A) Protocol
-    #[command(name = "a2a")]
-    A2a {
-        #[command(subcommand)]
-        command: super::super::a2a::cli::A2aCommands,
-    },
-
     /// Authenticated browser editor bridge
     #[command(name = "webmcp")]
     Webmcp {

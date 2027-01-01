@@ -89,7 +89,6 @@ vtcode-utility-tool-specs = { workspace = true }
 vtcode-indexer = { workspace = true }
 vtcode-bash-runner = { workspace = true, features = ["portable-pty"] }
 vtcode-safety = { workspace = true }
-vtcode-a2a = { workspace = true }
 vtcode-mcp = { workspace = true }
 vtcode-llm = { workspace = true, features = ["copilot"] }
 vtcode-skills = { workspace = true }
@@ -114,9 +113,6 @@ notify = "9.0.0"
 notify-rust = { version = "4.17", optional = true }
 ring = { workspace = true }
 
-# A2A (Agent2Agent) Protocol HTTP server support
-axum = { workspace = true, features = ["json", "macros"], optional = true }
-tower = { workspace = true, optional = true }
 strsim = { workspace = true }
 smallvec = { workspace = true }
 clap_mangen = "0.3.3"
@@ -145,9 +141,7 @@ path = "examples/dialoguer_example.rs"
 [features]
 policies = []
 schema = ["dep:schemars", "vtcode-config/schema", "vtcode-commons/schema"]
-a2a-server = ["http-server", "vtcode-a2a/a2a-server"]
-anthropic-api = ["http-server", "vtcode-llm/anthropic-api"]
-http-server = ["dep:axum", "dep:tower"]
+anthropic-api = ["vtcode-llm/anthropic-api"]
 desktop-notifications = ["dep:notify-rust"]
 hotpath = ["dep:hotpath"]
 profiling = ["hotpath", "hotpath/hotpath", "hotpath/hotpath-cpu", "hotpath/futures", "vtcode-llm/profiling"]
@@ -159,6 +153,7 @@ default-target = "x86_64-unknown-linux-gnu"
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dev-dependencies]
+axum = { workspace = true }
 assert_fs = { workspace = true }
 proptest = "1.11"
 criterion = { workspace = true }
@@ -175,7 +170,6 @@ harness = false
 [[bench]]
 name = "runtime_paths"
 harness = false
-required-features = ["a2a-server"]
 
 [lints]
 workspace = true

@@ -6,12 +6,10 @@ pub mod args;
 pub mod input_hardening;
 pub mod man_pages;
 
-pub mod a2a;
 pub mod models_commands;
 pub mod pods_commands;
 pub mod tool_policy_commands;
 
-pub use a2a::*;
 pub use args::*;
 pub use man_pages::*;
 

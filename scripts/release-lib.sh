@@ -395,7 +395,7 @@ trigger_docs_rs_rebuild() {
 	local crates=(
 		vtcode-diff vtcode-commons vtcode-auth vtcode-exec-events vtcode-webmcp vtcode-computer-use vtcode-memory vtcode-macros vtcode-threads
 		vtcode-config vtcode-indexer vtcode-bash-runner vtcode-utility-tool-specs vtcode-eval
-		vtcode-safety vtcode-a2a vtcode-llm vtcode-skills vtcode-agent-plugins vtcode-ui vtcode-mcp
+		vtcode-safety vtcode-llm vtcode-skills vtcode-agent-plugins vtcode-ui vtcode-mcp
 		vtcode-core vtcode-tui-runtime vtcode-acp vtcode
 	)
 	for crate in "${crates[@]}"; do

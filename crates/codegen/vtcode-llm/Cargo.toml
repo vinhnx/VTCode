@@ -64,7 +64,6 @@ wiremock = "0.6.5"
 
 [features]
 default = []
-http-server = ["dep:tokio-stream"]
 copilot = ["dep:portable-pty"]
 anthropic-api = ["dep:axum", "dep:tokio-stream"]
 profiling = ["dep:hotpath", "hotpath/hotpath", "hotpath/hotpath-cpu", "hotpath/futures"]

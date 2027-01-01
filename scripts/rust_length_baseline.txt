@@ -30,7 +30,6 @@
 # (The model_id table exception was resolved 2026-12-12 by splitting rows
 # per provider behind suffixed macro accessors; see table/mod.rs.)
 
-crates/codegen/vtcode-a2a/src/server.rs=924
 crates/codegen/vtcode-config/src/core/provider/mod.rs=830
 crates/codegen/vtcode-config/src/root/mod.rs=991
 crates/codegen/vtcode-core/src/core/agent/events/mod.rs=887

@@ -44,9 +44,6 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
         Commands::Mcp { command } => {
             handle_mcp_command(command, &startup.workspace).await?;
         }
-        Commands::A2a { command } => {
-            vtcode_core::cli::a2a::execute_a2a_command(command).await?;
-        }
         Commands::Webmcp { command } => {
             webmcp::handle_webmcp_command(startup, args, command).await?;
         }

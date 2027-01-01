@@ -243,7 +243,6 @@ New reusable logic belongs in an existing small crate (or a new one) rather than
 | `vtcode-memory`             | Per-session append-only `ThreadEvent` store, derived views, retention, cross-session query. |
 | `vtcode-eval`               | Agent evaluation framework: pass@k/pass^k metrics and outcome verification.                 |
 | `vtcode-safety`             | Command safety detection, execution policies, sandboxing.                                   |
-| `vtcode-a2a`                | Agent2Agent (A2A) protocol client and server.                                               |
 | `vtcode-mcp`                | Model Context Protocol client, provider connections, tool discovery.                        |
 | `xtask`                     | Release packaging automation.                                                               |
 
