@@ -267,7 +267,7 @@ impl OwnedChild {
 }
 
 /// PTY sessions wait and signal synchronously; only the glibc launcher starts them.
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[cfg(all(target_os = "linux", target_env = "gnu", feature = "portable-pty"))]
 impl OwnedChild {
     /// Block until the child exits.
     ///

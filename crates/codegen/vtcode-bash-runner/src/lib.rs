@@ -13,16 +13,11 @@
     clippy::let_underscore_must_use,
     reason = "Process wrappers intentionally detach best-effort tasks and configure commands through bounded builder APIs."
 )]
-//! Cross-platform command runner modeled after VT Code's original bash
-//! wrapper. The crate exposes a trait-based executor so downstream
-//! applications can swap the underlying process strategy (system shell,
-//! pure-Rust emulation, or dry-run logging) while reusing the higher-level
-//! helpers for workspace-safe filesystem manipulation.
+//! Cross-platform process launching for VT Code: pipe and PTY children,
+//! their handles, and process-group cleanup.
 //!
 //! ## Modules
 //!
-//! - [`executor`] - Command execution strategies (process, dry-run, pure-rust)
-//! - [`runner`] - High-level `BashRunner` for workspace-safe operations
 //! - [`pipe`] - Async pipe-based process spawning with unified handles
 //! - [`process`] - Process handle types for PTY and pipe backends
 //! - [`process_group`] - Process group management for reliable cleanup
