@@ -13,6 +13,10 @@ static ARRAY_INDEX_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(\d+)\]
 static MAP_KEY_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\[\"(?:\\.|[^\"\\])*\"\]"#).expect("valid regex"));
 
 static SECTION_HEADINGS: &[(&str, &str, &str)] = &[
+    ("acp", "ACP Bridge", "IDE and Agent Client Protocol integrations."),
+    ("acp.zed", "Zed Integration", "How VT Code connects commands and trust settings to Zed."),
+    ("acp.zed.auth", "Zed Authentication", "Default authentication flow for ACP sessions in Zed."),
+    ("acp.zed.tools", "Zed Tool Bridge", "Which file tools are exposed to the Zed client."),
     ("agent", "Agent Defaults", "Primary model, prompt, and chat behavior."),
     ("agent.checkpointing", "Checkpoints", "Automatic turn snapshots and retention limits."),
     ("agent.circuit_breaker", "Circuit Breaker", "Failure pause thresholds and recovery guardrails."),

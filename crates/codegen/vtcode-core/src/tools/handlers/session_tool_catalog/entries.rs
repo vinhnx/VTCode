@@ -323,6 +323,9 @@ fn surface_allows_tool(surface: SessionSurface, tool_name: &str) -> bool {
             !matches!(tool_name, tools::READ_FILE | tools::LIST_FILES)
         }
         SessionSurface::ReadOnlyChild => true,
+        SessionSurface::Acp => {
+            matches!(tool_name, tools::EXEC_COMMAND | tools::WRITE_STDIN | tools::APPLY_PATCH | tools::CODE_SEARCH)
+        }
     }
 }
 

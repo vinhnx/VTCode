@@ -252,6 +252,7 @@ fn only_the_read_only_child_surface_exposes_read_tools() {
         for (surface, offered) in [
             (SessionSurface::Interactive, false),
             (SessionSurface::AgentRunner, false),
+            (SessionSurface::Acp, false),
             (SessionSurface::ReadOnlyChild, true),
         ] {
             let names = catalog.public_tool_names(

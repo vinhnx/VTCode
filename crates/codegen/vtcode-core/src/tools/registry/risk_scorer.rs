@@ -43,6 +43,7 @@ impl std::fmt::Display for RiskLevel {
 pub(crate) enum ToolSource {
     Internal,
     Mcp,
+    Acp,
 }
 
 impl ToolSource {
@@ -51,6 +52,7 @@ impl ToolSource {
         match self {
             Self::Internal => 100,
             Self::Mcp => 150,
+            Self::Acp => 120,
         }
     }
 }

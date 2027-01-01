@@ -101,6 +101,49 @@ fn advanced_profile_retains_eligible_specialised_and_dynamic_tools() {
     );
 }
 #[test]
+fn acp_surface_exposes_code_search_with_advanced_profile() {
+    let registrations = vec![
+        registration(tools::EXEC_COMMAND)
+            .with_description("Run command")
+            .with_parameter_schema(empty_object_schema()),
+        registration(tools::WRITE_STDIN)
+            .with_description("Write stdin")
+            .with_parameter_schema(empty_object_schema()),
+        registration(tools::APPLY_PATCH)
+            .hidden_from_llm()
+            .with_description("Apply patch")
+            .with_parameter_schema(apply_patch_parameters())
+            .with_behavior(ToolBehavior::apply_patch(ToolMutationModel::Mutating, false, true)),
+        registration(tools::CODE_SEARCH)
+            .with_description("Search code")
+            .with_parameter_schema(empty_object_schema()),
+        registration(tools::LOAD_SKILL)
+            .with_description("Load a skill")
+            .with_parameter_schema(empty_object_schema()),
+    ];
+
+    let catalog = SessionToolCatalog::rebuild_from_registrations(registrations);
+    let names = catalog.public_tool_names(
+        SessionToolsConfig::full_public(
+            SessionSurface::Acp,
+            CapabilityLevel::CodeSearch,
+            ToolDocumentationMode::Full,
+            ToolModelCapabilities::default(),
+        )
+        .with_tool_profile(ToolProfile::AdvancedVtCode),
+    );
+
+    assert_eq!(
+        names,
+        vec![
+            tools::EXEC_COMMAND.to_string(),
+            tools::WRITE_STDIN.to_string(),
+            tools::APPLY_PATCH.to_string(),
+            tools::CODE_SEARCH.to_string(),
+        ]
+    );
+}
+#[test]
 fn rebuild_catalog_uses_public_mcp_alias() {
     let registration = registration("mcp::context7::search")
         .with_catalog_source(ToolCatalogSource::Mcp)

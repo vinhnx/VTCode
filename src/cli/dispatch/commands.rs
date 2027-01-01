@@ -7,6 +7,7 @@ use super::run::{
     handle_analyze_command, handle_ask_single_command, handle_chat_command, handle_resume_session_command,
 };
 use super::skills::dispatch_skills_command;
+use crate::cli::acp::handle_acp_command;
 use crate::cli::adapters::{ask_options, skills_options};
 use crate::cli::anthropic_api::handle_anthropic_api_command;
 use crate::cli::app_server::handle_app_server_command;
@@ -33,6 +34,9 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
     match command {
         Commands::Companion { command } => {
             crate::cli::companion_config::handle_companion_command(startup, command)?;
+        }
+        Commands::AgentClientProtocol { target } => {
+            handle_acp_command(core_cfg, cfg, target).await?;
         }
         Commands::ToolPolicy { command } => {
             vtcode_core::cli::tool_policy_commands::handle_tool_policy_command(command).await?;

@@ -96,7 +96,7 @@ dunce = "1.0"
 memchr = "2.8"
 url = "2.5"
 hotpath = "0.33.0"
-agent-client-protocol = "=5.6.1"
+agent-client-protocol = { version = "=5.6.1", features = ["stdio", "schemars"] }
 uuid = "1.23.2"
 ignore = "0.4"
 ring = "0.17"
@@ -121,6 +121,7 @@ rmcp = { version = "3.9.0", default-features = false }
 # Internal workspace crates
 vtcode-commons = { path = "crates/common/vtcode-commons", version = "0.196.0" }
 vtcode-diff = { path = "crates/common/vtcode-diff", version = "0.196.0" }
+vtcode-acp = { path = "crates/codegen/vtcode-acp", version = "0.196.0" }
 vtcode-auth = { path = "crates/codegen/vtcode-auth", version = "0.196.0" }
 vtcode-config = { path = "crates/codegen/vtcode-config", version = "0.196.0" }
 anstream = "1.0"
@@ -166,6 +167,7 @@ members = [
     "crates/common/vtcode-utility-tool-specs",
     "crates/common/vtcode-agent-plugins",
     "crates/common/vtcode-threads",
+    "crates/codegen/vtcode-acp",
     "crates/codegen/vtcode-auth",
     "crates/codegen/vtcode-bash-runner",
     "crates/codegen/vtcode-config",
@@ -204,6 +206,7 @@ filesnap = { path = "patches/filesnap" }
 openai-harmony = { path = "patches/openai-harmony" }
 vtcode-diff = { path = "crates/common/vtcode-diff" }
 vtcode-commons = { path = "crates/common/vtcode-commons" }
+vtcode-acp = { path = "crates/codegen/vtcode-acp" }
 vtcode-auth = { path = "crates/codegen/vtcode-auth" }
 vtcode-config = { path = "crates/codegen/vtcode-config" }
 vtcode-core = { path = "crates/codegen/vtcode-core" }
@@ -379,6 +382,7 @@ redundant_explicit_links = "deny"
 [dependencies]
 vtcode-bash-runner = { workspace = true }
 vtcode-diff = { workspace = true, features = ["serde"] }
+vtcode-acp = { workspace = true }
 vtcode-commons = { workspace = true }
 vtcode-ui = { workspace = true }
 vtcode-config = { workspace = true }
@@ -528,6 +532,8 @@ codegen-units = 32
 codegen-units = 32
 [profile.dev.package.vtcode-ui]
 codegen-units = 32
+[profile.dev.package.vtcode-acp]
+codegen-units = 16
 
 [profile.dev-optimized]
 inherits = "dev"

@@ -13,6 +13,16 @@ pub(crate) fn read_env_var(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
+/// Parse a boolean environment variable, returning `default` when unset or
+/// unrecognized. Accepted truthy values: `1`, `true`, `yes`, `on`. Accepted
+/// falsy values: `0`, `false`, `no`, `off`. Matching is case-insensitive after
+/// trimming whitespace.
+pub(crate) fn parse_env_bool(name: &str, default: bool) -> bool {
+    read_env_var(name)
+        .and_then(|value| vtcode_commons::utils::parse_bool_env_value(&value))
+        .unwrap_or(default)
+}
+
 /// Serde default returning `true`. Use with `#[serde(default = "default_true")]`.
 pub(crate) const fn default_true() -> bool {
     true

@@ -78,6 +78,7 @@ Cargo workspace with ~30 crates. Rust stable, MSRV 1.100.1, edition 2024. See
 - **`vtcode-ui/`**: Unified UI — design system, theme registry, TUI framework
 - **`vtcode-config/`**: Config loading and schema
 - **`vtcode-bash-runner/`**: Shell execution sandbox
+- **`vtcode-acp/`**: Agent Client Protocol (Zed)
 - **`vtcode-auth/`**: OAuth and credential storage
 - **`vtcode-indexer/`**: Code indexing and search
 - **`vtcode-exec-events/`**: `ThreadEvent` contract and ATIF export

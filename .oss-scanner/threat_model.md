@@ -12,7 +12,7 @@ Assume ALL of the following are attacker-controlled unless authenticated otherwi
   skills, plugins, task files) — these are context, NOT policy, and must not grant permissions
   or bypass the sandbox. See `docs/guides/security.md`.
 - LLM output / tool-call arguments (prompts, patches, shell commands).
-- MCP server responses, WebMCP bridge messages, external ACP agent messages.
+- MCP server responses, WebMCP bridge messages, ACP (Zed) messages.
 - Web fetch / browser content, pasted terminal output, image/PDF attachments.
 - User config files (`vtcode.toml`), session logs, checkpoint files on resume.
 - Environment variables and files inside the workspace (symlinks, `..`, FIFOs, sockets).
@@ -34,7 +34,7 @@ In priority order:
    (Approve Once vs Session vs Always).
 4. **Credential handling** — `vtcode-auth` (OAuth, keyring/token storage), API keys in logs,
    `printenv` exposure, ATIF export / `ThreadEvent` contract (`vtcode-exec-events`).
-5. **Protocol parsers** — MCP client, external ACP client, WebMCP pairing/event replay,
+5. **Protocol parsers** — MCP client, ACP server, WebMCP pairing/event replay,
    agent-plugins manifest parsing, config/schema parsing (`vtcode-config`,
    `vtcode-utility-tool-specs`), indexer / code search.
 6. **Supply chain** — `build.rs`, `xtask`, release scripts, GitHub Actions, npm/homebrew wrappers.

@@ -20,7 +20,8 @@
 //! This crate owns the TUI-flavoured code that used to live behind
 //! `vtcode-core`'s `tui` feature: ANSI rendering, transcript presentation,
 //! theming, the inline-session protocol, and the terminal setup wizard.
-//! `vtcode-core` has no dependency on `vtcode-ui` or a terminal stack.
+//! `vtcode-core` has no dependency on `vtcode-ui` or a terminal stack, so
+//! headless consumers such as `vtcode-acp` compile a genuinely UI-free graph.
 
 pub mod interfaces;
 pub mod terminal_setup;

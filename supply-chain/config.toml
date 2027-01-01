@@ -22,6 +22,9 @@ audit-as-crates-io = true
 [policy.vtcode]
 audit-as-crates-io = false
 
+[policy.vtcode-acp]
+audit-as-crates-io = false
+
 [policy.vtcode-agent-plugins]
 audit-as-crates-io = false
 

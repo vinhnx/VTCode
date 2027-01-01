@@ -4,6 +4,7 @@
 //! call sites continue to access configuration types and helpers through
 //! `vtcode_core::config`.
 
+pub mod acp;
 pub mod api;
 pub mod api_keys;
 pub mod consent;
@@ -20,6 +21,10 @@ pub mod types;
 pub mod validation;
 pub mod validator;
 
+pub use acp::{
+    AgentClientProtocolConfig, AgentClientProtocolTransport, AgentClientProtocolZedConfig,
+    AgentClientProtocolZedToolsConfig, AgentClientProtocolZedWorkspaceTrustMode, WorkspaceTrustLevel,
+};
 pub use api::{
     ConfigLayerView, ConfigReadRequest, ConfigReadResponse, ConfigResetRequest, ConfigResetResponse, ConfigService,
     ConfigWriteRequest, ConfigWriteResponse, ConfigWriteStrategy, ConfigWriteTarget, OverrideMetadata,
@@ -56,7 +61,6 @@ pub use types::{ReasoningEffortLevel, SystemPromptMode, ToolDocumentationMode, U
 pub use validation::validate_model_exists;
 pub use vtcode_config::TimeoutsConfig;
 pub use vtcode_config::WebmcpConfig;
-pub use vtcode_config::WorkspaceTrustLevel;
 pub use vtcode_config::root::{
     KeyboardProtocolConfig, KeyboardProtocolMode, LayoutModeOverride, PtyConfig, ReasoningDisplayMode, ToolDisplayMode,
     ToolOutputMode, UiConfig, UiDisplayMode, UiTranscriptReviewConfig,

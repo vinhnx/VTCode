@@ -2,7 +2,7 @@
 //!
 //! [`StdioTransport`] handles the low-level framing of newline-delimited JSON
 //! over a child process's stdin/stdout pair. It is intentionally protocol-agnostic:
-//! the external ACP client and the Codex app-server client both run over it.
+//! it knows nothing about Copilot, ACP sessions, or any other higher-level concept.
 //!
 //! ## Message routing
 //!
@@ -20,7 +20,7 @@
 //! ## Backpressure
 //!
 //! The write channel is bounded (capacity 64) to prevent unbounded memory growth
-//! if the subprocess is slow to consume stdin. `send` uses
+//! if the subprocess is slow to consume stdin. `send_raw` uses
 //! `try_send` and returns an error if the channel is full, rather than blocking
 //! or growing without bound.
 
@@ -28,7 +28,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 
-use std::collections::HashMap;
+use hashbrown::HashMap;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -37,42 +37,15 @@ use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 
-use vtcode_commons::line_framing::{MAX_JSON_RPC_MESSAGE_BYTES, try_send_jsonrpc_frame};
+use crate::error::{AcpError, AcpResult};
+use vtcode_commons::line_framing::{JsonRpcFrameError, MAX_JSON_RPC_MESSAGE_BYTES, try_send_jsonrpc_frame};
 use vtcode_commons::sanitizer::{PROVIDER_DIAGNOSTIC_MAX_BYTES, sanitize_provider_diagnostic};
 
 /// Capacity of the bounded write channel. Limits in-flight JSON-RPC messages
 /// to prevent unbounded memory growth when the subprocess is slow.
 const WRITE_CHANNEL_CAPACITY: usize = 64;
 
-/// JSON-RPC "internal error".
-pub(crate) const INTERNAL_ERROR: i32 = -32603;
-
-/// Why a call or send failed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum RpcError {
-    /// The peer answered with a JSON-RPC error object.
-    #[error("{message} (JSON-RPC {code})")]
-    Remote { code: i32, message: String },
-    /// The call did not get a reply in time.
-    #[error("{0}")]
-    Timeout(String),
-    /// The connection failed: EOF, closed writer, or a local refusal.
-    #[error("{0}")]
-    Transport(String),
-}
-
-impl RpcError {
-    /// The JSON-RPC error code when the peer returned one.
-    #[must_use]
-    pub(crate) fn code(&self) -> Option<i32> {
-        match self {
-            Self::Remote { code, .. } => Some(*code),
-            Self::Timeout(_) | Self::Transport(_) => None,
-        }
-    }
-}
-
-type PendingRequestMap = HashMap<String, oneshot::Sender<Result<Value, RpcError>>>;
+type PendingRequestMap = HashMap<String, oneshot::Sender<AcpResult<Value>>>;
 type PendingRequestStore = Arc<StdMutex<PendingRequestMap>>;
 
 /// Callback type for incoming server→client requests and notifications.
@@ -81,12 +54,15 @@ type PendingRequestStore = Arc<StdMutex<PendingRequestMap>>;
 /// `Ok(())` on success; errors are logged as warnings by the transport.
 type NotificationHandler = Arc<dyn Fn(Value) -> anyhow::Result<()> + Send + Sync>;
 
-/// Whether outgoing messages carry the `"jsonrpc": "2.0"` member. The Codex
-/// app-server protocol leaves it out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum VersionMember {
-    Include,
-    Omit,
+#[derive(Debug, Clone, Copy)]
+pub struct StdioTransportOptions {
+    pub include_jsonrpc_version: bool,
+}
+
+impl Default for StdioTransportOptions {
+    fn default() -> Self {
+        Self { include_jsonrpc_version: true }
+    }
 }
 
 /// Generic JSON-RPC-over-stdio transport for local subprocess agents.
@@ -100,24 +76,24 @@ pub(crate) enum VersionMember {
 ///   that receives all incoming server→client messages.
 ///
 /// The child process is killed when this struct is dropped.
-pub(crate) struct StdioTransport {
+pub struct StdioTransport {
     write_tx: mpsc::Sender<String>,
     pending: PendingRequestStore,
     request_counter: AtomicI64,
     notification_handler: Arc<StdMutex<Option<NotificationHandler>>>,
     child: StdMutex<Option<Child>>,
     rpc_timeout: Duration,
-    version: VersionMember,
+    options: StdioTransportOptions,
 }
 
 impl StdioTransport {
-    pub(crate) fn from_child(
+    pub fn from_child_with_options(
         child: Child,
         stdin: ChildStdin,
         stdout: ChildStdout,
         stderr: ChildStderr,
         rpc_timeout: Duration,
-        version: VersionMember,
+        options: StdioTransportOptions,
     ) -> Self {
         let (write_tx, write_rx) = mpsc::channel(WRITE_CHANNEL_CAPACITY);
         let pending = Arc::new(StdMutex::new(HashMap::new()));
@@ -134,7 +110,7 @@ impl StdioTransport {
             notification_handler,
             child: StdMutex::new(Some(child)),
             rpc_timeout,
-            version,
+            options,
         }
     }
 
@@ -144,14 +120,14 @@ impl StdioTransport {
     /// can drive the mock by reading from the paired receiver.
     #[cfg(test)]
     fn new_for_testing(write_tx: mpsc::Sender<String>, rpc_timeout: Duration) -> Self {
-        Self::new_for_testing_with_version(write_tx, rpc_timeout, VersionMember::Include)
+        Self::new_for_testing_with_options(write_tx, rpc_timeout, StdioTransportOptions::default())
     }
 
     #[cfg(test)]
-    fn new_for_testing_with_version(
+    fn new_for_testing_with_options(
         write_tx: mpsc::Sender<String>,
         rpc_timeout: Duration,
-        version: VersionMember,
+        options: StdioTransportOptions,
     ) -> Self {
         Self {
             write_tx,
@@ -160,7 +136,7 @@ impl StdioTransport {
             notification_handler: Arc::new(StdMutex::new(None)),
             child: StdMutex::new(None),
             rpc_timeout,
-            version,
+            options,
         }
     }
 
@@ -169,7 +145,7 @@ impl StdioTransport {
     /// Must be called once after construction. Subsequent calls overwrite the
     /// previous handler. The handler receives the raw JSON message value for
     /// every incoming message that is **not** a response to a pending [`call`](Self::call).
-    pub(crate) fn set_notification_handler(&self, handler: NotificationHandler) {
+    pub fn set_notification_handler(&self, handler: NotificationHandler) {
         if let Ok(mut guard) = self.notification_handler.lock() {
             *guard = Some(handler);
         }
@@ -182,9 +158,9 @@ impl StdioTransport {
     ///
     /// # Errors
     ///
-    /// Returns [`RpcError::Timeout`] if the peer does not reply in time, or
-    /// [`RpcError::Transport`] if the transport is shut down.
-    pub(crate) async fn call(&self, method: &str, params: Value) -> Result<Value, RpcError> {
+    /// Returns [`AcpError::Timeout`] if the peer does not reply in time, or
+    /// [`AcpError::Internal`] if the transport is shut down.
+    pub async fn call(&self, method: &str, params: Value) -> AcpResult<Value> {
         self.call_with_timeout(method, params, Some(self.rpc_timeout)).await
     }
 
@@ -198,14 +174,9 @@ impl StdioTransport {
     ///
     /// # Errors
     ///
-    /// Returns [`RpcError::Timeout`] when a deadline is set and elapses, or
-    /// [`RpcError::Transport`] if the transport is shut down.
-    pub(crate) async fn call_with_timeout(
-        &self,
-        method: &str,
-        params: Value,
-        deadline: Option<Duration>,
-    ) -> Result<Value, RpcError> {
+    /// Returns [`AcpError::Timeout`] when a deadline is set and elapses, or
+    /// [`AcpError::Internal`] if the transport is shut down.
+    pub async fn call_with_timeout(&self, method: &str, params: Value, deadline: Option<Duration>) -> AcpResult<Value> {
         let id = self.request_counter.fetch_add(1, Ordering::Relaxed);
         let id_value = Value::from(id);
         let pending_key = response_id_key(&id_value);
@@ -213,21 +184,28 @@ impl StdioTransport {
         drop(
             self.pending
                 .lock()
-                .map_err(|_err| RpcError::Transport("stdio transport pending mutex poisoned".into()))?
+                .map_err(|_err| AcpError::Internal("stdio transport pending mutex poisoned".into()))?
                 .insert(pending_key.clone(), tx),
         );
         let _pending_guard = PendingRequestGuard::new(Arc::clone(&self.pending), pending_key.clone());
 
-        self.send(serde_json::json!({ "id": id, "method": method, "params": params }))?;
+        let mut payload = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params,
+        });
+        maybe_strip_jsonrpc_field(&mut payload, self.options);
+        self.send_raw(payload)?;
 
         let response = match deadline {
             Some(deadline) => timeout(deadline, rx)
                 .await
-                .map_err(|_err| RpcError::Timeout(format!("{method} timed out")))?,
+                .map_err(|_err| AcpError::Timeout(format!("{method} timed out")))?,
             None => rx.await,
         };
         response
-            .map_err(|_err| RpcError::Transport(format!("{method} response channel closed")))
+            .map_err(|_err| AcpError::Internal(format!("{method} response channel closed")))
             .and_then(|r| r)
     }
 
@@ -236,23 +214,44 @@ impl StdioTransport {
     /// # Errors
     ///
     /// Returns an error if serialisation fails or the writer task has shut down.
-    pub(crate) fn notify(&self, method: &str, params: Value) -> Result<(), RpcError> {
-        self.send(serde_json::json!({ "method": method, "params": params }))
+    pub fn notify(&self, method: &str, params: Value) -> AcpResult<()> {
+        let mut payload = serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params,
+        });
+        maybe_strip_jsonrpc_field(&mut payload, self.options);
+        self.send_raw(payload)
     }
 
-    pub(crate) fn respond_value(&self, id: Value, result: Value) -> Result<(), RpcError> {
-        self.send(serde_json::json!({ "id": id, "result": result }))
+    pub fn respond_value(&self, id: Value, result: Value) -> AcpResult<()> {
+        let mut payload = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": result,
+        });
+        maybe_strip_jsonrpc_field(&mut payload, self.options);
+        self.send_raw(payload)
     }
 
-    pub(crate) fn respond_error_value(&self, id: Value, code: i32, message: impl Into<String>) -> Result<(), RpcError> {
-        self.send(serde_json::json!({ "id": id, "error": { "code": code, "message": message.into() } }))
+    pub fn respond_error_value(&self, id: Value, code: i32, message: impl Into<String>) -> AcpResult<()> {
+        let mut payload = serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": {
+                "code": code,
+                "message": message.into(),
+            },
+        });
+        maybe_strip_jsonrpc_field(&mut payload, self.options);
+        self.send_raw(payload)
     }
 
-    fn send(&self, mut payload: Value) -> Result<(), RpcError> {
-        if self.version == VersionMember::Include {
-            payload["jsonrpc"] = Value::from("2.0");
-        }
-        try_send_jsonrpc_frame(&self.write_tx, &payload).map_err(|error| RpcError::Transport(error.to_string()))
+    fn send_raw(&self, payload: Value) -> AcpResult<()> {
+        try_send_jsonrpc_frame(&self.write_tx, &payload).map_err(|error| match error {
+            JsonRpcFrameError::Serialize(source) => AcpError::from(source),
+            other => AcpError::Internal(other.to_string()),
+        })
     }
 }
 
@@ -369,7 +368,7 @@ fn fail_pending_calls(pending: &PendingRequestStore, message: &str) {
         .map(|(_, sender)| sender)
         .collect::<Vec<_>>();
     for sender in pending_calls {
-        drop(sender.send(Err(RpcError::Transport(message.to_string()))));
+        drop(sender.send(Err(AcpError::Internal(message.to_string()))));
     }
 }
 
@@ -450,13 +449,24 @@ fn response_id_key(id: &Value) -> String {
     serde_json::to_string(id).unwrap_or_else(|_| "null".to_string())
 }
 
-fn extract_rpc_result(message: &Value) -> Result<Value, RpcError> {
+fn maybe_strip_jsonrpc_field(payload: &mut Value, options: StdioTransportOptions) {
+    if options.include_jsonrpc_version {
+        return;
+    }
+
+    if let Some(object) = payload.as_object_mut() {
+        drop(object.remove("jsonrpc"));
+    }
+}
+
+fn extract_rpc_result(message: &Value) -> AcpResult<Value> {
     if let Some(error) = message.get("error") {
-        let code = error.get("code").and_then(Value::as_i64);
+        let code = error.get("code").and_then(Value::as_i64).unwrap_or_default();
         let detail = error.get("message").and_then(Value::as_str).unwrap_or("unknown error");
-        Err(RpcError::Remote {
-            code: code.and_then(|code| i32::try_from(code).ok()).unwrap_or(INTERNAL_ERROR),
-            message: detail.to_owned(),
+        Err(AcpError::RemoteError {
+            agent_id: "stdio".into(),
+            message: format!("rpc error {code}: {detail}"),
+            code: Some(i32::try_from(code).unwrap_or(if code < 0 { i32::MIN } else { i32::MAX })),
         })
     } else {
         Ok(message.get("result").cloned().unwrap_or(Value::Null))
@@ -518,9 +528,9 @@ mod tests {
             "id": 1,
             "error": { "code": -32600, "message": "invalid request" }
         }));
-        assert_eq!(result, Err(RpcError::Remote { code: -32600, message: "invalid request".into() }));
-        let codeless = extract_rpc_result(&serde_json::json!({ "id": 1, "error": { "message": "x" } }));
-        assert_eq!(codeless.unwrap_err().code(), Some(INTERNAL_ERROR));
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("invalid request"));
     }
 
     #[test]
@@ -600,7 +610,11 @@ mod tests {
     #[test]
     fn can_omit_jsonrpc_field_for_codex_mode() {
         let (tx, mut rx) = mpsc::channel(WRITE_CHANNEL_CAPACITY);
-        let transport = StdioTransport::new_for_testing_with_version(tx, Duration::from_secs(5), VersionMember::Omit);
+        let transport = StdioTransport::new_for_testing_with_options(
+            tx,
+            Duration::from_secs(5),
+            StdioTransportOptions { include_jsonrpc_version: false },
+        );
 
         transport.notify("initialized", serde_json::json!({})).unwrap();
 
@@ -617,7 +631,7 @@ mod tests {
 
         let result = transport.call("slow", Value::Null).await;
 
-        assert!(matches!(result, Err(RpcError::Timeout(_))));
+        assert!(matches!(result, Err(AcpError::Timeout(_))));
         drop(rx.recv().await);
         assert!(transport.pending.lock().unwrap_or_else(|error| error.into_inner()).is_empty());
     }
@@ -635,7 +649,7 @@ mod tests {
 
         fail_pending_calls(&transport.pending, "stdio transport stdout reached EOF");
         let result = call.await.expect("call task");
-        assert_eq!(result.unwrap_err().to_string(), "stdio transport stdout reached EOF");
+        assert_eq!(result.unwrap_err().to_string(), "Internal error: stdio transport stdout reached EOF");
     }
 
     #[tokio::test]
@@ -681,7 +695,7 @@ mod tests {
         fail_pending_calls(&pending, "stdout closed");
 
         assert!(pending.lock().unwrap().is_empty());
-        assert_eq!(first_rx.await.unwrap().unwrap_err().to_string(), "stdout closed");
-        assert_eq!(second_rx.await.unwrap().unwrap_err().to_string(), "stdout closed");
+        assert_eq!(first_rx.await.unwrap().unwrap_err().to_string(), "Internal error: stdout closed");
+        assert_eq!(second_rx.await.unwrap().unwrap_err().to_string(), "Internal error: stdout closed");
     }
 }

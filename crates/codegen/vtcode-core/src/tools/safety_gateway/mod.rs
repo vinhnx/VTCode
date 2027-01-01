@@ -106,6 +106,8 @@ async fn evaluate(session_id: &str, tool_name: &str, args: &Value) -> SafetyDeci
 
     let source = if tool_name.starts_with("mcp_") {
         ToolSource::Mcp
+    } else if tool_name.starts_with("acp_") {
+        ToolSource::Acp
     } else {
         ToolSource::Internal
     };

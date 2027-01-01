@@ -175,6 +175,15 @@ fn startup_policy_matrix_covers_metadata_ask_interactive_and_tool_paths() {
         false,
         false,
     );
+    assert_policy(
+        Cli::parse_from(["vtcode", "acp", "zed"]),
+        StartupCommandKind::ToolCapable,
+        true,
+        true,
+        true,
+        false,
+        false,
+    );
 }
 
 #[test]
@@ -241,9 +250,12 @@ fn startup_policy_leaves_unclassified_commands_conservative() {
 }
 
 #[test]
-fn startup_policy_allows_interactive_auth_to_be_resolved_later() {
+fn startup_policy_allows_interactive_and_acp_auth_to_be_resolved_later() {
     let interactive = command_startup_policy(&Cli::parse_from(["vtcode"]));
     assert!(interactive.allow_missing_provider_auth());
+
+    let acp = command_startup_policy(&Cli::parse_from(["vtcode", "acp", "zed"]));
+    assert!(acp.allow_missing_provider_auth());
 
     let ask = command_startup_policy(&Cli::parse_from(["vtcode", "ask", "hello"]));
     assert!(!ask.allow_missing_provider_auth());

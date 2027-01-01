@@ -45,6 +45,7 @@
 //! or syntax highlighting defaults exposed by the loader.
 
 mod accessibility;
+pub mod acp;
 pub mod api_keys;
 pub mod auth;
 pub mod codex;
@@ -75,11 +76,14 @@ pub mod types;
 pub mod update;
 pub mod webmcp;
 pub mod workspace_env;
-mod workspace_trust;
 
 #[cfg(test)]
 mod test_support;
 
+pub use acp::{
+    AcpAuthMethod, AgentClientProtocolConfig, AgentClientProtocolTransport, AgentClientProtocolZedConfig,
+    AgentClientProtocolZedToolsConfig, AgentClientProtocolZedWorkspaceTrustMode, WorkspaceTrustLevel,
+};
 pub use computer_use::ComputerUseConfig;
 pub use consent::{
     BUNDLED_SKILLS_SETTING_PATH, CONSENT_ALLOW_DESCRIPTION, CONSENT_ALLOW_LABEL, CONSENT_BODY_REVERSIBLE,
@@ -154,7 +158,6 @@ pub use vtcode_commons::http::PostQuantumTlsPolicy;
 pub use vtcode_commons::ui_protocol::{CommunicationStyle, DiffPreviewMode, ThinkingBlockState};
 pub use webmcp::{RemoteMcpConfig, WebmcpConfig};
 pub use workspace_env::{read_workspace_env_value, remove_workspace_env_value, workspace_env_path};
-pub use workspace_trust::WorkspaceTrustLevel;
 
 // Re-export auth module types
 pub use auth::{
