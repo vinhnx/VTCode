@@ -7,12 +7,14 @@
 
 mod commit_files;
 pub mod reconciler;
+mod refs;
 pub mod verify;
 mod workspace_diff;
 pub mod worktree;
 
 pub(crate) use commit_files::{commit_matching_workspace, write_commit_files};
 pub use reconciler::{ReconcileResult, WorktreeReconciler};
+pub(crate) use refs::describe_refs;
 pub use verify::{DiffVerifier, HeuristicDiffVerifier, VerifyVerdict};
 pub use workspace_diff::{
     ReviewBranch, ReviewCommit, ReviewComparison, ReviewFileTotals, ReviewRefs, WorkspaceReview,

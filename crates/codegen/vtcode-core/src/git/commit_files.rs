@@ -20,7 +20,7 @@ struct TreeFile {
     path: PathBuf,
 }
 
-fn git_output(command: &mut Command) -> Result<Output> {
+pub(super) fn git_output(command: &mut Command) -> Result<Output> {
     command
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
@@ -29,7 +29,7 @@ fn git_output(command: &mut Command) -> Result<Output> {
         .context("run git")
 }
 
-fn git_stdout(command: &mut Command) -> Result<Vec<u8>> {
+pub(super) fn git_stdout(command: &mut Command) -> Result<Vec<u8>> {
     let output = git_output(command)?;
     ensure!(output.status.success(), "git failed: {}", String::from_utf8_lossy(&output.stderr).trim());
     Ok(output.stdout)

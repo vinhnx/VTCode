@@ -90,6 +90,41 @@ fn parsed_arguments_rejects_markup_after_an_unfinished_escape() {
     }
 }
 
+/// A file may contain the text of a marker. The value ends at a marker only when
+/// nothing but closing markup follows it.
+#[test]
+fn parsed_arguments_rejects_a_cut_off_value_that_contains_markup() {
+    for arguments in [
+        r#"{"path":"doc.md","content":"Close with </parameter> and then"#,
+        r#"{"path":"doc.md","content":"Close with </parameter> and then</parameter>"#,
+        r#"{"path":"doc.md","content":"</parameter>\n</invoke>\n"#,
+        r#"{"path":"doc.md","content":"Start with <tool_call> and"#,
+        r#"{"path":"run.sh","content":"cat <</dev/null; echo"#,
+        r#"{"path":"run.sh","content":"cat <</"#,
+        // The second value would be lost without a word.
+        r#"{"path":"doc.md</parameter><parameter name="content">text</parameter>"#,
+    ] {
+        let call = ToolCall::function("call".to_string(), "write_file".to_string(), arguments.to_string());
+        assert!(call.execution_arguments().is_err(), "{arguments}");
+    }
+}
+
+#[test]
+fn parsed_arguments_accepts_only_closing_markup_after_a_value() {
+    for tail in [
+        "</parameter>",
+        "</parameter>\n</invoke>\n</minimax:tool_call>",
+        "</parameter>\n<</invoke>",
+        "</parameter>\n</inv",
+        "</tool_call>",
+        "</parameter>\n\"}",
+    ] {
+        let arguments = format!(r#"{{"path":"a.txt{tail}"#);
+        let call = ToolCall::function("call".to_string(), "read_file".to_string(), arguments.clone());
+        assert_eq!(call.execution_arguments().expect(&arguments), json!({"path": "a.txt"}), "{arguments}");
+    }
+}
+
 #[test]
 fn llm_error_debug_and_json_redact_provider_secrets() {
     let secret = concat!("sk-", "test1234567890abcdefghij");
