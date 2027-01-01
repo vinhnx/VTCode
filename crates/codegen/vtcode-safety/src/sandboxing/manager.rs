@@ -30,7 +30,7 @@ pub enum SandboxTransformError {
 ///
 /// Transforms a `CommandSpec` into an `ExecEnv` by applying the appropriate
 /// sandbox wrapper based on the platform and policy.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct SandboxManager {
     windows_mxc: bool,
 }

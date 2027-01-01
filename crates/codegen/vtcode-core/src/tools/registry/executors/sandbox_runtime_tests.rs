@@ -24,6 +24,8 @@ async fn parse_permissions(
 }
 
 mod escalation;
+#[cfg(windows)]
+mod mxc;
 #[test]
 fn runtime_sandbox_config_maps_workspace_policy_overrides() {
     let mut config = vtcode_config::SandboxConfig {

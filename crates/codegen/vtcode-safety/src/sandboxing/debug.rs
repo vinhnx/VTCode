@@ -69,6 +69,10 @@ impl SandboxDebugResult {
 /// Debug sandbox configuration by running a test command.
 ///
 /// This allows testing sandbox restrictions without affecting production execution.
+///
+/// # Errors
+///
+/// Returns an error, without running the command, when `policy` applies no sandbox.
 #[expect(
     unused_results,
     reason = "Command builder methods configure the owned process command and return a fluent mutable reference."
@@ -104,6 +108,9 @@ pub async fn debug_sandbox(
     let exec_env = manager
         .transform_with_proxy(spec, policy, cwd, linux_launcher, proxy)
         .context("Failed to transform command for sandbox")?;
+    if !exec_env.sandbox_active {
+        anyhow::bail!("The command was not run: the '{}' policy applies no sandbox", policy.description());
+    }
 
     let mut cmd = Command::from(exec_env.to_command());
     cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -195,6 +202,35 @@ mod tests {
     fn test_debug_subcommand() {
         assert_eq!(DebugSubcommand::Seatbelt.sandbox_type(), SandboxType::MacosSeatbelt);
         assert_eq!(DebugSubcommand::Landlock.sandbox_type(), SandboxType::LinuxLandlock);
+    }
+
+    #[tokio::test]
+    async fn a_policy_without_a_sandbox_does_not_run_the_command() {
+        let folder = tempfile::tempdir().expect("folder");
+        let command: &[&str] = if cfg!(windows) {
+            &["cmd", "/d", "/c", "echo ran> ran.txt"]
+        } else {
+            &["/bin/sh", "-c", "echo ran > ran.txt"]
+        };
+        let command: Vec<String> = command.iter().map(ToString::to_string).collect();
+        let policies = [
+            SandboxPolicy::full_access(),
+            SandboxPolicy::ExternalSandbox { description: "test".to_string() },
+        ];
+        let sandbox_types = [
+            SandboxType::None,
+            SandboxType::MacosSeatbelt,
+            SandboxType::LinuxLandlock,
+            SandboxType::WindowsMxc,
+        ];
+        for sandbox_type in sandbox_types.into_iter().filter(SandboxType::is_available) {
+            for policy in &policies {
+                let result = debug_sandbox(sandbox_type, policy, &command, folder.path(), None, None).await;
+                assert!(!folder.path().join("ran.txt").exists(), "{sandbox_type:?} ran the command under {policy:?}");
+                let error = result.expect_err("no sandbox").to_string();
+                assert!(error.contains("not run"), "{error}");
+            }
+        }
     }
 
     #[tokio::test]

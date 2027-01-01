@@ -262,7 +262,7 @@ fn require_supported_tier(probe_output: &[u8]) -> Result<(), SandboxTransformErr
     }
     Err(SandboxTransformError::CreationFailed(
         "this version of Windows cannot enforce the MXC sandbox. Install the latest Windows 11 updates: build \
-         26100.9278 (24H2), 26200.9278 (25H2), 26300.9550 or 28000.2804 (26H1), or later"
+         26100.9278 (24H2), 26200.9278 (25H2), 26300.9550 (26H2) or 28000.2804 (26H1), or later"
             .to_string(),
     ))
 }

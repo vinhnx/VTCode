@@ -671,7 +671,26 @@ pub(super) async fn apply_runtime_sandbox_to_command(
     enforce_sandbox_preflight_guards(requested_command, shell_script, &policy, working_dir).await?;
     let proxy = proxy_for_policy(&policy).await?;
     let endpoints = proxy.as_ref().map(|proxy| proxy.endpoints());
-    transform_command_with_sandbox_policy(command, &policy, working_dir, endpoints, manager)
+    transform_command(command, policy, working_dir, endpoints, manager).await
+}
+
+pub(super) async fn transform_command(
+    command: Vec<String>,
+    policy: SandboxPolicy,
+    sandbox_cwd: &Path,
+    proxy: Option<ProxyEndpoints>,
+    manager: &SandboxManager,
+) -> Result<Vec<String>> {
+    if !manager.uses_windows_mxc(&policy) {
+        return transform_command_with_sandbox_policy(command, &policy, sandbox_cwd, proxy, manager);
+    }
+    // Checking that MXC works starts a process and can take up to 30 seconds.
+    let (sandbox_cwd, manager) = (sandbox_cwd.to_path_buf(), manager.clone());
+    tokio::task::spawn_blocking(move || {
+        transform_command_with_sandbox_policy(command, &policy, &sandbox_cwd, proxy, &manager)
+    })
+    .await
+    .context("set up the MXC sandbox")?
 }
 
 /// One proxy per distinct allowlist, kept alive for the process so descendants

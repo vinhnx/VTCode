@@ -250,8 +250,8 @@ VT Code does not include it, and it stays off until you choose it. Turning on `s
 [required telemetry to Microsoft](https://github.com/microsoft/mxc/blob/main/docs/telemetry.md) that cannot be turned
 off.
 
-1. Install a recent Windows 11 update: build 26100.9278 (24H2), 26200.9278 (25H2), 26300.9550 or 28000.2804 (26H1), or
-   later. On older builds, commands are refused.
+1. Install a recent Windows 11 update: build 26100.9278 (24H2), 26200.9278 (25H2), 26300.9550 (26H2) or 28000.2804
+   (26H1), or later. On older builds, commands are refused.
 2. Download `mxc-release-binaries.zip` from the [MXC releases](https://github.com/microsoft/mxc/releases), or install the
    npm package `@microsoft/mxc-sdk`. Set `MXC_BIN_DIR` to the folder that contains `x64\wxc-exec.exe` (or
    `arm64\wxc-exec.exe`). Use a full path. `PATH` is not searched, and a copy in the workspace, another writable folder,
@@ -281,6 +281,7 @@ Limits:
 - `vtcode.exe` must not be in the workspace, because a command could replace it. This affects working on VT Code with its
   own debug build.
 - While a command runs, its workspace and working folder cannot be renamed or deleted.
+- A command, its environment variables, and the sandbox rules must together fit in about 24 KB. Larger ones are refused.
 - Commands get no interactive terminal; full-screen programs do not work.
 - Git Bash needs Git for Windows 2.98 or later. With older versions, set the `SHELL` environment variable to the full path
   of `powershell.exe` or `cmd.exe`.

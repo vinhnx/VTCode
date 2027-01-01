@@ -4,10 +4,10 @@ use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::windows::fs::OpenOptionsExt;
-use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use std::os::windows::io::{AsRawHandle, FromRawHandle, IntoRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
@@ -22,7 +22,7 @@ use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation, SetInformationJobObject,
 };
-use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, GetCurrentProcess};
 
 use super::super::manager::SandboxTransformError;
 use super::super::policy::SandboxPolicy;
@@ -94,6 +94,9 @@ fn probe(executable: &Path) -> io::Result<Vec<u8>> {
 /// Run `command` in MXC with this process's environment, working directory and
 /// standard streams, and return its exit code.
 ///
+/// This process joins a job object that ends the command, and everything else
+/// this process started, when this process ends. Call it once, then exit.
+///
 /// # Errors
 ///
 /// Returns an error, without having run the command, when any part of the
@@ -116,7 +119,7 @@ pub fn run_in_mxc(launch: &MxcLaunch, command: &[String]) -> Result<i32> {
         );
     }
 
-    let job = KillOnCloseJob::new().context("create the job object for MXC")?;
+    join_kill_on_close_job().context("set up the job object for MXC")?;
     // The request goes through the environment to keep the command's variables
     // off the command line and out of files. They must not affect MXC itself.
     let mut child = Command::new(&launch.executable)
@@ -125,10 +128,6 @@ pub fn run_in_mxc(launch: &MxcLaunch, command: &[String]) -> Result<i32> {
         .env(REQUEST_ENV, request)
         .spawn()
         .with_context(|| format!("start {}", launch.executable.display()))?;
-    if let Err(error) = job.assign(&child) {
-        drop(child.kill());
-        return Err(error).context("add MXC to its job object");
-    }
     let code = child.wait().context("wait for MXC")?.code().unwrap_or(MXC_ERROR);
     if code == MXC_ERROR && command.first().is_some_and(|program| is_posix_shell(program)) {
         bail!("the shell did not start. Git Bash needs Git for Windows 2.98 or later; use cmd or PowerShell instead");
@@ -262,54 +261,48 @@ fn find_program(program: &str, cwd: &Path, search_path: Option<&OsStr>) -> Optio
         .find(|candidate| candidate.is_file())
 }
 
-/// A job object that ends its processes when this process ends for any reason,
-/// so stopping the launcher also stops the command.
-struct KillOnCloseJob(OwnedHandle);
-
-impl KillOnCloseJob {
-    #[expect(
-        unsafe_code,
-        reason = "Job objects require the Win32 FFI; the handle is validated and RAII-owned"
-    )]
-    fn new() -> io::Result<Self> {
-        // SAFETY: Both pointers may be null: default security and no name.
-        let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-        if handle.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: CreateJobObjectW returned a valid, uniquely owned handle.
-        let job = Self(unsafe { OwnedHandle::from_raw_handle(handle) });
-
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        let size = u32::try_from(size_of_val(&limits)).map_err(io::Error::other)?;
-        // SAFETY: The job handle is live, and the pointer and size describe
-        // `limits`, which has the type this information class expects.
-        let set = unsafe {
-            SetInformationJobObject(
-                job.0.as_raw_handle(),
-                JobObjectExtendedLimitInformation,
-                std::ptr::from_ref(&limits).cast(),
-                size,
-            )
-        };
-        if set == 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(job)
-        }
+/// Put this process in a job object that ends all its processes when this
+/// process ends for any reason. Processes started later are in the job from
+/// their first instruction, so none can outlive this one.
+#[expect(
+    unsafe_code,
+    reason = "Job objects require the Win32 FFI; the handle is validated and RAII-owned"
+)]
+fn join_kill_on_close_job() -> io::Result<()> {
+    // SAFETY: Both pointers may be null: default security and no name.
+    let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if handle.is_null() {
+        return Err(io::Error::last_os_error());
     }
+    // SAFETY: CreateJobObjectW returned a valid, uniquely owned handle.
+    let job = unsafe { OwnedHandle::from_raw_handle(handle) };
 
-    #[expect(unsafe_code, reason = "Adding a process to a job object requires the Win32 FFI")]
-    fn assign(&self, child: &Child) -> io::Result<()> {
-        // SAFETY: Both handles are live for the duration of the call.
-        let assigned = unsafe { AssignProcessToJobObject(self.0.as_raw_handle(), child.as_raw_handle()) };
-        if assigned == 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(())
-        }
+    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    let size = u32::try_from(size_of_val(&limits)).map_err(io::Error::other)?;
+    // SAFETY: The job handle is live, and the pointer and size describe
+    // `limits`, which has the type this information class expects.
+    let set = unsafe {
+        SetInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectExtendedLimitInformation,
+            std::ptr::from_ref(&limits).cast(),
+            size,
+        )
+    };
+    if set == 0 {
+        return Err(io::Error::last_os_error());
     }
+    // SAFETY: GetCurrentProcess has no preconditions and always succeeds.
+    let this_process = unsafe { GetCurrentProcess() };
+    // SAFETY: Both handles are live for the duration of the call.
+    let assigned = unsafe { AssignProcessToJobObject(job.as_raw_handle(), this_process) };
+    if assigned == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // Closing the handle would end this process, so Windows closes it at exit.
+    let _open_handle = job.into_raw_handle();
+    Ok(())
 }
 
 #[cfg(test)]

@@ -400,11 +400,12 @@ wraps commands as `vtcode sandbox-exec --mxc-launch <json> -- <command>`. The la
 - Rules follow the path name, so the launcher keeps the writable roots and the folders that hold a protected path open
   while the command runs. Windows then refuses to rename or replace them. A root that is reached through a link in another
   writable folder is refused.
-- A job object ends the command when the launcher ends.
+- The launcher joins a kill-on-close job object before it starts `wxc-exec.exe`, so the command and its child processes
+  end when the launcher ends, even if the launcher is killed.
 - `wxc-exec.exe --probe` must report the `base-container` tier. Other tiers may ignore read-only and hidden paths.
 
 User setup, telemetry, and limits are in [Windows sandbox (MXC)](../guides/security.md#windows-sandbox-mxc).
-`tests/mxc_sandbox_integration.rs` runs the real binary and is skipped when MXC cannot run.
+`tests/mxc_sandbox_integration.rs` runs the real binary. It is skipped when `MXC_BIN_DIR` is not set or Windows is too old.
 
 ### Rule-file layers
 

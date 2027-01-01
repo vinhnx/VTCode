@@ -22,7 +22,7 @@ pub enum DebugCommand {
         command: Vec<String>,
     },
 
-    /// Run a command under Microsoft MXC on Windows (needs `sandbox.windows_backend = "mxc"`).
+    /// Run a command under Microsoft MXC on Windows (needs `sandbox.enabled = true` and `sandbox.windows_backend = "mxc"`).
     Mxc {
         /// Command and arguments to run (all following values are passed through).
         #[arg(
