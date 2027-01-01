@@ -5,9 +5,7 @@ use super::links::{
 use super::tables::{TableBuffer, render_table};
 use super::{LIST_INDENT_WIDTH, MarkdownLine};
 use crate::tui::ui::theme::ThemeStyles;
-use crate::tui::utils::transcript::{
-    has_explicit_path_syntax, quoted_path_ranges, token_ranges, trim_transcript_token_bounds,
-};
+use crate::tui::utils::transcript::{detect_link_matches, has_explicit_path_syntax};
 use anstyle::Style;
 use pulldown_cmark::{CodeBlockKind, Tag, TagEnd};
 use std::cmp::max;
@@ -19,13 +17,6 @@ const COMMON_FILE_EXTENSIONS: &[&str] = &[
     "sass", "less", "xml", "ini", "cfg", "conf", "env", "lock", "txt",
 ];
 const COMMON_FILE_NAMES: &[&str] = &["Makefile", "Dockerfile"];
-
-#[derive(Clone, Debug)]
-struct FileLinkMatch {
-    start: usize,
-    end: usize,
-    target: String,
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct ListState {
@@ -378,61 +369,13 @@ pub(crate) fn append_text(text: &str, ctx: &mut MarkdownContext<'_>) {
     }
 }
 
-fn detect_file_link_matches(text: &str) -> Vec<FileLinkMatch> {
-    let mut matches = Vec::new();
-
-    for quoted in quoted_path_ranges(text) {
-        if let Some(link_match) = build_file_link_match(text, quoted.start, quoted.end) {
-            matches.push(link_match);
-        }
-    }
-
-    for token in token_ranges(text) {
-        if matches
-            .iter()
-            .any(|existing| token.start < existing.end && token.end > existing.start)
-        {
-            continue;
-        }
-
-        if let Some(link_match) = build_file_link_match(text, token.start, token.end) {
-            matches.push(link_match);
-        }
-    }
-
-    matches.sort_by_key(|link_match| link_match.start);
-    matches.dedup_by(|left, right| left.start == right.start && left.end == right.end);
-
-    matches
-}
-
-fn build_file_link_match(text: &str, token_start: usize, token_end: usize) -> Option<FileLinkMatch> {
-    let token = &text[token_start..token_end];
-    let (trimmed_start, trimmed_end) = trim_transcript_token_bounds(token);
-    if trimmed_start >= trimmed_end {
-        return None;
-    }
-
-    let start = token_start + trimmed_start;
-    let end = token_start + trimmed_end;
-    let candidate = text[start..end].trim();
-    if candidate.is_empty() {
-        return None;
-    }
-
+fn file_link_target(candidate: &str) -> Option<String> {
+    let candidate = candidate.trim();
     if !may_be_file_link(candidate) {
         return None;
     }
-
     let parsed = parse_editor_target(candidate)?;
-    let stripped = parsed.path().to_string_lossy();
-    if stripped.is_empty() || !looks_like_markdown_path(&stripped) {
-        return None;
-    }
-
-    let target = parsed.canonical_string();
-
-    Some(FileLinkMatch { start, end, target })
+    looks_like_markdown_path(&parsed.path().to_string_lossy()).then(|| parsed.canonical_string())
 }
 
 /// Cheap reject for prose words, which are nearly every token.
@@ -496,7 +439,7 @@ fn append_text_segment(segment: &str, ctx: &mut MarkdownContext<'_>, style: Styl
         return;
     }
 
-    let matches = detect_file_link_matches(segment);
+    let matches = detect_link_matches(segment, file_link_target);
     if matches.is_empty() {
         ctx.current_line.push_segment_with_link(style, segment, None::<String>);
         return;

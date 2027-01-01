@@ -108,6 +108,35 @@ fn location_paren_suffix_start(token: &str) -> Option<usize> {
     valid.then_some(paren_start)
 }
 
+/// A detected link and its byte range in the scanned text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LinkMatch<T> {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) target: T,
+}
+
+/// Links in `text` in order: quoted paths first, then the tokens they left
+/// free. `resolve` sees each candidate without its surrounding punctuation.
+pub(crate) fn detect_link_matches<T>(text: &str, resolve: impl Fn(&str) -> Option<T>) -> Vec<LinkMatch<T>> {
+    let link_at = |range: Range<usize>| {
+        let (from, to) = trim_transcript_token_bounds(&text[range.clone()]);
+        let (start, end) = (range.start + from, range.start + to);
+        (start < end)
+            .then(|| resolve(&text[start..end]))?
+            .map(|target| LinkMatch { start, end, target })
+    };
+    let mut matches: Vec<_> = quoted_path_ranges(text).filter_map(&link_at).collect();
+    for token in token_ranges(text) {
+        let taken = matches.iter().any(|link| token.start < link.end && token.end > link.start);
+        if !taken {
+            matches.extend(link_at(token));
+        }
+    }
+    matches.sort_by_key(|link| link.start);
+    matches
+}
+
 #[cfg(test)]
 mod tests {
     use super::{

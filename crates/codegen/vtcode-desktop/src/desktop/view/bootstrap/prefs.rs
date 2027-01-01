@@ -36,11 +36,11 @@ impl DesktopView {
                 let destinations =
                     preferences::FileOpenDestination::offered(view.preferences.file_open_destination(), &detected);
                 view.settings_selects.file_destination_select.update(cx, |state, cx| {
-                    state.set_items(preferences::FileDestinationOption::for_destinations(&destinations), window, cx);
+                    state.set_items(choice_options(&destinations), window, cx);
                 });
                 let terminals = preferences::CliTerminal::offered(view.preferences.cli_terminal(), &detected);
                 view.settings_selects.cli_terminal_select.update(cx, |state, cx| {
-                    state.set_items(preferences::CliTerminalOption::for_terminals(&terminals), window, cx);
+                    state.set_items(choice_options(&terminals), window, cx);
                 });
                 view.files_pane.installed_apps = detected;
             });

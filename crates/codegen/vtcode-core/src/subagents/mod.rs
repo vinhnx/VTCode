@@ -252,6 +252,14 @@ pub struct SubagentController {
 impl Clone for SubagentController {
     fn clone(&self) -> Self {
         self.background_completion_owners.fetch_add(1, Ordering::Relaxed);
+        self.share(true)
+    }
+}
+
+impl SubagentController {
+    /// Another handle on the same controller. Only an owning handle keeps the
+    /// background completion monitor alive, and the caller must count it.
+    fn share(&self, background_completion_monitor_owner: bool) -> Self {
         Self {
             admission: Arc::clone(&self.admission),
             matrix: Arc::clone(&self.matrix),
@@ -268,7 +276,7 @@ impl Clone for SubagentController {
             background_completion_monitor: Arc::clone(&self.background_completion_monitor),
             shutdown_handles: Arc::clone(&self.shutdown_handles),
             background_completion_owners: Arc::clone(&self.background_completion_owners),
-            background_completion_monitor_owner: true,
+            background_completion_monitor_owner,
         }
     }
 }

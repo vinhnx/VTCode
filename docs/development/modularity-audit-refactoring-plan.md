@@ -399,19 +399,10 @@ production pairs with identical bodies, verified by reading both sides:
 | `TtyCapabilities` + `detect()` | `vtcode-core` `utils/tty.rs:27,52`, `vtcode-ui` `tui/utils/tty.rs:27,52` | Single definition in `vtcode-commons` (both crates already depend on it); re-export from both current paths — Done (`fa7cf0504`); `pub` re-export from core, `pub(crate)` from ui |
 | `send_raw` frame writer (+ size const) | `vtcode-acp` `transport.rs:268`, `vtcode-llm` `copilot/transport.rs:223` | Shared JSON-RPC framing helper in `vtcode-commons`; keep per-crate error types at the edges — Done (`29b5a3f45`): limit const, `JsonRpcFrameError`, `try_send_jsonrpc_frame` in `vtcode_commons::line_framing` |
 
-**Transport twins (found during N1.4, larger follow-up):** the two `StdioTransport`
-implementations (`vtcode-acp/src/transport.rs` 727 lines,
-`vtcode-llm/src/copilot/transport.rs` 625 lines) are near-clones beyond
-`send_raw` — whole-file diff is 547 lines, diverging mainly in pending-key type
-(`String` vs `i64`), the acp `jsonrpc`-field strip option, and reader dispatch.
-Unifying them (one transport in commons or acp, llm depending on it, generic
-over pending key) is a separate high-value phase; the bounded-line reader and
-send framing are already shared (`line_framing.rs`). Assessed 2026-12-12 and
-deferred: `vtcode-acp` is published, so its `StdioTransport` shape is API; the
-copilot copy keys pending requests by `i64` and converts through its own error
-type; and acp's `new_for_testing` is `#[cfg(test)]`-private, which dependent
-crates' tests cannot see (needs a feature-gated test-support surface). That
-API/compatibility cost outweighs the duplication saving for now.
+**Transport twins (found during N1.4):** the two `StdioTransport` copies in
+`vtcode-acp` and `vtcode-llm` are now one, in
+`vtcode_commons::stdio_transport`. Tests connect to it over in-memory streams,
+so no test-only constructor is needed.
 
 Risk is low: each pair is byte-identical after whitespace normalization, so
 behavior cannot drift between the copies today. The preserved-parts pair is

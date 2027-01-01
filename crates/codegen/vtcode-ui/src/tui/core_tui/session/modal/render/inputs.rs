@@ -11,23 +11,8 @@ pub(super) fn render_modal_search(
     search: &ModalSearchState,
     input_styles: &InputStyles,
 ) {
-    if area.width == 0 || area.height == 0 {
-        return;
-    }
-
-    let input_widget = Input::new(search.label.as_str())
-        .placeholder(search.placeholder.as_deref().unwrap_or("Type to filter..."))
-        .prompt(">")
-        .styles(input_styles.clone());
-
-    let mut input_state = InputState::new();
-    input_state.set_value(search.query.clone());
-    input_state.set_focused(true);
-    for _ in 0..search.query.chars().count() {
-        input_state.move_right();
-    }
-
-    frame.render_stateful_widget(&input_widget, area, &mut input_state);
+    let field = (search.label.as_str(), search.placeholder.as_deref(), search.query.as_str());
+    crate::tui::core_tui::session::list_panel::render_search_field(frame, area, field, input_styles);
 }
 
 pub(super) fn render_secure_prompt(

@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::process::Command;
 use tokio::sync::broadcast;
-use vtcode_acp::{AcpError, StdioTransport, StdioTransportOptions};
+use vtcode_commons::stdio_transport::{StdioTransport, VersionField};
 use vtcode_config::{AgentCodexAppServerConfig, VTCodeConfig};
 
 pub(crate) const CODEX_PROVIDER: &str = "codex";
@@ -57,7 +57,7 @@ impl CodexAppServerClient {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let mut child = command.spawn().map_err(|err| {
+        let child = command.spawn().map_err(|err| {
             if err.kind() == std::io::ErrorKind::NotFound {
                 codex_cli_unavailable_error()
             } else {
@@ -65,26 +65,11 @@ impl CodexAppServerClient {
             }
         })?;
 
-        let stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| anyhow!("codex app-server stdin was not piped"))?;
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| anyhow!("codex app-server stdout was not piped"))?;
-        let stderr = child
-            .stderr
-            .take()
-            .ok_or_else(|| anyhow!("codex app-server stderr was not piped"))?;
-        let transport = Arc::new(StdioTransport::from_child_with_options(
+        let transport = Arc::new(StdioTransport::from_child(
             child,
-            stdin,
-            stdout,
-            stderr,
             Duration::from_secs(DEFAULT_RPC_TIMEOUT_SECS),
-            StdioTransportOptions { include_jsonrpc_version: false },
-        ));
+            VersionField::Omitted,
+        )?);
         let refresh_handler = Arc::new(Mutex::new(None));
         let (event_tx, _) = broadcast::channel(256);
         install_event_handler(&transport, event_tx.clone(), Arc::clone(&refresh_handler));
@@ -198,7 +183,8 @@ impl CodexAppServerClient {
     }
 
     pub(crate) fn respond_to_server_request(&self, id: Value, result: Value) -> Result<()> {
-        self.transport.respond_value(id, result).map_err(|err| anyhow!(err.to_string()))
+        self.transport.respond(id, result)?;
+        Ok(())
     }
 
     fn request<'a, T>(&'a self, method: &'a str, params: Value) -> impl Future<Output = Result<T>> + 'a
@@ -226,7 +212,7 @@ impl CodexAppServerClient {
                     return serde_json::from_value(response)
                         .with_context(|| format!("failed to decode codex app-server response for {method}"));
                 }
-                Err(err) if is_server_overloaded_error(&err) => {
+                Err(err) if err.code() == Some(SERVER_OVERLOADED_ERROR_CODE) => {
                     attempts += 1;
                     if retry_policy == RequestRetryPolicy::Idempotent && attempts < IDEMPOTENT_REQUEST_RETRY_LIMIT {
                         tokio::time::sleep(idempotent_retry_delay(attempts)).await;
@@ -236,8 +222,7 @@ impl CodexAppServerClient {
                         .with_context(|| format!("codex app-server request failed: {method}"));
                 }
                 Err(err) => {
-                    return Err(anyhow!(err.to_string()))
-                        .with_context(|| format!("codex app-server request failed: {method}"));
+                    return Err(err).with_context(|| format!("codex app-server request failed: {method}"));
                 }
             }
         }
@@ -279,7 +264,7 @@ fn install_event_handler(
     refresh_handler: Arc<Mutex<Option<RefreshHandler>>>,
 ) {
     let notification_transport = Arc::clone(transport);
-    transport.set_notification_handler(Arc::new(move |message| {
+    transport.set_notification_handler(move |message| {
         let method = message.get("method").and_then(Value::as_str);
         let params = message.get("params").cloned().unwrap_or(Value::Null);
         let id = message.get("id").cloned();
@@ -300,7 +285,7 @@ fn install_event_handler(
         }
 
         Ok(())
-    }));
+    });
 }
 
 async fn initialize_connection(transport: &Arc<StdioTransport>, sidecar_cfg: &AgentCodexAppServerConfig) -> Result<()> {
@@ -321,11 +306,9 @@ async fn initialize_connection(transport: &Arc<StdioTransport>, sidecar_cfg: &Ag
         ),
     )
     .await
-    .with_context(|| format!("failed to initialize Codex app-server within {}s", sidecar_cfg.startup_timeout_secs))?
-    .map_err(|err| anyhow!(err.to_string()))?;
-    transport
-        .notify("initialized", json!({}))
-        .map_err(|err| anyhow!(err.to_string()))
+    .with_context(|| format!("failed to initialize Codex app-server within {}s", sidecar_cfg.startup_timeout_secs))??;
+    transport.notify("initialized", json!({}))?;
+    Ok(())
 }
 
 async fn handle_refresh_request(
@@ -336,7 +319,7 @@ async fn handle_refresh_request(
 ) {
     let refresh_handler = refresh_handler.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     let Some(refresh_handler) = refresh_handler else {
-        let _ = transport.respond_error_value(
+        let _ = transport.respond_error(
             id,
             SERVER_ERROR_CODE,
             "VT Code does not have a ChatGPT token refresh handler configured",
@@ -347,8 +330,7 @@ async fn handle_refresh_request(
     let params: ChatGptAuthTokensRefreshParams = match serde_json::from_value(params) {
         Ok(params) => params,
         Err(err) => {
-            let _ =
-                transport.respond_error_value(id, SERVER_ERROR_CODE, format!("invalid ChatGPT refresh request: {err}"));
+            let _ = transport.respond_error(id, SERVER_ERROR_CODE, format!("invalid ChatGPT refresh request: {err}"));
             return;
         }
     };
@@ -358,7 +340,7 @@ async fn handle_refresh_request(
             let result = match serde_json::to_value(tokens) {
                 Ok(value) => value,
                 Err(err) => {
-                    let _ = transport.respond_error_value(
+                    let _ = transport.respond_error(
                         id,
                         SERVER_ERROR_CODE,
                         format!("failed to encode ChatGPT refresh response: {err}"),
@@ -366,10 +348,10 @@ async fn handle_refresh_request(
                     return;
                 }
             };
-            let _ = transport.respond_value(id, result);
+            let _ = transport.respond(id, result);
         }
         Err(err) => {
-            let _ = transport.respond_error_value(id, SERVER_ERROR_CODE, err.to_string());
+            let _ = transport.respond_error(id, SERVER_ERROR_CODE, err.to_string());
         }
     }
 }
@@ -494,10 +476,6 @@ fn validate_listen_target(listen: &str) -> Result<&str> {
         bail!("app-server listen target cannot be empty");
     }
     Ok(listen)
-}
-
-fn is_server_overloaded_error(err: &AcpError) -> bool {
-    matches!(err, AcpError::RemoteError { code: Some(SERVER_OVERLOADED_ERROR_CODE), .. })
 }
 
 fn idempotent_retry_delay(attempt: usize) -> Duration {

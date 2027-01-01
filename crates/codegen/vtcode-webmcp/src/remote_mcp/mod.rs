@@ -142,12 +142,12 @@ impl RemoteMcpServerConfig {
 
     /// Validate URL, authentication, and resource bounds.
     pub fn validate(&self) -> WebmcpResult<()> {
-        if !is_valid_https_url(&self.public_url) {
+        if !is_plain_url(&self.public_url, &["https"]) {
             return Err(WebmcpError::InvalidRequest(
                 "remote MCP public URL must be absolute HTTPS without credentials, query, or fragment".to_string(),
             ));
         }
-        if !is_valid_https_url(&self.authorization_server) {
+        if !is_plain_url(&self.authorization_server, &["https"]) {
             return Err(WebmcpError::InvalidRequest(
                 "remote MCP authorization-server URL must be absolute HTTPS without credentials, query, or fragment"
                     .to_string(),
@@ -162,7 +162,7 @@ impl RemoteMcpServerConfig {
             ));
         }
         if let Some(prefix) = self.citation_url_prefix.as_ref()
-            && !is_valid_citation_url_prefix(prefix)
+            && !is_plain_url(prefix, &["http", "https"])
         {
             return Err(WebmcpError::InvalidRequest(
                 "remote MCP citation URL prefix must be an absolute HTTP(S) URL without credentials, query, or fragment"
@@ -232,17 +232,10 @@ impl RemoteMcpServerConfig {
     }
 }
 
-fn is_valid_https_url(url: &Url) -> bool {
-    url.scheme() == "https"
-        && url.host_str().is_some_and(|host| !host.is_empty())
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.query().is_none()
-        && url.fragment().is_none()
-}
-
-fn is_valid_citation_url_prefix(url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https")
+/// Whether `url` is a plain endpoint: one of `schemes`, a host, and no
+/// credentials, query or fragment.
+pub(crate) fn is_plain_url(url: &Url, schemes: &[&str]) -> bool {
+    schemes.contains(&url.scheme())
         && url.host_str().is_some_and(|host| !host.is_empty())
         && url.username().is_empty()
         && url.password().is_none()

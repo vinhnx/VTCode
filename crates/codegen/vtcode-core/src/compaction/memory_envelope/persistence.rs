@@ -233,16 +233,21 @@ pub(super) fn extract_compaction_summary(compacted: &[Message], original_history
 /// (32-char ASCII-safe prefix). Callers that match envelope names must use
 /// this, not the raw session id.
 pub fn sanitize_session_id(session_id: &str) -> String {
-    session_id
-        .chars()
+    filename_safe_id(session_id, 32)
+}
+
+/// At most `max_chars` of `id`, with every character that is not safe in a
+/// file name replaced by `_`.
+pub(crate) fn filename_safe_id(id: &str, max_chars: usize) -> String {
+    id.chars()
         .map(|c| {
-            if c.is_alphanumeric() || c == '_' || c == '-' {
+            if c.is_alphanumeric() || matches!(c, '_' | '-') {
                 c
             } else {
                 '_'
             }
         })
-        .take(32)
+        .take(max_chars)
         .collect()
 }
 

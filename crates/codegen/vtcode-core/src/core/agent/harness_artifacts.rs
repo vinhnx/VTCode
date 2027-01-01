@@ -184,7 +184,7 @@ pub fn archive_completed_current_task(workspace_root: &Path, session_id: &str) -
     fs::create_dir_all(&archive_dir).with_context(|| format!("create task archive dir {}", archive_dir.display()))?;
     let archive_name = format!(
         "current_task-{}-{}-{}.md",
-        filename_safe_id(session_id, 64),
+        crate::compaction::memory_envelope::filename_safe_id(session_id, 64),
         chrono::Utc::now().format("%Y%m%dT%H%M%SZ"),
         uuid::Uuid::new_v4()
     );
@@ -192,21 +192,6 @@ pub fn archive_completed_current_task(workspace_root: &Path, session_id: &str) -
     fs::rename(&task_path, &archive_path)
         .with_context(|| format!("archive completed task tracker to {}", archive_path.display()))?;
     Ok(Some(archive_path))
-}
-
-/// Filename-safe session id prefix for archive side-cars (not envelope names —
-/// those use `sanitize_session_id`'s fixed 32-char contract).
-fn filename_safe_id(id: &str, max_chars: usize) -> String {
-    id.chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '_' || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .take(max_chars)
-        .collect()
 }
 
 /// Write the spec artifact content to disk and return the path.

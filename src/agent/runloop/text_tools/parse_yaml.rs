@@ -1,7 +1,6 @@
 use serde_json::{Map, Value};
 
 use crate::agent::runloop::text_tools::parse_args::parse_scalar_value;
-use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, TextualToolParser};
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 pub(super) fn parse_yaml_tool_call(text: &str) -> Option<(String, Value)> {
@@ -129,27 +128,5 @@ fn parse_yaml_tool_block(block: &str) -> Option<(String, Value)> {
         None
     } else {
         Some((name, Value::Object(object)))
-    }
-}
-
-/// Parser for YAML-style tool calls.
-pub(crate) struct YamlToolParser;
-
-impl TextualToolParser for YamlToolParser {
-    fn name(&self) -> &'static str {
-        "yaml"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        if let Some((name, args)) = parse_yaml_tool_call(text) {
-            ParseResult::Success(ParsedToolCall { name, args })
-        } else {
-            tracing::debug!(
-                parser = "yaml",
-                reason = "no matching YAML tool call pattern",
-                "Rejected textual tool call"
-            );
-            ParseResult::Reject("no matching YAML tool call pattern")
-        }
     }
 }

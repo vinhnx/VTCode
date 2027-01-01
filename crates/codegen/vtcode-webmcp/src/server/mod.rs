@@ -904,17 +904,8 @@ fn validate_config(config: &WebmcpServerConfig) -> Result<()> {
 }
 
 fn is_valid_public_url(url: &str) -> bool {
-    let Ok(parsed) = url::Url::parse(url) else {
-        return false;
-    };
-    url == url.trim()
-        && !url.chars().any(char::is_whitespace)
-        && parsed.scheme() == "wss"
-        && parsed.host_str().is_some_and(|host| !host.is_empty())
-        && parsed.username().is_empty()
-        && parsed.password().is_none()
-        && parsed.query().is_none()
-        && parsed.fragment().is_none()
+    !url.contains(char::is_whitespace)
+        && url::Url::parse(url).is_ok_and(|url| crate::remote_mcp::is_plain_url(&url, &["wss"]))
 }
 
 #[cfg(test)]

@@ -40,6 +40,7 @@ pub const APPLIED_INTENT_WINDOW: usize = MAX_APPLIED_FOLLOW_UP_INTENT_IDS;
 pub const DEDUPED_FILE_READ_NOTE: &str = "Older duplicate file read omitted during local compaction; a newer read of the same target slice is retained later in history.";
 
 mod persistence;
+pub(crate) use persistence::filename_safe_id;
 #[cfg(test)]
 use persistence::{
     collect_structured_verify_commands, extract_compaction_summary, extract_verification_summary,

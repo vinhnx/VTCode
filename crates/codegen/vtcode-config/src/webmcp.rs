@@ -96,12 +96,12 @@ impl RemoteMcpConfig {
             bail!("webmcp.remote_mcp.proxy_token_env must be a valid environment variable name");
         }
         if let Some(public_url) = self.public_url.as_deref()
-            && !is_valid_https_url(public_url)
+            && !is_plain_url(public_url, &["https"])
         {
             bail!("webmcp.remote_mcp.public_url must be an absolute HTTPS URL without credentials, query, or fragment");
         }
         if let Some(authorization_server) = self.authorization_server.as_deref()
-            && !is_valid_https_url(authorization_server)
+            && !is_plain_url(authorization_server, &["https"])
         {
             bail!(
                 "webmcp.remote_mcp.authorization_server must be an absolute HTTPS URL without credentials, query, or fragment"
@@ -116,7 +116,7 @@ impl RemoteMcpConfig {
             }
         }
         if let Some(citation_url_prefix) = self.citation_url_prefix.as_deref()
-            && !is_valid_citation_url_prefix(citation_url_prefix)
+            && !is_plain_url(citation_url_prefix, &["http", "https"])
         {
             bail!(
                 "webmcp.remote_mcp.citation_url_prefix must be an absolute HTTP(S) URL without credentials, query, or fragment"
@@ -194,32 +194,18 @@ fn default_host() -> String {
     "127.0.0.1".to_string()
 }
 
-fn is_valid_https_url(url: &str) -> bool {
-    let Ok(parsed) = url::Url::parse(url) else {
-        return false;
-    };
-    url == url.trim()
-        && !url.chars().any(char::is_whitespace)
-        && parsed.scheme() == "https"
-        && parsed.host_str().is_some_and(|host| !host.is_empty())
-        && parsed.username().is_empty()
-        && parsed.password().is_none()
-        && parsed.query().is_none()
-        && parsed.fragment().is_none()
-}
-
-fn is_valid_citation_url_prefix(url: &str) -> bool {
-    let Ok(parsed) = url::Url::parse(url) else {
-        return false;
-    };
-    url == url.trim()
-        && !url.chars().any(char::is_whitespace)
-        && matches!(parsed.scheme(), "http" | "https")
-        && parsed.host_str().is_some_and(|host| !host.is_empty())
-        && parsed.username().is_empty()
-        && parsed.password().is_none()
-        && parsed.query().is_none()
-        && parsed.fragment().is_none()
+/// Whether `url` is a plain endpoint: one of `schemes`, a host, and no
+/// credentials, query, fragment or whitespace.
+fn is_plain_url(url: &str, schemes: &[&str]) -> bool {
+    !url.contains(char::is_whitespace)
+        && url::Url::parse(url).is_ok_and(|parsed| {
+            schemes.contains(&parsed.scheme())
+                && parsed.host_str().is_some_and(|host| !host.is_empty())
+                && parsed.username().is_empty()
+                && parsed.password().is_none()
+                && parsed.query().is_none()
+                && parsed.fragment().is_none()
+        })
 }
 
 fn is_valid_env_name(name: &str) -> bool {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::desktop::preferences::SavedChoice;
 
 #[gpui_kit::test]
 fn desktop_view_uses_the_supplied_startup_preferences(cx: &mut TestAppContext) {
@@ -108,7 +109,7 @@ fn language_selection_updates_settings_and_persists(cx: &mut TestAppContext) {
             window.render_frame(cx);
             assert_eq!(view.read(cx).preferences.ui_language(), language);
             assert_eq!(window.find("settings-panel").label(), Some(title));
-            assert_eq!(window.find("ui-language-select").value(), Some(language.label()));
+            assert_eq!(window.find("ui-language-select").value(), Some(language.label().as_str()));
         })
         .unwrap();
         if let Some(new_session) = new_session {

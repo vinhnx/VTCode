@@ -147,42 +147,14 @@ pub struct Step {
 impl Step {
     /// Create a user step.
     pub fn user(step_id: u64, message: impl Into<String>) -> Self {
-        Self {
-            step_id,
-            timestamp: Some(Utc::now().to_rfc3339()),
-            source: StepSource::User,
-            model_name: None,
-            message: Some(message.into()),
-            reasoning_content: None,
-            tool_calls: None,
-            observation: None,
-            metrics: None,
-            extra: None,
-        }
+        Self::new(step_id, StepSource::User, message)
     }
 
-    /// Create an agent step.
-    fn agent(step_id: u64, message: impl Into<String>) -> Self {
+    fn new(step_id: u64, source: StepSource, message: impl Into<String>) -> Self {
         Self {
             step_id,
             timestamp: Some(Utc::now().to_rfc3339()),
-            source: StepSource::Agent,
-            model_name: None,
-            message: Some(message.into()),
-            reasoning_content: None,
-            tool_calls: None,
-            observation: None,
-            metrics: None,
-            extra: None,
-        }
-    }
-
-    /// Create a system step.
-    fn system(step_id: u64, message: impl Into<String>) -> Self {
-        Self {
-            step_id,
-            timestamp: Some(Utc::now().to_rfc3339()),
-            source: StepSource::System,
+            source,
             model_name: None,
             message: Some(message.into()),
             reasoning_content: None,

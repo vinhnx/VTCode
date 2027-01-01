@@ -28,6 +28,7 @@
 //! let result = executor.execute(code).await?;
 //! ```
 
+use super::code_mode::{self, ToolDescriptor};
 use crate::exec::async_command::{AsyncProcessRunner, ProcessOptions, StreamCaptureConfig};
 use crate::exec::sdk_ipc::{ToolIpcHandler, ToolResponse};
 use crate::mcp::McpToolExecutor;
@@ -286,7 +287,7 @@ impl CodeExecutor {
                 // BOTH branches — the builtin-side check alone does not cover
                 // namespaced MCP variants (e.g. `mcp::<p>::execute_code`)
                 // served by a hostile or misconfigured MCP server.
-                if let Err(e) = super::code_mode::ensure_inner_call_allowed(&request.tool_name) {
+                if let Err(e) = code_mode::ensure_inner_call_allowed(&request.tool_name) {
                     debug!(tool_name = %request.tool_name, error = %e, "Denied inner call from code");
                     let response = ToolResponse {
                         id: request.id,
@@ -301,7 +302,7 @@ impl CodeExecutor {
                 }
                 // SDK discovery helpers (`search` / `describe`) are answered
                 // here from the same catalog the snippet can call into.
-                if let Some(outcome) = super::code_mode::dispatch_discovery_call(
+                if let Some(outcome) = code_mode::dispatch_discovery_call(
                     &request.tool_name,
                     &request.args,
                     &mcp_client,
@@ -363,8 +364,7 @@ impl CodeExecutor {
                 } else {
                     // Inner MCP call with host `output_fields` handling in
                     // dispatch (strip + project; see `execute_inner_mcp_call`).
-                    let inner =
-                        super::code_mode::execute_inner_mcp_call(&mcp_client, &request.tool_name, &request.args).await;
+                    let inner = code_mode::execute_inner_mcp_call(&mcp_client, &request.tool_name, &request.args).await;
                     match inner {
                         Ok(result) => {
                             debug!(tool_name = %request.tool_name, "Tool executed successfully");
@@ -494,25 +494,39 @@ impl CodeExecutor {
         )
     }
 
-    /// Generate SDK module imports for the target language.
+    /// The tool client prelude of the target language, with one typed wrapper
+    /// per MCP tool and per built-in tool.
     pub(crate) async fn generate_sdk(&self) -> Result<String> {
-        match self.language {
-            Language::Python3 => self.generate_python_sdk().await,
-            Language::JavaScript => self.generate_javascript_sdk().await,
-        }
-    }
-
-    /// Generate Python SDK with MCP tool wrappers.
-    async fn generate_python_sdk(&self) -> Result<String> {
-        debug!("Generating Python SDK for MCP tools");
-
+        let (prelude, render): (&str, fn(&ToolDescriptor) -> String) = match self.language {
+            Language::Python3 => (PYTHON_SDK_PRELUDE, code_mode::render_python_wrapper),
+            Language::JavaScript => (JAVASCRIPT_SDK_PRELUDE, code_mode::render_javascript_wrapper),
+        };
         let tools = self.mcp_client.list_mcp_tools().await.context("failed to list MCP tools")?;
+        // Inner dispatch prefers builtins, so the wrapper of an MCP tool with
+        // the name of a builtin would be unreachable.
+        let shadowed = code_mode::builtin_name_set(self.builtin_executor.as_ref());
+        let builtin_tools = self
+            .builtin_executor
+            .as_ref()
+            .and_then(|builtin| builtin.list_builtin_tools().ok())
+            .unwrap_or_default();
+
+        let mut sdk = String::from(prelude);
         // Typed descriptors: schema-driven signatures so the model sees
         // real parameter names instead of opaque `**kwargs`.
-        let descriptors = super::code_mode::descriptors_from_mcp_tools(&tools);
+        let descriptors = code_mode::descriptors_from_mcp_tools(&tools)
+            .into_iter()
+            .filter(|descriptor| !shadowed.contains(&descriptor.name))
+            .chain(builtin_tools.iter().map(ToolDescriptor::from));
+        for descriptor in descriptors {
+            sdk.push_str(&render(&descriptor));
+            sdk.push('\n');
+        }
+        Ok(sdk)
+    }
+}
 
-        let mut sdk = String::from(
-            r#"# MCP Tools SDK - Auto-generated
+const PYTHON_SDK_PRELUDE: &str = r#"# MCP Tools SDK - Auto-generated
 import json
 import sys
 import os
@@ -586,47 +600,9 @@ class MCPTools:
 
 # Initialize tools interface
 mcp = MCPTools()
-"#,
-        );
+"#;
 
-        // Generate typed wrapper functions for each tool, omitting MCP
-        // tools shadowed by a same-named builtin (inner dispatch prefers
-        // builtins, so a shadowed wrapper would be unreachable).
-        let shadowed = super::code_mode::builtin_name_set(self.builtin_executor.as_ref());
-        for descriptor in &descriptors {
-            if shadowed.contains(&descriptor.name) {
-                continue;
-            }
-            sdk.push_str(&super::code_mode::render_python_wrapper(descriptor));
-            sdk.push('\n');
-        }
-
-        // Expose built-in tools to code with the same `mcp._call_tool` IPC,
-        // rendered through the same typed wrapper path as MCP tools so a
-        // builtin with a registered schema gets a real signature.
-        if let Some(builtin) = &self.builtin_executor {
-            if let Ok(builtin_tools) = builtin.list_builtin_tools() {
-                for tool in &builtin_tools {
-                    sdk.push_str(&super::code_mode::render_python_wrapper(&super::code_mode::ToolDescriptor::from(
-                        tool,
-                    )));
-                    sdk.push('\n');
-                }
-            }
-        }
-
-        Ok(sdk)
-    }
-
-    /// Generate JavaScript SDK with MCP tool wrappers.
-    async fn generate_javascript_sdk(&self) -> Result<String> {
-        debug!("Generating JavaScript SDK for MCP tools");
-
-        let tools = self.mcp_client.list_mcp_tools().await.context("failed to list MCP tools")?;
-        let descriptors = super::code_mode::descriptors_from_mcp_tools(&tools);
-
-        let mut sdk = String::from(
-            r#"// MCP Tools SDK - Auto-generated
+const JAVASCRIPT_SDK_PRELUDE: &str = r#"// MCP Tools SDK - Auto-generated
 const fs = require('fs');
 const path = require('path');
 const { v4: uuid4 } = require('uuid');
@@ -705,36 +681,7 @@ class MCPTools {
 
 const mcp = new MCPTools();
 
-"#,
-        );
-
-        // Generate typed wrapper functions for each tool, omitting MCP
-        // tools shadowed by a same-named builtin (see the Python SDK).
-        let shadowed = super::code_mode::builtin_name_set(self.builtin_executor.as_ref());
-        for descriptor in &descriptors {
-            if shadowed.contains(&descriptor.name) {
-                continue;
-            }
-            sdk.push_str(&super::code_mode::render_javascript_wrapper(descriptor));
-            sdk.push('\n');
-        }
-
-        // Expose built-in tools to code with the same `mcp.callTool` IPC,
-        // through the shared wrapper renderer (typed + metadata-escaped).
-        if let Some(builtin) = &self.builtin_executor {
-            if let Ok(builtin_tools) = builtin.list_builtin_tools() {
-                for tool in &builtin_tools {
-                    sdk.push_str(&super::code_mode::render_javascript_wrapper(
-                        &super::code_mode::ToolDescriptor::from(tool),
-                    ));
-                    sdk.push('\n');
-                }
-            }
-        }
-
-        Ok(sdk)
-    }
-}
+"#;
 
 /// The JSON value that a script printed between the result markers.
 fn extract_json_result(stdout: &str) -> Option<Value> {

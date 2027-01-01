@@ -1,23 +1,48 @@
 use super::dispatch::build_tool_call_result;
 use super::*;
-use crate::copilot::transport::StdioTransport;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, BufReader, DuplexStream, Lines};
 use tokio::sync::mpsc;
 
-fn make_inner(write_tx: mpsc::Sender<String>) -> Arc<CopilotAcpClientInner> {
-    Arc::new(CopilotAcpClientInner {
-        transport: StdioTransport::new_for_testing(write_tx, Duration::from_secs(1)),
-        active_prompt: StdMutex::new(None),
+/// A client whose messages go to the returned reader.
+fn connected_inner(active_prompt: Option<ActivePrompt>) -> (Arc<CopilotAcpClientInner>, SentMessages) {
+    let (output, sent) = tokio::io::duplex(4096);
+    let (replies, input) = tokio::io::duplex(4096);
+    let inner = Arc::new(CopilotAcpClientInner {
+        transport: StdioTransport::new(output, input, Duration::from_secs(1), VersionField::Sent),
+        active_prompt: StdMutex::new(active_prompt),
         session_id: StdMutex::new(None),
         compatibility_state: StdMutex::new(CopilotAcpCompatibilityState::FullTools),
-    })
+    });
+    (
+        inner,
+        SentMessages {
+            lines: BufReader::new(sent).lines(),
+            _replies: replies,
+        },
+    )
 }
 
-#[test]
-fn clearing_poisoned_active_prompt_state_recovers_and_discards_stale_sender() {
-    let inner = make_inner(mpsc::channel(1).0);
+struct SentMessages {
+    lines: Lines<BufReader<DuplexStream>>,
+    /// Keeps the connection open: the peer never replies, but it is alive.
+    _replies: DuplexStream,
+}
+
+impl SentMessages {
+    async fn next(&mut self) -> Value {
+        let line = timeout(Duration::from_secs(1), self.lines.next_line())
+            .await
+            .expect("a message in time");
+        serde_json::from_str(&line.unwrap().expect("a message")).expect("valid json")
+    }
+}
+
+#[tokio::test]
+async fn clearing_poisoned_active_prompt_state_recovers_and_discards_stale_sender() {
+    let inner = connected_inner(None).0;
     let (updates, _update_rx) = mpsc::unbounded_channel();
     let (runtime_requests, _request_rx) = mpsc::unbounded_channel();
     *inner.active_prompt.lock().unwrap() = Some(ActivePrompt { updates, runtime_requests });
@@ -42,8 +67,8 @@ fn clearing_poisoned_active_prompt_state_recovers_and_discards_stale_sender() {
 #[tokio::test]
 async fn empty_tool_allowlist_is_serialized_in_session_create() {
     for available_tools in [Vec::new(), vec!["view".to_owned()]] {
-        let (tx, mut rx) = mpsc::channel(4);
-        let client = CopilotAcpClient { inner: make_inner(tx) };
+        let (inner, mut sent) = connected_inner(None);
+        let client = CopilotAcpClient { inner };
         let config = CopilotAuthConfig {
             available_tools: available_tools.clone(),
             ..Default::default()
@@ -52,7 +77,7 @@ async fn empty_tool_allowlist_is_serialized_in_session_create() {
         tokio::pin!(call);
         let payload = tokio::select! {
             result = &mut call => panic!("expected session.create request before reply: {result:?}"),
-            message = rx.recv() => serde_json::from_str::<Value>(&message.unwrap()).unwrap(),
+            message = sent.next() => message,
         };
         assert_eq!(payload["method"], "session.create");
         assert_eq!(payload["params"]["availableTools"], json!(available_tools));
@@ -254,16 +279,10 @@ fn parses_observed_tool_call_raw_output_detailed_content_fallback() {
 
 #[tokio::test]
 async fn handle_terminal_create_request_dispatches_runtime_request() {
-    let (write_tx, mut write_rx) = mpsc::channel(64);
     let (updates, _updates_rx) = mpsc::unbounded_channel::<PromptUpdate>();
     let (runtime_requests, mut runtime_requests_rx) = mpsc::unbounded_channel::<CopilotRuntimeRequest>();
 
-    let inner = Arc::new(CopilotAcpClientInner {
-        transport: StdioTransport::new_for_testing(write_tx, Duration::from_secs(1)),
-        active_prompt: StdMutex::new(Some(ActivePrompt { updates, runtime_requests })),
-        session_id: StdMutex::new(None),
-        compatibility_state: StdMutex::new(CopilotAcpCompatibilityState::FullTools),
-    });
+    let (inner, mut sent) = connected_inner(Some(ActivePrompt { updates, runtime_requests }));
 
     handle_terminal_create_request(
         &inner,
@@ -305,29 +324,19 @@ async fn handle_terminal_create_request_dispatches_runtime_request() {
         .respond(CopilotTerminalCreateResponse { terminal_id: "run-123".to_string() })
         .expect("respond terminal/create");
 
-    let payload = timeout(Duration::from_secs(1), write_rx.recv())
-        .await
-        .expect("terminal/create response timeout")
-        .expect("terminal/create response payload");
-    let payload: Value = serde_json::from_str(&payload).expect("valid json payload");
+    let payload = sent.next().await;
     assert_eq!(payload["id"], 12);
     assert_eq!(payload["result"]["terminalId"], "run-123");
 }
 
-#[test]
-fn enqueue_runtime_request_clears_stale_active_prompt_when_receiver_is_gone() {
-    let (write_tx, _write_rx) = mpsc::channel(64);
+#[tokio::test]
+async fn enqueue_runtime_request_clears_stale_active_prompt_when_receiver_is_gone() {
     let (updates, updates_rx) = mpsc::unbounded_channel::<PromptUpdate>();
     let (runtime_requests, runtime_requests_rx) = mpsc::unbounded_channel::<CopilotRuntimeRequest>();
     drop(updates_rx);
     drop(runtime_requests_rx);
 
-    let inner = Arc::new(CopilotAcpClientInner {
-        transport: StdioTransport::new_for_testing(write_tx, Duration::from_secs(1)),
-        active_prompt: StdMutex::new(Some(ActivePrompt { updates, runtime_requests })),
-        session_id: StdMutex::new(None),
-        compatibility_state: StdMutex::new(CopilotAcpCompatibilityState::FullTools),
-    });
+    let (inner, _sent) = connected_inner(Some(ActivePrompt { updates, runtime_requests }));
 
     let err = enqueue_runtime_request(
         &inner,
@@ -342,19 +351,13 @@ fn enqueue_runtime_request_clears_stale_active_prompt_when_receiver_is_gone() {
     assert!(inner.active_prompt.lock().expect("active_prompt lock").is_none());
 }
 
-#[test]
-fn handle_permission_request_falls_back_when_runtime_receiver_is_gone() {
-    let (write_tx, mut write_rx) = mpsc::channel(64);
+#[tokio::test]
+async fn handle_permission_request_falls_back_when_runtime_receiver_is_gone() {
     let (updates, _updates_rx) = mpsc::unbounded_channel::<PromptUpdate>();
     let (runtime_requests, runtime_requests_rx) = mpsc::unbounded_channel::<CopilotRuntimeRequest>();
     drop(runtime_requests_rx);
 
-    let inner = Arc::new(CopilotAcpClientInner {
-        transport: StdioTransport::new_for_testing(write_tx, Duration::from_secs(1)),
-        active_prompt: StdMutex::new(Some(ActivePrompt { updates, runtime_requests })),
-        session_id: StdMutex::new(None),
-        compatibility_state: StdMutex::new(CopilotAcpCompatibilityState::FullTools),
-    });
+    let (inner, mut sent) = connected_inner(Some(ActivePrompt { updates, runtime_requests }));
 
     handle_permission_request(
         &inner,
@@ -373,8 +376,7 @@ fn handle_permission_request_falls_back_when_runtime_receiver_is_gone() {
     )
     .expect("stale runtime receiver should fall back cleanly");
 
-    let payload = write_rx.try_recv().expect("fallback response payload");
-    let payload: Value = serde_json::from_str(&payload).expect("valid json payload");
+    let payload = sent.next().await;
     assert_eq!(payload["jsonrpc"], "2.0");
     assert_eq!(payload["id"], 9);
     assert_eq!(payload["result"]["result"]["kind"], "denied-no-approval-rule-and-could-not-request-from-user");
@@ -382,18 +384,12 @@ fn handle_permission_request_falls_back_when_runtime_receiver_is_gone() {
 
 #[tokio::test]
 async fn prompt_session_cancel_handle_cancels_active_prompt_and_aborts_completion() {
-    let (write_tx, mut write_rx) = mpsc::channel(64);
     let (updates, _updates_rx) = mpsc::unbounded_channel::<PromptUpdate>();
     let (runtime_requests, _runtime_requests_rx) = mpsc::unbounded_channel::<CopilotRuntimeRequest>();
 
-    let client = CopilotAcpClient {
-        inner: Arc::new(CopilotAcpClientInner {
-            transport: StdioTransport::new_for_testing(write_tx, Duration::from_secs(1)),
-            active_prompt: StdMutex::new(Some(ActivePrompt { updates, runtime_requests })),
-            session_id: StdMutex::new(Some("session_123".to_string())),
-            compatibility_state: StdMutex::new(CopilotAcpCompatibilityState::FullTools),
-        }),
-    };
+    let (inner, mut sent) = connected_inner(Some(ActivePrompt { updates, runtime_requests }));
+    *inner.session_id.lock().unwrap() = Some("session_123".to_string());
+    let client = CopilotAcpClient { inner };
 
     let completion = tokio::spawn(async {
         std::future::pending::<()>().await;
@@ -408,21 +404,11 @@ async fn prompt_session_cancel_handle_cancels_active_prompt_and_aborts_completio
 
     cancel_handle.cancel();
 
-    let payload = write_rx.recv().await.expect("session cancel payload");
-    let payload: Value = serde_json::from_str(&payload).expect("valid cancel payload");
+    let payload = sent.next().await;
     assert_eq!(payload["method"], "session/cancel");
     assert_eq!(payload["params"]["sessionId"], "session_123");
     assert!(client.inner.active_prompt.lock().expect("active_prompt lock").is_none());
 
     let err = completion.await.expect_err("completion should be aborted");
     assert!(err.is_cancelled(), "expected cancelled task, got {err}");
-}
-
-#[test]
-fn make_inner_helper_creates_valid_inner() {
-    let (tx, _rx) = mpsc::channel(64);
-    let inner = make_inner(tx);
-    assert!(inner.active_prompt.lock().unwrap().is_none());
-    assert!(inner.session_id.lock().unwrap().is_none());
-    assert_eq!(*inner.compatibility_state.lock().unwrap(), CopilotAcpCompatibilityState::FullTools);
 }

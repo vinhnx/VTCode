@@ -151,40 +151,7 @@ impl AppSession {
         app_name: String,
     ) -> Self {
         let core = CoreSessionState::new_with_logs(theme, placeholder, view_rows, show_logs, appearance, app_name);
-
-        Self {
-            core,
-            agent_palette: None,
-            agent_palette_active: false,
-            file_palette: None,
-            file_palette_active: false,
-            inline_lists_visible: true,
-            slash_palette: SlashPalette::with_commands(slash_commands),
-            history_picker_state: HistoryPickerState::new(),
-            local_agents_state: LocalAgentsState::default(),
-            local_agents_auto_opened: false,
-            local_agents_auto_open_pending: false,
-            queue_panel: QueuePanelState::default(),
-            show_task_panel: false,
-            task_panel_lines: Vec::new(),
-            task_panel_statuses: Vec::new(),
-            task_panel_current: None,
-            task_panel_metadata: None,
-            diff_preview_state: None,
-            tool_output_viewer_state: None,
-            closed_review_index: ReviewIndex::default(),
-            review_viewport: Rect::default(),
-            background_viewer: None,
-            tool_output_blocks: Vec::new(),
-            tool_output_revision: 0,
-            compact_activity_entries: Vec::new(),
-            pty_live_owner: None,
-            diff_review_anchors: Vec::new(),
-            diff_overlay_queue: VecDeque::new(),
-            transient_host: TransientHost::default(),
-            transient_active_signal: None,
-            preview_callback: None,
-        }
+        Self::with_core(core, slash_commands)
     }
 
     /// Create a new session with explicit log visibility, theme, slash commands, and key bindings.
@@ -207,7 +174,10 @@ impl AppSession {
             app_name,
             bindings,
         );
+        Self::with_core(core, slash_commands)
+    }
 
+    fn with_core(core: CoreSessionState, slash_commands: Vec<SlashCommandItem>) -> Self {
         Self {
             core,
             agent_palette: None,

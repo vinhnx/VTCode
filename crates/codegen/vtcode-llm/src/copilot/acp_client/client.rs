@@ -38,21 +38,9 @@ impl CopilotAcpClient {
         model_selection_mode: CopilotModelSelectionMode,
     ) -> Result<Self> {
         let resolved = resolve_copilot_command(config)?;
-        let mut child = spawn_copilot_acp_process(&resolved, config, workspace_root, raw_model, model_selection_mode)?;
-        let stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| anyhow!("copilot acp child stdin unavailable"))?;
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| anyhow!("copilot acp child stdout unavailable"))?;
-        let stderr = child
-            .stderr
-            .take()
-            .ok_or_else(|| anyhow!("copilot acp child stderr unavailable"))?;
-
-        let transport = StdioTransport::from_child(child, stdin, stdout, stderr, resolved.auth_timeout);
+        let child = spawn_copilot_acp_process(&resolved, config, workspace_root, raw_model, model_selection_mode)?;
+        let transport = StdioTransport::from_child(child, resolved.auth_timeout, VersionField::Sent)
+            .context("copilot acp connection failed")?;
 
         let inner = Arc::new(CopilotAcpClientInner {
             transport,
@@ -65,12 +53,12 @@ impl CopilotAcpClient {
         // Use a Weak reference to avoid a retain cycle:
         //   Arc<Inner> → StdioTransport → handler → Weak<Inner>
         let inner_weak = Arc::downgrade(&inner);
-        inner.transport.set_notification_handler(Arc::new(move |message| {
+        inner.transport.set_notification_handler(move |message| {
             if let Some(inner_strong) = inner_weak.upgrade() {
                 handle_acp_message(&inner_strong, message)?;
             }
             Ok(())
-        }));
+        });
 
         let client = Self { inner };
         timeout(resolved.startup_timeout, async {

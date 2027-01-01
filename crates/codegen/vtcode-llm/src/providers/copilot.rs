@@ -7,6 +7,7 @@ use anyhow::Context;
 use async_stream::stream;
 use async_trait::async_trait;
 use parking_lot::Mutex;
+use vtcode_commons::stdio_transport::RpcError;
 use vtcode_config::auth::CopilotAuthConfig;
 use vtcode_config::constants::models::copilot as copilot_models;
 use vtcode_config::models::supported_models_for_provider;
@@ -501,16 +502,21 @@ fn invalid_request(message: &str) -> LLMError {
     LLMError::InvalidRequest { message: message.to_string(), metadata: None }
 }
 
+/// JSON-RPC code of the Copilot CLI for "sign in first".
+const UNAUTHENTICATED: i32 = -32001;
+
 fn map_copilot_error(error: anyhow::Error) -> LLMError {
-    let message = error.to_string();
-    if message.contains("rpc error -32001") || message.contains("Authentication required") {
+    let unauthenticated = error
+        .chain()
+        .any(|cause| cause.downcast_ref::<RpcError>().and_then(RpcError::code) == Some(UNAUTHENTICATED));
+    if unauthenticated || format!("{error:#}").contains("Authentication required") {
         return LLMError::Authentication {
             message: "GitHub Copilot authentication is required. Run `vtcode login copilot`.".to_string(),
             metadata: None,
         };
     }
 
-    LLMError::Provider { message, metadata: None }
+    LLMError::Provider { message: error.to_string(), metadata: None }
 }
 
 fn map_stop_reason(stop_reason: &str) -> crate::provider::FinishReason {
@@ -559,7 +565,9 @@ fn copilot_model_override(model: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::CopilotProvider;
-    use super::{copilot_model_override, copilot_request_tools, copilot_tool_signature};
+    use super::{
+        LLMError, RpcError, copilot_model_override, copilot_request_tools, copilot_tool_signature, map_copilot_error,
+    };
     use crate::provider::{ContentPart, LLMProvider, LLMRequest, Message, ToolCall, ToolDefinition};
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -567,6 +575,21 @@ mod tests {
 
     fn provider() -> CopilotProvider {
         CopilotProvider::from_config(None, None, Some(PathBuf::from("/tmp")))
+    }
+
+    #[test]
+    fn sign_in_errors_are_recognized_by_code_and_by_text_under_context() {
+        let remote = |code, message: &str| {
+            anyhow::Error::from(RpcError::Remote { code, message: message.into() }).context("copilot prompt failed")
+        };
+        for (error, sign_in) in [
+            (remote(-32001, "denied"), true),
+            (remote(-32000, "Authentication required"), true),
+            (remote(-32000, "overloaded"), false),
+        ] {
+            let mapped = map_copilot_error(error);
+            assert_eq!(matches!(mapped, LLMError::Authentication { .. }), sign_in, "{mapped}");
+        }
     }
 
     #[test]

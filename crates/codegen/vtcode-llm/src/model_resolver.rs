@@ -175,6 +175,7 @@ impl ModelResolver {
             return Some(Self::resolve_for_provider(
                 provider,
                 model,
+                model,
                 dynamic_models,
                 dynamic_meta,
                 api_key_env,
@@ -196,9 +197,10 @@ impl ModelResolver {
         }
 
         if let Ok(model_id) = ModelId::from_str(model) {
-            return Some(Self::resolve_for_model_id(
+            return Some(Self::resolve_for_provider(
+                model_id.provider(),
                 model,
-                model_id,
+                &model_id.as_str(),
                 dynamic_models,
                 dynamic_meta,
                 api_key_env,
@@ -221,6 +223,7 @@ impl ModelResolver {
             return Some(Self::resolve_for_provider(
                 provider,
                 model,
+                model,
                 dynamic_models,
                 dynamic_meta,
                 api_key_env,
@@ -229,7 +232,15 @@ impl ModelResolver {
         }
 
         let provider = heuristic_provider_from_model(model)?;
-        Some(Self::resolve_for_provider(provider, model, dynamic_models, dynamic_meta, api_key_env, storage_mode))
+        Some(Self::resolve_for_provider(
+            provider,
+            model,
+            model,
+            dynamic_models,
+            dynamic_meta,
+            api_key_env,
+            storage_mode,
+        ))
     }
 
     pub fn resolve_provider(
@@ -297,12 +308,13 @@ impl ModelResolver {
     fn resolve_for_provider(
         provider: Provider,
         model: &str,
+        catalog_id: &str,
         dynamic_models: &[DynamicModelRef<'_>],
         dynamic_meta: Option<DynamicModelMeta>,
         api_key_env: Option<&str>,
         storage_mode: AuthCredentialsStoreMode,
     ) -> ResolvedModel {
-        let catalog = model_catalog_entry(provider.as_ref(), model);
+        let catalog = model_catalog_entry(provider.as_ref(), catalog_id);
         let dynamic = if catalog.is_some() {
             None
         } else if dynamic_meta.is_some() {
@@ -324,40 +336,6 @@ impl ModelResolver {
             catalog,
             dynamic,
             availability: Self::availability_with_key(provider, model, api_key_env, storage_mode),
-        }
-    }
-
-    fn resolve_for_model_id(
-        requested_model: &str,
-        model_id: ModelId,
-        dynamic_models: &[DynamicModelRef<'_>],
-        dynamic_meta: Option<DynamicModelMeta>,
-        api_key_env: Option<&str>,
-        storage_mode: AuthCredentialsStoreMode,
-    ) -> ResolvedModel {
-        let provider = model_id.provider();
-        let catalog = model_catalog_entry(provider.as_ref(), &model_id.as_str());
-        let dynamic = if catalog.is_some() {
-            None
-        } else if dynamic_meta.is_some() {
-            dynamic_meta
-        } else if has_dynamic_model(provider, requested_model, dynamic_models) {
-            Some(DynamicModelMeta {
-                display_name: requested_model.to_string(),
-                description: None,
-                context_window: None,
-            })
-        } else {
-            None
-        };
-
-        ResolvedModel {
-            provider,
-            model_id: requested_model.to_string(),
-            api_key_env: resolved_api_key_env(provider, api_key_env),
-            catalog,
-            dynamic,
-            availability: Self::availability_with_key(provider, requested_model, api_key_env, storage_mode),
         }
     }
 }

@@ -185,51 +185,23 @@ fn format_path_tokens(tokens: &[PathToken]) -> String {
 }
 
 pub(super) fn get_node<'a>(root: &'a TomlValue, path: &str) -> Option<&'a TomlValue> {
-    let tokens = parse_path_tokens(path).ok()?;
-    let mut current = root;
-
-    for token in tokens {
-        match token {
-            PathToken::Key(key) => {
-                let TomlValue::Table(table) = current else {
-                    return None;
-                };
-                current = table.get(&key)?;
-            }
-            PathToken::Index(index) => {
-                let TomlValue::Array(entries) = current else {
-                    return None;
-                };
-                current = entries.get(index)?;
-            }
-        }
-    }
-
-    Some(current)
+    parse_path_tokens(path)
+        .ok()?
+        .into_iter()
+        .try_fold(root, |node, token| match token {
+            PathToken::Key(key) => node.as_table()?.get(&key),
+            PathToken::Index(index) => node.as_array()?.get(index),
+        })
 }
 
 pub(super) fn get_node_mut<'a>(root: &'a mut TomlValue, path: &str) -> Option<&'a mut TomlValue> {
-    let tokens = parse_path_tokens(path).ok()?;
-    let mut current = root;
-
-    for token in tokens {
-        match token {
-            PathToken::Key(key) => {
-                let TomlValue::Table(table) = current else {
-                    return None;
-                };
-                current = table.get_mut(&key)?;
-            }
-            PathToken::Index(index) => {
-                let TomlValue::Array(entries) = current else {
-                    return None;
-                };
-                current = entries.get_mut(index)?;
-            }
-        }
-    }
-
-    Some(current)
+    parse_path_tokens(path)
+        .ok()?
+        .into_iter()
+        .try_fold(root, |node, token| match token {
+            PathToken::Key(key) => node.as_table_mut()?.get_mut(&key),
+            PathToken::Index(index) => node.as_array_mut()?.get_mut(index),
+        })
 }
 
 pub(super) fn set_node(root: &mut TomlValue, path: &str, value: TomlValue) -> Result<()> {

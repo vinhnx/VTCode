@@ -407,12 +407,12 @@ response demultiplexing, and deterministic teardown guarantees.
 
 | Component         | File                                                                                                  | Pattern                                                                                                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StdioTransport`  | `crates/codegen/vtcode-acp/src/transport.rs` and `crates/codegen/vtcode-llm/src/copilot/transport.rs` | Handle sends JSON-RPC via bounded `mpsc`; background tasks handle stdin write, stdout read, and bounded/sanitized stderr diagnostics. Uses `oneshot` for RPC responses. |
+| `StdioTransport`  | `crates/common/vtcode-commons/src/stdio_transport.rs` | Handle sends JSON-RPC via bounded `mpsc`; background tasks handle stdin write, stdout read, and bounded/sanitized stderr diagnostics. Uses `oneshot` for RPC responses. |
 | `AsyncLineWriter` | `crates/codegen/vtcode-core/src/utils/async_line_writer.rs`                                           | Cloneable handle sends `LogMessage` via bounded `mpsc`; the actor bounds queued bytes/lines and periodically flushes through `spawn_blocking`.                          |
 | `ProcessHandle`   | `crates/codegen/vtcode-bash-runner/src/pipe.rs`                                                       | Handle wraps channels for stdin, output broadcast, and exit status; separate writer, reader, and wait tasks.                                                            |
 
-ACP and Copilot share the bounded byte reader in `vtcode-commons::line_framing`,
-with explicit LF accounting per adapter. See [stdio line framing](../development/stdio-line-framing.md)
+ACP, Copilot, and the Codex app-server share this transport. It reads lines with
+`vtcode-commons::line_framing`, which counts LF explicitly. See [stdio line framing](../development/stdio-line-framing.md)
 for delimiter, EOF, error, and cancellation contracts.
 
 **When to use the actor pattern vs. simpler alternatives:**

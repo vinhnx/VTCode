@@ -37,6 +37,25 @@ pub struct HuggingFaceProvider {
 }
 
 impl HuggingFaceProvider {
+    /// Post `request` and return the response with the model that was asked for.
+    async fn send(&self, mut request: LLMRequest) -> Result<(Response, String), LLMError> {
+        let model = ensure_model(&mut request, &self.model);
+        self.apply_model_defaults(&mut request);
+        self.validate_request(&request)?;
+        request.model = self.normalize_model_id(&request.model)?;
+
+        let payload = self.format_for_chat_completions(&request)?;
+        let response = self
+            .http_client
+            .post(self.get_endpoint())
+            .header("Authorization", format!("Bearer {}", self.api_key))
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|err| format_network_error(PROVIDER_NAME, &err))?;
+        Ok((response, model))
+    }
+
     pub fn new(api_key: String) -> Self {
         Self::with_model_internal(api_key, models::huggingface::DEFAULT_MODEL.to_string(), None, None, None)
     }
@@ -402,56 +421,15 @@ impl LLMProvider for HuggingFaceProvider {
         crate::provider::catalog_context_window("huggingface", model, 128_000)
     }
 
-    async fn generate(&self, mut request: LLMRequest) -> Result<LLMResponse, LLMError> {
-        let model = ensure_model(&mut request, &self.model);
-
-        self.apply_model_defaults(&mut request);
-        self.validate_request(&request)?;
-
-        let model_id = self.normalize_model_id(&request.model)?;
-        request.model = model_id;
-
-        let payload = self.format_for_chat_completions(&request)?;
-
-        let endpoint = self.get_endpoint();
-
-        let response = self
-            .http_client
-            .post(&endpoint)
-            .header("Authorization", format!("Bearer {}", self.api_key))
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|err| format_network_error(PROVIDER_NAME, &err))?;
-
+    async fn generate(&self, request: LLMRequest) -> Result<LLMResponse, LLMError> {
+        let (response, model) = self.send(request).await?;
         self.parse_response(response, model).await
     }
 
     async fn stream(&self, mut request: LLMRequest) -> Result<LLMStream, LLMError> {
-        let model = ensure_model(&mut request, &self.model);
-
-        self.apply_model_defaults(&mut request);
-        self.validate_request(&request)?;
         request.stream = true;
-
-        let model_id = self.normalize_model_id(&request.model)?;
-        request.model = model_id;
-
-        let payload = self.format_for_chat_completions(&request)?;
-
-        let endpoint = self.get_endpoint();
-
-        let response = self
-            .http_client
-            .post(&endpoint)
-            .header("Authorization", format!("Bearer {}", self.api_key))
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|err| format_network_error(PROVIDER_NAME, &err))?;
-
+        let (response, model) = self.send(request).await?;
         let response = handle_openai_http_error(response, PROVIDER_NAME).await?;
-
         Ok(self.create_stream(response, model))
     }
 

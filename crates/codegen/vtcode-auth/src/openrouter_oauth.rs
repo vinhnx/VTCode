@@ -260,41 +260,11 @@ pub fn clear_oauth_token() -> Result<()> {
 
 /// Get the current OAuth authentication status.
 pub fn get_auth_status_with_mode(mode: AuthCredentialsStoreMode) -> Result<AuthStatus> {
-    match load_oauth_token_with_mode(mode)? {
-        Some(token) => {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs());
-
-            let age_seconds = now.saturating_sub(token.obtained_at);
-
-            Ok(AuthStatus::Authenticated {
-                label: token.label,
-                age_seconds,
-                expires_in: token.expires_at.map(|e| e.saturating_sub(now)),
-            })
-        }
-        None => Ok(AuthStatus::NotAuthenticated),
-    }
+    Ok(AuthStatus::of(load_oauth_token_with_mode(mode)?))
 }
 
 pub fn get_auth_status() -> Result<AuthStatus> {
-    match load_oauth_token()? {
-        Some(token) => {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_secs());
-
-            let age_seconds = now.saturating_sub(token.obtained_at);
-
-            Ok(AuthStatus::Authenticated {
-                label: token.label,
-                age_seconds,
-                expires_in: token.expires_at.map(|e| e.saturating_sub(now)),
-            })
-        }
-        None => Ok(AuthStatus::NotAuthenticated),
-    }
+    Ok(AuthStatus::of(load_oauth_token()?))
 }
 
 /// OAuth authentication status.
@@ -311,6 +281,22 @@ pub enum AuthStatus {
     },
     /// User is not authenticated via OAuth
     NotAuthenticated,
+}
+
+impl AuthStatus {
+    fn of(token: Option<OpenRouterToken>) -> Self {
+        let Some(token) = token else {
+            return Self::NotAuthenticated;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        Self::Authenticated {
+            label: token.label,
+            age_seconds: now.saturating_sub(token.obtained_at),
+            expires_in: token.expires_at.map(|e| e.saturating_sub(now)),
+        }
+    }
 }
 
 impl AuthStatus {

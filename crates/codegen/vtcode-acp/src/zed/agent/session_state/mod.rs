@@ -459,6 +459,22 @@ impl ZedAgent {
         Ok(acp::ResumeSessionResponse::new().config_options(config_options))
     }
 
+    /// Cancel in-flight work and drop the live handle.
+    fn cancel_and_drop_session(&self, session_id: &acp::SessionId) -> Result<(), acp::Error> {
+        let session = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(session_id)
+            .ok_or_else(|| {
+                acp::Error::invalid_params().data(serde_json::json!({
+                    "reason": "unknown_session",
+                }))
+            })?;
+        session.cancel.cancel();
+        Ok(())
+    }
+
     /// Programmatic equivalent of the SACP `session/close` handler.
     ///
     /// Cancels in-flight work (like `session/cancel`) and drops the live handle.
@@ -468,18 +484,7 @@ impl ZedAgent {
         &self,
         args: acp::CloseSessionRequest,
     ) -> Result<acp::CloseSessionResponse, acp::Error> {
-        let Some(session) = self.session_handle(&args.session_id) else {
-            return Err(acp::Error::invalid_params().data(serde_json::json!({
-                "reason": "unknown_session",
-            })));
-        };
-        session.cancel.cancel();
-        drop(
-            self.sessions
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .remove(&args.session_id),
-        );
+        self.cancel_and_drop_session(&args.session_id)?;
         Ok(acp::CloseSessionResponse::new())
     }
 
@@ -492,18 +497,7 @@ impl ZedAgent {
         &self,
         args: acp::DeleteSessionRequest,
     ) -> Result<acp::DeleteSessionResponse, acp::Error> {
-        let Some(session) = self.session_handle(&args.session_id) else {
-            return Err(acp::Error::invalid_params().data(serde_json::json!({
-                "reason": "unknown_session",
-            })));
-        };
-        session.cancel.cancel();
-        drop(
-            self.sessions
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .remove(&args.session_id),
-        );
+        self.cancel_and_drop_session(&args.session_id)?;
         Ok(acp::DeleteSessionResponse::new())
     }
 

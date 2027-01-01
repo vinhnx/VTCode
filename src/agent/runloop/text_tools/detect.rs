@@ -1,55 +1,103 @@
 use super::collect_enclosed_regions;
-use memchr::{memchr, memmem};
 use serde_json::Value;
-use std::sync::OnceLock;
 
 use crate::agent::runloop::text_tools::canonical::{
     DIRECT_FUNCTION_ALIASES, TEXTUAL_TOOL_PREFIXES, canonicalize_tool_result,
 };
 use crate::agent::runloop::text_tools::parse_args::{find_matching_delimiter, parse_textual_arguments};
-use crate::agent::runloop::text_tools::parse_bracketed::BracketedToolParser;
-use crate::agent::runloop::text_tools::parse_channel::ChannelToolParser;
-use crate::agent::runloop::text_tools::parse_dsml::{DsmlToolParser, contains_dsml_markup, strip_dsml_markup};
-use crate::agent::runloop::text_tools::parse_structured::StructuredToolParser;
-use crate::agent::runloop::text_tools::parse_tagged::TaggedToolParser;
-use crate::agent::runloop::text_tools::parse_yaml::YamlToolParser;
-use crate::agent::runloop::text_tools::parser::{
-    ParseResult, ParsedToolCall, TextualToolParser, TextualToolParserRegistry,
+use crate::agent::runloop::text_tools::parse_bracketed::{collect_bracketed_regions, parse_bracketed_tool_call};
+use crate::agent::runloop::text_tools::parse_channel::{collect_channel_regions, parse_channel_tool_call};
+use crate::agent::runloop::text_tools::parse_dsml::{
+    collect_dsml_regions, contains_dsml_markup, parse_dsml_tool_call_raw, strip_dsml_markup,
 };
+use crate::agent::runloop::text_tools::parse_structured::{
+    find_rust_struct_tool_call_spans, parse_rust_struct_tool_call,
+};
+use crate::agent::runloop::text_tools::parse_tagged::{collect_tagged_regions, parse_tagged_tool_call};
+use crate::agent::runloop::text_tools::parse_yaml::parse_yaml_tool_call;
 
 const MAX_TEXTUAL_NESTING_DEPTH: usize = 256;
 
-/// Creates the default parser registry with all textual tool parsers
-/// registered in priority order.
-static DEFAULT_PARSER_REGISTRY: OnceLock<TextualToolParserRegistry> = OnceLock::new();
-
-fn default_parser_registry() -> &'static TextualToolParserRegistry {
-    DEFAULT_PARSER_REGISTRY.get_or_init(|| {
-        let mut registry = TextualToolParserRegistry::new();
-
-        // Register parsers in priority order (same as hardcoded chain before)
-        registry.register(Box::new(ChannelToolParser));
-        registry.register(Box::new(DsmlToolParser));
-        registry.register(Box::new(TaggedToolParser));
-        registry.register(Box::new(StructuredToolParser));
-        registry.register(Box::new(YamlToolParser));
-        registry.register(Box::new(BracketedToolParser));
-        registry.register(Box::new(PrefixedToolParser));
-        registry.register(Box::new(DirectFunctionAliasParser));
-
-        registry
-    })
+/// One textual tool-call format.
+struct TextualToolParser {
+    name: &'static str,
+    /// The raw tool name and arguments of the first call in the text.
+    parse: fn(&str) -> Option<(String, Value)>,
+    /// Appends the byte ranges this format claims, parseable or not.
+    regions: fn(&str, &mut Vec<(usize, usize)>),
+    /// Whether the name must be on the known-tool allowlist.
+    validate_name: bool,
 }
+
+/// Every supported format, in the order they are tried.
+const PARSERS: [TextualToolParser; 8] = [
+    TextualToolParser {
+        name: "channel",
+        parse: parse_channel_tool_call,
+        regions: collect_channel_regions,
+        validate_name: true,
+    },
+    TextualToolParser {
+        name: "dsml",
+        parse: parse_dsml_tool_call_raw,
+        regions: collect_dsml_regions,
+        validate_name: true,
+    },
+    TextualToolParser {
+        name: "tagged",
+        parse: parse_tagged_tool_call,
+        regions: collect_tagged_regions,
+        validate_name: true,
+    },
+    TextualToolParser {
+        name: "structured",
+        parse: |text| parse_rust_struct_tool_call(text).map(|(name, args, _positional)| (name, args)),
+        regions: |text, regions| {
+            regions.extend(find_rust_struct_tool_call_spans(text).into_iter().map(|(span, _call)| span));
+        },
+        validate_name: true,
+    },
+    TextualToolParser {
+        name: "yaml",
+        parse: parse_yaml_tool_call,
+        regions: |_text, _regions| {},
+        validate_name: true,
+    },
+    TextualToolParser {
+        name: "bracketed",
+        parse: parse_bracketed_tool_call,
+        regions: collect_bracketed_regions,
+        validate_name: true,
+    },
+    // e.g. "default_api.tool_name(...)". The prefix already marks a tool.
+    TextualToolParser {
+        name: "prefixed",
+        parse: parse_prefixed_tool_call,
+        regions: |text, regions| {
+            for prefix in TEXTUAL_TOOL_PREFIXES {
+                collect_prefixed_function_regions(text, prefix, regions);
+            }
+        },
+        validate_name: false,
+    },
+    // e.g. "run(...)", "terminal_cmd(...)".
+    TextualToolParser {
+        name: "direct_alias",
+        parse: parse_direct_function_alias,
+        regions: |text, regions| {
+            for alias in DIRECT_FUNCTION_ALIASES {
+                collect_direct_function_regions(text, alias, regions);
+            }
+        },
+        validate_name: true,
+    },
+];
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 pub(crate) fn detect_textual_tool_call(text: &str) -> Option<(String, Value)> {
-    let registry = default_parser_registry();
-
-    if let Some((parsed, should_validate)) = registry.try_parse(text) {
-        canonicalize_tool_result(parsed.name, parsed.args, should_validate)
-    } else {
-        None
-    }
+    let (parser, (name, args)) = PARSERS.iter().find_map(|parser| Some((parser, (parser.parse)(text)?)))?;
+    tracing::debug!(parser = parser.name, tool_name = %name, "Extracted a textual tool call");
+    canonicalize_tool_result(name, args, parser.validate_name)
 }
 
 /// Check whether `text` contains raw pseudo-tool-call markup markers that
@@ -75,8 +123,10 @@ pub(crate) fn contains_pseudo_tool_call_markers(text: &str) -> bool {
 }
 
 pub(crate) fn strip_textual_tool_call_regions(text: &str) -> String {
-    let registry = default_parser_registry();
-    let mut regions = registry.consumed_spans(text);
+    let mut regions = Vec::new();
+    for parser in &PARSERS {
+        (parser.regions)(text, &mut regions);
+    }
     // Up to four pseudo-marker scans below may each append one region.
     regions.reserve(4);
 
@@ -279,191 +329,44 @@ fn expand_wrapping_function_region(text: &str, start: usize, end: usize) -> (usi
     }
 }
 
-/// Parser for prefixed tool calls (e.g., "default_api.tool_name(...)").
-struct PrefixedToolParser;
-
-impl TextualToolParser for PrefixedToolParser {
-    fn name(&self) -> &'static str {
-        "prefixed"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        for prefix in TEXTUAL_TOOL_PREFIXES {
-            let prefix_bytes = prefix.as_bytes();
-            let text_bytes = text.as_bytes();
-            let mut search_start = 0usize;
-
-            while search_start < text_bytes.len() {
-                if let Some(offset) = memmem::find(&text_bytes[search_start..], prefix_bytes) {
-                    let prefix_index = search_start + offset;
-                    let start = prefix_index + prefix.len();
-                    if start >= text.len() {
-                        break;
-                    }
-                    let tail = &text[start..];
-                    let mut name_len = 0usize;
-                    for ch in tail.chars() {
-                        if ch.is_ascii_alphanumeric() || ch == '_' {
-                            name_len += ch.len_utf8();
-                        } else {
-                            break;
-                        }
-                    }
-                    if name_len == 0 {
-                        search_start = prefix_index + prefix.len();
-                        continue;
-                    }
-
-                    let name = tail[..name_len].to_string();
-                    let after_name = &tail[name_len..];
-
-                    let paren_pos = memchr(b'(', after_name.as_bytes());
-                    let Some(paren_offset) = paren_pos else {
-                        tracing::debug!(
-                            parser = "prefixed",
-                            reason = "no opening parenthesis",
-                            "Rejected prefixed tool call"
-                        );
-                        search_start = start;
-                        continue;
-                    };
-
-                    let paren_index = start + name_len + paren_offset;
-                    // Use shared delimiter matcher (pass paren index, not args_start)
-                    let Some(args_end) =
-                        find_matching_delimiter(text, paren_index, '(', ')', MAX_TEXTUAL_NESTING_DEPTH)
-                    else {
-                        tracing::debug!(
-                            parser = "prefixed",
-                            reason = "unmatched parentheses",
-                            "Rejected prefixed tool call"
-                        );
-                        search_start = start;
-                        continue;
-                    };
-                    let args_start = paren_index + 1;
-                    let raw_args = &text[args_start..args_end];
-                    if let Some(args) = parse_textual_arguments(raw_args) {
-                        // Return raw name/args; canonicalization happens in detect_textual_tool_call
-                        return ParseResult::Success(ParsedToolCall { name, args });
-                    }
-
-                    search_start = prefix_index + prefix.len() + name_len;
-                } else {
-                    break;
-                }
+fn parse_prefixed_tool_call(text: &str) -> Option<(String, Value)> {
+    TEXTUAL_TOOL_PREFIXES.iter().find_map(|prefix| {
+        text.match_indices(prefix).find_map(|(at, _)| {
+            let name_start = at + prefix.len();
+            let tail = &text[name_start..];
+            let name_len = tail.find(|ch: char| !is_name_char(ch)).unwrap_or(tail.len());
+            if name_len == 0 {
+                return None;
             }
-        }
-        tracing::debug!(parser = "prefixed", reason = "no matching prefix pattern found", "Rejected textual tool call");
-        ParseResult::Reject("no matching prefix pattern found")
-    }
-
-    fn should_validate_tool_name(&self) -> bool {
-        false // Skip validation for prefixed tools (backward compatibility)
-    }
-
-    fn find_consumed_spans(&self, text: &str) -> Vec<(usize, usize)> {
-        let mut regions = Vec::new();
-        for prefix in TEXTUAL_TOOL_PREFIXES {
-            collect_prefixed_function_regions(text, prefix, &mut regions);
-        }
-        regions
-    }
+            let open = name_start + name_len + tail[name_len..].find('(')?;
+            Some((tail[..name_len].to_string(), parse_call_arguments(text, open)?))
+        })
+    })
 }
 
-/// Parser for direct function aliases (e.g., "run(...)", "terminal_cmd(...)").
-struct DirectFunctionAliasParser;
-
-impl TextualToolParser for DirectFunctionAliasParser {
-    fn name(&self) -> &'static str {
-        "direct_alias"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        detect_direct_function_alias(text)
-    }
-
-    fn find_consumed_spans(&self, text: &str) -> Vec<(usize, usize)> {
-        let mut regions = Vec::new();
-        for alias in DIRECT_FUNCTION_ALIASES {
-            collect_direct_function_regions(text, alias, &mut regions);
-        }
-        regions
-    }
-}
-
-fn detect_direct_function_alias(text: &str) -> ParseResult {
+fn parse_direct_function_alias(text: &str) -> Option<(String, Value)> {
     let lowered = text.to_ascii_lowercase();
-
-    for alias in DIRECT_FUNCTION_ALIASES {
+    DIRECT_FUNCTION_ALIASES.iter().find_map(|alias| {
         let alias_lower = alias.to_ascii_lowercase();
-        let alias_bytes = alias_lower.as_bytes();
-        let lowered_bytes = lowered.as_bytes();
-        let mut search_start = 0usize;
-
-        while search_start < lowered_bytes.len() {
-            if let Some(offset) = memmem::find(&lowered_bytes[search_start..], alias_bytes) {
-                let start = search_start + offset;
-                let end = start + alias_lower.len();
-
-                if start > 0
-                    && let Some(prev) = lowered[..start].chars().next_back()
-                    && (prev.is_ascii_alphanumeric() || prev == '_')
-                {
-                    search_start = end;
-                    continue;
-                }
-
-                let mut paren_index: Option<usize> = None;
-                let iter = text[end..].char_indices();
-                for (relative, ch) in iter {
-                    if ch.is_whitespace() {
-                        continue;
-                    }
-                    if ch == '(' {
-                        paren_index = Some(end + relative);
-                    }
-                    break;
-                }
-
-                let Some(paren_pos) = paren_index else {
-                    tracing::debug!(
-                        parser = "direct_alias",
-                        alias = %alias,
-                        reason = "no opening parenthesis",
-                        "Rejected direct function alias"
-                    );
-                    search_start = end;
-                    continue;
-                };
-
-                // Use shared delimiter matcher (pass paren index, not args_start)
-                let Some(end_pos) = find_matching_delimiter(text, paren_pos, '(', ')', MAX_TEXTUAL_NESTING_DEPTH)
-                else {
-                    tracing::debug!(
-                        parser = "direct_alias",
-                        alias = %alias,
-                        reason = "unmatched parentheses",
-                        "Rejected direct function alias"
-                    );
-                    search_start = end;
-                    continue;
-                };
-
-                let args_start = paren_pos + 1;
-                let raw_args = &text[args_start..end_pos];
-                if let Some(args) = parse_textual_arguments(raw_args) {
-                    // Return raw name/args; canonicalization happens in detect_textual_tool_call
-                    return ParseResult::Success(ParsedToolCall { name: alias.to_string(), args });
-                }
-
-                search_start = end;
-            } else {
-                break; // No more matches
+        lowered.match_indices(&alias_lower).find_map(|(start, _)| {
+            if lowered[..start].ends_with(is_name_char) {
+                return None;
             }
-        }
-    }
+            let rest = text[start + alias_lower.len()..].trim_start();
+            if !rest.starts_with('(') {
+                return None;
+            }
+            Some((alias.to_string(), parse_call_arguments(text, text.len() - rest.len())?))
+        })
+    })
+}
 
-    tracing::debug!(parser = "direct_alias", reason = "no matching alias pattern found", "Rejected textual tool call");
-    ParseResult::Reject("no matching alias pattern found")
+fn is_name_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_'
+}
+
+/// The arguments inside the parentheses that open at byte `open`.
+fn parse_call_arguments(text: &str, open: usize) -> Option<Value> {
+    let close = find_matching_delimiter(text, open, '(', ')', MAX_TEXTUAL_NESTING_DEPTH)?;
+    parse_textual_arguments(&text[open + 1..close])
 }

@@ -8,7 +8,6 @@ mod parse_dsml;
 mod parse_structured;
 mod parse_tagged;
 mod parse_yaml;
-mod parser;
 mod validate;
 
 fn collect_enclosed_regions(text: &str, open_marker: &str, close_marker: &str, regions: &mut Vec<(usize, usize)>) {

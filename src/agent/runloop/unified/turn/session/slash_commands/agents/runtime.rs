@@ -508,80 +508,75 @@ fn background_subprocess_preview_placeholder(entry: &BackgroundSubprocessEntry) 
     }
 }
 
+fn inspector_action(title: &str, subtitle: &str, key: &str, action: String, search: &str) -> InlineListItem {
+    ui_list::action(
+        title,
+        subtitle.to_string(),
+        Some(key.to_string()),
+        Tone::Accent,
+        Some(InlineListSelection::ConfigAction(action)),
+    )
+    .with_search_value(search.to_string())
+}
+
 fn active_agent_inspector_items(entry: &SubagentStatusEntry) -> Vec<InlineListItem> {
-    let mut items = Vec::new();
-    if entry.transcript_path.is_some() {
-        items.push(
-            ui_list::action(
-                "Open transcript",
-                "Open the archived child transcript in your editor".to_string(),
-                Some("Open".to_string()),
-                Tone::Accent,
-                Some(InlineListSelection::ConfigAction(format!("{THREAD_TRANSCRIPT_PREFIX}{}", entry.id))),
-            )
-            .with_search_value("open transcript".to_string()),
-        );
-    }
-    items.push(
-        ui_list::action(
-            "Stop agent",
-            "Stop this delegated agent and keep the main session active".to_string(),
-            Some("Ctrl+X".to_string()),
-            Tone::Accent,
-            Some(InlineListSelection::ConfigAction(format!("{THREAD_CANCEL_PREFIX}{}", entry.id))),
+    let id = &entry.id;
+    let transcript = entry.transcript_path.is_some().then(|| {
+        inspector_action(
+            "Open transcript",
+            "Open the archived child transcript in your editor",
+            "Open",
+            format!("{THREAD_TRANSCRIPT_PREFIX}{id}"),
+            "open transcript",
         )
-        .with_search_value("cancel active agent".to_string()),
+    });
+    let stop = inspector_action(
+        "Stop agent",
+        "Stop this delegated agent and keep the main session active",
+        "Ctrl+X",
+        format!("{THREAD_CANCEL_PREFIX}{id}"),
+        "cancel active agent",
     );
-    items
+    transcript.into_iter().chain([stop]).collect()
 }
 
 fn background_subprocess_inspector_items(entry: &BackgroundSubprocessEntry) -> Vec<InlineListItem> {
-    let mut items = Vec::new();
-    if entry.transcript_path.is_some() {
-        items.push(
-            ui_list::action(
-                "Open transcript",
-                "Open the archived subprocess transcript".to_string(),
-                Some("Open".to_string()),
-                Tone::Accent,
-                Some(InlineListSelection::ConfigAction(format!("{SUBPROCESS_TRANSCRIPT_PREFIX}{}", entry.id))),
-            )
-            .with_search_value("open subprocess transcript".to_string()),
-        );
-    }
-    if entry.archive_path.is_some() {
-        items.push(
-            ui_list::action(
-                "Open archive",
-                "Open the persisted session archive".to_string(),
-                Some("Open".to_string()),
-                Tone::Accent,
-                Some(InlineListSelection::ConfigAction(format!("{SUBPROCESS_ARCHIVE_PREFIX}{}", entry.id))),
-            )
-            .with_search_value("open subprocess archive".to_string()),
-        );
-    }
-    items.push(
-        ui_list::action(
+    let id = &entry.id;
+    let transcript = entry.transcript_path.is_some().then(|| {
+        inspector_action(
+            "Open transcript",
+            "Open the archived subprocess transcript",
+            "Open",
+            format!("{SUBPROCESS_TRANSCRIPT_PREFIX}{id}"),
+            "open subprocess transcript",
+        )
+    });
+    let archive = entry.archive_path.is_some().then(|| {
+        inspector_action(
+            "Open archive",
+            "Open the persisted session archive",
+            "Open",
+            format!("{SUBPROCESS_ARCHIVE_PREFIX}{id}"),
+            "open subprocess archive",
+        )
+    });
+    let stops = [
+        inspector_action(
             "Graceful stop",
-            "Request a clean shutdown for this subprocess".to_string(),
-            Some("Ctrl+K".to_string()),
-            Tone::Accent,
-            Some(InlineListSelection::ConfigAction(format!("{SUBPROCESS_STOP_PREFIX}{}", entry.id))),
-        )
-        .with_search_value("graceful stop subprocess".to_string()),
-    );
-    items.push(
-        ui_list::action(
+            "Request a clean shutdown for this subprocess",
+            "Ctrl+K",
+            format!("{SUBPROCESS_STOP_PREFIX}{id}"),
+            "graceful stop subprocess",
+        ),
+        inspector_action(
             "Force cancel",
-            "Close the subprocess immediately and clean up".to_string(),
-            Some("Ctrl+X".to_string()),
-            Tone::Accent,
-            Some(InlineListSelection::ConfigAction(format!("{SUBPROCESS_CANCEL_PREFIX}{}", entry.id))),
-        )
-        .with_search_value("force cancel subprocess".to_string()),
-    );
-    items
+            "Close the subprocess immediately and clean up",
+            "Ctrl+X",
+            format!("{SUBPROCESS_CANCEL_PREFIX}{id}"),
+            "force cancel subprocess",
+        ),
+    ];
+    transcript.into_iter().chain(archive).chain(stops).collect()
 }
 
 async fn confirm_subagent_cancellation(s: &mut Session<'_>, name: &str) -> Result<bool> {

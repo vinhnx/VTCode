@@ -303,27 +303,7 @@ pub(crate) fn drain_background_completions(
     receiver: Option<&mut broadcast::Receiver<BackgroundCompletionEvent>>,
     pending: &mut PendingBackgroundCompletions,
 ) -> DrainBackgroundCompletionsResult {
-    let Some(receiver) = receiver else {
-        return DrainBackgroundCompletionsResult::default();
-    };
-
-    let mut result = DrainBackgroundCompletionsResult::default();
-    while pending.has_room() {
-        match receiver.try_recv() {
-            Ok(event) => {
-                if pending.push(event.clone()) {
-                    result.added += 1;
-                    result.events.push(event);
-                }
-            }
-            Err(broadcast::error::TryRecvError::Empty) | Err(broadcast::error::TryRecvError::Closed) => break,
-            Err(broadcast::error::TryRecvError::Lagged(skipped)) => {
-                tracing::warn!(skipped, "Run loop lagged background completion notifications");
-                result.lagged = true;
-            }
-        }
-    }
-    result
+    drain_completions(receiver, pending, Some)
 }
 
 /// Drain raw user-launched background exec completions into the same bounded
@@ -333,26 +313,31 @@ pub(crate) fn drain_exec_session_completions(
     receiver: Option<&mut broadcast::Receiver<ExecSessionCompletionEvent>>,
     pending: &mut PendingBackgroundCompletions,
 ) -> DrainBackgroundCompletionsResult {
-    let Some(receiver) = receiver else {
-        return DrainBackgroundCompletionsResult::default();
-    };
+    drain_completions(receiver, pending, background_completion_from_exec_session)
+}
 
+fn drain_completions<E: Clone>(
+    receiver: Option<&mut broadcast::Receiver<E>>,
+    pending: &mut PendingBackgroundCompletions,
+    convert: impl Fn(E) -> Option<BackgroundCompletionEvent>,
+) -> DrainBackgroundCompletionsResult {
     let mut result = DrainBackgroundCompletionsResult::default();
+    let Some(receiver) = receiver else {
+        return result;
+    };
     while pending.has_room() {
         match receiver.try_recv() {
-            Ok(event) if event.managed_background => {}
             Ok(event) => {
-                let Some(event) = background_completion_from_exec_session(event) else {
-                    continue;
-                };
-                if pending.push(event.clone()) {
+                if let Some(event) = convert(event)
+                    && pending.push(event.clone())
+                {
                     result.added += 1;
                     result.events.push(event);
                 }
             }
-            Err(broadcast::error::TryRecvError::Empty) | Err(broadcast::error::TryRecvError::Closed) => break,
+            Err(broadcast::error::TryRecvError::Empty | broadcast::error::TryRecvError::Closed) => break,
             Err(broadcast::error::TryRecvError::Lagged(skipped)) => {
-                tracing::warn!(skipped, "Run loop lagged raw exec-session completion notifications");
+                tracing::warn!(skipped, "Run loop lagged background completion notifications");
                 result.lagged = true;
             }
         }

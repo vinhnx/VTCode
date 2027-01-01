@@ -11,6 +11,8 @@
 //! 2. Include file reference in summary message
 //! 3. Agent can search history with `rg` when details are needed
 
+// History filenames and memory-envelope names share one 32-char session prefix.
+use crate::compaction::memory_envelope::sanitize_session_id;
 use crate::llm::provider::{ContentPart, Message, MessageContent, MessageRole};
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
@@ -278,13 +280,6 @@ fn redact_string_list(values: &[String]) -> Vec<String> {
 }
 
 /// Sanitize session ID for use in filename
-fn sanitize_session_id(id: &str) -> String {
-    // Delegates to the canonical envelope-id contract: history filenames and
-    // memory-envelope names must derive the same 32-char prefix from a session
-    // id, so keep a single implementation (see `harness_artifacts`).
-    crate::compaction::memory_envelope::sanitize_session_id(id)
-}
-
 fn history_text_from_message_content(content: &MessageContent) -> String {
     match content {
         MessageContent::Text(text) => text.clone(),

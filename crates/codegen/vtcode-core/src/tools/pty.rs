@@ -4,7 +4,6 @@
 //! identically in TUI and headless builds with no feature gating.
 
 mod command_utils;
-mod formatting;
 mod manager;
 mod manager_utils;
 mod preview;

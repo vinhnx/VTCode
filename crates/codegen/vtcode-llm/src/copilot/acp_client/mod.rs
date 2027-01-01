@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 use vtcode_commons::serde_helpers::json_to_string_pretty;
+use vtcode_commons::stdio_transport::{StdioTransport, VersionField};
 use vtcode_config::auth::CopilotAuthConfig;
 
 use super::command::{CopilotModelSelectionMode, resolve_copilot_command, spawn_copilot_acp_process};
-use super::transport::StdioTransport;
 use super::types::{
     CopilotAcpCompatibilityState, CopilotObservedToolCall, CopilotObservedToolCallStatus, CopilotPermissionDecision,
     CopilotPermissionRequest, CopilotShellCommandSummary, CopilotTerminalCreateRequest, CopilotTerminalCreateResponse,

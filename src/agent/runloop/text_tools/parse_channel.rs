@@ -3,7 +3,6 @@ use vtcode_core::config::constants::tools;
 
 use crate::agent::runloop::text_tools::canonical::{apply_exec_command_defaults, exec_command_defaults_for_name};
 use crate::agent::runloop::text_tools::parse_args::parse_textual_arguments;
-use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, TextualToolParser};
 
 pub(super) fn parse_channel_tool_call(text: &str) -> Option<(String, Value)> {
     // Harmony format: <|start|>{header}<|message|>{content}<|end|>
@@ -157,7 +156,7 @@ fn normalize_harmony_command_value(command: &Value) -> Result<Value, String> {
 }
 
 /// Collects channel-format tool-call regions for stripping.
-fn collect_channel_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
+pub(super) fn collect_channel_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
     let mut search_start = 0usize;
     while let Some(relative_start) = text[search_start..].find("<|start|>") {
         let start = search_start + relative_start;
@@ -172,29 +171,5 @@ fn collect_channel_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
             regions.push((start, end));
         }
         search_start = end.max(start + "<|start|>".len());
-    }
-}
-
-/// Parser for Harmony/GPT-OSS channel format tool calls.
-pub(crate) struct ChannelToolParser;
-
-impl TextualToolParser for ChannelToolParser {
-    fn name(&self) -> &'static str {
-        "channel"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        if let Some((name, args)) = parse_channel_tool_call(text) {
-            ParseResult::Success(ParsedToolCall { name, args })
-        } else {
-            tracing::debug!(parser = "channel", reason = "no matching <|start|> pattern", "Rejected textual tool call");
-            ParseResult::Reject("no matching <|start|> pattern")
-        }
-    }
-
-    fn find_consumed_spans(&self, text: &str) -> Vec<(usize, usize)> {
-        let mut regions = Vec::new();
-        collect_channel_regions(text, &mut regions);
-        regions
     }
 }

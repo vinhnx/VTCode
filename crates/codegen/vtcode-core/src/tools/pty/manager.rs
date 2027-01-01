@@ -22,7 +22,6 @@ use tracing::{debug, info, warn};
 use super::command_utils::{
     is_long_running_command, is_long_running_command_string, is_sandbox_wrapper_program, is_shell_program,
 };
-use super::formatting::sanitize_session_id;
 use super::manager_utils::{clamp_timeout, exit_status_code, set_command_environment_with_sandbox};
 
 use super::screen_backend::PtyScreenState;
@@ -578,8 +577,10 @@ impl PtyManager {
         let scrollback =
             Arc::new(Mutex::new(PtyScrollback::new(self.config.scrollback_lines, self.config.max_scrollback_bytes)));
 
-        let (output_spool_relative_path, output_spool_file) =
-            create_live_spool_file(&self.workspace_root, &sanitize_session_id(&session_id));
+        let (output_spool_relative_path, output_spool_file) = create_live_spool_file(
+            &self.workspace_root,
+            &crate::compaction::memory_envelope::filename_safe_id(&session_id, 64),
+        );
         let output_spool_path = output_spool_relative_path.to_string_lossy().replace('\\', "/");
         let (output_spool_tx, mut output_spool_rx) = tokio_mpsc::channel::<Vec<u8>>(64);
         let output_total_bytes = Arc::new(AtomicU64::new(0));

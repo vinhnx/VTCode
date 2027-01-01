@@ -103,31 +103,10 @@ pub(super) fn strip_editable_keys(mapping: &mut YamlMapping) {
 }
 
 pub(super) fn split_markdown_frontmatter(contents: &str) -> Result<(&str, &str)> {
-    let Some((frontmatter, body)) = split_frontmatter(contents) else {
+    let Some((frontmatter, body)) = vtcode_core::instructions::split_frontmatter(contents) else {
         bail!("native agent markdown is missing YAML frontmatter");
     };
     Ok((frontmatter, body))
-}
-
-fn split_frontmatter(contents: &str) -> Option<(&str, &str)> {
-    let mut lines = contents.split_inclusive('\n');
-    let first = lines.next()?;
-    if first.trim_end() != "---" {
-        return None;
-    }
-
-    let mut offset = first.len();
-    for line in lines {
-        let trimmed = line.trim_end();
-        if trimmed == "---" || trimmed == "..." {
-            let body_start = offset + line.len();
-            let frontmatter = &contents[first.len()..offset];
-            let body = contents.get(body_start..).unwrap_or_default();
-            return Some((frontmatter, body));
-        }
-        offset += line.len();
-    }
-    None
 }
 
 pub(super) fn default_agent_tools() -> Vec<String> {

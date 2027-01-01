@@ -11,6 +11,7 @@ pub(crate) use expansion::read_instruction_bundle;
 #[cfg(test)]
 pub(crate) use labels::instruction_source_label;
 pub use labels::{format_instruction_path, instruction_scope_label};
+pub use matching::split_frontmatter;
 pub(crate) use render::extract_instruction_highlights;
 pub(crate) use render::render_instruction_markdown;
 pub(crate) use types::InstructionBundle;

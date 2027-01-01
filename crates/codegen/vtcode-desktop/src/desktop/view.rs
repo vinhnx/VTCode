@@ -279,7 +279,8 @@ use workspace_picker::{
 };
 mod workspace_review;
 mod workspace_trust;
-use super::localization::{UiLanguageOption, UiLanguageSelectState};
+use super::localization::UiLanguage;
+use super::preferences::{ChoiceSelectState, SavedChoice, choice_index, choice_options};
 #[cfg(test)]
 use backend_events::*;
 pub(crate) use bootstrap::run;

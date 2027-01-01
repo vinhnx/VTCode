@@ -192,25 +192,25 @@ pub(crate) fn input_styles_from_theme(theme: &InlineTheme) -> InputStyles {
     InputStyles::from_palette(&palette)
 }
 
-fn render_shared_search_field(
+/// Draw a filter field with the cursor after the query.
+pub(crate) fn render_search_field(
     frame: &mut Frame<'_>,
     area: Rect,
-    search: &SharedSearchField,
+    (label, placeholder, query): (&str, Option<&str>, &str),
     input_styles: &InputStyles,
 ) {
-    if area.width == 0 || area.height == 0 {
+    if area.is_empty() {
         return;
     }
-
-    let input_widget = Input::new(search.label.as_str())
+    let input_widget = Input::new(label)
         .prompt(">")
-        .placeholder(search.placeholder.as_deref().unwrap_or("Type to filter..."))
+        .placeholder(placeholder.unwrap_or("Type to filter..."))
         .styles(input_styles.clone());
 
     let mut input_state = InputState::new();
-    input_state.set_value(search.query.clone());
+    input_state.set_value(query.to_owned());
     input_state.set_focused(true);
-    for _ in 0..search.query.chars().count() {
+    for _ in query.chars() {
         input_state.move_right();
     }
 
@@ -287,7 +287,12 @@ pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
     if let Some(search) = sections.search.as_ref()
         && idx < chunks.len()
     {
-        render_shared_search_field(frame, chunks[idx], search, &styles.input_styles);
+        render_search_field(
+            frame,
+            chunks[idx],
+            (&search.label, search.placeholder.as_deref(), &search.query),
+            &styles.input_styles,
+        );
         idx += 1;
     }
 

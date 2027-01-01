@@ -12,6 +12,30 @@ use serde_json::Value;
 use vtcode_commons::provider::Provider;
 use vtcode_config::constants::models;
 
+impl OpenAIProvider {
+    /// Records what a finished stream says about the prompt cache and about
+    /// how long its persisted reasoning stays valid.
+    fn completion_recorder(
+        &self,
+        request: &provider::LLMRequest,
+    ) -> impl Fn(&provider::LLMResponse) + Send + Sync + 'static + use<> {
+        let tracker = self.cache_comparison_tracker(request);
+        let deadline_slot = self.persistent_deadline.clone();
+        move |response| {
+            let deadline = response
+                .reasoning_details
+                .as_deref()
+                .and_then(provider::PersistentDeadline::from_reasoning_details);
+            if deadline.is_some() {
+                *deadline_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = deadline;
+            }
+            if let Some(tracker) = &tracker {
+                tracker.record_completion(response);
+            }
+        }
+    }
+}
+
 #[async_trait]
 impl provider::LLMProvider for OpenAIProvider {
     fn supports_decisions(&self) -> bool {
@@ -171,23 +195,13 @@ impl provider::LLMProvider for OpenAIProvider {
     }
 
     async fn stream(&self, request: provider::LLMRequest) -> Result<provider::LLMStream, provider::LLMError> {
-        let tracker = self.cache_comparison_tracker(&request);
-        let deadline_slot = self.persistent_deadline.clone();
+        let record = self.completion_recorder(&request);
         let stream = self.stream_request(request).await?;
         // Pass-through tap: recording must not alter the stream's item or
         // error sequence for callers.
         Ok(Box::pin(stream.inspect(move |item| {
             if let Ok(provider::LLMStreamEvent::Completed { response }) = item {
-                if let Some(deadline) = response
-                    .reasoning_details
-                    .as_deref()
-                    .and_then(provider::PersistentDeadline::from_reasoning_details)
-                {
-                    *deadline_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(deadline);
-                }
-                if let Some(tracker) = &tracker {
-                    tracker.record_completion(response);
-                }
+                record(response);
             }
         })))
     }
@@ -196,21 +210,11 @@ impl provider::LLMProvider for OpenAIProvider {
         &self,
         request: provider::LLMRequest,
     ) -> Result<LLMNormalizedStream, provider::LLMError> {
-        let tracker = self.cache_comparison_tracker(&request);
-        let deadline_slot = self.persistent_deadline.clone();
+        let record = self.completion_recorder(&request);
         let stream = self.stream_normalized_request(request).await?;
         Ok(Box::pin(stream.inspect(move |item| {
             if let Ok(provider::NormalizedStreamEvent::Done { response }) = item {
-                if let Some(deadline) = response
-                    .reasoning_details
-                    .as_deref()
-                    .and_then(provider::PersistentDeadline::from_reasoning_details)
-                {
-                    *deadline_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(deadline);
-                }
-                if let Some(tracker) = &tracker {
-                    tracker.record_completion(response);
-                }
+                record(response);
             }
         })))
     }

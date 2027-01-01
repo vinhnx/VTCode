@@ -46,6 +46,35 @@ fn fence_delimiter_line(line: &str, open_char: Option<char>) -> Option<(char, bo
     }
 }
 
+/// One closed backtick-fenced block: its info-string language and body lines.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeFenceBlock {
+    pub language: Option<String>,
+    pub lines: Vec<String>,
+}
+
+/// Every closed backtick-fenced block of `text`, in order.
+pub fn extract_code_fence_blocks(text: &str) -> Vec<CodeFenceBlock> {
+    let mut blocks = Vec::new();
+    let mut open: Option<CodeFenceBlock> = None;
+    for line in text.lines() {
+        match (line.trim_start().strip_prefix("```").map(str::trim), &mut open) {
+            (Some(""), Some(_)) => blocks.extend(open.take()),
+            (Some(info), None) => {
+                let language = info.split_whitespace().next().unwrap_or_default();
+                let language = language.trim_matches(['"', '\'', '`']).to_ascii_lowercase();
+                open = Some(CodeFenceBlock {
+                    language: (!language.is_empty()).then_some(language),
+                    lines: Vec::new(),
+                });
+            }
+            (_, Some(block)) => block.lines.push(line.trim_end_matches('\r').to_string()),
+            (None, None) => {}
+        }
+    }
+    blocks
+}
+
 /// Byte ranges of `text` outside fenced code blocks.
 ///
 /// Markup inside a fence is quoted documentation, not an executable call.

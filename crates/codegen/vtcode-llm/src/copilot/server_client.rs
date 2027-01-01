@@ -6,11 +6,12 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::time::timeout;
+use vtcode_commons::line_framing::read_bounded_line;
 use vtcode_commons::sanitizer::{PROVIDER_DIAGNOSTIC_MAX_BYTES, sanitize_provider_diagnostic};
+use vtcode_commons::stdio_transport::rpc_result;
 use vtcode_config::auth::CopilotAuthConfig;
 
 use super::command::{resolve_copilot_command, spawn_copilot_server_process};
-use super::transport::{read_bounded_line, trim_line_ending};
 use super::types::CopilotDiscoveredModel;
 
 const MAX_COPILOT_HEADER_BYTES: usize = 8 * 1024;
@@ -115,7 +116,7 @@ fn spawn_server_stderr(stderr: ChildStderr) {
         loop {
             match read_bounded_line(&mut reader, &mut line, PROVIDER_DIAGNOSTIC_MAX_BYTES).await {
                 Ok(Some(_truncated)) => {
-                    let trimmed = trim_line_ending(&line);
+                    let trimmed = line.trim_ascii_end();
                     if !trimmed.iter().all(u8::is_ascii_whitespace) {
                         let safe_line = sanitize_provider_diagnostic(trimmed);
                         tracing::debug!(target: "copilot.server.stderr", "{}", safe_line);
@@ -162,28 +163,14 @@ where
 async fn read_response(reader: &mut BufReader<ChildStdout>, expected_id: i64) -> Result<Value> {
     loop {
         let message = read_message(reader).await?;
-        let Some(object) = message.as_object() else {
-            continue;
-        };
-
-        if object.get("method").is_some() {
+        if message.get("method").is_some() {
             continue;
         }
-
-        if let Some(error) = object.get("error") {
-            let code = error.get("code").and_then(Value::as_i64).unwrap_or_default();
-            let detail = error.get("message").and_then(Value::as_str).unwrap_or("unknown error");
-            return Err(anyhow!("copilot cli rpc error {code}: {detail}"));
-        }
-
-        if object.get("id").and_then(Value::as_i64) != Some(expected_id) {
+        let failed = message.get("error").is_some();
+        if !failed && message.get("id").and_then(Value::as_i64) != Some(expected_id) {
             continue;
         }
-
-        return object
-            .get("result")
-            .cloned()
-            .ok_or_else(|| anyhow!("copilot cli rpc response missing result"));
+        return rpc_result(message).context("copilot cli rpc request failed");
     }
 }
 
@@ -210,7 +197,7 @@ async fn read_message(reader: &mut BufReader<ChildStdout>) -> Result<Value> {
             return Err(anyhow!("copilot cli header exceeds {MAX_COPILOT_HEADER_BYTES} byte limit"));
         }
 
-        let trimmed_bytes = trim_line_ending(&line);
+        let trimmed_bytes = line.trim_ascii_end();
         let trimmed = str::from_utf8(trimmed_bytes).context("copilot cli header is not valid UTF-8")?;
         if trimmed.is_empty() {
             break;

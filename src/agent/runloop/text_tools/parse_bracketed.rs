@@ -2,12 +2,11 @@ use serde_json::Value;
 
 use crate::agent::runloop::text_tools::parse_args::{find_matching_delimiter, parse_textual_arguments};
 use crate::agent::runloop::text_tools::parse_channel::parse_tool_name_from_reference;
-use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, TextualToolParser};
 
 const MAX_BRACKETED_NESTING_DEPTH: usize = 256;
 
 /// Collects bracketed tool-call regions for stripping.
-fn collect_bracketed_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
+pub(super) fn collect_bracketed_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
     let mut search_start = 0usize;
     while let Some(relative_start) = text[search_start..].find("[tool: ") {
         let start = search_start + relative_start;
@@ -85,33 +84,6 @@ pub(super) fn parse_bracketed_tool_call(text: &str) -> Option<(String, Value)> {
     }
 
     None
-}
-
-/// Parser for bracketed tool call format.
-pub(crate) struct BracketedToolParser;
-
-impl TextualToolParser for BracketedToolParser {
-    fn name(&self) -> &'static str {
-        "bracketed"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        let Some((name, args)) = parse_bracketed_tool_call(text) else {
-            tracing::debug!(
-                parser = "bracketed",
-                reason = "no matching [tool: ...] pattern",
-                "Rejected textual tool call"
-            );
-            return ParseResult::Reject("no matching [tool: ...] pattern");
-        };
-        ParseResult::Success(ParsedToolCall { name, args })
-    }
-
-    fn find_consumed_spans(&self, text: &str) -> Vec<(usize, usize)> {
-        let mut regions = Vec::new();
-        collect_bracketed_regions(text, &mut regions);
-        regions
-    }
 }
 
 #[cfg(test)]

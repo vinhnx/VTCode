@@ -16,7 +16,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
-use vtcode_acp::{AcpError, StdioTransport, StdioTransportOptions};
+use vtcode_commons::stdio_transport::{RpcError, StdioTransport, VersionField};
 
 /// JSON-RPC "internal error": the client could not accept a request.
 pub(crate) const INTERNAL_ERROR: i32 = -32603;
@@ -64,43 +64,6 @@ impl From<Incoming> for Inbound {
     }
 }
 
-/// Error from a client-to-agent call.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum RpcError {
-    /// The agent answered with a JSON-RPC error object.
-    #[error("{message} (JSON-RPC {code})")]
-    Remote { code: i32, message: String },
-    /// The call did not get a reply in time.
-    #[error("{0}")]
-    Timeout(String),
-    /// The connection failed: EOF, closed writer, or a local refusal.
-    #[error("{0}")]
-    Transport(String),
-}
-
-impl RpcError {
-    /// The JSON-RPC error code when the agent returned one.
-    #[must_use]
-    pub(crate) fn code(&self) -> Option<i32> {
-        match self {
-            Self::Remote { code, .. } => Some(*code),
-            Self::Timeout(_) | Self::Transport(_) => None,
-        }
-    }
-}
-
-impl From<AcpError> for RpcError {
-    fn from(error: AcpError) -> Self {
-        match error {
-            AcpError::RemoteError { message, code, .. } => {
-                Self::Remote { code: code.unwrap_or(INTERNAL_ERROR), message }
-            }
-            AcpError::Timeout(message) => Self::Timeout(message),
-            other => Self::Transport(other.to_string()),
-        }
-    }
-}
-
 /// Narrow JSON-RPC surface used by the ACP client.
 #[async_trait]
 pub(crate) trait AcpConnection: Send + Sync {
@@ -136,7 +99,7 @@ impl StdioConnection {
         let (incoming_tx, incoming_rx) = mpsc::unbounded_channel();
         let connection = Arc::new(Self { transport, inbound: incoming_tx.downgrade() });
         let weak: Weak<Self> = Arc::downgrade(&connection);
-        connection.transport.set_notification_handler(Arc::new(move |message| {
+        connection.transport.set_notification_handler(move |message| {
             let Some(incoming) = Incoming::classify(message) else {
                 return Ok(());
             };
@@ -144,13 +107,14 @@ impl StdioConnection {
                 incoming_tx.send(incoming.into())
                 && let Some(connection) = weak.upgrade()
             {
-                connection
-                    .transport
-                    .respond_error_value(id, INTERNAL_ERROR, format!("VT Code is no longer handling `{method}`"))
-                    .map_err(|error| anyhow!(error.to_string()))?;
+                connection.transport.respond_error(
+                    id,
+                    INTERNAL_ERROR,
+                    format!("VT Code is no longer handling `{method}`"),
+                )?;
             }
             Ok(())
-        }));
+        });
         (connection, incoming_rx)
     }
 }
@@ -158,19 +122,19 @@ impl StdioConnection {
 #[async_trait]
 impl AcpConnection for StdioConnection {
     async fn call(&self, method: &str, params: Value, deadline: Option<Duration>) -> Result<Value, RpcError> {
-        Ok(self.transport.call_with_timeout(method, params, deadline).await?)
+        self.transport.call_with_timeout(method, params, deadline).await
     }
 
     fn notify(&self, method: &str, params: Value) -> Result<(), RpcError> {
-        Ok(self.transport.notify(method, params)?)
+        self.transport.notify(method, params)
     }
 
     fn respond(&self, id: Value, result: Value) -> Result<(), RpcError> {
-        Ok(self.transport.respond_value(id, result)?)
+        self.transport.respond(id, result)
     }
 
     fn respond_error(&self, id: Value, code: i32, message: &str) -> Result<(), RpcError> {
-        Ok(self.transport.respond_error_value(id, code, message)?)
+        self.transport.respond_error(id, code, message)
     }
 
     async fn barrier(&self) {
@@ -214,7 +178,7 @@ pub(crate) fn spawn_agent(launch: AgentLaunch<'_>) -> Result<StdioTransport> {
     // turn over ACP, instead of killing the agent mid-turn.
     #[cfg(unix)]
     command.process_group(0);
-    let mut child = command.spawn().map_err(|error| {
+    let child = command.spawn().map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             anyhow!(
                 "`{}` was not found on PATH; install it or set `agent.external_acp.command` to its absolute path",
@@ -224,17 +188,7 @@ pub(crate) fn spawn_agent(launch: AgentLaunch<'_>) -> Result<StdioTransport> {
             anyhow!("failed to launch `{}`: {error}", launch.command)
         }
     })?;
-    let stdin = child.stdin.take().context("agent stdin was not piped")?;
-    let stdout = child.stdout.take().context("agent stdout was not piped")?;
-    let stderr = child.stderr.take().context("agent stderr was not piped")?;
-    Ok(StdioTransport::from_child_with_options(
-        child,
-        stdin,
-        stdout,
-        stderr,
-        launch.rpc_timeout,
-        StdioTransportOptions { include_jsonrpc_version: true },
-    ))
+    StdioTransport::from_child(child, launch.rpc_timeout, VersionField::Sent).context("failed to connect to the agent")
 }
 
 #[cfg(test)]

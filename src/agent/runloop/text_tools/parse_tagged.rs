@@ -6,7 +6,6 @@ use serde_json::{Map, Value};
 use crate::agent::runloop::text_tools::parse_args::{
     find_matching_delimiter, normalize_command_string, parse_key_value_arguments, parse_scalar_value, split_indexed_key,
 };
-use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, TextualToolParser};
 
 const MAX_TAGGED_NESTING_DEPTH: usize = 256;
 const TOOL_TAG: &str = "<tool_call>";
@@ -473,7 +472,7 @@ fn finalize_indexed_and_command(
 }
 
 /// Collects XML-style tagged tool-call regions for stripping.
-fn collect_tagged_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
+pub(super) fn collect_tagged_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
     collect_enclosed_regions(text, "<tool_call>", "</tool_call>", regions);
     collect_enclosed_regions(text, "<invoke name=\"", "</invoke>", regions);
     collect_enclosed_regions(text, TOOLS_CALL_TAG, TOOLS_CALL_CLOSE, regions);
@@ -504,33 +503,5 @@ fn collect_function_equals_regions(text: &str, regions: &mut Vec<(usize, usize)>
             regions.push((start, end));
         }
         search_start = end.max(content_start);
-    }
-}
-
-/// Parser for XML-style tagged tool calls.
-pub(crate) struct TaggedToolParser;
-
-impl TextualToolParser for TaggedToolParser {
-    fn name(&self) -> &'static str {
-        "tagged"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        if let Some((name, args)) = parse_tagged_tool_call(text) {
-            ParseResult::Success(ParsedToolCall { name, args })
-        } else {
-            tracing::debug!(
-                parser = "tagged",
-                reason = "no matching <tool_call> or <invoke> pattern",
-                "Rejected textual tool call"
-            );
-            ParseResult::Reject("no matching <tool_call> or <invoke> pattern")
-        }
-    }
-
-    fn find_consumed_spans(&self, text: &str) -> Vec<(usize, usize)> {
-        let mut regions = Vec::new();
-        collect_tagged_regions(text, &mut regions);
-        regions
     }
 }

@@ -7,7 +7,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::Value;
 
-use super::connection::{AcpConnection, RpcError};
+use super::connection::AcpConnection;
+use vtcode_commons::stdio_transport::RpcError;
 
 pub(super) fn fixture_path(relative: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

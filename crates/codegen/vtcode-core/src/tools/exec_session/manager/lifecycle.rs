@@ -5,40 +5,35 @@ use super::*;
 
 impl ExecSessionManager {
     pub async fn terminate_session(&self, session_id: &str) -> Result<()> {
-        let record = self.session_record(session_id).await?;
-        self.clear_focused_session_if_matches(session_id);
-        record.termination_requested.store(true, Ordering::Release);
-        let result = match record.backend {
-            ExecSessionBackend::Pipe => self.pipe_sessions.terminate_session(session_id).await,
-            ExecSessionBackend::Pty => {
-                let manager = self.pty_sessions.manager().clone();
-                let id = session_id.to_string();
-                tokio::task::spawn_blocking(move || manager.terminate_session(&id))
-                    .await
-                    .map_err(|join_error| anyhow!("exec session terminate task failed: {join_error}"))?
-            }
-        };
-        if result.is_err() {
-            record.termination_requested.store(false, Ordering::Release);
-        }
-        result
+        self.request_termination(session_id, false).await
     }
 
     pub async fn force_terminate_session(&self, session_id: &str) -> Result<()> {
+        self.request_termination(session_id, true).await
+    }
+
+    async fn request_termination(&self, session_id: &str, force: bool) -> Result<()> {
         let record = self.session_record(session_id).await?;
         self.clear_focused_session_if_matches(session_id);
         record.termination_requested.store(true, Ordering::Release);
         let result = match record.backend {
-            ExecSessionBackend::Pipe => self.pipe_sessions.force_terminate_session(session_id).await,
+            ExecSessionBackend::Pipe if force => self.pipe_sessions.force_terminate_session(session_id).await,
+            ExecSessionBackend::Pipe => self.pipe_sessions.terminate_session(session_id).await,
             ExecSessionBackend::Pty => {
                 // PTY terminate performs a bounded child reap that sleeps;
                 // keep it off the async worker so ForceCancel over N sessions
                 // cannot stall the runloop.
                 let manager = self.pty_sessions.manager().clone();
                 let id = session_id.to_string();
-                tokio::task::spawn_blocking(move || manager.force_terminate_session(&id))
-                    .await
-                    .map_err(|join_error| anyhow!("exec session force-terminate task failed: {join_error}"))?
+                tokio::task::spawn_blocking(move || {
+                    if force {
+                        manager.force_terminate_session(&id)
+                    } else {
+                        manager.terminate_session(&id)
+                    }
+                })
+                .await
+                .map_err(|join_error| anyhow!("exec session terminate task failed: {join_error}"))?
             }
         };
         if result.is_err() {

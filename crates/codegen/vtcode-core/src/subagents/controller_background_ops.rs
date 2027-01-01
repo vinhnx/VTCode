@@ -37,30 +37,9 @@ use vtcode_config::subagents::SUBAGENT_HARD_CONCURRENCY_LIMIT;
 use super::*;
 
 impl SubagentController {
-    fn clone_for_background_completion_monitor(&self) -> Self {
-        Self {
-            admission: Arc::clone(&self.admission),
-            matrix: Arc::clone(&self.matrix),
-            config: Arc::clone(&self.config),
-            parent_session_id: Arc::clone(&self.parent_session_id),
-            lifecycle_hooks: self.lifecycle_hooks.clone(),
-            state: Arc::clone(&self.state),
-            shutdown_requested: Arc::clone(&self.shutdown_requested),
-            closing: Arc::clone(&self.closing),
-            background_completion_channel: Arc::clone(&self.background_completion_channel),
-            finished_agents: Arc::clone(&self.finished_agents),
-            background_completion_notify: Arc::clone(&self.background_completion_notify),
-            background_completion_shutdown: self.background_completion_shutdown.clone(),
-            background_completion_monitor: Arc::clone(&self.background_completion_monitor),
-            shutdown_handles: Arc::clone(&self.shutdown_handles),
-            background_completion_owners: Arc::clone(&self.background_completion_owners),
-            background_completion_monitor_owner: false,
-        }
-    }
-
     pub(super) async fn start_background_completion_monitor(&self) {
         let mut completion_rx = self.config.exec_sessions.subscribe_completion();
-        let controller = self.clone_for_background_completion_monitor();
+        let controller = self.share(false);
         let shutdown = self.background_completion_shutdown.clone();
         let monitor = tokio::spawn(async move {
             loop {

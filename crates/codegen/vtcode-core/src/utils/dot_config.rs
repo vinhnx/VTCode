@@ -496,44 +496,7 @@ fn workspace_trust_key(workspace: &Path) -> String {
 /// selection. An explicit `[preferences]` entry in the same file wins over
 /// its own top-level alias.
 fn normalize_legacy_top_level_provider_aliases(value: &mut toml::Value) {
-    let Some(table) = value.as_table_mut() else {
-        return;
-    };
-
-    let legacy_provider = table
-        .get("default_provider")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned);
-    let legacy_model = table
-        .get("default_model")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned);
-
-    if legacy_provider.is_none() && legacy_model.is_none() {
-        return;
-    }
-
-    let prefs_entry = table
-        .entry("preferences".to_string())
-        .or_insert(toml::Value::Table(toml::Table::new()));
-    let Some(prefs_table) = prefs_entry.as_table_mut() else {
-        return;
-    };
-
-    if let Some(provider) = legacy_provider
-        && !prefs_table.contains_key("default_provider")
-    {
-        prefs_table.insert("default_provider".to_string(), toml::Value::String(provider));
-    }
-    if let Some(model) = legacy_model
-        && !prefs_table.contains_key("default_model")
-    {
-        prefs_table.insert("default_model".to_string(), toml::Value::String(model));
-    }
+    vtcode_config::loader::promote_legacy_provider_aliases(value, "preferences", "default_provider");
 }
 
 fn ensure_user_dir(path: &Path) -> Result<(), DotError> {

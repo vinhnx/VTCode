@@ -44,10 +44,10 @@ use self::render::TranscriptRenderer;
 use self::session::{AgentSession, LaunchPlan};
 use self::turn::{TurnAbandoned, TurnObserver, run_turn, stop_reason_notice};
 use super::client::SessionRoots;
-use super::connection::RpcError;
 use super::preset::PresetSpec;
 use crate::agent::runloop::ResumeSession;
 use crate::harness_session::{HarnessArchiveOwner, should_exit_session};
+use vtcode_commons::stdio_transport::RpcError;
 
 /// Model recorded in archives when the agent picks its own.
 const AGENT_DEFAULT_MODEL_LABEL: &str = "agent-default";

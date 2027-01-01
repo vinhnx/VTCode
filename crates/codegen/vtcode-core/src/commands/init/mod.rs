@@ -319,9 +319,7 @@ pub fn render_agents_md(plan: &GuidedInitPlan, answers: &GuidedInitAnswers) -> R
     content.push_str(&build_code_style_section(analysis));
     content.push_str(&build_testing_section(analysis, verification_command.as_deref()));
     content.push_str(&build_performance_section());
-    if let Some(section) = build_pr_guidelines_section(analysis) {
-        content.push_str(&section);
-    }
+    content.push_str(&build_pr_guidelines_section(analysis));
     if let Some(section) = build_additional_guidance_section(analysis, orientation_doc.as_deref()) {
         content.push_str(&section);
     }
@@ -588,9 +586,7 @@ fn build_quick_start_section(analysis: &ProjectAnalysis, verification_command: O
         lines.push("Install dependencies and run the standard build before starting new work.".to_owned());
     }
 
-    render_section("Quick start", lines).unwrap_or_else(|| {
-        "## Quick start\n\n- Install dependencies and run the standard build before starting new work.\n\n".to_owned()
-    })
+    render_section("Quick start", lines)
 }
 
 fn build_architecture_section(analysis: &ProjectAnalysis, orientation_doc: Option<&str>) -> String {
@@ -630,7 +626,6 @@ fn build_architecture_section(analysis: &ProjectAnalysis, orientation_doc: Optio
     }
 
     render_section("Architecture & layout", lines)
-        .unwrap_or_else(|| "## Architecture & layout\n\n- Review the repository layout before editing.\n\n".to_owned())
 }
 
 fn build_important_instructions_section(instruction: Option<&str>) -> Option<String> {
@@ -638,7 +633,7 @@ fn build_important_instructions_section(instruction: Option<&str>) -> Option<Str
     if instruction.is_empty() {
         return None;
     }
-    render_section("Important instructions", vec![instruction.to_owned()])
+    Some(render_section("Important instructions", vec![instruction.to_owned()]))
 }
 
 fn build_code_style_section(analysis: &ProjectAnalysis) -> String {
@@ -668,9 +663,7 @@ fn build_code_style_section(analysis: &ProjectAnalysis) -> String {
         lines.push("Match the surrounding style and keep commits free of formatting noise.".to_owned());
     }
 
-    render_section("Code style", lines).unwrap_or_else(|| {
-        "## Code style\n\n- Match the surrounding style and keep commits free of formatting noise.\n\n".to_owned()
-    })
+    render_section("Code style", lines)
 }
 
 fn build_testing_section(analysis: &ProjectAnalysis, verification_command: Option<&str>) -> String {
@@ -703,9 +696,7 @@ fn build_testing_section(analysis: &ProjectAnalysis, verification_command: Optio
         lines.push("Run the project's automated checks before submitting changes.".to_owned());
     }
 
-    render_section("Testing", lines).unwrap_or_else(|| {
-        "## Testing\n\n- Run the project's automated checks before submitting changes.\n\n".to_owned()
-    })
+    render_section("Testing", lines)
 }
 
 fn build_performance_section() -> String {
@@ -717,10 +708,9 @@ fn build_performance_section() -> String {
             "Keep performance changes surgical and behavior-preserving.".to_owned(),
         ],
     )
-    .unwrap_or_else(|| "## Performance & simplicity\n\n- Measure before optimizing.\n\n".to_owned())
 }
 
-fn build_pr_guidelines_section(analysis: &ProjectAnalysis) -> Option<String> {
+fn build_pr_guidelines_section(analysis: &ProjectAnalysis) -> String {
     let mut lines = Vec::new();
 
     if analysis.commit_patterns.iter().any(|pattern| pattern == "Conventional Commits") {
@@ -761,26 +751,12 @@ fn build_additional_guidance_section(analysis: &ProjectAnalysis, orientation_doc
         lines.push("Use `./run.sh` for release runs and `./run-debug.sh` for debug sessions.".to_owned());
     }
 
-    render_section("Additional guidance", lines)
+    (!lines.is_empty()).then(|| render_section("Additional guidance", lines))
 }
 
-fn render_section(title: &str, lines: Vec<String>) -> Option<String> {
-    if lines.is_empty() {
-        return None;
-    }
-
-    let mut section = String::new();
-    section.push_str("## ");
-    section.push_str(title);
-    section.push_str("\n\n");
-
-    for line in lines {
-        section.push_str("- ");
-        section.push_str(&line);
-        section.push('\n');
-    }
-    section.push('\n');
-    Some(section)
+fn render_section(title: &str, lines: Vec<String>) -> String {
+    let bullets: String = lines.iter().map(|line| format!("- {line}\n")).collect();
+    format!("## {title}\n\n{bullets}\n")
 }
 
 fn unique_preserving_order(values: &[String]) -> Vec<String> {

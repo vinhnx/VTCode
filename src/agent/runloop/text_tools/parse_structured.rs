@@ -5,7 +5,6 @@ use crate::agent::runloop::text_tools::parse_args::{
     find_matching_delimiter, normalize_command_string, parse_scalar_value, split_function_arguments,
     split_top_level_entries,
 };
-use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, TextualToolParser};
 use crate::agent::runloop::text_tools::validate::normalize_and_validate_tool_args;
 
 const MAX_STRUCTURED_NESTING_DEPTH: usize = 256;
@@ -13,7 +12,7 @@ const MAX_STRUCTURED_NESTING_DEPTH: usize = 256;
 /// A code-fence span together with the parsed tool call it contains.
 type RustStructToolCallSpan = ((usize, usize), (String, Value, Vec<Value>));
 
-fn parse_rust_struct_tool_call(text: &str) -> Option<(String, Value, Vec<Value>)> {
+pub(super) fn parse_rust_struct_tool_call(text: &str) -> Option<(String, Value, Vec<Value>)> {
     find_rust_struct_tool_call_spans(text)
         .into_iter()
         .next()
@@ -22,7 +21,7 @@ fn parse_rust_struct_tool_call(text: &str) -> Option<(String, Value, Vec<Value>)
 
 /// Finds all code-fence spans that contain a parseable Rust-struct-style tool
 /// call.
-fn find_rust_struct_tool_call_spans(text: &str) -> Vec<RustStructToolCallSpan> {
+pub(super) fn find_rust_struct_tool_call_spans(text: &str) -> Vec<RustStructToolCallSpan> {
     let mut results = Vec::new();
     let mut search_start = 0usize;
     while let Some(relative_start) = text[search_start..].find("```") {
@@ -174,33 +173,4 @@ fn parse_function_call_block(block: &str) -> Option<(String, Value, Vec<Value>)>
     }
 
     Some((name.to_string(), Value::Object(object), positional))
-}
-
-/// Parser for Rust struct-style tool calls in code fences.
-pub(crate) struct StructuredToolParser;
-
-impl TextualToolParser for StructuredToolParser {
-    fn name(&self) -> &'static str {
-        "structured"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        if let Some((name, args, _positional)) = parse_rust_struct_tool_call(text) {
-            ParseResult::Success(ParsedToolCall { name, args })
-        } else {
-            tracing::debug!(
-                parser = "structured",
-                reason = "no matching Rust struct pattern",
-                "Rejected textual tool call"
-            );
-            ParseResult::Reject("no matching Rust struct pattern")
-        }
-    }
-
-    fn find_consumed_spans(&self, text: &str) -> Vec<(usize, usize)> {
-        find_rust_struct_tool_call_spans(text)
-            .into_iter()
-            .map(|(span, _result)| span)
-            .collect()
-    }
 }

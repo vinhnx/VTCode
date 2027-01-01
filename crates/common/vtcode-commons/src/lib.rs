@@ -81,6 +81,7 @@ pub mod slug;
 pub mod spawn_program;
 #[doc(hidden)]
 pub mod startup_trace;
+pub mod stdio_transport;
 pub mod stop_hints;
 pub mod styling;
 pub mod sync;
