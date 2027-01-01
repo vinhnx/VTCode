@@ -75,8 +75,7 @@ pub async fn list_available_models(
                 .and_then(Value::as_object)
                 .and_then(|policy| policy.get("state"))
                 .and_then(Value::as_str)
-                .map(|state| state.eq_ignore_ascii_case("enabled"))
-                .unwrap_or(true);
+                .is_none_or(|state| state.eq_ignore_ascii_case("enabled"));
             if !policy_enabled {
                 continue;
             }

@@ -145,9 +145,10 @@ pub(super) fn header(metadata: Option<&TaskPanelMetadata>, item_count: usize) ->
         .filter(|title| !title.trim().is_empty())
         .unwrap_or(ui::PLAN_BLOCK_TITLE)
         .to_string();
-    let progress = metadata
-        .map(|metadata| format!("{}/{} complete", metadata.completed, metadata.total))
-        .unwrap_or_else(|| format!("{} item{}", item_count, if item_count == 1 { "" } else { "s" }));
+    let progress = metadata.map_or_else(
+        || format!("{} item{}", item_count, if item_count == 1 { "" } else { "s" }),
+        |metadata| format!("{}/{} complete", metadata.completed, metadata.total),
+    );
     (title, progress)
 }
 

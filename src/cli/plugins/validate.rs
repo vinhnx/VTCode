@@ -1,6 +1,6 @@
 use vtcode_agent_plugins::LoadedPlugin;
 
-pub(super) async fn handle_validate(path: &std::path::Path) -> anyhow::Result<()> {
+pub(super) fn handle_validate(path: &std::path::Path) -> anyhow::Result<()> {
     let loaded = LoadedPlugin::load_from_dir(path)?;
     println!("Valid plugin: {}", loaded.manifest.name);
     println!("Skills: {}", loaded.skills.len());

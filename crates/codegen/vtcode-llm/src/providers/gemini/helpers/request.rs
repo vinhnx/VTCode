@@ -62,12 +62,13 @@ impl GeminiProvider {
                     // base64 frames never ship as a giant text blob.
                     let (response_text, image_parts) = multimodal_tool_result_parts(&message.content.as_text())
                         .unwrap_or_else(|| {
-                            let pretty = serde_json::from_str::<Value>(&message.content.as_text())
-                                .map(|value| {
+                            let pretty = serde_json::from_str::<Value>(&message.content.as_text()).map_or_else(
+                                |_| message.content.as_text().into_owned(),
+                                |value| {
                                     serde_json::to_string_pretty(&value)
                                         .unwrap_or_else(|_| message.content.as_text().into_owned())
-                                })
-                                .unwrap_or_else(|_| message.content.as_text().into_owned());
+                                },
+                            );
                             (pretty, Vec::new())
                         });
 
@@ -128,7 +129,7 @@ impl GeminiProvider {
             }
         }
 
-        let has_tools = request.tools.as_ref().map(|defs| !defs.is_empty()).unwrap_or(false);
+        let has_tools = request.tools.as_ref().is_some_and(|defs| !defs.is_empty());
         let has_function_tools = tool_spec.has_function_tools;
         let tool_config = if has_tools || request.tool_choice.is_some() {
             let function_calling_config = if has_function_tools {
@@ -201,10 +202,10 @@ impl GeminiProvider {
             request
                 .system_prompt
                 .as_ref()
-                .map(|prompt| prompt.as_ref())
+                .map(|item| item.as_ref())
                 .or(owned_prompt.as_deref())
         } else {
-            request.system_prompt.as_ref().map(|prompt| prompt.as_ref())
+            request.system_prompt.as_ref().map(|item| item.as_ref())
         };
         merge_system_prompt_with_history_directives(
             base_system_prompt,
@@ -437,7 +438,7 @@ fn gemini_interaction_built_in_tool(tool: &ToolDefinition) -> Result<Option<Inte
 // Function-calling NONE does not disable hosted search/code tools. Omit the
 // mixed catalog for synthesis; function-only catalogs retain native enforcement.
 fn request_gemini_tool_spec(request: &LLMRequest) -> Result<GeminiToolSpec, LLMError> {
-    let spec = collect_gemini_tool_spec(request.tools.as_deref().map(|tools| tools.as_slice()))?;
+    let spec = collect_gemini_tool_spec(request.tools.as_deref().map(Vec::as_slice))?;
     if spec.uses_server_side_tools && matches!(request.tool_choice, Some(ToolChoice::None)) {
         collect_gemini_tool_spec(None)
     } else {
@@ -547,7 +548,7 @@ fn build_generation_config(provider: &GeminiProvider, request: &LLMRequest) -> G
             // Persistent reasoning is native-OpenAI only; Gemini omits the
             // thinking config instead of guessing a level for it.
             ReasoningEffortLevel::Persistent => None,
-            ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown => Some("low"),
+            ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown | ReasoningEffortLevel::Low => Some("low"),
             ReasoningEffortLevel::Minimal => {
                 if supported.contains(&"minimal") {
                     Some("minimal")
@@ -556,7 +557,6 @@ fn build_generation_config(provider: &GeminiProvider, request: &LLMRequest) -> G
                     Some("low")
                 }
             }
-            ReasoningEffortLevel::Low => Some("low"),
             ReasoningEffortLevel::Medium => {
                 // Gemini 3 Flash, 4 Argon/Carbon, and 4 Neon/Hydrogen natively support medium;
                 // Gemini 3 Pro and unknown models fall back to high.

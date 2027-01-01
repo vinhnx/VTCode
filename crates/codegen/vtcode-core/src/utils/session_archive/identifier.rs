@@ -74,14 +74,13 @@ pub fn generate_session_archive_identifier(workspace_label: &str, custom_suffix:
     Path::new(&file_name)
         .file_stem()
         .and_then(|stem| stem.to_str())
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("session-{}-{}", sanitize_component(workspace_label), process::id()))
+        .map_or_else(|| format!("session-{}-{}", sanitize_component(workspace_label), process::id()), str::to_owned)
 }
 
 fn session_identifier_from_archive_path(path: &Path) -> Result<String> {
     path.file_stem()
         .and_then(|stem| stem.to_str())
-        .map(|value| value.to_string())
+        .map(ToString::to_string)
         .ok_or_else(|| anyhow::anyhow!("failed to derive session identifier from archive path"))
 }
 

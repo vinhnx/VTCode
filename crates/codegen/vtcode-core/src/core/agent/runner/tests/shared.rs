@@ -42,8 +42,7 @@ pub(crate) fn provider_tool_names(snapshot: &SessionToolCatalogSnapshot) -> Vec<
     snapshot
         .snapshot
         .as_ref()
-        .map(|tools| tools.iter().map(|tool| tool.function_name()).collect())
-        .unwrap_or_default()
+        .map_or_default(|tools| tools.iter().map(|item| item.function_name()).collect())
 }
 
 pub(crate) fn assert_provider_exposes_tool(snapshot: &SessionToolCatalogSnapshot, tool_name: &str) {
@@ -186,7 +185,7 @@ pub(crate) enum HarnessRole {
 }
 
 pub(crate) fn harness_role_of(request: &LLMRequest) -> HarnessRole {
-    let sys = request.system_prompt.as_ref().map(|s| s.as_ref()).unwrap_or("");
+    let sys = request.system_prompt.as_ref().map_or("", AsRef::as_ref);
     if sys.contains("harness replanner") {
         HarnessRole::Replanner
     } else if sys.contains("harness evaluator") {

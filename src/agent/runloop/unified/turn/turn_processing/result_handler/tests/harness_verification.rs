@@ -42,9 +42,7 @@ async fn exhausted_budget_blocks_verification_without_reminder_rounds() {
     ctx.harness_state.tool_wall_clock_elapsed = std::time::Duration::from_secs(61);
     // Fresh fixture: no files were modified this turn.
     let turn_modified_files = BTreeSet::new();
-    let outcome = ctx
-        .handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
-        .unwrap();
+    let outcome = ctx.handle_pending_verification_text_response(&mut tracker, &turn_modified_files);
     let super::super::PendingVerificationTextOutcome::Block { reason } = outcome else {
         panic!("exhausted execution budget must produce a verification block");
     };
@@ -72,9 +70,8 @@ async fn exhausted_budget_with_edits_reports_changes_unverified() {
     let mut ctx = backing.turn_context();
     ctx.harness_state.tool_wall_clock_elapsed = std::time::Duration::from_secs(61);
     let turn_modified_files = BTreeSet::from([std::path::PathBuf::from("src/lib.rs")]);
-    let super::super::PendingVerificationTextOutcome::Block { reason } = ctx
-        .handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
-        .unwrap()
+    let super::super::PendingVerificationTextOutcome::Block { reason } =
+        ctx.handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
     else {
         panic!("exhausted execution budget must produce a verification block");
     };
@@ -94,9 +91,8 @@ async fn wall_clock_exhaustion_has_priority_over_pending_verification_and_tool_c
     ctx.harness_state.max_tool_wall_clock = std::time::Duration::from_secs(600);
     ctx.harness_state.tool_wall_clock_elapsed = std::time::Duration::from_secs(601);
     let turn_modified_files = BTreeSet::new();
-    let super::super::PendingVerificationTextOutcome::Block { reason } = ctx
-        .handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
-        .unwrap()
+    let super::super::PendingVerificationTextOutcome::Block { reason } =
+        ctx.handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
     else {
         panic!("wall-clock exhaustion must stop completion without scheduling checks");
     };
@@ -141,9 +137,8 @@ async fn required_verifier_recovery_advances_checks_instead_of_repeating_the_def
         Some("rustc --help")
     );
     let turn_modified_files = BTreeSet::new();
-    let super::super::PendingVerificationTextOutcome::AutoVerify { command } = ctx
-        .handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
-        .unwrap()
+    let super::super::PendingVerificationTextOutcome::AutoVerify { command } =
+        ctx.handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
     else {
         panic!("completion should run the missing check");
     };

@@ -80,7 +80,7 @@ impl SessionScheduler {
             None,
             created_at,
             expires_at,
-        )?;
+        );
         let runtime = initialize_runtime_state(&definition)?;
         let record = ScheduledTaskRecord { definition: definition.clone(), runtime };
         let summary = record.summary();
@@ -216,7 +216,7 @@ impl ScheduleCreateInput {
             bail!("Prompt task workspace does not exist or is not a directory: {}", workspace.display());
         }
 
-        ScheduledTaskDefinition::new(self.name, schedule, action, workspace, now.with_timezone(&Utc), None)
+        Ok(ScheduledTaskDefinition::new(self.name, schedule, action, workspace, now.with_timezone(&Utc), None))
     }
 }
 
@@ -242,7 +242,7 @@ fn expand_scheduled_workspace_home(path: &Path, home_dir: Option<&Path>) -> Path
     };
 
     if raw == "~" {
-        return home_dir.map(Path::to_path_buf).unwrap_or_else(|| path.to_path_buf());
+        return home_dir.map_or_else(|| path.to_path_buf(), Path::to_path_buf);
     }
 
     if let Some(rest) = raw.strip_prefix("~/")
@@ -266,11 +266,10 @@ pub fn parse_session_language_command(input: &str, now: DateTime<Local>) -> Opti
     }
 
     if let Some(captures) = REMIND_AT_RE.captures(trimmed) {
-        let when = captures.name("when").map(|value| value.as_str()).unwrap_or_default();
+        let when = captures.name("when").map_or_default(|value| value.as_str());
         let prompt = captures
             .name("prompt")
-            .map(|value| value.as_str().trim().to_string())
-            .unwrap_or_default();
+            .map_or_default(|value| value.as_str().trim().to_string());
         return Some(
             parse_local_datetime(when, now)
                 .map(|run_at| SessionLanguageCommand::CreateOneShotPrompt { prompt, run_at }),

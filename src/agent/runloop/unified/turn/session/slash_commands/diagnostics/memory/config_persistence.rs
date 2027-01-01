@@ -202,13 +202,7 @@ mod tests {
         assert_eq!(agent.get("theme").and_then(TomlValue::as_str), Some("ciapre"));
         assert!(agent.get("provider").is_none());
         assert_eq!(agent.get("instruction_import_max_depth").and_then(TomlValue::as_integer), Some(7));
-        assert_eq!(
-            agent
-                .get("instruction_excludes")
-                .and_then(TomlValue::as_array)
-                .map(|entries| entries.len()),
-            Some(1)
-        );
+        assert_eq!(agent.get("instruction_excludes").and_then(TomlValue::as_array).map(Vec::len), Some(1));
 
         let memory = agent
             .get("persistent_memory")

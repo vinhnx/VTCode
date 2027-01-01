@@ -246,7 +246,7 @@ fn select_best_code_block(blocks: &[CodeFenceBlock]) -> Option<&CodeFenceBlock> 
 fn score_code_block(block: &CodeFenceBlock) -> (usize, u8) {
     let line_count = block.lines.iter().filter(|line| !line.trim().is_empty()).count();
     let has_language = block.language.as_ref().is_some_and(|lang| !lang.trim().is_empty());
-    (line_count, if has_language { 1 } else { 0 })
+    (line_count, u8::from(has_language))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

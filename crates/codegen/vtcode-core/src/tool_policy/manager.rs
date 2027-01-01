@@ -53,7 +53,7 @@ impl Clone for ToolPolicyManager {
 impl ToolPolicyManager {
     /// Create a new tool policy manager
     pub(crate) async fn new() -> Result<Self> {
-        let config_path = Self::get_config_path().await?;
+        let config_path = Self::get_config_path()?;
         let config = Self::load_or_create_config_with_policy(&config_path, true).await?;
 
         Ok(Self {
@@ -78,7 +78,7 @@ impl ToolPolicyManager {
     }
 
     /// Get the path to the tool policy configuration file
-    async fn get_config_path() -> Result<PathBuf> {
+    fn get_config_path() -> Result<PathBuf> {
         let paths = VtCodePaths::resolve().context("Could not resolve VT Code paths")?;
         paths.ensure_config_dir().context("Failed to create VT Code config directory")?;
         paths.config_path("tool-policy.json")

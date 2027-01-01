@@ -598,7 +598,7 @@ async fn streaming_service_tier_retry_preserves_transport_fallback_and_required_
                     "data: {\"id\":\"chat_reply\",\"choices\":[{\"delta\":{\"content\":\"fallback reply\"},\"finish_reason\":null}]}\n\n",
                     "data: {\"id\":\"chat_reply\",\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2,\"total_tokens\":9}}\n\n",
                     "data: [DONE]\n\n",
-                ))).expect(if required {0} else {1}).mount(&server).await;
+                ))).expect(u64::from(!required)).mount(&server).await;
             let mut provider = OpenAIProvider::new_with_client(
                 "test-key".to_string(),
                 "gpt-6-astra".to_string(),

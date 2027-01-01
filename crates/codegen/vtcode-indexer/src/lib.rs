@@ -182,7 +182,7 @@ impl SimpleIndexer {
         let mut entries = Vec::new();
         let mut rebuilt_any = false;
 
-        for entry in walker.filter_map(|e| e.ok()) {
+        for entry in walker.filter_map(Result::ok) {
             let path = entry.path();
 
             // Only index files, not directories
@@ -218,16 +218,13 @@ impl SimpleIndexer {
         // Stat once and reuse the metadata for the unchanged screen, the
         // traversal filter, and the rebuilt entry instead of stat-ing up to
         // four times per file (filter, screen, filter, mtime).
-        let metadata = match fs::metadata(file_path) {
-            Ok(metadata) => metadata,
-            Err(_) => {
-                // Missing/unreadable: preserve `build_file_index` semantics,
-                // which maps missing files to `None` unless a custom filter
-                // claims the path (in which case the read error propagates).
-                let built = self.build_file_index(file_path)?;
-                *rebuilt_any |= built.is_some();
-                return Ok(built);
-            }
+        let Ok(metadata) = fs::metadata(file_path) else {
+            // Missing/unreadable: preserve `build_file_index` semantics,
+            // which maps missing files to `None` unless a custom filter
+            // claims the path (in which case the read error propagates).
+            let built = self.build_file_index(file_path)?;
+            *rebuilt_any |= built.is_some();
+            return Ok(built);
         };
 
         let cache_key = file_path.to_string_lossy();
@@ -286,7 +283,7 @@ impl SimpleIndexer {
         let walker = self.build_walker(dir_path);
 
         let mut files = walker
-            .filter_map(|e| e.ok())
+            .filter_map(Result::ok)
             .filter(|e| {
                 if !e.file_type().is_some_and(|ft| ft.is_file()) {
                     return false;
@@ -314,7 +311,7 @@ impl SimpleIndexer {
         let walker = self.build_shallow_walker(dir_path);
 
         let mut entries: Vec<(PathBuf, bool)> = walker
-            .filter_map(|e| e.ok())
+            .filter_map(Result::ok)
             .filter(|e| e.path() != dir_path)
             .map(|e| {
                 let path = e.path().to_path_buf();

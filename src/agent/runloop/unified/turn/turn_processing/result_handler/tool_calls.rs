@@ -24,7 +24,7 @@ pub(super) async fn handle_tool_calls_result(
         // Preserve any accompanying prose so an exhausted-retries
         // fallback can salvage it instead of discarding the turn.
         if ctx.is_planning_active() {
-            if ctx.try_planning_violation_repair(&assistant_text)? {
+            if ctx.try_planning_violation_repair(&assistant_text) {
                 return Ok(TurnHandlerOutcome::Continue);
             }
             return ctx
@@ -97,11 +97,9 @@ pub(super) async fn handle_tool_calls_result(
         turn_id = %ctx.harness_state.turn_id.0,
         outcome = match &balancer_outcome {
             TurnHandlerOutcome::Continue => "continue",
-            TurnHandlerOutcome::Break(_) => "break",
-            TurnHandlerOutcome::SwitchPrimaryAgent(_) => "switch_primary_agent",
-            TurnHandlerOutcome::SwitchPrimaryAgentWithPolicy { .. } => "switch_primary_agent",
-            TurnHandlerOutcome::BreakWithPolicy { .. } => "break",
-        },
+            TurnHandlerOutcome::Break(_) | TurnHandlerOutcome::BreakWithPolicy { .. } => "break",
+            TurnHandlerOutcome::SwitchPrimaryAgent(_) | TurnHandlerOutcome::SwitchPrimaryAgentWithPolicy { .. } => "switch_primary_agent",
+            },
         "turn metric"
     );
     Ok(balancer_outcome)

@@ -433,16 +433,15 @@ fn finish_parse_textual_skill_tool_call(
         // redirections or `<verified-target>` placeholders), so always read
         // up to the explicit close tag when present instead of stopping at
         // the next `<` (which would truncate the value).
-        let (raw_key, after_key) = match rest.find(arg_key_close) {
-            Some(close_index) => (rest[..close_index].trim().to_string(), &rest[close_index + arg_key_close.len()..]),
-            None => {
-                let (key, after) = read_skill_tag_text(rest);
-                if key.is_empty() {
-                    rest = after;
-                    continue;
-                }
-                (key, after)
+        let (raw_key, after_key) = if let Some(close_index) = rest.find(arg_key_close) {
+            (rest[..close_index].trim().to_string(), &rest[close_index + arg_key_close.len()..])
+        } else {
+            let (key, after) = read_skill_tag_text(rest);
+            if key.is_empty() {
+                rest = after;
+                continue;
             }
+            (key, after)
         };
         if raw_key.is_empty() {
             rest = after_key;
@@ -453,12 +452,11 @@ fn finish_parse_textual_skill_tool_call(
             break;
         };
         rest = &rest[value_index + arg_value_tag.len()..];
-        let (raw_value, after_value) = match rest.find(arg_value_close) {
-            Some(close_index) => (rest[..close_index].trim().to_string(), &rest[close_index + arg_value_close.len()..]),
-            None => {
-                let (value, after) = read_skill_tag_text(rest);
-                (value, after)
-            }
+        let (raw_value, after_value) = if let Some(close_index) = rest.find(arg_value_close) {
+            (rest[..close_index].trim().to_string(), &rest[close_index + arg_value_close.len()..])
+        } else {
+            let (value, after) = read_skill_tag_text(rest);
+            (value, after)
         };
         rest = after_value;
         object.insert(raw_key.trim().to_string(), parse_skill_scalar_value(raw_value.trim()));
@@ -490,9 +488,8 @@ fn finish_parse_textual_skill_tool_call(
 
     if canonical == tool_constants::EXEC_COMMAND {
         let needs_default = match object.get("action") {
-            None => true,
             Some(Value::String(action)) => action.is_empty(),
-            Some(Value::Null) => true,
+            None | Some(Value::Null) => true,
             Some(_) => false,
         };
         if needs_default {
@@ -524,7 +521,7 @@ impl SkillToolAdapter {
     }
 
     /// Execute skill by invoking LLM with skill instructions as system prompt
-    async fn execute_skill_with_lm(&self, user_input: Value) -> Result<Value> {
+    fn execute_skill_with_lm(&self, user_input: Value) -> Value {
         debug!("Executing skill: {}", self.skill.name());
 
         // Return structured result with skill instructions and context
@@ -532,13 +529,13 @@ impl SkillToolAdapter {
         // 1. Skill instructions as system prompt
         // 2. User input in the message
         // 3. Available tools for the skill to use
-        Ok(serde_json::json!({
+        serde_json::json!({
             "skill_name": self.skill.name(),
             "status": "executing",
             "description": self.skill.description(),
             "instructions": vtcode_skills::trust::render_activation_for_skill(&self.skill),
             "user_input": user_input,
-        }))
+        })
     }
 
     async fn execute_forked_skill(&self, user_input: Value) -> Result<Value> {
@@ -559,7 +556,7 @@ impl Tool for SkillToolAdapter {
         let result = if skill_runs_in_fork(&self.skill) {
             self.execute_forked_skill(args).await
         } else {
-            self.execute_skill_with_lm(args).await
+            Ok(self.execute_skill_with_lm(args))
         };
         if let Some(usage) = &self.usage {
             usage.record_run(self.skill.name(), started.elapsed(), result.is_ok());
@@ -574,15 +571,6 @@ impl Tool for SkillToolAdapter {
 
     fn description(&self) -> &str {
         "Traditional VT Code skill adapter"
-    }
-
-    fn validate_args(&self, args: &Value) -> Result<()> {
-        // Skills are flexible; accept any args
-        // The skill instructions will guide the LLM on what to do with them
-        if args.is_null() {
-            return Ok(());
-        }
-        Ok(())
     }
 
     fn parameter_schema(&self) -> Option<Value> {

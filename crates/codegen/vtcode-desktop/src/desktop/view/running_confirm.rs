@@ -139,8 +139,7 @@ impl DesktopView {
         let running_title = self
             .selected_session_id
             .as_deref()
-            .map(|session_id| self.display_title_for(session_id))
-            .unwrap_or_default();
+            .map_or_default(|session_id| self.display_title_for(session_id));
         let body = rust_i18n::t!("app.session.running_switch_close_body", thread = running_title).to_string();
         div()
             .absolute()

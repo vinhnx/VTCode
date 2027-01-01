@@ -117,10 +117,10 @@ impl SkillDiscovery {
         let (skills, tools, mut stats) = tokio::task::spawn_blocking(move || {
             let mut worker = Self::with_config(config);
             let mut stats = DiscoveryStats::default();
-            let skills = worker.discover_traditional_skills(&workspace_root, &mut stats)?;
-            let mut tools = worker.discover_cli_tools(&workspace_root, &mut stats)?;
+            let skills = worker.discover_traditional_skills(&workspace_root, &mut stats);
+            let mut tools = worker.discover_cli_tools(&workspace_root, &mut stats);
             if worker.config.auto_discover_system_tools {
-                tools.extend(worker.discover_system_tools(&mut stats)?);
+                tools.extend(worker.discover_system_tools(&mut stats));
             }
             Ok::<_, anyhow::Error>((skills, tools, stats))
         })
@@ -132,11 +132,7 @@ impl SkillDiscovery {
     }
 
     /// Discover traditional VT Code skills
-    fn discover_traditional_skills(
-        &mut self,
-        workspace_root: &Path,
-        stats: &mut DiscoveryStats,
-    ) -> Result<Vec<SkillContext>> {
+    fn discover_traditional_skills(&mut self, workspace_root: &Path, stats: &mut DiscoveryStats) -> Vec<SkillContext> {
         let mut skills = vec![];
         let skill_paths = if self.config.skill_paths.is_empty() {
             default_skill_paths(workspace_root)
@@ -167,7 +163,7 @@ impl SkillDiscovery {
             }
         }
 
-        Ok(skills)
+        skills
     }
 
     /// Scan directory for traditional skills
@@ -194,9 +190,8 @@ impl SkillDiscovery {
             // non-UTF-8 directories are never skill containers. Without this
             // the managed `.system` cache leaks in as user skills and
             // survives consent decline.
-            let file_name = match path.file_name().and_then(|name| name.to_str()) {
-                Some(name) => name,
-                None => continue,
+            let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
             };
             if file_name.starts_with('.') || crate::skills::locations::discovery_dir_skipped(file_name) {
                 continue;
@@ -216,8 +211,7 @@ impl SkillDiscovery {
                             stats.skills_found += 1;
                             let skill_name = skills
                                 .last()
-                                .map(|ctx| ctx.manifest.name.clone())
-                                .unwrap_or_else(|| "<unknown>".to_string());
+                                .map_or_else(|| "<unknown>".to_string(), |ctx| ctx.manifest.name.clone());
                             info!("Discovered skill: {} from {}", skill_name, path.display());
                         }
                         Err(e) => {
@@ -237,7 +231,7 @@ impl SkillDiscovery {
     }
 
     /// Discover CLI tools in workspace
-    fn discover_cli_tools(&mut self, workspace_root: &Path, stats: &mut DiscoveryStats) -> Result<Vec<CliToolConfig>> {
+    fn discover_cli_tools(&mut self, workspace_root: &Path, stats: &mut DiscoveryStats) -> Vec<CliToolConfig> {
         let mut tools = vec![];
 
         for tool_path in &self.config.tool_paths {
@@ -262,7 +256,7 @@ impl SkillDiscovery {
             }
         }
 
-        Ok(tools)
+        tools
     }
 
     /// Scan directory for CLI tools
@@ -291,18 +285,18 @@ impl SkillDiscovery {
     }
 
     /// Discover system-wide CLI tools
-    fn discover_system_tools(&self, stats: &mut DiscoveryStats) -> Result<Vec<CliToolConfig>> {
+    fn discover_system_tools(&self, stats: &mut DiscoveryStats) -> Vec<CliToolConfig> {
         info!("Auto-discovering system CLI tools");
 
         match discover_cli_tools() {
             Ok(tools) => {
                 stats.tools_found += tools.len();
-                Ok(tools)
+                tools
             }
             Err(e) => {
                 warn!("Failed to auto-discover system tools: {}", e);
                 stats.errors_encountered += 1;
-                Ok(vec![])
+                vec![]
             }
         }
     }

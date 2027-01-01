@@ -296,8 +296,7 @@ pub async fn read_task_tracker_snapshot_async(workspace_root: &Path) -> TaskTrac
     async_fs::read_to_string(tracker_path)
         .await
         .ok()
-        .map(|content| parse_task_tracker_snapshot(&content))
-        .unwrap_or_default()
+        .map_or_default(|content| parse_task_tracker_snapshot(&content))
 }
 
 pub(super) fn extract_verification_summary(content: &str, checklist: &[String]) -> Option<String> {
@@ -400,22 +399,20 @@ fn memory_envelope_path_from_history_path(workspace_root: &Path, history_path: &
         workspace_root.join(history_path)
     };
 
-    let file_name = absolute_history_path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .map(|name| {
+    let file_name = absolute_history_path.file_name().and_then(|name| name.to_str()).map_or_else(
+        || format!("session_memory{MEMORY_ENVELOPE_SUFFIX}"),
+        |name| {
             if let Some(stem) = name.strip_suffix(".jsonl") {
                 format!("{stem}{MEMORY_ENVELOPE_SUFFIX}")
             } else {
                 format!("{name}{MEMORY_ENVELOPE_SUFFIX}")
             }
-        })
-        .unwrap_or_else(|| format!("session_memory{MEMORY_ENVELOPE_SUFFIX}"));
+        },
+    );
 
     let parent = absolute_history_path
         .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| workspace_root.join(".vtcode").join("history"));
+        .map_or_else(|| workspace_root.join(".vtcode").join("history"), Path::to_path_buf);
     parent.join(file_name)
 }
 
@@ -453,7 +450,7 @@ fn memory_envelope_paths_for_session(workspace_root: &Path, session_id: &str) ->
     let candidates = fs::read_dir(history_dir)
         .ok()
         .into_iter()
-        .flat_map(|entries| entries.flatten())
+        .flat_map(Iterator::flatten)
         .map(|entry| entry.path())
         .filter(|path| {
             path.file_name()
@@ -566,7 +563,7 @@ pub fn has_latest_memory_envelope(workspace_root: &Path, session_id: &str) -> bo
 // ---------------------------------------------------------------------------
 
 pub fn configured_retained_user_messages(vt_cfg: Option<&VTCodeConfig>) -> usize {
-    vt_cfg.map(|cfg| cfg.context.dynamic.retained_user_messages).unwrap_or(4)
+    vt_cfg.map_or(4, |cfg| cfg.context.dynamic.retained_user_messages)
 }
 
 pub fn local_compaction_config(vt_cfg: Option<&VTCodeConfig>, always_summarize: bool) -> CompactionConfig {

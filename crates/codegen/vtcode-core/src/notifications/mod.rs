@@ -310,7 +310,7 @@ impl NotificationManager {
 
         match self.repeat_decision(&event, &config) {
             RepeatDecision::Deliver => {
-                self.send_notification_impl(&event, &config).await?;
+                self.send_notification_impl(&event, &config);
                 self.run_notification_hook_if_configured(&event).await;
             }
             RepeatDecision::Suppress => {
@@ -328,17 +328,17 @@ impl NotificationManager {
             NotificationEvent::ToolFailure { .. } => config.tool_failure_notifications,
             NotificationEvent::ToolSuccess { .. } => config.tool_success_notifications,
             NotificationEvent::Error { .. } => config.error_notifications,
-            NotificationEvent::PolicyApprovalRequest { .. } => config.policy_approval_notifications,
+            NotificationEvent::PolicyApprovalRequest { .. } | NotificationEvent::PermissionPrompt { .. } => {
+                config.policy_approval_notifications
+            }
             NotificationEvent::HumanInTheLoop { .. } => config.hitl_notifications,
-            NotificationEvent::PermissionPrompt { .. } => config.policy_approval_notifications,
-            NotificationEvent::IdlePrompt { .. } => config.request_notifications,
+            NotificationEvent::IdlePrompt { .. } | NotificationEvent::Request { .. } => config.request_notifications,
             NotificationEvent::Completion { status, .. } => match status {
                 CompletionStatus::Success => config.completion_success_notifications,
                 CompletionStatus::PartialSuccess | CompletionStatus::Failure | CompletionStatus::Cancelled => {
                     config.completion_failure_notifications
                 }
             },
-            NotificationEvent::Request { .. } => config.request_notifications,
         }
     }
 
@@ -376,14 +376,13 @@ impl NotificationManager {
     }
 
     /// Internal method to send the actual notification
-    async fn send_notification_impl(&self, event: &NotificationEvent, config: &NotificationConfig) -> Result<()> {
+    fn send_notification_impl(&self, event: &NotificationEvent, config: &NotificationConfig) {
         let frontend_owns_event =
             self.frontend_owned_notifications.load(Ordering::Relaxed) && Self::frontend_owns_notification(event);
         if !frontend_owns_event {
             let message = self.format_notification_message(event);
-            self.send_message(&message, config).await?;
+            self.send_message(&message, config);
         }
-        Ok(())
     }
 
     /// Event types the desktop frontend already projects into its own alerts.
@@ -416,27 +415,25 @@ impl NotificationManager {
         }
     }
 
-    async fn send_message(&self, message: &str, config: &NotificationConfig) -> Result<()> {
+    fn send_message(&self, message: &str, config: &NotificationConfig) {
         match config.delivery_mode {
             NotificationDeliveryMode::Terminal | NotificationDeliveryMode::Unknown => {
-                self.send_terminal_bell(message).await;
+                self.send_terminal_bell(message);
             }
             NotificationDeliveryMode::Hybrid => {
-                self.send_terminal_bell(message).await;
+                self.send_terminal_bell(message);
                 if config.backend != NotificationBackend::Terminal {
-                    let _ = self.send_desktop_notification(message, config).await;
+                    let _ = self.send_desktop_notification(message, config);
                 }
             }
             NotificationDeliveryMode::Desktop => {
                 if config.backend == NotificationBackend::Terminal {
-                    self.send_terminal_bell(message).await;
+                    self.send_terminal_bell(message);
                 } else {
-                    let _ = self.send_desktop_notification(message, config).await;
+                    let _ = self.send_desktop_notification(message, config);
                 }
             }
         }
-
-        Ok(())
     }
 
     fn repeat_fingerprint(&self, event: &NotificationEvent) -> Option<String> {
@@ -476,19 +473,19 @@ impl NotificationManager {
                 }
             }
             NotificationEvent::CommandFailure { command, error, exit_code } => {
-                let exit_code_str = exit_code.map(|code| format!(" (exit code: {code})")).unwrap_or_default();
+                let exit_code_str = exit_code.map_or_default(|code| format!(" (exit code: {code})"));
                 format!("Command failed: {command}{exit_code_str} - Error: {error}")
             }
             NotificationEvent::ToolFailure { tool_name, error, details } => {
-                let details_str = details.as_ref().map(|d| format!(" - Details: {d}")).unwrap_or_default();
+                let details_str = details.as_ref().map_or_default(|d| format!(" - Details: {d}"));
                 format!("Tool '{tool_name}' failed: {error}{details_str}")
             }
             NotificationEvent::ToolSuccess { tool_name, details } => {
-                let details_str = details.as_ref().map(|d| format!(" - {d}")).unwrap_or_default();
+                let details_str = details.as_ref().map_or_default(|d| format!(" - {d}"));
                 format!("Tool '{tool_name}' completed{details_str}")
             }
             NotificationEvent::Error { message, context } => {
-                let context_str = context.as_ref().map(|ctx| format!(" [{ctx}]")).unwrap_or_default();
+                let context_str = context.as_ref().map_or_default(|ctx| format!(" [{ctx}]"));
                 format!("Error occurred{context_str}: {message}")
             }
             NotificationEvent::PolicyApprovalRequest { action, details } => {
@@ -497,10 +494,8 @@ impl NotificationManager {
             NotificationEvent::HumanInTheLoop { prompt, context } => {
                 format!("Human input required: {prompt} [Context: {context}]")
             }
-            NotificationEvent::PermissionPrompt { title, message } => {
-                format!("{title}: {message}")
-            }
-            NotificationEvent::IdlePrompt { title, message } => {
+            NotificationEvent::PermissionPrompt { title, message }
+            | NotificationEvent::IdlePrompt { title, message } => {
                 format!("{title}: {message}")
             }
             NotificationEvent::Completion { task, status, details } => {
@@ -510,7 +505,7 @@ impl NotificationManager {
                     CompletionStatus::Failure => "failed",
                     CompletionStatus::Cancelled => "was cancelled",
                 };
-                let details_str = details.as_ref().map(|d| format!(" - {d}")).unwrap_or_default();
+                let details_str = details.as_ref().map_or_default(|d| format!(" - {d}"));
                 if task == "turn" {
                     format!("Agent turn ended: {status_str}{details_str}")
                 } else if task == "session" {
@@ -526,13 +521,13 @@ impl NotificationManager {
     }
 
     /// Send a terminal bell notification
-    async fn send_terminal_bell(&self, message: &str) {
+    fn send_terminal_bell(&self, message: &str) {
         use crate::utils::ansi_codes::notify_attention_with_terminal_method;
         let method = self.config.read().notification_method;
         notify_attention_with_terminal_method(Some(message), method);
     }
 
-    async fn send_desktop_notification(&self, message: &str, config: &NotificationConfig) -> bool {
+    fn send_desktop_notification(&self, message: &str, config: &NotificationConfig) -> bool {
         tracing::info!("Notification: {}", message);
 
         for backend in self.desktop_notification_backends(config.backend) {

@@ -294,7 +294,7 @@ async fn select_subagent_reasoning(
     }
 
     let current_reasoning_level = normalized_subagent_reasoning(&target, current_reasoning_effort);
-    let current_label = current_reasoning_level.map(reasoning_level_label).unwrap_or("unset");
+    let current_label = current_reasoning_level.map_or("unset", reasoning_level_label);
     let mut items = vec![
         ui_list::current_choice(
             format!("Keep current ({current_label})"),
@@ -418,12 +418,9 @@ async fn prompt_subagent_model_id(
             continue;
         }
 
-        let model_id = match trimmed.parse::<ModelId>() {
-            Ok(model_id) => model_id,
-            Err(_) => {
-                renderer.line(MessageStyle::Error, &format!("`{trimmed}` is not a recognized VT Code model id."))?;
-                continue;
-            }
+        let Ok(model_id) = trimmed.parse::<ModelId>() else {
+            renderer.line(MessageStyle::Error, &format!("`{trimmed}` is not a recognized VT Code model id."))?;
+            continue;
         };
         let detail = parse_model_selection(options, &format!("{} {}", model_id.provider(), model_id.as_str()), None)?;
         return Ok(Some(SubagentModelTarget::Concrete(detail)));

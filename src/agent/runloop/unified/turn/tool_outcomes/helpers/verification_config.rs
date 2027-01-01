@@ -49,17 +49,14 @@ pub(crate) const HARNESS_AUTO_VERIFY_CALL_ID: &str = "harness-auto-verify";
 /// `[agent.harness.verification].in_turn_attempts` with the compiled constant
 /// as fallback when no workspace config is present (tests, headless paths).
 fn verification_in_turn_attempts(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> u8 {
-    vt_cfg
-        .map(|cfg| cfg.agent.harness.verification.in_turn_attempts)
-        .unwrap_or(MAX_VERIFICATION_AUTO_RECOVERY_ATTEMPTS)
+    vt_cfg.map_or(MAX_VERIFICATION_AUTO_RECOVERY_ATTEMPTS, |cfg| cfg.agent.harness.verification.in_turn_attempts)
 }
 
 /// Effective cross-turn recovery-turn budget, honoring
 /// `[agent.harness.verification].cross_turn_turns`.
 pub(crate) fn verification_cross_turn_turns(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> u8 {
     vt_cfg
-        .map(|cfg| cfg.agent.harness.verification.cross_turn_turns)
-        .unwrap_or(MAX_VERIFICATION_AUTO_RECOVERY_TURNS)
+        .map_or(MAX_VERIFICATION_AUTO_RECOVERY_TURNS, |cfg| cfg.agent.harness.verification.cross_turn_turns)
         .min(1)
         .min(verification_in_turn_attempts(vt_cfg))
 }
@@ -67,15 +64,13 @@ pub(crate) fn verification_cross_turn_turns(vt_cfg: Option<&vtcode_core::config:
 /// Whether tracker-aware auto-continuation is enabled
 /// (`[agent.harness.continuation].auto_continue_tracker`).
 pub(crate) fn tracker_auto_continue_enabled(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> bool {
-    vt_cfg
-        .map(|cfg| cfg.agent.harness.continuation.auto_continue_tracker)
-        .unwrap_or(true)
+    vt_cfg.is_none_or(|cfg| cfg.agent.harness.continuation.auto_continue_tracker)
 }
 
 /// Effective cross-turn tracker auto-continue budget
 /// (`[agent.harness.continuation].cross_turn_turns`).
 pub(crate) fn tracker_cross_turn_turns(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> u8 {
-    vt_cfg.map(|cfg| cfg.agent.harness.continuation.cross_turn_turns).unwrap_or(32)
+    vt_cfg.map_or(32, |cfg| cfg.agent.harness.continuation.cross_turn_turns)
 }
 
 /// Automatic `/goal` turns per activation
@@ -104,15 +99,13 @@ fn default_continuation() -> vtcode_config::core::agent::TrackerContinuationConf
 
 /// Whether automatic interactive completion checks and corrective recovery are enabled.
 pub(crate) fn verification_auto_execute_enabled(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> bool {
-    vt_cfg.map(|cfg| cfg.agent.harness.verification.auto_execute).unwrap_or(true)
+    vt_cfg.is_none_or(|cfg| cfg.agent.harness.verification.auto_execute)
 }
 
 /// Effective consecutive-failure escalation threshold, honoring
 /// `[agent.harness.verification].max_consecutive_failures`.
 pub(crate) fn verification_max_consecutive_failures(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> u8 {
-    vt_cfg
-        .map(|cfg| cfg.agent.harness.verification.max_consecutive_failures)
-        .unwrap_or(MAX_VERIFICATION_CONSECUTIVE_FAILURES)
+    vt_cfg.map_or(MAX_VERIFICATION_CONSECUTIVE_FAILURES, |cfg| cfg.agent.harness.verification.max_consecutive_failures)
 }
 
 /// Resolve the verifier command the harness should run itself: the explicit
@@ -337,9 +330,9 @@ fn failed_docs_verifier(history: &[uni::Message]) -> Option<String> {
 }
 
 pub(crate) fn resolve_max_tool_retries(vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>) -> usize {
-    vt_cfg
-        .map(|cfg| cfg.agent.harness.max_tool_retries as usize)
-        .unwrap_or(vtcode_config::constants::defaults::DEFAULT_MAX_TOOL_RETRIES as usize)
+    vt_cfg.map_or(vtcode_config::constants::defaults::DEFAULT_MAX_TOOL_RETRIES as usize, |cfg| {
+        cfg.agent.harness.max_tool_retries as usize
+    })
 }
 
 #[cfg(test)]

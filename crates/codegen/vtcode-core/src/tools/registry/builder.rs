@@ -239,7 +239,7 @@ impl ToolRegistry {
             self_ref: Arc::new(RwLock::new(None)),
         };
 
-        registry.rebuild_tool_assembly().await;
+        registry.rebuild_tool_assembly();
         registry.sync_policy_catalog().await;
         registry.initialize_resiliency_trackers();
         registry

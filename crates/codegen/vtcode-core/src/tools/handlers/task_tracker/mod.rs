@@ -424,7 +424,7 @@ impl TaskTrackerTool {
             let input_items = args.items.as_deref().unwrap_or(&[]);
             let items = parse_input_items(
                 input_items,
-                current.as_ref().map(|checklist| checklist.items.as_slice()).unwrap_or(&[]),
+                current.as_ref().map_or_default(|checklist| checklist.items.as_slice()),
             )?;
             if items.is_empty() {
                 anyhow::bail!("No valid items provided for checklist sync.");

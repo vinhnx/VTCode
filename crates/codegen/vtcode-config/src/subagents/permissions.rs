@@ -32,15 +32,17 @@ pub(super) fn normalize_subagent_tools(tools: Vec<String>) -> Vec<String> {
 
 fn normalize_subagent_tool_name(tool: &str) -> &'static [&'static str] {
     let normalized = tool.trim().to_ascii_lowercase();
-    let normalized = normalized.strip_suffix("(*)").map(str::trim).unwrap_or(normalized.as_str());
+    let normalized = normalized.strip_suffix("(*)").map_or(normalized.as_str(), str::trim);
 
     match normalized {
-        "read" | "read_file" | "readfile" | "grep" | "grep_file" | "grepfile" | "glob" | "list" | "list_file"
-        | "list_files" | "listfile" | "listfiles" | "list-files" => &[tools::EXEC_COMMAND],
         "code_search" => &[tools::CODE_SEARCH],
-        "write" | "edit" | "multiedit" | "multi_edit" | "multi-edit" => &[tools::APPLY_PATCH],
-        "bash" | "shell" | "command" | "exec_command" => &[tools::EXEC_COMMAND],
-        "patch" | "applypatch" | "apply_patch" => &[tools::APPLY_PATCH],
+        "write" | "edit" | "multiedit" | "multi_edit" | "multi-edit" | "patch" | "applypatch" | "apply_patch" => {
+            &[tools::APPLY_PATCH]
+        }
+        "read" | "read_file" | "readfile" | "grep" | "grep_file" | "grepfile" | "glob" | "list" | "list_file"
+        | "list_files" | "listfile" | "listfiles" | "list-files" | "bash" | "shell" | "command" | "exec_command" => {
+            &[tools::EXEC_COMMAND]
+        }
         "agent" | "task" => &[tools::SPAWN_AGENT],
         "askuserquestion" | "ask_user_question" | "requestuserinput" | "request_user_input" => {
             &[tools::REQUEST_USER_INPUT]

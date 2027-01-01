@@ -152,10 +152,7 @@ fn rotate_current_trajectory(dir: &Path) {
     if !current.exists() {
         return;
     }
-    let metadata = match fs::metadata(&current) {
-        Ok(m) => m,
-        Err(_) => return,
-    };
+    let Ok(metadata) = fs::metadata(&current) else { return };
     if metadata.len() == 0 {
         return;
     }
@@ -197,9 +194,8 @@ fn first_record_timestamp(path: &Path) -> Option<chrono::DateTime<chrono::Utc>> 
 }
 
 fn is_trajectory_file(path: &Path) -> bool {
-    let name = match path.file_name().and_then(|n| n.to_str()) {
-        Some(n) => n,
-        None => return false,
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
     };
     name.starts_with(TRAJECTORY_PREFIX) && name.ends_with(&format!(".{TRAJECTORY_EXTENSION}"))
 }
@@ -223,10 +219,7 @@ fn prune_trajectory_logs(dir: &Path, limits: TrajectoryRetention) -> anyhow::Res
 
     let mut entries = Vec::new();
     for entry in fs::read_dir(dir)? {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
+        let Ok(entry) = entry else { continue };
         let path = entry.path();
         if !is_trajectory_file(&path) {
             continue;
@@ -311,7 +304,7 @@ mod tests {
 
         let rotated: Vec<_> = fs::read_dir(&logs_dir)
             .unwrap()
-            .filter_map(|e| e.ok())
+            .filter_map(Result::ok)
             .filter(|e| is_trajectory_file(&e.path()))
             .collect();
         assert_eq!(rotated.len(), 1, "Old log should be rotated");
@@ -332,7 +325,7 @@ mod tests {
 
         let mut payload = String::new();
         let mut rotated = 0;
-        for entry in fs::read_dir(&logs_dir).unwrap().filter_map(|e| e.ok()) {
+        for entry in fs::read_dir(&logs_dir).unwrap().filter_map(Result::ok) {
             if is_trajectory_file(&entry.path()) {
                 rotated += 1;
                 payload.push_str(&fs::read_to_string(entry.path()).unwrap());
@@ -364,7 +357,7 @@ mod tests {
 
         let remaining: Vec<_> = fs::read_dir(&logs_dir)
             .unwrap()
-            .filter_map(|e| e.ok())
+            .filter_map(Result::ok)
             .filter(|e| is_trajectory_file(&e.path()))
             .collect();
         assert!(remaining.len() <= 3, "Should keep at most 3 files");
@@ -403,7 +396,7 @@ mod tests {
 
         let rotated: Vec<_> = fs::read_dir(&logs_dir)
             .unwrap()
-            .filter_map(|e| e.ok())
+            .filter_map(Result::ok)
             .filter(|e| is_trajectory_file(&e.path()))
             .collect();
         assert_eq!(rotated.len(), 0, "Empty file should not be rotated");

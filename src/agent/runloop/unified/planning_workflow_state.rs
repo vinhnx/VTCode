@@ -202,11 +202,11 @@ impl PlanningWorkflowSessionState {
         self.last_interview_cancelled = cancelled || answered_questions == 0;
         self.interview_pending = false;
 
-        if !self.last_interview_cancelled {
+        if self.last_interview_cancelled {
+            self.interview_shown = false;
+        } else {
             self.interview_cycles_completed = self.interview_cycles_completed.saturating_add(1);
             self.interview_shown = true;
-        } else {
-            self.interview_shown = false;
         }
     }
 

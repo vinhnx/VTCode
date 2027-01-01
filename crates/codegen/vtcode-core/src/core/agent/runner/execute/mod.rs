@@ -156,37 +156,32 @@ impl AgentRunner {
                 let prompt_overhead_tokens = budgeted.prompt_overhead_tokens;
                 let parallel_tool_config = budgeted.parallel_tool_config;
 
-                let reasoning = match self
-                    .resolve_turn_reasoning(turn_reasoning::ResolveReasoning {
-                        runtime: &mut runtime,
-                        event_recorder: &mut event_recorder,
-                        turn_model: &turn_model,
-                        turn_reasoning,
-                        sampling_overrides: &turn_inputs.sampling_overrides,
-                        provider_kind,
-                        should_write_blocked_handoff: &mut should_write_blocked_handoff,
-                    })
-                    .await?
-                {
+                let reasoning = match self.resolve_turn_reasoning(turn_reasoning::ResolveReasoning {
+                    runtime: &mut runtime,
+                    event_recorder: &mut event_recorder,
+                    turn_model: &turn_model,
+                    turn_reasoning,
+                    sampling_overrides: &turn_inputs.sampling_overrides,
+                    provider_kind,
+                    should_write_blocked_handoff: &mut should_write_blocked_handoff,
+                }) {
                     turn_reasoning::ReasoningOutcome::Break => break,
                     turn_reasoning::ReasoningOutcome::Proceed(selection) => selection,
                 };
 
-                let assembled = self
-                    .assemble_turn_request(turn_request::AssembleRequest {
-                        runtime: &mut runtime,
-                        prompt_bundle: &prompt_bundle,
-                        turn_model: &turn_model,
-                        provider_name: &provider_name,
-                        turn_inputs: &turn_inputs,
-                        normalized_messages: &normalized_messages,
-                        estimated,
-                        prompt_overhead_tokens,
-                        turn,
-                        reasoning,
-                        parallel_tool_config,
-                    })
-                    .await?;
+                let assembled = self.assemble_turn_request(turn_request::AssembleRequest {
+                    runtime: &mut runtime,
+                    prompt_bundle: &prompt_bundle,
+                    turn_model: &turn_model,
+                    provider_name: &provider_name,
+                    turn_inputs: &turn_inputs,
+                    normalized_messages: &normalized_messages,
+                    estimated,
+                    prompt_overhead_tokens,
+                    turn,
+                    reasoning,
+                    parallel_tool_config,
+                })?;
                 let request = assembled.request;
                 let previous_response_chain_present = assembled.previous_response_chain_present;
                 let sent_messages = assembled.sent_messages;
@@ -213,22 +208,19 @@ impl AgentRunner {
                 let response = model_response.response;
                 let refused = model_response.refused;
 
-                match self
-                    .account_turn_cost(turn_call::AccountTurnCost {
-                        runtime: &mut runtime,
-                        event_recorder: &mut event_recorder,
-                        session_costs: &mut session_costs,
-                        provider_name: &provider_name,
-                        turn_model: &turn_model,
-                        turn,
-                        response: &response,
-                        refused,
-                        max_budget_usd,
-                        budget_warning_emitted: &mut budget_warning_emitted,
-                        should_write_blocked_handoff: &mut should_write_blocked_handoff,
-                    })
-                    .await
-                {
+                match self.account_turn_cost(turn_call::AccountTurnCost {
+                    runtime: &mut runtime,
+                    event_recorder: &mut event_recorder,
+                    session_costs: &mut session_costs,
+                    provider_name: &provider_name,
+                    turn_model: &turn_model,
+                    turn,
+                    response: &response,
+                    refused,
+                    max_budget_usd,
+                    budget_warning_emitted: &mut budget_warning_emitted,
+                    should_write_blocked_handoff: &mut should_write_blocked_handoff,
+                }) {
                     TurnFlow::Break => break,
                     TurnFlow::Continue => {}
                 }

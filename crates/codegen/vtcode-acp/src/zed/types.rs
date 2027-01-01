@@ -112,8 +112,7 @@ impl PlanProgress {
 
     pub(crate) fn context_completed(&self) -> bool {
         self.gather_index
-            .map(|index| self.has_status(index, &acp::PlanEntryStatus::Completed))
-            .unwrap_or(true)
+            .is_none_or(|index| self.has_status(index, &acp::PlanEntryStatus::Completed))
     }
 
     pub(crate) fn start_response(&mut self) -> bool {

@@ -40,16 +40,13 @@ pub fn render_wizard_tabs(
     }
 
     if steps.len() <= 1 {
-        let label = steps
-            .first()
-            .map(|step| {
-                if step.completed {
-                    format!("✔ {}", step.title)
-                } else {
-                    step.title.clone()
-                }
-            })
-            .unwrap_or_default();
+        let label = steps.first().map_or_default(|step| {
+            if step.completed {
+                format!("✔ {}", step.title)
+            } else {
+                step.title.clone()
+            }
+        });
         frame.render_widget(
             Paragraph::new(Line::from(Span::styled(label, styles.highlight))).wrap(Wrap { trim: true }),
             area,
@@ -142,8 +139,7 @@ pub(crate) fn render_wizard_modal_body(
     let question_lines = wizard
         .steps
         .get(wizard.current_step)
-        .map(|step| markdown_lines_for_modal(step.question.as_str(), styles.header))
-        .unwrap_or_else(|| vec![Line::default()]);
+        .map_or_else(|| vec![Line::default()], |step| markdown_lines_for_modal(step.question.as_str(), styles.header));
 
     let hint_lines = instruction_lines
         .into_iter()

@@ -52,7 +52,7 @@ where
             if parts.is_empty() { None } else { Some(parts.join(" ")) }
         }
         // Objects have no scalar form; keep compact JSON rather than failing.
-        other => Some(other.to_string()),
+        other @ JsonValue::Object(_) => Some(other.to_string()),
     }))
 }
 
@@ -326,7 +326,7 @@ fn fold_bare_description_to_block_scalar(yaml_str: &str) -> Option<String> {
         return None;
     }
 
-    let mut rebuilt: Vec<String> = lines[..desc_idx].iter().map(|line| line.to_string()).collect();
+    let mut rebuilt: Vec<String> = lines[..desc_idx].iter().map(ToString::to_string).collect();
     rebuilt.push("description: |".to_string());
     rebuilt.push(format!("  {first_value}"));
     let mut folding = true;
@@ -365,7 +365,7 @@ fn normalize_allowed_tools(field: AllowedToolsField) -> anyhow::Result<String> {
             let parts = if has_commas {
                 trimmed
                     .split(',')
-                    .map(|part| part.trim())
+                    .map(str::trim)
                     .filter(|part| !part.is_empty())
                     .collect::<Vec<_>>()
             } else {

@@ -234,7 +234,7 @@ impl DesktopView {
             DiscardIntent::CloseConfigEditor(path) => {
                 self.discard_config_editor_after_confirm(&path, window, cx);
             }
-            _ => {}
+            DiscardIntent::CloseRoute(_) => {}
         }
     }
 

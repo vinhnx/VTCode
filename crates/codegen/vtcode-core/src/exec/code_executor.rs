@@ -217,8 +217,8 @@ impl CodeExecutor {
 
         // Prepare the complete code with SDK
         let complete_code = match self.language {
-            Language::Python3 => self.prepare_python_code(&sdk, code)?,
-            Language::JavaScript => self.prepare_javascript_code(&sdk, code)?,
+            Language::Python3 => self.prepare_python_code(&sdk, code),
+            Language::JavaScript => self.prepare_javascript_code(&sdk, code),
         };
 
         // Write code to temporary file in workspace
@@ -451,7 +451,7 @@ impl CodeExecutor {
         let stderr = String::from_utf8_lossy(&process_output.stderr).into_owned();
 
         // Extract JSON result if present
-        let json_result = self.extract_json_result(&stdout)?;
+        let json_result = extract_json_result(&stdout);
 
         // Clean up temp files
         let _ = tokio::fs::remove_file(&code_file).await;
@@ -481,50 +481,17 @@ impl CodeExecutor {
     }
 
     /// Prepare Python code with SDK and user code.
-    fn prepare_python_code(&self, sdk: &str, user_code: &str) -> Result<String> {
-        Ok(format!(
+    fn prepare_python_code(&self, sdk: &str, user_code: &str) -> String {
+        format!(
             "{sdk}\n\n# User code\n{user_code}\n\n# Capture result\nimport json\nif 'result' in dir():\n    print('__JSON_RESULT__')\n    print(json.dumps(result, default=str))\n    print('__END_JSON__')"
-        ))
+        )
     }
 
     /// Prepare JavaScript code with SDK and user code.
-    fn prepare_javascript_code(&self, sdk: &str, user_code: &str) -> Result<String> {
-        Ok(format!(
+    fn prepare_javascript_code(&self, sdk: &str, user_code: &str) -> String {
+        format!(
             "{sdk}\n\n// User code\n(async () => {{\n{user_code}\n\n// Capture result\nif (typeof result !== 'undefined') {{\n  console.log('__JSON_RESULT__');\n  console.log(JSON.stringify(result, null, 2));\n  console.log('__END_JSON__');\n}}\n}})();\n"
-        ))
-    }
-
-    /// Extract JSON result from stdout between markers.
-    fn extract_json_result(&self, stdout: &str) -> Result<Option<Value>> {
-        if !stdout.contains("__JSON_RESULT__") {
-            return Ok(None);
-        }
-
-        let start_marker = "__JSON_RESULT__";
-        let end_marker = "__END_JSON__";
-
-        let start = match stdout.find(start_marker) {
-            Some(pos) => pos + start_marker.len(),
-            None => return Ok(None),
-        };
-
-        let end = match stdout[start..].find(end_marker) {
-            Some(pos) => start + pos,
-            None => return Ok(None),
-        };
-
-        let json_str = stdout[start..end].trim();
-
-        match serde_json::from_str::<Value>(json_str) {
-            Ok(value) => {
-                debug!("Extracted JSON result from code output");
-                Ok(Some(value))
-            }
-            Err(e) => {
-                debug!(error = %e, "Failed to parse JSON result");
-                Ok(None)
-            }
-        }
+        )
     }
 
     /// Generate SDK module imports for the target language.
@@ -767,6 +734,15 @@ const mcp = new MCPTools();
 
         Ok(sdk)
     }
+}
+
+/// The JSON value that a script printed between the result markers.
+fn extract_json_result(stdout: &str) -> Option<Value> {
+    let (_, after_start) = stdout.split_once("__JSON_RESULT__")?;
+    let (json, _) = after_start.split_once("__END_JSON__")?;
+    serde_json::from_str(json.trim())
+        .inspect_err(|error| debug!(%error, "Failed to parse JSON result"))
+        .ok()
 }
 
 #[cfg(test)]

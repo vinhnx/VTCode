@@ -17,7 +17,7 @@ pub(crate) fn persistent_memory_base_dir(config: &PersistentMemoryConfig) -> Res
 
 pub(crate) fn persistent_memory_project_name(workspace_root: &Path) -> String {
     ConfigManager::current_project_name(workspace_root)
-        .or_else(|| workspace_root.file_name().and_then(|v| v.to_str()).map(|v| v.to_string()))
+        .or_else(|| workspace_root.file_name().and_then(|v| v.to_str()).map(ToString::to_string))
         .unwrap_or_else(|| "workspace".to_string())
 }
 

@@ -313,7 +313,7 @@ pub(crate) fn show_sessions_palette(
     Ok(true)
 }
 
-pub(crate) fn show_fork_mode_palette(renderer: &mut AnsiRenderer, session_id: &str) -> Result<bool> {
+pub(crate) fn show_fork_mode_palette(renderer: &mut AnsiRenderer, session_id: &str) -> bool {
     let items = vec![
         ui_list::choice(
             "Copy full history",
@@ -348,7 +348,7 @@ pub(crate) fn show_fork_mode_palette(renderer: &mut AnsiRenderer, session_id: &s
         None,
     );
 
-    Ok(true)
+    true
 }
 
 /// Load the configuration files again and put them into effect in the session.
@@ -477,7 +477,7 @@ pub(crate) fn reopen_palette(
         ActivePalette::Theme { .. } => show_theme_palette(&mut s.renderer)?,
         ActivePalette::CodeTheme { original } => return Ok(Some(code_theme::open(&mut s.renderer, *original))),
         ActivePalette::Sessions { mode, listings, .. } => show_sessions_palette(&mut s.renderer, *mode, listings)?,
-        ActivePalette::ForkMode { session_id, .. } => show_fork_mode_palette(&mut s.renderer, session_id)?,
+        ActivePalette::ForkMode { session_id, .. } => show_fork_mode_palette(&mut s.renderer, session_id),
         ActivePalette::Settings { state, esc_armed } => {
             *esc_armed = false;
             match &state.pending_secret {
@@ -647,7 +647,7 @@ pub(crate) fn handle_palette_cancel(
             code_theme::restore(original, handle);
             Ok(None)
         }
-        ActivePalette::Sessions { .. } => Ok(None),
+        ActivePalette::Sessions { .. } | ActivePalette::Mode => Ok(None),
         ActivePalette::ForkMode { listings, limit, show_all, .. } => {
             if show_sessions_palette(renderer, SessionPaletteMode::Fork, &listings)? {
                 Ok(Some(ActivePalette::Sessions {
@@ -685,7 +685,6 @@ pub(crate) fn handle_palette_cancel(
                 Ok(None)
             }
         }
-        ActivePalette::Mode => Ok(None),
         ActivePalette::UrlGuard { previous, .. } => Ok(previous.map(|palette| *palette)),
     }
 }

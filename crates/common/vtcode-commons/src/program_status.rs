@@ -263,9 +263,7 @@ fn should_emit_conemu94(windows_terminal: bool, conemu: bool, ghostty_supported:
 pub fn should_emit_conemu94_now() -> bool {
     let windows_terminal = std::env::var("WT_SESSION").is_ok() || std::env::var("WT_PROFILE_ID").is_ok();
     let conemu = std::env::var("ConEmuPID").is_ok();
-    let ghostty_supported = std::env::var("TERM_PROGRAM")
-        .map(|program| program.eq_ignore_ascii_case("ghostty"))
-        .unwrap_or(false)
+    let ghostty_supported = std::env::var("TERM_PROGRAM").is_ok_and(|program| program.eq_ignore_ascii_case("ghostty"))
         && ghostty_version_allows_conemu94(std::env::var("TERM_PROGRAM_VERSION").ok().as_deref());
     should_emit_conemu94(windows_terminal, conemu, ghostty_supported)
 }

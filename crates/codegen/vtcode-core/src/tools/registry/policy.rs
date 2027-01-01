@@ -249,7 +249,7 @@ impl ToolPolicyGateway {
                 }
                 n if n == tools::READ_FILE || file_operation_read => {
                     if let Some(cap) = constraints.max_bytes_per_read {
-                        let requested = obj.get("max_bytes").and_then(|v| v.as_u64()).unwrap_or(cap as u64) as usize;
+                        let requested = obj.get("max_bytes").and_then(Value::as_u64).unwrap_or(cap as u64) as usize;
                         if requested > cap {
                             obj.insert("max_bytes".to_string(), json!(cap));
                             obj.insert(
@@ -414,8 +414,7 @@ impl ToolPolicyGateway {
             .lock()
             .await
             .as_ref()
-            .map(|tp| tp.get_policy(tool_name))
-            .unwrap_or(ToolPolicy::Allow)
+            .map_or(ToolPolicy::Allow, |tp| tp.get_policy(tool_name))
     }
 
     pub async fn enable_full_auto_permission(
@@ -469,7 +468,7 @@ impl ToolPolicyGateway {
             return;
         }
 
-        *self.full_auto_allowlist.lock().await = Some(available_tools.iter().map(|tool| tool.to_owned()).collect());
+        *self.full_auto_allowlist.lock().await = Some(available_tools.iter().map(ToOwned::to_owned).collect());
     }
 
     pub async fn current_full_auto_allowlist(&self) -> Option<Vec<String>> {
@@ -498,8 +497,7 @@ impl ToolPolicyGateway {
             .lock()
             .await
             .as_ref()
-            .map(|allowlist| allowlist.contains(name))
-            .unwrap_or(true)
+            .is_none_or(|allowlist| allowlist.contains(name))
     }
 
     pub async fn is_denied_in_full_auto(&self, name: &str) -> bool {

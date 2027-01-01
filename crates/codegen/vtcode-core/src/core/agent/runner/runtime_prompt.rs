@@ -152,8 +152,7 @@ impl AgentRunner {
 
         let tool_def_tokens = request_tools
             .as_deref()
-            .map(|tools| crate::llm::usage_cost::estimate_tool_definition_tokens(tools))
-            .unwrap_or(0);
+            .map_or(0, |tools| crate::llm::usage_cost::estimate_tool_definition_tokens(tools));
         let tool_count = request_tools.as_deref().map_or(0, Vec::len);
         debug!(tool_def_tokens, tool_count, "tool definition overhead");
 
@@ -173,7 +172,7 @@ impl AgentRunner {
         let request_envelope = crate::core::agent::request_envelope::SessionRequestEnvelope::with_prefix_hash(
             format!("{}-catalog-{}-{}", self.session_id, tool_snapshot.version, tool_snapshot.epoch),
             system_prompt,
-            request_tools.as_deref().map_or_else(Vec::new, |tools| tools.clone()),
+            request_tools.as_deref().map_or_else(Vec::new, Clone::clone),
             instruction_digest,
             system_instruction_prefix_hash,
         );

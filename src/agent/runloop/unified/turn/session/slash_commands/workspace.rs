@@ -93,11 +93,7 @@ pub(crate) async fn handle_initialize_workspace(s: &mut Session<'_>, force: bool
         }
     }
 
-    let persistent_memory_config = s
-        .vt_cfg
-        .as_ref()
-        .map(|cfg| cfg.agent.persistent_memory.clone())
-        .unwrap_or_default();
+    let persistent_memory_config = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.persistent_memory.clone());
     match scaffold_persistent_memory(&persistent_memory_config, workspace_path.as_path()).await {
         Ok(Some(status)) => {
             s.renderer
@@ -317,22 +313,19 @@ fn extract_first_json_block(text: &str) -> Option<&str> {
 async fn run_guided_agents_generation(s: &mut Session<'_>, plan: &GuidedInitPlan) -> Result<()> {
     let should_write = match plan.overwrite_state {
         GuidedInitOverwriteState::Skip | GuidedInitOverwriteState::Force => true,
-        GuidedInitOverwriteState::Confirm => {
-            if !can_use_inline_wizard(s, "confirming AGENTS.md overwrite")? {
-                s.renderer.line(
-                    MessageStyle::Info,
-                    "AGENTS.md already exists. Re-run `/init --force` to overwrite without an interactive confirmation.",
-                )?;
-                false
-            } else {
-                match prompt_overwrite_confirmation(s, &plan.path).await? {
-                    Some(result) => result,
-                    None => {
-                        s.renderer.line(MessageStyle::Info, "AGENTS.md generation cancelled.")?;
-                        false
-                    }
-                }
+        GuidedInitOverwriteState::Confirm if can_use_inline_wizard(s, "confirming AGENTS.md overwrite")? => {
+            let answer = prompt_overwrite_confirmation(s, &plan.path).await?;
+            if answer.is_none() {
+                s.renderer.line(MessageStyle::Info, "AGENTS.md generation cancelled.")?;
             }
+            answer.unwrap_or(false)
+        }
+        GuidedInitOverwriteState::Confirm => {
+            s.renderer.line(
+                MessageStyle::Info,
+                "AGENTS.md already exists. Re-run `/init --force` to overwrite without an interactive confirmation.",
+            )?;
+            false
         }
     };
 
@@ -343,12 +336,11 @@ async fn run_guided_agents_generation(s: &mut Session<'_>, plan: &GuidedInitPlan
     let answers = if plan.questions.is_empty() {
         GuidedInitAnswers::default()
     } else if can_use_inline_wizard(s, "answering guided `/init` questions")? {
-        match prompt_guided_answers(s, &plan.questions).await? {
-            Some(answers) => answers,
-            None => {
-                s.renderer.line(MessageStyle::Info, "AGENTS.md generation cancelled.")?;
-                return Ok(());
-            }
+        if let Some(answers) = prompt_guided_answers(s, &plan.questions).await? {
+            answers
+        } else {
+            s.renderer.line(MessageStyle::Info, "AGENTS.md generation cancelled.")?;
+            return Ok(());
         }
     } else {
         s.renderer.line(

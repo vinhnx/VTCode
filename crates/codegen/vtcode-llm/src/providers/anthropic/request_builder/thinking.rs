@@ -288,8 +288,7 @@ pub(crate) fn build_thinking_config(
                 ReasoningEffortLevel::Low => 4096,
                 ReasoningEffortLevel::Medium => 8192,
                 ReasoningEffortLevel::High => 16384,
-                ReasoningEffortLevel::XHigh => 32768,
-                ReasoningEffortLevel::Max => 32768,
+                ReasoningEffortLevel::XHigh | ReasoningEffortLevel::Max => 32768,
             }
         } else {
             anthropic_config.interleaved_thinking_budget_tokens

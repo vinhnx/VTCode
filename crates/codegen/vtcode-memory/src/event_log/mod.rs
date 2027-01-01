@@ -501,8 +501,7 @@ impl SessionEventLog {
             .state
             .lock()
             .map_err(poison)
-            .map(|s| s.manifest.clone())
-            .unwrap_or_else(|_| SessionManifest::new(""))
+            .map_or_else(|_| SessionManifest::new(""), |s| s.manifest.clone())
     }
 
     /// Flush metadata for callers that explicitly close a log handle.
@@ -609,7 +608,7 @@ impl SessionEventLog {
         st: &mut LogState,
         sync: impl FnOnce(&File) -> std::io::Result<()>,
     ) -> Result<(), SessionStoreError> {
-        self.flush_write_buf_with_ops_locked(st, |file, bytes| file.write_all(bytes), File::set_len, sync)
+        self.flush_write_buf_with_ops_locked(st, Write::write_all, File::set_len, sync)
     }
 
     fn flush_write_buf_with_ops_locked(

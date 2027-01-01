@@ -112,9 +112,8 @@ pub(crate) fn readable_on(color: anstyle::Color, background: anstyle::Color, min
     if matches!(color, Color::Ansi(_)) || matches!(background, Color::Ansi(_)) {
         return color;
     }
-    let (Some(source), Some(background_rgb)) = (color_to_rgb(&color), color_to_rgb(&background)) else {
-        return color;
-    };
+    let source = color_to_rgb(&color);
+    let background_rgb = color_to_rgb(&background);
     let on_light = relative_luminance(background_rgb) > ui::THEME_FILLED_TEXT_LUMINANCE_CROSSOVER;
     let target = if on_light {
         RgbColor(0, 0, 0)
@@ -129,9 +128,7 @@ pub(crate) fn readable_on(color: anstyle::Color, background: anstyle::Color, min
     };
     (0..=READABLE_STEPS)
         .map(|step| paint(mix(source, target, step as f32 / READABLE_STEPS as f32)))
-        .find(|candidate| {
-            color_to_rgb(candidate).is_some_and(|rgb| contrast_ratio(rgb, background_rgb) >= min_contrast)
-        })
+        .find(|candidate| contrast_ratio(color_to_rgb(candidate), background_rgb) >= min_contrast)
         .unwrap_or_else(|| paint(target))
 }
 

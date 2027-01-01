@@ -188,21 +188,11 @@ async fn build_prompt_output(
         // with tool-enabled turns (prompt-cache prefix reuse). The recovery
         // directive (a request-only tail message, see `build_turn_request`)
         // plus `tool_choice: none` (or Merge's omitted choice) prevent calls.
-        if !input.turn.capabilities.tools {
-            SessionToolCatalogSnapshot::new(
-                ctx.tool_catalog.current_version(),
-                ctx.tool_catalog.current_epoch(),
-                input.turn.planning_active,
-                input.turn.request_user_input_enabled,
-                None,
-                false,
-            )
-        } else {
+        if input.turn.capabilities.tools {
             let stable_catalog = ctx
                 .vt_cfg
                 .as_ref()
-                .map(|cfg| cfg.prompt_cache.stable_tool_catalog_across_modes)
-                .unwrap_or(true);
+                .is_none_or(|cfg| cfg.prompt_cache.stable_tool_catalog_across_modes);
             let base_snapshot_future = ctx.tool_catalog.filtered_snapshot_with_stats_ex(
                 ctx.tools,
                 input.turn.planning_active,
@@ -215,6 +205,15 @@ async fn build_prompt_output(
                 &input.turn.active_primary_agent,
                 &ctx.config.workspace,
                 ctx.vt_cfg.as_ref(),
+            )
+        } else {
+            SessionToolCatalogSnapshot::new(
+                ctx.tool_catalog.current_version(),
+                ctx.tool_catalog.current_epoch(),
+                input.turn.planning_active,
+                input.turn.request_user_input_enabled,
+                None,
+                false,
             )
         }
     };
@@ -242,8 +241,7 @@ async fn build_prompt_output(
             !input.turn.prompt_cache_shaping_mode.is_enabled(),
             ctx.vt_cfg
                 .as_ref()
-                .map(|cfg| cfg.agent.shell_prompt_profile)
-                .unwrap_or_default()
+                .map_or_default(|cfg| cfg.agent.shell_prompt_profile)
                 .resolve_for_current_platform(),
             &**ctx.provider_client,
             &input.turn.active_model,

@@ -523,13 +523,12 @@ fn sanitize_static_shell_command(command: &str) -> Option<String> {
         }
 
         match character {
-            '<' | '>' => return None,
             '&' if matches_at(&chars, index, &['&', '&']) => {
                 sanitized.push('&');
                 sanitized.push('&');
                 index += 2;
             }
-            '&' => return None,
+            '<' | '>' | '&' => return None,
             _ => {
                 sanitized.push(character);
                 index += 1;

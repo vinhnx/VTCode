@@ -570,9 +570,8 @@ impl WizardModalState {
     }
 
     pub(crate) fn instruction_lines(&self) -> Vec<String> {
-        let step = match self.steps.get(self.current_step) {
-            Some(s) => s,
-            None => return Vec::new(),
+        let Some(step) = self.steps.get(self.current_step) else {
+            return Vec::new();
         };
         if step.multi_select && !step.notes_active {
             let mut lines = vec!["space to toggle | enter to continue | type to add notes | esc to cancel".to_string()];

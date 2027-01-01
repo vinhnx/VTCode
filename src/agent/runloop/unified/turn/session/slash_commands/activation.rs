@@ -21,12 +21,7 @@ pub(super) async fn ensure_mcp_activated(s: &mut Session<'_>) -> Result<()> {
         return Ok(());
     };
 
-    if let Err(err) = manager.start_initialization() {
-        warn!("Failed to start MCP initialization: {}", err);
-        s.renderer
-            .line(MessageStyle::Error, &format!("Failed to start MCP runtime: {err}"))?;
-        return Ok(());
-    }
+    manager.start_initialization();
     // Non-blocking: start initialization and return. Tool attachment happens in
     // async lifecycle updates, or immediately if already ready.
     let _ = try_attach_ready_mcp(s).await?;
@@ -52,8 +47,7 @@ pub(super) async fn try_attach_ready_mcp(s: &mut Session<'_>) -> Result<bool> {
                         .vt_cfg
                         .as_ref()
                         .as_ref()
-                        .map(|cfg| cfg.agent.tool_documentation_mode)
-                        .unwrap_or_default();
+                        .map_or_default(|cfg| cfg.agent.tool_documentation_mode);
                     let deferred_tool_policy =
                         active_deferred_tool_policy(s.config, s.vt_cfg.as_ref(), &*s.provider_client);
                     refresh_tool_snapshot(

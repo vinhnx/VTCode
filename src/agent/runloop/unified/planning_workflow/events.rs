@@ -16,8 +16,7 @@ use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSes
 pub(super) fn display_plan_path(plan_state: &PlanningWorkflowState, path: &Path) -> String {
     plan_state
         .workspace_root()
-        .map(|workspace| workspace_relative_display(&workspace, path))
-        .unwrap_or_else(|| path.to_string_lossy().into_owned())
+        .map_or_else(|| path.to_string_lossy().into_owned(), |workspace| workspace_relative_display(&workspace, path))
 }
 
 /// Publish the complete approval-ready plan lifecycle after the persisted

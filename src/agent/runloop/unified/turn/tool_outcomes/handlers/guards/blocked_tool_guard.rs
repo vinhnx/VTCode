@@ -327,7 +327,14 @@ fn enforce_blocked_tool_call_guard_with_scope(
     ctx.reset_input_to_default_placeholder();
     ctx.restore_input_status(None, None);
 
-    if !recovery_active {
+    if recovery_active {
+        ctx.harness_state.record_blocked_tool_recovery_telemetry(telemetry);
+        if !already_escalated {
+            ctx.push_rejected_tool_response(tool_call_id, Some(tool_name), None, error_content);
+        }
+        ctx.push_system_message(block_reason.clone());
+        Some(TurnHandlerOutcome::Break(TurnLoopResult::Blocked { reason: Some(block_reason) }))
+    } else {
         // Keep the current tool response contiguous with any later responses
         // in the assistant batch. The recovery directive is appended only
         // after the caller drains those remaining calls.
@@ -336,13 +343,6 @@ fn enforce_blocked_tool_call_guard_with_scope(
         }
         ctx.harness_state.arm_blocked_tool_recovery(block_reason, telemetry);
         Some(TurnHandlerOutcome::Continue)
-    } else {
-        ctx.harness_state.record_blocked_tool_recovery_telemetry(telemetry);
-        if !already_escalated {
-            ctx.push_rejected_tool_response(tool_call_id, Some(tool_name), None, error_content);
-        }
-        ctx.push_system_message(block_reason.clone());
-        Some(TurnHandlerOutcome::Break(TurnLoopResult::Blocked { reason: Some(block_reason) }))
     }
 }
 

@@ -146,7 +146,7 @@ async fn execute_tool_with_timeout_ref_mode(
     .await;
 
     if created_local_reporter {
-        fallback_progress_reporter.complete().await;
+        fallback_progress_reporter.complete();
     }
     result
 }
@@ -198,9 +198,8 @@ async fn execute_tool_with_progress(
 
     let retries_used = status
         .error()
-        .and_then(|error| error.attempts_made())
-        .map(|attempts| attempts.saturating_sub(1) as usize)
-        .unwrap_or(0);
+        .and_then(|item| item.attempts_made())
+        .map_or(0, |attempts| attempts.saturating_sub(1) as usize);
     emit_tool_retry_outcome_metric(
         name,
         &status,
@@ -503,8 +502,7 @@ fn is_retry_safe_tool(registry: &ToolRegistry, name: &str, args: &Value) -> bool
 fn status_label(status: &ToolExecutionStatus) -> &'static str {
     match status {
         ToolExecutionStatus::Success { command_success, .. } if *command_success => "success",
-        ToolExecutionStatus::Success { .. } => "failure",
-        ToolExecutionStatus::Failure { .. } => "failure",
+        ToolExecutionStatus::Success { .. } | ToolExecutionStatus::Failure { .. } => "failure",
         ToolExecutionStatus::Timeout { .. } => "timeout",
         ToolExecutionStatus::Cancelled => "cancelled",
     }

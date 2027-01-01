@@ -147,7 +147,7 @@ fn borrowed_context_digest_invalidates_each_prompt_bearing_field() {
                 .as_mut()
                 .unwrap()
                 .description
-                .push_str("changed")
+                .push_str("changed");
         },
         |context| context.available_skill_metadata[0].manifest = None,
         |context| {
@@ -156,7 +156,7 @@ fn borrowed_context_digest_invalidates_each_prompt_bearing_field() {
                 .as_mut()
                 .unwrap()
                 .preferred_languages
-                .push("Python".into())
+                .push("Python".into());
         },
         |context| context.user_preferences.as_mut().unwrap().coding_style = None,
         |context| {
@@ -165,7 +165,7 @@ fn borrowed_context_digest_invalidates_each_prompt_bearing_field() {
                 .as_mut()
                 .unwrap()
                 .preferred_frameworks
-                .push("Actix".into())
+                .push("Actix".into());
         },
         |context| context.user_preferences = None,
         |context| context.capability_level = None,

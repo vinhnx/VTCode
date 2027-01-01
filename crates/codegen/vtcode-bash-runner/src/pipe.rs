@@ -158,7 +158,7 @@ impl PipeSpawnOptions {
 }
 
 /// Spawn a process using regular pipes, with configurable options.
-async fn spawn_process_internal(opts: PipeSpawnOptions) -> Result<SpawnedProcess> {
+fn spawn_process_internal(opts: PipeSpawnOptions) -> Result<SpawnedProcess> {
     if opts.program.is_empty() {
         anyhow::bail!("missing program for pipe spawn");
     }
@@ -278,7 +278,7 @@ async fn spawn_process_internal(opts: PipeSpawnOptions) -> Result<SpawnedProcess
 
 /// Spawn a process with full options control.
 pub async fn spawn_process_with_options(opts: PipeSpawnOptions) -> Result<SpawnedProcess> {
-    spawn_process_internal(opts).await
+    spawn_process_internal(opts)
 }
 
 #[cfg(test)]

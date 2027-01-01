@@ -291,7 +291,7 @@ fn build_responses_request_from_history(
             openai_request["tool_choice"] = if ctx.supports_allowed_tools {
                 openai_responses_allowed_tools_choice(
                     tool_choice,
-                    openai_request["tools"].as_array().map(Vec::as_slice).unwrap_or_default(),
+                    openai_request["tools"].as_array().map_or_default(Vec::as_slice),
                 )
                 .unwrap_or_else(|| tool_choice.to_responses_format())
             } else {
@@ -352,8 +352,7 @@ fn build_responses_request_from_history(
         // with them on continuations).
         let now_unix_secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
-            .unwrap_or(0);
+            .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX));
         if request
             .persistent_deadline_unix_secs
             .is_some_and(|cutoff| now_unix_secs >= cutoff)

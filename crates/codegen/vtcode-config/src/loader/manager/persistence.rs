@@ -400,7 +400,8 @@ impl ConfigManager {
             Self::invalidate_workspace_cache(workspace);
         }
 
-        self.sync_from_config(config)
+        self.config = config.clone();
+        Ok(())
     }
 
     fn is_global_config_path(&self, path: &Path) -> bool {
@@ -412,13 +413,6 @@ impl ConfigManager {
                     _ => false,
                 }
         })
-    }
-
-    /// Sync internal config from a saved config
-    /// Call this after save_config to keep internal state in sync
-    fn sync_from_config(&mut self, config: &VTCodeConfig) -> Result<()> {
-        self.config = config.clone();
-        Ok(())
     }
 }
 

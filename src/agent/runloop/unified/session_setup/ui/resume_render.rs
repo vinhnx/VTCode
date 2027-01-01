@@ -103,8 +103,7 @@ pub(crate) fn build_structured_resume_lines(
                         let tool_name = tool_call
                             .function
                             .as_ref()
-                            .map(|function| function.name.clone())
-                            .unwrap_or_else(|| "unknown".to_string());
+                            .map_or_else(|| "unknown".to_string(), |function| function.name.clone());
                         if !tool_call.id.trim().is_empty() {
                             tool_name_by_call_id.insert(tool_call.id.clone(), tool_name.clone());
                         }
@@ -222,8 +221,7 @@ fn format_tool_arguments_for_resume(arguments: &str) -> String {
 
     let Some(obj) = value.as_object() else {
         return serde_json::to_string_pretty(&value)
-            .map(|pretty| format!("```json\n{pretty}\n```"))
-            .unwrap_or_else(|_| format!("```json\n{trimmed}\n```"));
+            .map_or_else(|_| format!("```json\n{trimmed}\n```"), |pretty| format!("```json\n{pretty}\n```"));
     };
 
     // Build a concise summary from key fields instead of showing raw JSON
@@ -261,8 +259,7 @@ fn format_tool_arguments_for_resume(arguments: &str) -> String {
 
     // Fallback: show pretty-printed JSON in a code block
     serde_json::to_string_pretty(&value)
-        .map(|pretty| format!("```json\n{pretty}\n```"))
-        .unwrap_or_else(|_| format!("```json\n{trimmed}\n```"))
+        .map_or_else(|_| format!("```json\n{trimmed}\n```"), |pretty| format!("```json\n{pretty}\n```"))
 }
 
 /// Format tool output content for resume display.
@@ -307,7 +304,7 @@ fn format_tool_output_for_resume(content: &uni::MessageContent) -> Option<String
             }
         }
 
-        if let Some(code) = obj.get("exit_code").and_then(|v| v.as_i64())
+        if let Some(code) = obj.get("exit_code").and_then(serde_json::Value::as_i64)
             && code != 0
         {
             parts.push(format!("Exit code: {code}"));

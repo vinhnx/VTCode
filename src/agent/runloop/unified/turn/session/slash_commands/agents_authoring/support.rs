@@ -239,7 +239,7 @@ pub(super) fn memory_scope_label(scope: &SubagentMemoryScope) -> &'static str {
 }
 
 pub(super) fn memory_summary(scope: Option<&SubagentMemoryScope>) -> String {
-    scope.map(memory_scope_label).unwrap_or("unset").to_string()
+    scope.map_or("unset", memory_scope_label).to_string()
 }
 
 pub(super) fn memory_item(title: &str, subtitle: &str, scope: Option<SubagentMemoryScope>) -> InlineListItem {
@@ -303,7 +303,7 @@ pub(super) fn model_summary(draft: &NativeAgentDraft) -> String {
 }
 
 pub(super) fn max_turns_summary(max_turns: Option<usize>) -> String {
-    max_turns.map(|value| value.to_string()).unwrap_or_else(|| "unset".to_string())
+    max_turns.map_or_else(|| "unset".to_string(), |value| value.to_string())
 }
 
 struct ToolOption {

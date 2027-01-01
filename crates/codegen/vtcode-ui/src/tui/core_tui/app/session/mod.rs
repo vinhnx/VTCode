@@ -391,7 +391,7 @@ impl AppSession {
                 }
             }
             InlineCommand::SetBackgroundTranscript { target, lines } => {
-                self.apply_background_transcript(&target, lines)
+                self.apply_background_transcript(&target, lines);
             }
             InlineCommand::SetActivePlan { entry } => {
                 self.core.set_active_plan(entry);
@@ -602,7 +602,10 @@ impl AppSession {
         // review-viewer landing tint, whose refresh clears it on the tick.
         self.core.needs_animation_tick()
             || (self.core.appearance.should_animate_progress_status() && self.background_activity_active())
-            || self.tool_output_viewer_state.as_ref().is_some_and(|viewer| viewer.needs_tick())
+            || self
+                .tool_output_viewer_state
+                .as_ref()
+                .is_some_and(ToolOutputViewerState::needs_tick)
     }
 
     pub(crate) fn has_active_navigation_ui(&self) -> bool {

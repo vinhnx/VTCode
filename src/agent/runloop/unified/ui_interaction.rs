@@ -107,9 +107,9 @@ pub(crate) async fn display_session_status(renderer: &mut AnsiRenderer, ctx: Ses
 
 async fn render_auth_usage_status(renderer: &mut AnsiRenderer, ctx: &SessionStatusContext<'_>) -> Result<()> {
     let openrouter_status = crate::cli::auth::openrouter_auth_status(ctx.vt_cfg)?;
-    let copilot_auth_cfg = ctx.vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
+    let copilot_auth_cfg = ctx.vt_cfg.map_or_default(|cfg| cfg.auth.copilot.clone());
     let copilot_status = probe_auth_status(&copilot_auth_cfg, Some(&ctx.config.workspace)).await;
-    let storage_mode = ctx.vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+    let storage_mode = ctx.vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode);
     let openai_api_key = get_api_key_with_mode("openai", storage_mode).ok();
     render_status_heading(renderer, "Authentication info")?;
     renderer.line(
@@ -247,10 +247,10 @@ fn detect_command_version(command: &str, args: &[&str]) -> Option<String> {
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let merged = if !stdout.trim().is_empty() {
-        stdout.trim()
-    } else {
+    let merged = if stdout.trim().is_empty() {
         stderr.trim()
+    } else {
+        stdout.trim()
     };
 
     let first_line = merged.lines().next()?.trim();
@@ -348,7 +348,7 @@ async fn summarize_loaded_agents_sources(
     active_instruction_directory: &Path,
     instruction_context_paths: &[PathBuf],
 ) -> String {
-    let agent_config = vt_cfg.map(|cfg| cfg.agent.clone()).unwrap_or_default();
+    let agent_config = vt_cfg.map_or_default(|cfg| cfg.agent.clone());
     let appendix =
         load_instruction_appendix(&agent_config, active_instruction_directory, instruction_context_paths).await;
     format_status_path_list(&loaded_agents_paths(appendix.as_ref()))
@@ -536,14 +536,11 @@ impl PlaceholderSpinner {
                 tokio::select! {
                     _ = interval.tick() => {}
                     changed = message_receiver.changed(), if message_updates_enabled => {
-                        match changed {
-                            Ok(()) => {
-                                current_message = message_receiver.borrow_and_update().clone();
-                            }
-                            Err(_) => {
-                                message_updates_enabled = false;
-                                continue;
-                            }
+                        if let Ok(()) = changed {
+                            current_message = message_receiver.borrow_and_update().clone();
+                        } else {
+                            message_updates_enabled = false;
+                            continue;
                         }
                     }
                 }

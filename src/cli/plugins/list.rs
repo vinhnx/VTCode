@@ -64,7 +64,7 @@ fn collect_plugin_rows(roots: Vec<PathBuf>) -> std::io::Result<Vec<PluginRow>> {
             match LoadedPlugin::load_from_dir(&path) {
                 Ok(loaded) => {
                     let skill_count = loaded.skills.len();
-                    let mcp_count = loaded.mcp.as_ref().map(|m| m.servers.len()).unwrap_or(0);
+                    let mcp_count = loaded.mcp.as_ref().map_or(0, |m| m.servers.len());
                     rows.push(PluginRow::Valid {
                         name: loaded.manifest.name,
                         version: loaded.manifest.version.unwrap_or_else(|| "unknown".to_string()),

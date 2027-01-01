@@ -30,10 +30,7 @@ const OAUTH_PROVIDER_PREFIX: &str = "oauth-provider:";
 const OAUTH_PROVIDER_BACK: &str = "oauth-provider:back";
 
 fn credential_storage_mode(s: &Session<'_>) -> AuthCredentialsStoreMode {
-    s.vt_cfg
-        .as_ref()
-        .map(|cfg| cfg.agent.credential_storage_mode)
-        .unwrap_or_default()
+    s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.credential_storage_mode)
 }
 
 pub(super) async fn handle_oauth(
@@ -87,7 +84,7 @@ pub(crate) async fn handle_oauth_login(s: &mut Session<'_>, provider: &str) -> R
                 .line(MessageStyle::Info, "Starting GitHub Copilot authentication via the official `copilot` CLI...")?;
             render_copilot_auth_intro(&mut s.renderer, CopilotAuthAction::Login)?;
             let workspace = s.config.workspace.clone();
-            let auth_cfg = s.vt_cfg.as_ref().map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
+            let auth_cfg = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.auth.copilot.clone());
             login_with_events(&auth_cfg, &workspace, |event| render_copilot_auth_event(&mut s.renderer, event)).await?;
             sync_copilot_runtime_if_active(s).await?;
             s.renderer
@@ -147,7 +144,7 @@ async fn handle_oauth_logout(s: &mut Session<'_>, provider: &str) -> Result<Slas
             s.renderer
                 .line(MessageStyle::Info, "Starting GitHub Copilot logout via the official `copilot` CLI...")?;
             render_copilot_auth_intro(&mut s.renderer, CopilotAuthAction::Logout)?;
-            let auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
+            let auth_cfg = vt_cfg.map_or_default(|cfg| cfg.auth.copilot.clone());
             logout_with_events(&auth_cfg, &s.config.workspace, |event| {
                 render_copilot_auth_event(&mut s.renderer, event)
             })
@@ -242,7 +239,7 @@ pub(crate) async fn handle_show_auth_status(
     }
 
     if provider.is_none() || provider.as_deref() == Some(COPILOT_PROVIDER) {
-        let auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
+        let auth_cfg = vt_cfg.map_or_default(|cfg| cfg.auth.copilot.clone());
         let status = probe_auth_status(&auth_cfg, Some(&s.config.workspace)).await;
         render_copilot_auth_status(&mut s.renderer, status)?;
     }
@@ -294,7 +291,7 @@ async fn show_oauth_provider_modal(s: &mut Session<'_>, action: OAuthAction) -> 
     let vt_cfg = s.vt_cfg.as_ref();
     let openrouter_status = openrouter_auth_status(vt_cfg)?;
     let openai_legacy_session = vtcode_auth::legacy_openai_chatgpt_session_present();
-    let copilot_auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
+    let copilot_auth_cfg = vt_cfg.map_or_default(|cfg| cfg.auth.copilot.clone());
     let copilot_status = probe_auth_status(&copilot_auth_cfg, Some(&s.config.workspace)).await;
 
     let items = vec![

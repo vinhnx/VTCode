@@ -22,7 +22,7 @@ fn editing_a_queued_prompt_keeps_the_replaced_draft_in_history() {
     assert!(session.edit_queued_input(0).is_some());
 
     assert_eq!(session.input_manager.content(), "first");
-    let kept: Vec<_> = session.input_manager.history().iter().map(|entry| entry.content()).collect();
+    let kept: Vec<_> = session.input_manager.history().iter().map(|item| item.content()).collect();
     assert_eq!(kept, ["half a thought", "second"]);
 }
 #[test]

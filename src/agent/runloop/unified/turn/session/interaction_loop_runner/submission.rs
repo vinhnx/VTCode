@@ -36,11 +36,8 @@ pub(super) async fn process_submitted_input(
             .line(MessageStyle::Error, &format!("Failed to reload configuration: {err}"))?;
     }
 
-    if let Some(cfg) = s.vt_cfg.as_ref()
-        && let Err(err) =
-            crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(&s.tool_registry, cfg)
-    {
-        tracing::warn!("Failed to apply workspace configuration to tools: {}", err);
+    if let Some(cfg) = s.vt_cfg.as_ref() {
+        crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(&s.tool_registry, cfg);
     }
     sync_mcp_approval_prompts(s);
 
@@ -87,7 +84,7 @@ pub(super) async fn process_submitted_input(
     // Before the prompt hooks: a picker answer may be an API key, and hooks
     // hand the text to external commands.
     if let Some(picker) = s.model_picker_state.as_mut() {
-        let progress = picker.handle_input(&mut s.renderer, &input_owned).await?;
+        let progress = picker.handle_input(&mut s.renderer, &input_owned)?;
         advance_model_picker(s, progress).await?;
         return finish_planning_model_selection(s).await;
     }
@@ -227,8 +224,7 @@ pub(super) async fn process_submitted_input(
     // harness-injected `User`-role steering during reverse history.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or(0);
+        .map_or(0, |duration| duration.as_secs());
     let tokens = user_message.estimate_tokens();
     let user_message =
         user_message.with_metadata(vtcode_commons::message_metadata::MessageMetadata::user_input(now, tokens));

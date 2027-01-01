@@ -26,9 +26,9 @@ pub(crate) fn describe_tool_action(
     };
 
     match actual_tool_name {
-        _ if tool_intent::is_command_run_tool_call(tool_name, args) => describe_shell_command(args)
-            .map(|(desc, used)| with_mcp(desc, used))
-            .unwrap_or_else(|| fallback("command")),
+        _ if tool_intent::is_command_run_tool_call(tool_name, args) => {
+            describe_shell_command(args).map_or_else(|| fallback("command"), |(desc, used)| with_mcp(desc, used))
+        }
         actual_name if actual_name == tool_names::UNIFIED_EXEC => {
             // Single source of truth lives in the shared session labels (DRY):
             // `run` shows the command text, every other action reuses the
@@ -38,9 +38,7 @@ pub(crate) fn describe_tool_action(
             let is_run =
                 tool_intent::command_session_action(args).is_none_or(|action| action.eq_ignore_ascii_case("run"));
             if is_run {
-                describe_shell_command(args)
-                    .map(|(desc, used)| with_mcp(desc, used))
-                    .unwrap_or_else(|| fallback("command"))
+                describe_shell_command(args).map_or_else(|| fallback("command"), |(desc, used)| with_mcp(desc, used))
             } else {
                 with_mcp(unified_exec_action_label(args).to_string(), HashSet::new())
             }
@@ -57,33 +55,27 @@ pub(crate) fn describe_tool_action(
             with_mcp("Read command session".into(), HashSet::new())
         }
         actual_name if actual_name == tool_names::LIST_FILES => describe_list_files(args, workspace_root)
-            .map(|(desc, keys)| with_keys(desc, keys))
-            .unwrap_or_else(|| fallback("List files")),
+            .map_or_else(|| fallback("List files"), |(desc, keys)| with_keys(desc, keys)),
         actual_name if actual_name == tool_names::GREP_FILE => describe_grep_file(args, workspace_root)
-            .map(|(desc, keys)| with_keys(desc, keys))
-            .unwrap_or_else(|| fallback("Search with grep")),
-        actual_name if actual_name == tool_names::CODE_SEARCH => describe_code_search(args)
-            .map(|(desc, keys)| with_keys(desc, keys))
-            .unwrap_or_else(|| fallback("Search code")),
+            .map_or_else(|| fallback("Search with grep"), |(desc, keys)| with_keys(desc, keys)),
+        actual_name if actual_name == tool_names::CODE_SEARCH => {
+            describe_code_search(args).map_or_else(|| fallback("Search code"), |(desc, keys)| with_keys(desc, keys))
+        }
         actual_name if actual_name == tool_names::READ_FILE => {
             describe_path_action(args, "Read file", &["path"], workspace_root)
-                .map(|(desc, used)| with_mcp(desc, used))
-                .unwrap_or_else(|| fallback("Read file"))
+                .map_or_else(|| fallback("Read file"), |(desc, used)| with_mcp(desc, used))
         }
         actual_name if actual_name == tool_names::WRITE_FILE => {
             describe_path_action(args, "Write file", &["path"], workspace_root)
-                .map(|(desc, used)| with_mcp(desc, used))
-                .unwrap_or_else(|| fallback("Write file"))
+                .map_or_else(|| fallback("Write file"), |(desc, used)| with_mcp(desc, used))
         }
         actual_name if actual_name == tool_names::EDIT_FILE => {
             describe_path_action(args, "Edit file", &["path"], workspace_root)
-                .map(|(desc, used)| with_mcp(desc, used))
-                .unwrap_or_else(|| fallback("Edit file"))
+                .map_or_else(|| fallback("Edit file"), |(desc, used)| with_mcp(desc, used))
         }
         actual_name if actual_name == tool_names::CREATE_FILE => {
             describe_path_action(args, "Create file", &["path"], workspace_root)
-                .map(|(desc, used)| with_mcp(desc, used))
-                .unwrap_or_else(|| fallback("Create file"))
+                .map_or_else(|| fallback("Create file"), |(desc, used)| with_mcp(desc, used))
         }
         actual_name if actual_name == tool_names::UNIFIED_FILE => {
             let action = file_operation_action(args);
@@ -100,13 +92,11 @@ pub(crate) fn describe_tool_action(
             };
 
             describe_path_action(args, verb, keys, workspace_root)
-                .map(|(desc, used)| with_mcp(desc, used))
-                .unwrap_or_else(|| with_mcp(verb.into(), HashSet::new()))
+                .map_or_else(|| with_mcp(verb.into(), HashSet::new()), |(desc, used)| with_mcp(desc, used))
         }
         actual_name if actual_name == tool_names::DELETE_FILE => {
             describe_path_action(args, "Delete file", &["path"], workspace_root)
-                .map(|(desc, used)| with_mcp(desc, used))
-                .unwrap_or_else(|| fallback("Delete file"))
+                .map_or_else(|| fallback("Delete file"), |(desc, used)| with_mcp(desc, used))
         }
         actual_name if actual_name == tool_names::APPLY_PATCH => {
             let prefix = mcp_label(is_mcp_tool);

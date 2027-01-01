@@ -117,13 +117,11 @@ fn base_risk_for_tool(tool_name: &str) -> u32 {
         // Skill loading can cross from untrusted model-selected content
         // into executable or native-backed implementations. Keep it out
         // of the low-risk auto-approval path even in trusted workspaces.
-        tools::LOAD_SKILL => 60,
+        tools::LOAD_SKILL | tools::COMPUTER_USE => 60,
 
         // Computer use drives real input targets. Keep it out of the
         // low-risk auto-approval path in every workspace: the per-turn
         // human approval must never become an automatic Allow.
-        tools::COMPUTER_USE => 60,
-
         // PTY/interactive commands (base: 35)
         tools::CREATE_PTY_SESSION | tools::RUN_PTY_CMD | tools::SEND_PTY_INPUT | tools::UNIFIED_EXEC => 35,
 

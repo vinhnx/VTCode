@@ -135,8 +135,8 @@ async fn handle_enter_pending_confirmation(
     ctrl_c_notify: &Arc<Notify>,
     max_tool_retries: usize,
 ) -> ToolPipelineOutcome {
-    let description = output.get("description").and_then(Value::as_str).map(|s| s.to_string());
-    let plan_file = output.get("plan_file").and_then(Value::as_str).map(|s| s.to_string());
+    let description = output.get("description").and_then(Value::as_str).map(|item| item.to_string());
+    let plan_file = output.get("plan_file").and_then(Value::as_str).map(|item| item.to_string());
 
     let decision = if !ctx.skip_confirmations && !ctx.full_auto {
         match present_start_planning_confirmation(

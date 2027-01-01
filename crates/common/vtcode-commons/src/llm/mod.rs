@@ -76,12 +76,7 @@ impl Usage {
             }
         }
 
-        if !recognized_iteration {
-            totals.prompt_tokens = self.prompt_tokens;
-            totals.completion_tokens = self.completion_tokens;
-            totals.cache_read_tokens = self.cache_read_tokens_or_fallback();
-            totals.cache_creation_tokens = self.cache_creation_tokens_or_zero();
-        } else {
+        if recognized_iteration {
             // Some Anthropic streaming events carry iteration token counts but
             // leave cache metrics only at the top level. Use those fields when
             // no iteration supplied the corresponding metric, without
@@ -92,6 +87,11 @@ impl Usage {
             if !saw_iteration_cache_creation {
                 totals.cache_creation_tokens = self.cache_creation_tokens_or_zero();
             }
+        } else {
+            totals.prompt_tokens = self.prompt_tokens;
+            totals.completion_tokens = self.completion_tokens;
+            totals.cache_read_tokens = self.cache_read_tokens_or_fallback();
+            totals.cache_creation_tokens = self.cache_creation_tokens_or_zero();
         }
 
         totals.total_tokens = totals.prompt_tokens.saturating_add(totals.completion_tokens);
@@ -202,18 +202,17 @@ pub struct DeepSeekCurrencyBalance {
 
 impl From<DeepSeekBalanceResponse> for BalanceInfo {
     fn from(resp: DeepSeekBalanceResponse) -> Self {
-        let display = resp
-            .balance_infos
-            .first()
-            .map(|b| {
+        let display = resp.balance_infos.first().map_or_else(
+            || "N/A".to_string(),
+            |b| {
                 let symbol = match b.currency.as_str() {
                     "CNY" => "¥",
                     "USD" => "$",
                     _ => &b.currency,
                 };
                 format!("{}{}", b.total_balance, symbol)
-            })
-            .unwrap_or_else(|| "N/A".to_string());
+            },
+        );
         BalanceInfo { display, is_available: resp.is_available }
     }
 }

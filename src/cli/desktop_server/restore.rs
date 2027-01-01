@@ -469,7 +469,7 @@ pub(super) fn restored_history_page(
         let hidden =
             vtcode_core::utils::session_archive::is_internal_session_context(message.role, &content, message.clear_at)
                 || (message.role == vtcode_core::llm::provider::MessageRole::Assistant
-                    && message.metadata.as_deref().is_some_and(|metadata| metadata.is_synthetic()));
+                    && message.metadata.as_deref().is_some_and(|item| item.is_synthetic()));
         // A `message_user` post replaces its tool result with the agent message
         // the user saw, so the restored row keeps the post's position.
         let post = if hidden {

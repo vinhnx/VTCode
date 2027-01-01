@@ -133,8 +133,7 @@ fn parse_probe_json(value: &Value) -> Result<VideoProbe> {
     let source_fps = video
         .get("avg_frame_rate")
         .and_then(Value::as_str)
-        .map(parse_rational_fps)
-        .unwrap_or(0.0);
+        .map_or(0.0, parse_rational_fps);
     let duration_seconds = value
         .get("format")
         .and_then(|format| format.get("duration"))
@@ -198,9 +197,8 @@ fn resolve_program(name: &str, path_entries: impl Iterator<Item = PathBuf>, work
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                let executable = std::fs::metadata(&candidate)
-                    .map(|metadata| metadata.permissions().mode() & 0o111 != 0)
-                    .unwrap_or(false);
+                let executable =
+                    std::fs::metadata(&candidate).is_ok_and(|metadata| metadata.permissions().mode() & 0o111 != 0);
                 if !executable {
                     continue;
                 }
@@ -212,9 +210,7 @@ fn resolve_program(name: &str, path_entries: impl Iterator<Item = PathBuf>, work
 }
 
 fn path_env_entries() -> Vec<PathBuf> {
-    std::env::var_os("PATH")
-        .map(|value| std::env::split_paths(&value).collect())
-        .unwrap_or_default()
+    std::env::var_os("PATH").map_or_default(|value| std::env::split_paths(&value).collect())
 }
 
 fn missing_tool_error(program: &str) -> anyhow::Error {
@@ -369,8 +365,7 @@ pub(super) async fn read_video_file(
     let file_metadata = with_file_context(tokio::fs::metadata(file_path).await, "read metadata for", file_path)?;
     let name = file_path
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "video".to_string());
+        .map_or_else(|| "video".to_string(), |name| name.to_string_lossy().into_owned());
 
     let ffprobe = resolve_program("ffprobe", path_env_entries().into_iter(), workspace_root)
         .ok_or_else(|| missing_tool_error("ffprobe"))?;

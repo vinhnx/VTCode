@@ -23,19 +23,17 @@ pub(crate) fn parent_view_path(path: &str) -> Option<String> {
 
     if let Some(group_view) = path.strip_prefix(super::SETTINGS_GROUP_PREFIX) {
         let (group_id, nested_path) = group_view.split_once(':')?;
-        return Some(
-            parent_view_path(nested_path)
-                .map(|parent| format!("{}{group_id}:{parent}", super::SETTINGS_GROUP_PREFIX))
-                .unwrap_or_else(|| format!("{}{group_id}", super::SETTINGS_GROUP_PREFIX)),
-        );
+        return Some(parent_view_path(nested_path).map_or_else(
+            || format!("{}{group_id}", super::SETTINGS_GROUP_PREFIX),
+            |parent| format!("{}{group_id}:{parent}", super::SETTINGS_GROUP_PREFIX),
+        ));
     }
 
     if let Some(nested_path) = path.strip_prefix(super::SETTINGS_ADVANCED_NESTED_PREFIX) {
-        return Some(
-            parent_view_path(nested_path)
-                .map(|parent| format!("{}{parent}", super::SETTINGS_ADVANCED_NESTED_PREFIX))
-                .unwrap_or_else(|| super::SETTINGS_ADVANCED_VIEW_PATH.to_string()),
-        );
+        return Some(parent_view_path(nested_path).map_or_else(
+            || super::SETTINGS_ADVANCED_VIEW_PATH.to_string(),
+            |parent| format!("{}{parent}", super::SETTINGS_ADVANCED_NESTED_PREFIX),
+        ));
     }
 
     if path.starts_with("advanced.") {

@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 
 impl ToolRegistry {
     pub(crate) fn matrix_worker_outcome(&self) -> Option<crate::exec::events::matrix::MatrixOutcome> {
-        self.matrix_worker.read().as_ref().and_then(|worker| worker.reported_outcome())
+        self.matrix_worker.read().as_ref().and_then(|item| item.reported_outcome())
     }
     pub(crate) fn has_matrix_access(&self) -> bool {
         self.matrix_coordinator.load(Ordering::Acquire) || self.matrix_worker.read().is_some()

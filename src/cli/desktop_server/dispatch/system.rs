@@ -67,7 +67,7 @@ pub(super) async fn handle_system_method(context: &ServiceContext, request: &Req
                         .collect();
                 }
                 Err(error) => {
-                    result.note = format!("Git review unavailable: {}", sanitize_public_error(&error.to_string()))
+                    result.note = format!("Git review unavailable: {}", sanitize_public_error(&error.to_string()));
                 }
             }
             Ok((serde_json::to_value(result)?, false))
@@ -142,7 +142,7 @@ pub(super) async fn handle_system_method(context: &ServiceContext, request: &Req
             Ok((serde_json::to_value(status)?, false))
         }
         method::UPDATE_INSTALL => {
-            let state = update_install::start_install(context).await?;
+            let state = update_install::start_install(context)?;
             Ok((serde_json::to_value(state)?, false))
         }
         method::UPDATE_ACKNOWLEDGE => {

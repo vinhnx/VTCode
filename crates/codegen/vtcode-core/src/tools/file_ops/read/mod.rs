@@ -307,7 +307,7 @@ fn path_contains_components(path: &Path, needle: &[&str]) -> bool {
         return false;
     }
     use std::ffi::OsStr;
-    let components: Vec<&OsStr> = path.components().map(|c| c.as_os_str()).collect();
+    let components: Vec<&OsStr> = path.components().map(|item| item.as_os_str()).collect();
     components
         .windows(needle.len())
         .any(|window| window.iter().zip(needle.iter()).all(|(hay, ndl)| *hay == OsStr::new(ndl)))
@@ -388,19 +388,9 @@ impl FileOpsTool {
         }
     }
 
-    fn track_read_text_snapshot(&self, path: &Path, content: &str) {
-        if let Err(err) = self.edited_file_monitor.record_read_text(path, content) {
-            tracing::warn!(
-                path = %path.display(),
-                error = %err,
-                "Failed to record edited-file read snapshot"
-            );
-        }
-    }
-
     async fn track_exact_text_snapshot(&self, path: &Path, content: &str, size_bytes: u64) {
         if let Some(exact_content) = restore_exact_text_content(content, size_bytes) {
-            self.track_read_text_snapshot(path, &exact_content);
+            self.edited_file_monitor.record_read_text(path, &exact_content);
         } else {
             self.track_read_snapshot(path).await;
         }
@@ -460,7 +450,7 @@ impl FileOpsTool {
 
             let canonical = self.normalize_and_validate_candidate(candidate_path, path_str).await?;
 
-            if self.should_exclude(&canonical).await {
+            if self.should_exclude(&canonical) {
                 continue;
             }
 
@@ -493,7 +483,7 @@ impl FileOpsTool {
             };
 
             if let Some(key) = cache_key.as_ref()
-                && let Some(cached) = FILE_CACHE.get_file(key).await
+                && let Some(cached) = FILE_CACHE.get_file(key)
             {
                 self.track_cached_read_snapshot(&canonical, &args, &cached).await;
                 return Ok(cached);
@@ -609,7 +599,7 @@ impl FileOpsTool {
                             self.track_read_snapshot(&canonical).await;
                         }
                         if let Some(key) = cache_key.as_ref() {
-                            FILE_CACHE.put_file(key.clone(), response.clone()).await;
+                            FILE_CACHE.put_file(key.clone(), response.clone());
                         }
 
                         return Ok(response);
@@ -721,7 +711,7 @@ impl FileOpsTool {
                 self.track_read_snapshot(&canonical).await;
             }
             if let Some(key) = cache_key.as_ref() {
-                FILE_CACHE.put_file(key.clone(), response.clone()).await;
+                FILE_CACHE.put_file(key.clone(), response.clone());
             }
 
             return Ok(response);
@@ -750,9 +740,8 @@ impl FileOpsTool {
 
         let parent_dir = Path::new(path_str)
             .parent()
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|| ".".to_string());
-        let suggestion = self.missing_path_suggestion_suffix(path_str, PathSuggestionKind::File).await;
+            .map_or_else(|| ".".to_string(), |p| p.to_string_lossy().to_string());
+        let suggestion = self.missing_path_suggestion_suffix(path_str, PathSuggestionKind::File);
         Err(anyhow!(
             "Error: File not found: {}. Tried paths: {}.{} Use `exec_command.cmd` with `find {}` to discover available files.",
             path_str,

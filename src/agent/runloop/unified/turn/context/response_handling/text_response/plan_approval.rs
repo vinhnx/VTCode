@@ -127,12 +127,8 @@ impl TurnContext<'_> {
 
         let explicit_approval_required = planning_active
             && (self.plan_session.recovery.research_closed || self.plan_session.requires_explicit_plan_approval());
-        let require_confirmation = explicit_approval_required
-            || self
-                .vt_cfg
-                .as_ref()
-                .map(|cfg| cfg.agent.require_plan_confirmation)
-                .unwrap_or(true);
+        let require_confirmation =
+            explicit_approval_required || self.vt_cfg.as_ref().is_none_or(|cfg| cfg.agent.require_plan_confirmation);
         let ask_user =
             require_confirmation && (explicit_approval_required || !(self.skip_confirmations || self.full_auto));
         let approval_route = if approved_execution_revision && self.plan_session.allow_automatic_plan_revision() {
@@ -167,7 +163,7 @@ impl TurnContext<'_> {
             }
             // Resolve owned copies before the mutable `tool_registry`
             // borrow for the approval call begins.
-            let approval_editor = self.vt_cfg.as_ref().map(|cfg| cfg.tools.editor.clone()).unwrap_or_default();
+            let approval_editor = self.vt_cfg.as_ref().map_or_default(|cfg| cfg.tools.editor.clone());
             let approval_workspace_root = self.tool_registry.workspace_root().clone();
             let outcome = execute_plan_approval(
                 self.tool_registry,

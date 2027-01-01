@@ -187,7 +187,7 @@ fn wrap_mixed_content(
     let mut current_width = 0usize;
     let mut text_pos = 0usize;
     let source_spans = source_spans(&line);
-    let fallback_style = line.spans.first().map(|span| span.style).unwrap_or_default();
+    let fallback_style = line.spans.first().map_or_default(|span| span.style);
     // Blockquote (`│ `) and list hanging indents must survive wrapping so
     // wrapped quote continuations keep their bar instead of degrading to
     // bare spaces (or column 0 in this URL-aware path).
@@ -199,8 +199,7 @@ fn wrap_mixed_content(
         line.spans
             .iter()
             .find(|span| span.content.contains('│'))
-            .map(|span| span.style)
-            .unwrap_or(fallback_style)
+            .map_or(fallback_style, |span| span.style)
     } else {
         fallback_style
     };

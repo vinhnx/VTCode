@@ -257,8 +257,7 @@ fn app_sandbox_line(ui: &Value) -> Option<String> {
         let domains: Vec<String> = ui
             .get(key)
             .and_then(Value::as_array)
-            .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-            .unwrap_or_default();
+            .map_or_default(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect());
         if !domains.is_empty() {
             parts.push(format!(
                 "{label}={}",
@@ -269,8 +268,7 @@ fn app_sandbox_line(ui: &Value) -> Option<String> {
     let permissions: Vec<String> = ui
         .get("permissions")
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-        .unwrap_or_default();
+        .map_or_default(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect());
     if !permissions.is_empty() {
         parts.push(format!(
             "permissions={}",

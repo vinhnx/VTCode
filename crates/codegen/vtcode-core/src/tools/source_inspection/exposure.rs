@@ -259,11 +259,8 @@ impl ToolRegistry {
         let Ok(content) = tokio::fs::read_to_string(&path).await else {
             return;
         };
-        if !file_read
-            && complete_shell_output(args, output, text, &content)
-            && let Err(error) = self.edited_file_monitor_ref().record_read_text(&path, &content)
-        {
-            tracing::warn!(path = %path.display(), %error, "failed to record complete shell read");
+        if !file_read && complete_shell_output(args, output, text, &content) {
+            self.edited_file_monitor_ref().record_read_text(&path, &content);
         }
         if !inspection_enabled {
             return;

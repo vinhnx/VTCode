@@ -144,7 +144,7 @@ mod tests {
             ModelId::GPT6Sol,  // 6
             ModelId::GPT61Sol, // 6.1
         ];
-        models.sort_by_key(|model| model.generation_sort_key());
+        models.sort_by_key(|item| item.generation_sort_key());
         assert_eq!(
             models,
             [
@@ -157,12 +157,12 @@ mod tests {
 
         // Equal generations keep their arrival order (stable sort).
         let mut ties = vec![ModelId::GPT6Luna, ModelId::GPT6Astra, ModelId::GPT6Sol]; // all "6"
-        ties.sort_by_key(|model| model.generation_sort_key());
+        ties.sort_by_key(|item| item.generation_sort_key());
         assert_eq!(ties, [ModelId::GPT6Luna, ModelId::GPT6Astra, ModelId::GPT6Sol]);
 
         // Generations with no numeric component sort after versioned ones.
         let mut mixed = vec![ModelId::OllamaGptOss20b, ModelId::GPT6Sol]; // "oss", "6"
-        mixed.sort_by_key(|model| model.generation_sort_key());
+        mixed.sort_by_key(|item| item.generation_sort_key());
         assert_eq!(mixed, [ModelId::GPT6Sol, ModelId::OllamaGptOss20b]);
     }
 }

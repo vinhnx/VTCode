@@ -139,7 +139,9 @@ impl DesktopView {
                                 Box::new(SidebarSortManualOrder),
                             );
                     }
-                    if !matches!(kind, SectionMenuKind::Pinned) {
+                    if matches!(kind, SectionMenuKind::Pinned) {
+                        submenu
+                    } else {
                         if matches!(kind, SectionMenuKind::Recents) {
                             submenu = submenu.separator();
                         }
@@ -159,8 +161,6 @@ impl DesktopView {
                                 grouping == ThreadGrouping::Flat,
                                 Box::new(SidebarGroupFlat),
                             )
-                    } else {
-                        submenu
                     }
                 })
                 .submenu(filters_label.clone(), window, cx, move |submenu, _, _| {
@@ -201,7 +201,7 @@ impl DesktopView {
                     .label(rust_i18n::t!("app.workspace.pinned_only").to_string())
                     .icon(IconName::Pin)
                     .on_click(cx.listener(|view: &mut Self, _, _, cx| {
-                        view.apply_sidebar_change(SidebarChange::FilterPinned, cx)
+                        view.apply_sidebar_change(SidebarChange::FilterPinned, cx);
                     })),
             );
         }
@@ -212,7 +212,7 @@ impl DesktopView {
                     .label(rust_i18n::t!("app.workspace.current_workspace_only").to_string())
                     .icon(IconName::FolderGit2)
                     .on_click(cx.listener(|view: &mut Self, _, _, cx| {
-                        view.apply_sidebar_change(SidebarChange::FilterCurrentWorkspace, cx)
+                        view.apply_sidebar_change(SidebarChange::FilterCurrentWorkspace, cx);
                     })),
             );
         }
@@ -223,7 +223,7 @@ impl DesktopView {
                     .label(self.tag_active_label())
                     .icon(IconName::Tags)
                     .on_click(cx.listener(|view: &mut Self, _, _, cx| {
-                        view.apply_sidebar_change(SidebarChange::FilterActiveTags, cx)
+                        view.apply_sidebar_change(SidebarChange::FilterActiveTags, cx);
                     })),
             );
         }
@@ -260,15 +260,15 @@ impl DesktopView {
                     .clear_filters(&mut self.preferences.workspace_tags);
             }
             SidebarChange::FilterPinned => {
-                self.preferences.sidebar_organization.pinned_only = !self.preferences.sidebar_organization.pinned_only
+                self.preferences.sidebar_organization.pinned_only = !self.preferences.sidebar_organization.pinned_only;
             }
             SidebarChange::FilterCurrentWorkspace => {
                 self.preferences.sidebar_organization.current_workspace_only =
-                    !self.preferences.sidebar_organization.current_workspace_only
+                    !self.preferences.sidebar_organization.current_workspace_only;
             }
             SidebarChange::FilterActiveTags => self.preferences.workspace_tags.active.clear(),
             SidebarChange::GroupPinnedFirst => {
-                self.preferences.sidebar_organization.grouping = ThreadGrouping::PinnedFirst
+                self.preferences.sidebar_organization.grouping = ThreadGrouping::PinnedFirst;
             }
             SidebarChange::GroupByProject => self.preferences.sidebar_organization.grouping = ThreadGrouping::ByProject,
             SidebarChange::GroupFlat => self.preferences.sidebar_organization.grouping = ThreadGrouping::Flat,

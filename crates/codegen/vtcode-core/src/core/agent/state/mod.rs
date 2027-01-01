@@ -70,7 +70,7 @@ pub(crate) fn summarize_list(items: &[String]) -> String {
     if items.is_empty() {
         return "none".into();
     }
-    let shown: Vec<&str> = items.iter().take(MAX_ITEMS).map(|s| s.as_str()).collect();
+    let shown: Vec<&str> = items.iter().take(MAX_ITEMS).map(String::as_str).collect();
     if items.len() > MAX_ITEMS {
         format!("{} [+{} more]", shown.join(", "), items.len() - MAX_ITEMS)
     } else {

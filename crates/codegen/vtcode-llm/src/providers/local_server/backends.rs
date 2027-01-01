@@ -34,15 +34,13 @@ pub(super) async fn probe_ollama(config: &LocalServerConfig) -> LocalServerStatu
         vtcode_commons::http_body::API_BODY_LIMIT_BYTES,
     )
     .await
-    .map(|r| r.models.into_iter().map(|m| m.name).collect())
-    .unwrap_or_default();
+    .map_or_default(|r| r.models.into_iter().map(|m| m.name).collect());
 
     // Check /api/ps for running models
     let ps_url = format!("{}/api/ps", base.trim_end_matches('/'));
     let running_models = parse_json_opt::<OllamaPsResponse>(config.authorize(client.get(&ps_url)).send().await.ok())
         .await
-        .map(|r| r.models.into_iter().map(|m| m.name).collect())
-        .unwrap_or_default();
+        .map_or_default(|r| r.models.into_iter().map(|m| m.name).collect());
 
     // Check /api/version
     let version_url = format!("{}/api/version", base.trim_end_matches('/'));
@@ -130,8 +128,7 @@ async fn probe_llamacpp_at(config: &LocalServerConfig) -> LocalServerStatus {
         }
         Ok(response) => parse_json_opt::<LlamaCppModelsResponse>(Some(response))
             .await
-            .map(|r| r.data.into_iter().map(|m| m.id).collect())
-            .unwrap_or_default(),
+            .map_or_default(|r| r.data.into_iter().map(|m| m.id).collect()),
         Err(error) => {
             return LocalServerStatus::not_running(config, error.to_string());
         }
@@ -243,12 +240,8 @@ pub(super) async fn start_llamacpp() -> Result<String> {
     let model_path = std::env::var(env_vars::LLAMACPP_MODEL_PATH)
         .ok()
         .filter(|v| !v.trim().is_empty());
-    let model_path = match model_path {
-        Some(path) => path,
-        None => anyhow::bail!(
-            "Set {}=/path/to/model.gguf to enable auto-start for llama.cpp",
-            env_vars::LLAMACPP_MODEL_PATH
-        ),
+    let Some(model_path) = model_path else {
+        anyhow::bail!("Set {}=/path/to/model.gguf to enable auto-start for llama.cpp", env_vars::LLAMACPP_MODEL_PATH)
     };
 
     let binary = caps.binary_path.unwrap_or_else(|| "llama-server".to_string());
@@ -360,10 +353,10 @@ pub(super) fn caps_ollama() -> LocalServerCapabilities {
 pub(super) fn caps_lmstudio() -> LocalServerCapabilities {
     // Try `lms` on PATH, then fallback to ~/.lmstudio/bin/lms
     let (found, path) = find_binary("lms");
-    let (found, path) = if !found {
-        find_lms_fallback().unwrap_or((false, None))
-    } else {
+    let (found, path) = if found {
         (found, path)
+    } else {
+        find_lms_fallback().unwrap_or((false, None))
     };
     LocalServerCapabilities { binary_found: found, binary_path: path }
 }

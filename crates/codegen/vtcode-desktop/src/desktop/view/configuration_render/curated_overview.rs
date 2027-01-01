@@ -114,7 +114,7 @@ impl DesktopView {
                     .accessibility_label(format!("{}: {value}", row.title))
                     .dropdown_caret(true)
                     .small()
-                    .when(overridden, |control| control.font_semibold())
+                    .when(overridden, |item| item.font_semibold())
                     .desktop_disabled(!editable)
                     .on_click({
                         let view = view.clone();
@@ -138,7 +138,7 @@ impl DesktopView {
                     .small()
                     .checked(enabled)
                     .disabled(!available)
-                    .when(available, |switch| switch.cursor_pointer())
+                    .when(available, Styled::cursor_pointer)
                     .accessibility_label(row.title.as_str())
                     .tooltip(if blocked {
                         rust_i18n::t!("app.configuration.blocked_in_catalog").to_string()
@@ -163,7 +163,7 @@ impl DesktopView {
                     .small()
                     .checked(enabled)
                     .disabled(!available)
-                    .when(available, |switch| switch.cursor_pointer())
+                    .when(available, Styled::cursor_pointer)
                     .accessibility_label(row.title.as_str())
                     .tooltip(switch_tooltip(enabled))
                     .on_click({

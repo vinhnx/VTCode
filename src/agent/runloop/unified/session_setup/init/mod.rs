@@ -56,7 +56,7 @@ mod runtime_hydration;
 pub(crate) use runtime_hydration::hydrate_session_runtime;
 
 fn circuit_breaker_config(vt_cfg: Option<&VTCodeConfig>) -> vtcode_core::tools::circuit_breaker::CircuitBreakerConfig {
-    let cfg = vt_cfg.map(|c| c.agent.circuit_breaker.clone()).unwrap_or_default();
+    let cfg = vt_cfg.map_or_default(|c| c.agent.circuit_breaker.clone());
     vtcode_core::tools::circuit_breaker::CircuitBreakerConfig {
         // A disabled breaker never reaches its threshold.
         failure_threshold: if cfg.enabled { cfg.failure_threshold } else { u32::MAX },
@@ -176,9 +176,9 @@ pub(crate) async fn initialize_session_critical(
         prepare_session_bootstrap_with_mode(config, vt_cfg, None, SessionBootstrapMode::Critical),
         build_conversation_history_from_resume(resume),
     );
-    let startup_update_check = crate::updater::get_preflight_notice()
-        .map(|notice| crate::updater::StartupUpdateCheck { cached_notice: Some(notice), should_refresh: false })
-        .unwrap_or_default();
+    let startup_update_check = crate::updater::get_preflight_notice().map_or_default(|notice| {
+        crate::updater::StartupUpdateCheck { cached_notice: Some(notice), should_refresh: false }
+    });
     let release_highlights = None;
     session_bootstrap.mcp_error = mcp_error;
     let suggest_desktop = vt_cfg.is_none_or(|cfg| cfg.desktop.suggest_install);
@@ -227,7 +227,7 @@ pub(crate) async fn initialize_session_critical(
         paths.legacy_dir().join("cache"),
     ];
     let approval_recorder = Arc::new(ApprovalRecorder::new_deferred(cache_dir, legacy_cache_dirs));
-    let permissions_state = Arc::new(RwLock::new(vt_cfg.map(|cfg| cfg.permissions.clone()).unwrap_or_default()));
+    let permissions_state = Arc::new(RwLock::new(vt_cfg.map_or_default(|cfg| cfg.permissions.clone())));
 
     // Seed prompt only; full composition runs after first paint.
     let base_system_prompt = fallback_base_system_prompt(vt_cfg).to_string();
@@ -359,7 +359,7 @@ fn load_startup_update_check() -> crate::updater::StartupUpdateCheck {
     }
 }
 
-async fn load_release_highlights_for_startup() -> Option<(semver::Version, Vec<String>)> {
+fn load_release_highlights_for_startup() -> Option<(semver::Version, Vec<String>)> {
     if !crate::updater::should_show_release_notes_for_current_version() {
         return None;
     }
@@ -419,12 +419,8 @@ fn create_async_mcp_manager_inner(
         sandbox_context,
     );
     let manager = Arc::new(manager);
-    if start_background_init
-        && let Err(err) = manager
-            .start_initialization()
-            .context("failed to start MCP initialization task")
-    {
-        warn!("MCP background initialization did not start: {err:#}");
+    if start_background_init {
+        manager.start_initialization();
     }
     Some(manager)
 }
@@ -442,9 +438,8 @@ pub(crate) fn session_mcp_config(
     workspace_root: &Path,
 ) -> vtcode_core::config::mcp::McpClientConfig {
     let cfg = vt_cfg.expect("MCP config requires a loaded VTCodeConfig");
-    let mut mcp_config = active_primary_agent
-        .map(|agent| primary_agent_mcp_config(cfg, agent))
-        .unwrap_or_else(|| cfg.mcp.clone());
+    let mut mcp_config =
+        active_primary_agent.map_or_else(|| cfg.mcp.clone(), |agent| primary_agent_mcp_config(cfg, agent));
 
     let plugin_providers = discover_trusted_plugin_mcp_providers(workspace_root);
     let plugin_provider_count = plugin_providers.len();
@@ -479,8 +474,7 @@ pub(crate) fn create_provider_client(
             .model
             .parse::<ModelId>()
             .ok()
-            .map(|model| model.provider().to_string())
-            .unwrap_or_else(|| "gemini".to_string())
+            .map_or_else(|| "gemini".to_string(), |model| model.provider().to_string())
     } else {
         config.provider.to_lowercase()
     };
@@ -544,8 +538,7 @@ pub(crate) async fn refresh_tool_snapshot(
         tool_documentation_mode,
         deferred_tool_policy.clone(),
         anthropic_native_memory_enabled,
-    )
-    .await;
+    );
     *tools.write().await = next;
 }
 
@@ -566,13 +559,13 @@ fn interactive_session_tools_config(
     .with_planning_active(planning_active)
     .with_deferred_tool_policy(deferred_tool_policy)
     .with_anthropic_native_memory_enabled(anthropic_native_memory_enabled)
-    .with_tool_profile(vt_cfg.map(|cfg| cfg.tools.profile).unwrap_or_default())
+    .with_tool_profile(vt_cfg.map_or_default(|cfg| cfg.tools.profile))
 }
 
 /// The attached list is a stable superset of both workflow modes. Each turn
 /// filters it with the registry's current planning state before exposing tools
 /// to the model.
-async fn interactive_session_base_tools(
+fn interactive_session_base_tools(
     tool_registry: &ToolRegistry,
     model: &str,
     vt_cfg: Option<&VTCodeConfig>,
@@ -580,16 +573,14 @@ async fn interactive_session_base_tools(
     deferred_tool_policy: DeferredToolPolicy,
     anthropic_native_memory_enabled: bool,
 ) -> Vec<uni::ToolDefinition> {
-    tool_registry
-        .model_tools_for_all_modes(interactive_session_tools_config(
-            model,
-            vt_cfg,
-            tool_documentation_mode,
-            deferred_tool_policy,
-            anthropic_native_memory_enabled,
-            tool_registry.is_planning_active(),
-        ))
-        .await
+    tool_registry.model_tools_for_all_modes(interactive_session_tools_config(
+        model,
+        vt_cfg,
+        tool_documentation_mode,
+        deferred_tool_policy,
+        anthropic_native_memory_enabled,
+        tool_registry.is_planning_active(),
+    ))
 }
 
 async fn maybe_attach_mcp_client(
@@ -612,14 +603,14 @@ async fn maybe_attach_mcp_client(
     }
 }
 
-async fn apply_workspace_trust_prompt_policy(
+fn apply_workspace_trust_prompt_policy(
     tool_registry: &mut ToolRegistry,
     auto_permission_review_active: bool,
     workspace_trust_level: Option<WorkspaceTrustLevel>,
 ) {
     let enforce_safe_mode_prompts =
         should_enforce_safe_mode_prompts(false, auto_permission_review_active, workspace_trust_level);
-    tool_registry.set_enforce_safe_mode_prompts(enforce_safe_mode_prompts).await;
+    tool_registry.set_enforce_safe_mode_prompts(enforce_safe_mode_prompts);
 }
 
 #[cfg(test)]

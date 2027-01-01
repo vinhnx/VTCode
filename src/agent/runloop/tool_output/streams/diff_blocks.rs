@@ -173,8 +173,8 @@ fn render_diff_content_inline(
 
         let line_style = select_render_line_style(line, &display_buffer, tool_name, git_styles, ls_styles);
         let word_bg = match line.kind {
-            DiffDisplayKind::Addition => git_styles.add_word.and_then(|s| s.get_bg_color()),
-            DiffDisplayKind::Deletion => git_styles.remove_word.and_then(|s| s.get_bg_color()),
+            DiffDisplayKind::Addition => git_styles.add_word.and_then(anstyle::Style::get_bg_color),
+            DiffDisplayKind::Deletion => git_styles.remove_word.and_then(anstyle::Style::get_bg_color),
             _ => None,
         };
         // Route add/delete rows through the shared formatter; compact layouts
@@ -409,7 +409,7 @@ fn pane_gutter(line: &DiffDisplayLine) -> (char, String) {
 /// Plain-text dual-pane row for fallback / truncation.
 fn format_side_by_side_row_plain_to_width(row: &SideBySideRow, number_width: usize, pane_width: usize) -> String {
     if row.is_full_width() {
-        return row.left.as_ref().map(|l| l.text.clone()).unwrap_or_default();
+        return row.left.as_ref().map_or_default(|l| l.text.clone());
     }
     let left = pane_cell_plain(row.left.as_ref(), number_width, pane_width);
     let right = pane_cell_plain(row.right.as_ref(), number_width, pane_width);
@@ -441,7 +441,7 @@ pub(crate) fn format_side_by_side_row_ansi<'a>(
     let reset_background = diff_background_reset(git_styles);
 
     if row.is_full_width() {
-        let text = row.left.as_ref().map(|l| l.text.as_str()).unwrap_or("");
+        let text = row.left.as_ref().map_or("", |l| l.text.as_str());
         let _ = write!(out, "{Reset}");
         let style = row.left.as_ref().and_then(|line| match line.kind {
             DiffDisplayKind::HunkHeader => git_styles.hunk,
@@ -498,10 +498,10 @@ fn format_side_by_side_pane_ansi(
         return out;
     };
     let base_style = select_line_style_for_kind(line, git_styles);
-    let bg = base_style.and_then(|s| s.get_bg_color());
+    let bg = base_style.and_then(anstyle::Style::get_bg_color);
     let word_bg = match line.kind {
-        DiffDisplayKind::Addition => git_styles.add_word.and_then(|s| s.get_bg_color()),
-        DiffDisplayKind::Deletion => git_styles.remove_word.and_then(|s| s.get_bg_color()),
+        DiffDisplayKind::Addition => git_styles.add_word.and_then(anstyle::Style::get_bg_color),
+        DiffDisplayKind::Deletion => git_styles.remove_word.and_then(anstyle::Style::get_bg_color),
         _ => None,
     };
     let (marker, no) = pane_gutter(line);

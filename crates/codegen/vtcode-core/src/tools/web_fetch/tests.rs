@@ -586,7 +586,7 @@ fn default_allowlist_includes_wildcard_categories() {
     let wildcards: Vec<&str> = config
         .allowed_domains
         .iter()
-        .map(|s| s.as_str())
+        .map(String::as_str)
         .filter(|s| s.starts_with("*."))
         .collect();
     assert!(

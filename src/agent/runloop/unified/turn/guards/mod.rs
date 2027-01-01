@@ -168,7 +168,7 @@ fn activate_navigation_recovery(ctx: &mut TurnContext<'_>, reason: String) -> bo
 /// announce it in the UI, history, and decision ledger. Returns `false` when
 /// a recovery was already armed (e.g. by the blocked-tool fuse in the same
 /// batch) so the intervention is never claimed twice.
-async fn arm_and_announce_early_recovery(
+fn arm_and_announce_early_recovery(
     ctx: &mut TurnContext<'_>,
     recovery_reason: String,
     churn: Option<&(String, usize)>,
@@ -332,7 +332,7 @@ pub(crate) async fn handle_turn_balancer(
                 churn_reason_note(churn.as_ref())
             )
         };
-        let armed = arm_and_announce_early_recovery(ctx, recovery_reason, churn.as_ref()).await;
+        let armed = arm_and_announce_early_recovery(ctx, recovery_reason, churn.as_ref());
         if armed && planning_active {
             repeated_tool_attempts.planning_low_signal_synthesis_triggered = true;
         }
@@ -356,7 +356,7 @@ pub(crate) async fn handle_turn_balancer(
             repeated_tool_attempts.total_low_signal_navigations,
             churn_reason_note(churn.as_ref())
         );
-        let armed = arm_and_announce_early_recovery(ctx, recovery_reason, churn.as_ref()).await;
+        let armed = arm_and_announce_early_recovery(ctx, recovery_reason, churn.as_ref());
         if armed {
             repeated_tool_attempts.execution_total_low_signal_triggered = true;
         }

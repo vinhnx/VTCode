@@ -451,8 +451,7 @@ const fn default_audit_enabled() -> bool {
 fn default_audit_directory() -> String {
     VtCodePaths::resolve()
         .and_then(|paths| paths.state_path("audit"))
-        .map(|path| path.display().to_string())
-        .unwrap_or_else(|_| String::from("state/vtcode/audit"))
+        .map_or_else(|_| String::from("state/vtcode/audit"), |path| path.display().to_string())
 }
 
 #[inline]

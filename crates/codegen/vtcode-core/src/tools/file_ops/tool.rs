@@ -58,24 +58,24 @@ impl FileOpsTool {
         self.path_display.render(path)
     }
 
-    pub(super) async fn should_exclude(&self, path: &Path) -> bool {
-        should_exclude_file(path).await
+    pub(super) fn should_exclude(&self, path: &Path) -> bool {
+        should_exclude_file(path)
     }
 
     /// Ignore check for a path whose directory-ness the caller already proved.
     ///
     /// Only for callers that established the flag from the target itself; use
     /// [`Self::should_exclude_with_file_type`] when starting from a walk type.
-    pub(super) async fn should_exclude_with_is_dir(&self, path: &Path, is_dir: bool) -> bool {
-        crate::utils::vtcodegitignore::should_exclude_file_with_is_dir(path, is_dir).await
+    pub(super) fn should_exclude_with_is_dir(&self, path: &Path, is_dir: bool) -> bool {
+        crate::utils::vtcodegitignore::should_exclude_file_with_is_dir(path, is_dir)
     }
 
     /// Ignore check that reuses a `FileType` the walker already returned.
     ///
     /// Symlinks still stat: their own type cannot tell us whether the target is
     /// a directory, and the matcher has always judged the target.
-    pub(super) async fn should_exclude_with_file_type(&self, path: &Path, file_type: Option<FileType>) -> bool {
-        crate::utils::vtcodegitignore::should_exclude_file_with_file_type(path, file_type).await
+    pub(super) fn should_exclude_with_file_type(&self, path: &Path, file_type: Option<FileType>) -> bool {
+        crate::utils::vtcodegitignore::should_exclude_file_with_file_type(path, file_type)
     }
 
     /// Workspace-relative key for a path produced by a traversal.

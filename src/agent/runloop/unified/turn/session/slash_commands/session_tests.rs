@@ -33,7 +33,7 @@ impl Harness {
     }
 }
 
-async fn expect_continue(
+fn expect_continue(
     outcome: Result<Result<SlashCommandControl, anyhow::Error>, tokio::time::error::Elapsed>,
     what: &str,
 ) {
@@ -52,7 +52,7 @@ async fn explicit_plan_on_promotes_existing_suggested_planning() {
     harness.session().plan_session.enter(PlanningEntrySource::AgentSuggestion);
     assert!(!harness.session().plan_session.requires_explicit_plan_approval());
 
-    expect_continue(timeout(TEST_TIMEOUT, set_planning(harness.session(), true, true)).await, "explicit plan on").await;
+    expect_continue(timeout(TEST_TIMEOUT, set_planning(harness.session(), true, true)).await, "explicit plan on");
     assert!(harness.session().plan_session.requires_explicit_plan_approval());
 }
 
@@ -122,8 +122,7 @@ async fn skills_doctor_renders_a_populated_report() {
     expect_continue(
         timeout(TEST_TIMEOUT, handle_manage_skills(harness.session(), SkillCommandAction::Doctor)).await,
         "/skills doctor",
-    )
-    .await;
+    );
     assert!(harness.palette_state().is_none(), "/skills doctor must not park modal state");
 }
 
@@ -133,8 +132,7 @@ async fn doctor_prompt_audit_renders_without_waiting() {
     expect_continue(
         timeout(TEST_TIMEOUT, handle_run_instruction_audit(harness.session())).await,
         "/doctor prompt-audit",
-    )
-    .await;
+    );
     assert!(harness.palette_state().is_none(), "/doctor prompt-audit must not park modal state");
 }
 

@@ -159,7 +159,7 @@ impl ZedAgent {
     }
 
     /// Branch `parent_id` into a new independent session with copied history.
-    async fn fork_session(&self, parent_id: &SessionId) -> Result<SessionId, SdkError> {
+    fn fork_session(&self, parent_id: &SessionId) -> Result<SessionId, SdkError> {
         let parent = self
             .session_handle(parent_id)
             .ok_or_else(|| SdkError::invalid_params().data(json!({ "reason": "unknown_session" })))?;
@@ -307,8 +307,7 @@ pub fn lifecycle_schema_document() -> serde_json::Value {
             let description = LIFECYCLE_METHODS
                 .iter()
                 .find(|(name, _)| *name == method)
-                .map(|(_, description)| (*description).to_string())
-                .unwrap_or_default();
+                .map_or_default(|(_, description)| (*description).to_string());
             json!({
                 "method": method,
                 "description": description,
@@ -353,7 +352,6 @@ where
                         request_cx.respond_with_result(
                             agent
                                 .fork_session(&req.session_id)
-                                .await
                                 .map(|session_id| SessionForkResponse { session_id }),
                         )
                     }
@@ -461,7 +459,7 @@ mod tests {
             message(MessageRole::User, "hi"),
         );
 
-        let forked_id = agent.fork_session(&parent.session_id).await.expect("fork");
+        let forked_id = agent.fork_session(&parent.session_id).expect("fork");
         assert_ne!(forked_id, parent.session_id, "fork must be a new session id");
 
         let parent_messages = agent
@@ -515,7 +513,7 @@ mod tests {
         let agent = build_agent(temp.path()).await;
         let unknown = SessionId::new(Arc::from("vtcode-zed-session-404"));
 
-        let fork_error = agent.fork_session(&unknown).await.expect_err("unknown fork");
+        let fork_error = agent.fork_session(&unknown).expect_err("unknown fork");
         assert!(
             fork_error.data.as_ref().is_some_and(|data| data["reason"] == "unknown_session"),
             "fork must report unknown_session: {fork_error:?}"

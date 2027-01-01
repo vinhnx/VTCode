@@ -68,7 +68,7 @@ async fn generate_inline_prompt_suggestion(
     tool_registry: &ToolRegistry,
     draft: &str,
 ) -> Option<InlinePromptSuggestion> {
-    if !vt_cfg.map(|cfg| cfg.agent.prompt_suggestions.enabled).unwrap_or(true) {
+    if !vt_cfg.is_none_or(|cfg| cfg.agent.prompt_suggestions.enabled) {
         return None;
     }
 
@@ -343,9 +343,8 @@ fn last_error_like_message(message: &uni::Message) -> Option<String> {
 }
 
 fn resolve_prompt_suggestion_routes(config: &CoreAgentConfig, vt_cfg: Option<&VTCodeConfig>) -> PromptSuggestionRoutes {
-    let temperature = vt_cfg
-        .map(|cfg| cfg.agent.prompt_suggestions.temperature)
-        .unwrap_or(DEFAULT_PROMPT_SUGGESTION_TEMPERATURE);
+    let temperature =
+        vt_cfg.map_or(DEFAULT_PROMPT_SUGGESTION_TEMPERATURE, |cfg| cfg.agent.prompt_suggestions.temperature);
     let resolution = resolve_lightweight_route(
         config,
         vt_cfg,
@@ -430,8 +429,7 @@ pub(crate) async fn suggest_inline_prompt(s: &mut Session<'_>, draft: &str) -> R
     if suggestion.source == PromptSuggestionSource::Llm
         && s.vt_cfg
             .as_ref()
-            .map(|cfg| cfg.agent.prompt_suggestions.show_cost_notice)
-            .unwrap_or(true)
+            .is_none_or(|cfg| cfg.agent.prompt_suggestions.show_cost_notice)
         && !s.inline_prompt_cost_notice_shown
     {
         s.renderer.line(

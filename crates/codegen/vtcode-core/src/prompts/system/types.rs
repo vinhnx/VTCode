@@ -72,8 +72,7 @@ impl SectionKind {
             // Shell safety guidance and the active-tool contract are required
             // for the model to use the available tools safely. They must never
             // disappear as a side effect of prompt budgeting.
-            Self::ShellProfile | Self::ToolGuidelines => None,
-            Self::BaseContract => None,
+            Self::ShellProfile | Self::ToolGuidelines | Self::BaseContract => None,
         }
     }
 

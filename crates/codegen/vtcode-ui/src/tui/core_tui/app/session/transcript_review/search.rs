@@ -45,11 +45,11 @@ impl ToolOutputViewerState {
         self.search.active = false;
         self.search.query = std::mem::take(&mut self.search.pending_query);
         self.recompute_matches(session);
-        if !self.search.matches.is_empty() {
+        if self.search.matches.is_empty() {
+            self.search.current_match = None;
+        } else {
             self.search.current_match = Some(0);
             self.jump_to_current_match(height);
-        } else {
-            self.search.current_match = None;
         }
     }
     pub(crate) fn jump_next_match(&mut self, height: u16) {

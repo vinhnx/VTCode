@@ -40,7 +40,7 @@ impl ModelPickerState {
         })
     }
 
-    pub(super) fn prompt_anthropic_speed(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
+    pub(super) fn prompt_anthropic_speed(&mut self, renderer: &mut AnsiRenderer) -> ModelPickerProgress {
         let current = self
             .settings
             .vt_cfg
@@ -67,7 +67,7 @@ impl ModelPickerState {
             None,
             Some("Esc cancels without saving.".to_owned()),
         );
-        Ok(ModelPickerProgress::InProgress)
+        ModelPickerProgress::InProgress
     }
 
     pub(super) fn handle_anthropic_speed(

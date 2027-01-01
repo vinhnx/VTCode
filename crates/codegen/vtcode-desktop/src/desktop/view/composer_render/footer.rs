@@ -31,7 +31,7 @@ impl DesktopView {
                     .items_center()
                     .gap_1()
                     .min_w_0()
-                    .when(single_row_footer, |options| options.flex_shrink_0())
+                    .when(single_row_footer, Styled::flex_shrink_0)
                     .child(self.composer_trigger_pill(ComposerPill::Attach, self.render_attach_button(cx), cx))
                     .child(self.composer_trigger_pill(ComposerPill::Policy, self.render_policy_button(cx), cx))
                     .when(self.session_options_expected(), |options| {

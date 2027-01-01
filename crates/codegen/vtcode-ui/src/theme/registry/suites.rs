@@ -47,7 +47,7 @@ fn suite_label(suite_id: &str) -> Option<&'static str> {
         GpuiKitThemeSet::ALL
             .iter()
             .find(|set| set.suite_id() == suite_id)
-            .map(|set| set.label())
+            .map(GpuiKitThemeSet::label)
     })
 }
 

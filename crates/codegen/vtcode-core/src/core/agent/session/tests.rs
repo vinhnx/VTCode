@@ -192,7 +192,7 @@ fn cached_total_tokens_matches_direct_computation() {
     );
 
     // Cached value should match direct computation
-    let direct = state.messages.iter().map(|m| m.estimate_tokens()).sum::<usize>();
+    let direct = state.messages.iter().map(Message::estimate_tokens).sum::<usize>();
     assert_eq!(state.total_tokens(), direct);
     assert!(state.total_tokens() > 0);
 }
@@ -209,7 +209,7 @@ fn reconcile_token_count_resyncs_after_external_mutation() {
 
     // Reconcile should fix it
     state.reconcile_token_count();
-    let expected = state.messages.iter().map(|m| m.estimate_tokens()).sum::<usize>();
+    let expected = state.messages.iter().map(Message::estimate_tokens).sum::<usize>();
     assert_eq!(state.total_tokens(), expected);
 }
 

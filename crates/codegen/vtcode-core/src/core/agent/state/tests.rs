@@ -330,13 +330,13 @@ fn test_multiple_calls_partial_outputs() {
         .flat_map(|i| {
             vec![
                 make_tool_call(&format!("call_{i}"), &format!("tool_{i}")),
-                if i != 2 {
-                    make_tool_response(&format!("call_{i}"), &format!("result_{i}"))
-                } else {
+                if i == 2 {
                     // Simulate a gap: we don't add a response for call_2 here directly,
                     // but we need to build messages differently.
                     // Instead, build manually below.
                     Message::tool_response("placeholder".into(), "".into())
+                } else {
+                    make_tool_response(&format!("call_{i}"), &format!("result_{i}"))
                 },
             ]
         })
@@ -447,8 +447,7 @@ fn clear_old_tool_results_optional_clear_tool_inputs() {
         .and_then(|m| m.tool_calls.as_ref())
         .and_then(|calls| calls.first())
         .and_then(|call| call.function.as_ref())
-        .map(|function| function.arguments.as_str())
-        .unwrap_or_default();
+        .map_or_default(|function| function.arguments.as_str());
     assert!(!first_call_args.contains("secret-path"), "cleared call arguments must drop the original payload");
     assert!(
         first_call_args.contains("\"cleared\":\"tool_input\""),
@@ -464,8 +463,7 @@ fn clear_old_tool_results_optional_clear_tool_inputs() {
         .and_then(|m| m.tool_calls.as_ref())
         .and_then(|calls| calls.first())
         .and_then(|call| call.function.as_ref())
-        .map(|function| function.arguments.as_str())
-        .unwrap_or_default();
+        .map_or_default(|function| function.arguments.as_str());
     assert_eq!(last_call_args, "{}");
 }
 
@@ -494,8 +492,7 @@ fn clear_old_tool_results_default_config_clears_paired_inputs() {
         .and_then(|m| m.tool_calls.as_ref())
         .and_then(|calls| calls.first())
         .and_then(|call| call.function.as_ref())
-        .map(|function| function.arguments.as_str())
-        .unwrap_or_default();
+        .map_or_default(|function| function.arguments.as_str());
     assert!(
         !cleared_args.contains("Begin Patch"),
         "default-on clearing must drop patch bodies, got {cleared_args:?}"
@@ -507,8 +504,7 @@ fn clear_old_tool_results_default_config_clears_paired_inputs() {
         .and_then(|m| m.tool_calls.as_ref())
         .and_then(|calls| calls.first())
         .and_then(|call| call.function.as_ref())
-        .map(|function| function.arguments.as_str())
-        .unwrap_or_default();
+        .map_or_default(|function| function.arguments.as_str());
     assert_eq!(kept_args, "{}", "kept call arguments must stay intact");
 }
 

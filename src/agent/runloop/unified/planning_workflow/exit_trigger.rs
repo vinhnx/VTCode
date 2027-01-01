@@ -75,10 +75,7 @@ impl PlanningTransition {
             PlanningTransition::ExitAndImplement { target } => {
                 (TurnLoopResult::Completed { plan_approved_execution_pending: true }, Some(target))
             }
-            PlanningTransition::StayInPlanning => {
-                (TurnLoopResult::Completed { plan_approved_execution_pending: false }, None)
-            }
-            PlanningTransition::CancelPlanning => {
+            PlanningTransition::StayInPlanning | PlanningTransition::CancelPlanning => {
                 (TurnLoopResult::Completed { plan_approved_execution_pending: false }, None)
             }
         }
@@ -164,10 +161,7 @@ pub(crate) async fn maybe_handle_planning_exit_trigger(
 
             *auto_finish_planning_attempted = true;
 
-            let require_confirmation = exit_context
-                .vt_cfg
-                .map(|cfg| cfg.agent.require_plan_confirmation)
-                .unwrap_or(true);
+            let require_confirmation = exit_context.vt_cfg.is_none_or(|cfg| cfg.agent.require_plan_confirmation);
             let ask_user = require_confirmation && !exit_context.skip_confirmations && !exit_context.full_auto;
             tracing::info!(
                 target: "vtcode.planning_workflow",
@@ -178,7 +172,7 @@ pub(crate) async fn maybe_handle_planning_exit_trigger(
             if ask_user {
                 // Resolve owned copies before the mutable `tool_registry`
                 // borrow for the approval call begins.
-                let approval_editor = exit_context.vt_cfg.map(|cfg| cfg.tools.editor.clone()).unwrap_or_default();
+                let approval_editor = exit_context.vt_cfg.map_or_default(|cfg| cfg.tools.editor.clone());
                 let approval_workspace_root = tool_registry.workspace_root().clone();
                 let outcome = execute_plan_approval(
                     tool_registry,
@@ -222,8 +216,9 @@ pub(crate) async fn maybe_handle_planning_exit_trigger(
                         result: TurnLoopResult::Completed { plan_approved_execution_pending: true },
                         target,
                     } => PlanningTransition::ExitAndImplement { target },
-                    TurnHandlerOutcome::Break(_) | TurnHandlerOutcome::Continue => PlanningTransition::StayInPlanning,
-                    TurnHandlerOutcome::BreakWithPolicy { .. } => PlanningTransition::StayInPlanning,
+                    TurnHandlerOutcome::Break(_)
+                    | TurnHandlerOutcome::Continue
+                    | TurnHandlerOutcome::BreakWithPolicy { .. } => PlanningTransition::StayInPlanning,
                 });
             }
 

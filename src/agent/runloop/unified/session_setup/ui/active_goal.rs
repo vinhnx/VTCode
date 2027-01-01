@@ -96,7 +96,7 @@ impl BusyGoal {
                 .to_string();
             let current = tracker.objective().unwrap_or("(no objective)").to_string();
             drop(tracker);
-            present_goal_replacement_modal(handle, &current, &command)?;
+            present_goal_replacement_modal(handle, &current, &command);
             self.pending = Some(PendingReplacement { command, goal_id });
             return Ok(());
         }

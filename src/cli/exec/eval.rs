@@ -362,8 +362,7 @@ async fn run_eval_task(
     let result_events: &[ThreadEvent] = exec_result
         .as_ref()
         .ok()
-        .map(|result| result.thread_events.as_slice())
-        .unwrap_or(&[]);
+        .map_or_default(|result| result.thread_events.as_slice());
     // Prefer the result payload (it passes through lifecycle completion on
     // `take_events`); fall back to the sink capture for timeout/error runs
     // whose payload never materialized.

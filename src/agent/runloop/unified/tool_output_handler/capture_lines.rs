@@ -77,8 +77,7 @@ pub(super) fn command_output_header(name: &str, args: &serde_json::Value, worksp
         .map(|command| relativize_command_paths(&command, workspace_root))
         .map(|command| preview_full_command(&command))
         .filter(|command| !command.is_empty())
-        .map(|command| format!("• Ran {command}"))
-        .unwrap_or_else(|| format!("• Ran {name}"))
+        .map_or_else(|| format!("• Ran {name}"), |command| format!("• Ran {command}"))
 }
 
 pub(super) fn append_merged_output_lines(lines: &mut Vec<String>, output_lines: impl IntoIterator<Item = String>) {

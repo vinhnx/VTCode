@@ -71,10 +71,10 @@ pub(crate) fn normalize_history(messages: &mut Vec<Message>) {
 
     // Log if issues were found
     let report = validate_history_invariants(messages);
-    if !report.is_valid() {
-        tracing::warn!("History validation: {}", report.summary());
-    } else {
+    if report.is_valid() {
         tracing::debug!("History normalized successfully");
+    } else {
+        tracing::warn!("History validation: {}", report.summary());
     }
 }
 

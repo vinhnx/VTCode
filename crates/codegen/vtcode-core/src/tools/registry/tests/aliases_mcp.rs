@@ -145,7 +145,7 @@ async fn safe_mode_prompt_uses_behavior_metadata() -> Result<()> {
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
     registry.allow_all_tools().await?;
-    registry.set_enforce_safe_mode_prompts(true).await;
+    registry.set_enforce_safe_mode_prompts(true);
 
     assert_eq!(registry.evaluate_tool_policy(tools::CODE_SEARCH).await?, ToolPermissionDecision::Allow);
     assert_eq!(registry.evaluate_tool_policy(tools::EXEC_COMMAND).await?, ToolPermissionDecision::Prompt);

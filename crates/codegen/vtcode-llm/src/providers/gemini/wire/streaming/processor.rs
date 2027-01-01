@@ -500,10 +500,8 @@ impl StreamingProcessor {
                     // Function calls are handled separately in the tool execution flow
                     _has_valid_content = true;
                 }
-                Part::FunctionResponse { .. } => {
-                    _has_valid_content = true;
-                }
-                Part::ToolCall { .. }
+                Part::FunctionResponse { .. }
+                | Part::ToolCall { .. }
                 | Part::ToolResponse { .. }
                 | Part::ExecutableCode { .. }
                 | Part::CodeExecutionResult { .. } => {
@@ -595,7 +593,7 @@ impl StreamingProcessor {
                     }
                 }
 
-                if let Some(text_value) = map.remove("text").and_then(|v| v.as_str().map(|s| s.to_owned()))
+                if let Some(text_value) = map.remove("text").and_then(|v| v.as_str().map(|item| item.to_owned()))
                     && !text_value.trim().is_empty()
                 {
                     on_chunk(&text_value)?;

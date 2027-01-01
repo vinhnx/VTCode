@@ -717,7 +717,7 @@ fn process_llm_response_turns_alignment_request_into_tool_call() {
 
     match result {
         TurnProcessingResult::ToolCalls { tool_calls, .. } => {
-            let name = tool_calls.first().map(|call| call.tool_name()).expect("function name expected");
+            let name = tool_calls.first().map(|item| item.tool_name()).expect("function name expected");
             assert_eq!(name, tools::REQUEST_USER_INPUT);
         }
         _ => panic!("Expected tool calls"),

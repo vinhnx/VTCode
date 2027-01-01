@@ -98,18 +98,14 @@ async fn messages_handler(
     merge_header_betas(&mut request, &headers);
 
     let is_stream = request.stream;
-    let llm_request = match convert_anthropic_to_llm_request(request) {
-        Ok(llm_request) => llm_request,
-        Err(_) => return Ok((StatusCode::BAD_REQUEST, "invalid request").into_response()),
+    let Ok(llm_request) = convert_anthropic_to_llm_request(request) else {
+        return Ok((StatusCode::BAD_REQUEST, "invalid request").into_response());
     };
 
     if is_stream {
         // Handle streaming response
-        let stream = match state.provider.stream(llm_request).await {
-            Ok(s) => s,
-            Err(_) => {
-                return Ok((StatusCode::INTERNAL_SERVER_ERROR, "Stream error").into_response());
-            }
+        let Ok(stream) = state.provider.stream(llm_request).await else {
+            return Ok((StatusCode::INTERNAL_SERVER_ERROR, "Stream error").into_response());
         };
 
         // Create a channel to bridge the stream
@@ -292,11 +288,8 @@ async fn messages_handler(
         Ok(axum::response::Sse::new(ReceiverStream::new(rx)).into_response())
     } else {
         // Handle non-streaming response
-        let response = match state.provider.generate(llm_request).await {
-            Ok(r) => r,
-            Err(_) => {
-                return Ok((StatusCode::INTERNAL_SERVER_ERROR, "Generation error").into_response());
-            }
+        let Ok(response) = state.provider.generate(llm_request).await else {
+            return Ok((StatusCode::INTERNAL_SERVER_ERROR, "Generation error").into_response());
         };
 
         let anthropic_response = convert_llm_to_anthropic_response(response);

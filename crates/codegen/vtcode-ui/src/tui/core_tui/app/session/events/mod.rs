@@ -344,11 +344,7 @@ fn process_key_with_clipboard_readers(
             ModalListKeyResult::HandledNoRedraw => {
                 return None;
             }
-            ModalListKeyResult::Submit(event) => {
-                session.close_overlay();
-                return Some(event);
-            }
-            ModalListKeyResult::Cancel(event) => {
+            ModalListKeyResult::Submit(event) | ModalListKeyResult::Cancel(event) => {
                 session.close_overlay();
                 return Some(event);
             }

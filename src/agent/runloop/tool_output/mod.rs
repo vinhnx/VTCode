@@ -186,7 +186,7 @@ pub(crate) async fn render_tool_output(
     val: &Value,
     vt_config: Option<&VTCodeConfig>,
 ) -> Result<()> {
-    let allow_tool_ansi = vt_config.map(|cfg| cfg.ui.allow_tool_ansi).unwrap_or(false);
+    let allow_tool_ansi = vt_config.is_some_and(|cfg| cfg.ui.allow_tool_ansi);
     let is_git_diff_output = is_git_diff_payload(val);
 
     match tool_name {
@@ -227,7 +227,8 @@ pub(crate) async fn render_tool_output(
         | Some(tools::RESIZE_PTY_SESSION)
         | Some(tools::LIST_PTY_SESSIONS)
         | Some(tools::EXEC_COMMAND)
-        | Some(tools::EXEC_PTY_CMD) => {
+        | Some(tools::EXEC_PTY_CMD)
+        | Some(tools::EXECUTE_CODE) => {
             return render_terminal_tool_output(renderer, val, vt_config, allow_tool_ansi).await;
         }
         Some(tools::UNIFIED_EXEC) if !is_git_diff_output && should_render_command_session_terminal_panel(val) => {
@@ -247,9 +248,6 @@ pub(crate) async fn render_tool_output(
             render_read_file_output(renderer, val)?;
             render_tool_follow_up_hints(renderer, val, val.get("content").and_then(Value::as_str))?;
             return Ok(());
-        }
-        Some(tools::EXECUTE_CODE) => {
-            return render_terminal_tool_output(renderer, val, vt_config, allow_tool_ansi).await;
         }
         Some(tools::TASK_TRACKER) if render_tracker_view(renderer, val)? => {
             return Ok(());
@@ -280,7 +278,7 @@ pub(crate) async fn render_tool_output(
         return Ok(());
     }
 
-    let output_mode = vt_config.map(|cfg| cfg.ui.tool_output_mode).unwrap_or(ToolOutputMode::Compact);
+    let output_mode = vt_config.map_or(ToolOutputMode::Compact, |cfg| cfg.ui.tool_output_mode);
     let tail_limit = resolve_stdout_tail_limit(vt_config);
     let git_styles = GitStyles::new();
     let ls_styles = LsStyles::from_env();
@@ -442,14 +440,11 @@ fn error_type_description(error_type: &str) -> &str {
 }
 
 fn should_render_command_session_terminal_panel(val: &Value) -> bool {
-    let has_command = val
-        .get("command")
-        .map(|command| match command {
-            Value::String(text) => !text.trim().is_empty(),
-            Value::Array(parts) => !parts.is_empty(),
-            _ => false,
-        })
-        .unwrap_or(false);
+    let has_command = val.get("command").is_some_and(|command| match command {
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Array(parts) => !parts.is_empty(),
+        _ => false,
+    });
     let has_terminal_stream = val
         .get("output")
         .and_then(Value::as_str)
@@ -489,8 +484,8 @@ fn render_error_details(renderer: &mut AnsiRenderer, val: &Value) -> Result<()> 
         renderer.line(MessageStyle::ToolDetail, &format!("Path: {path}"))?;
     }
 
-    if let Some(line) = val.get("line").and_then(|v| v.as_u64()) {
-        if let Some(col) = val.get("column").and_then(|v| v.as_u64()) {
+    if let Some(line) = val.get("line").and_then(Value::as_u64) {
+        if let Some(col) = val.get("column").and_then(Value::as_u64) {
             renderer.line(MessageStyle::ToolDetail, &format!("Location: line {line}, column {col}"))?;
         } else {
             renderer.line(MessageStyle::ToolDetail, &format!("Location: line {line}"))?;

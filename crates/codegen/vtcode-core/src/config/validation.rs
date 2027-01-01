@@ -47,16 +47,16 @@ pub fn validate_model_exists(provider: &str, model: &str) -> Result<()> {
 }
 
 /// Get context window size for a model from the catalog.
-fn catalog_model_context_window(provider: &str, model: &str) -> Result<Option<usize>> {
-    Ok(model_catalog_entry(provider, model)
+fn catalog_model_context_window(provider: &str, model: &str) -> Option<usize> {
+    model_catalog_entry(provider, model)
         .map(|entry| entry.context_window)
-        .filter(|context_window| *context_window > 0))
+        .filter(|context_window| *context_window > 0)
 }
 
 /// Resolve the effective context window size for a model.
-pub fn effective_model_context_window(provider: &str, model: &str) -> Result<Option<usize>> {
+pub fn effective_model_context_window(provider: &str, model: &str) -> Option<usize> {
     if Provider::Anthropic.name_matches(provider) {
-        return Ok(Some(crate::llm::providers::anthropic::capabilities::effective_context_size(model)));
+        return Some(crate::llm::providers::anthropic::capabilities::effective_context_size(model));
     }
 
     catalog_model_context_window(provider, model)
@@ -125,17 +125,14 @@ mod tests {
 
     #[test]
     fn gets_context_window() {
-        let result = effective_model_context_window("google", "gemini-3.7-flash");
-        assert!(result.is_ok(), "Should get context window");
-
-        let context = result.unwrap();
+        let context = effective_model_context_window("google", "gemini-3.7-flash");
         assert!(context.is_some() && context.unwrap() > 0, "Should have positive context window");
     }
 
     #[test]
     fn anthropic_46_uses_effective_context_window() {
         let result = effective_model_context_window("anthropic", "claude-sonnet-5");
-        assert_eq!(result.unwrap(), Some(1_000_000));
+        assert_eq!(result, Some(1_000_000));
     }
 
     #[test]

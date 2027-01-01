@@ -105,8 +105,7 @@ pub(crate) fn close_research(
         .filter(|message| message.role == uni::MessageRole::User)
         .map(|message| message.content.as_text())
         .find(|text| !crate::agent::runloop::unified::turn::is_internal_harness_follow_up(text))
-        .map(|text| redact_bounded(&text, 8192))
-        .unwrap_or_default();
+        .map_or_default(|text| redact_bounded(&text, 8192));
     retain_evidence(snapshot, history);
     let request_start = history
         .iter()

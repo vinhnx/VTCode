@@ -488,8 +488,7 @@ fn append_explicit_link_matches(
         let hovered = last_mouse_position.is_some_and(|(column, row)| point_in_rect(target_area, column, row));
         let target = match &explicit.target {
             InlineLinkTarget::Url(url) => resolve_transcript_file_target(url, workspace_root)
-                .map(TranscriptLinkTarget::File)
-                .unwrap_or_else(|| TranscriptLinkTarget::Url(url.clone())),
+                .map_or_else(|| TranscriptLinkTarget::Url(url.clone()), TranscriptLinkTarget::File),
         };
         targets.push(TranscriptFileLinkTarget { area: target_area, target });
         styled_matches.push(StyledLinkMatch { start: explicit.start, end: explicit.end, hovered });

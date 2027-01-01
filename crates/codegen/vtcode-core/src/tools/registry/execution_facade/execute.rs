@@ -104,7 +104,7 @@ impl ToolRegistry {
         match self.inventory.registration_for(&ctx.tool_name) {
             Some(registration) => self.execute_registered_handler(&registration, args).await,
             // Routing saw this registration, so it was removed mid-call.
-            None => Ok(self.unknown_tool_payload(ctx, None).await),
+            None => Ok(self.unknown_tool_payload(ctx, None)),
         }
     }
 

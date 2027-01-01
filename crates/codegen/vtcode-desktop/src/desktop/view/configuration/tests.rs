@@ -252,7 +252,7 @@ fn row_values_read_as_words_while_names_keep_their_spelling() {
             type_name: None,
             default_value: None,
             description: None,
-            options: options.iter().map(|option| option.to_string()).collect(),
+            options: options.iter().map(|item| item.to_string()).collect(),
             group: None,
             group_description: None,
             editable: true,

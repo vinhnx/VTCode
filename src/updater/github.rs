@@ -249,11 +249,10 @@ pub(super) async fn fetch_latest_release_metadata(
                     Ok(release) => release,
                     Err(_) => continue,
                 };
-                let version = match Version::parse(release_json.tag_name.trim_start_matches('v')) {
-                    Ok(version) => version,
-                    Err(_) => continue,
+                let Ok(version) = Version::parse(release_json.tag_name.trim_start_matches('v')) else {
+                    continue;
                 };
-                let is_prerelease = value.get("prerelease").and_then(|value| value.as_bool()).unwrap_or(false);
+                let is_prerelease = value.get("prerelease").and_then(serde_json::Value::as_bool).unwrap_or(false);
                 let matches_channel = match channel {
                     ReleaseChannel::Beta => is_prerelease,
                     ReleaseChannel::Nightly => {
@@ -317,8 +316,11 @@ pub(super) async fn list_versions(limit: usize, timeout_secs: u64) -> Result<Vec
             let tag_name = release.get("tag_name")?.as_str()?;
             let version_str = tag_name.trim_start_matches('v');
             let version = Version::parse(version_str).ok()?;
-            let is_prerelease = release.get("prerelease").and_then(|v| v.as_bool()).unwrap_or(false);
-            let published_at = release.get("published_at").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let is_prerelease = release.get("prerelease").and_then(serde_json::Value::as_bool).unwrap_or(false);
+            let published_at = release
+                .get("published_at")
+                .and_then(|v| v.as_str())
+                .map(|item| item.to_string());
 
             Some(VersionInfo {
                 version,

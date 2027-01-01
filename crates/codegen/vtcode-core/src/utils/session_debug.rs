@@ -212,7 +212,7 @@ pub fn prepare_debug_log_file(
     max_size_mb: u64,
     max_age_days: u32,
 ) -> Result<PathBuf> {
-    let log_dir = configured_dir.map(Ok).unwrap_or_else(default_sessions_dir)?;
+    let log_dir = configured_dir.map_or_else(default_sessions_dir, Ok)?;
     VtCodePaths::ensure_user_dir(&log_dir)
         .with_context(|| format!("Failed to create debug log directory {}", log_dir.display()))?;
     prune_expired_debug_logs(&log_dir, max_age_days)?;

@@ -52,7 +52,7 @@ impl CookieStore {
         });
         // SAFETY: the block takes the one pointer WebKit documents.
         unsafe {
-            WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(&store_id(name), &completion, mtm)
+            WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(&store_id(name), &completion, mtm);
         };
         deleted
     }
@@ -218,7 +218,7 @@ impl BrowserPage {
         unsafe {
             PageStatus {
                 url: shown(&self.web),
-                title: self.web.title().map(|title| title.to_string()).unwrap_or_default(),
+                title: self.web.title().map_or_default(|title| title.to_string()),
                 loading: self.web.isLoading(),
                 can_go_back: self.web.canGoBack(),
                 can_go_forward: self.web.canGoForward(),

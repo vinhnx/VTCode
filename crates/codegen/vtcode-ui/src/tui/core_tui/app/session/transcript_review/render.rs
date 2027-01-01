@@ -104,7 +104,7 @@ impl ToolOutputViewerState {
                 lines,
             });
         }
-        let mut visible = self.window.as_ref().map(|window| window.lines.clone()).unwrap_or_default();
+        let mut visible = self.window.as_ref().map_or_default(|window| window.lines.clone());
 
         let current_match_line = self.current_match_line();
         for (row, line) in (self.scroll_top..).zip(visible.iter_mut()) {

@@ -149,7 +149,7 @@ pub(crate) fn slash_panel_layout(session: &Session) -> Option<ListPanelLayout> {
 
     let has_search_row =
         command_prefix(session.core.input_manager.content(), session.core.input_manager.cursor()).is_some();
-    let search_rows = if has_search_row { 1 } else { 0 };
+    let search_rows = u16::from(has_search_row);
     let leading_rows = fixed_section_rows_with_divider(0, 0, search_rows, true);
     let desired_list_rows = rows_to_u16(ui::INLINE_LIST_MAX_ROWS);
     Some(ListPanelLayout::new(leading_rows, slash_palette_hints(session).len(), desired_list_rows))
@@ -183,10 +183,10 @@ pub(super) fn update_slash_suggestions(session: &mut Session) {
     match session.slash_palette.update(Some(&prefix)) {
         SlashPaletteUpdate::NoChange => {}
         SlashPaletteUpdate::Cleared | SlashPaletteUpdate::Changed { .. } => {
-            if !session.slash_palette.is_empty() {
-                session.show_transient_surface(TransientSurface::SlashPalette);
-            } else {
+            if session.slash_palette.is_empty() {
                 session.close_transient_surface(TransientSurface::SlashPalette);
+            } else {
+                session.show_transient_surface(TransientSurface::SlashPalette);
             }
             handle_slash_palette_change(session);
         }

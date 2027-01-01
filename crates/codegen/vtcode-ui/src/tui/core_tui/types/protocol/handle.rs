@@ -557,8 +557,7 @@ impl InlineHandle {
         let agent_label_frame_width = agent
             .as_deref()
             .filter(|label| !label.is_empty())
-            .map(|label| crate::tui::core_tui::session::text_utils::display_width(label) + 1)
-            .unwrap_or_default();
+            .map_or_default(|label| crate::tui::core_tui::session::text_utils::display_width(label) + 1);
         self.message_layout
             .agent_label_frame_width
             .store(agent_label_frame_width, Ordering::Relaxed);

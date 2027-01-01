@@ -339,7 +339,7 @@ pub(crate) fn serialize_messages_openai_format(
 #[cfg(test)]
 pub(crate) fn parse_chat_request_openai_format(value: &Value, default_model: &str) -> Option<LLMRequest> {
     parse_chat_request_openai_format_with_extractor(value, default_model, |c| {
-        c.as_str().map(|s| s.to_string()).unwrap_or_default()
+        c.as_str().map_or_default(|s| s.to_string())
     })
 }
 
@@ -360,7 +360,7 @@ where
     let mut system_prompt = value
         .get("system")
         .and_then(|entry| entry.as_str())
-        .map(|text| text.to_string());
+        .map(|item| item.to_string());
     let mut messages = Vec::with_capacity(messages_value.len());
 
     for entry in messages_value {
@@ -368,7 +368,7 @@ where
             .get("role")
             .and_then(|r| r.as_str())
             .unwrap_or(vtcode_config::constants::message_roles::USER);
-        let content = entry.get("content").map(&content_extractor).unwrap_or_default();
+        let content = entry.get("content").map_or_default(&content_extractor);
         let assistant_phase = entry
             .get("phase")
             .and_then(Value::as_str)
@@ -408,9 +408,9 @@ where
         messages: std::sync::Arc::new(messages),
         system_prompt: system_prompt.map(std::sync::Arc::from),
         model: value.get("model").and_then(|m| m.as_str()).unwrap_or(default_model).to_string(),
-        max_tokens: value.get("max_tokens").and_then(|m| m.as_u64()).map(|m| m as u32),
-        temperature: value.get("temperature").and_then(|t| t.as_f64()).map(|t| t as f32),
-        stream: value.get("stream").and_then(|s| s.as_bool()).unwrap_or(false),
+        max_tokens: value.get("max_tokens").and_then(Value::as_u64).map(|m| m as u32),
+        temperature: value.get("temperature").and_then(Value::as_f64).map(|t| t as f32),
+        stream: value.get("stream").and_then(Value::as_bool).unwrap_or(false),
         ..Default::default()
     })
 }
@@ -461,22 +461,22 @@ pub(crate) fn parse_usage_openai_format(
             crate::providers::shared::parse_cached_prompt_tokens_from_usage(usage_value, true).or_else(|| {
                 usage_value
                     .get("prompt_cache_hit_tokens")
-                    .and_then(|v| v.as_u64())
+                    .and_then(Value::as_u64)
                     .map(|v| v as u32)
             })
         } else {
             None
         };
         crate::provider::Usage {
-            prompt_tokens: usage_value.get("prompt_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-            completion_tokens: usage_value.get("completion_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
-            total_tokens: usage_value.get("total_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32,
+            prompt_tokens: usage_value.get("prompt_tokens").and_then(Value::as_u64).unwrap_or(0) as u32,
+            completion_tokens: usage_value.get("completion_tokens").and_then(Value::as_u64).unwrap_or(0) as u32,
+            total_tokens: usage_value.get("total_tokens").and_then(Value::as_u64).unwrap_or(0) as u32,
             cached_prompt_tokens,
             cache_creation_tokens: if include_cache_metrics {
                 crate::providers::shared::parse_cache_write_tokens_from_usage(usage_value, true).or_else(|| {
                     usage_value
                         .get("prompt_cache_miss_tokens")
-                        .and_then(|v| v.as_u64())
+                        .and_then(Value::as_u64)
                         .map(|v| v as u32)
                 })
             } else {
@@ -553,7 +553,7 @@ where
             .get("reasoning_content")
             .or_else(|| message.get("reasoning"))
             .and_then(|rc| rc.as_str())
-            .map(|s| s.to_string());
+            .map(|item| item.to_string());
 
         let reasoning_details = native_reasoning_details_json.and_then(serialize_reasoning_details_field);
 
@@ -583,8 +583,7 @@ where
     let finish_reason = choice
         .get("finish_reason")
         .and_then(|value| value.as_str())
-        .map(map_finish_reason_common)
-        .unwrap_or(FinishReason::Stop);
+        .map_or(FinishReason::Stop, map_finish_reason_common);
 
     let usage = parse_usage_openai_format(&response_json, include_cache_metrics);
 

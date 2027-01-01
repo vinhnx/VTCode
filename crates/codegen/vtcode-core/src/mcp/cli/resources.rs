@@ -105,7 +105,7 @@ fn validate_resource_uri(uri: &str) -> Result<()> {
         bail!("resource URI must not be empty");
     }
     // `validate_agent_safe_text` permits newlines for prompts; URIs never do.
-    if uri.chars().any(|character| character.is_whitespace()) {
+    if uri.chars().any(char::is_whitespace) {
         bail!("resource URI must not contain whitespace");
     }
     validate_agent_safe_text("resource uri", uri)?;

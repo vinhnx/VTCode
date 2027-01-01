@@ -467,10 +467,10 @@ pub(crate) fn parse_responses_payload(
                         .filter_map(|r| {
                             let title = r.get("title").and_then(|v| v.as_str()).unwrap_or("Untitled");
                             let url = r.get("url").and_then(|v| v.as_str()).unwrap_or("");
-                            if !url.is_empty() {
-                                Some(format!("[{title}]({url})"))
-                            } else {
+                            if url.is_empty() {
                                 None
+                            } else {
+                                Some(format!("[{title}]({url})"))
                             }
                         })
                         .collect();
@@ -518,10 +518,10 @@ pub(crate) fn parse_responses_payload(
         Some(reasoning_items.into_iter().map(|v| v.to_string()).collect())
     };
 
-    let finish_reason = if !tool_calls_vec.is_empty() {
-        FinishReason::ToolCalls
-    } else {
+    let finish_reason = if tool_calls_vec.is_empty() {
         FinishReason::Stop
+    } else {
+        FinishReason::ToolCalls
     };
 
     let tool_calls = if tool_calls_vec.is_empty() {

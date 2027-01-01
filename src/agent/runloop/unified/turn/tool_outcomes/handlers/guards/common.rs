@@ -49,6 +49,6 @@ pub(crate) fn is_read_action(canonical_tool_name: &str, args: &Value) -> bool {
 pub(crate) fn extract_read_path(args: &Value) -> Option<String> {
     args.get("path")
         .and_then(Value::as_str)
-        .map(|s| s.to_string())
+        .map(|item| item.to_string())
         .filter(|s| !s.is_empty())
 }

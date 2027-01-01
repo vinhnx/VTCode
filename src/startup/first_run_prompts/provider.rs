@@ -291,9 +291,7 @@ fn select_provider_with_ratatui(
     entries.extend(provider_entries(providers, discovered));
 
     let default_index = provider_default_index(providers, default, discovered, custom_provider.is_some());
-    let default_label = custom_provider
-        .map(|name| format!("keep {name}"))
-        .unwrap_or_else(|| default.label().to_owned());
+    let default_label = custom_provider.map_or_else(|| default.label().to_owned(), |name| format!("keep {name}"));
     let instructions = format!(
         "Default: {default_label}. Use ↑/↓ or j/k to choose, Enter to confirm, Esc to keep the default. ✓ = ready to use, • = ready (local/managed)."
     );

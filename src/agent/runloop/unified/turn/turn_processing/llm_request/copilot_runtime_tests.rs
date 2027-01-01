@@ -533,7 +533,6 @@ async fn copilot_terminal_sessions_bind_local_pty_output_and_release_cleanly() {
 
     let output = runtime_host
         .handle_terminal_output(&response.terminal_id)
-        .await
         .expect("read local terminal output");
     assert_eq!(output.output.trim(), "vtcode-terminal-forwarded-a73");
     assert!(!output.truncated);
@@ -580,7 +579,7 @@ async fn copilot_terminal_sessions_bind_local_pty_output_and_release_cleanly() {
         .handle_terminal_release(&response.terminal_id)
         .await
         .expect("release local terminal");
-    runtime_host.handle_terminal_output(&response.terminal_id).await.unwrap_err();
+    runtime_host.handle_terminal_output(&response.terminal_id).unwrap_err();
 
     let env = vtcode_commons::env_lock::lock();
     env.restore_var("ACP_TEST_VALUE", previous_token);
@@ -665,7 +664,7 @@ async fn vtcode_tool_calls_render_transcript_output_via_shared_pipeline() {
         CopilotToolCallResponse::Success(success) => {
             assert!(success.text_result_for_llm.contains("hello from acp"));
         }
-        other => panic!("unexpected tool response: {other:?}"),
+        other @ CopilotToolCallResponse::Failure(_) => panic!("unexpected tool response: {other:?}"),
     }
 
     let transcript_text = transcript::snapshot().join("\n");
@@ -779,14 +778,14 @@ async fn copilot_allows_mutating_tool_calls_while_completion_verification_is_pen
 
     match response {
         CopilotToolCallResponse::Success(_) => {}
-        other => panic!("unexpected mutation response: {other:?}"),
+        other @ CopilotToolCallResponse::Failure(_) => panic!("unexpected mutation response: {other:?}"),
     }
     assert!(target.exists(), "the first mutation should reach the tool pipeline");
     assert!(
         runtime_host
             .loop_tracker
             .as_deref()
-            .is_some_and(|tracker| tracker.verification_is_pending())
+            .is_some_and(|item| item.verification_is_pending())
     );
     assert_eq!(runtime_host.harness_state.consecutive_assistant_text_responses, 0);
     assert!(runtime_host.harness_state.has_out_of_band_tool_progress());
@@ -888,7 +887,7 @@ async fn copilot_allows_mutating_tool_calls_while_completion_verification_is_pen
 
     match response {
         CopilotToolCallResponse::Success(_) => {}
-        other => panic!("unexpected verification response: {other:?}"),
+        other @ CopilotToolCallResponse::Failure(_) => panic!("unexpected verification response: {other:?}"),
     }
     assert!(
         runtime_host

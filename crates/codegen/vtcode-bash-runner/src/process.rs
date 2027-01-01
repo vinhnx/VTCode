@@ -91,7 +91,7 @@ impl ProcessExitState {
     /// when the OS wait itself failed; `code` is still recorded so callers can
     /// distinguish "wait failed" from "still running" via `has_exited`.
     pub(crate) fn publish(state: &StdMutex<Self>, observed: bool, code: i32) {
-        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.status_recorded = true;
         guard.observed = observed;
         guard.code = Some(code);
@@ -164,7 +164,7 @@ impl ProcessHandle {
     /// so a recovered poison is not cleared here — the writer repairs it on
     /// its next `publish`.
     fn exit_state(&self) -> StdMutexGuard<'_, ProcessExitState> {
-        self.exit_state.lock().unwrap_or_else(|e| e.into_inner())
+        self.exit_state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// True when the wait task finished, including when waiting failed.
@@ -424,8 +424,8 @@ pub async fn collect_output_until_exit(
                             vtcode_commons::diagnostics::stderr(format_args!("Warning: output stream lagged ({count} dropped)"));
                             continue;
                         }
-                        Ok(Err(broadcast::error::RecvError::Closed)) => break,
-                        Err(_) => break, // Timeout - quiet period reached
+                        Ok(Err(broadcast::error::RecvError::Closed)) | Err(_) => break,
+                        // Timeout - quiet period reached
                     }
                 }
                 return (collected, code);

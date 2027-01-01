@@ -124,8 +124,7 @@ fn format_archive_date(updated_at: Option<u64>) -> String {
     updated_at
         .and_then(|seconds| i64::try_from(seconds).ok())
         .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
-        .map(|date| date.format("%Y-%m-%d").to_string())
-        .unwrap_or_else(|| "—".to_string())
+        .map_or_else(|| "—".to_string(), |date| date.format("%Y-%m-%d").to_string())
 }
 
 /// Sessions oldest first so cleanup candidates lead; unknown dates sort last.
@@ -186,16 +185,13 @@ impl DesktopView {
     }
 
     pub(super) fn apply_storage_summary(&mut self, result: Value) {
-        match serde_json::from_value::<protocol::StorageSummary>(result) {
-            Ok(summary) => {
-                self.storage.summary = Some(summary);
-                self.storage.loading = false;
-                self.storage.error = None;
-            }
-            Err(_) => {
-                self.storage.loading = false;
-                self.storage.error = Some(rust_i18n::t!("app.service.invalid_summary").to_string());
-            }
+        if let Ok(summary) = serde_json::from_value::<protocol::StorageSummary>(result) {
+            self.storage.summary = Some(summary);
+            self.storage.loading = false;
+            self.storage.error = None;
+        } else {
+            self.storage.loading = false;
+            self.storage.error = Some(rust_i18n::t!("app.service.invalid_summary").to_string());
         }
     }
 
@@ -217,16 +213,13 @@ impl DesktopView {
     }
 
     pub(super) fn apply_worktree_list(&mut self, result: Value) {
-        match serde_json::from_value::<Vec<protocol::WorktreeEntry>>(result) {
-            Ok(entries) => {
-                self.storage.worktrees = entries;
-                self.storage.worktrees_loading = false;
-                self.storage.worktrees_error = None;
-            }
-            Err(_) => {
-                self.storage.worktrees_loading = false;
-                self.storage.worktrees_error = Some(rust_i18n::t!("app.service.invalid_worktrees").to_string());
-            }
+        if let Ok(entries) = serde_json::from_value::<Vec<protocol::WorktreeEntry>>(result) {
+            self.storage.worktrees = entries;
+            self.storage.worktrees_loading = false;
+            self.storage.worktrees_error = None;
+        } else {
+            self.storage.worktrees_loading = false;
+            self.storage.worktrees_error = Some(rust_i18n::t!("app.service.invalid_worktrees").to_string());
         }
     }
 
@@ -365,7 +358,7 @@ impl DesktopView {
                             .on_click({
                                 let view = view.clone();
                                 move |_, _: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.open_storage_review(cx));
+                                    view.update(cx, DesktopView::open_storage_review);
                                 }
                             }),
                         &colors,
@@ -379,7 +372,7 @@ impl DesktopView {
                             .on_click({
                                 let view = view.clone();
                                 move |_, _: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.open_storage_worktrees(cx));
+                                    view.update(cx, DesktopView::open_storage_worktrees);
                                 }
                             }),
                         &colors,
@@ -414,7 +407,7 @@ impl DesktopView {
                     .on_click({
                         let view = view.clone();
                         move |_, _: &mut Window, cx: &mut App| {
-                            view.update(cx, |view, cx| view.request_storage_summary(cx));
+                            view.update(cx, DesktopView::request_storage_summary);
                         }
                     }),
             )
@@ -448,7 +441,7 @@ impl DesktopView {
                 .on_click({
                     let view = view.clone();
                     move |_, _: &mut Window, cx: &mut App| {
-                        view.update(cx, |view, cx| view.request_storage_summary(cx));
+                        view.update(cx, DesktopView::request_storage_summary);
                     }
                 });
             return div()
@@ -544,7 +537,7 @@ impl DesktopView {
                     .on_click({
                         let view = view.clone();
                         move |_, _: &mut Window, cx: &mut App| {
-                            view.update(cx, |view, cx| view.back_to_storage_summary(cx));
+                            view.update(cx, DesktopView::back_to_storage_summary);
                         }
                     }),
             )
@@ -570,7 +563,7 @@ impl DesktopView {
                             .on_click({
                                 let view = view.clone();
                                 move |_, _: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.open_storage_review(cx));
+                                    view.update(cx, DesktopView::open_storage_review);
                                 }
                             }),
                     ),
@@ -651,7 +644,7 @@ impl DesktopView {
                     .on_click({
                         let view = view.clone();
                         move |_, _: &mut Window, cx: &mut App| {
-                            view.update(cx, |view, cx| view.back_to_storage_summary(cx));
+                            view.update(cx, DesktopView::back_to_storage_summary);
                         }
                     }),
             )
@@ -692,7 +685,7 @@ impl DesktopView {
                             .on_click({
                                 let view = view.clone();
                                 move |_, _: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.open_storage_worktrees(cx));
+                                    view.update(cx, DesktopView::open_storage_worktrees);
                                 }
                             }),
                     ),

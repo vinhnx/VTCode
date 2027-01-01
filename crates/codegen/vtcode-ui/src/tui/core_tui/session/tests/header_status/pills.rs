@@ -7,8 +7,7 @@ fn mode_pill_absent_without_primary_agent() {
 
     let rendered = session
         .render_input_status_line(VIEW_WIDTH)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
 
     assert!(!rendered.contains("•"), "modeless status line should not show a mode pill, got: {rendered}");
 
@@ -18,8 +17,7 @@ fn mode_pill_absent_without_primary_agent() {
     });
     let blank = session
         .render_input_status_line(VIEW_WIDTH)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
     assert!(!blank.contains("•"), "blank mode name should not show a mode pill, got: {blank}");
 }
 #[test]
@@ -287,8 +285,7 @@ fn computer_use_input_pill_follows_the_master_switch() {
     assert_eq!(pill.0, "COMPUTER USE");
     let rendered = session
         .render_input_status_line(VIEW_WIDTH)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
     assert!(rendered.contains("COMPUTER USE"), "missing input pill, got: {rendered}");
 
     for raw in [None, Some(""), Some("unavailable"), Some("Computer use: unavailable")] {
@@ -297,8 +294,7 @@ fn computer_use_input_pill_follows_the_master_switch() {
         assert!(session.computer_use_pill().is_none(), "raw={raw:?} must hide the pill");
         let rendered = session
             .render_input_status_line(VIEW_WIDTH)
-            .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-            .unwrap_or_default();
+            .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
         assert!(!rendered.contains("COMPUTER USE"), "raw={raw:?} must hide the pill, got: {rendered}");
     }
 }

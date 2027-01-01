@@ -12,7 +12,7 @@ use tempfile::TempDir;
 static SESSION_DIR_TEST_GUARD: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
 /// Seed a source archive so the fork has a real listing to copy.
-async fn seed_source_listing(sessions_dir: &Path, workspace: &Path) -> SessionListing {
+fn seed_source_listing(sessions_dir: &Path, workspace: &Path) -> SessionListing {
     let metadata = SessionArchiveMetadata::new(
         "workspace",
         workspace.display().to_string(),
@@ -49,7 +49,7 @@ async fn fork_thread_for_handoff_writes_a_discoverable_copy_with_its_own_id() {
     let sessions_dir = TempDir::new().expect("sessions directory");
     override_sessions_dir_for_tests(sessions_dir.path());
     let workspace = sessions_dir.path().join("workspace");
-    let listing = seed_source_listing(sessions_dir.path(), &workspace).await;
+    let listing = seed_source_listing(sessions_dir.path(), &workspace);
 
     let (fork_id, _archive) = fork_thread_for_handoff(&listing, listing.snapshot.metadata.clone())
         .await
@@ -83,7 +83,7 @@ async fn fork_thread_for_handoff_copies_the_source_transcript() {
     let sessions_dir = TempDir::new().expect("sessions directory");
     override_sessions_dir_for_tests(sessions_dir.path());
     let workspace = sessions_dir.path().join("workspace");
-    let listing = seed_source_listing(sessions_dir.path(), &workspace).await;
+    let listing = seed_source_listing(sessions_dir.path(), &workspace);
 
     let (fork_id, _archive) = fork_thread_for_handoff(&listing, listing.snapshot.metadata.clone())
         .await

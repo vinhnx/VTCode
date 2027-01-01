@@ -259,7 +259,7 @@ fn convert_syntect_style(style: syntect::highlighting::Style) -> AnstyleStyle {
 
 #[inline]
 fn select_syntax(language: Option<&str>) -> &'static SyntaxReference {
-    language.map(find_syntax_by_token).unwrap_or_else(find_syntax_plain_text)
+    language.map_or_else(find_syntax_plain_text, find_syntax_by_token)
 }
 
 /// Highlight code and return styled segments per line.

@@ -283,8 +283,7 @@ mod tests {
                 candidate
                     .path
                     .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default()
+                    .map_or_default(|name| name.to_string_lossy().into_owned())
             })
             .collect();
         assert!(matched_paths.contains(&"a.rs".to_string()), "tokio term should match: {matched_paths:?}");

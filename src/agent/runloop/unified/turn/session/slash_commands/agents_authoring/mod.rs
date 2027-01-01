@@ -102,9 +102,8 @@ impl NativeAgentDraft {
     fn from_spec(workspace_root: PathBuf, spec: &SubagentSpec, content: &str) -> Result<Self> {
         let scope = scope_from_source(&spec.source)?;
         let (frontmatter, prompt_body) = split_markdown_frontmatter(content)?;
-        let mut extra_frontmatter = match serde_saphyr::from_str::<YamlValue>(frontmatter)? {
-            YamlValue::Object(mapping) => mapping,
-            _ => bail!("native agent frontmatter must be a YAML mapping"),
+        let YamlValue::Object(mut extra_frontmatter) = serde_saphyr::from_str::<YamlValue>(frontmatter)? else {
+            bail!("native agent frontmatter must be a YAML mapping")
         };
         strip_editable_keys(&mut extra_frontmatter);
 
@@ -207,14 +206,13 @@ pub(super) async fn handle_edit_agent(s: &mut Session<'_>, name: Option<&str>) -
         return Ok(SlashCommandControl::Continue);
     }
 
-    let spec = match name {
-        Some(name) => resolve_named_custom_agent(s, name).await?,
-        None => {
-            let Some(name) = select_native_agent_name(s).await? else {
-                return Ok(SlashCommandControl::Continue);
-            };
-            resolve_named_custom_agent(s, &name).await?
-        }
+    let spec = if let Some(name) = name {
+        resolve_named_custom_agent(s, name).await?
+    } else {
+        let Some(name) = select_native_agent_name(s).await? else {
+            return Ok(SlashCommandControl::Continue);
+        };
+        resolve_named_custom_agent(s, &name).await?
     };
 
     if !is_native_vtcode_spec(&spec) {
@@ -258,7 +256,7 @@ async fn edit_native_agent_draft(
     creating: bool,
 ) -> Result<Option<SaveBehavior>> {
     loop {
-        show_authoring_menu(s, draft, creating)?;
+        show_authoring_menu(s, draft, creating);
         let Some(selection) = wait_for_list_modal_selection(s).await else {
             return Ok(None);
         };
@@ -286,8 +284,7 @@ async fn edit_native_agent_draft(
                 .await?
                 {
                     match result {
-                        PromptTextResult::KeepCurrent => {}
-                        PromptTextResult::Clear => {}
+                        PromptTextResult::KeepCurrent | PromptTextResult::Clear => {}
                         PromptTextResult::Value(value) => {
                             super::validate_agent_name(&value)?;
                             draft.name = value;
@@ -308,8 +305,7 @@ async fn edit_native_agent_draft(
                 .await?
                 {
                     match result {
-                        PromptTextResult::KeepCurrent => {}
-                        PromptTextResult::Clear => {}
+                        PromptTextResult::KeepCurrent | PromptTextResult::Clear => {}
                         PromptTextResult::Value(value) => {
                             draft.description = value;
                         }
@@ -382,7 +378,7 @@ async fn edit_native_agent_draft(
     }
 }
 
-fn show_authoring_menu(s: &mut Session<'_>, draft: &NativeAgentDraft, creating: bool) -> Result<()> {
+fn show_authoring_menu(s: &mut Session<'_>, draft: &NativeAgentDraft, creating: bool) {
     let path = draft.current_path().ok();
     let title = if creating {
         "Create native VT Code agent".to_string()
@@ -458,7 +454,6 @@ fn show_authoring_menu(s: &mut Session<'_>, draft: &NativeAgentDraft, creating: 
             ..Default::default()
         }),
     );
-    Ok(())
 }
 
 async fn save_native_agent(
@@ -638,7 +633,7 @@ async fn prompt_memory_scope(
 }
 
 async fn prompt_max_turns(s: &mut Session<'_>, current: Option<usize>) -> Result<Option<Option<usize>>> {
-    let current_value = current.map(|value| value.to_string()).unwrap_or_default();
+    let current_value = current.map_or_default(|value| value.to_string());
     let Some(result) = prompt_text_value(
         s,
         "Max turns",

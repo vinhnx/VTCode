@@ -24,8 +24,7 @@ pub async fn handle_init_project_command(name: Option<String>, force: bool, migr
         current_dir
             .file_name()
             .and_then(|name| name.to_str())
-            .map(|name| name.to_string())
-            .unwrap_or_else(|| "unnamed-project".to_string())
+            .map_or_else(|| "unnamed-project".to_string(), |name| name.to_string())
     };
 
     println!("Project name: {project_name}");
@@ -142,7 +141,7 @@ async fn migrate_existing_files(
         }
 
         if path.is_dir() {
-            for entry in build_walker_single_threaded(&path).build().filter_map(|e| e.ok()) {
+            for entry in build_walker_single_threaded(&path).build().filter_map(|item| item.ok()) {
                 let file_path = entry.path();
                 let relative = file_path.trim_prefix(&path);
                 let dest_path = destination.join(relative);

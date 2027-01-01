@@ -56,7 +56,7 @@ impl SourceInspection {
         let mut environment_words = Vec::new();
         match args.get("env") {
             Some(Value::Object(values)) => {
-                environment_words.extend(values.iter().map(|(key, value)| format!("{key}={value}")))
+                environment_words.extend(values.iter().map(|(key, value)| format!("{key}={value}")));
             }
             Some(Value::Array(values)) => environment_words.extend(
                 values

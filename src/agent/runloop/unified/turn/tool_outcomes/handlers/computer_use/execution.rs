@@ -264,8 +264,7 @@ fn requested_task(request: &LLMRequest) -> String {
         .iter()
         .rev()
         .find(|message| message.role == vtcode_core::llm::provider::MessageRole::User)
-        .map(|message| message.content.as_text().into_owned())
-        .unwrap_or_default()
+        .map_or_default(|message| message.content.as_text().into_owned())
 }
 
 /// Run the turn through batch proposal: gates, native generation, budget,

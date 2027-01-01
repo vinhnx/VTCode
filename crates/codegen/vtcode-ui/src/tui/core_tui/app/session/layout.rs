@@ -180,7 +180,7 @@ fn probe_panel_height(
 
     let probe_area = Rect::new(0, 0, ctx.width, ctx.max_panel_height.saturating_add(1));
     let (_, panel_area) = split_fn(session, probe_area);
-    panel_area.map(|area| area.height).unwrap_or(0)
+    panel_area.map_or(0, |area| area.height)
 }
 
 pub(super) fn split_input_and_bottom_panel_area(area: Rect, panel_height: u16) -> (Rect, Option<Rect>) {

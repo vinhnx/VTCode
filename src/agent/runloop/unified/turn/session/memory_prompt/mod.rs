@@ -21,10 +21,7 @@ const MEMORY_MATCH_PREVIEW_LIMIT: usize = 5;
 const MEMORY_DISABLED_HINT: &str = "Persistent memory is disabled. Use `/config memory` to enable it.";
 
 fn persistent_memory_enabled(s: &Session<'_>) -> bool {
-    s.vt_cfg
-        .as_ref()
-        .map(vtcode_core::config::loader::VTCodeConfig::persistent_memory_enabled)
-        .unwrap_or(true)
+    s.vt_cfg.as_ref().is_none_or(|item| item.persistent_memory_enabled())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -260,11 +257,7 @@ async fn handle_show_memory_intent(s: &mut Session<'_>) -> Result<Option<Interac
 }
 
 async fn maybe_cleanup_before_memory_mutation(s: &mut Session<'_>, input: &str) -> Result<bool> {
-    let memory_config = s
-        .vt_cfg
-        .as_ref()
-        .map(|cfg| cfg.agent.persistent_memory.clone())
-        .unwrap_or_default();
+    let memory_config = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.persistent_memory.clone());
     let cfg = memory_config.clone();
     let ws = s.config.workspace.clone();
     let status = tokio::task::spawn_blocking(move || persistent_memory_status(&cfg, &ws))
@@ -488,11 +481,7 @@ fn format_supplemental_for_missing(previous: Option<String>, field: &str, answer
 }
 
 async fn load_memory_candidates(s: &Session<'_>) -> Result<Vec<MemoryOpCandidate>> {
-    let memory_config = s
-        .vt_cfg
-        .as_ref()
-        .map(|cfg| cfg.agent.persistent_memory.clone())
-        .unwrap_or_default();
+    let memory_config = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.persistent_memory.clone());
     let matches = list_persistent_memory_candidates(&memory_config, &s.config.workspace)
         .await?
         .unwrap_or_default();

@@ -562,7 +562,7 @@ pub(super) async fn delivered_follow_up_outcome(
         .state
         .messages_mut()
         .last_mut()
-        .filter(|message| !message.metadata.as_ref().is_some_and(|metadata| metadata.is_synthetic()));
+        .filter(|message| !message.metadata.as_ref().is_some_and(|item| item.is_synthetic()));
     if message.is_some()
         && let Err(error) = images.attach(renderer, message, &text).await
     {

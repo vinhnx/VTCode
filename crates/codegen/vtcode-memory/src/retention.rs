@@ -172,9 +172,8 @@ fn session_lock_state(session_dir: &Path) -> SessionLockState {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return SessionLockState::Inactive,
         _ => return SessionLockState::Unknown,
     }
-    let file = match std::fs::OpenOptions::new().read(true).write(true).open(&lock_path) {
-        Ok(file) => file,
-        Err(_) => return SessionLockState::Unknown,
+    let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open(&lock_path) else {
+        return SessionLockState::Unknown;
     };
     match file.try_lock().map_err(std::io::Error::from) {
         Ok(()) => SessionLockState::Inactive,
@@ -196,7 +195,7 @@ pub fn retention_pinned_session_ids(workspace: &Path) -> Vec<String> {
     };
     entries
         .flatten()
-        .filter(|entry| entry.file_type().map(|file_type| file_type.is_dir()).unwrap_or(false))
+        .filter(|entry| entry.file_type().is_ok_and(|file_type| file_type.is_dir()))
         .filter(|entry| session_retention_pinned(&entry.path()))
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect()
@@ -300,10 +299,7 @@ pub fn mark_abandoned_active_sessions(
     let mut marked = 0usize;
     for entry in entries.flatten() {
         let path = entry.path();
-        let file_type = match entry.file_type() {
-            Ok(file_type) => file_type,
-            Err(_) => continue,
-        };
+        let Ok(file_type) = entry.file_type() else { continue };
         // Same symlink-safe enumeration as `retention_candidates`: never
         // rewrite a manifest through a planted symlink.
         if !file_type.is_dir() || file_type.is_symlink() {
@@ -421,10 +417,7 @@ fn older_than(rfc3339: &str, cutoff: SystemTime) -> bool {
     let Ok(dt) = chrono::DateTime::parse_from_rfc3339(rfc3339) else {
         return false;
     };
-    let cutoff_secs = cutoff
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(i64::MAX);
+    let cutoff_secs = cutoff.duration_since(UNIX_EPOCH).map_or(i64::MAX, |d| d.as_secs() as i64);
     dt.timestamp() < cutoff_secs
 }
 

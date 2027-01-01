@@ -81,16 +81,16 @@ impl<'a> TurnContext<'a> {
     /// Returns `true` when the caller should `Continue`; `false` means fall
     /// through to the handoff. Terminal invariant holds: at most
     /// the shared request allowance after research closes.
-    pub(crate) fn try_planning_violation_repair(&mut self, salvage: &str) -> anyhow::Result<bool> {
+    pub(crate) fn try_planning_violation_repair(&mut self, salvage: &str) -> bool {
         if !self.is_planning_active() {
-            return Ok(false);
+            return false;
         }
         let salvage = salvage.trim();
         if salvage.is_empty() || !looks_like_attempted_plan(salvage) {
-            return Ok(false);
+            return false;
         }
         if !self.plan_session.plan_validation_repair_allowed() {
-            return Ok(false);
+            return false;
         }
         let validation = validate_plan_content(salvage);
         // A valid plan mixed with violation markup still needs a clean
@@ -122,7 +122,7 @@ impl<'a> TurnContext<'a> {
         );
         append_rejected_plan_draft_to_last_assistant(self.working_history, salvage);
         self.push_system_message(directive);
-        Ok(self.retry_recovery_pass())
+        self.retry_recovery_pass()
     }
 
     /// A bounded salvage within the shared allowance for a tool-free synthesis that
@@ -135,12 +135,12 @@ impl<'a> TurnContext<'a> {
     /// model to emit the plan as final content only. Returns `true` when the
     /// caller should `Continue` (retry armed); `false` falls through to the
     /// resumable blocked handoff with the honest detail.
-    pub(crate) fn try_planning_empty_output_salvage(&mut self, facts: &NoOutputFacts) -> anyhow::Result<bool> {
+    pub(crate) fn try_planning_empty_output_salvage(&mut self, facts: &NoOutputFacts) -> bool {
         if !self.is_planning_active() || facts.dropped_tool_calls {
-            return Ok(false);
+            return false;
         }
         if !self.plan_session.empty_synthesis_salvage_allowed() {
-            return Ok(false);
+            return false;
         }
         self.plan_session.mark_empty_synthesis_salvage_used();
         tracing::warn!(
@@ -151,7 +151,7 @@ impl<'a> TurnContext<'a> {
             "planning synthesis recorded completion tokens without extractable final content; scheduling bounded salvage"
         );
         self.push_system_message(planning_tokens_without_content_salvage_directive(facts.completion_tokens));
-        Ok(self.retry_recovery_pass())
+        self.retry_recovery_pass()
     }
 
     async fn reject_plan_artifact(
@@ -480,8 +480,7 @@ impl<'a> TurnContext<'a> {
                 let tokens = message.estimate_tokens();
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
-                    .map(|duration| duration.as_secs())
-                    .unwrap_or(0);
+                    .map_or(0, |duration| duration.as_secs());
                 let metadata = message.metadata.get_or_insert_with(|| {
                     vtcode_commons::message_metadata::MessageMetadata::llm_response(now, tokens)
                 });

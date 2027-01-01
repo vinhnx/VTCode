@@ -209,12 +209,11 @@ pub(crate) async fn restore_cli_resume_route(
     metadata: &SessionArchiveMetadata,
 ) -> Result<()> {
     let default_cfg;
-    let vt_cfg = match vt_cfg {
-        Some(vt_cfg) => vt_cfg,
-        None => {
-            default_cfg = VTCodeConfig::default();
-            &default_cfg
-        }
+    let vt_cfg = if let Some(vt_cfg) = vt_cfg {
+        vt_cfg
+    } else {
+        default_cfg = VTCodeConfig::default();
+        &default_cfg
     };
     let route = restore_resume_route(runtime_cfg, vt_cfg, metadata, |_| true)
         .await

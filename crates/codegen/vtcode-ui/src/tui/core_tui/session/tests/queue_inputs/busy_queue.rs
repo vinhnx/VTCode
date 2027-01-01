@@ -214,8 +214,7 @@ fn composer_status_hides_queued_acknowledgement_when_idle() {
 
     let text = session
         .build_input_status_widget_data(VIEW_WIDTH)
-        .map(|line| line.iter().map(|span| span.content.as_ref()).collect::<String>())
-        .unwrap_or_default();
+        .map_or_default(|line| line.iter().map(|span| span.content.as_ref()).collect::<String>());
     assert!(
         !text.contains("Queued:") && !text.contains("turns queued"),
         "idle composer must not claim a queued turn, got: {text:?}"

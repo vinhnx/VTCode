@@ -55,9 +55,7 @@ impl ToolRegistry {
             .map(|registration| registration.name().to_string())
             .collect();
         for name in stale {
-            if let Err(err) = self.inventory.remove_tool(&name) {
-                warn!(tool = %name, error = %err, "failed to remove stale MCP proxy tool");
-            }
+            self.inventory.remove_tool(&name);
         }
     }
 
@@ -96,7 +94,7 @@ impl ToolRegistry {
         self.mcp_reverse_index.write().await.clear();
         *self.cached_available_tools.write() = None;
         self.initialized.store(false, std::sync::atomic::Ordering::Relaxed);
-        self.rebuild_tool_assembly().await;
+        self.rebuild_tool_assembly();
         self.tool_catalog_state.note_explicit_refresh("mcp_client_cleared");
         self.sync_policy_catalog().await;
     }
@@ -184,25 +182,22 @@ impl ToolRegistry {
             debug!("Refreshing MCP tools for {} providers", mcp_client.get_status().provider_count);
 
             let (listed, last_err) = self.list_mcp_tools_with_retries(&mcp_client).await;
-            let tools = match listed {
-                Some(list) => list,
-                None => {
-                    let Some(error) = last_err else {
-                        warn!("Failed to refresh MCP tools without an error payload; keeping existing cache");
-                        return Ok(());
-                    };
-                    if let Some(guidance) = vtcode_commons::detect_misconfiguration_in_anyhow(&error) {
-                        return Err(anyhow!("{error:#}: {}", guidance.user_message()))
-                            .context("MCP tool refresh is blocked by configuration");
-                    }
-                    warn!(
-                        error = %error,
-                        "Failed to refresh MCP tools after retries; keeping existing cache"
-                    );
-                    let category = classify_anyhow_error(&error);
-                    self.mcp_circuit_breaker.record_failure(MCP_CIRCUIT, category);
+            let Some(tools) = listed else {
+                let Some(error) = last_err else {
+                    warn!("Failed to refresh MCP tools without an error payload; keeping existing cache");
                     return Ok(());
+                };
+                if let Some(guidance) = vtcode_commons::detect_misconfiguration_in_anyhow(&error) {
+                    return Err(anyhow!("{error:#}: {}", guidance.user_message()))
+                        .context("MCP tool refresh is blocked by configuration");
                 }
+                warn!(
+                    error = %error,
+                    "Failed to refresh MCP tools after retries; keeping existing cache"
+                );
+                let category = classify_anyhow_error(&error);
+                self.mcp_circuit_breaker.record_failure(MCP_CIRCUIT, category);
+                return Ok(());
             };
             self.install_refreshed_mcp_tools(&mcp_client, tools).await
         } else {
@@ -211,7 +206,7 @@ impl ToolRegistry {
             self.mcp_tool_index.write().await.clear();
             self.mcp_reverse_index.write().await.clear();
             *self.cached_available_tools.write() = None;
-            self.rebuild_tool_assembly().await;
+            self.rebuild_tool_assembly();
             self.tool_catalog_state.note_explicit_refresh("mcp_tool_refresh_no_client");
             self.sync_policy_catalog().await;
             Ok(())
@@ -279,13 +274,7 @@ impl ToolRegistry {
                 .collect()
         };
         for canonical_name in existing_tools {
-            if let Err(err) = self.inventory.remove_tool(&canonical_name) {
-                warn!(
-                    tool = %canonical_name,
-                    error = %err,
-                    "failed to remove stale MCP proxy tool"
-                );
-            }
+            self.inventory.remove_tool(&canonical_name);
         }
 
         let mut provider_map: FxHashMap<String, Vec<String>> = FxHashMap::default();
@@ -340,7 +329,7 @@ impl ToolRegistry {
         }
 
         *self.cached_available_tools.write() = None;
-        self.rebuild_tool_assembly().await;
+        self.rebuild_tool_assembly();
         self.tool_catalog_state.note_explicit_refresh("mcp_tool_refresh");
         self.sync_policy_catalog().await;
         self.mcp_circuit_breaker.record_success(MCP_CIRCUIT);

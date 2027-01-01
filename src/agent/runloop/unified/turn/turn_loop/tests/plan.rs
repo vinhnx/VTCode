@@ -291,8 +291,7 @@ async fn planning_synthesis_truncated_retries_with_compact_spec() {
         .iter()
         .rev()
         .find(|message| message.role == uni::MessageRole::Assistant)
-        .map(|message| message.content.as_text().to_string())
-        .unwrap_or_default();
+        .map_or_default(|message| message.content.as_text().to_string());
     assert!(final_text.contains("Plan condensed:"), "final answer must be the compact retry, got: {final_text}");
     assert!(
         !final_text.contains("Fix warmup -> src/main.rs -> verify: build"),

@@ -228,16 +228,15 @@ impl ClientHandler for RuntimeHandler {
             tool_name: permission_tool_name(request),
             tool_call_id: Some(tool_call_id),
         }));
-        match &self.prompter {
-            Some(prompter) => prompter.ask(self.agent_label, request).await,
-            None => {
-                eprintln!(
-                    "{} asked for permission ({}); denied because this session cannot prompt.",
-                    self.agent_label,
-                    permission_tool_name(request)
-                );
-                PermissionVerdict::Denied
-            }
+        if let Some(prompter) = &self.prompter {
+            prompter.ask(self.agent_label, request).await
+        } else {
+            eprintln!(
+                "{} asked for permission ({}); denied because this session cannot prompt.",
+                self.agent_label,
+                permission_tool_name(request)
+            );
+            PermissionVerdict::Denied
         }
     }
 

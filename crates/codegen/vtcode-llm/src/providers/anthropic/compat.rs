@@ -323,13 +323,11 @@ pub(crate) fn convert_anthropic_to_llm_request(request: AnthropicMessagesRequest
         speed: None,
         thinking_mode: compatibility_thinking_mode(request.thinking.as_ref()),
         thinking_display: compatibility_thinking_display(request.thinking.as_ref()),
-        effort: effort
-            .as_ref()
-            .map(|effort| AnthropicOptionalStringOverride::Explicit(effort.clone()))
-            .unwrap_or(AnthropicOptionalStringOverride::Omit),
+        effort: effort.as_ref().map_or(AnthropicOptionalStringOverride::Omit, |effort| {
+            AnthropicOptionalStringOverride::Explicit(effort.clone())
+        }),
         task_budget_tokens: task_budget_tokens
-            .map(AnthropicOptionalU32Override::Explicit)
-            .unwrap_or(AnthropicOptionalU32Override::Omit),
+            .map_or(AnthropicOptionalU32Override::Omit, AnthropicOptionalU32Override::Explicit),
     });
 
     let system_prompt = request

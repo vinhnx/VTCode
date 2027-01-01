@@ -92,8 +92,7 @@ impl DesktopView {
                 .restored_history
                 .restored_poll_redirects
                 .get(&output.call_id)
-                .map(String::as_str)
-                .unwrap_or(output.call_id.as_str());
+                .map_or(output.call_id.as_str(), String::as_str);
             let incoming_turn = item
                 .context
                 .as_deref()

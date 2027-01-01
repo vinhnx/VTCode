@@ -223,8 +223,7 @@ fn validate_strict_schema(schema: &Value, path: &str, provider_name: &str) -> Re
         let required: Vec<&str> = map
             .get("required")
             .and_then(Value::as_array)
-            .map(|names| names.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
+            .map_or_default(|names| names.iter().filter_map(Value::as_str).collect());
         let properties = map.get("properties").and_then(Value::as_object);
 
         if let Some(properties) = properties {

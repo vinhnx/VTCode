@@ -63,7 +63,7 @@ pub(crate) fn build_messages(
     let allow_container_uploads = request
         .tools
         .as_ref()
-        .is_some_and(|tools| tools.iter().any(|tool| tool.is_anthropic_code_execution()));
+        .is_some_and(|tools| tools.iter().any(|item| item.is_anthropic_code_execution()));
 
     // Rolling-anchor strategy: build all messages first without breakpoints,
     // then place cache_control on only the last two qualifying user messages
@@ -346,7 +346,7 @@ fn build_compaction_blocks(msg: &Message) -> Result<(Vec<AnthropicContentBlock>,
 }
 
 fn build_reasoning_blocks(msg: &Message) -> Vec<AnthropicContentBlock> {
-    let mut blocks = Vec::with_capacity(msg.reasoning_details.as_ref().map_or(0, |d| d.len()));
+    let mut blocks = Vec::with_capacity(msg.reasoning_details.as_ref().map_or(0, Vec::len));
 
     if let Some(details) = &msg.reasoning_details {
         for detail in details {
@@ -444,7 +444,7 @@ fn content_blocks_from_message_content(
 }
 
 fn build_tool_use_blocks(msg: &Message) -> Vec<AnthropicContentBlock> {
-    let mut blocks = Vec::with_capacity(msg.tool_calls.as_ref().map_or(0, |tc| tc.len()));
+    let mut blocks = Vec::with_capacity(msg.tool_calls.as_ref().map_or(0, Vec::len));
 
     if let Some(tool_calls) = &msg.tool_calls {
         for call in tool_calls {

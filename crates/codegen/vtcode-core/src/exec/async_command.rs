@@ -288,9 +288,8 @@ where
         return Ok(Vec::new());
     }
 
-    let mut reader = match reader {
-        Some(r) => r,
-        None => return Ok(Vec::new()),
+    let Some(mut reader) = reader else {
+        return Ok(Vec::new());
     };
 
     let mut output = Vec::new();

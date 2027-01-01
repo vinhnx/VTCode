@@ -193,7 +193,7 @@ pub(super) fn select_model(
         return Ok(selection_from_option_with_mode(option, storage_mode(vt_cfg)));
     }
 
-    let uses_command_auth = custom_provider.is_some_and(|provider| provider.uses_command_auth());
+    let uses_command_auth = custom_provider.is_some_and(CustomProviderConfig::uses_command_auth);
     let provider_label = custom_provider
         .map(|provider| provider.display_name.clone())
         .or_else(|| provider_enum.map(|provider| provider.label().to_string()))
@@ -237,7 +237,7 @@ pub(super) fn select_model(
         });
     }
     if let Some(provider) = provider_enum {
-        let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+        let storage_mode = vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode);
         let resolved = ModelResolver::resolve_with_mode_and_api_key_env(
             Some(provider.as_ref()),
             model_token,
@@ -394,7 +394,7 @@ pub(super) fn selection_from_dynamic_with_api_key_env(
 }
 
 fn storage_mode(vt_cfg: Option<&VTCodeConfig>) -> AuthCredentialsStoreMode {
-    vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default()
+    vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode)
 }
 
 pub(super) fn selections_from_custom_provider(provider: &CustomProviderConfig) -> Vec<SelectionDetail> {

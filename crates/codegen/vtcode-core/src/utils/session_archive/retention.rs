@@ -41,8 +41,7 @@ impl SessionRetentionLimits {
             max_files: parse_env_value(SESSION_MAX_FILES_ENV).unwrap_or(defaults.max_files),
             max_age_days: parse_env_value(SESSION_MAX_AGE_DAYS_ENV).unwrap_or(defaults.max_age_days),
             max_total_size_bytes: parse_env_value::<u64>(SESSION_MAX_SIZE_MB_ENV)
-                .map(|value| value.saturating_mul(BYTES_PER_MB))
-                .unwrap_or(defaults.max_total_size_bytes),
+                .map_or(defaults.max_total_size_bytes, |value| value.saturating_mul(BYTES_PER_MB)),
         }
     }
 }

@@ -47,7 +47,7 @@ pub(super) fn render_openai_auth_status(vt_cfg: Option<&VTCodeConfig>) {
 pub(super) fn render_copilot_auth_status(status: CopilotAuthStatus) {
     match status.kind {
         CopilotAuthStatusKind::Authenticated => {
-            println!("GitHub Copilot: authenticated (managed auth via Copilot CLI)")
+            println!("GitHub Copilot: authenticated (managed auth via Copilot CLI)");
         }
         CopilotAuthStatusKind::Unauthenticated => println!("GitHub Copilot: not authenticated"),
         CopilotAuthStatusKind::ServerUnavailable => println!("GitHub Copilot: CLI unavailable"),
@@ -65,7 +65,7 @@ pub(super) fn render_copilot_auth_status(status: CopilotAuthStatus) {
     }
 }
 
-pub(super) fn print_copilot_auth_event(event: CopilotAuthEvent) -> Result<()> {
+pub(super) fn print_copilot_auth_event(event: CopilotAuthEvent) {
     match event {
         CopilotAuthEvent::VerificationCode { url, user_code } => {
             println!("GitHub device code (copy this): {user_code}");
@@ -80,11 +80,9 @@ pub(super) fn print_copilot_auth_event(event: CopilotAuthEvent) -> Result<()> {
             }
         }
         CopilotAuthEvent::Failure { message } => {
-            tracing::error!("GitHub Copilot auth failed: {message}")
+            tracing::error!("GitHub Copilot auth failed: {message}");
         }
     }
-
-    Ok(())
 }
 
 pub(super) fn now_secs() -> u64 {

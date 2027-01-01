@@ -43,7 +43,7 @@ pub(super) async fn process_event(s: &mut Session<'_>, event: InlineEvent) -> Re
             }
         }
         InlineEvent::EditQueue { entry_id, text, target_is_steer } => {
-            steer::edit_queue(s, entry_id, &text, target_is_steer)
+            steer::edit_queue(s, entry_id, &text, target_is_steer);
         }
         // The send-time route already cancelled the pending steers.
         InlineEvent::ClearQueue => s.queue.clear(),

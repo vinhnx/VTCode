@@ -239,8 +239,7 @@ pub(crate) fn create_settings_palette_state(
     let has_config_file = manager.config_path().is_some();
     let source_path = manager
         .config_path()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| workspace.join("vtcode.toml"));
+        .map_or_else(|| workspace.join("vtcode.toml"), Path::to_path_buf);
 
     let draft = if has_config_file {
         manager.config().clone()

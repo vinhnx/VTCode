@@ -48,8 +48,7 @@ async fn exec_full_auto_default_allowlist_exposes_tools_without_native_allowed_t
     let mut defs: Vec<String> = snapshot
         .snapshot
         .as_ref()
-        .map(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect())
-        .unwrap_or_default();
+        .map_or_default(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect());
     defs.sort();
     // Modern default allowlist admits the three execution tools plus the
     // allowlisted union tool code_search. `task_tracker` is also present
@@ -117,8 +116,7 @@ async fn stale_full_auto_allowlist_falls_back_to_full_catalog_on_local_like_rout
     let mut defs: Vec<String> = snapshot
         .snapshot
         .as_ref()
-        .map(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect())
-        .unwrap_or_default();
+        .map_or_default(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect());
     defs.sort();
     let mut expected = vec![
         tools::EXEC_COMMAND.to_string(),
@@ -164,8 +162,7 @@ async fn empty_full_auto_allowlist_advertises_only_always_available_agent() {
     let defs: Vec<String> = snapshot
         .snapshot
         .as_ref()
-        .map(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect())
-        .unwrap_or_default();
+        .map_or_default(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect());
     assert_eq!(
         defs,
         vec![tools::AGENT.to_string()],
@@ -199,8 +196,7 @@ async fn narrow_valid_allowlist_filters_without_triggering_stale_fallback() {
     let defs: Vec<String> = snapshot
         .snapshot
         .as_ref()
-        .map(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect())
-        .unwrap_or_default();
+        .map_or_default(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect());
     assert_eq!(
         defs,
         vec![tools::EXEC_COMMAND.to_string(), tools::AGENT.to_string()],
@@ -243,8 +239,7 @@ async fn agent_tool_survives_restrictive_full_auto_allowlist_on_root_runner() {
     let defs: Vec<String> = snapshot
         .snapshot
         .as_ref()
-        .map(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect())
-        .unwrap_or_default();
+        .map_or_default(|defs| defs.iter().map(|tool| tool.function_name().to_string()).collect());
     assert!(
         runner.tool_permitted_for_advertisement_inner(tools::AGENT, true).await,
         "agent must be permitted for advertisement under the restrictive allowlist"

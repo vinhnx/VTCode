@@ -190,7 +190,7 @@ fn extract_trailing_location(raw: &str) -> Option<String> {
     }
 
     let suffix = &raw[idx..];
-    let digits = suffix.chars().filter(|ch| ch.is_ascii_digit()).count();
+    let digits = suffix.chars().filter(char::is_ascii_digit).count();
     (digits > 0).then(|| suffix.to_string())
 }
 

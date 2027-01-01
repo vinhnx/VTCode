@@ -59,7 +59,7 @@ impl CopilotPtyStream {
         drop(self.callback);
 
         tokio::spawn(async move {
-            progress_reporter.complete().await;
+            progress_reporter.complete();
             runtime.shutdown(header_color).await;
         });
     }

@@ -350,7 +350,7 @@ fn web_fetch_default_allowed_domains_preserves_wildcards_in_relevant_categories(
     // A future TOML change that moves a wildcard into a web-relevant
     // category will be picked up here.
     let allowed = WebFetchConfig::default().allowed_domains;
-    let wildcards: Vec<&str> = allowed.iter().map(|s| s.as_str()).filter(|s| s.starts_with("*.")).collect();
+    let wildcards: Vec<&str> = allowed.iter().map(String::as_str).filter(|s| s.starts_with("*.")).collect();
     assert!(
         wildcards.is_empty(),
         "expected no wildcards in web_fetch defaults (dev_infra/auth are excluded); got {wildcards:?}"

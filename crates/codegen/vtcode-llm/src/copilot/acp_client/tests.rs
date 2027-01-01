@@ -128,8 +128,7 @@ fn parses_shell_permission_request() {
         "possibleUrls": [{ "url": "https://github.com" }],
         "hasWriteFileRedirection": false,
         "canOfferSessionApproval": true
-    }))
-    .unwrap();
+    }));
 
     match request {
         CopilotPermissionRequest::Shell {

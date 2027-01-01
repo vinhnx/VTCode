@@ -262,7 +262,7 @@ pub(crate) fn stop_details_reasoning_detail(stop_details: &Value) -> Option<Stri
     let has_prefill = sd.get("fallback_has_prefill_claim").and_then(Value::as_bool);
     // Present only when a server-side fallback attempt could not run (rate
     // limited or overloaded); a direct retry on that model may succeed.
-    let recommended_model = sd.get("recommended_model").and_then(Value::as_str).map(str::trim).unwrap_or("");
+    let recommended_model = sd.get("recommended_model").and_then(Value::as_str).map_or("", str::trim);
     let mut detail = json!({
         "type": "stop_details",
         "category": category,
@@ -284,13 +284,10 @@ pub(crate) fn stop_details_reasoning_detail(stop_details: &Value) -> Option<Stri
 
 pub fn parse_finish_reason(stop_reason: &str) -> FinishReason {
     match stop_reason {
-        "end_turn" => FinishReason::Stop,
-        "max_tokens" => FinishReason::Length,
-        "model_context_window_exceeded" => FinishReason::Length,
-        "stop_sequence" => FinishReason::Stop,
+        "max_tokens" | "model_context_window_exceeded" => FinishReason::Length,
+        "end_turn" | "stop_sequence" => FinishReason::Stop,
         "tool_use" => FinishReason::ToolCalls,
-        "compaction" => FinishReason::Pause,
-        "pause_turn" => FinishReason::Pause,
+        "compaction" | "pause_turn" => FinishReason::Pause,
         "refusal" => FinishReason::Refusal,
         other => FinishReason::Error(other.to_string()),
     }
@@ -303,11 +300,11 @@ pub fn parse_finish_reason(stop_reason: &str) -> FinishReason {
 pub fn parse_usage(usage_value: &Value) -> Usage {
     let cache_creation_tokens = usage_value
         .get("cache_creation_input_tokens")
-        .and_then(|value| value.as_u64())
+        .and_then(Value::as_u64)
         .map(|value| value as u32);
     let cache_read_tokens = usage_value
         .get("cache_read_input_tokens")
-        .and_then(|value| value.as_u64())
+        .and_then(Value::as_u64)
         .map(|value| value as u32);
 
     // Parse iterations for fallback tracking
@@ -315,13 +312,13 @@ pub fn parse_usage(usage_value: &Value) -> Usage {
         arr.iter()
             .filter_map(|iter| {
                 let iter_type = iter.get("type").and_then(|t| t.as_str());
-                let input_tokens = iter.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                let output_tokens = iter.get("output_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+                let input_tokens = iter.get("input_tokens").and_then(Value::as_u64).unwrap_or(0) as u32;
+                let output_tokens = iter.get("output_tokens").and_then(Value::as_u64).unwrap_or(0) as u32;
                 let cache_creation = iter
                     .get("cache_creation_input_tokens")
-                    .and_then(|v| v.as_u64())
+                    .and_then(Value::as_u64)
                     .map(|v| v as u32);
-                let cache_read = iter.get("cache_read_input_tokens").and_then(|v| v.as_u64()).map(|v| v as u32);
+                let cache_read = iter.get("cache_read_input_tokens").and_then(Value::as_u64).map(|v| v as u32);
                 let model = iter.get("model").and_then(|v| v.as_str()).unwrap_or("");
 
                 Some(json!({
@@ -337,10 +334,10 @@ pub fn parse_usage(usage_value: &Value) -> Usage {
     });
 
     Usage {
-        prompt_tokens: usage_value.get("input_tokens").and_then(|it| it.as_u64()).unwrap_or(0) as u32,
-        completion_tokens: usage_value.get("output_tokens").and_then(|ot| ot.as_u64()).unwrap_or(0) as u32,
-        total_tokens: (usage_value.get("input_tokens").and_then(|it| it.as_u64()).unwrap_or(0)
-            + usage_value.get("output_tokens").and_then(|ot| ot.as_u64()).unwrap_or(0)) as u32,
+        prompt_tokens: usage_value.get("input_tokens").and_then(Value::as_u64).unwrap_or(0) as u32,
+        completion_tokens: usage_value.get("output_tokens").and_then(Value::as_u64).unwrap_or(0) as u32,
+        total_tokens: (usage_value.get("input_tokens").and_then(Value::as_u64).unwrap_or(0)
+            + usage_value.get("output_tokens").and_then(Value::as_u64).unwrap_or(0)) as u32,
         cached_prompt_tokens: cache_read_tokens,
         cache_creation_tokens,
         cache_read_tokens,

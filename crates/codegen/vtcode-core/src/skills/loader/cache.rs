@@ -58,59 +58,58 @@ fn lightweight_skill_metadata_cache()
 }
 
 pub(crate) fn get_cached_lightweight_skill_outcome(key: &LightweightSkillCacheKey) -> Option<SkillLoadOutcome> {
-    match lightweight_skill_metadata_cache().read() {
-        Ok(cache) => cache
+    if let Ok(cache) = lightweight_skill_metadata_cache().read() {
+        cache
             .get(key)
             .filter(|cached| !cached.is_expired())
-            .map(|cached| cached.outcome.clone()),
-        Err(_) => {
-            warn!("lightweight skill metadata cache lock poisoned while reading cache");
-            None
-        }
+            .map(|cached| cached.outcome.clone())
+    } else {
+        warn!("lightweight skill metadata cache lock poisoned while reading cache");
+        None
     }
 }
 
 pub(crate) fn cache_lightweight_skill_outcome(key: LightweightSkillCacheKey, outcome: &SkillLoadOutcome) {
-    match lightweight_skill_metadata_cache().write() {
-        Ok(mut cache) => {
-            if cache.len() >= LIGHTWEIGHT_SKILL_CACHE_MAX_ENTRIES && !cache.contains_key(&key) {
-                let expired: Vec<_> = cache
-                    .iter()
-                    .filter(|(_, value)| value.is_expired())
-                    .map(|(cache_key, _)| cache_key.clone())
-                    .collect();
+    if let Ok(mut cache) = lightweight_skill_metadata_cache().write() {
+        if cache.len() >= LIGHTWEIGHT_SKILL_CACHE_MAX_ENTRIES && !cache.contains_key(&key) {
+            let expired: Vec<_> = cache
+                .iter()
+                .filter(|(_, value)| value.is_expired())
+                .map(|(cache_key, _)| cache_key.clone())
+                .collect();
 
-                for cache_key in expired {
-                    cache.remove(&cache_key);
-                }
-
-                if cache.len() >= LIGHTWEIGHT_SKILL_CACHE_MAX_ENTRIES {
-                    let oldest_key = cache
-                        .iter()
-                        .min_by_key(|(_, value)| value.timestamp)
-                        .map(|(cache_key, _)| cache_key.clone());
-                    if let Some(oldest_key) = oldest_key {
-                        cache.remove(&oldest_key);
-                    }
-                }
+            for cache_key in expired {
+                cache.remove(&cache_key);
             }
 
-            cache.insert(
-                key,
-                CachedLightweightSkillOutcome {
-                    outcome: outcome.clone(),
-                    timestamp: SystemTime::now(),
-                },
-            );
+            if cache.len() >= LIGHTWEIGHT_SKILL_CACHE_MAX_ENTRIES {
+                let oldest_key = cache
+                    .iter()
+                    .min_by_key(|(_, value)| value.timestamp)
+                    .map(|(cache_key, _)| cache_key.clone());
+                if let Some(oldest_key) = oldest_key {
+                    cache.remove(&oldest_key);
+                }
+            }
         }
-        Err(_) => warn!("lightweight skill metadata cache lock poisoned while writing cache"),
+
+        cache.insert(
+            key,
+            CachedLightweightSkillOutcome {
+                outcome: outcome.clone(),
+                timestamp: SystemTime::now(),
+            },
+        );
+    } else {
+        warn!("lightweight skill metadata cache lock poisoned while writing cache");
     }
 }
 
 #[cfg(test)]
 pub(crate) fn clear_lightweight_skill_metadata_cache() {
-    match lightweight_skill_metadata_cache().write() {
-        Ok(mut cache) => cache.clear(),
-        Err(_) => warn!("lightweight skill metadata cache lock poisoned while clearing cache"),
+    if let Ok(mut cache) = lightweight_skill_metadata_cache().write() {
+        cache.clear();
+    } else {
+        warn!("lightweight skill metadata cache lock poisoned while clearing cache");
     }
 }

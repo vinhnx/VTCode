@@ -73,11 +73,11 @@ pub(super) fn push_capped_context_line(
     max_chars: usize,
 ) -> bool {
     let first = value.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("");
-    if !first.is_empty() {
+    if first.is_empty() {
+        false
+    } else {
         description_lines.push(format!("{label}: {}", vtcode_commons::formatting::truncate_middle(first, max_chars)));
         true
-    } else {
-        false
     }
 }
 

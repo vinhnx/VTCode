@@ -117,12 +117,12 @@ fn collect_search_terms(path: &str, value: &TomlValue, parts: &mut Vec<String>) 
                 collect_search_terms(&child_path, child, parts);
             }
         }
-        _ => {}
+        TomlValue::Datetime(_) => {}
     }
 }
 
 pub(super) fn sorted_table_keys(table: &toml::map::Map<String, TomlValue>) -> Vec<&str> {
-    let mut keys: Vec<&str> = table.keys().map(|s| s.as_str()).collect();
+    let mut keys: Vec<&str> = table.keys().map(String::as_str).collect();
     keys.sort();
     keys
 }
@@ -154,7 +154,7 @@ pub(super) fn summarize_value(value: &TomlValue) -> String {
             let count = count_leaf_entries(value);
             format!("{} setting{}", count, if count == 1 { "" } else { "s" })
         }
-        _ => "<unsupported>".to_string(),
+        TomlValue::Datetime(_) => "<unsupported>".to_string(),
     }
 }
 

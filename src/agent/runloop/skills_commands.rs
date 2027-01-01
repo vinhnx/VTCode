@@ -388,17 +388,14 @@ async fn detect_mentioned_skills(user_input: &str, workspace: PathBuf) -> Result
     let manifests: Vec<SkillManifest> = discovery_result.skills.iter().map(|s| s.manifest.clone()).collect();
 
     // Detect mentions with workspace-aware routing config.
-    let detection_options = ConfigManager::load_from_workspace(&workspace)
-        .ok()
-        .map(|manager| {
-            let skills = &manager.config().skills;
-            SkillMentionDetectionOptions {
-                enable_auto_trigger: skills.enable_auto_trigger,
-                enable_description_matching: skills.enable_description_matching,
-                min_keyword_matches: skills.min_keyword_matches,
-            }
-        })
-        .unwrap_or_default();
+    let detection_options = ConfigManager::load_from_workspace(&workspace).ok().map_or_default(|manager| {
+        let skills = &manager.config().skills;
+        SkillMentionDetectionOptions {
+            enable_auto_trigger: skills.enable_auto_trigger,
+            enable_description_matching: skills.enable_description_matching,
+            min_keyword_matches: skills.min_keyword_matches,
+        }
+    });
     let mentioned_names = detect_skill_mentions_with_options(user_input, &manifests, &detection_options);
 
     // Load the mentioned skills

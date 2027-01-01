@@ -21,9 +21,7 @@ fn first_party_provider(model: &str) -> AnthropicProvider {
 }
 
 fn split_betas(header: Option<String>) -> Vec<String> {
-    header
-        .map(|header| header.split(", ").map(str::to_string).collect())
-        .unwrap_or_default()
+    header.map_or_default(|header| header.split(", ").map(str::to_string).collect())
 }
 
 fn body_has(request: &wiremock::Request, key: &str, value: Option<&str>) -> bool {

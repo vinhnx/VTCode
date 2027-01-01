@@ -331,8 +331,7 @@ fn merge_from_dir(by_id: &mut HashMap<String, FewShotExample>, dir: &Path) {
                 && path
                     .extension()
                     .and_then(|ext| ext.to_str())
-                    .map(|ext| ext.eq_ignore_ascii_case("md"))
-                    .unwrap_or(false)
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
         })
         .collect();
     paths.sort();
@@ -361,18 +360,11 @@ fn merge_from_dir(by_id: &mut HashMap<String, FewShotExample>, dir: &Path) {
             continue;
         }
 
-        match parse_example(stem, &raw, &path) {
-            Ok(example) => {
-                by_id.insert(stem.to_string(), example);
-            }
-            Err(err) => {
-                warn!("few_shot: failed to parse {}: {err}", path.display());
-            }
-        }
+        by_id.insert(stem.to_string(), parse_example(stem, &raw, &path));
     }
 }
 
-fn parse_example(fallback_id: &str, raw: &str, source_path: &Path) -> Result<FewShotExample, String> {
+fn parse_example(fallback_id: &str, raw: &str, source_path: &Path) -> FewShotExample {
     let (frontmatter, body) = parse_frontmatter(raw);
     let id = frontmatter
         .id
@@ -380,18 +372,18 @@ fn parse_example(fallback_id: &str, raw: &str, source_path: &Path) -> Result<Few
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| fallback_id.to_string());
     let tags = frontmatter.tags.unwrap_or_default();
-    let summary = frontmatter.summary.map(|value| value.trim().to_string()).unwrap_or_default();
+    let summary = frontmatter.summary.map_or_default(|value| value.trim().to_string());
     let body = body.trim().to_string();
     let token_count = estimate_tokens(&body);
 
-    Ok(FewShotExample {
+    FewShotExample {
         id,
         tags,
         summary,
         body,
         token_count,
         source_path: source_path.to_path_buf(),
-    })
+    }
 }
 
 fn parse_frontmatter(raw: &str) -> (FewShotFrontmatter, String) {
@@ -421,7 +413,7 @@ fn tokenize(query: &str) -> Vec<String> {
     query
         .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
         .filter(|token| !token.is_empty())
-        .map(|token| token.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
         .collect()
 }
 
@@ -456,7 +448,7 @@ mod tests {
         let token_count = estimate_tokens(body);
         FewShotExample {
             id: id.to_string(),
-            tags: tags.iter().map(|s| s.to_string()).collect(),
+            tags: tags.iter().map(ToString::to_string).collect(),
             summary: String::new(),
             body: body.to_string(),
             token_count,

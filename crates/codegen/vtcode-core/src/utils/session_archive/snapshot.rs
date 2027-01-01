@@ -160,8 +160,7 @@ impl SessionListing {
         self.path
             .file_stem()
             .and_then(|value| value.to_str())
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| self.path.display().to_string())
+            .map_or_else(|| self.path.display().to_string(), ToString::to_string)
     }
 
     /// Return an identifier that is safe to advertise as an archive resume target.
@@ -185,7 +184,7 @@ impl SessionListing {
 
     /// Archive file size in bytes, zero when the file cannot be inspected.
     pub fn size_bytes(&self) -> u64 {
-        std::fs::metadata(&self.path).map(|metadata| metadata.len()).unwrap_or(0)
+        std::fs::metadata(&self.path).map_or(0, |metadata| metadata.len())
     }
 
     /// Snapshot end time as unix seconds, zero when out of range.

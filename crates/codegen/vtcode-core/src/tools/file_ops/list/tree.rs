@@ -31,11 +31,11 @@ pub(super) async fn execute_tree_view(tool: &FileOpsTool, input: &ListInput) -> 
     let search_path = tool.normalize_list_path(input).await?;
 
     if !fs::try_exists(&search_path).await.unwrap_or(false) {
-        let suggestion = tool.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any).await;
+        let suggestion = tool.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any);
         return Err(anyhow!("Path '{}' does not exist{}", input.path, suggestion,));
     }
 
-    if tool.should_exclude(&search_path).await {
+    if tool.should_exclude(&search_path) {
         return Err(anyhow!("Path '{}' is excluded by .vtcodegitignore", input.path));
     }
 
@@ -54,7 +54,7 @@ pub(super) async fn execute_tree_view(tool: &FileOpsTool, input: &ListInput) -> 
         let is_dir = entry.is_dir;
         // The walker's own type is already in hand, so the ignore matcher does
         // not need to stat again to learn `is_dir`.
-        if tool.should_exclude_with_file_type(&path, entry.file_type).await {
+        if tool.should_exclude_with_file_type(&path, entry.file_type) {
             continue;
         }
 

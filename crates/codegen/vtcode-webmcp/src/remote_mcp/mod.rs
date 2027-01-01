@@ -367,9 +367,8 @@ impl RemoteMcpHandler {
                 continue;
             }
 
-            let declared_size = match usize::try_from(file.size_bytes) {
-                Ok(size) => size,
-                Err(_) => continue,
+            let Ok(declared_size) = usize::try_from(file.size_bytes) else {
+                continue;
             };
             let remaining_bytes = self.max_scan_bytes.saturating_sub(scanned_bytes);
             if declared_size > remaining_bytes {
@@ -718,13 +717,11 @@ async fn legacy_message_handler(
     if !content_type {
         return (StatusCode::UNSUPPORTED_MEDIA_TYPE, "MCP messages require application/json").into_response();
     }
-    let body = match body::to_bytes(request.into_body(), endpoint.config.max_request_body_bytes).await {
-        Ok(body) => body,
-        Err(_) => return (StatusCode::PAYLOAD_TOO_LARGE, "MCP request body is too large").into_response(),
+    let Ok(body) = body::to_bytes(request.into_body(), endpoint.config.max_request_body_bytes).await else {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "MCP request body is too large").into_response();
     };
-    let message = match serde_json::from_slice::<ClientJsonRpcMessage>(&body) {
-        Ok(message) => message,
-        Err(_) => return (StatusCode::BAD_REQUEST, "invalid MCP JSON-RPC message").into_response(),
+    let Ok(message) = serde_json::from_slice::<ClientJsonRpcMessage>(&body) else {
+        return (StatusCode::BAD_REQUEST, "invalid MCP JSON-RPC message").into_response();
     };
     let Some(sender) = endpoint.legacy_sender(&session_id).await else {
         return (StatusCode::NOT_FOUND, "MCP session is unknown or expired").into_response();

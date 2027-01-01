@@ -110,8 +110,7 @@ pub(super) fn capture_turn_request_snapshot(
     let turn_timeout_secs = ctx
         .vt_cfg
         .as_ref()
-        .map(|cfg| cfg.optimization.agent_execution.max_execution_time_secs)
-        .unwrap_or(DEFAULT_TURN_TIMEOUT_SECS);
+        .map_or(DEFAULT_TURN_TIMEOUT_SECS, |cfg| cfg.optimization.agent_execution.max_execution_time_secs);
     let openai_prompt_cache_key_mode = prompt_cache_config.providers.openai.prompt_cache_key_mode.clone();
     let full_auto = ctx.full_auto;
     let capabilities = uni::ProviderCapabilities::detect(&**ctx.provider_client, &active_model);

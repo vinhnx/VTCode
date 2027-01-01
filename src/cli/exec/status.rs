@@ -78,14 +78,13 @@ impl ExecProgramStatus {
                 ProgramState::Working => "Working",
                 ProgramState::Done => "Completed",
                 ProgramState::Error => "Failed",
-                ProgramState::Idle => "Idle",
+                ProgramState::Idle | ProgramState::Clear => "Idle",
                 // Unreachable today (exec never reports blocked), kept
                 // explicit so a future caller cannot silently inherit a
                 // wrong label.
                 ProgramState::Blocked => "Waiting for guidance",
                 // Unused: Clear encodes content-free above; the arm exists
                 // only for exhaustiveness.
-                ProgramState::Clear => "Idle",
             };
             encode_report(&self.id, state, None, None, vtcode_config::constants::app::DISPLAY_NAME, message)
         };

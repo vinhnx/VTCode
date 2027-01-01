@@ -88,7 +88,7 @@ fn appended_rows_keep_the_readers_scroll_and_rewrites_rebuild() {
             .process_key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE))
             .is_none()
     );
-    let scrolled = session.background_viewer_probe().map(|probe| probe.2).unwrap_or_default();
+    let scrolled = session.background_viewer_probe().map_or_default(|probe| probe.2);
     assert!(scrolled > 0, "PageUp scrolls the child transcript");
 
     let mut grown = rows("row", 80);

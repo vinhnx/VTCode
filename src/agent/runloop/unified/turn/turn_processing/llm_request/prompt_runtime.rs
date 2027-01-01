@@ -112,8 +112,7 @@ fn render_tool_names(tool_snapshot: &SessionToolCatalogSnapshot) -> String {
         .map(|tool| {
             tool.function
                 .as_ref()
-                .map(|function| function.name.as_str())
-                .unwrap_or(tool.tool_type.as_str())
+                .map_or(tool.tool_type.as_str(), |function| function.name.as_str())
         })
         .collect();
     names.sort_unstable();

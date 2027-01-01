@@ -47,7 +47,7 @@ impl DesktopView {
                                 .test_support()
                                 .flex_1()
                                 .min_w_0()
-                                .when(enabled, |row| row.cursor_pointer())
+                                .when(enabled, Styled::cursor_pointer)
                                 .flex()
                                 .items_center()
                                 .gap_3()

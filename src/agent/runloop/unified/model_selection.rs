@@ -176,37 +176,27 @@ pub(crate) async fn finalize_model_selection(
             selected_provider_config(&selection, &auth_cfg, config, &api_key),
         )
         .context("Failed to initialize provider for the selected model")?;
-        let mapping = match ReasoningEffortMapper::resolve(
+        let mapping = if let Ok(mapping) = ReasoningEffortMapper::resolve(
             new_client.as_ref(),
             &selection.model,
             selection.reasoning,
             auth_cfg.agent.allow_reasoning_effort_downgrade,
         ) {
-            Ok(mapping) => mapping,
-            Err(_) => {
-                // Best-effort for any effort the new model does not support,
-                // inherited or explicitly picked in the picker: a stored
-                // `medium` must not block switching to routes like
-                // `merge-gateway/zai/glm-5.3-flash` (`low/high/max`) or
-                // `moonshot/kimi-k3`, and an unsupported inherited effort
-                // must fall back to the model's highest supported effort
-                // (nearest-lower mapping) instead of failing the switch.
-                let requested = selection.reasoning;
-                let supported = new_client.supported_reasoning_efforts(&selection.model);
-                match best_effort_reasoning(requested, supported) {
-                    Some(effective) => {
-                        selection.reasoning = effective;
-                        vtcode_core::llm::reasoning_effort::ReasoningEffortMapping { requested, effective }
-                    }
-                    None => {
-                        selection.reasoning = vtcode_core::config::types::ReasoningEffortLevel::None;
-                        vtcode_core::llm::reasoning_effort::ReasoningEffortMapping {
-                            requested,
-                            effective: selection.reasoning,
-                        }
-                    }
-                }
-            }
+            mapping
+        } else {
+            // Best-effort for any effort the new model does not support,
+            // inherited or explicitly picked in the picker: a stored
+            // `medium` must not block switching to routes like
+            // `merge-gateway/zai/glm-5.3-flash` (`low/high/max`) or
+            // `moonshot/kimi-k3`, and an unsupported inherited effort
+            // must fall back to the model's highest supported effort
+            // (nearest-lower mapping) instead of failing the switch.
+            let requested = selection.reasoning;
+            let supported = new_client.supported_reasoning_efforts(&selection.model);
+            let effective = best_effort_reasoning(requested, supported)
+                .unwrap_or(vtcode_core::config::types::ReasoningEffortLevel::None);
+            selection.reasoning = effective;
+            vtcode_core::llm::reasoning_effort::ReasoningEffortMapping { requested, effective }
         };
         let rig_payload = selection
             .provider_enum
@@ -232,14 +222,13 @@ pub(crate) async fn finalize_model_selection(
         // persists into the saved config for the new model.
         if selection.reasoning != vtcode_core::config::types::ReasoningEffortLevel::None {
             let supported = vtcode_config::models::model_catalog_entry(&provider_name, &selection.model)
-                .map(|entry| {
+                .map_or_default(|entry| {
                     entry
                         .reasoning_efforts
                         .iter()
                         .map(|effort| (*effort).to_owned())
                         .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
+                });
             let supported_refs: Vec<&str> = supported.iter().map(String::as_str).collect();
             if let Some(effective) = best_effort_reasoning(selection.reasoning, &supported_refs) {
                 selection.reasoning = effective;
@@ -466,7 +455,7 @@ async fn resolve_runtime_api_key(
         return Ok(String::new());
     }
 
-    let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+    let storage_mode = vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode);
     let resolved = vtcode_config::api_keys::resolve_credential_with_mode(
         &selection.provider,
         &selection.env_key,

@@ -35,12 +35,11 @@ impl ToolRegistry {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub(super) async fn visible_policy_names(
+    pub(super) fn visible_policy_names(
         &self,
         session_tools_config: crate::tools::handlers::SessionToolsConfig,
     ) -> Vec<String> {
         self.model_tools(session_tools_config)
-            .await
             .iter()
             .map(|tool| self.resolve_runtime_policy_name(tool.function_name()))
             .collect()
@@ -122,7 +121,7 @@ impl ToolRegistry {
             .iter()
             .map(|tool| self.resolve_runtime_policy_name(tool))
             .collect();
-        let visible_policy_names = self.visible_policy_names(session_tools_config.clone()).await;
+        let visible_policy_names = self.visible_policy_names(session_tools_config.clone());
         #[cfg(test)]
         test_hooks.pause_after_enable_snapshot().await;
         self.policy_gateway
@@ -130,7 +129,7 @@ impl ToolRegistry {
             .await;
     }
 
-    pub async fn set_enforce_safe_mode_prompts(&self, enabled: bool) {
+    pub fn set_enforce_safe_mode_prompts(&self, enabled: bool) {
         self.policy_gateway.set_enforce_safe_mode_prompts(enabled);
     }
 
@@ -357,10 +356,7 @@ impl ToolRegistry {
             .map(|registration| {
                 (
                     registration.default_permission().unwrap_or(ToolPolicy::Prompt),
-                    registration
-                        .behavior()
-                        .map(|behavior| behavior.safe_mode_prompt)
-                        .unwrap_or(false),
+                    registration.behavior().is_some_and(|behavior| behavior.safe_mode_prompt),
                 )
             })
             .or_else(|| {
@@ -389,12 +385,9 @@ impl ToolRegistry {
     }
 
     async fn evaluate_mcp_tool_policy(&self, full_name: &str, tool_name: &str) -> Result<ToolPermissionDecision> {
-        let provider = match self.find_mcp_provider(tool_name).await {
-            Some(provider) => provider,
-            None => {
-                // Unknown provider for this tool; default to prompt for safety
-                return Ok(ToolPermissionDecision::Prompt);
-            }
+        let Some(provider) = self.find_mcp_provider(tool_name).await else {
+            // Unknown provider for this tool; default to prompt for safety
+            return Ok(ToolPermissionDecision::Prompt);
         };
 
         {
@@ -411,8 +404,7 @@ impl ToolRegistry {
             let policy_guard = policy_arc.lock().await;
             policy_guard
                 .as_ref()
-                .map(|m| m.get_mcp_tool_policy(&provider, tool_name))
-                .unwrap_or(ToolPolicy::Prompt)
+                .map_or(ToolPolicy::Prompt, |m| m.get_mcp_tool_policy(&provider, tool_name))
         };
         match mcp_decision {
             ToolPolicy::Allow => Ok(ToolPermissionDecision::Allow),
@@ -666,7 +658,7 @@ mod tests {
         // safe-mode tools even when the agent overlay (or persisted policy)
         // says Allow.
         let (_temp, registry) = registry_with_persisted_policy(tools::EXEC_COMMAND, ToolPolicy::Allow).await;
-        registry.set_enforce_safe_mode_prompts(true).await;
+        registry.set_enforce_safe_mode_prompts(true);
         registry
             .apply_runtime_tool_policy_overrides(&overlay(tools::EXEC_COMMAND, ToolPolicy::Allow))
             .await;

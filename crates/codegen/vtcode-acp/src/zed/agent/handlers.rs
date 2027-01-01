@@ -72,7 +72,7 @@ where
                 let agent = Arc::clone(&agent);
                 move |req: InitializeRequest, request_cx: Responder<InitializeResponse>, _cx| {
                     let agent = Arc::clone(&agent);
-                    async move { handle_initialize(agent, req, request_cx).await }
+                    async move { handle_initialize(agent, req, request_cx) }
                 }
             },
             on_receive_request!(),
@@ -80,7 +80,7 @@ where
         .on_receive_request(
             {
                 move |_req: AuthenticateRequest, request_cx: Responder<AuthenticateResponse>, _cx| async move {
-                    handle_authenticate(request_cx).await
+                    handle_authenticate(request_cx)
                 }
             },
             on_receive_request!(),
@@ -110,7 +110,7 @@ where
                 let agent = Arc::clone(&agent);
                 move |req: SetSessionConfigOptionRequest, request_cx: Responder<SetSessionConfigOptionResponse>, _cx| {
                     let agent = Arc::clone(&agent);
-                    async move { handle_set_session_config_option(agent, req, request_cx).await }
+                    async move { handle_set_session_config_option(agent, req, request_cx) }
                 }
             },
             on_receive_request!(),
@@ -120,7 +120,7 @@ where
                 let agent = Arc::clone(&agent);
                 move |req: ListSessionsRequest, request_cx: Responder<ListSessionsResponse>, _cx| {
                     let agent = Arc::clone(&agent);
-                    async move { handle_list_sessions(agent, req, request_cx).await }
+                    async move { handle_list_sessions(agent, req, request_cx) }
                 }
             },
             on_receive_request!(),
@@ -140,7 +140,7 @@ where
                 let agent = Arc::clone(&agent);
                 move |req: CloseSessionRequest, request_cx: Responder<CloseSessionResponse>, _cx| {
                     let agent = Arc::clone(&agent);
-                    async move { handle_close_session(agent, req, request_cx).await }
+                    async move { handle_close_session(agent, req, request_cx) }
                 }
             },
             on_receive_request!(),
@@ -150,7 +150,7 @@ where
                 let agent = Arc::clone(&agent);
                 move |req: DeleteSessionRequest, request_cx: Responder<DeleteSessionResponse>, _cx| {
                     let agent = Arc::clone(&agent);
-                    async move { handle_delete_session(agent, req, request_cx).await }
+                    async move { handle_delete_session(agent, req, request_cx) }
                 }
             },
             on_receive_request!(),
@@ -158,7 +158,7 @@ where
         .on_receive_request(
             {
                 move |_req: LogoutRequest, request_cx: Responder<LogoutResponse>, _cx| async move {
-                    handle_logout(request_cx).await
+                    handle_logout(request_cx)
                 }
             },
             on_receive_request!(),
@@ -168,7 +168,7 @@ where
                 let agent = Arc::clone(&agent);
                 move |req: PromptRequest, request_cx: Responder<PromptResponse>, cx| {
                     let agent = Arc::clone(&agent);
-                    async move { handle_prompt(agent, req, request_cx, cx).await }
+                    async move { handle_prompt(agent, req, request_cx, cx) }
                 }
             },
             on_receive_request!(),
@@ -178,14 +178,17 @@ where
                 let agent = Arc::clone(&agent);
                 move |notif: CancelNotification, _cx: ConnectionTo<Client>| {
                     let agent = Arc::clone(&agent);
-                    async move { handle_cancel(agent, notif).await }
+                    async move {
+                        handle_cancel(agent, notif);
+                        Ok(())
+                    }
                 }
             },
             on_receive_notification!(),
         )
 }
 
-async fn handle_initialize(
+fn handle_initialize(
     agent: Arc<ZedAgent>,
     args: InitializeRequest,
     request_cx: Responder<InitializeResponse>,
@@ -242,7 +245,7 @@ fn build_auth_methods() -> Vec<acp::AuthMethod> {
     ]
 }
 
-async fn handle_authenticate(request_cx: Responder<AuthenticateResponse>) -> Result<(), SdkError> {
+fn handle_authenticate(request_cx: Responder<AuthenticateResponse>) -> Result<(), SdkError> {
     request_cx.respond(AuthenticateResponse::default())
 }
 
@@ -264,21 +267,21 @@ async fn handle_load_session(
     request_cx.respond(response)
 }
 
-async fn handle_set_session_config_option(
+fn handle_set_session_config_option(
     agent: Arc<ZedAgent>,
     req: SetSessionConfigOptionRequest,
     request_cx: Responder<SetSessionConfigOptionResponse>,
 ) -> Result<(), SdkError> {
-    let response = agent.set_session_config_option(req).await?;
+    let response = agent.set_session_config_option(req)?;
     request_cx.respond(response)
 }
 
-async fn handle_list_sessions(
+fn handle_list_sessions(
     agent: Arc<ZedAgent>,
     req: ListSessionsRequest,
     request_cx: Responder<ListSessionsResponse>,
 ) -> Result<(), SdkError> {
-    let response = agent.list_sessions(req).await?;
+    let response = agent.list_sessions(req);
     request_cx.respond(response)
 }
 
@@ -291,39 +294,38 @@ async fn handle_resume_session(
     request_cx.respond(response)
 }
 
-async fn handle_close_session(
+fn handle_close_session(
     agent: Arc<ZedAgent>,
     req: CloseSessionRequest,
     request_cx: Responder<CloseSessionResponse>,
 ) -> Result<(), SdkError> {
-    let response = agent.close_session(req).await?;
+    let response = agent.close_session(req)?;
     request_cx.respond(response)
 }
 
-async fn handle_delete_session(
+fn handle_delete_session(
     agent: Arc<ZedAgent>,
     req: DeleteSessionRequest,
     request_cx: Responder<DeleteSessionResponse>,
 ) -> Result<(), SdkError> {
-    let response = agent.delete_session(req).await?;
+    let response = agent.delete_session(req)?;
     request_cx.respond(response)
 }
 
-async fn handle_logout(request_cx: Responder<LogoutResponse>) -> Result<(), SdkError> {
+fn handle_logout(request_cx: Responder<LogoutResponse>) -> Result<(), SdkError> {
     // No server-side auth token is issued (`handle_authenticate` returns the
     // default success without a token; credentials live in the client's env /
     // terminal login flow), so logout is a no-op success consistent with it.
     request_cx.respond(LogoutResponse::new())
 }
 
-async fn handle_cancel(agent: Arc<ZedAgent>, notif: CancelNotification) -> Result<(), SdkError> {
+fn handle_cancel(agent: Arc<ZedAgent>, notif: CancelNotification) {
     if let Some(session) = agent.session_handle(&notif.session_id) {
         session.cancel.cancel();
     }
-    Ok(())
 }
 
-async fn handle_prompt(
+fn handle_prompt(
     agent: Arc<ZedAgent>,
     req: PromptRequest,
     request_cx: Responder<PromptResponse>,
@@ -453,9 +455,9 @@ async fn run_prompt(
 
     let mut plan = PlanProgress::new(tools_allowed);
     if plan.has_entries() {
-        drop(agent.send_plan_update(&args.session_id, &plan).await);
+        drop(agent.send_plan_update(&args.session_id, &plan));
         if plan.complete_analysis() {
-            drop(agent.send_plan_update(&args.session_id, &plan).await);
+            drop(agent.send_plan_update(&args.session_id, &plan));
         }
     }
 
@@ -465,7 +467,7 @@ async fn run_prompt(
             model: session_model.clone(),
             stream: true,
             tools: tool_definitions,
-            tool_choice: agent.tool_choice(tools_allowed),
+            tool_choice: Some(agent.tool_choice(tools_allowed)),
             reasoning_effort,
             ..Default::default()
         };
@@ -478,7 +480,7 @@ async fn run_prompt(
         };
         let mut stream = opened?;
 
-        drop(agent.advance_plan_to_response(&args.session_id, &mut plan).await);
+        drop(agent.advance_plan_to_response(&args.session_id, &mut plan));
 
         loop {
             let Some(next) = session.cancel.race(stream.next()).await else {
@@ -505,47 +507,30 @@ async fn run_prompt(
                     if !delta.is_empty() {
                         assistant_message.push_str(&delta);
                         let chunk = text_chunk(delta);
-                        drop(
-                            agent
-                                .send_update(&args.session_id, acp::SessionUpdate::AgentMessageChunk(chunk))
-                                .await,
-                        );
+                        drop(agent.send_update(&args.session_id, acp::SessionUpdate::AgentMessageChunk(chunk)));
                     }
                 }
                 LLMStreamEvent::Reasoning { delta } => {
                     if !delta.is_empty() {
                         let chunk = text_chunk(delta);
-                        drop(
-                            agent
-                                .send_update(&args.session_id, acp::SessionUpdate::AgentThoughtChunk(chunk))
-                                .await,
-                        );
+                        drop(agent.send_update(&args.session_id, acp::SessionUpdate::AgentThoughtChunk(chunk)));
                     }
                 }
-                LLMStreamEvent::ReasoningStage { .. } => {}
-                LLMStreamEvent::ReasoningSignature { .. } => {}
+                LLMStreamEvent::ReasoningStage { .. } | LLMStreamEvent::ReasoningSignature { .. } => {}
                 LLMStreamEvent::Completed { response } => {
                     if assistant_message.is_empty()
                         && let Some(content) = response.content
                     {
                         if !content.is_empty() {
                             let chunk = text_chunk(content.clone());
-                            drop(
-                                agent
-                                    .send_update(&args.session_id, acp::SessionUpdate::AgentMessageChunk(chunk))
-                                    .await,
-                            );
+                            drop(agent.send_update(&args.session_id, acp::SessionUpdate::AgentMessageChunk(chunk)));
                         }
                         assistant_message.push_str(&content);
                     }
 
                     if let Some(reasoning) = response.reasoning.filter(|reasoning| !reasoning.is_empty()) {
                         let chunk = text_chunk(reasoning);
-                        drop(
-                            agent
-                                .send_update(&args.session_id, acp::SessionUpdate::AgentThoughtChunk(chunk))
-                                .await,
-                        );
+                        drop(agent.send_update(&args.session_id, acp::SessionUpdate::AgentThoughtChunk(chunk)));
                     }
 
                     stop_reason = ZedAgent::stop_reason_from_finish(response.finish_reason);
@@ -559,7 +544,7 @@ async fn run_prompt(
                 messages: Arc::new(messages.clone()),
                 model: session_model.clone(),
                 tools: tool_definitions.clone(),
-                tool_choice: agent.tool_choice(tools_allowed),
+                tool_choice: Some(agent.tool_choice(tools_allowed)),
                 reasoning_effort,
                 ..Default::default()
             };
@@ -573,7 +558,7 @@ async fn run_prompt(
 
             if tools_allowed && let Some(tool_calls) = response.tool_calls.clone().filter(|calls| !calls.is_empty()) {
                 if plan.start_context() {
-                    drop(agent.send_plan_update(&args.session_id, &plan).await);
+                    drop(agent.send_plan_update(&args.session_id, &plan));
                 }
                 agent.push_message(
                     &session,
@@ -587,7 +572,7 @@ async fn run_prompt(
                     }
                 };
                 if plan.complete_context() {
-                    drop(agent.send_plan_update(&args.session_id, &plan).await);
+                    drop(agent.send_plan_update(&args.session_id, &plan));
                 }
                 for result in tool_results {
                     agent.push_message(&session, Message::tool_response(result.tool_call_id, result.llm_response));
@@ -611,17 +596,13 @@ async fn run_prompt(
 
             if let Some(content) = &response.content {
                 if !content.is_empty() {
-                    drop(agent.advance_plan_to_response(&args.session_id, &mut plan).await);
+                    drop(agent.advance_plan_to_response(&args.session_id, &mut plan));
                     if session.cancel.is_cancelled() {
                         stop_reason = acp::StopReason::Cancelled;
                         break;
                     }
                     let chunk = text_chunk(content.clone());
-                    drop(
-                        agent
-                            .send_update(&args.session_id, acp::SessionUpdate::AgentMessageChunk(chunk))
-                            .await,
-                    );
+                    drop(agent.send_update(&args.session_id, acp::SessionUpdate::AgentMessageChunk(chunk)));
                 }
                 assistant_message = content.clone();
             }
@@ -632,11 +613,7 @@ async fn run_prompt(
                     break;
                 }
                 let chunk = text_chunk(reasoning);
-                drop(
-                    agent
-                        .send_update(&args.session_id, acp::SessionUpdate::AgentThoughtChunk(chunk))
-                        .await,
-                );
+                drop(agent.send_update(&args.session_id, acp::SessionUpdate::AgentThoughtChunk(chunk)));
             }
 
             stop_reason = ZedAgent::stop_reason_from_finish(response.finish_reason);
@@ -650,10 +627,10 @@ async fn run_prompt(
 
     if stop_reason != acp::StopReason::Cancelled {
         if plan.complete_context() {
-            drop(agent.send_plan_update(&args.session_id, &plan).await);
+            drop(agent.send_plan_update(&args.session_id, &plan));
         }
         if plan.complete_response() {
-            drop(agent.send_plan_update(&args.session_id, &plan).await);
+            drop(agent.send_plan_update(&args.session_id, &plan));
         }
     }
 

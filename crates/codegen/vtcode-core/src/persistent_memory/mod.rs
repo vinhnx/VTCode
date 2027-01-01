@@ -817,7 +817,7 @@ pub async fn forget_planned_persistent_memory_matches(
 }
 
 fn effective_persistent_memory_config(vt_cfg: Option<&VTCodeConfig>) -> PersistentMemoryConfig {
-    let mut config = vt_cfg.map(|cfg| cfg.agent.persistent_memory.clone()).unwrap_or_default();
+    let mut config = vt_cfg.map_or_default(|cfg| cfg.agent.persistent_memory.clone());
     if let Some(cfg) = vt_cfg {
         config.enabled = cfg.persistent_memory_enabled();
     }

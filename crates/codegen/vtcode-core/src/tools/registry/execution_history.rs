@@ -183,7 +183,7 @@ impl ToolExecutionHistory {
         if !tool_intent::is_command_tool(tool_name) || tool_intent::classify_tool_intent(tool_name, args).mutating {
             return None;
         }
-        *self.files_changed_at.read().unwrap_or_else(|e| e.into_inner())
+        *self.files_changed_at.read().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub(super) fn begin_tracker_request(&self) {
@@ -216,7 +216,7 @@ impl ToolExecutionHistory {
 
     /// Total number of execution records currently stored.
     pub(crate) fn len(&self) -> usize {
-        self.records.read().unwrap_or_else(|e| e.into_inner()).len()
+        self.records.read().unwrap_or_else(|poisoned| poisoned.into_inner()).len()
     }
 
     /// Whether no execution records are currently stored.
@@ -250,7 +250,7 @@ impl ToolExecutionHistory {
     /// Run `f` against a shared read of the records; poisoned locks recover
     /// via `into_inner` without losing the history.
     fn with_records<T>(&self, f: impl FnOnce(&VecDeque<ToolExecutionRecord>) -> T) -> T {
-        let guard = self.records.read().unwrap_or_else(|e| e.into_inner());
+        let guard = self.records.read().unwrap_or_else(|poisoned| poisoned.into_inner());
         f(&guard)
     }
 }

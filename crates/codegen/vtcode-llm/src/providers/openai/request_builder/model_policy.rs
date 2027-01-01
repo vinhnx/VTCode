@@ -112,8 +112,7 @@ pub(super) fn default_text_verbosity_for_model(model: &str) -> Option<VerbosityL
 
 pub(super) fn allows_sampling_parameters(model: &str, reasoning_effort: Option<ReasoningEffortLevel>) -> bool {
     let supports_sampling = vtcode_config::models::model_catalog_entry("openai", model)
-        .map(|entry| entry.supports_sampling)
-        .unwrap_or_else(|| !SAMPLING_DISABLED_MODELS.contains(&model));
+        .map_or_else(|| !SAMPLING_DISABLED_MODELS.contains(&model), |entry| entry.supports_sampling);
     if !supports_sampling {
         false
     } else if GATED_SAMPLING_MODELS.contains(&model) {

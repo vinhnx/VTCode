@@ -201,8 +201,7 @@ impl DesktopView {
                         .map_or(options.mode.as_str(), |mode| mode.display_name.as_str())
                 })
             })
-            .map(capitalize_agent_label)
-            .unwrap_or_else(|| rust_i18n::t!(i18n::CONFIGURATION_LOADING_VALUE).to_string());
+            .map_or_else(|| rust_i18n::t!(i18n::CONFIGURATION_LOADING_VALUE).to_string(), capitalize_agent_label);
         desktop_ghost_button("composer-mode")
             .open(self.palette_open_for(&[PaletteKind::Modes]))
             .child(

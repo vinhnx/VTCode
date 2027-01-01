@@ -192,11 +192,8 @@ impl ToolRegistry {
     )]
     pub(super) fn cron_executor(&self, args: Value) -> BoxFuture<'_, Result<Value>> {
         Box::pin(async move {
-            let action = args
-                .get("action")
-                .and_then(Value::as_str)
-                .map(str::to_ascii_lowercase)
-                .unwrap_or_else(|| {
+            let action = args.get("action").and_then(Value::as_str).map_or_else(
+                || {
                     if args.get("prompt").is_some() {
                         "create".to_string()
                     } else if args.get("id").is_some() {
@@ -204,7 +201,9 @@ impl ToolRegistry {
                     } else {
                         "list".to_string()
                     }
-                });
+                },
+                str::to_ascii_lowercase,
+            );
             match action.as_str() {
                 "create" => self.cron_create_executor(args).await,
                 "list" => self.cron_list_executor().await,
@@ -362,8 +361,8 @@ impl ToolRegistry {
                 resolve_shell_preference(payload.get("shell").and_then(|value| value.as_str()), self.pty_config())
             }
         };
-        let login_shell = payload.get("login").and_then(|value| value.as_bool()).unwrap_or(false);
-        let confirm = payload.get("confirm").and_then(|value| value.as_bool()).unwrap_or(false);
+        let login_shell = payload.get("login").and_then(Value::as_bool).unwrap_or(false);
+        let confirm = payload.get("confirm").and_then(Value::as_bool).unwrap_or(false);
 
         let mut prepared_command =
             prepare_exec_command(payload, &shell_program, login_shell, command, auto_raw_command);
@@ -592,11 +591,8 @@ impl ToolRegistry {
     )]
     pub(super) fn mcp_executor(&self, args: Value) -> BoxFuture<'_, Result<Value>> {
         Box::pin(async move {
-            let action = args
-                .get("action")
-                .and_then(Value::as_str)
-                .map(str::to_ascii_lowercase)
-                .unwrap_or_else(|| {
+            let action = args.get("action").and_then(Value::as_str).map_or_else(
+                || {
                     if args.get("query").is_some() {
                         "search_tools".to_string()
                     } else if args.get("name").is_some() {
@@ -604,7 +600,9 @@ impl ToolRegistry {
                     } else {
                         "list_servers".to_string()
                     }
-                });
+                },
+                str::to_ascii_lowercase,
+            );
             match action.as_str() {
                 "search_tools" => self.mcp_search_tools_executor(args).await,
                 "get_tool_details" => self.mcp_get_tool_details_executor(args).await,

@@ -338,7 +338,7 @@ pub fn is_context_capacity_message(message: &str) -> bool {
 #[inline]
 #[must_use]
 pub fn classify_error_message(msg: &str) -> ErrorCategory {
-    let msg = if msg.as_bytes().iter().any(|b| b.is_ascii_uppercase()) {
+    let msg = if msg.as_bytes().iter().any(u8::is_ascii_uppercase) {
         Cow::Owned(msg.to_ascii_lowercase())
     } else {
         Cow::Borrowed(msg)

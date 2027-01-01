@@ -132,12 +132,7 @@ pub(crate) fn build_system_prompt(
     breakpoints_remaining: usize,
     history_system_placement: HistorySystemPlacement,
 ) -> SystemPromptBuildResult {
-    let mut final_system_prompt = request
-        .system_prompt
-        .as_ref()
-        .map(|s| s.as_ref())
-        .unwrap_or_default()
-        .to_string();
+    let mut final_system_prompt = request.system_prompt.as_ref().map_or_default(|s| s.as_ref()).to_string();
 
     append_history_system_directives(&mut final_system_prompt, request, history_system_placement);
 

@@ -112,7 +112,7 @@ fn open_admission(s: &mut Session<'_>) {
     let admitted_seqs: Vec<u64> = steering
         .pending_follow_up_intents_snapshot()
         .iter()
-        .filter_map(|intent| intent.client_id())
+        .filter_map(|item| item.client_id())
         .collect();
     s.ctrl_c_state
         .abandon_unadmitted_pending_steers(&admitted_seqs, registered_after);

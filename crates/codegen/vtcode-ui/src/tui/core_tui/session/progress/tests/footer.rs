@@ -107,8 +107,7 @@ fn configured_custom_status_and_hidden_mode_survive_progress_and_runtime_updates
                 let footer: String = session
                     .core
                     .render_input_status_line(width)
-                    .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-                    .unwrap_or_default();
+                    .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
                 assert_eq!(
                     rendered.contains("Running custom dashboard"),
                     configured == Some("Running custom dashboard"),
@@ -173,8 +172,7 @@ fn transcript_progress_retains_git_through_tool_status_and_clears_removed_contex
         session.handle_command(command);
         let text: String = session
             .render_input_status_line(80)
-            .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-            .unwrap_or_default();
+            .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
         assert_eq!(text.contains("topic/retained*"), expected_git, "{text}");
         assert!(!text.contains("Running"), "{text}");
     }
@@ -212,8 +210,7 @@ fn progress_footer_fallback_tracks_current_frame_even_without_a_transcript_body(
             }
             let footer_text: String = session
                 .render_input_status_line(80)
-                .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-                .unwrap_or_default();
+                .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
             assert_eq!(footer_text.contains("Saving checkpoint"), height == 0);
             assert!(footer_text.contains("topic/footer*"), "configured context survives fallback: {footer_text}");
         }

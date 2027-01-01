@@ -29,7 +29,7 @@ pub(crate) fn render_reasoning_inline(
     renderer: &mut AnsiRenderer,
     selection: &SelectionDetail,
     current: ReasoningEffortLevel,
-) -> Result<()> {
+) {
     let mut items = Vec::new();
     items.push(back_to_model_list_row());
     items.push(vtcode_ui::design::list::current_choice(
@@ -86,7 +86,6 @@ pub(crate) fn render_reasoning_inline(
         None,
         Some(MODEL_PICKER_FOLLOW_UP_HINT.to_string()),
     );
-    Ok(())
 }
 
 pub(crate) fn prompt_api_key_plain(renderer: &mut AnsiRenderer, selection: &SelectionDetail) -> Result<()> {
@@ -124,7 +123,7 @@ pub(crate) fn render_service_tier_inline(
     renderer: &mut AnsiRenderer,
     selection: &SelectionDetail,
     current: Option<OpenAIServiceTier>,
-) -> Result<()> {
+) {
     fn to_choice(tier: Option<OpenAIServiceTier>) -> OpenAIServiceTierChoice {
         match tier {
             Some(OpenAIServiceTier::Flex) => OpenAIServiceTierChoice::Flex,
@@ -162,7 +161,6 @@ pub(crate) fn render_service_tier_inline(
         None,
         Some(MODEL_PICKER_FOLLOW_UP_HINT.to_string()),
     );
-    Ok(())
 }
 
 pub(crate) fn prompt_service_tier_plain(
@@ -240,7 +238,7 @@ pub(crate) fn prompt_custom_model_entry(renderer: &mut AnsiRenderer) -> Result<(
     Ok(())
 }
 
-pub(crate) fn render_mimo_auth_method_inline(renderer: &mut AnsiRenderer) -> Result<()> {
+pub(crate) fn render_mimo_auth_method_inline(renderer: &mut AnsiRenderer) {
     let items = vec![
         vtcode_ui::design::list::action(
             "Pay-as-you-go",
@@ -271,14 +269,13 @@ pub(crate) fn render_mimo_auth_method_inline(renderer: &mut AnsiRenderer) -> Res
         None,
         None,
     );
-    Ok(())
 }
 
 pub(crate) const DECISIONS_PROBE_ENABLE_ACTION: &str = "decisions-probe:enable";
 pub(crate) const DECISIONS_PROBE_DISABLE_ACTION: &str = "decisions-probe:disable";
 pub(crate) const DECISIONS_PROBE_SKIP_ACTION: &str = "decisions-probe:skip";
 
-pub(crate) fn render_decisions_probe_inline(renderer: &mut AnsiRenderer, selection: &SelectionDetail) -> Result<()> {
+pub(crate) fn render_decisions_probe_inline(renderer: &mut AnsiRenderer, selection: &SelectionDetail) {
     let items = vec![
         back_to_model_list_row(),
         vtcode_ui::design::list::current_choice(
@@ -309,5 +306,4 @@ pub(crate) fn render_decisions_probe_inline(renderer: &mut AnsiRenderer, selecti
         None,
         Some(MODEL_PICKER_FOLLOW_UP_HINT.to_string()),
     );
-    Ok(())
 }

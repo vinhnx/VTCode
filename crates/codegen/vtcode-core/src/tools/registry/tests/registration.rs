@@ -4,7 +4,7 @@ use super::*;
 async fn registers_builtin_tools() -> Result<()> {
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
-    let available = registry.available_tools().await;
+    let available = registry.available_tools();
 
     assert!(available.contains(&tools::EXEC_COMMAND.to_string()));
     assert!(available.contains(&tools::WRITE_STDIN.to_string()));
@@ -44,18 +44,14 @@ async fn public_tool_projections_stay_in_sync() -> Result<()> {
         ToolModelCapabilities::default(),
     );
 
-    let names = registry
-        .public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch)
-        .await;
+    let names = registry.public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch);
     let schema_names = registry
         .schema_entries(config.clone())
-        .await
         .into_iter()
         .map(|entry| entry.name)
         .collect::<Vec<_>>();
     let model_tool_names = registry
         .model_tools(config)
-        .await
         .into_iter()
         .map(|tool| tool.function_name().to_string())
         .collect::<Vec<_>>();
@@ -119,7 +115,6 @@ async fn advanced_profile_exposes_code_search_without_removed_public_names() -> 
 
     let names = registry
         .schema_entries(config.clone())
-        .await
         .into_iter()
         .map(|entry| entry.name)
         .collect::<Vec<_>>();
@@ -142,7 +137,6 @@ async fn advanced_profile_exposes_code_search_without_removed_public_names() -> 
 
     let model_tool_names = registry
         .model_tools(config)
-        .await
         .into_iter()
         .map(|tool| tool.function_name().to_string())
         .collect::<Vec<_>>();
@@ -166,7 +160,6 @@ async fn registered_planning_task_tracker_exposes_planning_index_contract() -> R
     .with_planning_active(true);
     let planning_entry = registry
         .schema_entries(planning_config)
-        .await
         .into_iter()
         .find(|entry| entry.name == tools::TASK_TRACKER)
         .expect("planning task tracker schema");
@@ -211,9 +204,7 @@ async fn public_routing_keeps_aliases_private_and_rebuilds_on_dynamic_updates() 
 
     registry.allow_all_tools().await?;
 
-    let public_names = registry
-        .public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch)
-        .await;
+    let public_names = registry.public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch);
     assert!(!public_names.contains(&CUSTOM_TOOL_NAME.to_string()));
     assert!(!public_names.contains(&"custom_tool_alias".to_string()));
 
@@ -224,7 +215,6 @@ async fn public_routing_keeps_aliases_private_and_rebuilds_on_dynamic_updates() 
             ConfigToolDocumentationMode::Full,
             ToolModelCapabilities::default(),
         ))
-        .await
         .into_iter()
         .map(|entry| entry.name)
         .collect::<Vec<_>>();
@@ -238,9 +228,7 @@ async fn public_routing_keeps_aliases_private_and_rebuilds_on_dynamic_updates() 
 
     registry.unregister_tool(CUSTOM_TOOL_NAME).await?;
 
-    let public_names = registry
-        .public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch)
-        .await;
+    let public_names = registry.public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch);
     assert!(!public_names.contains(&CUSTOM_TOOL_NAME.to_string()));
 
     let err = registry
@@ -270,7 +258,7 @@ async fn allows_registering_custom_tools() -> Result<()> {
 
     registry.allow_all_tools().await?;
 
-    let available = registry.available_tools().await;
+    let available = registry.available_tools();
     assert!(!available.contains(&CUSTOM_TOOL_NAME.to_string()));
 
     let response = registry.execute_tool(CUSTOM_TOOL_NAME, json!({"input": "value"})).await?;

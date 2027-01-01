@@ -142,11 +142,8 @@ fn generate_completions(stage_dir: &Path) -> Result<(), Box<dyn std::error::Erro
         cmd
     });
 
-    let mut cmd = match result {
-        Ok(cmd) => cmd,
-        Err(_) => {
-            return Err("completion generation not supported with current CLI definition".into());
-        }
+    let Ok(mut cmd) = result else {
+        return Err("completion generation not supported with current CLI definition".into());
     };
 
     for (shell, dir, filename) in [
@@ -412,7 +409,11 @@ fn check_file_deps(
             // cannot drift. In TOML this appears as a subtable { workspace = true }
             // rather than a plain string value.
             if let Some(item) = version_item
-                && item.as_table_like().and_then(|t| t.get("workspace")).and_then(|v| v.as_bool()) == Some(true)
+                && item
+                    .as_table_like()
+                    .and_then(|t| t.get("workspace"))
+                    .and_then(toml_edit::Item::as_bool)
+                    == Some(true)
             {
                 continue;
             }

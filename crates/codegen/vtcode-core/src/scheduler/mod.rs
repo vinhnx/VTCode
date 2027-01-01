@@ -19,7 +19,7 @@ mod test_env_overrides {
     static DISABLE_CRON: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
 
     pub(super) fn get() -> Option<String> {
-        DISABLE_CRON.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        DISABLE_CRON.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
     pub(super) fn set(value: Option<&str>) {
@@ -139,17 +139,14 @@ fn advance_record_runtime(
     record.runtime.last_run_at = Some(ran_at);
     record.runtime.last_status = Some(status);
 
-    match next_scheduled_run(&record.definition, record.runtime.next_base_run_at)? {
-        Some(next_run) => {
-            record.runtime.next_base_run_at = Some(next_run.base_fire_at);
-            record.runtime.next_run_at = Some(next_run.fire_at);
-            Ok(false)
-        }
-        None => {
-            record.runtime.next_base_run_at = None;
-            record.runtime.next_run_at = None;
-            Ok(true)
-        }
+    if let Some(next_run) = next_scheduled_run(&record.definition, record.runtime.next_base_run_at)? {
+        record.runtime.next_base_run_at = Some(next_run.base_fire_at);
+        record.runtime.next_run_at = Some(next_run.fire_at);
+        Ok(false)
+    } else {
+        record.runtime.next_base_run_at = None;
+        record.runtime.next_run_at = None;
+        Ok(true)
     }
 }
 

@@ -56,7 +56,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                         run_bounded_no_follow(config(workspace.path(), "widget", true)).expect("cancelled search");
                     assert!(results.matches.is_empty());
                     black_box(results)
-                })
+                });
             });
             let sentinel = workspace.path().join("sentinel_unique.rs");
             let _ = group.bench_function(BenchmarkId::new(format!("{shape}_visible_mutation"), file_count), |b| {
@@ -71,7 +71,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                         .expect("removed file search");
                     assert!(removed.matches.is_empty());
                     black_box((added, removed))
-                })
+                });
             });
         }
     }

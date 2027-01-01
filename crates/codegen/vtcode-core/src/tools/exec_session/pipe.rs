@@ -300,7 +300,7 @@ impl PipeSessionManager {
 
     pub(crate) async fn output_stats(&self, session_id: &str) -> Result<PipeOutputStats> {
         let record = self.session_record(session_id).await?;
-        let (total_bytes, truncated) = record.output.stats().await;
+        let (total_bytes, truncated) = record.output.stats();
         let spool_available =
             record.spool.ready.load(Ordering::Acquire) && !record.spool.failed.load(Ordering::Acquire);
         Ok(PipeOutputStats {

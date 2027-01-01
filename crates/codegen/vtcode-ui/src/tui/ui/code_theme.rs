@@ -36,18 +36,17 @@ impl CodeThemeSelection {
         // default, so only another value is a choice.
         let single = config.theme.trim();
         if single != defaults.theme && !single.eq_ignore_ascii_case(AUTO_CODE_THEME) {
-            match bundled_theme(single) {
-                Some((name, light)) => {
-                    let (slot, default) = if light {
-                        (&config.light_theme, &defaults.light_theme)
-                    } else {
-                        (&config.dark_theme, &defaults.dark_theme)
-                    };
-                    if slot.trim().eq_ignore_ascii_case(default) {
-                        selection = selection.with_theme(light, Some(name));
-                    }
+            if let Some((name, light)) = bundled_theme(single) {
+                let (slot, default) = if light {
+                    (&config.light_theme, &defaults.light_theme)
+                } else {
+                    (&config.dark_theme, &defaults.dark_theme)
+                };
+                if slot.trim().eq_ignore_ascii_case(default) {
+                    selection = selection.with_theme(light, Some(name));
                 }
-                None => tracing::warn!(theme = single, "Unknown syntax_highlighting.theme, ignoring it"),
+            } else {
+                tracing::warn!(theme = single, "Unknown syntax_highlighting.theme, ignoring it");
             }
         }
         selection

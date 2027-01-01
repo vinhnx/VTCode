@@ -79,7 +79,7 @@ fn list_modal_control_navigation_moves_selection() {
             TransientSelectionChange::List(InlineListSelection::Model(0))
         )))
     ));
-    let selection = modal.list.as_ref().and_then(|list| list.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(0)));
 }
 #[test]
@@ -118,7 +118,7 @@ fn list_modal_page_navigation_respects_viewport() {
         )))
     ));
 
-    let selection = modal.list.as_ref().and_then(|state| state.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(3)));
 
     let page_up = KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE);
@@ -130,7 +130,7 @@ fn list_modal_page_navigation_respects_viewport() {
         )))
     ));
 
-    let selection = modal.list.as_ref().and_then(|state| state.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(0)));
 }
 #[test]

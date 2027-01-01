@@ -128,7 +128,7 @@ pub(crate) fn unsupported_command_error(preset: ExternalAcpPresetId, command: &s
 }
 
 fn external_acp_settings(vt_cfg: Option<&vtcode_config::VTCodeConfig>) -> AgentExternalAcpConfig {
-    vt_cfg.map(|config| config.agent.external_acp.clone()).unwrap_or_default()
+    vt_cfg.map_or_default(|config| config.agent.external_acp.clone())
 }
 
 fn archive_owner<'a>(preset: &'a PresetSpec, settings: &'a AgentExternalAcpConfig) -> HarnessArchiveOwner<'a> {
@@ -345,15 +345,9 @@ async fn interactive_loop(
 
 /// "<agent> (<name> <version>) session: <id>", neutralized for display.
 fn session_banner(session: &AgentSession) -> String {
-    let agent_version = session
-        .client
-        .agent()
-        .info
-        .as_ref()
-        .map(|info| {
-            format!(" ({} {})", sanitize_terminal_text(&info.name, 80), sanitize_terminal_text(&info.version, 40))
-        })
-        .unwrap_or_default();
+    let agent_version = session.client.agent().info.as_ref().map_or_default(|info| {
+        format!(" ({} {})", sanitize_terminal_text(&info.name, 80), sanitize_terminal_text(&info.version, 40))
+    });
     format!(
         "{}{agent_version} session: {}",
         session.client.preset().display_name,

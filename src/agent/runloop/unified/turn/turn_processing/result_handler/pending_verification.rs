@@ -1,7 +1,6 @@
 //! Completion accounting while verification is pending: withhold the
 //! answer, run the registry's missing verifier, or block with a reason.
 
-use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -30,19 +29,19 @@ impl TurnContext<'_> {
         &mut self,
         repeated_tool_attempts: &mut helpers::LoopTracker,
         turn_modified_files: &BTreeSet<PathBuf>,
-    ) -> Result<PendingVerificationTextOutcome> {
+    ) -> PendingVerificationTextOutcome {
         repeated_tool_attempts.mark_verification_pending();
         if let Some(reason) = self.verification_execution_blocker(turn_modified_files) {
-            return Ok(PendingVerificationTextOutcome::Block { reason });
+            return PendingVerificationTextOutcome::Block { reason };
         }
         // A tool-free answer is a completion attempt. Editing and inspection
         // never schedule checks; run only the registry's missing verifier here.
         if let Some(command) = self.try_harness_auto_verify(repeated_tool_attempts, turn_modified_files) {
-            return Ok(PendingVerificationTextOutcome::AutoVerify { command });
+            return PendingVerificationTextOutcome::AutoVerify { command };
         }
-        Ok(PendingVerificationTextOutcome::Block {
+        PendingVerificationTextOutcome::Block {
             reason: self.tool_registry.unverified_completion_reason(),
-        })
+        }
     }
 
     pub(super) fn verification_execution_blocker(&self, turn_modified_files: &BTreeSet<PathBuf>) -> Option<String> {
@@ -52,10 +51,9 @@ impl TurnContext<'_> {
                     .to_string(),
             );
         }
-        let budget_notice = self
-            .harness_state
-            .wall_clock_budget_exhaustion()
-            .map(|budget| budget.synthesis_directive_message())?;
+        let budget_notice = self.harness_state.wall_clock_budget_exhaustion().map(
+            crate::agent::runloop::unified::run_loop_context::ToolWallClockExhaustion::synthesis_directive_message,
+        )?;
         let cause = crate::agent::runloop::unified::run_loop_context::budget_exhaustion_cause(&budget_notice)?;
         // Keep `{cause}.` first: budget classifiers match on that prefix.
         // Only claim unverified changes when the turn actually mutated files;

@@ -401,8 +401,7 @@ fn last_clause_contains_conclusive_marker(lower: &str) -> bool {
     let last_clause = lower
         .char_indices()
         .rfind(|(_, ch)| ['.', '!', '\n', '—', '…'].contains(ch))
-        .map(|(idx, ch)| lower[idx + ch.len_utf8()..].trim_start())
-        .unwrap_or(lower);
+        .map_or(lower, |(idx, ch)| lower[idx + ch.len_utf8()..].trim_start());
     conclusive_markers.iter().any(|marker| last_clause.contains(marker))
 }
 

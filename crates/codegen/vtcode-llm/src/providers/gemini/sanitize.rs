@@ -76,7 +76,7 @@ fn sanitize_function_parameters_impl(parameters: Value, inside_properties_map: b
             let drop_required = sanitized
                 .get_mut("required")
                 .and_then(Value::as_array_mut)
-                .map(|required| {
+                .is_some_and(|required| {
                     let Some(property_names) = property_names.as_ref() else {
                         return true;
                     };
@@ -91,12 +91,10 @@ fn sanitize_function_parameters_impl(parameters: Value, inside_properties_map: b
                     }
                     required.retain(|item| {
                         item.as_str()
-                            .map(|name| property_names.iter().any(|property| property == name))
-                            .unwrap_or(false)
+                            .is_some_and(|name| property_names.iter().any(|property| property == name))
                     });
                     required.is_empty()
-                })
-                .unwrap_or(false);
+                });
             if drop_required {
                 sanitized.remove("required");
             }

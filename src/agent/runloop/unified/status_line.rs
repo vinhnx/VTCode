@@ -122,18 +122,17 @@ pub(crate) fn update_context_budget(state: &mut InputStatusState, used_tokens: u
 }
 
 pub(crate) fn status_line_shows_auto_components(status_config: Option<&StatusLineConfig>) -> bool {
-    match status_config.map(|cfg| cfg.effective_mode()).unwrap_or(StatusLineMode::Auto) {
+    match status_config.map_or(StatusLineMode::Auto, |cfg| cfg.effective_mode()) {
         StatusLineMode::Auto | StatusLineMode::Unknown => true,
         StatusLineMode::Command => status_config
             .and_then(|cfg| cfg.command.as_deref())
-            .map(|command| command.trim().is_empty())
-            .unwrap_or(true),
+            .is_none_or(|command| command.trim().is_empty()),
         StatusLineMode::Hidden => false,
     }
 }
 
 pub(crate) fn status_line_shows_clock(status_config: Option<&StatusLineConfig>) -> bool {
-    status_config.map(|cfg| cfg.show_clock).unwrap_or(false)
+    status_config.is_some_and(|cfg| cfg.show_clock)
 }
 
 fn now_statusline_clock() -> String {
@@ -144,15 +143,14 @@ fn now_statusline_clock() -> String {
 /// timezone resolution or string allocation. Used to detect whether the
 /// `HH:MM:SS` clock display would actually differ from the last frame.
 fn current_second() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 fn cached_model_display<'a>(state: &'a mut InputStatusState, model: &str) -> &'a str {
     let trimmed_model = model.trim();
     if state.cached_model_input.as_deref() != Some(trimmed_model) {
         let display = ModelId::from_str(trimmed_model)
-            .map(|id| id.display_name().to_string())
-            .unwrap_or_else(|_| trimmed_model.to_string());
+            .map_or_else(|_| trimmed_model.to_string(), |id| id.display_name().to_string());
         state.cached_model_input = Some(trimmed_model.to_string());
         state.cached_model_display = Some(display);
     }
@@ -276,7 +274,7 @@ pub(crate) async fn update_input_status_if_changed(
 ) -> Result<()> {
     // Get the effective status line mode, using defaults when config is unset
     // (following Codex PR #12015 pattern for default configuration fallback)
-    let mode = status_config.map(|cfg| cfg.effective_mode()).unwrap_or(StatusLineMode::Auto);
+    let mode = status_config.map_or(StatusLineMode::Auto, |cfg| cfg.effective_mode());
     let status_line_hidden = matches!(mode, StatusLineMode::Hidden);
 
     if status_line_hidden {
@@ -559,8 +557,7 @@ pub(crate) async fn refresh_balance_info(
 
     let stale = state
         .last_balance_refresh
-        .map(|t| t.elapsed() >= BALANCE_REFRESH_INTERVAL)
-        .unwrap_or(true);
+        .is_none_or(|t| t.elapsed() >= BALANCE_REFRESH_INTERVAL);
     if !stale {
         return;
     }

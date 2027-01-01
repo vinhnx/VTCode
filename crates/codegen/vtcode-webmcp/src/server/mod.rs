@@ -312,9 +312,8 @@ async fn run_socket(
         if remaining.is_zero() {
             return;
         }
-        let message = match tokio::time::timeout(remaining, socket.next()).await {
-            Ok(Some(message)) => message,
-            Ok(None) | Err(_) => return,
+        let Ok(Some(message)) = tokio::time::timeout(remaining, socket.next()).await else {
+            return;
         };
         let Ok(message) = message else { return };
         match message {
@@ -893,8 +892,7 @@ fn validate_config(config: &WebmcpServerConfig) -> Result<()> {
                 "remote WebMCP mode requires a valid wss:// public URL".to_string(),
             ));
         }
-        (false, None) => {}
-        (true, Some(_)) => {}
+        (false, None) | (true, Some(_)) => {}
     }
     if config.request_timeout.is_zero() {
         return Err(WebmcpError::InvalidRequest("WebMCP request timeout must be positive".to_string()));

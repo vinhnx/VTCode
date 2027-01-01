@@ -190,7 +190,7 @@ impl ProgressMonitor {
         let ledger = tokio::task::spawn_blocking(move || load_progress(&load_workspace, &load_session_id))
             .await
             .ok()
-            .and_then(|result| result.ok())
+            .and_then(Result::ok)
             .flatten()
             .unwrap_or_else(|| ProgressLedger::new(session_id, &fallback_goal));
         Self::with_sink(ledger, Box::new(SessionProgressSink::new(workspace)))

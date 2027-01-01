@@ -615,10 +615,10 @@ impl Session {
     }
 
     pub(crate) fn use_steady_cursor(&self) -> bool {
-        if !self.appearance.should_animate_progress_status() {
-            self.scroll_cursor_steady_until.is_some()
-        } else {
+        if self.appearance.should_animate_progress_status() {
             self.is_shimmer_active() || self.scroll_cursor_steady_until.is_some()
+        } else {
+            self.scroll_cursor_steady_until.is_some()
         }
     }
 

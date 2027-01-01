@@ -426,7 +426,7 @@ impl ToolExecutionError {
 
     #[must_use]
     pub fn retry_summary(&self) -> Option<String> {
-        let retry_count = self.attempts_made().map(|attempts| attempts.saturating_sub(1)).unwrap_or(0);
+        let retry_count = self.attempts_made().map_or(0, |attempts| attempts.saturating_sub(1));
 
         let mut summary = if matches!(self.category, ErrorCategory::CircuitOpen) {
             Some("The service is pausing new calls after repeated transient failures.".to_string())
@@ -551,8 +551,7 @@ impl ToolExecutionError {
             let error_type = error_payload
                 .get("error_type")
                 .and_then(Value::as_str)
-                .map(parse_error_type)
-                .unwrap_or_else(|| ToolErrorType::from(category));
+                .map_or_else(|| ToolErrorType::from(category), parse_error_type);
             let mut structured = Self::new(tool_name.to_string(), error_type, message.to_string());
             structured.category = category;
             structured.original_error = error_payload
@@ -677,17 +676,17 @@ impl From<ErrorCategory> for ToolErrorType {
             ErrorCategory::InvalidParameters => ToolErrorType::InvalidParameters,
             ErrorCategory::ToolNotFound => ToolErrorType::ToolNotFound,
             ErrorCategory::ResourceNotFound => ToolErrorType::ResourceNotFound,
-            ErrorCategory::PermissionDenied => ToolErrorType::PermissionDenied,
-            ErrorCategory::Network | ErrorCategory::ServiceUnavailable => ToolErrorType::NetworkError,
+            ErrorCategory::PermissionDenied | ErrorCategory::Authentication => ToolErrorType::PermissionDenied,
+            ErrorCategory::Network | ErrorCategory::ServiceUnavailable | ErrorCategory::RateLimit => {
+                ToolErrorType::NetworkError
+            }
             ErrorCategory::Timeout => ToolErrorType::Timeout,
             ErrorCategory::PolicyViolation | ErrorCategory::PlanningPolicyViolation => ToolErrorType::PolicyViolation,
-            ErrorCategory::RateLimit => ToolErrorType::NetworkError,
-            ErrorCategory::CircuitOpen => ToolErrorType::ExecutionError,
-            ErrorCategory::Authentication => ToolErrorType::PermissionDenied,
+            ErrorCategory::CircuitOpen
+            | ErrorCategory::ResourceExhausted
+            | ErrorCategory::Cancelled
+            | ErrorCategory::ExecutionError => ToolErrorType::ExecutionError,
             ErrorCategory::SandboxFailure => ToolErrorType::PolicyViolation,
-            ErrorCategory::ResourceExhausted => ToolErrorType::ExecutionError,
-            ErrorCategory::Cancelled => ToolErrorType::ExecutionError,
-            ErrorCategory::ExecutionError => ToolErrorType::ExecutionError,
         }
     }
 }

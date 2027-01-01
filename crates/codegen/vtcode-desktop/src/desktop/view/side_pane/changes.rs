@@ -362,8 +362,8 @@ fn render_review_options(review: &WorkspaceReviewState, cx: &mut Context<Desktop
                         .aria_label(label)
                         .bg(cx.theme().colors.popover)
                         .disabled(review.pending)
-                        .when(review.pending, |input| input.cursor_default())
-                        .when(!review.pending, |input| input.cursor_text())
+                        .when(review.pending, Styled::cursor_default)
+                        .when(!review.pending, Styled::cursor_text)
                         .flex_1(),
                 ),
         )
@@ -372,8 +372,8 @@ fn render_review_options(review: &WorkspaceReviewState, cx: &mut Context<Desktop
                 .label(rust_i18n::t!("app.workspace_review.include_untracked").to_string())
                 .checked(review.include_untracked)
                 .disabled(review.pending)
-                .when(review.pending, |checkbox| checkbox.cursor_default())
-                .when(!review.pending, |checkbox| checkbox.cursor_pointer())
+                .when(review.pending, Styled::cursor_default)
+                .when(!review.pending, Styled::cursor_pointer)
                 .on_change(cx.listener(|view, checked: &bool, _, cx| {
                     if let Some(review) = view.review_screen.workspace_review.as_mut().filter(|review| !review.pending)
                     {

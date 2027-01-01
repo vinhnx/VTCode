@@ -42,7 +42,7 @@ async fn execute_mcp_action(s: &mut Session<'_>, action: McpCommandAction) -> Re
         }
     }
 
-    let manager = s.async_mcp_manager.as_ref().map(|m| m.as_ref());
+    let manager = s.async_mcp_manager.as_ref().map(|item| item.as_ref());
     match action {
         McpCommandAction::Interactive => {}
         McpCommandAction::Overview => {
@@ -105,8 +105,7 @@ pub(super) async fn apply_manual_mcp_refresh(s: &mut Session<'_>, reason: &'stat
         .vt_cfg
         .as_ref()
         .as_ref()
-        .map(|cfg| cfg.agent.tool_documentation_mode)
-        .unwrap_or_default();
+        .map_or_default(|cfg| cfg.agent.tool_documentation_mode);
     let deferred_tool_policy = active_deferred_tool_policy(s.config, s.vt_cfg.as_ref(), &*s.provider_client);
     refresh_tool_snapshot(
         &s.tool_registry,

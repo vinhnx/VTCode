@@ -161,9 +161,8 @@ where
 {
     let value = Value::deserialize(deserializer)?;
     match value {
-        Value::Null => Ok(None),
         Value::Bool(true) => Ok(Some(IndentationArgs::default())),
-        Value::Bool(false) => Ok(None),
+        Value::Null | Value::Bool(false) => Ok(None),
         Value::String(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("false") {
@@ -389,7 +388,7 @@ impl Tool for ReadFileHandler {
     }
 
     fn parameter_schema(&self) -> Option<Value> {
-        schema::read_file_schema()
+        Some(schema::read_file_schema())
     }
 }
 

@@ -49,9 +49,8 @@ pub fn artwork_bytes(preference: AppIconPreference) -> &'static [u8] {
 fn require_artwork_available(bytes: &'static [u8]) -> Result<&'static [u8]> {
     if bytes.is_empty() {
         anyhow::bail!("icon artwork is unavailable in this build; reinstall from a full release")
-    } else {
-        Ok(bytes)
     }
+    Ok(bytes)
 }
 
 /// Resolve an icon preference to concrete artwork against a theme id.
@@ -337,9 +336,7 @@ pub fn ensure_profile_icon_at(
     let profile_path = installed_iterm2_profile_path(home);
     let icon_path = installed_icon_path(data_dir);
     let expected_artwork = artwork_bytes(preference);
-    let icon_fresh = std::fs::read(&icon_path)
-        .map(|bytes| bytes == expected_artwork)
-        .unwrap_or(false);
+    let icon_fresh = std::fs::read(&icon_path).is_ok_and(|bytes| bytes == expected_artwork);
     let profile_current = std::fs::read_to_string(&profile_path)
         .ok()
         .zip(dynamic_profile_json(&icon_path).ok())

@@ -37,10 +37,7 @@ pub fn legacy_openai_chatgpt_session_present() -> bool {
             }
         }
     });
-    in_backend
-        || legacy_auth_file_paths(LEGACY_SESSION_FILE)
-            .map(|paths| paths.iter().any(|path| path.exists()))
-            .unwrap_or(false)
+    in_backend || legacy_auth_file_paths(LEGACY_SESSION_FILE).is_ok_and(|paths| paths.iter().any(|path| path.exists()))
 }
 
 /// Delete ChatGPT sessions left by older releases from every backend and the

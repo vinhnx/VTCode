@@ -208,9 +208,8 @@ fn plan_confirmation_submission_maps_switch_outcomes() {
 #[test]
 fn plan_confirmation_request_has_build_auto_and_revision_choices() {
     let req = build_plan_confirmation_request_with_context(&sample_plan(), false, 7, false);
-    let ListOverlayRequest { items, .. } = match req {
-        TransientRequest::List(list) => list,
-        _ => panic!("expected a list overlay request"),
+    let TransientRequest::List(ListOverlayRequest { items, .. }) = req else {
+        panic!("expected a list overlay request")
     };
     let selections: Vec<InlineListSelection> = items.into_iter().filter_map(|item| item.selection).collect();
     assert!(selections.iter().any(|s| matches!(s, InlineListSelection::PlanApprovalExecute)));

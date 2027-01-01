@@ -75,8 +75,7 @@ impl AgentRunner {
 
         let provider_kind = turn_model
             .parse::<ModelId>()
-            .map(|model| model.provider())
-            .unwrap_or(ModelProvider::Gemini);
+            .map_or(ModelProvider::Gemini, |model| model.provider());
 
         if matches!(provider_kind, ModelProvider::Gemini)
             && runtime.state.conversation.len() > runtime.state.last_processed_message_idx
@@ -91,8 +90,7 @@ impl AgentRunner {
             // original user-typed copy.
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|duration| duration.as_secs())
-                .unwrap_or(0);
+                .map_or(0, |duration| duration.as_secs());
             let new_messages: Vec<Message> = runtime.state.conversation[runtime.state.last_processed_message_idx..]
                 .iter()
                 .map(|content| {
@@ -105,18 +103,16 @@ impl AgentRunner {
                             text.push_str(part_text);
                         }
                     }
-                    match content.role.as_str() {
-                        "model" => Message::assistant(text),
-                        _ => {
-                            let tokens = heuristic_tokens_from_byte_len(text.len());
-                            Message::user(text).with_metadata(
-                                crate::core::message_metadata::MessageMetadata::harness_notice(now, tokens),
-                            )
-                        }
+                    if content.role.as_str() == "model" {
+                        Message::assistant(text)
+                    } else {
+                        let tokens = heuristic_tokens_from_byte_len(text.len());
+                        Message::user(text)
+                            .with_metadata(crate::core::message_metadata::MessageMetadata::harness_notice(now, tokens))
                     }
                 })
                 .collect();
-            let batch_tokens: usize = new_messages.iter().map(|m| m.estimate_tokens()).sum();
+            let batch_tokens: usize = new_messages.iter().map(Message::estimate_tokens).sum();
             runtime.state.adjust_token_count(batch_tokens as isize);
             runtime.state.messages_mut().extend(new_messages);
             runtime.state.last_processed_message_idx = runtime.state.conversation.len();

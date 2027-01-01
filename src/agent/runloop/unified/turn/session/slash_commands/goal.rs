@@ -120,7 +120,7 @@ fn apply_goal_command(tracker: &mut GoalTracker, command: &GoalSlashCommand, ses
             } else if !tracker.has_goal() {
                 effect(no_goal_lines(), false)
             } else {
-                let status = tracker.status().map(|s| s.display_name()).unwrap_or("unknown");
+                let status = tracker.status().map_or("unknown", |s| s.display_name());
                 effect(vec![(MessageStyle::Info, format!("Goal is already {status}."))], false)
             }
         }
@@ -136,7 +136,7 @@ fn apply_goal_command(tracker: &mut GoalTracker, command: &GoalSlashCommand, ses
             } else if !tracker.has_goal() {
                 effect(no_goal_lines(), false)
             } else {
-                match tracker.status().map(|s| s.display_name()) {
+                match tracker.status().map(vtcode_memory::GoalStatus::display_name) {
                     Some("Active") => effect(vec![(MessageStyle::Info, "Goal is already active.".to_string())], false),
                     Some("Complete") => {
                         effect(vec![(MessageStyle::Info, "Goal is already complete.".to_string())], false)
@@ -299,7 +299,7 @@ async fn confirm_goal_replacement(s: &mut Session<'_>, command: &GoalSlashComman
         let tracker = s.goal_tracker.lock().await;
         tracker.objective().unwrap_or("(no objective)").to_string()
     };
-    present_goal_replacement_modal(&s.handle, &current, command)?;
+    present_goal_replacement_modal(&s.handle, &current, command);
     let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {
         return Ok(false);
     };
@@ -311,9 +311,9 @@ pub(crate) fn present_goal_replacement_modal(
     handle: &vtcode_ui::tui::app::InlineHandle,
     current: &str,
     command: &GoalSlashCommand,
-) -> Result<()> {
+) {
     let GoalSlashCommand::Set { objective } = command else {
-        return Ok(());
+        return;
     };
     handle.show_list_modal(
         "Replace unfinished goal?".to_string(),
@@ -343,7 +343,6 @@ pub(crate) fn present_goal_replacement_modal(
         Some(InlineListSelection::ConfigAction(GOAL_CANCEL_REPLACE_ACTION.to_string())),
         None,
     );
-    Ok(())
 }
 
 /// Execute `/goal`: confirm a replacement when needed, then lock the shared

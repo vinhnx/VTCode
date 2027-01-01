@@ -73,7 +73,7 @@ impl QueuedInput {
 
     /// Seconds since the enqueue instant, floored at zero when never stamped.
     pub fn wait_secs(&self) -> u64 {
-        self.queued_at.map(|at| at.elapsed().as_secs()).unwrap_or(0)
+        self.queued_at.map_or(0, |at| at.elapsed().as_secs())
     }
 
     pub fn display_label(&self) -> String {

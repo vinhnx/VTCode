@@ -394,9 +394,7 @@ impl StartupContext {
         } else {
             None
         };
-        let codex_fallback_notice = if !startup_policy.resolve_provider_auth() {
-            None
-        } else {
+        let codex_fallback_notice = if startup_policy.resolve_provider_auth() {
             maybe_apply_codex_sidecar_fallback(
                 &mut config,
                 &loaded.workspace,
@@ -404,6 +402,8 @@ impl StartupContext {
                 loaded.first_run_occurred,
             )
             .await?
+        } else {
+            None
         };
 
         // Fail fast on an unknown provider before the terminal probe / TUI
@@ -485,8 +485,7 @@ impl StartupContext {
             let theme_changed = theme_resolution
                 .loaded_dot_config
                 .as_ref()
-                .map(|dot| dot.preferences.theme.trim() != theme_selection.as_str())
-                .unwrap_or(true);
+                .is_none_or(|dot| dot.preferences.theme.trim() != theme_selection.as_str());
             if theme_changed {
                 update_theme_preference(&theme_selection).await.ok();
             }

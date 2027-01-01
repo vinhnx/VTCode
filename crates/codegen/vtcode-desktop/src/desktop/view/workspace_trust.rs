@@ -178,7 +178,7 @@ impl DesktopView {
             .flex_col()
             .gap_4()
             .mt_4()
-            .when(docked, |wizard| wizard.min_h_0())
+            .when(docked, Styled::min_h_0)
             .child(
                 div()
                     .id("workspace-trust-body")
@@ -368,8 +368,7 @@ impl DesktopView {
         let entries = self
             .configuration
             .as_ref()
-            .map(|config| config.workspace_trust.entries.as_slice())
-            .unwrap_or_default();
+            .map_or_default(|config| config.workspace_trust.entries.as_slice());
         let shown = if self.trust_panel.workspace_trust_entries_expanded {
             entries.len()
         } else {

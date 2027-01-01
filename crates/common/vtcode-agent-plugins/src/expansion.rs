@@ -76,7 +76,7 @@ pub fn validate_command_token(command: &str) -> Result<(), String> {
         if command.contains('/') || command.contains('\\') {
             return Err("command with a path separator must start with ./".into());
         }
-        if command.chars().any(|c| c.is_whitespace()) {
+        if command.chars().any(char::is_whitespace) {
             return Err("command must be a single executable token, not a shell string".into());
         }
         Ok(())
@@ -256,28 +256,24 @@ pub fn validate_plugin_relative(value: &str, root: &Path) -> Result<PathBuf, cra
     let mut probe = candidate.as_path();
     let mut suffix: Vec<PathBuf> = Vec::new();
     loop {
-        match vtcode_commons::canonicalize(probe) {
-            Ok(existing) => {
-                let mut resolved = existing;
-                for part in suffix.iter().rev() {
-                    resolved.push(part);
-                }
-                if !resolved.starts_with(&canonical_root) {
-                    return Err(crate::PluginError::PathEscape(format!("path escapes plugin root: {}", value)));
-                }
-                return Ok(resolved);
+        if let Ok(existing) = vtcode_commons::canonicalize(probe) {
+            let mut resolved = existing;
+            for part in suffix.iter().rev() {
+                resolved.push(part);
             }
-            Err(_) => {
-                let Some(name) = probe.file_name() else {
-                    return Err(crate::PluginError::PathEscape(format!("path could not be resolved: {}", value)));
-                };
-                suffix.push(PathBuf::from(name));
-                let Some(parent) = probe.parent() else {
-                    return Err(crate::PluginError::PathEscape(format!("path could not be resolved: {}", value)));
-                };
-                probe = parent;
+            if !resolved.starts_with(&canonical_root) {
+                return Err(crate::PluginError::PathEscape(format!("path escapes plugin root: {}", value)));
             }
+            return Ok(resolved);
         }
+        let Some(name) = probe.file_name() else {
+            return Err(crate::PluginError::PathEscape(format!("path could not be resolved: {}", value)));
+        };
+        suffix.push(PathBuf::from(name));
+        let Some(parent) = probe.parent() else {
+            return Err(crate::PluginError::PathEscape(format!("path could not be resolved: {}", value)));
+        };
+        probe = parent;
     }
 }
 

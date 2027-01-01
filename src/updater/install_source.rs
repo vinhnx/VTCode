@@ -111,9 +111,8 @@ impl InstallSource {
 }
 
 pub(super) fn detect_install_source() -> InstallSource {
-    let exe = match env::current_exe() {
-        Ok(path) => path,
-        Err(_) => return InstallSource::Standalone,
+    let Ok(exe) = env::current_exe() else {
+        return InstallSource::Standalone;
     };
 
     let canonical = canonicalize(&exe).unwrap_or(exe);

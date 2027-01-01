@@ -169,7 +169,7 @@ fn write_multiline_combines_tool_lines() {
     // Use Tool kind to verify that multiple lines are combined into a single AppendLine command
     let kind = InlineMessageKind::Tool;
     let text = "one\ntwo\nthree";
-    sink.write_multiline(anstyle::Style::new(), "", text, kind).unwrap();
+    sink.write_multiline(anstyle::Style::new(), "", text, kind);
 
     // We should receive exactly one AppendLine command
     let mut count = 0;

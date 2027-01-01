@@ -9,23 +9,22 @@ use super::super::handlers::build_session_provider;
 use super::super::test_support::{build_agent, build_agent_with_default_primary_agent, build_agent_with_policies};
 
 fn primary_agent(session: &SessionHandle) -> String {
-    session.data.lock().map(|data| data.primary_agent.clone()).unwrap_or_default()
+    session.data.lock().map_or_default(|data| data.primary_agent.clone())
 }
 
 fn reasoning_effort(session: &SessionHandle) -> ReasoningEffortLevel {
     session
         .data
         .lock()
-        .map(|data| data.reasoning_effort)
-        .unwrap_or(ReasoningEffortLevel::Low)
+        .map_or(ReasoningEffortLevel::Low, |data| data.reasoning_effort)
 }
 
 fn provider(session: &SessionHandle) -> String {
-    session.data.lock().map(|data| data.provider.clone()).unwrap_or_default()
+    session.data.lock().map_or_default(|data| data.provider.clone())
 }
 
 fn model(session: &SessionHandle) -> String {
-    session.data.lock().map(|data| data.model.clone()).unwrap_or_default()
+    session.data.lock().map_or_default(|data| data.model.clone())
 }
 
 #[tokio::test]
@@ -217,7 +216,7 @@ async fn list_sessions_returns_registered_sessions_and_filters_cwd() {
     let first = agent.register_session();
     let second = agent.register_session();
 
-    let all = agent.list_sessions(acp::ListSessionsRequest::new()).await.unwrap();
+    let all = agent.list_sessions(acp::ListSessionsRequest::new());
     assert_eq!(all.sessions.len(), 2);
     assert!(all.sessions.iter().any(|info| info.session_id == first));
     assert!(all.sessions.iter().any(|info| info.session_id == second));
@@ -226,18 +225,12 @@ async fn list_sessions_returns_registered_sessions_and_filters_cwd() {
         "single-workspace bridge reports workspace cwd"
     );
 
-    let matching = agent
-        .list_sessions(acp::ListSessionsRequest::new().cwd(temp.path().to_path_buf()))
-        .await
-        .unwrap();
+    let matching = agent.list_sessions(acp::ListSessionsRequest::new().cwd(temp.path().to_path_buf()));
     assert_eq!(matching.sessions.len(), 2);
 
     let other_cwd = temp.path().join("other-workspace");
     assert_ne!(other_cwd, temp.path().to_path_buf());
-    let other = agent
-        .list_sessions(acp::ListSessionsRequest::new().cwd(other_cwd))
-        .await
-        .unwrap();
+    let other = agent.list_sessions(acp::ListSessionsRequest::new().cwd(other_cwd));
     assert!(other.sessions.is_empty());
 }
 
@@ -273,18 +266,13 @@ async fn close_session_removes_handle_and_second_close_fails() {
     let agent = build_agent(temp.path()).await;
     let session_id = agent.register_session();
 
-    drop(
-        agent
-            .close_session(acp::CloseSessionRequest::new(session_id.clone()))
-            .await
-            .unwrap(),
-    );
+    drop(agent.close_session(acp::CloseSessionRequest::new(session_id.clone())).unwrap());
     assert!(agent.session_handle(&session_id).is_none());
 
-    let listed = agent.list_sessions(acp::ListSessionsRequest::new()).await.unwrap();
+    let listed = agent.list_sessions(acp::ListSessionsRequest::new());
     assert!(!listed.sessions.iter().any(|info| info.session_id == session_id));
 
-    let again = agent.close_session(acp::CloseSessionRequest::new(session_id)).await;
+    let again = agent.close_session(acp::CloseSessionRequest::new(session_id));
     let error = format!("{:?}", again.expect_err("second close must fail"));
     assert!(error.contains("unknown_session"));
 }
@@ -296,16 +284,11 @@ async fn delete_session_clears_live_handle_but_list_stays_consistent() {
     let keep = agent.register_session();
     let remove = agent.register_session();
 
-    drop(
-        agent
-            .delete_session(acp::DeleteSessionRequest::new(remove.clone()))
-            .await
-            .unwrap(),
-    );
+    drop(agent.delete_session(acp::DeleteSessionRequest::new(remove.clone())).unwrap());
     assert!(agent.session_handle(&remove).is_none());
     assert!(agent.session_handle(&keep).is_some());
 
-    let listed = agent.list_sessions(acp::ListSessionsRequest::new()).await.unwrap();
+    let listed = agent.list_sessions(acp::ListSessionsRequest::new());
     assert!(listed.sessions.iter().any(|info| info.session_id == keep));
     assert!(!listed.sessions.iter().any(|info| info.session_id == remove));
 }
@@ -339,12 +322,7 @@ async fn resume_after_close_fails_closed() {
     let agent = build_agent(temp.path()).await;
     let session_id = agent.register_session();
 
-    drop(
-        agent
-            .close_session(acp::CloseSessionRequest::new(session_id.clone()))
-            .await
-            .unwrap(),
-    );
+    drop(agent.close_session(acp::CloseSessionRequest::new(session_id.clone())).unwrap());
     let result = agent
         .resume_session(acp::ResumeSessionRequest::new(session_id, temp.path()))
         .await;
@@ -357,9 +335,8 @@ async fn delete_unknown_session_fails_closed() {
     let temp = TempDir::new().unwrap();
     let agent = build_agent(temp.path()).await;
 
-    let result = agent
-        .delete_session(acp::DeleteSessionRequest::new(acp::SessionId::new("vtcode-zed-session-missing")))
-        .await;
+    let result =
+        agent.delete_session(acp::DeleteSessionRequest::new(acp::SessionId::new("vtcode-zed-session-missing")));
     let error = format!("{:?}", result.expect_err("unknown delete must fail"));
     assert!(error.contains("unknown_session"));
 }
@@ -373,10 +350,9 @@ async fn delete_after_delete_fails_closed() {
     drop(
         agent
             .delete_session(acp::DeleteSessionRequest::new(session_id.clone()))
-            .await
             .unwrap(),
     );
-    let again = agent.delete_session(acp::DeleteSessionRequest::new(session_id)).await;
+    let again = agent.delete_session(acp::DeleteSessionRequest::new(session_id));
     let error = format!("{:?}", again.expect_err("second delete must fail"));
     assert!(error.contains("unknown_session"));
 }

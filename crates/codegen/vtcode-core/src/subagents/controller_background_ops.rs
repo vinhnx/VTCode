@@ -429,7 +429,7 @@ impl SubagentController {
             return Ok(None);
         };
         let Some(snapshot) = snapshot else {
-            return Self::handle_missing_background_snapshot(record, &self.config);
+            return Ok(Self::handle_missing_background_snapshot(record, &self.config));
         };
 
         // A previous execution may finish while the stable task is restarting.
@@ -493,7 +493,7 @@ impl SubagentController {
     fn handle_missing_background_snapshot(
         record: &mut BackgroundRecord,
         config: &SubagentControllerConfig,
-    ) -> Result<Option<(String, String, u8)>> {
+    ) -> Option<(String, String, u8)> {
         if record.desired_enabled && config.vt_cfg.subagents.background.auto_restore {
             if record.restart_attempts < 1 {
                 let next_restart_attempt = record.restart_attempts.saturating_add(1);
@@ -505,7 +505,7 @@ impl SubagentController {
                     attempt = next_restart_attempt,
                     "Background subprocess is missing; scheduling restart"
                 );
-                return Ok(Some((record.agent_name.clone(), record.id.clone(), next_restart_attempt)));
+                return Some((record.agent_name.clone(), record.id.clone(), next_restart_attempt));
             }
             record.status = BackgroundSubprocessStatus::Error;
             record.error = Some("Background subprocess is not running".to_string());
@@ -514,7 +514,7 @@ impl SubagentController {
             record.status = BackgroundSubprocessStatus::Stopped;
             record.ended_at.get_or_insert(Utc::now());
         }
-        Ok(None)
+        None
     }
 
     pub(super) fn mark_background_record_stopped_or_error(
@@ -649,40 +649,36 @@ impl SubagentController {
                 record.last_prompt.clone(),
             )
         };
-        let recent_events = thread_handle
-            .as_ref()
-            .map(ThreadRuntimeHandle::recent_events)
-            .unwrap_or_default();
+        let recent_events = thread_handle.as_ref().map_or_default(ThreadRuntimeHandle::recent_events);
 
         let effective_config = effective_config
             .ok_or_else(|| anyhow!("Subagent {target} does not have a captured runtime configuration yet"))?;
-        let snapshot = match thread_handle {
-            Some(handle) => handle.snapshot(),
-            None => {
-                let archive_listing = match archive_path.as_ref() {
-                    Some(path) if tokio::fs::metadata(path).await.is_ok() => load_session_listing(path).await.ok(),
-                    _ => None,
-                };
-                let metadata = archive_listing
-                    .as_ref()
-                    .map(|listing| listing.snapshot.metadata.clone())
-                    .or(archive_metadata)
-                    .or_else(|| {
-                        Some(crate::core::threads::build_thread_archive_metadata(
-                            &self.config.workspace_root,
-                            effective_config.agent.default_model.as_str(),
-                            effective_config.agent.provider.as_str(),
-                            effective_config.agent.theme.as_str(),
-                            effective_config.agent.reasoning_effort.as_str(),
-                        ))
-                    });
-                ThreadSnapshot {
-                    metadata,
-                    archive_listing,
-                    messages: stored_messages,
-                    loaded_skills: Vec::new(),
-                    turn_in_flight: false,
-                }
+        let snapshot = if let Some(handle) = thread_handle {
+            handle.snapshot()
+        } else {
+            let archive_listing = match archive_path.as_ref() {
+                Some(path) if tokio::fs::metadata(path).await.is_ok() => load_session_listing(path).await.ok(),
+                _ => None,
+            };
+            let metadata = archive_listing
+                .as_ref()
+                .map(|listing| listing.snapshot.metadata.clone())
+                .or(archive_metadata)
+                .or_else(|| {
+                    Some(crate::core::threads::build_thread_archive_metadata(
+                        &self.config.workspace_root,
+                        effective_config.agent.default_model.as_str(),
+                        effective_config.agent.provider.as_str(),
+                        effective_config.agent.theme.as_str(),
+                        effective_config.agent.reasoning_effort.as_str(),
+                    ))
+                });
+            ThreadSnapshot {
+                metadata,
+                archive_listing,
+                messages: stored_messages,
+                loaded_skills: Vec::new(),
+                turn_in_flight: false,
             }
         };
 

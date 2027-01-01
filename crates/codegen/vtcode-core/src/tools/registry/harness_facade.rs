@@ -68,7 +68,10 @@ impl ToolRegistry {
 
     /// Return the shared per-tool circuit breaker when configured.
     pub(crate) fn shared_circuit_breaker(&self) -> Option<Arc<crate::tools::circuit_breaker::CircuitBreaker>> {
-        self.shared_circuit_breaker.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.shared_circuit_breaker
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
     }
 
     /// Grant an exact, single-use inspection exemption for a command supplied

@@ -428,7 +428,7 @@ mod tests {
         assert_eq!(normalized["questions"][0]["id"], "scope");
         assert_eq!(normalized["questions"][0]["header"], "Scope");
         assert_eq!(normalized["questions"][0]["question"], "Choose one");
-        assert_eq!(normalized["questions"][0]["options"].as_array().map(|options| options.len()), Some(2));
+        assert_eq!(normalized["questions"][0]["options"].as_array().map(Vec::len), Some(2));
     }
 
     #[test]
@@ -444,7 +444,7 @@ mod tests {
         assert_eq!(normalized["questions"][0]["id"], "question_1");
         assert_eq!(normalized["questions"][0]["header"], "Scope");
         assert_eq!(normalized["questions"][0]["question"], "Which direction should we take?");
-        assert_eq!(normalized["questions"][0]["options"].as_array().map(|options| options.len()), Some(2));
+        assert_eq!(normalized["questions"][0]["options"].as_array().map(Vec::len), Some(2));
     }
 
     #[test]

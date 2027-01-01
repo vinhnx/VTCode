@@ -736,8 +736,7 @@ fn parse_mcp_startup_notification(event: &ServerEvent) -> Option<(String, CodexM
                 .params
                 .get("error")
                 .and_then(Value::as_str)
-                .map(ToOwned::to_owned)
-                .unwrap_or_else(|| format!("MCP client for `{server}` failed to start")),
+                .map_or_else(|| format!("MCP client for `{server}` failed to start"), ToOwned::to_owned),
         },
         "cancelled" | "Cancelled" => CodexMcpStartupStatus::Cancelled,
         _ => return None,

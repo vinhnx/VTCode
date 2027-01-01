@@ -145,7 +145,7 @@ pub(super) async fn assemble_llm_request(
         use_streaming,
     )
     .await?;
-    tracing::debug!(target: "vtcode.response_latency", operation_id = ctx.handle.current_progress_operation().map(|op| op.id()),
+    tracing::debug!(target: "vtcode.response_latency", operation_id = ctx.handle.current_progress_operation().map(|item| item.id()),
         request_assembly_ms = assembly_started_at.elapsed().as_secs_f64() * 1000.0, step = step_count, "request assembled");
     let mut request = initial_request.request;
     // Exercise defensive repair of an already assembled request in tests.
@@ -209,7 +209,10 @@ pub(super) async fn admit_attempt(
                 attempt: state.attempt + 1,
                 provider_dispatches: state.provider_dispatches,
                 max_attempts: state.max_retries,
-                category: state.last_error_category.as_ref().map(|category| category.user_label()),
+                category: state
+                    .last_error_category
+                    .as_ref()
+                    .map(vtcode_commons::ErrorCategory::user_label),
                 reason: state.last_error_preview.as_deref(),
                 outcome: retry::ProviderRetryOutcome::Retrying,
             }))?;
@@ -230,8 +233,7 @@ pub(super) async fn admit_attempt(
         let reason_hint = state
             .last_error_category
             .as_ref()
-            .map(|cat| cat.user_label())
-            .unwrap_or("unknown error");
+            .map_or("unknown error", |cat| cat.user_label());
         tracing::debug!(
             category = reason_hint,
             delay_secs,
@@ -299,7 +301,7 @@ pub(super) async fn prepare_attempt(
     let attempt_started_at = Instant::now();
     ctx.handle
         .set_progress_phase(vtcode_commons::ui_protocol::ProgressPhase::WaitingForModel);
-    tracing::debug!(target: "vtcode.response_latency", operation_id = ctx.handle.current_progress_operation().map(|op| op.id()),
+    tracing::debug!(target: "vtcode.response_latency", operation_id = ctx.handle.current_progress_operation().map(|item| item.id()),
         step = step_count, attempt = state.attempt + 1, "provider dispatched");
 
     #[cfg(debug_assertions)]
@@ -369,7 +371,7 @@ pub(super) fn record_attempt_outcome(
     clippy::too_many_arguments,
     reason = "outcome application joins context, snapshot, request, state, and preparation"
 )]
-pub(super) async fn apply_attempt_outcome(
+pub(super) fn apply_attempt_outcome(
     ctx: &mut TurnContext<'_>,
     turn_snapshot: &TurnRequestSnapshot,
     active_model: &str,
@@ -636,7 +638,10 @@ pub(super) fn finalize_llm_request(
                 attempt: state.attempts_made,
                 provider_dispatches: state.provider_dispatches,
                 max_attempts: state.max_retries,
-                category: state.last_error_category.as_ref().map(|category| category.user_label()),
+                category: state
+                    .last_error_category
+                    .as_ref()
+                    .map(vtcode_commons::ErrorCategory::user_label),
                 reason: state.last_error_preview.as_deref(),
                 outcome: if state.llm_result.is_ok() {
                     retry::ProviderRetryOutcome::Succeeded

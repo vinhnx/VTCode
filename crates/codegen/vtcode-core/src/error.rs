@@ -346,13 +346,12 @@ impl From<LLMError> for VtCodeError {
                     metadata
                         .as_ref()
                         .and_then(|meta| meta.status)
-                        .map(|status| match status {
+                        .map_or(ErrorCode::LLMProviderError, |status| match status {
                             408 => ErrorCode::Timeout,
                             429 => ErrorCode::RateLimited,
                             500 | 502 | 503 | 504 | 529 => ErrorCode::ServiceUnavailable,
                             _ => ErrorCode::LLMProviderError,
                         })
-                        .unwrap_or(ErrorCode::LLMProviderError)
                 }
             }
         };

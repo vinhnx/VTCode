@@ -515,7 +515,7 @@ fn diff_overlay_paints_the_theme_background_behind_every_cell() {
             .buffer
             .content()
             .windows(4)
-            .find(|cells| cells.iter().map(|cell| cell.symbol()).collect::<String>() == "same");
+            .find(|cells| cells.iter().map(|item| item.symbol()).collect::<String>() == "same");
         assert_eq!(context.expect("context row")[0].fg, Color::Rgb(200, 201, 202), "{layout:?}");
     }
 }

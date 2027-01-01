@@ -238,7 +238,7 @@ mod tests {
     fn display_sanitizes_other_control_characters() {
         let content = "first\x1bwith\x07controls\nsecond";
         let display = collapsed_history_display(content, "");
-        assert!(!display.chars().any(|ch| ch.is_control()));
+        assert!(!display.chars().any(char::is_control));
         assert!(display.contains("+1 line"));
     }
 }

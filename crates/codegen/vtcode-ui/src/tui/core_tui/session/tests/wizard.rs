@@ -171,7 +171,7 @@ fn wizard_notes_paste_appends_to_custom_note_editor() {
     }));
 
     // The first item is the custom-note answer, so notes start active.
-    assert!(session.wizard_overlay().is_some_and(|wizard| wizard.notes_active()));
+    assert!(session.wizard_overlay().is_some_and(|item| item.notes_active()));
 
     session.handle_event(CrosstermEvent::Paste("hello".to_string()), &tx, None);
 

@@ -100,7 +100,7 @@ pub async fn notify_tool_failure(tool_name: &str, error: &str, details: Option<&
     let event = NotificationEvent::ToolFailure {
         tool_name: tool_name.to_string(),
         error: error.to_string(),
-        details: details.map(|s| s.to_string()),
+        details: details.map(ToString::to_string),
     };
     send_global_notification(event).await
 }

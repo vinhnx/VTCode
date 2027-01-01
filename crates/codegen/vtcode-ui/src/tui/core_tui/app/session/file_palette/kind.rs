@@ -179,10 +179,9 @@ impl FileKind {
     pub(crate) fn glyph(self) -> &'static str {
         match self {
             Self::Directory => "▸",
-            Self::Code => " ",
+            Self::Code | Self::Other => " ",
             Self::Image => "▧",
             Self::Executable => "⚙",
-            Self::Other => " ",
         }
     }
 }
@@ -251,9 +250,7 @@ impl DirEntryInfo {
 fn is_posix_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
 
-    std::fs::metadata(path)
-        .map(|meta| meta.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
+    std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]

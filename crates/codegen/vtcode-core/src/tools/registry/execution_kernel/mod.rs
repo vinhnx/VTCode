@@ -156,14 +156,12 @@ fn normalize_details_aliases(args: &Value, parameter_schema: Option<&Value>) -> 
 }
 
 fn serialized_payload_size_bytes(args: &Value) -> usize {
-    serde_json::to_vec(args)
-        .map(|bytes| bytes.len())
-        .unwrap_or_else(|_| args.to_string().len())
+    serde_json::to_vec(args).map_or_else(|_| args.to_string().len(), |bytes| bytes.len())
 }
 
 fn file_operation_action_for_limit(normalized_tool_name: &str, args: &Value) -> Option<String> {
     if normalized_tool_name == tool_names::UNIFIED_FILE {
-        return crate::tools::tool_intent::file_operation_action(args).map(|a| a.to_ascii_lowercase());
+        return crate::tools::tool_intent::file_operation_action(args).map(str::to_ascii_lowercase);
     }
     if normalized_tool_name == tool_names::APPLY_PATCH {
         return Some("patch".to_string());
@@ -209,12 +207,11 @@ pub(super) fn remap_public_file_operation_alias_args(
         .into_iter()
         .find_map(|candidate| match candidate.as_str() {
             tool_names::READ_FILE => Some("read"),
-            tool_names::WRITE_FILE => Some("write"),
+            tool_names::WRITE_FILE | tool_names::CREATE_FILE => Some("write"),
             tool_names::EDIT_FILE => Some("edit"),
             tool_names::DELETE_FILE => Some("delete"),
             tool_names::MOVE_FILE => Some("move"),
             tool_names::COPY_FILE => Some("copy"),
-            tool_names::CREATE_FILE => Some("write"),
             _ => None,
         })?;
 
@@ -446,7 +443,7 @@ fn resolve_mcp_proxy_dispatch_target(registry: &ToolRegistry) -> Option<Result<S
                 .aliases()
                 .iter()
                 .find(|alias| alias.starts_with(MCP_QUALIFIED_TOOL_PREFIX))
-                .map(|alias| alias.to_string())
+                .map(ToString::to_string)
                 .or_else(|| Some(registration.name().to_string()))
         })
         .collect::<Vec<_>>()
@@ -647,8 +644,7 @@ pub(super) fn preflight_validate_resolved_call(
         };
         if !error_msg.is_empty() {
             let hint_msg = condensed_schema_hint(schema)
-                .map(|hint| format!("\nExpected schema (required fields and types): {hint}"))
-                .unwrap_or_default();
+                .map_or_default(|hint| format!("\nExpected schema (required fields and types): {hint}"));
             let patch_hint = if validation_tool_name == tool_names::APPLY_PATCH {
                 crate::tools::apply_patch::APPLY_PATCH_ARGUMENT_CORRECTION
             } else if validation_tool_name == tool_names::TASK_TRACKER

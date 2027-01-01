@@ -248,10 +248,7 @@ fn parse_scheme_report(response: &[u8]) -> Option<ColorScheme> {
 /// Best-effort drain of pending TTY input to prevent escape code leakage.
 #[cfg(unix)]
 fn drain_tty_input(tty: &mut File) {
-    let drain_tty = match tty.try_clone() {
-        Ok(f) => f,
-        Err(_) => return,
-    };
+    let Ok(drain_tty) = tty.try_clone() else { return };
     let mut pollfd = [PollFd::new(drain_tty.as_fd(), PollFlags::POLLIN)];
     let drain_deadline = Instant::now() + Duration::from_millis(100);
     let mut discard = [0_u8; 4096];
@@ -261,9 +258,8 @@ fn drain_tty_input(tty: &mut File) {
             break;
         }
         let remaining_ms = (drain_deadline - now).as_millis().min(i32::MAX as u128) as i32;
-        let timeout = match PollTimeout::try_from(remaining_ms) {
-            Ok(t) => t,
-            Err(_) => break,
+        let Ok(timeout) = PollTimeout::try_from(remaining_ms) else {
+            break;
         };
         if poll(&mut pollfd, timeout).unwrap_or(0) == 0 {
             break;
@@ -291,9 +287,7 @@ fn read_until_da1(tty: &mut File, timeout: Duration) -> Result<Vec<u8>> {
         }
 
         let now = Instant::now();
-        let active_deadline = settle_deadline
-            .map(|deadline| deadline.min(overall_deadline))
-            .unwrap_or(overall_deadline);
+        let active_deadline = settle_deadline.map_or(overall_deadline, |deadline| deadline.min(overall_deadline));
         if now >= active_deadline {
             if settle_deadline.is_some() {
                 return Ok(buffer);

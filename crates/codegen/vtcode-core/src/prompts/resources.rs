@@ -212,8 +212,7 @@ pub fn expand_prompt_template(body: &str, args: &[String]) -> String {
                     .ok()
                     .and_then(|value| value.checked_sub(1))
                     .and_then(|position| args.get(position))
-                    .map(String::as_str)
-                    .unwrap_or("");
+                    .map_or("", String::as_str);
                 expanded.push_str(replacement);
                 index = cursor;
             }

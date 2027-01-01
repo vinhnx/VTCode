@@ -66,15 +66,12 @@ pub(crate) fn build_turn_metadata_value(cwd: &Path) -> Result<Value> {
 pub async fn build_turn_metadata_value_with_timeout(cwd: &Path, timeout: Duration) -> Result<Option<Value>> {
     let cwd = cwd.to_path_buf();
     let handle = tokio::task::spawn_blocking(move || build_turn_metadata_value(&cwd));
-    match tokio::time::timeout(timeout, handle).await {
-        Ok(join_result) => {
-            let value = join_result.context("Turn metadata task failed")??;
-            if value.is_null() { Ok(None) } else { Ok(Some(value)) }
-        }
-        Err(_) => {
-            tracing::debug!("Turn metadata collection timed out");
-            Ok(None)
-        }
+    if let Ok(join_result) = tokio::time::timeout(timeout, handle).await {
+        let value = join_result.context("Turn metadata task failed")??;
+        if value.is_null() { Ok(None) } else { Ok(Some(value)) }
+    } else {
+        tracing::debug!("Turn metadata collection timed out");
+        Ok(None)
     }
 }
 

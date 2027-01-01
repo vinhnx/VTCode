@@ -107,7 +107,7 @@ fn test_streaming_event_sequence_compliance() {
     let events = emitter.into_events();
 
     // Validate sequence
-    let types: Vec<&str> = events.iter().map(|e| e.event_type()).collect();
+    let types: Vec<&str> = events.iter().map(vtcode_core::ResponseStreamEvent::event_type).collect();
 
     // Minimum expected sequence for a single message response
     assert!(types.contains(&"response.created"));

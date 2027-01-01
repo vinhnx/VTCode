@@ -202,7 +202,7 @@ fn mouse_wheel_navigates_modal_list_instead_of_transcript() {
     let selected_before = session
         .modal_state()
         .and_then(|modal| modal.list.as_ref())
-        .and_then(|list| list.current_selection());
+        .and_then(|item| item.current_selection());
 
     let (event_tx, _event_rx) = mpsc::unbounded_channel();
     let modal_area = session.modal_list_area().expect("modal list area");
@@ -220,7 +220,7 @@ fn mouse_wheel_navigates_modal_list_instead_of_transcript() {
     let selected_after = session
         .modal_state()
         .and_then(|modal| modal.list.as_ref())
-        .and_then(|list| list.current_selection());
+        .and_then(|item| item.current_selection());
 
     assert_ne!(selected_after, selected_before);
     assert_eq!(session.transcript_view_top, 0);

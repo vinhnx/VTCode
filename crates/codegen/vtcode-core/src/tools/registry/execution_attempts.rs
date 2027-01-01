@@ -111,8 +111,7 @@ impl ToolRegistry {
         // dispatch, while retaining the requested name for safety and errors.
         let route_name = self
             .resolve_public_tool(&request.tool_name)
-            .map(|resolution| resolution.registration_name().to_owned())
-            .unwrap_or_else(|_| request.tool_name.clone());
+            .map_or_else(|_| request.tool_name.clone(), |resolution| resolution.registration_name().to_owned());
         let fetch_budget = (route_name == crate::config::constants::tools::WEB_FETCH).then(|| {
             let request_deadline = Instant::now()
                 + Duration::from_secs(request.args.get("timeout_secs").and_then(Value::as_u64).unwrap_or(30).min(120));

@@ -198,16 +198,14 @@ impl ToolInventory {
         Ok(())
     }
 
-    pub fn remove_tool(&self, name: &str) -> anyhow::Result<Option<ToolRegistration>> {
+    pub fn remove_tool(&self, name: &str) -> Option<ToolRegistration> {
         let name_lower = name.to_ascii_lowercase();
         let removed = {
             let mut tools = self.tools.write();
             tools.remove(&name_lower)
         };
 
-        let Some(removed) = removed else {
-            return Ok(None);
-        };
+        let removed = removed?;
 
         {
             let mut state = self.state.write();
@@ -222,7 +220,7 @@ impl ToolInventory {
             .usage
             .retain(|_, (canonical, _)| canonical != &name_lower);
 
-        Ok(Some(removed.registration.clone()))
+        Some(removed.registration.clone())
     }
 
     /// Register case-insensitive aliases for a tool and track metrics

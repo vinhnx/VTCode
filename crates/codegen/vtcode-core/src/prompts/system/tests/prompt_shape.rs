@@ -23,7 +23,7 @@ async fn runtime_prompt_budget_with_registry_catalog() {
             ToolModelCapabilities::default(),
         )
         .with_planning_active(planning);
-        let definitions = registry.model_tools(catalog_config).await;
+        let definitions = registry.model_tools(catalog_config);
         assert!(!definitions.is_empty());
         let snapshot =
             SessionToolCatalogSnapshot::new(7, 9, planning, true, Some(std::sync::Arc::new(definitions)), false);

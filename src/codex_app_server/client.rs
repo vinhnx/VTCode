@@ -334,7 +334,7 @@ async fn handle_refresh_request(
     id: Value,
     params: Value,
 ) {
-    let refresh_handler = refresh_handler.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let refresh_handler = refresh_handler.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
     let Some(refresh_handler) = refresh_handler else {
         let _ = transport.respond_error_value(
             id,
@@ -375,7 +375,7 @@ async fn handle_refresh_request(
 }
 
 fn sidecar_config(vt_cfg: Option<&VTCodeConfig>) -> AgentCodexAppServerConfig {
-    vt_cfg.map(|cfg| cfg.agent.codex_app_server.clone()).unwrap_or_default()
+    vt_cfg.map_or_default(|cfg| cfg.agent.codex_app_server.clone())
 }
 
 pub(crate) fn ensure_codex_sidecar_available(vt_cfg: Option<&VTCodeConfig>) -> Result<()> {

@@ -38,7 +38,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 let normalized = normalize_history_for_request_shared(Arc::clone(&messages));
                 assert!(Arc::ptr_eq(&normalized, &messages));
                 black_box(normalized)
-            })
+            });
         });
         let mut incomplete = messages.as_ref().clone();
         drop(incomplete.pop());
@@ -52,7 +52,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     Some(format!("call-{}", turns - 1).as_str())
                 );
                 black_box(normalized)
-            })
+            });
         });
     }
     group.finish();
@@ -92,7 +92,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 }
                 black_box(results)
             })
-        })
+        });
     });
     let _ = group.bench_function("spawned_parallel", |b| {
         b.iter(|| {
@@ -116,7 +116,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 }
                 black_box(results)
             })
-        })
+        });
     });
     group.finish();
 }

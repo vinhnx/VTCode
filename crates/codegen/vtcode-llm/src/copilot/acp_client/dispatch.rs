@@ -148,9 +148,7 @@ pub(super) fn handle_permission_request(inner: &Arc<CopilotAcpClientInner>, mess
             Ok(params
                 .get("permissionRequest")
                 .cloned()
-                .map(parse_permission_request)
-                .transpose()?
-                .unwrap_or(CopilotPermissionRequest::Unknown { kind: None, raw: Value::Null }))
+                .map_or(CopilotPermissionRequest::Unknown { kind: None, raw: Value::Null }, parse_permission_request))
         },
         |request, response_tx| {
             CopilotRuntimeRequest::Permission(PendingPermissionRequest {
@@ -171,15 +169,13 @@ pub(super) fn handle_legacy_permission_request(inner: &Arc<CopilotAcpClientInner
         inner,
         message,
         |params| {
-            let request = params
-                .get("toolCall")
-                .cloned()
-                .map(parse_legacy_permission_request)
-                .transpose()?
-                .unwrap_or(CopilotPermissionRequest::Unknown {
+            let request = params.get("toolCall").cloned().map_or(
+                CopilotPermissionRequest::Unknown {
                     kind: Some("session/request_permission".to_string()),
                     raw: Value::Null,
-                });
+                },
+                parse_legacy_permission_request,
+            );
             Ok((request, parse_permission_options(params.get("options"))))
         },
         |(request, options), response_tx| {

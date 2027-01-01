@@ -42,7 +42,7 @@ impl<'a> RecoveryGuidance<'a> {
     /// Read guidance from `result`. Non-object results carry none.
     #[must_use]
     pub fn from_value(result: &'a Value) -> Self {
-        result.as_object().map(Self::from_map).unwrap_or_default()
+        result.as_object().map_or_default(Self::from_map)
     }
 
     /// Read guidance from a result object.

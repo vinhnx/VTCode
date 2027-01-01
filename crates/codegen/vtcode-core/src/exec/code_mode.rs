@@ -598,8 +598,7 @@ fn python_params(input_schema: &Value) -> Vec<PythonParam> {
     let required: Vec<&str> = input_schema
         .get("required")
         .and_then(Value::as_array)
-        .map(|arr| arr.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
+        .map_or_default(|arr| arr.iter().filter_map(Value::as_str).collect());
     let mut params: Vec<PythonParam> = properties
         .keys()
         .map(|key| PythonParam {

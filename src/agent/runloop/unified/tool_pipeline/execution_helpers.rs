@@ -15,7 +15,7 @@ pub(super) fn parse_cached_output(cached_output: &str) -> serde_json::Result<Val
 pub(super) fn is_loop_detection_status(status: &ToolExecutionStatus) -> bool {
     match status {
         ToolExecutionStatus::Success { output, .. } => {
-            output.get("loop_detected").and_then(|value| value.as_bool()).unwrap_or(false)
+            output.get("loop_detected").and_then(Value::as_bool).unwrap_or(false)
         }
         // The registry's loop block carries `loop_detected` and is turned into
         // a Success above; a failure counts only when its message is the exact
@@ -51,7 +51,7 @@ pub(crate) fn process_llm_tool_output(output: Value) -> ToolExecutionStatus {
     // DEFAULT_MAX_CONSECUTIVE_BLOCKED_TOOL_CALLS_PER_TURN (8) iterations —
     // blocking even unrelated tool calls (e.g. command_session) that happened to
     // follow the loop-detected ones.
-    if output.get("loop_detected").and_then(|v| v.as_bool()).unwrap_or(false) {
+    if output.get("loop_detected").and_then(Value::as_bool).unwrap_or(false) {
         return ToolExecutionStatus::Success {
             output,
             stdout: None,
@@ -92,19 +92,18 @@ pub(crate) fn process_llm_tool_output(output: Value) -> ToolExecutionStatus {
             }
         })
         .and_then(|value| value.as_str())
-        .map(|s| s.trim())
+        .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(|s| s.to_string());
+        .map(|item| item.to_string());
     let modified_files = output
         .get("modified_files")
         .and_then(|value| value.as_array())
-        .map(|files| {
+        .map_or_default(|files| {
             files
                 .iter()
                 .filter_map(|entry| entry.as_str().map(|s| s.to_string()))
                 .collect::<Vec<String>>()
-        })
-        .unwrap_or_default();
+        });
     ToolExecutionStatus::Success { output, stdout, modified_files, command_success }
 }
 

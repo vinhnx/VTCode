@@ -155,7 +155,7 @@ impl DesktopView {
                         view.appearance_controls.contrast_drag_active = false;
                         view.save_preferences();
                     }
-                    _ => {}
+                    SliderEvent::Change(_) => {}
                 }
             },
         );

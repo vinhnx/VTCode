@@ -285,7 +285,7 @@ impl ListChangedState {
 }
 
 impl RmcpClient {
-    pub(super) async fn new_stdio_client(
+    pub(super) fn new_stdio_client(
         provider_name: String,
         program: OsString,
         args: Vec<OsString>,
@@ -434,7 +434,7 @@ impl RmcpClient {
         })
     }
 
-    pub(super) async fn new_streamable_http_client(
+    pub(super) fn new_streamable_http_client(
         provider_name: String,
         url: &str,
         bearer_token: Option<String>,

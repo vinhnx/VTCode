@@ -42,11 +42,10 @@ impl SecretTarget {
     }
 
     pub(crate) fn add_question(&self) -> String {
-        let platform = self
-            .provider
-            .and_then(|provider| provider.platform_url())
-            .map(|url| format!("Get your key at {url}."))
-            .unwrap_or_else(|| format!("Get your key from the {} platform.", self.label));
+        let platform = self.provider.and_then(|provider| provider.platform_url()).map_or_else(
+            || format!("Get your key from the {} platform.", self.label),
+            |url| format!("Get your key at {url}."),
+        );
         format!("Enter the {} API key ({}). {platform}", self.label, self.env_key)
     }
 
@@ -55,9 +54,8 @@ impl SecretTarget {
     }
 
     pub(crate) fn status(&self, workspace: &Path, mode: AuthCredentialsStoreMode) -> (&'static str, &'static str) {
-        let source = match self.source(workspace, mode) {
-            Ok(source) => source,
-            Err(_) => return ("Unavailable", "Could not read credential sources"),
+        let Ok(source) = self.source(workspace, mode) else {
+            return ("Unavailable", "Could not read credential sources");
         };
         match source {
             Some(source) => ("Ready", source_label(source)),
@@ -73,7 +71,7 @@ impl SecretTarget {
 }
 
 pub(crate) fn storage_mode(config: Option<&VTCodeConfig>) -> AuthCredentialsStoreMode {
-    config.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default()
+    config.map_or_default(|cfg| cfg.agent.credential_storage_mode)
 }
 
 pub(crate) async fn handle_manage_secrets(
@@ -332,27 +330,12 @@ async fn wait_for_secure_prompt_input(
         };
 
         match event {
-            InlineEvent::Interrupt => {
+            InlineEvent::Interrupt | InlineEvent::Cancel | InlineEvent::Transient(TransientEvent::Cancelled) => {
                 ctrl_c_state.reset();
                 dismiss_modal(handle);
                 return None;
             }
-            InlineEvent::Cancel => {
-                ctrl_c_state.reset();
-                dismiss_modal(handle);
-                return None;
-            }
-            InlineEvent::Transient(TransientEvent::Cancelled) => {
-                ctrl_c_state.reset();
-                dismiss_modal(handle);
-                return None;
-            }
-            InlineEvent::Submit(submitted) => {
-                ctrl_c_state.reset();
-                dismiss_modal(handle);
-                return Some(submitted.text);
-            }
-            InlineEvent::QueueSubmit(submitted) => {
+            InlineEvent::Submit(submitted) | InlineEvent::QueueSubmit(submitted) => {
                 ctrl_c_state.reset();
                 dismiss_modal(handle);
                 return Some(submitted.text);

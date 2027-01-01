@@ -620,7 +620,7 @@ fn create_provider_for_unknown_model_returns_error() {
 #[test]
 fn unknown_provider_error_lists_available_providers() {
     let factory = LLMFactory::new();
-    let error = match factory.create_provider(
+    let Err(error) = factory.create_provider(
         "merge-api",
         ProviderConfig {
             api_key: None,
@@ -636,9 +636,8 @@ fn unknown_provider_error_lists_available_providers() {
             workspace_root: None,
         },
         &[],
-    ) {
-        Err(error) => error,
-        Ok(_) => panic!("unknown provider should be rejected"),
+    ) else {
+        panic!("unknown provider should be rejected")
     };
 
     let message = format!("{error:?}");

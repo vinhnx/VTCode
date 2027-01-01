@@ -427,13 +427,13 @@ fn candidate_files(request: &SearchRequest) -> Vec<PathBuf> {
             if entry.file_type().is_some_and(|kind| kind.is_file()) {
                 let path = entry.into_path();
                 if candidate_accepted(&path, request, language_globs) {
-                    candidates.lock().unwrap_or_else(|err| err.into_inner()).push(path);
+                    candidates.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(path);
                 }
             }
             ignore::WalkState::Continue
         })
     });
-    candidates.into_inner().unwrap_or_else(|err| err.into_inner())
+    candidates.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Whether a walked file passes the request's glob and size filters.
@@ -452,7 +452,7 @@ fn candidate_accepted(path: &Path, request: &SearchRequest, language_globs: &[St
         && !path_matches_exclude_globs(relative, &request.exclude_globs)
         && request
             .max_file_size
-            .is_none_or(|limit| std::fs::metadata(path).map(|meta| meta.len() <= limit).unwrap_or(false))
+            .is_none_or(|limit| std::fs::metadata(path).is_ok_and(|meta| meta.len() <= limit))
 }
 
 /// Whether a character can appear inside an identifier.

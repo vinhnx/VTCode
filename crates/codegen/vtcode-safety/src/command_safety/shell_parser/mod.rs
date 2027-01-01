@@ -64,7 +64,7 @@ pub fn parse_shell_commands(script: &str) -> Result<Vec<Vec<String>>, String> {
         }
     };
     if commands.is_empty() {
-        commands = parse_with_basic_tokenization(script)?;
+        commands = parse_with_basic_tokenization(script);
     }
     if !parsed {
         for command in unparsed::commands_between_operators(script) {
@@ -510,7 +510,7 @@ fn extract_command_from_node(node: BashNode<'_>) -> Option<Vec<String>> {
 }
 
 /// Fallback: Parses shell script with simple tokenization
-fn parse_with_basic_tokenization(script: &str) -> Result<Vec<Vec<String>>, String> {
+fn parse_with_basic_tokenization(script: &str) -> Vec<Vec<String>> {
     let mut commands = Vec::new();
     let mut current_command = String::new();
     let mut in_quotes = false;
@@ -553,7 +553,7 @@ fn parse_with_basic_tokenization(script: &str) -> Result<Vec<Vec<String>>, Strin
         commands.push(cmd);
     }
 
-    Ok(commands)
+    commands
 }
 
 /// Splits a command string into arguments

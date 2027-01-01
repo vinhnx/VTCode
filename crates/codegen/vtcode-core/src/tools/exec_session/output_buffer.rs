@@ -89,7 +89,7 @@ impl PipeOutputBuffer {
         }
     }
 
-    pub(crate) async fn stats(&self) -> (u64, bool) {
+    pub(crate) fn stats(&self) -> (u64, bool) {
         (self.total_bytes.load(Ordering::Relaxed), self.truncated.load(Ordering::Relaxed))
     }
 }

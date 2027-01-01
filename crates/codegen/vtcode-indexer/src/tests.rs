@@ -149,7 +149,7 @@ fn index_file_maintains_markdown_snapshot_across_updates() -> Result<()> {
 
     let index_dir = workspace.join(".vtcode").join("index");
     let files = fs::read_dir(&index_dir)?
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect::<Vec<_>>();
     assert_eq!(files, vec!["index.md".to_string()]);
@@ -386,7 +386,7 @@ fn batch_indexing_writes_single_markdown_file() -> Result<()> {
 
     let index_dir = workspace.join(".vtcode").join("index");
     let files = fs::read_dir(&index_dir)?
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect::<Vec<_>>();
     assert_eq!(files, vec!["index.md".to_string()]);
@@ -416,7 +416,7 @@ fn batch_indexing_removes_legacy_hashed_entries() -> Result<()> {
 
     assert!(!legacy_file_path.exists());
     let files = fs::read_dir(workspace.join(".vtcode").join("index"))?
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect::<Vec<_>>();
     assert_eq!(files, vec!["index.md".to_string()]);
@@ -585,10 +585,10 @@ fn snapshot_persist_rejects_symlinked_index_dir() -> Result<()> {
     let error = indexer.index_file(&target).expect_err("symlinked index dir must fail");
     assert!(format!("{error:#}").contains("escapes its containing directory"), "{error:?}");
     let landed = fs::read_dir(&outside)?
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .flat_map(|entry| fs::read_dir(entry.path()))
         .flatten()
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .any(|entry| entry.path().extension().is_some_and(|ext| ext == "md"));
     assert!(!landed, "no snapshot may land through the symlinked dir");
     Ok(())

@@ -71,7 +71,7 @@ pub(crate) async fn run_remove(remove_args: RemoveArgs) -> Result<()> {
     Ok(())
 }
 
-pub(crate) async fn run_list(list_args: ListArgs) -> Result<()> {
+pub(crate) fn run_list(list_args: ListArgs) -> Result<()> {
     let (config, _) = load_global_config()?;
     let mut providers = config.mcp.providers.clone();
     providers.sort_by(|a, b| a.name.cmp(&b.name));
@@ -145,7 +145,7 @@ pub(crate) async fn run_list(list_args: ListArgs) -> Result<()> {
     Ok(())
 }
 
-pub(crate) async fn run_get(get_args: GetArgs) -> Result<()> {
+pub(crate) fn run_get(get_args: GetArgs) -> Result<()> {
     let (config, _) = load_global_config()?;
     let provider = config
         .mcp
@@ -306,8 +306,7 @@ fn http_auth_label(http: &McpHttpServerConfig) -> String {
     } else {
         http.api_key_env
             .clone()
-            .map(|env| format!("env:{env}"))
-            .unwrap_or_else(|| "none".to_string())
+            .map_or_else(|| "none".to_string(), |env| format!("env:{env}"))
     }
 }
 

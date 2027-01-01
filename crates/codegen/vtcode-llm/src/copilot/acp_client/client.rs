@@ -105,7 +105,7 @@ impl CopilotAcpClient {
             .ok_or_else(|| anyhow!("copilot acp session not initialized"))
     }
 
-    pub(crate) async fn start_prompt(&self, prompt_text: String) -> Result<PromptSession> {
+    pub(crate) fn start_prompt(&self, prompt_text: String) -> Result<PromptSession> {
         let (updates_tx, updates_rx) = tokio::sync::mpsc::unbounded_channel();
         let (runtime_tx, runtime_rx) = tokio::sync::mpsc::unbounded_channel();
         {

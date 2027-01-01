@@ -12,7 +12,7 @@ pub use vtcode_commons::utils::current_timestamp;
 /// The environment variable, if set, is expected to be a comma-separated list of values.
 pub fn merge_env_patterns(base: &[String], env_var: &str) -> Vec<String> {
     let extra_val = std::env::var(env_var).ok();
-    let extra_count = extra_val.as_ref().map(|s| s.split(',').count()).unwrap_or(0);
+    let extra_count = extra_val.as_ref().map_or(0, |s| s.split(',').count());
 
     let mut combined = Vec::with_capacity(base.len() + extra_count);
 
@@ -74,7 +74,7 @@ fn collect_workspace_language_counts(root: &Path) -> BTreeMap<String, usize> {
     for entry in vtcode_commons::walk::build_walker_single_threaded(root)
         .max_depth(Some(4))
         .build()
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
     {
         let path = entry.path();
         if path.is_file()

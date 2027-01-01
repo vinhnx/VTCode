@@ -59,8 +59,7 @@ impl Default for DotfileProtectionConfig {
 fn default_audit_log_path() -> String {
     VtCodePaths::resolve()
         .and_then(|paths| paths.state_path("audit/dotfiles.log"))
-        .map(|path| path.display().to_string())
-        .unwrap_or_else(|_| String::from("state/vtcode/audit/dotfiles.log"))
+        .map_or_else(|_| String::from("state/vtcode/audit/dotfiles.log"), |path| path.display().to_string())
 }
 
 impl DotfileProtectionConfig {

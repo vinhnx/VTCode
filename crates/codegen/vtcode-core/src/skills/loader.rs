@@ -90,11 +90,11 @@ fn discover_skill_metadata_lightweight_uncached(
 
 fn add_system_cli_tools(outcome: &mut SkillLoadOutcome) {
     if let Ok(system_tools) = discover_cli_tools() {
-        for tool in system_tools {
-            if let Ok(skill) = tool_config_to_metadata(&tool, SkillScope::System) {
-                outcome.skills.push(skill);
-            }
-        }
+        outcome.skills.extend(
+            system_tools
+                .iter()
+                .map(|tool| tool_config_to_metadata(tool, SkillScope::System)),
+        );
     }
 }
 

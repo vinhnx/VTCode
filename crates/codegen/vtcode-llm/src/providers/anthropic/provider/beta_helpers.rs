@@ -12,25 +12,21 @@ impl AnthropicProvider {
     }
 
     pub(super) fn code_execution_betas(&self, request: &LLMRequest) -> Vec<String> {
-        request
-            .tools
-            .as_ref()
-            .map(|tools| {
-                tools
-                    .iter()
-                    .filter_map(|tool| {
-                        tool.is_anthropic_code_execution()
-                            .then(|| code_execution_beta_name(&tool.tool_type))
-                            .flatten()
-                    })
-                    .fold(Vec::new(), |mut betas, beta| {
-                        if !betas.contains(&beta) {
-                            betas.push(beta);
-                        }
-                        betas
-                    })
-            })
-            .unwrap_or_default()
+        request.tools.as_ref().map_or_default(|tools| {
+            tools
+                .iter()
+                .filter_map(|tool| {
+                    tool.is_anthropic_code_execution()
+                        .then(|| code_execution_beta_name(&tool.tool_type))
+                        .flatten()
+                })
+                .fold(Vec::new(), |mut betas, beta| {
+                    if !betas.contains(&beta) {
+                        betas.push(beta);
+                    }
+                    betas
+                })
+        })
     }
 
     pub(super) fn context_management_betas(&self, request: &LLMRequest) -> Vec<&'static str> {

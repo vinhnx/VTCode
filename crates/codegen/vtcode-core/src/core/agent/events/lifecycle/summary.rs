@@ -27,8 +27,7 @@ fn diff_preview_output(output: &Value) -> Option<String> {
         let operation = diff
             .get("operation")
             .and_then(Value::as_str)
-            .map(|operation| format!(" ({operation})"))
-            .unwrap_or_default();
+            .map_or_default(|operation| format!(" ({operation})"));
         let counts =
             match (diff.get("additions").and_then(Value::as_u64), diff.get("deletions").and_then(Value::as_u64)) {
                 (Some(additions), Some(deletions)) if additions > 0 || deletions > 0 => {

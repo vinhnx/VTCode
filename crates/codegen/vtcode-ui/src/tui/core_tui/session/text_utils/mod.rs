@@ -228,23 +228,20 @@ fn wrap_line_internal(
     // Blockquote continuations (`│ `) keep the bar's own style so the wrapped
     // bar matches the first row's dimmed gutter instead of rendering bright.
     let continuation_prefix_style = if continuation_prefix.contains('│') {
-        line.spans
-            .iter()
-            .find(|span| span.content.contains('│'))
-            .map(|span| span.style)
-            .unwrap_or_else(|| {
+        line.spans.iter().find(|span| span.content.contains('│')).map_or_else(
+            || {
                 line.spans
                     .iter()
                     .find_map(|span| span.style.bg)
-                    .map(|bg| Style::default().bg(bg))
-                    .unwrap_or_default()
-            })
+                    .map_or_default(|bg| Style::default().bg(bg))
+            },
+            |span| span.style,
+        )
     } else {
         line.spans
             .iter()
             .find_map(|span| span.style.bg)
-            .map(|bg| Style::default().bg(bg))
-            .unwrap_or_default()
+            .map_or_default(|bg| Style::default().bg(bg))
     };
 
     let mut rows = Vec::new();
@@ -304,34 +301,31 @@ fn wrap_line_internal(
                     Point::new((*current_width + width) as f64, 0.0),
                 );
 
-                match clip_line(segment, window) {
-                    Some(clipped) => {
-                        let visible = (clipped.p2.x - clipped.p1.x).round() as usize;
-                        if visible == width {
-                            push_span(current_spans, style, grapheme);
-                            *current_width += width;
-                            break;
-                        }
-
-                        if *current_width == 0 {
-                            push_span(current_spans, style, grapheme);
-                            *current_width += width;
-                            break;
-                        }
-
-                        flush_current(current_spans, rows);
-                        *current_width = 0;
+                if let Some(clipped) = clip_line(segment, window) {
+                    let visible = (clipped.p2.x - clipped.p1.x).round() as usize;
+                    if visible == width {
+                        push_span(current_spans, style, grapheme);
+                        *current_width += width;
+                        break;
                     }
-                    None => {
-                        if *current_width == 0 {
-                            push_span(current_spans, style, grapheme);
-                            *current_width += width;
-                            break;
-                        }
 
-                        flush_current(current_spans, rows);
-                        *current_width = 0;
+                    if *current_width == 0 {
+                        push_span(current_spans, style, grapheme);
+                        *current_width += width;
+                        break;
                     }
+
+                    flush_current(current_spans, rows);
+                    *current_width = 0;
+                } else {
+                    if *current_width == 0 {
+                        push_span(current_spans, style, grapheme);
+                        *current_width += width;
+                        break;
+                    }
+
+                    flush_current(current_spans, rows);
+                    *current_width = 0;
                 }
 
                 attempts += 1;

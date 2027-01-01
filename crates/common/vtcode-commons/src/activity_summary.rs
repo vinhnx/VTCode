@@ -268,7 +268,6 @@ fn shell_steps(command: &str) -> Vec<Step> {
         match (quote, c) {
             (Some(open), _) if c == open => quote = None,
             (Some('"') | None, '\\') => word.extend(chars.next()),
-            (Some(_), _) => word.push(c),
             (None, '\'' | '"') => quote = Some(c),
             (None, '&') if word.ends_with('>') || chars.peek() == Some(&'>') => word.push(c),
             (None, _) if c.is_whitespace() || matches!(c, ';' | '&' | '|') => {
@@ -286,7 +285,7 @@ fn shell_steps(command: &str) -> Vec<Step> {
                     steps.push(Step { pipeline: vec![Vec::new()] });
                 }
             }
-            (None, _) => word.push(c),
+            (Some(_), _) | (None, _) => word.push(c),
         }
     }
     if let Some(words) = steps.last_mut().and_then(|step| step.pipeline.last_mut())

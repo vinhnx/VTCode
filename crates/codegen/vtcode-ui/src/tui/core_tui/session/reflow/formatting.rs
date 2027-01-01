@@ -198,8 +198,7 @@ impl Session {
             .spans
             .iter()
             .find_map(|span| span.style.bg)
-            .map(|bg| Style::default().bg(bg))
-            .unwrap_or_default();
+            .map_or_default(|bg| Style::default().bg(bg));
 
         let mut new_spans = Vec::with_capacity(line.spans.len() + 1);
         new_spans.extend(line.spans.iter().cloned());

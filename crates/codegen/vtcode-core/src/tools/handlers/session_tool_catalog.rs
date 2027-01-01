@@ -60,13 +60,9 @@ impl ToolModelCapabilities {
     /// Returns capabilities inferred from the model name.
     #[must_use]
     pub fn for_model_name(model_name: &str) -> Self {
-        model_name
-            .parse::<ModelId>()
-            .ok()
-            .map(|model_id| Self {
-                supports_apply_patch_tool: model_id.supports_apply_patch_tool(),
-            })
-            .unwrap_or_default()
+        model_name.parse::<ModelId>().ok().map_or_default(|model_id| Self {
+            supports_apply_patch_tool: model_id.supports_apply_patch_tool(),
+        })
     }
 }
 
@@ -206,12 +202,9 @@ pub fn deferred_tool_policy_for_runtime(
                 return DeferredToolPolicy::default();
             }
 
-            let algorithm = vtcode_config
-                .map(|cfg| cfg.provider.anthropic.tool_search.algorithm)
-                .unwrap_or_default();
-            let always_available_tools = vtcode_config
-                .map(|cfg| cfg.provider.anthropic.tool_search.always_available_tools.clone())
-                .unwrap_or_default();
+            let algorithm = vtcode_config.map_or_default(|cfg| cfg.provider.anthropic.tool_search.algorithm);
+            let always_available_tools =
+                vtcode_config.map_or_default(|cfg| cfg.provider.anthropic.tool_search.always_available_tools.clone());
             DeferredToolPolicy::anthropic(algorithm, always_available_tools)
         }
         Some(Provider::OpenAI) if model_supports_responses_compaction => {
@@ -221,9 +214,8 @@ pub fn deferred_tool_policy_for_runtime(
                 return DeferredToolPolicy::default();
             }
 
-            let always_available_tools = vtcode_config
-                .map(|cfg| cfg.provider.openai.tool_search.always_available_tools.clone())
-                .unwrap_or_default();
+            let always_available_tools =
+                vtcode_config.map_or_default(|cfg| cfg.provider.openai.tool_search.always_available_tools.clone());
             DeferredToolPolicy::openai_hosted(always_available_tools)
         }
         _ => {
@@ -506,7 +498,7 @@ impl SessionToolCatalog {
             false
         };
 
-        let mut tools = Vec::with_capacity(visible_entry_indices.len() + if expose_tools_directly { 0 } else { 1 });
+        let mut tools = Vec::with_capacity(visible_entry_indices.len() + usize::from(!expose_tools_directly));
         let mut has_deferred_tools = false;
 
         for index in visible_entry_indices {

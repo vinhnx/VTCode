@@ -24,15 +24,14 @@ impl DesktopView {
     /// all modes; reasoning effort has its own pill (`render_effort_button`),
     /// so the model pill opens the model list, not the effort panel.
     pub(in crate::desktop::view) fn render_model_button(&self, cx: &Context<Self>) -> Button {
-        let current_model = self
-            .configuration
-            .as_ref()
-            .map(|configuration| {
+        let current_model = self.configuration.as_ref().map_or_else(
+            || rust_i18n::t!(i18n::COMPOSER_CHOOSE_MODEL).to_string(),
+            |configuration| {
                 self.model_display_name(&configuration.provider, &configuration.model)
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| configuration.model.clone())
-            })
-            .unwrap_or_else(|| rust_i18n::t!(i18n::COMPOSER_CHOOSE_MODEL).to_string());
+                    .unwrap_or(&configuration.model)
+                    .to_owned()
+            },
+        );
         let selected_speed = self
             .session_options()
             .and_then(|options| options.speed.as_deref())
@@ -74,10 +73,10 @@ impl DesktopView {
     /// panel renders its own fallback rows where the route's effort levels
     /// are missing or unsupported.
     pub(in crate::desktop::view) fn render_effort_button(&self) -> Button {
-        let effort = self
-            .session_options()
-            .map(|options| composer_controls::runtime_option_label(&options.reasoning_effort))
-            .unwrap_or_else(|| rust_i18n::t!(i18n::CONFIGURATION_LOADING_VALUE).to_string());
+        let effort = self.session_options().map_or_else(
+            || rust_i18n::t!(i18n::CONFIGURATION_LOADING_VALUE).to_string(),
+            |options| composer_controls::runtime_option_label(&options.reasoning_effort),
+        );
         desktop_ghost_button("composer-effort")
             .accessibility_label(rust_i18n::t!(i18n::COMPOSER_REASONING_EFFORT, effort = effort.as_str()).to_string())
             .child(

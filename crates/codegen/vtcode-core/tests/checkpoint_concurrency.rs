@@ -53,7 +53,7 @@ async fn e2e_checkpoint_holder() -> Result<()> {
     let release_file = std::env::var("VTCHECK_RELEASE_FILE").ok().map(PathBuf::from);
     let deadline = Instant::now() + Duration::from_secs(hold_secs);
     while Instant::now() < deadline {
-        if release_file.as_deref().is_some_and(|path| path.exists()) {
+        if release_file.as_deref().is_some_and(Path::exists) {
             break;
         }
         tokio::time::sleep(RELEASE_POLL).await;

@@ -135,8 +135,7 @@ pub(crate) async fn read_byte_range(
     let page_size_u64 = page_size_bytes as u64;
     let end_pos = offset_bytes
         .checked_add(page_size_u64)
-        .map(|end| std::cmp::min(end, file_size))
-        .unwrap_or(file_size);
+        .map_or(file_size, |end| std::cmp::min(end, file_size));
     let actual_read_size = (end_pos - offset_bytes) as usize + usize::from(probe_leading_byte);
 
     let buffer = read_exact_uninit(&mut file, actual_read_size).await.with_context(|| {

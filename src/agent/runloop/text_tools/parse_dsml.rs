@@ -232,12 +232,11 @@ impl TextualToolParser for DsmlToolParser {
     }
 
     fn try_parse(&self, text: &str) -> ParseResult {
-        match parse_dsml_tool_call_raw(text) {
-            Some((name, args)) => ParseResult::Success(ParsedToolCall { name, args }),
-            None => {
-                tracing::debug!(parser = "dsml", reason = "no matching DSML v2 pattern", "Rejected textual tool call");
-                ParseResult::Reject("no matching DSML v2 pattern")
-            }
+        if let Some((name, args)) = parse_dsml_tool_call_raw(text) {
+            ParseResult::Success(ParsedToolCall { name, args })
+        } else {
+            tracing::debug!(parser = "dsml", reason = "no matching DSML v2 pattern", "Rejected textual tool call");
+            ParseResult::Reject("no matching DSML v2 pattern")
         }
     }
 

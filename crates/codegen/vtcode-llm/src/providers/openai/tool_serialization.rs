@@ -361,11 +361,7 @@ pub(crate) fn serialize_tools(tools: &[provider::ToolDefinition], model: &str) -
     let serialized_tools = tools
         .iter()
         .filter_map(|tool| {
-            let canonical_name = tool
-                .function
-                .as_ref()
-                .map(|f| f.name.as_str())
-                .unwrap_or(tool.tool_type.as_str());
+            let canonical_name = tool.function.as_ref().map_or(tool.tool_type.as_str(), |f| f.name.as_str());
             if !seen_names.insert(canonical_name.to_string()) {
                 return None;
             }

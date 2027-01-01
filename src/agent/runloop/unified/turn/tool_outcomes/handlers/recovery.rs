@@ -28,22 +28,22 @@ fn circuit_breaker_default_blocked(
     ValidationResult::Blocked
 }
 
-pub(super) async fn apply_recovery_action(
+pub(super) fn apply_recovery_action(
     ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     action: crate::agent::runloop::unified::turn::recovery_flow::RecoveryAction,
-) -> Result<Option<ValidationResult>> {
+) -> Option<ValidationResult> {
     use crate::agent::runloop::unified::turn::recovery_flow::RecoveryAction;
 
     match action {
         RecoveryAction::ResetAllCircuits => {
             ctx.circuit_breaker.reset_all();
             tracing::info!("Recovery: user chose Reset All & Retry");
-            Ok(None)
+            None
         }
         RecoveryAction::Continue => {
             tracing::info!(action = ?action, "Recovery: user chose to continue");
-            Ok(None)
+            None
         }
         RecoveryAction::SkipStep => {
             tracing::info!("Recovery: user chose Skip This Step");
@@ -56,11 +56,11 @@ pub(super) async fn apply_recovery_action(
                 })
                 .to_string(),
             );
-            Ok(Some(ValidationResult::Handled))
+            Some(ValidationResult::Handled)
         }
         RecoveryAction::SaveAndExit => {
             tracing::info!("Recovery: user chose Save & Exit");
-            Ok(Some(ValidationResult::Outcome(TurnHandlerOutcome::Break(TurnLoopResult::Exit))))
+            Some(ValidationResult::Outcome(TurnHandlerOutcome::Break(TurnLoopResult::Exit)))
         }
     }
 }
@@ -113,5 +113,5 @@ pub(crate) async fn try_interactive_circuit_recovery(
         )));
     };
 
-    apply_recovery_action(ctx, tool_call_id, action).await
+    Ok(apply_recovery_action(ctx, tool_call_id, action))
 }

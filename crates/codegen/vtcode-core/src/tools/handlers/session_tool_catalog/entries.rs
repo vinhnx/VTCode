@@ -9,8 +9,7 @@ pub(super) fn serialized_schema_token_estimate(name: &str, description: &str, pa
         "description": description,
         "parameters": parameters,
     }))
-    .map(|serialized| heuristic_tokens_from_byte_len(serialized.len()))
-    .unwrap_or(0)
+    .map_or(0, |serialized| heuristic_tokens_from_byte_len(serialized.len()))
 }
 
 impl ToolCatalogEntry {
@@ -78,8 +77,7 @@ impl ToolCatalogEntry {
             if let Some((server, _tool)) = parse_canonical_mcp_tool_name(registration.name()) {
                 let namespace_description = registration
                     .server_hint()
-                    .map(ToString::to_string)
-                    .unwrap_or_else(|| format!("Tools provided by MCP server '{server}'"));
+                    .map_or_else(|| format!("Tools provided by MCP server '{server}'"), ToString::to_string);
                 entry.namespace = Some(ToolNamespace {
                     name: server.to_string(),
                     description: namespace_description,
@@ -332,9 +330,8 @@ fn surface_allows_tool(surface: SessionSurface, tool_name: &str) -> bool {
 fn registration_catalog_kind(registration: &ToolRegistration) -> CatalogToolKind {
     registration
         .behavior()
-        .map(|behavior| match behavior.surface_kind {
+        .map_or(CatalogToolKind::Function, |behavior| match behavior.surface_kind {
             ToolSurfaceKind::Function => CatalogToolKind::Function,
             ToolSurfaceKind::ApplyPatch => CatalogToolKind::ApplyPatch,
         })
-        .unwrap_or(CatalogToolKind::Function)
 }

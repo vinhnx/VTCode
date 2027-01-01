@@ -84,7 +84,7 @@ fn configured_managed_auth_provider(config: &VTCodeConfig) -> Option<Provider> {
         .provider
         .parse::<Provider>()
         .ok()
-        .filter(|provider| provider.uses_managed_auth())
+        .filter(Provider::uses_managed_auth)
 }
 
 fn is_managed_auth_model(provider: Option<Provider>, model: &str) -> bool {

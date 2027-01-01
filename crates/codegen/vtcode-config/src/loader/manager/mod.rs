@@ -213,7 +213,7 @@ impl ConfigManager {
     /// (startup and tests), so a full sweep is cheap and safe.
     pub(crate) fn invalidate_all_workspace_cache() {
         #[cfg(not(test))]
-        with_cache_mut(|map| map.clear());
+        with_cache_mut(|item| item.clear());
     }
 
     /// Load configuration from a specific workspace
@@ -404,8 +404,7 @@ impl ConfigManager {
                         if *file == workspace_config_path
                 )
             })
-            .map(|l| Self::workspace_root_wants_root_config_only(&l.config))
-            .unwrap_or(false);
+            .is_some_and(|l| Self::workspace_root_wants_root_config_only(&l.config));
         if use_root_config {
             layer_stack.retain(|layer| {
                 matches!(
@@ -459,10 +458,10 @@ impl ConfigManager {
             .rev()
             .find(|layer| layer.is_enabled())
             .and_then(|l| match &l.source {
-                ConfigLayerSource::User { file } => Some(file.clone()),
-                ConfigLayerSource::Project { file } => Some(file.clone()),
-                ConfigLayerSource::Workspace { file } => Some(file.clone()),
-                ConfigLayerSource::System { file } => Some(file.clone()),
+                ConfigLayerSource::User { file }
+                | ConfigLayerSource::Project { file }
+                | ConfigLayerSource::Workspace { file }
+                | ConfigLayerSource::System { file } => Some(file.clone()),
                 ConfigLayerSource::Runtime => None,
             });
 
@@ -564,7 +563,7 @@ impl ConfigManager {
         config
             .get("workspace")
             .and_then(|v| v.get("use_root_config"))
-            .and_then(|v| v.as_bool())
+            .and_then(toml::Value::as_bool)
             .unwrap_or(false)
     }
 
@@ -611,7 +610,7 @@ impl ConfigManager {
         match Self::load_toml_from_file(path) {
             Ok(toml) => layer_stack.push(ConfigLayerEntry::new(ConfigLayerSource::Workspace { file }, toml)),
             Err(error) => {
-                layer_stack.push(Self::disabled_layer_from_error(ConfigLayerSource::Workspace { file }, error))
+                layer_stack.push(Self::disabled_layer_from_error(ConfigLayerSource::Workspace { file }, error));
             }
         }
 
@@ -627,8 +626,7 @@ impl ConfigManager {
                         if *file == path
                 )
             })
-            .map(|l| Self::workspace_root_wants_root_config_only(&l.config))
-            .unwrap_or(false);
+            .is_some_and(|l| Self::workspace_root_wants_root_config_only(&l.config));
         if use_root_config {
             layer_stack.retain(|layer| {
                 matches!(

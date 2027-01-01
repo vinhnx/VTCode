@@ -75,7 +75,7 @@ pub(super) fn format_verification_results(results: &[VerificationResult], agent_
         .iter()
         .map(|result| {
             let status = if result.success { "PASS" } else { "FAIL" };
-            let exit_code = result.exit_code.map(|code| code.to_string()).unwrap_or_else(|| "?".to_string());
+            let exit_code = result.exit_code.map_or_else(|| "?".to_string(), |code| code.to_string());
             if result.output.trim().is_empty() {
                 format!("- [{status}] {} (exit {exit_code})", result.command)
             } else {

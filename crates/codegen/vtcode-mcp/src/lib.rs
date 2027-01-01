@@ -313,7 +313,7 @@ mod tests {
         let _guard = EnvGuard::set(LOCAL_TIMEZONE_ENV_VAR, "Etc/UTC");
         let mut arguments = Map::new();
 
-        ensure_timezone_argument(&mut arguments, true).unwrap();
+        ensure_timezone_argument(&mut arguments, true);
 
         assert_eq!(arguments.get(TIMEZONE_ARGUMENT).and_then(Value::as_str), Some("Etc/UTC"));
     }
@@ -323,7 +323,7 @@ mod tests {
         let mut arguments = Map::new();
         drop(arguments.insert(TIMEZONE_ARGUMENT.to_string(), Value::String("America/New_York".to_owned())));
 
-        ensure_timezone_argument(&mut arguments, true).unwrap();
+        ensure_timezone_argument(&mut arguments, true);
 
         assert_eq!(arguments.get(TIMEZONE_ARGUMENT).and_then(Value::as_str), Some("America/New_York"));
     }
@@ -378,7 +378,7 @@ mod tests {
     fn supported_protocol_versions_cover_known_rmcp_versions_newest_first() {
         let known: Vec<String> = rmcp::model::ProtocolVersion::KNOWN_VERSIONS
             .iter()
-            .map(|version| version.to_string())
+            .map(ToString::to_string)
             .collect();
         let mut known_newest_first = known.clone();
         known_newest_first.reverse();

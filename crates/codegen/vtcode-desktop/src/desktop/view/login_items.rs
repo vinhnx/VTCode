@@ -79,6 +79,7 @@ fn native_status() -> LoginItemStatus {
     not(test),
     expect(unsafe_code, reason = "register/unregister touch only this app's own login item")
 )]
+#[cfg_attr(test, expect(clippy::unnecessary_wraps, reason = "only the native build can fail"))]
 pub(super) fn set_enabled(enabled: bool, cx: &mut App) -> Result<LoginItemStatus, String> {
     #[cfg(test)]
     {

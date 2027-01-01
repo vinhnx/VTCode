@@ -284,7 +284,7 @@ async fn spawn_is_rejected_after_close_begins() {
     // Mark the controller as closing: this is exactly what `close_tree` does
     // to a child-scoped controller before aborting its subtree, so a still-
     // running child cannot spawn a grandchild after the descendant snapshot.
-    child_controller.begin_close().await;
+    child_controller.begin_close();
 
     let err = child_controller
         .spawn(SpawnAgentRequest {
@@ -300,7 +300,7 @@ async fn spawn_is_rejected_after_close_begins() {
     // Reopening the subtree clears the transient close flag, so a resumed
     // child can delegate again. Permanent `shutdown_requested` stays set only
     // for real shutdown, not for a subtree close.
-    child_controller.end_close().await;
+    child_controller.end_close();
     child_controller
         .spawn(SpawnAgentRequest {
             agent_type: Some("explorer".to_string()),

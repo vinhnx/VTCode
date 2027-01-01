@@ -91,7 +91,7 @@ async fn push_tool_error_response(
     {
         (Some(tool), Some(args))
     } else {
-        let fallback = t_ctx.ctx.tool_registry.suggest_fallback_tool(tool_name).await;
+        let fallback = t_ctx.ctx.tool_registry.suggest_fallback_tool(tool_name);
         (fallback, None)
     };
 

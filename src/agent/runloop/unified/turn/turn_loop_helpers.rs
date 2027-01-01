@@ -214,7 +214,7 @@ async fn drain_steering_channel(
         if let Some(pause_index) = pending.iter().position(|message| matches!(message, SteeringMessage::Pause)) {
             for message in pending.drain(..pause_index) {
                 if let SteeringMessage::FollowUpInput(steer) = message {
-                    queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted)?;
+                    queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted);
                 }
             }
             pending.remove(0);
@@ -239,7 +239,7 @@ async fn drain_steering_channel(
                 // already ran, so retain any follow-ups and drop only controls.
                 for message in pending {
                     if let SteeringMessage::FollowUpInput(steer) = message {
-                        queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted)?;
+                        queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted);
                     }
                 }
             }
@@ -248,7 +248,7 @@ async fn drain_steering_channel(
 
         for message in pending {
             if let SteeringMessage::FollowUpInput(steer) = message {
-                queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted)?;
+                queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted);
             }
         }
     }
@@ -259,12 +259,11 @@ fn queue_follow_up_input(
     runtime_steering: &mut vtcode_core::core::agent::runtime::RuntimeSteering,
     steer: FollowUpSteer,
     accepted: &mut Vec<String>,
-) -> Result<()> {
+) {
     let text = steer.text.clone();
     if runtime_steering.admit_follow_up_steer(steer).is_some() {
         accepted.push(text);
     }
-    Ok(())
 }
 
 /// What a steered message needs to attach the images it names, as an ordinary
@@ -656,7 +655,7 @@ async fn handle_pause_signal(
                 return Ok(true);
             }
             SteeringMessage::FollowUpInput(steer) => {
-                queue_follow_up_input(renderer, runtime_steering, steer, accepted)?;
+                queue_follow_up_input(renderer, runtime_steering, steer, accepted);
             }
             SteeringMessage::Pause => {
                 paused = true;
@@ -682,7 +681,7 @@ async fn handle_pause_signal(
                         return Ok(true);
                     }
                     Some(SteeringMessage::FollowUpInput(steer)) => {
-                        queue_follow_up_input(renderer, runtime_steering, steer, accepted)?;
+                        queue_follow_up_input(renderer, runtime_steering, steer, accepted);
                     }
                     Some(SteeringMessage::Pause) => {}
                     None => return Ok(false),

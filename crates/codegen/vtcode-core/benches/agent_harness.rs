@@ -91,7 +91,7 @@ fn tool_catalog_projection_benchmark(c: &mut Criterion) {
             let state = Arc::clone(&state);
             let tools = Arc::clone(&tools);
             runtime.block_on(async move { black_box(state.filtered_snapshot_with_stats(&tools, true, false).await) })
-        })
+        });
     });
 
     let _benchmark = c.bench_function("agent_harness_tool_catalog_cache_miss", |b| {
@@ -102,7 +102,7 @@ fn tool_catalog_projection_benchmark(c: &mut Criterion) {
                 let _refresh_count = state.note_explicit_refresh("benchmark");
                 black_box(state.filtered_snapshot_with_stats(&tools, true, false).await)
             })
-        })
+        });
     });
 
     let catalog = benchmark_tool_catalog();
@@ -114,7 +114,7 @@ fn tool_catalog_projection_benchmark(c: &mut Criterion) {
             let schemas = catalog.schema_entries(catalog_config.clone());
             let definitions = catalog.model_tools(catalog_config.clone());
             black_box((schemas.len(), definitions.len()))
-        })
+        });
     });
 }
 
@@ -143,7 +143,7 @@ fn tool_catalog_deferred_policy_benchmark(c: &mut Criterion) {
                     black_box(definitions)
                 },
                 BatchSize::SmallInput,
-            )
+            );
         });
     }
 
@@ -163,13 +163,13 @@ fn prompt_resource_cache_hit_benchmark(c: &mut Criterion) {
     let first = FewShotStore::load(Some(workspace.path()), None);
     assert_eq!(first.len(), 1);
     let _benchmark = c.bench_function("prompt_resource_cache_hit_few_shot", |b| {
-        b.iter(|| black_box(FewShotStore::load(Some(workspace.path()), None)))
+        b.iter(|| black_box(FewShotStore::load(Some(workspace.path()), None)));
     });
 
     let runtime = Runtime::new().expect("criterion tokio runtime");
     let _warmup_layers = runtime.block_on(resolve_system_prompt_layers(workspace.path()));
     let _benchmark = c.bench_function("prompt_resource_cache_hit_system_layers", |b| {
-        b.iter(|| runtime.block_on(async { black_box(resolve_system_prompt_layers(workspace.path()).await) }))
+        b.iter(|| runtime.block_on(async { black_box(resolve_system_prompt_layers(workspace.path()).await) }));
     });
 }
 
@@ -187,7 +187,7 @@ fn few_shot_selection_benchmark(c: &mut Criterion) {
     let store = FewShotStore::from_examples(examples);
 
     let _benchmark = c.bench_function("few_shot_selection_normalized_query", |b| {
-        b.iter(|| black_box(store.select("please search topic-37 before editing", 800)))
+        b.iter(|| black_box(store.select("please search topic-37 before editing", 800)));
     });
 }
 
@@ -198,7 +198,7 @@ fn tool_definition_sorting_benchmark(c: &mut Criterion) {
         .collect::<Vec<_>>();
 
     let _benchmark = c.bench_function("tool_definition_sorting_catalog_refresh", |b| {
-        b.iter(|| black_box(sort_tool_definitions(tools.clone())))
+        b.iter(|| black_box(sort_tool_definitions(tools.clone())));
     });
 }
 
@@ -222,13 +222,13 @@ fn file_search_benchmarks(c: &mut Criterion) {
         b.iter(|| {
             let result = run(indexed_search_config(small_workspace.path())).expect("uncached file search");
             black_box((result.matches.len(), result.total_match_count))
-        })
+        });
     });
     let _benchmark = c.bench_function("agent_harness_file_search_uncached", |b| {
         b.iter(|| {
             let result = run(indexed_search_config(large_workspace.path())).expect("uncached file search");
             black_box((result.matches.len(), result.total_match_count))
-        })
+        });
     });
 }
 

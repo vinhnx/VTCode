@@ -279,7 +279,7 @@ async fn test_forced_pty_spool_keeps_structured_continuation_metadata() {
         }))
     );
     assert!(result.get("follow_up_prompt").is_none());
-    assert_eq!(result.get("truncated").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(result.get("truncated").and_then(Value::as_bool), Some(true));
     assert!(result.get("spooled_to_file").is_none());
     assert!(
         result

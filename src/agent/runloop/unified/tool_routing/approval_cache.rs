@@ -174,5 +174,5 @@ pub(super) fn session_approval_cache_keys<'a>(
 pub(super) fn permanent_web_fetch_cache_keys(
     approval_learning_target: &ApprovalLearningTarget,
 ) -> impl Iterator<Item = &str> {
-    approval_learning_target.parent_domain_key.iter().map(|key| key.as_str())
+    approval_learning_target.parent_domain_key.iter().map(String::as_str)
 }

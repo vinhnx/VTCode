@@ -66,21 +66,17 @@ impl OllamaClient {
             vtcode_commons::http_body::read_json_limited(resp, vtcode_commons::http_body::API_BODY_LIMIT_BYTES)
                 .await
                 .map_err(io::Error::other)?;
-        let names = val
-            .get("models")
-            .and_then(|m| m.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| {
-                        ollama_model_name_from_fields(
-                            v.get("name").and_then(|n| n.as_str()),
-                            v.get("model").and_then(|n| n.as_str()),
-                        )
-                    })
-                    .map(str::to_string)
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let names = val.get("models").and_then(|m| m.as_array()).map_or_default(|arr| {
+            arr.iter()
+                .filter_map(|v| {
+                    ollama_model_name_from_fields(
+                        v.get("name").and_then(|n| n.as_str()),
+                        v.get("model").and_then(|n| n.as_str()),
+                    )
+                })
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        });
 
         Ok(names)
     }

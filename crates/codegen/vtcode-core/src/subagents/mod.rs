@@ -166,7 +166,9 @@ impl BackgroundCompletionChannel {
     }
 
     fn publish(&mut self, event: BackgroundCompletionEvent) {
-        if !self.parent_subscribed {
+        if self.parent_subscribed {
+            let _ = self.parent_sender.send(event.clone());
+        } else {
             if self.pending_parent_events.len() >= BACKGROUND_COMPLETION_CHANNEL_CAPACITY {
                 self.pending_parent_events.pop_front();
                 tracing::warn!(
@@ -175,8 +177,6 @@ impl BackgroundCompletionChannel {
                 );
             }
             self.pending_parent_events.push_back(event.clone());
-        } else {
-            let _ = self.parent_sender.send(event.clone());
         }
         let _ = self.sender.send(event);
     }

@@ -80,12 +80,12 @@ impl OpenResponsesIntegration {
     /// Returns the current response, if any.
     #[cfg(test)]
     fn current_response(&self) -> Option<&Response> {
-        self.builder.as_ref().map(|b| b.response())
+        self.builder.as_ref().map(|item| item.response())
     }
 
     /// Finishes the current response and returns it.
     pub fn finish_response(&mut self) -> Option<Response> {
-        self.builder.take().map(|b| b.build())
+        self.builder.take().map(|item| item.build())
     }
 
     /// Takes all collected events, leaving the internal buffer empty.

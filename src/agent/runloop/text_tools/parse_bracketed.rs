@@ -96,17 +96,15 @@ impl TextualToolParser for BracketedToolParser {
     }
 
     fn try_parse(&self, text: &str) -> ParseResult {
-        match parse_bracketed_tool_call(text) {
-            Some((name, args)) => ParseResult::Success(ParsedToolCall { name, args }),
-            None => {
-                tracing::debug!(
-                    parser = "bracketed",
-                    reason = "no matching [tool: ...] pattern",
-                    "Rejected textual tool call"
-                );
-                ParseResult::Reject("no matching [tool: ...] pattern")
-            }
-        }
+        let Some((name, args)) = parse_bracketed_tool_call(text) else {
+            tracing::debug!(
+                parser = "bracketed",
+                reason = "no matching [tool: ...] pattern",
+                "Rejected textual tool call"
+            );
+            return ParseResult::Reject("no matching [tool: ...] pattern");
+        };
+        ParseResult::Success(ParsedToolCall { name, args })
     }
 
     fn find_consumed_spans(&self, text: &str) -> Vec<(usize, usize)> {

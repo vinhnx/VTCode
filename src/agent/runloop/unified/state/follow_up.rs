@@ -83,12 +83,12 @@ impl SessionStats {
 
     pub(crate) fn mark_turn_stalled(&mut self, stalled: bool, reason: Option<String>) {
         self.turn_stalled = stalled;
-        if !stalled {
+        if stalled {
+            self.turn_stall_reason = reason;
+        } else {
             self.follow_up_prompt_streak = 0;
             self.suppress_next_follow_up_prompt = false;
             self.turn_stall_reason = None;
-        } else {
-            self.turn_stall_reason = reason;
         }
     }
 

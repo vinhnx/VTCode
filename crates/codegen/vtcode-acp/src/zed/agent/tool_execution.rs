@@ -90,8 +90,7 @@ impl ZedAgent {
             .status(acp::ToolCallStatus::Pending)
             .raw_input(args_value_for_input.clone());
 
-        self.send_update(session_id, acp::SessionUpdate::ToolCall(initial_call.clone()))
-            .await?;
+        self.send_update(session_id, acp::SessionUpdate::ToolCall(initial_call.clone()))?;
 
         let cancel_active = session.cancel.is_cancelled();
         let mut permission_granted = false;
@@ -116,8 +115,7 @@ impl ZedAgent {
         if tool_descriptor.is_some() && permission_override.is_none() && !cancel_after_permission {
             let in_progress_fields = acp::ToolCallUpdateFields::default().status(acp::ToolCallStatus::InProgress);
             let progress_update = acp::ToolCallUpdate::new(call_id.clone(), in_progress_fields);
-            self.send_update(session_id, acp::SessionUpdate::ToolCallUpdate(progress_update))
-                .await?;
+            self.send_update(session_id, acp::SessionUpdate::ToolCallUpdate(progress_update))?;
         }
 
         let mut report = if let Some(report) = permission_override {
@@ -151,7 +149,7 @@ impl ZedAgent {
         }
 
         let update = acp::ToolCallUpdate::new(call_id, Self::update_fields_from_report(&report));
-        self.send_update(session_id, acp::SessionUpdate::ToolCallUpdate(update)).await?;
+        self.send_update(session_id, acp::SessionUpdate::ToolCallUpdate(update))?;
 
         Ok(Self::tool_call_result_from_report(call, report))
     }
@@ -181,10 +179,7 @@ impl ZedAgent {
     }
 
     fn tool_name_from_call(call: &ProviderToolCall) -> &str {
-        call.function
-            .as_ref()
-            .map(|function| function.name.as_str())
-            .unwrap_or("unknown")
+        call.function.as_ref().map_or("unknown", |function| function.name.as_str())
     }
 
     fn tool_call_result_from_report(call: &ProviderToolCall, report: ToolExecutionReport) -> ToolCallResult {

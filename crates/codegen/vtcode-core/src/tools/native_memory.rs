@@ -262,7 +262,7 @@ async fn view(root: &Path, path: &str) -> Result<String> {
         let mut names = Vec::new();
         while let Some(entry) = entries.next_entry().await? {
             let file_name = entry.file_name().to_string_lossy().to_string();
-            let suffix = if entry.file_type().await.map(|file_type| file_type.is_dir()).unwrap_or(false) {
+            let suffix = if entry.file_type().await.is_ok_and(|file_type| file_type.is_dir()) {
                 "/"
             } else {
                 ""

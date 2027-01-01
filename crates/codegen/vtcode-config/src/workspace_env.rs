@@ -48,8 +48,7 @@ pub fn remove_workspace_env_value(workspace: &Path, key: &str) -> Result<()> {
         let name = name
             .strip_prefix("export")
             .filter(|suffix| suffix.starts_with(char::is_whitespace))
-            .map(str::trim_start)
-            .unwrap_or(name);
+            .map_or(name, str::trim_start);
         name != key
     });
     if lines.len() == length {
@@ -95,7 +94,7 @@ fn read_existing_lines(env_path: &Path) -> Result<Vec<String>> {
     }
 
     let contents = fs::read_to_string(env_path).with_context(|| format!("Failed to read {}", env_path.display()))?;
-    Ok(contents.lines().map(|line| line.to_string()).collect())
+    Ok(contents.lines().map(|item| item.to_string()).collect())
 }
 
 #[cfg(unix)]

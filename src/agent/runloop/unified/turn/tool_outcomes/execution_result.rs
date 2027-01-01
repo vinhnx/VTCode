@@ -289,7 +289,10 @@ async fn handle_success<'a>(
     // Recording its signature would cause the turn-local guard
     // (`has_successful_readonly_signature`) to treat future identical calls as
     // duplicates and return the stale loop-detected stub instead of re-executing.
-    let is_loop_detected_stub = output.get("loop_detected").and_then(|v| v.as_bool()).unwrap_or(false);
+    let is_loop_detected_stub = output
+        .get("loop_detected")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     let is_mutating = vtcode_core::tools::tool_intent::classify_tool_intent(tool_name, args_val).mutating;
     if command_success && !is_loop_detected_stub {
         if crate::agent::runloop::unified::stop_requests::stop_outcome(t_ctx.ctx.ctrl_c_state).is_none() {
@@ -304,7 +307,24 @@ async fn handle_success<'a>(
                 t_ctx.ctx.reset_preflight_failure_streak();
             }
         }
-        if !is_mutating {
+        if is_mutating {
+            // Arm the read-after-write guard for every file this mutation
+            // touched (`mutation_target_paths` parses apply_patch payloads for
+            // their real targets). Failed or stubbed calls arm nothing: they
+            // wrote no content, so there is no diff preview to fall back on
+            // and reads must stay available for inspecting the failure.
+            for target in vtcode_core::tools::mutation_target_paths(tool_name, args_val) {
+                let normalized =
+                    crate::agent::runloop::git::normalize_workspace_path(&t_ctx.ctx.config.workspace, &target);
+                t_ctx.ctx.harness_state.record_written_file(&normalized.to_string_lossy());
+                // Content changed: a patch that failed against the old
+                // content may now apply, so forget its recorded failure.
+                t_ctx
+                    .ctx
+                    .harness_state
+                    .forget_failed_patch_signatures_for_path(&normalized.to_string_lossy());
+            }
+        } else {
             let signature = signature_key_for(tool_name, args_val);
             t_ctx.ctx.harness_state.record_successful_readonly_signature(signature);
             let canonical_tool_name = t_ctx.ctx.tool_registry.resolve_tool_name_with_display(tool_name).canonical;
@@ -330,23 +350,6 @@ async fn handle_success<'a>(
                 args_val,
                 output,
             );
-        } else {
-            // Arm the read-after-write guard for every file this mutation
-            // touched (`mutation_target_paths` parses apply_patch payloads for
-            // their real targets). Failed or stubbed calls arm nothing: they
-            // wrote no content, so there is no diff preview to fall back on
-            // and reads must stay available for inspecting the failure.
-            for target in vtcode_core::tools::mutation_target_paths(tool_name, args_val) {
-                let normalized =
-                    crate::agent::runloop::git::normalize_workspace_path(&t_ctx.ctx.config.workspace, &target);
-                t_ctx.ctx.harness_state.record_written_file(&normalized.to_string_lossy());
-                // Content changed: a patch that failed against the old
-                // content may now apply, so forget its recorded failure.
-                t_ctx
-                    .ctx
-                    .harness_state
-                    .forget_failed_patch_signatures_for_path(&normalized.to_string_lossy());
-            }
         }
     }
     // Handle UI output and file modifications
@@ -619,10 +622,7 @@ fn record_mcp_event_to_panel(
         ToolExecutionStatus::Success { .. } => {
             mcp_event.failure(Some("Command returned a non-zero exit code".to_string()));
         }
-        ToolExecutionStatus::Failure { error } => {
-            mcp_event.failure(Some(error.user_message()));
-        }
-        ToolExecutionStatus::Timeout { error } => {
+        ToolExecutionStatus::Failure { error } | ToolExecutionStatus::Timeout { error } => {
             mcp_event.failure(Some(error.user_message()));
         }
         ToolExecutionStatus::Cancelled => {

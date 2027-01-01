@@ -9,7 +9,7 @@ fn header_suggestions_do_not_show_memory_shortcut_when_enabled() {
         tone: InlineHeaderStatusTone::Ready,
     });
 
-    let line = session.header_suggestions_line().expect("header suggestions line");
+    let line = session.header_suggestions_line();
     let summary = line_text(&line);
 
     assert!(!summary.contains("/memory"));
@@ -24,7 +24,7 @@ fn foreground_pty_hint_lives_in_header_not_footer_while_running() {
     assert!(!rendered.contains("Ctrl+B"), "busy bottom line must not flicker PTY hint, got: {rendered:?}");
     assert!(!rendered.contains("background"), "busy bottom line keeps only stable context, got: {rendered:?}");
 
-    let header = session.header_suggestions_line().expect("header suggestions line");
+    let header = session.header_suggestions_line();
     let header_text = line_text(&header);
     assert!(header_text.contains("Ctrl+B"), "header must show shortcut, got: {header_text:?}");
     assert!(header_text.contains("background"), "header must explain background, got: {header_text:?}");
@@ -58,7 +58,7 @@ fn foreground_pty_hint_follows_rebound_background_shortcut() {
     assert!(!rendered.contains("Ctrl+X"), "busy bottom line must not flicker PTY hint, got: {rendered:?}");
     assert!(!rendered.contains("Ctrl+B"), "footer must not keep stale shortcut, got: {rendered:?}");
 
-    let header = session.header_suggestions_line().expect("header suggestions line");
+    let header = session.header_suggestions_line();
     let header_text = line_text(&header);
     assert!(header_text.contains("Ctrl+X"), "header must use rebound shortcut, got: {header_text:?}");
 }
@@ -75,7 +75,7 @@ fn combined_drawer_and_pty_hint_styles_both_shortcuts_once_in_header() {
     assert!(!rendered.contains("Alt+S"), "drawer discovery waits for idle, got: {rendered:?}");
     assert!(!rendered.contains("Ctrl+B"), "busy bottom line must not flicker PTY hint, got: {rendered:?}");
 
-    let header = session.header_suggestions_line().expect("header suggestions line");
+    let header = session.header_suggestions_line();
     let header_text = line_text(&header);
     assert!(header_text.contains("Alt+S"), "header must keep drawer shortcut, got: {header_text:?}");
     assert!(header_text.contains("Ctrl+B"), "header must keep background shortcut, got: {header_text:?}");
@@ -137,7 +137,7 @@ fn ctrl_e_toggles_compact_and_expanded_panel() {
     assert!(session.local_agents_visible());
 
     let compact_lines = rendered_app_session_lines(&mut session, 30);
-    let compact_height = session.core.bottom_panel_area().map(|area| area.height).unwrap_or(0);
+    let compact_height = session.core.bottom_panel_area().map_or(0, |area| area.height);
     assert!(compact_height > 0, "compact dock must claim panel height");
     assert!(
         compact_lines.iter().any(|line| line.contains("Ctrl+E expand")),
@@ -149,7 +149,7 @@ fn ctrl_e_toggles_compact_and_expanded_panel() {
     assert!(session.local_agents_visible());
 
     let expanded_lines = rendered_app_session_lines(&mut session, 30);
-    let expanded_height = session.core.bottom_panel_area().map(|area| area.height).unwrap_or(0);
+    let expanded_height = session.core.bottom_panel_area().map_or(0, |area| area.height);
     assert!(expanded_height > compact_height, "expanded {expanded_height} must exceed compact {compact_height}");
     assert!(
         expanded_lines.iter().any(|line| line.contains("Ctrl+E collapse")),
@@ -161,7 +161,7 @@ fn ctrl_e_toggles_compact_and_expanded_panel() {
     let collapse = session.process_key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
     assert!(collapse.is_none());
     let _ = rendered_app_session_lines(&mut session, 30);
-    let collapsed_height = session.core.bottom_panel_area().map(|area| area.height).unwrap_or(0);
+    let collapsed_height = session.core.bottom_panel_area().map_or(0, |area| area.height);
     assert_eq!(collapsed_height, compact_height, "second Ctrl+E must restore compact height");
 }
 #[test]
@@ -174,7 +174,7 @@ fn expanded_panel_stays_within_three_quarters_and_keeps_transcript() {
 
     let rows: u16 = 30;
     let lines = rendered_app_session_lines(&mut session, rows);
-    let panel_height = session.core.bottom_panel_area().map(|area| area.height).unwrap_or(0);
+    let panel_height = session.core.bottom_panel_area().map_or(0, |area| area.height);
     // 75% of the 30-row viewport is 22 rows; docked panel must not exceed it
     // (it is clamped to the smaller input-aware max).
     assert!(panel_height <= 22, "expanded panel {panel_height} must stay within 75% of {rows}");
@@ -201,7 +201,7 @@ fn header_click_toggles_expanded_without_closing_panel() {
     });
     let _ = rendered_app_session_lines(&mut session, 30);
     assert!(!session.local_agents_is_expanded());
-    let compact_height = session.core.bottom_panel_area().map(|area| area.height).unwrap_or(0);
+    let compact_height = session.core.bottom_panel_area().map_or(0, |area| area.height);
 
     let panel = session.core.bottom_panel_area().expect("docked panel must render");
     let (tx, _rx) = unbounded_channel();
@@ -216,7 +216,7 @@ fn header_click_toggles_expanded_without_closing_panel() {
     assert!(session.local_agents_visible(), "header click must not close the panel");
     assert!(session.local_agents_is_expanded(), "header click must expand");
     let _ = rendered_app_session_lines(&mut session, 30);
-    let expanded_height = session.core.bottom_panel_area().map(|area| area.height).unwrap_or(0);
+    let expanded_height = session.core.bottom_panel_area().map_or(0, |area| area.height);
     assert!(expanded_height > compact_height);
 
     // Second header click collapses; the panel stays open.

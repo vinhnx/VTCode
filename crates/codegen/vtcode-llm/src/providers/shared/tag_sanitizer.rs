@@ -59,7 +59,48 @@ impl TagStreamSanitizer {
         let chunk_str: &str = &chunk_cow;
 
         while current_pos < chunk_str.len() {
-            if !self.in_reasoning {
+            if self.in_reasoning {
+                // We are in a reasoning block. Look for the closing tag.
+                let Some((_, close_tag)) = self.active_tag_pair else {
+                    self.in_reasoning = false;
+                    continue;
+                };
+                if let Some(pos) = chunk_str[current_pos..].find(close_tag) {
+                    let absolute_pos = current_pos + pos;
+
+                    // Yield text inside the tag as reasoning.
+                    if absolute_pos > current_pos {
+                        events.push(LLMStreamEvent::Reasoning {
+                            delta: chunk_str[current_pos..absolute_pos].to_string(),
+                        });
+                    }
+
+                    self.in_reasoning = false;
+                    self.active_tag_pair = None;
+                    current_pos = absolute_pos + close_tag.len();
+                } else {
+                    // No closing tag found in this chunk.
+                    // Check for partial closing tag at the end.
+                    if let Some(bracket_pos) = chunk_str[current_pos..].rfind('<') {
+                        let absolute_bracket = current_pos + bracket_pos;
+                        let potential_partial = &chunk_str[absolute_bracket..];
+                        if close_tag.starts_with(potential_partial) {
+                            // Yield everything before the partial closing tag as reasoning.
+                            if absolute_bracket > current_pos {
+                                events.push(LLMStreamEvent::Reasoning {
+                                    delta: chunk_str[current_pos..absolute_bracket].to_string(),
+                                });
+                            }
+                            self.partial_tag = potential_partial.to_string();
+                            return events;
+                        }
+                    }
+
+                    // Yield all as reasoning.
+                    events.push(LLMStreamEvent::Reasoning { delta: chunk_str[current_pos..].to_string() });
+                    return events;
+                }
+            } else {
                 // Look for the start of any reasoning tag.
                 let mut found_start: Option<(usize, &(&str, &str))> = None;
                 for pair in REASONING_TAGS {
@@ -116,47 +157,6 @@ impl TagStreamSanitizer {
                 events.push(LLMStreamEvent::ReasoningStage { stage });
 
                 current_pos = start_pos + pair.0.len();
-            } else {
-                // We are in a reasoning block. Look for the closing tag.
-                let Some((_, close_tag)) = self.active_tag_pair else {
-                    self.in_reasoning = false;
-                    continue;
-                };
-                if let Some(pos) = chunk_str[current_pos..].find(close_tag) {
-                    let absolute_pos = current_pos + pos;
-
-                    // Yield text inside the tag as reasoning.
-                    if absolute_pos > current_pos {
-                        events.push(LLMStreamEvent::Reasoning {
-                            delta: chunk_str[current_pos..absolute_pos].to_string(),
-                        });
-                    }
-
-                    self.in_reasoning = false;
-                    self.active_tag_pair = None;
-                    current_pos = absolute_pos + close_tag.len();
-                } else {
-                    // No closing tag found in this chunk.
-                    // Check for partial closing tag at the end.
-                    if let Some(bracket_pos) = chunk_str[current_pos..].rfind('<') {
-                        let absolute_bracket = current_pos + bracket_pos;
-                        let potential_partial = &chunk_str[absolute_bracket..];
-                        if close_tag.starts_with(potential_partial) {
-                            // Yield everything before the partial closing tag as reasoning.
-                            if absolute_bracket > current_pos {
-                                events.push(LLMStreamEvent::Reasoning {
-                                    delta: chunk_str[current_pos..absolute_bracket].to_string(),
-                                });
-                            }
-                            self.partial_tag = potential_partial.to_string();
-                            return events;
-                        }
-                    }
-
-                    // Yield all as reasoning.
-                    events.push(LLMStreamEvent::Reasoning { delta: chunk_str[current_pos..].to_string() });
-                    return events;
-                }
             }
         }
 

@@ -17,7 +17,7 @@ pub(super) fn parse_yaml_tool_call(text: &str) -> Option<(String, Value)> {
 }
 
 fn parse_yaml_tool_block(block: &str) -> Option<(String, Value)> {
-    let mut lines = block.lines().map(|line| line.trim_end()).peekable();
+    let mut lines = block.lines().map(str::trim_end).peekable();
     let mut name = None;
     const LANGUAGE_HINTS: &[&str] = &[
         "rust",
@@ -141,16 +141,15 @@ impl TextualToolParser for YamlToolParser {
     }
 
     fn try_parse(&self, text: &str) -> ParseResult {
-        match parse_yaml_tool_call(text) {
-            Some((name, args)) => ParseResult::Success(ParsedToolCall { name, args }),
-            None => {
-                tracing::debug!(
-                    parser = "yaml",
-                    reason = "no matching YAML tool call pattern",
-                    "Rejected textual tool call"
-                );
-                ParseResult::Reject("no matching YAML tool call pattern")
-            }
+        if let Some((name, args)) = parse_yaml_tool_call(text) {
+            ParseResult::Success(ParsedToolCall { name, args })
+        } else {
+            tracing::debug!(
+                parser = "yaml",
+                reason = "no matching YAML tool call pattern",
+                "Rejected textual tool call"
+            );
+            ParseResult::Reject("no matching YAML tool call pattern")
         }
     }
 }

@@ -400,7 +400,7 @@ impl DesktopView {
             .on_click({
                 let view = view.clone();
                 move |_, _: &mut Window, cx: &mut App| {
-                    view.update(cx, |view, cx| view.toggle_custom_themes_section(cx));
+                    view.update(cx, DesktopView::toggle_custom_themes_section);
                 }
             });
         // A default (Normal) group is a transparent column with no fill, border,
@@ -695,7 +695,7 @@ impl DesktopView {
                             .on_click({
                                 let view = view.clone();
                                 move |_, _: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.cancel_custom_theme_editor(cx));
+                                    view.update(cx, DesktopView::cancel_custom_theme_editor);
                                 }
                             }),
                     )

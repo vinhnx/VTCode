@@ -271,14 +271,14 @@ pub fn collect_param_details(
                 } else {
                     Cow::Borrowed(s.as_str())
                 };
-                details.push(format!("{}: {}", humanize_key(key), truncate_middle(&display, 60)))
+                details.push(format!("{}: {}", humanize_key(key), truncate_middle(&display, 60)));
             }
             Value::Bool(true) => {
                 details.push(humanize_key(key));
             }
             Value::Array(items) => {
                 let strings: Vec<String> =
-                    items.iter().filter_map(|item| item.as_str().map(|s| s.to_string())).collect();
+                    items.iter().filter_map(|item| item.as_str().map(ToString::to_string)).collect();
                 if !strings.is_empty() {
                     details.push(format!("{}: {}", humanize_key(key), summarize_list(&strings)));
                 }

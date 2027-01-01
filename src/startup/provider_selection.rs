@@ -28,7 +28,7 @@ pub(super) async fn maybe_apply_codex_sidecar_fallback(
         Ok(fallback) => fallback,
         Err(err) => return Err(anyhow!("{unavailable} {err}")),
     };
-    persist_runtime_selection(config, workspace, &fallback).await?;
+    persist_runtime_selection(config, workspace, &fallback)?;
 
     let notice = format!(
         "{} Falling back to {} ({}) and updating the saved VT Code selection.",
@@ -84,7 +84,7 @@ fn openai_fallback_model(model: &str) -> String {
     vtcode_core::config::constants::models::openai::DEFAULT_MODEL.to_string()
 }
 
-async fn persist_runtime_selection(
+fn persist_runtime_selection(
     config: &mut VTCodeConfig,
     workspace: &Path,
     selection: &RuntimeModelSelection,
@@ -92,14 +92,10 @@ async fn persist_runtime_selection(
     config.agent.provider = selection.provider.clone();
     config.agent.default_model = selection.model.clone();
     config.agent.api_key_env = selection.api_key_env.clone();
-    let tier_supported = selection
-        .provider
-        .parse::<Provider>()
-        .map(|provider| {
-            use vtcode_core::config::models::ProviderModelSupport;
-            provider.supports_service_tier(&selection.model)
-        })
-        .unwrap_or(false);
+    let tier_supported = selection.provider.parse::<Provider>().is_ok_and(|provider| {
+        use vtcode_core::config::models::ProviderModelSupport;
+        provider.supports_service_tier(&selection.model)
+    });
     if !tier_supported {
         config.provider.openai.service_tier = None;
     }
@@ -249,9 +245,7 @@ fn missing_api_key_message_body(
 
     let config_hint = "configure it in vtcode.toml";
 
-    let in_env = read_workspace_env_value(workspace, &env_var)
-        .map(|v| v.is_some())
-        .unwrap_or(false);
+    let in_env = read_workspace_env_value(workspace, &env_var).is_ok_and(|v| v.is_some());
     let migrate_hint = if in_env {
         if command_launches_tui(command) {
             "Or run `/secret migrate` to move keys from workspace `.env` to secure storage."
@@ -301,9 +295,8 @@ fn missing_api_key_message_body(
         );
         if migrate_hint.is_empty() {
             return base;
-        } else {
-            return format!("{} {}", base, migrate_hint);
         }
+        return format!("{} {}", base, migrate_hint);
     }
 
     if first_run_occurred {

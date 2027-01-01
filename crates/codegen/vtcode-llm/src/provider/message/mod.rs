@@ -175,7 +175,7 @@ impl MessageContent {
     pub(crate) fn has_images(&self) -> bool {
         match self {
             MessageContent::Text(_) => false,
-            MessageContent::Parts(parts) => parts.iter().any(|part| part.is_image()),
+            MessageContent::Parts(parts) => parts.iter().any(ContentPart::is_image),
         }
     }
 
@@ -185,7 +185,7 @@ impl MessageContent {
         match self {
             MessageContent::Text(_) => None,
             MessageContent::Parts(parts) => {
-                let has_image = parts.iter().any(|part| part.is_image());
+                let has_image = parts.iter().any(ContentPart::is_image);
                 if !has_image {
                     return None;
                 }

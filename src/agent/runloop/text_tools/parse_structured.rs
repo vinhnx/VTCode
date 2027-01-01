@@ -185,16 +185,15 @@ impl TextualToolParser for StructuredToolParser {
     }
 
     fn try_parse(&self, text: &str) -> ParseResult {
-        match parse_rust_struct_tool_call(text) {
-            Some((name, args, _positional)) => ParseResult::Success(ParsedToolCall { name, args }),
-            None => {
-                tracing::debug!(
-                    parser = "structured",
-                    reason = "no matching Rust struct pattern",
-                    "Rejected textual tool call"
-                );
-                ParseResult::Reject("no matching Rust struct pattern")
-            }
+        if let Some((name, args, _positional)) = parse_rust_struct_tool_call(text) {
+            ParseResult::Success(ParsedToolCall { name, args })
+        } else {
+            tracing::debug!(
+                parser = "structured",
+                reason = "no matching Rust struct pattern",
+                "Rejected textual tool call"
+            );
+            ParseResult::Reject("no matching Rust struct pattern")
         }
     }
 

@@ -31,7 +31,7 @@ pub fn is_harness_route(provider: &str) -> bool {
 /// Error returned when parsing a provider string fails.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ProviderParseError {
-    #[error("Invalid provider: '{}'. Supported providers: {}", .0, crate::provider::Provider::all_providers().iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", "))]
+    #[error("Invalid provider: '{}'. Supported providers: {}", .0, crate::provider::Provider::all_providers().iter().map(ToString::to_string).collect::<Vec<_>>().join(", "))]
     InvalidProvider(String),
 }
 

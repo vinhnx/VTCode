@@ -163,7 +163,7 @@ fn git_status_is_not_rendered_in_footer() {
         .layout_mode(LayoutMode::Compact)
         .render(area, &mut buffer);
 
-    let rendered = buffer.content().iter().map(|cell| cell.symbol()).collect::<String>();
+    let rendered = buffer.content().iter().map(|item| item.symbol()).collect::<String>();
     assert!(!rendered.contains("main*"), "git status should not appear in footer: {rendered}");
 }
 #[test]

@@ -146,27 +146,24 @@ fn build_preview(
                 edits.iter().all(|edit| Some(edit.target) == target),
                 "multi-target repairs need per-edit target display"
             );
-            let target_display = target
-                .map(|target| {
-                    let label = match target {
-                        ConfigWriteTarget::Workspace => "workspace",
-                        ConfigWriteTarget::User => "user",
-                        ConfigWriteTarget::Project => "project",
-                    };
-                    // Never guess a path: an unresolvable target shows the
-                    // layer only, rather than a file that may be wrong.
-                    ConfigService::resolve_target_path(workspace, &target)
-                        .map(|path| {
-                            format!(
-                                "{} ({label})",
-                                crate::agent::runloop::unified::settings_interactive::short_display_path(
-                                    &path, workspace
-                                )
-                            )
-                        })
-                        .unwrap_or_else(|_| format!("({label} configuration)"))
-                })
-                .unwrap_or_default();
+            let target_display = target.map_or_default(|target| {
+                let label = match target {
+                    ConfigWriteTarget::Workspace => "workspace",
+                    ConfigWriteTarget::User => "user",
+                    ConfigWriteTarget::Project => "project",
+                };
+                // Never guess a path: an unresolvable target shows the
+                // layer only, rather than a file that may be wrong.
+                ConfigService::resolve_target_path(workspace, &target).map_or_else(
+                    |_| format!("({label} configuration)"),
+                    |path| {
+                        format!(
+                            "{} ({label})",
+                            crate::agent::runloop::unified::settings_interactive::short_display_path(&path, workspace)
+                        )
+                    },
+                )
+            });
             let changes = edits
                 .iter()
                 .map(|edit| RepairPreviewChange {
@@ -249,9 +246,7 @@ fn scaffold_preview(workspace: &Path) -> SetupRepairPreview {
 }
 
 fn reset_preview(workspace: &Path) -> SetupRepairPreview {
-    let lines = std::fs::read_to_string(workspace_file(workspace))
-        .map(|content| content.lines().count())
-        .unwrap_or(0);
+    let lines = std::fs::read_to_string(workspace_file(workspace)).map_or(0, |content| content.lines().count());
     SetupRepairPreview {
         target_display: crate::agent::runloop::unified::settings_interactive::short_display_path(
             &workspace_file(workspace),
@@ -329,9 +324,8 @@ enum WorkspaceFileState {
 }
 
 fn workspace_file_state(path: &Path) -> WorkspaceFileState {
-    let meta = match std::fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(_) => return WorkspaceFileState::Missing,
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return WorkspaceFileState::Missing;
     };
     if meta.file_type().is_symlink() {
         WorkspaceFileState::Symlink
@@ -437,8 +431,7 @@ fn secret_env_hint(manager: &ConfigManager) -> String {
         return config.agent.api_key_env.clone();
     }
     vtcode_config::models::Provider::from_str(config.agent.provider.trim())
-        .map(|provider| provider.default_api_key_env().to_string())
-        .unwrap_or_else(|_| config.agent.api_key_env.clone())
+        .map_or_else(|_| config.agent.api_key_env.clone(), |provider| provider.default_api_key_env().to_string())
 }
 
 /// Pure constructor for the guided secret repair. Separated so tests pin the
@@ -501,7 +494,7 @@ fn consent_repairs(manager: &ConfigManager) -> Vec<SetupRepair> {
 
 fn backup_workspace_config(workspace: &Path) -> Result<PathBuf> {
     let source = workspace_file(workspace);
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let backup = workspace.join(format!("vtcode.toml.broken.{stamp}.bak"));
     let content = std::fs::read(&source).with_context(|| format!("Failed to read {}", source.display()))?;
     vtcode_commons::VtCodePaths::write_private_file_atomic(&backup, &content)

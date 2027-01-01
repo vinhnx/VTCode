@@ -328,10 +328,7 @@ pub(crate) fn ensure_spooled_reference_metadata(value: &mut Value) {
                 .filter(|text| !text.is_empty())
                 .map(str::to_owned)
         });
-    if object
-        .get("preview")
-        .and_then(Value::as_str)
-        .is_none_or(|preview| preview.is_empty())
+    if object.get("preview").and_then(Value::as_str).is_none_or(str::is_empty)
         && let Some(preview) = preview_source.as_deref()
     {
         object.insert("preview".to_string(), Value::String(preview.to_string()));
@@ -347,8 +344,7 @@ pub(crate) fn ensure_spooled_reference_metadata(value: &mut Value) {
         let extent = object
             .get("spool_line_count")
             .and_then(Value::as_u64)
-            .map(|lines| format!(", {lines} lines; EOF at line {lines}"))
-            .unwrap_or_default();
+            .map_or_default(|lines| format!(", {lines} lines; EOF at line {lines}"));
         object.entry("spool_note").or_insert_with(|| {
             json!(format!(
                 "Large output ({bytes} bytes{extent}) spooled to `{spool_path}`. Do not re-inline the full file. Use exec_command with sed or rg to inspect only missing sections; avoid overlapping reads."
@@ -411,7 +407,7 @@ impl ToolOutputSpooler {
         if !self.config.enabled {
             return false;
         }
-        if value.get("no_spool").and_then(|v| v.as_bool()).unwrap_or(false) {
+        if value.get("no_spool").and_then(Value::as_bool).unwrap_or(false) {
             return false;
         }
         self.estimate_size(value) > self.config.threshold_bytes
@@ -628,7 +624,7 @@ impl ToolOutputSpooler {
         force_spool: bool,
         max_preview_bytes: Option<usize>,
     ) -> Result<Value> {
-        let no_spool = value.get("no_spool").and_then(|v| v.as_bool()).unwrap_or(false);
+        let no_spool = value.get("no_spool").and_then(Value::as_bool).unwrap_or(false);
         if no_spool {
             return Ok(value);
         }

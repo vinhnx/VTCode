@@ -1,7 +1,7 @@
 use super::*;
 
 fn vec_str(args: &[&str]) -> Vec<String> {
-    args.iter().map(|s| s.to_string()).collect()
+    args.iter().map(ToString::to_string).collect()
 }
 
 #[test]
@@ -483,7 +483,7 @@ fn prefix_unwrap_handles_degenerate_commands() {
     ];
     for (input, expected) in cases {
         let command = vec_str(input);
-        let unwrapped = unwrap_command_prefix(&command).map(|rest| rest.to_vec());
+        let unwrapped = unwrap_command_prefix(&command).map(<[String]>::to_vec);
         assert_eq!(unwrapped, expected.map(vec_str), "prefix unwrap of {command:?}");
     }
 }

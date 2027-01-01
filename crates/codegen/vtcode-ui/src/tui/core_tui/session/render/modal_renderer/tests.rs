@@ -10,7 +10,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc;
 
 fn frame_text(terminal: &Terminal<TestBackend>) -> String {
-    terminal.backend().buffer().content.iter().map(|cell| cell.symbol()).collect()
+    terminal.backend().buffer().content.iter().map(|item| item.symbol()).collect()
 }
 
 fn base_session() -> AppSession {

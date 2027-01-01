@@ -225,7 +225,6 @@ async fn streamable_http_client_does_not_follow_redirects_with_custom_headers() 
         headers,
         None,
     )
-    .await
     .expect("client builds");
     let params = InitializeRequestParams::new(
         rmcp::model::ClientCapabilities::default(),
@@ -322,7 +321,6 @@ async fn request_errors_do_not_repeat_credentials_from_the_endpoint() {
         HeaderMap::new(),
         None,
     )
-    .await
     .expect("client builds");
     let params = InitializeRequestParams::new(
         rmcp::model::ClientCapabilities::default(),

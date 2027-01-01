@@ -132,25 +132,26 @@ impl GeminiProvider {
                         thought_signature: effective_signature,
                     });
                 }
-                Part::FunctionResponse { .. } => {}
-                Part::ToolCall { .. } => {}
-                Part::ToolResponse { .. } => {}
-                Part::ExecutableCode { .. } => {}
-                Part::CodeExecutionResult { .. } => {}
-                Part::CacheControl { .. } => {}
+                Part::FunctionResponse { .. }
+                | Part::ToolCall { .. }
+                | Part::ToolResponse { .. }
+                | Part::ExecutableCode { .. }
+                | Part::CodeExecutionResult { .. }
+                | Part::CacheControl { .. } => {}
             }
         }
 
         let finish_reason = match candidate.finish_reason.as_deref() {
-            Some("STOP") => FinishReason::Stop,
+            Some("STOP") | None => FinishReason::Stop,
             Some("MAX_TOKENS") => FinishReason::Length,
             Some("SAFETY") => FinishReason::ContentFilter,
             Some("FUNCTION_CALL") => FinishReason::ToolCalls,
             Some(other) => FinishReason::Error(other.to_string()),
-            None => FinishReason::Stop,
         };
 
-        let (cleaned_content, extracted_reasoning) = if !text_content.is_empty() {
+        let (cleaned_content, extracted_reasoning) = if text_content.is_empty() {
+            (None, None)
+        } else {
             let (reasoning_segments, cleaned) = crate::providers::split_reasoning_from_text(&text_content);
             let final_reasoning = if reasoning_segments.is_empty() {
                 None
@@ -172,8 +173,6 @@ impl GeminiProvider {
                 },
                 final_reasoning,
             )
-        } else {
-            (None, None)
         };
 
         Ok(LLMResponse {

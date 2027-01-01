@@ -436,7 +436,7 @@ mod tests {
         let mut buf = Buffer::empty(area);
         session.render_progress(Rect::new(0, 0, 120, 1), &mut buf);
         SessionWidget::new(&mut session).render_footer(Rect::new(0, 1, 120, 4), &mut buf, LayoutMode::Wide);
-        let text: String = buf.content.iter().map(|cell| cell.symbol()).collect();
+        let text: String = buf.content.iter().map(|item| item.symbol()).collect();
         assert_eq!(text.matches("Waiting for model").count(), 1, "{text}");
         assert!(text.contains("topic/footer*"), "{text}");
         assert!(text.contains("10:30"), "{text}");
@@ -507,7 +507,7 @@ mod tests {
                 let area = Rect::new(0, 0, 100, 2);
                 let mut buf = Buffer::empty(area);
                 SessionWidget::new(&mut session).render_footer(area, &mut buf, LayoutMode::Standard);
-                let footer: String = buf.content.iter().map(|cell| cell.symbol()).collect();
+                let footer: String = buf.content.iter().map(|item| item.symbol()).collect();
                 let composer = session
                     .render_input_status_line(100)
                     .unwrap()

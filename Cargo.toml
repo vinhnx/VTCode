@@ -275,6 +275,20 @@ unnecessary_unwrap = "warn"
 # function can hide in a small file. The threshold lives in `clippy.toml`
 # (`cognitive-complexity-threshold = 75`); keep the two in sync.
 cognitive_complexity = "warn"
+# Keep control flow flat: early returns over nested branches, one combinator
+# over a `map` plus `unwrap_or`, and no branch that only restates a bool.
+bool_to_int_with_if = "warn"
+collapsible_else_if = "warn"
+if_not_else = "warn"
+manual_let_else = "warn"
+map_unwrap_or = "warn"
+redundant_else = "warn"
+semicolon_if_nothing_returned = "warn"
+single_match_else = "warn"
+# A signature must not promise more than the body does: no `Result`/`Option`
+# that is always `Ok`/`Some`, no `async` without an `.await`.
+unnecessary_wraps = "warn"
+unused_async = "warn"
 # Enforces the `disallowed-methods` table in `clippy.toml` (unbounded
 # `Response::text`/`bytes`/`json`, verbatim-path canonicalizers, timeout-less
 # `Client::new`) in every workspace crate; the lint is allow-by-default, so

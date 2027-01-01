@@ -91,8 +91,8 @@ impl ToolRegistry {
         matches!(self.exec_session_completed(session_id).await, Ok(None))
     }
 
-    pub(super) async fn public_tool_catalog_for_error(&self, requested_name: &str) -> (Vec<String>, Vec<String>) {
-        let mut tool_names = self.available_tools().await;
+    pub(super) fn public_tool_catalog_for_error(&self, requested_name: &str) -> (Vec<String>, Vec<String>) {
+        let mut tool_names = self.available_tools();
         tool_names.sort_unstable();
         tool_names.dedup();
 

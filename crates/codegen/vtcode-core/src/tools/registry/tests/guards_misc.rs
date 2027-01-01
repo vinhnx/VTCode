@@ -155,7 +155,7 @@ async fn full_auto_allowlist_enforced() -> Result<()> {
 async fn wildcard_initialisation_retains_registration_from_snapshot_window() -> Result<()> {
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
-    let hooks = policy_catalogue_test_hooks(&registry).await;
+    let hooks = policy_catalogue_test_hooks(&registry);
     let snapshot_pause = policy::PolicyCatalogueTestPause::default();
     hooks.install_after_enable_snapshot(snapshot_pause.clone());
 
@@ -205,7 +205,7 @@ async fn in_flight_catalogue_refresh_cannot_restore_wildcard_after_disable() -> 
         .enable_full_auto_permission_for_session(&[tools::WILDCARD_ALL.to_string()], config)
         .await;
 
-    let hooks = policy_catalogue_test_hooks(&registry).await;
+    let hooks = policy_catalogue_test_hooks(&registry);
     let refresh_pause = policy::PolicyCatalogueTestPause::default();
     hooks.install_after_refresh_snapshot(refresh_pause.clone());
     let registering_registry = registry.clone();
@@ -250,7 +250,7 @@ async fn in_flight_refresh_cannot_overwrite_same_config_explicit_replacement() -
         .enable_full_auto_permission_for_session(&[tools::WILDCARD_ALL.to_string()], config.clone())
         .await;
 
-    let hooks = policy_catalogue_test_hooks(&registry).await;
+    let hooks = policy_catalogue_test_hooks(&registry);
     let refresh_pause = policy::PolicyCatalogueTestPause::default();
     hooks.install_after_refresh_snapshot(refresh_pause.clone());
     let registering_registry = registry.clone();
@@ -370,8 +370,7 @@ async fn timeout_errors_are_structured_and_track_failures() -> Result<()> {
         .lock()
         .failure_trackers
         .get(&ToolTimeoutCategory::Default)
-        .map(|tracker| tracker.consecutive_failures)
-        .unwrap_or(0);
+        .map_or(0, |tracker| tracker.consecutive_failures);
     assert_eq!(consecutive_failures, 5);
 
     Ok(())

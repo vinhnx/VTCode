@@ -127,8 +127,7 @@ fn atomic_temp_path(path: &Path) -> PathBuf {
     let file_name = path.file_name().and_then(|name| name.to_str()).unwrap_or("vtcode-atomic-write");
     let nanos = SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
+        .map_or(0, |duration| duration.as_nanos());
     let counter = ATOMIC_WRITE_COUNTER.fetch_add(1, Ordering::Relaxed);
 
     dir.join(format!(".{file_name}.tmp-{}-{nanos:x}-{counter:x}", std::process::id()))

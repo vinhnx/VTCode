@@ -162,7 +162,7 @@ impl ToolRegistry {
             .failure_trackers
             .get(&category)
             .filter(|tracker| tracker.should_circuit_break())
-            .map(|tracker| tracker.backoff_duration())
+            .map(|item| item.backoff_duration())
     }
 }
 

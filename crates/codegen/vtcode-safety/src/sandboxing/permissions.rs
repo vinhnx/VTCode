@@ -69,7 +69,7 @@ impl SandboxPermissions {
         let normalized = self.normalized_for(additional_permissions.as_ref());
 
         if normalized.requires_escalated_permissions() {
-            let justification = justification.map(str::trim).unwrap_or_default();
+            let justification = justification.map_or_default(str::trim);
             if justification.is_empty() {
                 return Err(anyhow!(Self::MISSING_ESCALATION_JUSTIFICATION_MESSAGE));
             }

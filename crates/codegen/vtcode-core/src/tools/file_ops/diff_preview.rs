@@ -31,7 +31,7 @@ pub fn diff_preview_user_message(preview: &Value) -> String {
     {
         return message.to_owned();
     }
-    let reason = preview.get("reason").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+    let reason = preview.get("reason").and_then(Value::as_str).map_or_default(str::trim);
     match reason {
         "too_many_changes" => {
             let additions = preview

@@ -50,10 +50,10 @@ impl StartPlanningTool {
     }
 
     fn display_path(&self, path: &Path) -> String {
-        self.state
-            .workspace_root()
-            .map(|workspace| workspace_relative_display(&workspace, path))
-            .unwrap_or_else(|| path.to_string_lossy().into_owned())
+        self.state.workspace_root().map_or_else(
+            || path.to_string_lossy().into_owned(),
+            |workspace| workspace_relative_display(&workspace, path),
+        )
     }
 
     fn generate_plan_name(&self, provided: Option<&str>) -> String {

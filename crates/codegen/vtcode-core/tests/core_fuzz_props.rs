@@ -226,7 +226,7 @@ fn fuzz_known_dangerous_commands() {
         vec!["sudo", "rm", "-rf", "/"],
     ];
     for cmd in dangerous_cases {
-        let command: Vec<String> = cmd.iter().map(|s| s.to_string()).collect();
+        let command: Vec<String> = cmd.iter().map(ToString::to_string).collect();
         assert!(command_might_be_dangerous(&command), "expected dangerous: {cmd:?}");
     }
 }
@@ -251,7 +251,7 @@ fn fuzz_known_safe_commands() {
         vec!["cat", "README.md"],
     ];
     for cmd in safe_cases {
-        let command: Vec<String> = cmd.iter().map(|s| s.to_string()).collect();
+        let command: Vec<String> = cmd.iter().map(ToString::to_string).collect();
         assert!(!command_might_be_dangerous(&command), "expected safe: {cmd:?}");
     }
 }

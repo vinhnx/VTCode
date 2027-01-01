@@ -40,9 +40,8 @@ pub fn api_key_env_var(provider: &str) -> String {
         return String::new();
     }
 
-    Provider::from_str(trimmed)
-        .map(|resolved| resolved.default_api_key_env().to_owned())
-        .unwrap_or_else(|_| {
+    Provider::from_str(trimmed).map_or_else(
+        |_| {
             let mut key = String::new();
             for ch in trimmed.chars() {
                 if ch.is_ascii_alphanumeric() {
@@ -61,7 +60,9 @@ pub fn api_key_env_var(provider: &str) -> String {
                 key.push_str("API_KEY");
             }
             key
-        })
+        },
+        |resolved| resolved.default_api_key_env().to_owned(),
+    )
 }
 
 pub fn resolve_api_key_env(provider: &str, configured_env: &str) -> String {

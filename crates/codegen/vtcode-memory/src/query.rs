@@ -77,9 +77,8 @@ pub fn recent_sessions(workspace: &Path, n: usize) -> Vec<SessionSummary> {
         return Vec::new();
     }
     let mut out = Vec::new();
-    let entries = match std::fs::read_dir(&root) {
-        Ok(e) => e,
-        Err(_) => return Vec::new(),
+    let Ok(entries) = std::fs::read_dir(&root) else {
+        return Vec::new();
     };
     let mut cache = MANIFEST_CACHE
         .get_or_init(|| Mutex::new(LruCache::new(MANIFEST_CACHE_NONZERO_CAPACITY)))

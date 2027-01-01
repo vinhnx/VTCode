@@ -7,7 +7,7 @@ fn image_attachment_placeholders(content: &str) -> Vec<(usize, String)> {
         let start = search_start + offset;
         let digits_start = start + marker.len();
         let rest = &content[digits_start..];
-        let digits_len = rest.bytes().take_while(|byte| byte.is_ascii_digit()).count();
+        let digits_len = rest.bytes().take_while(u8::is_ascii_digit).count();
         let placeholder_end = digits_start + digits_len + 1;
 
         if digits_len > 0 && content.as_bytes().get(placeholder_end - 1) == Some(&b']') {

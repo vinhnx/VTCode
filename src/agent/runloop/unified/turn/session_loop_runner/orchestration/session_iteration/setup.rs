@@ -497,7 +497,7 @@ async fn build_session<'a>(
         renderer: ui.renderer,
         harness_emitter,
         turn_run_id,
-        harness_config: vt_cfg.as_ref().map(|cfg| cfg.agent.harness.clone()).unwrap_or_default(),
+        harness_config: vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.harness.clone()),
         thread_handle: thread.thread_handle,
         start_code_changes: thread.start_code_changes,
         active_thread_label: resume.map_or("main", |request| request.thread_label()).to_owned(),
@@ -582,10 +582,7 @@ async fn build_session<'a>(
         &s.tool_catalog,
         s.config,
         s.vt_cfg.as_ref(),
-        s.vt_cfg
-            .as_ref()
-            .map(|cfg| cfg.agent.tool_documentation_mode)
-            .unwrap_or_default(),
+        s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.tool_documentation_mode),
         &active_deferred_tool_policy(s.config, s.vt_cfg.as_ref(), s.provider_client.as_ref()),
     )
     .await;
@@ -668,7 +665,7 @@ async fn watch_matrix_interrupts(s: &mut Session<'_>) -> Result<()> {
     let Some(controller) = s.tool_registry.subagent_controller() else {
         return Ok(());
     };
-    if let Some(persistence) = s.harness_emitter.as_ref().and_then(|emitter| emitter.matrix_persistence()) {
+    if let Some(persistence) = s.harness_emitter.as_ref().and_then(|item| item.matrix_persistence()) {
         controller.set_matrix_persistence(persistence).await?;
     }
     let ctrl_c_state = s.ctrl_c_state.clone();

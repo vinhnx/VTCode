@@ -67,7 +67,11 @@ impl GatekeeperPolicy {
     }
 
     fn cache_entry(&self, path: &Path) -> Option<GatekeeperCacheEntry> {
-        self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(path).cloned()
+        self.cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(path)
+            .cloned()
     }
 
     fn update_cache(&self, path: PathBuf, entry: GatekeeperCacheEntry) {

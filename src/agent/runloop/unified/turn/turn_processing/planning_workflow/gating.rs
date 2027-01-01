@@ -97,7 +97,7 @@ fn interview_need_state(
     response_has_plan: bool,
     plan_session: &PlanningWorkflowSessionState,
 ) -> InterviewNeedState {
-    let has_open_decisions = response_text.map(has_open_decision_markers).unwrap_or(false);
+    let has_open_decisions = response_text.is_some_and(has_open_decision_markers);
     let has_completed_interview = plan_session.interview_cycles_completed() > 0;
     let interview_cancelled = plan_session.last_interview_cancelled();
 

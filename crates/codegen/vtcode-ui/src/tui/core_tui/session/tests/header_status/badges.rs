@@ -10,8 +10,7 @@ fn finished_history_stays_in_the_bottom_status_not_the_header() {
 
     let idle = session
         .render_input_status_line(VIEW_WIDTH)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
     assert!(idle.contains("2 background tasks finished"), "{idle}");
 }
 #[test]

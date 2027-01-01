@@ -92,8 +92,7 @@ pub fn extract_reasoning_trace(value: &Value) -> Option<String> {
 
 fn collect_reasoning_segments(value: &Value, segments: &mut Vec<ReasoningSegment>) {
     match value {
-        Value::Null => {}
-        Value::Bool(_) | Value::Number(_) => {}
+        Value::Null | Value::Bool(_) | Value::Number(_) => {}
         Value::String(text) => {
             let (mut tagged_segments, cleaned) = split_reasoning_from_text(text);
 
@@ -158,8 +157,7 @@ fn push_unique_segment(segments: &mut Vec<ReasoningSegment>, segment: ReasoningS
 
     if segments
         .last()
-        .map(|last| last.text == segment.text && last.stage == segment.stage)
-        .unwrap_or(false)
+        .is_some_and(|last| last.text == segment.text && last.stage == segment.stage)
     {
         return;
     }

@@ -457,7 +457,7 @@ impl DesktopView {
                 column.child(
                     div()
                         .px(themes::layout::padding::TITLE_SPINE)
-                        .when(show_item, |slot| slot.pt_4())
+                        .when(show_item, Styled::pt_4)
                         .child(transcript_changes_card::render_changes_card(self, item, cx)),
                 )
             });
@@ -471,7 +471,7 @@ impl DesktopView {
         div()
             .id(format!("transcript-row-{}", item.id))
             .when(announceable, |row| row.role(gpui_kit::Role::ListItem))
-            .when(keyboard_focused && announceable, |row| row.aria_active_descendant())
+            .when(keyboard_focused && announceable, StatefulInteractiveElement::aria_active_descendant)
             .test_support()
             .w_full()
             .flex()
@@ -526,12 +526,12 @@ impl DesktopView {
             // tiers encode the relationship: conversation turns (user +
             // assistant) breathe at the section tier while metadata clusters
             // (tools tight, diffs/notices grouped) stay tucked beneath them.
-            .when(item.is_tool() && !ends_work_log, |row| row.pb_1())
-            .when(item.is_tool() && ends_work_log, |row| row.pb_6())
-            .when(item.is_user() || item.is_assistant(), |row| row.pb_6())
+            .when(item.is_tool() && !ends_work_log, Styled::pb_1)
+            .when(item.is_tool() && ends_work_log, Styled::pb_6)
+            .when(item.is_user() || item.is_assistant(), Styled::pb_6)
             // Thought summaries tuck at the metadata tier, not the prose tier.
-            .when(item.is_reasoning(), |row| row.pb_3())
-            .when(!item.is_tool() && !item.is_user() && !item.is_assistant() && !item.is_reasoning(), |row| row.pb_3())
+            .when(item.is_reasoning(), Styled::pb_3)
+            .when(!item.is_tool() && !item.is_user() && !item.is_assistant() && !item.is_reasoning(), Styled::pb_3)
             // Hover tracking covers every row with revealable actions:
             // user/assistant copy plus the group, diff, and tool-row jumps.
             .when(item.is_user() || item.is_assistant() || item.is_tool() || item.is_diff(), |row| {
@@ -623,7 +623,7 @@ impl DesktopView {
                         // bubble collapses to a ~23px pill. Give list content the
                         // definite width it needs; the 80% max keeps it trailing
                         // and short non-list messages keep their pills.
-                        .when((user && item.has_list) || item.is_plan, |bubble| bubble.w_full())
+                        .when((user && item.has_list) || item.is_plan, Styled::w_full)
                         .content(
                             // Kit owns the bubble geometry: radius_2xl for the
                             // user surface, none for the transparent Ghost.

@@ -415,11 +415,10 @@ pub(crate) fn flush_blocked_tool_recovery(ctx: &mut TurnContext<'_>) {
         return;
     }
 
-    let directive = ctx
-        .harness_state
-        .take_blocked_tool_recovery_reason()
-        .map(|reason| format!("{BLOCKED_TOOL_RECOVERY_DIRECTIVE} Trigger: {reason}"))
-        .unwrap_or_else(|| BLOCKED_TOOL_RECOVERY_DIRECTIVE.to_string());
+    let directive = ctx.harness_state.take_blocked_tool_recovery_reason().map_or_else(
+        || BLOCKED_TOOL_RECOVERY_DIRECTIVE.to_string(),
+        |reason| format!("{BLOCKED_TOOL_RECOVERY_DIRECTIVE} Trigger: {reason}"),
+    );
     let directive = if ctx.is_planning_active() {
         format!("{PLANNING_TOOL_FREE_RECOVERY_DIRECTIVE} Trigger: {directive}")
     } else {

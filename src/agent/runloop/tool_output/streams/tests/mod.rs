@@ -23,7 +23,7 @@ pub(super) use vtcode_core::config::constants::tools as tool_names;
 /// One style key per rendered body line, covering every segment on that line
 /// (indent prefix plus text). Text alone cannot prove styling, and per-line
 /// coloring shows up on the indent prefix even when the text stays uncolored.
-async fn collect_inline_line_styles(
+fn collect_inline_line_styles(
     receiver: &mut tokio::sync::mpsc::UnboundedReceiver<vtcode_tui_runtime::ui::InlineCommand>,
 ) -> Vec<String> {
     let mut lines = Vec::new();
@@ -64,7 +64,7 @@ async fn collect_diff_body_styles(content: &str) -> Vec<String> {
     )
     .await
     .expect("control diff body should render");
-    collect_inline_line_styles(&mut receiver).await
+    collect_inline_line_styles(&mut receiver)
 }
 
 fn style_key(style: &vtcode_commons::ui_protocol::InlineTextStyle) -> String {

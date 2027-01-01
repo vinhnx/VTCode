@@ -149,8 +149,7 @@ pub(super) fn resolve_plan_path(workspace_root: &Path, raw_path: &str) -> PathBu
 pub(super) fn plan_title_seed(path: &Path, fallback_plan_name: &str) -> String {
     path.file_stem()
         .and_then(|stem| stem.to_str())
-        .map(|stem| stem.to_string())
-        .unwrap_or_else(|| fallback_plan_name.to_string())
+        .map_or_else(|| fallback_plan_name.to_string(), ToString::to_string)
 }
 
 pub(super) async fn initialize_plan_file(

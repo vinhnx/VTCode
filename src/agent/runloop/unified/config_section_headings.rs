@@ -179,8 +179,7 @@ pub(super) fn heading_for_path(path: &str) -> SectionHeading {
     let title = normalized_path
         .rsplit('.')
         .next()
-        .map(humanize_identifier)
-        .unwrap_or_else(|| "Settings".to_string());
+        .map_or_else(|| "Settings".to_string(), humanize_identifier);
     SectionHeading {
         title: Cow::Owned(title),
         summary: Cow::Borrowed(""),

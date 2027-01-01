@@ -600,8 +600,8 @@ fn storage_dtos_round_trip_with_camel_case_keys() {
         total_bytes: 100,
     };
     let value = serde_json::to_value(&summary).unwrap();
-    assert_eq!(value.get("sessionsBytes").and_then(|v| v.as_u64()), Some(10));
-    assert_eq!(value.get("totalBytes").and_then(|v| v.as_u64()), Some(100));
+    assert_eq!(value.get("sessionsBytes").and_then(Value::as_u64), Some(10));
+    assert_eq!(value.get("totalBytes").and_then(Value::as_u64), Some(100));
     let decoded: StorageSummary = serde_json::from_value(value).unwrap();
     assert_eq!(decoded, summary);
 

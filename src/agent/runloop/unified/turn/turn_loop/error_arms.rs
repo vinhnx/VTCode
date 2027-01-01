@@ -220,35 +220,36 @@ pub(super) async fn handle_llm_request_error(
                 .config
                 .provider
                 .parse::<vtcode_core::config::models::Provider>()
-                .map(|p| {
-                    let storage_mode = turn_processing_ctx
-                        .vt_cfg
-                        .as_ref()
-                        .map(|cfg| cfg.agent.credential_storage_mode)
-                        .unwrap_or_default();
-                    let detail = vtcode_config::api_keys::provider_credential_detail_in_workspace_with_mode(
-                        p,
-                        Some(&turn_processing_ctx.config.workspace),
-                        storage_mode,
-                    );
-                    let rejected_source = rejected_credential_source(detail.as_ref());
-                    (
-                        p.label().to_string(),
-                        p.as_ref().to_string(),
-                        p.uses_managed_auth(),
-                        detail.is_some(),
-                        rejected_source,
-                    )
-                })
-                .unwrap_or_else(|_| {
-                    (
-                        turn_processing_ctx.config.provider.clone(),
-                        turn_processing_ctx.config.provider.clone(),
-                        false,
-                        false,
-                        None,
-                    )
-                });
+                .map_or_else(
+                    |_| {
+                        (
+                            turn_processing_ctx.config.provider.clone(),
+                            turn_processing_ctx.config.provider.clone(),
+                            false,
+                            false,
+                            None,
+                        )
+                    },
+                    |p| {
+                        let storage_mode = turn_processing_ctx
+                            .vt_cfg
+                            .as_ref()
+                            .map_or_else(Default::default, |cfg| cfg.agent.credential_storage_mode);
+                        let detail = vtcode_config::api_keys::provider_credential_detail_in_workspace_with_mode(
+                            p,
+                            Some(&turn_processing_ctx.config.workspace),
+                            storage_mode,
+                        );
+                        let rejected_source = rejected_credential_source(detail.as_ref());
+                        (
+                            p.label().to_string(),
+                            p.as_ref().to_string(),
+                            p.uses_managed_auth(),
+                            detail.is_some(),
+                            rejected_source,
+                        )
+                    },
+                );
             let guidance = err_cat.auth_recovery_guidance(
                 &provider_label,
                 &provider_key,
@@ -321,10 +322,10 @@ mod tests {
             let mapped = rejected_credential_source(Some(&detail(provider, source))).expect("mapped");
             match (source, mapped) {
                 (CredentialSource::Env, RejectedCredentialSource::Environment { env_var }) => {
-                    assert_eq!(env_var, None)
+                    assert_eq!(env_var, None);
                 }
                 (CredentialSource::Workspace, RejectedCredentialSource::WorkspaceDotEnv { env_var }) => {
-                    assert_eq!(env_var, None)
+                    assert_eq!(env_var, None);
                 }
                 (source, mapped) => panic!("wrong mapping for {source:?}: {mapped:?}"),
             }

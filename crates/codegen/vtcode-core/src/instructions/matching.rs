@@ -20,9 +20,7 @@ pub(super) fn parse_rule_frontmatter(contents: &str, path: &Path) -> Result<Rule
 }
 
 pub(super) fn strip_rule_frontmatter(contents: &str) -> String {
-    split_frontmatter(contents)
-        .map(|(_, body)| body.to_string())
-        .unwrap_or_else(|| contents.to_string())
+    split_frontmatter(contents).map_or_else(|| contents.to_string(), |(_, body)| body.to_string())
 }
 
 fn split_frontmatter(contents: &str) -> Option<(&str, &str)> {

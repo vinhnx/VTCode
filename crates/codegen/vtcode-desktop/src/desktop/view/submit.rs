@@ -482,7 +482,7 @@ impl DesktopView {
             self.interaction_panel
                 .interaction_choice_ids
                 .get(step_index)
-                .and_then(|id| id.clone())
+                .and_then(|item| item.clone())
         } else {
             self.effective_immediate_choice_id()
         };

@@ -147,8 +147,8 @@ impl DesktopView {
                     _ => self.error = Some(rust_i18n::t!("app.service.invalid_resource_catalog").to_string()),
                 }
             }
-            protocol::method::CONFIG_OPTIONS => match serde_json::from_value::<ConfigurationSnapshot>(result.clone()) {
-                Ok(snapshot) => {
+            protocol::method::CONFIG_OPTIONS => {
+                if let Ok(snapshot) = serde_json::from_value::<ConfigurationSnapshot>(result.clone()) {
                     if let Some(choice) = self.pending_permission_choice.take()
                         && snapshot
                             .session_options
@@ -161,15 +161,14 @@ impl DesktopView {
                     // session id; keep the thread, transcript, and tabs.
                     self.configuration = Some(snapshot);
                     self.status = rust_i18n::t!("app.service.runtime_updated").to_string();
-                }
-                Err(_) => {
+                } else {
                     self.pending_permission_choice = None;
                     self.backend = None;
                     self.error = Some(rust_i18n::t!("app.service.invalid_runtime").to_string());
                 }
-            },
-            protocol::method::CONFIG_THEME => match serde_json::from_value::<ConfigurationSnapshot>(result.clone()) {
-                Ok(snapshot) => {
+            }
+            protocol::method::CONFIG_THEME => {
+                if let Ok(snapshot) = serde_json::from_value::<ConfigurationSnapshot>(result.clone()) {
                     let theme = snapshot
                         .shared_ui
                         .as_ref()
@@ -187,14 +186,13 @@ impl DesktopView {
                         self.error = Some(rust_i18n::t!("app.service.unsupported_theme").to_string());
                         self.status = rust_i18n::t!("app.service.theme_failed").to_string();
                     }
-                }
-                Err(_) => {
+                } else {
                     self.backend = None;
                     self.error = Some(rust_i18n::t!("app.service.invalid_theme").to_string());
                 }
-            },
-            protocol::method::CONFIG_SELECT => match serde_json::from_value::<ConfigurationSnapshot>(result.clone()) {
-                Ok(snapshot) => {
+            }
+            protocol::method::CONFIG_SELECT => {
+                if let Ok(snapshot) = serde_json::from_value::<ConfigurationSnapshot>(result.clone()) {
                     // The service restarted the runtime with the new
                     // provider/model under the same session id; keep the
                     // thread, transcript, and tabs.
@@ -205,12 +203,11 @@ impl DesktopView {
                     self.configuration = Some(snapshot);
                     let _ = self.request(protocol::method::CONFIG_MODELS, json!({}));
                     self.status = rust_i18n::t!("app.service.switched_model", model = model.as_str()).to_string();
-                }
-                Err(_) => {
+                } else {
                     self.backend = None;
                     self.error = Some(rust_i18n::t!("app.service.invalid_runtime").to_string());
                 }
-            },
+            }
             protocol::method::STORAGE_SUMMARY => self.apply_storage_summary(result.clone()),
             _ => return false,
         }

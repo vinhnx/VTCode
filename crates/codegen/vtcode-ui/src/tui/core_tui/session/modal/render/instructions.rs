@@ -174,11 +174,11 @@ pub(super) fn modal_instruction_lines(
             // that literally starts with `$ ` keeps its token colors.
             // Generic path: any modal's first `$ `-prefixed code fence gets
             // this treatment; today only the approval preview emits one.
-            let (marker, body) = if !first_code_row_seen {
-                first_code_row_seen = true;
-                command.strip_prefix("$ ").map(|rest| ("$ ", rest)).unwrap_or(("", command))
-            } else {
+            let (marker, body) = if first_code_row_seen {
                 ("", command)
+            } else {
+                first_code_row_seen = true;
+                command.strip_prefix("$ ").map_or(("", command), |rest| ("$ ", rest))
             };
             if !marker.is_empty() {
                 spans.push(Span::styled(marker.to_string(), styles.detail));

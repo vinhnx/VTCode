@@ -38,7 +38,7 @@ pub(crate) async fn handle_compact_conversation(
 }
 
 async fn edit_default_prompt(s: &mut Session<'_>) -> Result<()> {
-    let editor_config = s.vt_cfg.as_ref().map(|config| config.tools.editor.clone()).unwrap_or_default();
+    let editor_config = s.vt_cfg.as_ref().map_or_default(|config| config.tools.editor.clone());
     if !editor_config.enabled {
         s.renderer
             .line(MessageStyle::Warning, "External editor is disabled (`tools.editor.enabled = false`).")?;
@@ -206,36 +206,33 @@ fn trimmed_optional(value: String) -> Option<String> {
 }
 
 fn set_manual_compaction_prompt(root_table: &mut toml::map::Map<String, TomlValue>, value: Option<String>) {
-    match value {
-        Some(value) => {
+    if let Some(value) = value {
+        let provider_table = ensure_child_table(root_table, "provider");
+        let openai_table = ensure_child_table(provider_table, "openai");
+        let manual_table = ensure_child_table(openai_table, "manual_compaction");
+        manual_table.insert("instructions".to_string(), TomlValue::String(value));
+    } else {
+        let remove_openai_table = {
             let provider_table = ensure_child_table(root_table, "provider");
             let openai_table = ensure_child_table(provider_table, "openai");
-            let manual_table = ensure_child_table(openai_table, "manual_compaction");
-            manual_table.insert("instructions".to_string(), TomlValue::String(value));
-        }
-        None => {
-            let remove_openai_table = {
-                let provider_table = ensure_child_table(root_table, "provider");
-                let openai_table = ensure_child_table(provider_table, "openai");
-                let remove_manual_table = {
-                    let manual_table = ensure_child_table(openai_table, "manual_compaction");
-                    manual_table.remove("instructions");
-                    manual_table.is_empty()
-                };
-                if remove_manual_table {
-                    openai_table.remove("manual_compaction");
-                }
-                openai_table.is_empty()
+            let remove_manual_table = {
+                let manual_table = ensure_child_table(openai_table, "manual_compaction");
+                manual_table.remove("instructions");
+                manual_table.is_empty()
             };
-            if remove_openai_table {
-                let remove_provider_table = {
-                    let provider_table = ensure_child_table(root_table, "provider");
-                    provider_table.remove("openai");
-                    provider_table.is_empty()
-                };
-                if remove_provider_table {
-                    root_table.remove("provider");
-                }
+            if remove_manual_table {
+                openai_table.remove("manual_compaction");
+            }
+            openai_table.is_empty()
+        };
+        if remove_openai_table {
+            let remove_provider_table = {
+                let provider_table = ensure_child_table(root_table, "provider");
+                provider_table.remove("openai");
+                provider_table.is_empty()
+            };
+            if remove_provider_table {
+                root_table.remove("provider");
             }
         }
     }

@@ -189,8 +189,7 @@ impl AgentRunner {
 
         let effective_task = planner_artifacts
             .as_ref()
-            .map(|artifacts| self.augment_generator_task(task, artifacts))
-            .unwrap_or_else(|| task.clone());
+            .map_or_else(|| task.clone(), |artifacts| self.augment_generator_task(task, artifacts));
 
         let mut continuation_controller = ContinuationController::new(
             self._workspace.clone(),

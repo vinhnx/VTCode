@@ -275,14 +275,11 @@ fn separate_dynamic_instructions(
     let Some(built) = payload.instructions.take() else {
         return;
     };
-    let segments = match payload.instruction_segments.take() {
-        Some(segments) => segments,
-        None => {
-            // No provenance: static replay fallback or a caller-built string.
-            // Keep it whole — it is session-stable by construction.
-            payload.instructions = Some(augment_openai_instructions(&request.model, built));
-            return;
-        }
+    let Some(segments) = payload.instruction_segments.take() else {
+        // No provenance: static replay fallback or a caller-built string.
+        // Keep it whole — it is session-stable by construction.
+        payload.instructions = Some(augment_openai_instructions(&request.model, built));
+        return;
     };
 
     // Partition by provenance into a stable prefix and a volatile tail, then

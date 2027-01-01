@@ -13,7 +13,7 @@ pub fn rate_limiter_benchmark(c: &mut Criterion) {
         b.iter(|| {
             // Benchmark token acquisition
             black_box(limiter.try_acquire("tool_name")).is_ok()
-        })
+        });
     });
 }
 
@@ -59,7 +59,7 @@ fn simulated_tool_outcome_clone(c: &mut Criterion) {
                 modified_files: mod_files,
             };
             drop(black_box(outcome));
-        })
+        });
     });
 
     let _single_clone_benchmark = c.bench_function("outcome_single_clone", |b| {
@@ -78,7 +78,7 @@ fn simulated_tool_outcome_clone(c: &mut Criterion) {
                 modified_files: mod_files_copy,
             };
             drop(black_box(outcome));
-        })
+        });
     });
 }
 

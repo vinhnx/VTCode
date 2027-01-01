@@ -285,7 +285,7 @@ impl TurnContext<'_> {
                     }
                 }
                 Err(error) => {
-                    tracing::warn!(%error, "planning recovery input unavailable; retaining structured handoff")
+                    tracing::warn!(%error, "planning recovery input unavailable; retaining structured handoff");
                 }
             }
         }

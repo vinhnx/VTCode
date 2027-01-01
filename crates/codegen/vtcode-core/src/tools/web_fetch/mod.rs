@@ -132,7 +132,7 @@ fn fetched_content_from_bytes(bytes: &[u8], max_bytes: usize) -> Result<FetchedW
 
 /// Returns the path to the ephemeral temp directory for web_fetch artifacts.
 /// Creates the directory if it doesn't exist.
-async fn web_fetch_temp_dir() -> Result<PathBuf> {
+fn web_fetch_temp_dir() -> Result<PathBuf> {
     VtCodePaths::resolve()
         .context("Could not resolve VT Code cache directory")?
         .ensure_cache_child_dir(TEMP_SUBDIR)
@@ -142,7 +142,7 @@ async fn web_fetch_temp_dir() -> Result<PathBuf> {
 /// Write content to an ephemeral temp file and return its path.
 /// Files are named with a timestamp for easy age-based cleanup.
 async fn write_to_temp_file(content: &str, url: &str) -> Result<PathBuf> {
-    let temp_dir = web_fetch_temp_dir().await?;
+    let temp_dir = web_fetch_temp_dir()?;
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -172,9 +172,8 @@ async fn write_to_temp_file(content: &str, url: &str) -> Result<PathBuf> {
 
 /// Clean up old web_fetch temp files.
 pub(crate) async fn cleanup_old_web_fetch_temps(max_age_secs: u64) -> Result<usize> {
-    let temp_dir = match web_fetch_temp_dir().await {
-        Ok(d) => d,
-        Err(_) => return Ok(0),
+    let Ok(temp_dir) = web_fetch_temp_dir() else {
+        return Ok(0);
     };
 
     if tokio::fs::metadata(&temp_dir).await.is_err() {
@@ -186,9 +185,8 @@ pub(crate) async fn cleanup_old_web_fetch_temps(max_age_secs: u64) -> Result<usi
         .unwrap_or(std::time::UNIX_EPOCH);
 
     let mut removed = 0;
-    let mut entries = match tokio::fs::read_dir(&temp_dir).await {
-        Ok(e) => e,
-        Err(_) => return Ok(0),
+    let Ok(mut entries) = tokio::fs::read_dir(&temp_dir).await else {
+        return Ok(0);
     };
 
     while let Some(entry) = entries.next_entry().await.unwrap_or(None) {
@@ -286,7 +284,7 @@ impl WebFetchTool {
                 }
                 // Check blocked domains
                 let mut all_blocked = BUILTIN_BLOCKED_DOMAINS.to_vec();
-                all_blocked.extend(blocked_domains.iter().map(|s| s.as_str()));
+                all_blocked.extend(blocked_domains.iter().map(String::as_str));
                 for blocked in &all_blocked {
                     if next_str.to_lowercase().contains(blocked) {
                         return attempt.stop();
@@ -294,7 +292,7 @@ impl WebFetchTool {
                 }
                 // Check blocked patterns
                 let mut all_patterns = BUILTIN_BLOCKED_PATTERNS.to_vec();
-                all_patterns.extend(blocked_patterns.iter().map(|s| s.as_str()));
+                all_patterns.extend(blocked_patterns.iter().map(String::as_str));
                 for pattern in &all_patterns {
                     if next_str.to_lowercase().contains(pattern) {
                         return attempt.stop();
@@ -451,11 +449,11 @@ impl WebFetchTool {
     fn validate_url_safety(&self, url: &str) -> Result<()> {
         // Combine built-in and custom blocked domains
         let mut all_blocked_domains = BUILTIN_BLOCKED_DOMAINS.to_vec();
-        all_blocked_domains.extend(self.blocked_domains.iter().map(|s| s.as_str()));
+        all_blocked_domains.extend(self.blocked_domains.iter().map(String::as_str));
 
         // Combine built-in and custom blocked patterns
         let mut all_blocked_patterns = BUILTIN_BLOCKED_PATTERNS.to_vec();
-        all_blocked_patterns.extend(self.blocked_patterns.iter().map(|s| s.as_str()));
+        all_blocked_patterns.extend(self.blocked_patterns.iter().map(String::as_str));
 
         // Check blocked domains
         for domain in &all_blocked_domains {
@@ -527,11 +525,10 @@ impl WebFetchTool {
         let args: WebFetchArgs = serde_json::from_value(raw_args)
             .context("Invalid arguments for web_fetch tool. Provide 'url' (and optionally 'prompt').")?;
 
-        let max_bytes = args.max_bytes.map(|v| v.min(MAX_ALLOWED_BYTES)).unwrap_or(MAX_CONTENT_SIZE);
+        let max_bytes = args.max_bytes.map_or(MAX_CONTENT_SIZE, |v| v.min(MAX_ALLOWED_BYTES));
         let timeout_secs = args
             .timeout_secs
-            .map(|v| v.min(MAX_ALLOWED_TIMEOUT_SECS))
-            .unwrap_or(DEFAULT_TIMEOUT_SECS);
+            .map_or(DEFAULT_TIMEOUT_SECS, |v| v.min(MAX_ALLOWED_TIMEOUT_SECS));
 
         // Fetch the URL content with detailed error handling
         let fetched = match self.fetch_url_content(&args.url, max_bytes, timeout_secs).await {
@@ -576,26 +573,23 @@ impl WebFetchTool {
         } else {
             None
         };
-        let (preview, truncated, preview_kind, preview_basis_len) = match extracted_text {
-            Some(text) => {
-                let basis_len = text.len();
-                let truncated = basis_len > preview_limit;
-                let preview = if truncated {
-                    vtcode_commons::formatting::truncate_byte_budget(&text, preview_limit, "...")
-                } else {
-                    text
-                };
-                (preview, truncated, "text", basis_len)
-            }
-            None => {
-                let truncated = content_length > preview_limit;
-                let preview = if truncated {
-                    vtcode_commons::formatting::truncate_byte_budget(&content, preview_limit, "...")
-                } else {
-                    content.clone()
-                };
-                (preview, truncated, "raw", content_length)
-            }
+        let (preview, truncated, preview_kind, preview_basis_len) = if let Some(text) = extracted_text {
+            let basis_len = text.len();
+            let truncated = basis_len > preview_limit;
+            let preview = if truncated {
+                vtcode_commons::formatting::truncate_byte_budget(&text, preview_limit, "...")
+            } else {
+                text
+            };
+            (preview, truncated, "text", basis_len)
+        } else {
+            let truncated = content_length > preview_limit;
+            let preview = if truncated {
+                vtcode_commons::formatting::truncate_byte_budget(&content, preview_limit, "...")
+            } else {
+                content.clone()
+            };
+            (preview, truncated, "raw", content_length)
         };
 
         // Cleanup: periodically remove old temp files (every ~50 calls)
@@ -727,8 +721,7 @@ impl Tool for WebFetchTool {
             let max_bytes = args
                 .get("max_bytes")
                 .and_then(Value::as_u64)
-                .map(|value| value as usize)
-                .unwrap_or(MAX_CONTENT_SIZE);
+                .map_or(MAX_CONTENT_SIZE, |value| value as usize);
             let timeout_secs = args.get("timeout_secs").and_then(Value::as_u64).unwrap_or(DEFAULT_TIMEOUT_SECS);
             if let Err(error) = self.validate_url(url) {
                 return Ok(web_fetch_error_response(url, max_bytes, timeout_secs, &error));

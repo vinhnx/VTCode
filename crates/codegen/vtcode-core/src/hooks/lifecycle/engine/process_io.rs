@@ -37,7 +37,7 @@ pub(super) async fn capture_hook_output(
         // bytes read before the deadline remain available to the interpreter.
         let drain = async {
             tokio::join!(async { stdout_result = Some(stdout_pipe.read_to_end(&mut stdout).await) }, async {
-                stderr_result = Some(stderr_pipe.read_to_end(&mut stderr).await)
+                stderr_result = Some(stderr_pipe.read_to_end(&mut stderr).await);
             },);
         };
         tokio::pin!(drain);
@@ -56,20 +56,17 @@ pub(super) async fn capture_hook_output(
             }
         };
 
-        (exit_code, timed_out) = match wait_result {
-            Ok(status) => {
-                let status = status?;
-                #[cfg(unix)]
-                group_guard.disarm();
-                (status.code(), false)
-            }
-            Err(_) => {
-                #[cfg(unix)]
-                group_guard.kill();
-                #[cfg(not(unix))]
-                let _ = child.start_kill();
-                (None, true)
-            }
+        (exit_code, timed_out) = if let Ok(status) = wait_result {
+            let status = status?;
+            #[cfg(unix)]
+            group_guard.disarm();
+            (status.code(), false)
+        } else {
+            #[cfg(unix)]
+            group_guard.kill();
+            #[cfg(not(unix))]
+            let _ = child.start_kill();
+            (None, true)
         };
 
         let reap = async {

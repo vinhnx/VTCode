@@ -63,8 +63,7 @@ pub(super) fn share_palette_commands(groups: Vec<(String, Vec<PaletteCommand>)>)
                     let accessible_label = entry
                         .description
                         .as_ref()
-                        .map(|details| format!("{} · {}", entry.label, details).into())
-                        .unwrap_or_else(|| entry.label.clone());
+                        .map_or_else(|| entry.label.clone(), |details| format!("{} · {}", entry.label, details).into());
                     entry.accessible_label = accessible_label;
                     Rc::new(entry)
                 })
@@ -509,7 +508,7 @@ impl DesktopView {
         self.palette_panel.palette_groups = share_palette_commands(groups);
         // The palette installs its input state during its first render, so
         // focusing has to wait for that frame.
-        cx.on_next_frame(window, |this, window, cx| this.focus_palette_state(window, cx));
+        cx.on_next_frame(window, DesktopView::focus_palette_state);
         cx.notify();
     }
 
@@ -715,7 +714,6 @@ impl DesktopView {
 
     pub(super) fn palette_action_available(&self, action: &PaletteAction) -> bool {
         match action {
-            PaletteAction::OpenOptionsSearch => true,
             PaletteAction::NewSession => self.new_thread_available(),
             PaletteAction::ChooseModel => self.session_change_allowed(None),
             PaletteAction::OpenConversationSearch { session_id } => {
@@ -750,19 +748,14 @@ impl DesktopView {
                     && !self.attachment_panel.attachments_picker_open
                     && self.session_load.session_request.is_none()
             }
-            PaletteAction::InsertDraft(_)
-            | PaletteAction::InsertFileMention(_)
-            | PaletteAction::CompleteSlashCommand(_)
-            | PaletteAction::InsertHistoryPrompt(_) => true,
             PaletteAction::CloseSession => self.close_thread_available(),
-            PaletteAction::CopyThreadTitle => self.selected_session_id.is_some(),
+            PaletteAction::CopyThreadTitle | PaletteAction::OpenInCli => self.selected_session_id.is_some(),
             PaletteAction::CloseOtherTabs => {
                 self.selected_session_id
                     .as_deref()
                     .is_some_and(|id| self.session_list.open_tabs.iter().any(|tab| tab == id))
                     && self.session_list.open_tabs.len() > 1
             }
-            PaletteAction::OpenInCli => self.selected_session_id.is_some(),
             PaletteAction::LoadSession(session_id) => self.load_session_available(session_id),
             PaletteAction::SelectWorkspaceReviewFile(_) => {
                 self.side_pane_shows(&SidePaneTab::Changes) && self.review_screen.shown_viewer().is_some()
@@ -781,15 +774,20 @@ impl DesktopView {
                     && !self.workspace_selection.workspace_picker_open
             }
             PaletteAction::RefreshSessions => self.backend.is_some(),
-            PaletteAction::BrowseThreads
+            PaletteAction::ToggleComputerUse => self.can_edit_cli_settings(),
+            PaletteAction::OpenOptionsSearch
+            | PaletteAction::InsertDraft(_)
+            | PaletteAction::InsertFileMention(_)
+            | PaletteAction::CompleteSlashCommand(_)
+            | PaletteAction::InsertHistoryPrompt(_)
+            | PaletteAction::BrowseThreads
             | PaletteAction::ToggleZenMode
             | PaletteAction::OpenSidePane(_)
             | PaletteAction::ToggleTheme
             | PaletteAction::SelectFont { .. }
             | PaletteAction::SelectSettingsTab(_)
-            | PaletteAction::OpenGoTo => true,
-            PaletteAction::ToggleComputerUse => self.can_edit_cli_settings(),
-            PaletteAction::RunCommand(_) => true,
+            | PaletteAction::OpenGoTo
+            | PaletteAction::RunCommand(_) => true,
             PaletteAction::EditConfigSetting(path) => {
                 self.can_edit_cli_settings()
                     && self

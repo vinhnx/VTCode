@@ -99,7 +99,7 @@ impl ToolExecutionReport {
 
 pub(crate) fn create_diff_content(path: &str, old_text: Option<&str>, new_text: &str) -> acp::ToolCallContent {
     acp::ToolCallContent::Diff(
-        acp::Diff::new(PathBuf::from(path), new_text.to_string()).old_text(old_text.map(|s| s.to_string())),
+        acp::Diff::new(PathBuf::from(path), new_text.to_string()).old_text(old_text.map(ToString::to_string)),
     )
 }
 

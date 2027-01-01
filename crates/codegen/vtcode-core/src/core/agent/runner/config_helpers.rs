@@ -11,16 +11,12 @@ impl AgentRunner {
     pub(super) fn is_simple_task(task: &Task, contexts: &[ContextItem]) -> bool {
         let title_chars = task.title.chars().count();
         let description_chars = task.description.chars().count();
-        let instructions_chars = task.instructions.as_ref().map(|text| text.chars().count()).unwrap_or(0);
+        let instructions_chars = task.instructions.as_ref().map_or(0, |text| text.chars().count());
         let total_chars = title_chars + description_chars + instructions_chars;
 
         let title_words = task.title.split_whitespace().count();
         let description_words = task.description.split_whitespace().count();
-        let instructions_words = task
-            .instructions
-            .as_ref()
-            .map(|text| text.split_whitespace().count())
-            .unwrap_or(0);
+        let instructions_words = task.instructions.as_ref().map_or(0, |text| text.split_whitespace().count());
         let total_words = title_words + description_words + instructions_words;
 
         let context_chars: usize = contexts.iter().map(|ctx| ctx.content.chars().count()).sum();

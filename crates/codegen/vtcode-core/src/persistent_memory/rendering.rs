@@ -97,6 +97,6 @@ pub(crate) fn render_rollout_summary(classified: &ClassifiedFacts) -> String {
 }
 
 pub(crate) fn unique_rollout_id() -> String {
-    let millis = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let millis = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
     format!("rollout-{millis}")
 }

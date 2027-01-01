@@ -43,8 +43,7 @@ fn request_tool_names(request: &uni::LLMRequest) -> Vec<String> {
     request
         .tools
         .as_deref()
-        .map(Vec::as_slice)
-        .unwrap_or(&[])
+        .map_or_default(Vec::as_slice)
         .iter()
         .map(|tool| tool.function_name().to_string())
         .collect()

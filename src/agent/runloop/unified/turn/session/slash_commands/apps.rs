@@ -166,7 +166,7 @@ pub(crate) async fn launch_editor_from_context(
     file: Option<String>,
 ) -> Result<SlashCommandControl> {
     let launcher = TerminalAppLauncher::new(s.config.workspace.clone());
-    let editor_config = s.vt_cfg.as_ref().map(|config| config.tools.editor.clone()).unwrap_or_default();
+    let editor_config = s.vt_cfg.as_ref().map_or_default(|config| config.tools.editor.clone());
     if !editor_config.enabled {
         s.renderer
             .line(MessageStyle::Warning, "External editor is disabled (`tools.editor.enabled = false`).")?;
@@ -175,15 +175,16 @@ pub(crate) async fn launch_editor_from_context(
     }
 
     let file_target = match file.as_deref() {
-        Some(value) => match resolve_editor_target(value, &s.config.workspace) {
-            Some(target) => Some(target),
-            None => {
+        Some(value) => {
+            if let Some(target) = resolve_editor_target(value, &s.config.workspace) {
+                Some(target)
+            } else {
                 s.renderer
                     .line(MessageStyle::Error, &format!("Invalid file target for editor: {value}"))?;
                 s.renderer.line_if_not_empty(MessageStyle::Output)?;
                 return Ok(SlashCommandControl::Continue);
             }
-        },
+        }
         None => None,
     };
 
@@ -231,7 +232,7 @@ pub(crate) async fn launch_editor_from_context(
 }
 
 pub(crate) async fn handle_configure_editor(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    let editor_config = s.vt_cfg.as_ref().map(|config| config.tools.editor.clone()).unwrap_or_default();
+    let editor_config = s.vt_cfg.as_ref().map_or_default(|config| config.tools.editor.clone());
     let current_preset = EditorPreset::from_saved(&editor_config.preferred_editor);
 
     let steps = build_editor_config_steps(&editor_config, current_preset);

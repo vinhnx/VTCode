@@ -71,10 +71,7 @@ pub(super) fn inject_planning_workflow_interview(
             reasoning,
             reasoning_details,
         } => {
-            let mut raw_tool_calls = tool_calls
-                .into_iter()
-                .map(|tool_call| tool_call.into_raw_call())
-                .collect::<Vec<_>>();
+            let mut raw_tool_calls = tool_calls.into_iter().map(|item| item.into_raw_call()).collect::<Vec<_>>();
             raw_tool_calls.push(call);
             TurnProcessingResult::ToolCalls {
                 tool_calls: prepare_tool_calls(raw_tool_calls),

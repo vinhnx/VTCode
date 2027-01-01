@@ -156,7 +156,7 @@ pub(super) fn build_prompt_sections_with_layers_option(
     resolved_layers: &SystemPromptLayers,
     include_tool_guidance: bool,
 ) -> Vec<PromptSection> {
-    let prompt_mode = vtcode_config.map(|c| c.agent.system_prompt_mode).unwrap_or_default();
+    let prompt_mode = vtcode_config.map_or_default(|c| c.agent.system_prompt_mode);
     // The agent identity is rendered into the header, not patched in later. A
     // workspace `system.md` override replaces this base and owns its identity.
     let static_base_prompt = match vtcode_config {
@@ -189,8 +189,7 @@ pub(super) fn build_prompt_sections_with_layers_option(
     }
 
     let shell_profile = vtcode_config
-        .map(|cfg| cfg.agent.shell_prompt_profile)
-        .unwrap_or(ShellPromptProfile::Auto)
+        .map_or(ShellPromptProfile::Auto, |cfg| cfg.agent.shell_prompt_profile)
         .resolve_for_current_platform();
     sections.push(PromptSection {
         kind: SectionKind::ShellProfile,
@@ -423,13 +422,12 @@ pub async fn generate_system_instruction_with_context_and_report(
         compose_system_instruction_with_identity(project_root, vtcode_config, None).await;
     let cache_key =
         cache_key_for_identity(project_root, vtcode_config, instruction_digest, prompt_context_digest(None), 0);
-    let (instruction, report) = match PROMPT_CACHE.get(&cache_key) {
-        Some(cached) => cached,
-        None => {
-            let built = (built_instruction, built_report);
-            PROMPT_CACHE.insert(cache_key, built.clone());
-            built
-        }
+    let (instruction, report) = if let Some(cached) = PROMPT_CACHE.get(&cache_key) {
+        cached
+    } else {
+        let built = (built_instruction, built_report);
+        PROMPT_CACHE.insert(cache_key, built.clone());
+        built
     };
 
     // Apply output style if configured

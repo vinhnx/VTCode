@@ -93,8 +93,7 @@ async fn foreground_watcher_promotes_requested_pty_without_wait_polling() -> any
             if manager
                 .snapshot_session("foreground-pty")
                 .await
-                .map(|snapshot| snapshot.background)
-                .unwrap_or(false)
+                .is_ok_and(|snapshot| snapshot.background)
             {
                 break;
             }

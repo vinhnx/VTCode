@@ -48,7 +48,7 @@ pub(crate) fn background_watch_channel() -> (BackgroundWatchSender, BackgroundWa
 /// A renderer configured like the main transcript renderer, used only to
 /// capture rows: it never delivers to the transcript.
 pub(super) fn viewer_renderer(handle: &InlineHandle, vt_cfg: Option<&VTCodeConfig>) -> AnsiRenderer {
-    let highlight_config = vt_cfg.map(|cfg| cfg.syntax_highlighting.clone()).unwrap_or_default();
+    let highlight_config = vt_cfg.map_or_default(|cfg| cfg.syntax_highlighting.clone());
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), highlight_config);
     // Children may run on another model; show their reasoning when the user
     // keeps reasoning visible at all.

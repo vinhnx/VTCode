@@ -110,7 +110,7 @@ pub struct SeccompProfile {
 }
 
 fn default_blocked_syscalls() -> Vec<String> {
-    BLOCKED_SYSCALLS.iter().map(|s| s.to_string()).collect()
+    BLOCKED_SYSCALLS.iter().map(ToString::to_string).collect()
 }
 
 impl Default for SeccompProfile {

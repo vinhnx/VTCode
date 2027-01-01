@@ -506,9 +506,8 @@ fn format_key_label(code: KeyCode, modifiers: KeyModifiers) -> String {
         KeyCode::Char(' ') => "Space".to_string(),
         KeyCode::Char(character) => character.to_ascii_uppercase().to_string(),
         KeyCode::Enter => "Enter".to_string(),
-        KeyCode::Tab => "Tab".to_string(),
+        KeyCode::Tab | KeyCode::BackTab => "Tab".to_string(),
         // Always carries Shift, which is already in the label.
-        KeyCode::BackTab => "Tab".to_string(),
         KeyCode::Esc => "Esc".to_string(),
         KeyCode::Backspace => "Backspace".to_string(),
         KeyCode::Delete => "Delete".to_string(),

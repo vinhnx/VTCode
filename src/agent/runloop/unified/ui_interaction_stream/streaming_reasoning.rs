@@ -152,9 +152,8 @@ impl StreamingReasoningState {
         Ok(())
     }
 
-    pub(super) fn handle_stream_failure(&mut self, _renderer: &mut AnsiRenderer) -> Result<()> {
+    pub(super) fn handle_stream_failure(&mut self, _renderer: &mut AnsiRenderer) {
         self.buffered.clear();
-        Ok(())
     }
 
     pub(super) fn rendered_reasoning(&self) -> bool {

@@ -179,7 +179,7 @@ fn sanitize_diagnostic_value_with_budget(value: &Value, depth: usize, remaining_
 fn is_sensitive_diagnostic_key(key: &str) -> bool {
     let normalized: String = key
         .chars()
-        .filter(|character| character.is_ascii_alphanumeric())
+        .filter(char::is_ascii_alphanumeric)
         .flat_map(char::to_lowercase)
         .collect();
     [

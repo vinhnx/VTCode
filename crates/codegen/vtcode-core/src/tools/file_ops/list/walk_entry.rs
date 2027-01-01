@@ -69,12 +69,12 @@ pub(super) async fn walk_entries(root: PathBuf) -> Result<Vec<WalkEntry>> {
             Box::new(move |entry| {
                 if let Ok(entry) = entry {
                     let walked = WalkEntry::from_dir_entry(&entry);
-                    entries.lock().unwrap_or_else(|err| err.into_inner()).push(walked);
+                    entries.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(walked);
                 }
                 ignore::WalkState::Continue
             })
         });
-        let mut entries = entries.into_inner().unwrap_or_else(|err| err.into_inner());
+        let mut entries = entries.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner());
         entries.sort_by(|left, right| left.path.cmp(&right.path));
         entries
     })

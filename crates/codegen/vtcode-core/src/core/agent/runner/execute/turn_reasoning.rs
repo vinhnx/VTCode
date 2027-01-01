@@ -10,7 +10,6 @@ use crate::core::agent::events::ExecEventRecorder;
 use crate::core::agent::runtime::AgentRuntime;
 use crate::core::agent::task::TaskOutcome;
 use crate::llm::provider::SamplingOverrides;
-use anyhow::Result;
 
 /// Parameters for [`AgentRunner::resolve_turn_reasoning`].
 pub(super) struct ResolveReasoning<'a> {
@@ -38,7 +37,7 @@ pub(super) enum ReasoningOutcome {
 }
 
 impl AgentRunner {
-    pub(super) async fn resolve_turn_reasoning(&self, params: ResolveReasoning<'_>) -> Result<ReasoningOutcome> {
+    pub(super) fn resolve_turn_reasoning(&self, params: ResolveReasoning<'_>) -> ReasoningOutcome {
         let ResolveReasoning {
             runtime,
             event_recorder,
@@ -82,7 +81,7 @@ impl AgentRunner {
                     Some("Choose a supported reasoning effort or explicitly enable downgrade".to_string()),
                     None,
                 );
-                return Ok(ReasoningOutcome::Break);
+                return ReasoningOutcome::Break;
             }
         }
         .map(|mapping| {
@@ -142,12 +141,12 @@ impl AgentRunner {
             top_p_override = top_p_override.filter(|value| *value >= 0.95);
         }
 
-        Ok(ReasoningOutcome::Proceed(ReasoningSelection {
+        ReasoningOutcome::Proceed(ReasoningSelection {
             reasoning_effort,
             temperature,
             top_p_override,
             top_k_override,
             drop_sampling_params,
-        }))
+        })
     }
 }

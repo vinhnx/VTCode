@@ -611,7 +611,7 @@ mod tests {
             .as_ref()
             .expect("sorted snapshot")
             .iter()
-            .map(|tool| tool.function_name())
+            .map(ToolDefinition::function_name)
             .collect();
 
         assert_eq!(names, vec!["a_tool", tools::UNIFIED_FILE, "z_tool"]);
@@ -641,7 +641,7 @@ mod tests {
             .as_ref()
             .expect("stable snapshot")
             .iter()
-            .map(|tool| tool.function_name())
+            .map(ToolDefinition::function_name)
             .collect();
 
         assert_eq!(names, vec!["a_tool", tools::UNIFIED_EXEC, "z_tool"]);

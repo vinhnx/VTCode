@@ -75,7 +75,7 @@ impl McpSandboxContext {
             return Err(anyhow!("MCP stdio cannot use an external sandbox policy without an external launcher"));
         }
 
-        let cwd = working_dir.map(Path::to_path_buf).unwrap_or_else(|| self.sandbox_cwd.clone());
+        let cwd = working_dir.map_or_else(|| self.sandbox_cwd.clone(), Path::to_path_buf);
         let spec = CommandSpec::new(program.clone())
             .with_args(args.iter().map(|arg| arg.to_string_lossy().into_owned()))
             .with_cwd(cwd.clone())

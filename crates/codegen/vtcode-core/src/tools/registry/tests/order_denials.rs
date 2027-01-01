@@ -42,7 +42,7 @@ async fn counting_registry() -> Result<(TempDir, ToolRegistry, Arc<AtomicUsize>)
 }
 
 fn chain_text(error: &anyhow::Error) -> String {
-    error.chain().map(|cause| cause.to_string()).collect::<Vec<_>>().join(" | ")
+    error.chain().map(ToString::to_string).collect::<Vec<_>>().join(" | ")
 }
 
 #[tokio::test]

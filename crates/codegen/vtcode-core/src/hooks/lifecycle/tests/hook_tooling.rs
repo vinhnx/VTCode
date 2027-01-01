@@ -32,7 +32,7 @@ async fn test_pre_tool_use_hook_parses_updated_input() {
             Some("exec_command"),
             r#"printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"rtk cargo build"}}}'"#,
             None,
-        )]
+        )];
     });
 
     let outcome = engine
@@ -53,7 +53,7 @@ async fn test_pre_tool_use_hook_updated_input_without_decision() {
             Some("exec_command"),
             r#"printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecisionReason":"RTK auto-rewrite","updatedInput":{"command":"rtk ls"}}}'"#,
             None,
-        )]
+        )];
     });
 
     let outcome = engine
@@ -94,7 +94,7 @@ print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updated
                 None,
             ),
             hook(Some("exec_command"), &format!("python3 {}", hook_path.display()), None),
-        ]
+        ];
     });
 
     let outcome = engine
@@ -111,7 +111,7 @@ async fn test_pre_tool_use_hook_blocks_with_exit_code_2() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.pre_tool_use = vec![hook(Some("TestTool"), "printf 'Tool blocked' >&2; exit 2", None)]
+        hooks.pre_tool_use = vec![hook(Some("TestTool"), "printf 'Tool blocked' >&2; exit 2", None)];
     });
 
     let outcome = engine
@@ -152,7 +152,7 @@ async fn test_pre_tool_use_hook_allows_with_json_response() {
             Some("TestTool"),
             r#"printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow"}}\n'"#,
             None,
-        )]
+        )];
     });
 
     let outcome = engine
@@ -168,7 +168,7 @@ async fn test_post_tool_use_hook_execution() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.post_tool_use = vec![hook(Some("TestTool"), "echo 'Post-tool processing complete'", None)]
+        hooks.post_tool_use = vec![hook(Some("TestTool"), "echo 'Post-tool processing complete'", None)];
     });
 
     let outcome = engine
@@ -191,7 +191,7 @@ async fn test_post_tool_use_json_like_stdout_failure_is_reported() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.post_tool_use = vec![hook(Some("TestTool"), r#"printf '{"decision":"block"'"#, None)]
+        hooks.post_tool_use = vec![hook(Some("TestTool"), r#"printf '{"decision":"block"'"#, None)];
     });
 
     let outcome = engine
@@ -213,7 +213,7 @@ async fn test_post_tool_use_block_requires_reason() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.post_tool_use = vec![hook(Some("TestTool"), r#"printf '{"decision":"block"}'"#, None)]
+        hooks.post_tool_use = vec![hook(Some("TestTool"), r#"printf '{"decision":"block"}'"#, None)];
     });
 
     let outcome = engine
@@ -235,7 +235,7 @@ async fn test_post_tool_use_hook_blocks_with_exit_code_2() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.post_tool_use = vec![hook(Some("TestTool"), "printf 'Lint failed' >&2; exit 2", None)]
+        hooks.post_tool_use = vec![hook(Some("TestTool"), "printf 'Lint failed' >&2; exit 2", None)];
     });
 
     let outcome = engine
@@ -334,7 +334,7 @@ async fn test_hook_matcher_functionality() {
         hooks.pre_tool_use = vec![
             hook(Some("Write"), "echo 'Write tool matched'", None),
             hook(Some("Bash"), "echo 'Bash tool matched'", None),
-        ]
+        ];
     });
 
     let outcome = engine.run_pre_tool_use("Write", Some(&json!({"path": "/test"})), None).await;
@@ -352,7 +352,7 @@ async fn test_regex_matcher_functionality() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.user_prompt_submit = vec![hook(Some(".*security.*"), "echo 'Security prompt detected'", None)]
+        hooks.user_prompt_submit = vec![hook(Some(".*security.*"), "echo 'Security prompt detected'", None)];
     });
 
     let outcome = engine.run_user_prompt_submit("turn-1", "Please add security validation").await;
@@ -379,7 +379,7 @@ async fn test_permission_request_hook_parses_decision_and_updates() {
             Some("command_session"),
             r#"printf '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"},"updatedInput":{"command":"echo approved"},"updatedPermissions":[{"destination":"session","addRules":["bash(echo approved)"]}]}}'"#,
             None,
-        )]
+        )];
     });
 
     let permission_request = permissions::build_permission_request(
@@ -415,7 +415,7 @@ async fn test_stop_hook_blocks_completion() {
             None,
             r#"printf '{"decision":"block","reason":"keep going"}'"#,
             None,
-        )]
+        )];
     });
 
     let outcome = engine.run_stop("final answer", false).await;
@@ -514,7 +514,7 @@ async fn test_hook_env_exposes_claude_aliases() {
             None,
             r#"printf '{"additional_context":"'"$CLAUDE_SESSION_ID"'|'"$CLAUDE_PROJECT_DIR"'|'"$CLAUDE_TRANSCRIPT_PATH"'"}'"#,
             None,
-        )]
+        )];
     });
     engine.update_transcript_path(Some(transcript_path.clone()));
 

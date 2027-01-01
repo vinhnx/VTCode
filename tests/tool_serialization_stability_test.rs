@@ -127,14 +127,12 @@ fn snapshot_current_tool_schemas() -> Result<BTreeMap<String, Value>> {
     let schemas = runtime.block_on(async {
         let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
 
-        let entries = registry
-            .schema_entries(SessionToolsConfig::full_public(
-                SessionSurface::Interactive,
-                CapabilityLevel::CodeSearch,
-                ToolDocumentationMode::Full,
-                ToolModelCapabilities::default(),
-            ))
-            .await;
+        let entries = registry.schema_entries(SessionToolsConfig::full_public(
+            SessionSurface::Interactive,
+            CapabilityLevel::CodeSearch,
+            ToolDocumentationMode::Full,
+            ToolModelCapabilities::default(),
+        ));
         let schemas: BTreeMap<String, Value> = entries
             .into_iter()
             .map(|entry| {

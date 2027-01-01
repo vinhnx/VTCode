@@ -35,7 +35,7 @@ fn list_modal_tab_moves_forward() {
             TransientSelectionChange::List(InlineListSelection::Model(1))
         )))
     ));
-    let selection = modal.list.as_ref().and_then(|list| list.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(1)));
 }
 #[test]
@@ -53,7 +53,7 @@ fn list_modal_backtab_moves_backward() {
             TransientSelectionChange::List(InlineListSelection::Model(0))
         )))
     ));
-    let selection = modal.list.as_ref().and_then(|list| list.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(0)));
 }
 #[test]
@@ -69,7 +69,7 @@ fn digit_key_selects_nth_option_without_submitting() {
             TransientSelectionChange::List(InlineListSelection::Model(1))
         )))
     ));
-    let selection = modal.list.as_ref().and_then(|list| list.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(1)));
 }
 #[test]
@@ -85,7 +85,7 @@ fn digit_key_skips_separator_row() {
             TransientSelectionChange::List(InlineListSelection::Model(2))
         )))
     ));
-    let selection = modal.list.as_ref().and_then(|list| list.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(2)));
 }
 #[test]
@@ -97,7 +97,7 @@ fn digit_for_current_selection_redraws_without_leaking() {
     // Already there: no selection change, but the keypress is still
     // consumed — repeat presses must not fall through to the composer.
     assert!(matches!(result, ModalListKeyResult::Redraw));
-    let selection = modal.list.as_ref().and_then(|list| list.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(0)));
 }
 #[test]
@@ -108,7 +108,7 @@ fn out_of_range_and_zero_digits_are_swallowed() {
         let result = modal.handle_list_key_event(&key, ModalKeyModifiers::default());
 
         assert!(matches!(result, ModalListKeyResult::HandledNoRedraw), "digit {digit} must not leak");
-        let selection = modal.list.as_ref().and_then(|list| list.current_selection());
+        let selection = modal.list.as_ref().and_then(|item| item.current_selection());
         assert_eq!(selection, Some(InlineListSelection::Model(0)), "digit {digit} must not move selection");
     }
 }
@@ -119,7 +119,7 @@ fn digit_with_command_modifier_is_ignored() {
     let result = modal.handle_list_key_event(&key, ModalKeyModifiers { command: true, ..ModalKeyModifiers::default() });
 
     assert!(matches!(result, ModalListKeyResult::NotHandled));
-    let selection = modal.list.as_ref().and_then(|list| list.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(0)));
 }
 #[test]

@@ -277,7 +277,7 @@ impl DesktopView {
                 div()
                     .text_xs()
                     .truncate()
-                    .when(badged, |label| label.font_semibold())
+                    .when(badged, |item| item.font_semibold())
                     .child(label.clone()),
             )
             .when(separate, |swatch| {

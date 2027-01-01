@@ -97,8 +97,7 @@ mod tests {
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
+                .map_or(0, |d| d.as_nanos())
         ));
         std::fs::create_dir_all(&root).expect("create scratch repo");
         let git = |args: &[&str]| Command::new("git").args(args).current_dir(&root).output().expect("git runs");
@@ -123,7 +122,7 @@ mod tests {
             "git".into(),
             ["rev-parse", "--verify", "-q", "HEAD^{/eval-add-notes}"]
                 .iter()
-                .map(|s| s.to_string())
+                .map(ToString::to_string)
                 .collect(),
         );
         assert!(probe.check(&root), "matching commit reachable from HEAD must pass");
@@ -131,7 +130,7 @@ mod tests {
             "git".into(),
             ["rev-parse", "--verify", "-q", "HEAD^{/no-such-message}"]
                 .iter()
-                .map(|s| s.to_string())
+                .map(ToString::to_string)
                 .collect(),
         );
         assert!(!absent.check(&root), "absent message must fail");

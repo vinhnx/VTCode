@@ -105,8 +105,7 @@ fn token_span_style(input: &str, theme: InlineTheme, needle: &str) -> Style {
         .iter()
         .flat_map(|line| line.spans.iter())
         .find(|span| span.content.as_ref() == needle)
-        .map(|span| span.style)
-        .unwrap_or_else(|| panic!("no rendered span for {needle:?}"))
+        .map_or_else(|| panic!("no rendered span for {needle:?}"), |span| span.style)
 }
 
 #[test]

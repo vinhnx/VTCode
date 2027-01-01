@@ -18,7 +18,7 @@ fn show_list_modal(session: &mut AppSession, title: &str, lines: Vec<&str>, item
     session.handle_command(InlineCommand::ShowTransient {
         request: Box::new(TransientRequest::List(ListOverlayRequest {
             title: title.to_string(),
-            lines: lines.into_iter().map(|s| s.to_string()).collect(),
+            lines: lines.into_iter().map(|item| item.to_string()).collect(),
             items,
             ..Default::default()
         })),
@@ -59,7 +59,7 @@ fn show_overlay_with_hint(
 ) {
     session.show_transient(TransientRequest::List(ListOverlayRequest {
         title: title.to_string(),
-        lines: lines.into_iter().map(|s| s.to_string()).collect(),
+        lines: lines.into_iter().map(|item| item.to_string()).collect(),
         footer_hint: footer_hint.map(str::to_string),
         items,
         selected,
@@ -77,7 +77,7 @@ fn show_list_modal_with_hint(
     session.handle_command(InlineCommand::ShowTransient {
         request: Box::new(TransientRequest::List(ListOverlayRequest {
             title: title.to_string(),
-            lines: lines.into_iter().map(|s| s.to_string()).collect(),
+            lines: lines.into_iter().map(|item| item.to_string()).collect(),
             footer_hint: footer_hint.map(str::to_string),
             items,
             ..Default::default()
@@ -89,7 +89,7 @@ fn modal_selection(session: &AppSession) -> Option<InlineListSelection> {
     session
         .modal_state()
         .and_then(|modal| modal.list.as_ref())
-        .and_then(|list| list.current_selection())
+        .and_then(|item| item.current_selection())
 }
 
 #[test]
@@ -167,7 +167,7 @@ fn floating_modal_clips_transcript_and_closing_restores_full_viewport() {
     let marker_visible_above_modal = (0..modal_area.y).any(|row| {
         (0..VIEW_WIDTH)
             .filter_map(|column| terminal.backend().buffer().cell((column, row)))
-            .map(|cell| cell.symbol())
+            .map(|item| item.symbol())
             .collect::<String>()
             .contains(marker)
     });
@@ -722,7 +722,7 @@ fn app_modal_click_on_summary_row_keeps_selection() {
     let selection = session
         .modal_state()
         .and_then(|modal| modal.list.as_ref())
-        .and_then(|list| list.current_selection());
+        .and_then(|item| item.current_selection());
     assert_eq!(
         selection,
         Some(InlineListSelection::SlashCommand("first".to_string())),

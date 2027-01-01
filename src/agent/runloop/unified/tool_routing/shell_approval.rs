@@ -135,7 +135,7 @@ fn exact_shell_learning_target(
         ));
     }
 
-    let fallback_key = tool_args.map(Value::to_string).unwrap_or_else(|| tool_name.to_string());
+    let fallback_key = tool_args.map_or_else(|| tool_name.to_string(), Value::to_string);
     Some(ApprovalLearningTarget::new(
         format!("{fallback_key}|{scope_signature}"),
         default_learning_label.to_string(),

@@ -40,8 +40,7 @@ fn shell_search_path(inherited: &OsStr, shell: &Path) -> OsString {
 fn default_shell() -> PathBuf {
     std::env::var_os("SHELL")
         .filter(|shell| !shell.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/bin/sh"))
+        .map_or_else(|| PathBuf::from("/bin/sh"), PathBuf::from)
 }
 
 fn preferred_shell(settings: Option<&ConfigSettingsSnapshot>, search_path: &OsStr) -> Option<PathBuf> {

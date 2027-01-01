@@ -115,7 +115,7 @@ pub fn to_tui_appearance(config: &VTCodeConfig) -> SessionAppearanceConfig {
         transcript_bottom_padding: 0,
         dim_completed_todos: config.ui.dim_completed_todos,
         show_task_panel: config.ui.show_task_panel,
-        message_block_spacing: if config.ui.message_block_spacing { 1 } else { 0 },
+        message_block_spacing: u8::from(config.ui.message_block_spacing),
         layout_mode: match config.ui.layout_mode {
             vtcode_config::LayoutModeOverride::Auto | vtcode_config::LayoutModeOverride::Unknown => {
                 LayoutModeOverride::Auto

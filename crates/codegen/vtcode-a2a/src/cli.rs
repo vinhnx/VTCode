@@ -152,7 +152,7 @@ mod tests {
         let cmd = A2aCommands::Discover { agent_url: "https://example.com".to_string() };
         match cmd {
             A2aCommands::Discover { agent_url } => {
-                assert_eq!(agent_url, "https://example.com")
+                assert_eq!(agent_url, "https://example.com");
             }
             _ => panic!("Wrong command type"),
         }

@@ -33,7 +33,7 @@ fn validate_params(params: &protocol::McpAppReadParams) -> Result<()> {
         bail!("MCP app reads require a `ui://` resource URI");
     }
     // `validate_agent_safe_text` permits newlines for prompts; URIs never do.
-    if params.uri.chars().any(|character| character.is_whitespace()) {
+    if params.uri.chars().any(char::is_whitespace) {
         bail!("MCP app resource URI must not contain whitespace");
     }
     validate_agent_safe_text("resource uri", &params.uri)?;

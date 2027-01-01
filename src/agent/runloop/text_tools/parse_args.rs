@@ -270,9 +270,8 @@ fn split_top_level(body: &str, newline_separates: bool) -> Vec<String> {
                 current.push(ch);
                 match string_delim {
                     Some(delim) if delim == ch => string_delim = None,
-                    Some(_) => {}
                     None if opens_string(ch, preceding) => string_delim = Some(ch),
-                    None => {}
+                    Some(_) | None => {}
                 }
             }
             '(' | '{' | '[' if string_delim.is_none() => {

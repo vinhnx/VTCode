@@ -543,8 +543,7 @@ fn default_model() -> String {
     // the curated constant remains as the fallback (and the anti-rot tripwire
     // in `model_id::table::tests` keeps the two in lockstep).
     ModelId::latest_flagship(Provider::Anthropic)
-        .map(|model| model.as_str().into_owned())
-        .unwrap_or_else(|| defaults::DEFAULT_MODEL.into())
+        .map_or_else(|| defaults::DEFAULT_MODEL.into(), |model| model.as_str().into_owned())
 }
 
 #[inline]
@@ -704,6 +703,7 @@ const fn default_checkpointing_max_snapshots() -> usize {
 }
 
 #[inline]
+#[expect(clippy::unnecessary_wraps, reason = "serde default of an optional setting")]
 const fn default_checkpointing_max_age_days() -> Option<u64> {
     Some(DEFAULT_MAX_AGE_DAYS)
 }

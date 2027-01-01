@@ -77,7 +77,7 @@ fn extract_shell_command_words_from_run_args(args: &Value) -> Option<Vec<String>
 }
 
 fn render_shell_command_words(parts: &[String]) -> String {
-    shell_words::join(parts.iter().map(|part| part.as_str()))
+    shell_words::join(parts.iter().map(String::as_str))
 }
 
 fn shell_command_contains_control_operators(command: &str) -> bool {
@@ -171,8 +171,10 @@ fn shell_permission_scope_suffix(args: &Value) -> String {
     let additional_permissions = args
         .get("additional_permissions")
         .filter(|_| shell_additional_permissions_present(args))
-        .map(|value| serde_json::to_string(value).unwrap_or_else(|_| "\"<invalid_additional>\"".to_string()))
-        .unwrap_or_else(|| "null".to_string());
+        .map_or_else(
+            || "null".to_string(),
+            |value| serde_json::to_string(value).unwrap_or_else(|_| "\"<invalid_additional>\"".to_string()),
+        );
 
     let mut scope =
         format!("sandbox_permissions={sandbox_permissions}|additional_permissions={additional_permissions}");
@@ -246,7 +248,7 @@ pub(super) fn split_command_words_on_operators(parts: &[String]) -> Option<Vec<V
         segments.push(current);
     }
 
-    if segments.is_empty() || segments.iter().all(|s| s.is_empty()) {
+    if segments.is_empty() || segments.iter().all(Vec::is_empty) {
         return None;
     }
 
@@ -452,7 +454,7 @@ fn lowercase_first_action(action: &str) -> String {
         None => String::new(),
         Some(first) => {
             let rest = chars.as_str();
-            let next_is_upper = rest.chars().next().is_some_and(|next| next.is_uppercase());
+            let next_is_upper = rest.chars().next().is_some_and(char::is_uppercase);
             if first.is_uppercase() && !next_is_upper {
                 first.to_lowercase().collect::<String>() + rest
             } else {
@@ -701,14 +703,12 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
         allow_persistent_skill_approval,
         allow_domain_scoped_approval,
     );
-    let hotkeys = source_thread_label
-        .map(|_| {
-            vec![TransientHotkey {
-                key: TransientHotkeyKey::Char('o'),
-                action: TransientHotkeyAction::OpenSourceThread,
-            }]
-        })
-        .unwrap_or_default();
+    let hotkeys = source_thread_label.map_or_default(|_| {
+        vec![TransientHotkey {
+            key: TransientHotkeyKey::Char('o'),
+            action: TransientHotkeyAction::OpenSourceThread,
+        }]
+    });
 
     use vtcode_ui::tui::app::InlineListSelection;
     let default_selection = InlineListSelection::ToolApproval(true);

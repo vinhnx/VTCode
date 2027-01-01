@@ -228,10 +228,8 @@ fn parse_function_call_item(item: &Value) -> Option<ToolCall> {
         .to_string();
 
     let arguments_value = function_obj.and_then(|f| f.get("arguments")).or_else(|| item.get("arguments"));
-    let arguments = arguments_value.map_or_else(
-        || "{}".to_string(),
-        |value| value.as_str().map(ToOwned::to_owned).unwrap_or_else(|| value.to_string()),
-    );
+    let arguments = arguments_value
+        .map_or_else(|| "{}".to_string(), |value| value.as_str().map_or_else(|| value.to_string(), ToOwned::to_owned));
 
     Some(ToolCall::function_with_namespace(id, namespace, name, arguments))
 }
@@ -278,8 +276,7 @@ fn parse_message_item(item: &Value) -> Option<Message> {
         .and_then(AssistantPhase::from_wire_str);
 
     match role {
-        "system" => Some(Message::system(content)),
-        "developer" => Some(Message::system(content)),
+        "system" | "developer" => Some(Message::system(content)),
         "user" => Some(Message::user(content)),
         "assistant" => {
             if tool_calls.is_empty() {
@@ -342,10 +339,7 @@ pub(crate) fn parse_compacted_output_messages(output: &[Value]) -> Vec<Message> 
                     .or_else(|| item.get("id").and_then(Value::as_str))
                     .filter(|value| !value.is_empty());
                 if let Some(call_id) = call_id {
-                    let output_text = item
-                        .get("output")
-                        .map(function_output_value_to_history_text)
-                        .unwrap_or_default();
+                    let output_text = item.get("output").map_or_default(function_output_value_to_history_text);
                     messages.push(Message::tool_response(call_id.to_string(), output_text));
                 } else {
                     messages.push(preserve_opaque_item(item));

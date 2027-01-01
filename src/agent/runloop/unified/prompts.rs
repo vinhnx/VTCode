@@ -15,7 +15,7 @@ use vtcode_core::prompts::system::{
 /// workspace prompt composition finishes after the first UI frame.
 /// Missing config follows `SystemPromptMode::default()` (Minimal).
 pub(crate) fn fallback_base_system_prompt(vt_cfg: Option<&vtcode_core::config::VTCodeConfig>) -> &'static str {
-    match vt_cfg.map(|cfg| cfg.agent.system_prompt_mode).unwrap_or_default() {
+    match vt_cfg.map_or_default(|cfg| cfg.agent.system_prompt_mode) {
         SystemPromptMode::Minimal => minimal_system_prompt(),
         SystemPromptMode::Lightweight => default_lightweight_prompt(),
         SystemPromptMode::Specialized => specialized_system_prompt(),
@@ -51,15 +51,15 @@ pub(crate) async fn read_system_prompt(
         prompt = fallback_base_system_prompt(vt_cfg.as_ref()).to_string();
         let max_tokens = vt_cfg
             .as_ref()
-            .map(|cfg| cfg.agent.max_system_prompt_tokens)
-            .unwrap_or(prompt_budget_constants::DEFAULT_MAX_SYSTEM_PROMPT_TOKENS);
+            .map_or(prompt_budget_constants::DEFAULT_MAX_SYSTEM_PROMPT_TOKENS, |cfg| {
+                cfg.agent.max_system_prompt_tokens
+            });
         report = SystemPromptReport::measure(&prompt, max_tokens);
     }
 
     let max_tokens = vt_cfg
         .as_ref()
-        .map(|cfg| cfg.agent.max_system_prompt_tokens)
-        .unwrap_or(prompt_budget_constants::DEFAULT_MAX_SYSTEM_PROMPT_TOKENS);
+        .map_or(prompt_budget_constants::DEFAULT_MAX_SYSTEM_PROMPT_TOKENS, |cfg| cfg.agent.max_system_prompt_tokens);
     let remaining_budget = max_tokens.saturating_sub(report.token_estimate);
 
     if let Some(addendum) = session_addendum {

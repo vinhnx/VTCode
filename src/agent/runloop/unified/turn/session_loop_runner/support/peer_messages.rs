@@ -95,7 +95,7 @@ pub(in super::super) fn drain_peer_messages(workspace: &std::path::Path, session
         "Peer session messages ({}):\n{}{}",
         lines.len(),
         lines.join("\n"),
-        overflow_line.map(|line| format!("\n{line}")).unwrap_or_default(),
+        overflow_line.map_or_default(|line| format!("\n{line}")),
     ));
     delivery
 }

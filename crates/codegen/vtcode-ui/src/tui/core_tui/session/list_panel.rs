@@ -85,7 +85,7 @@ pub(crate) fn fixed_section_rows_with_divider(
     rows_to_u16(header_rows)
         .saturating_add(rows_to_u16(info_rows))
         .saturating_add(search_rows)
-        .saturating_add(if has_divider { 1 } else { 0 })
+        .saturating_add(u16::from(has_divider))
 }
 
 /// Rows reserved by the search field: 0 when absent, 1 when the label is empty
@@ -174,17 +174,17 @@ pub(crate) struct SharedListPanelStyles {
 
 /// Build `InputStyles` from the app's `InlineTheme`.
 pub(crate) fn input_styles_from_theme(theme: &InlineTheme) -> InputStyles {
-    let muted = muted_color(theme).map(ratatui_color_from_ansi).unwrap_or(Color::Gray);
-    let surface = theme.background.map(ratatui_color_from_ansi).unwrap_or(Color::Reset);
+    let muted = muted_color(theme).map_or(Color::Gray, ratatui_color_from_ansi);
+    let surface = theme.background.map_or(Color::Reset, ratatui_color_from_ansi);
     let palette = Palette {
-        foreground: theme.foreground.map(ratatui_color_from_ansi).unwrap_or(Color::White),
+        foreground: theme.foreground.map_or(Color::White, ratatui_color_from_ansi),
         muted,
         faint: muted,
-        primary: theme.primary.map(ratatui_color_from_ansi).unwrap_or(Color::Cyan),
-        secondary: theme.secondary.map(ratatui_color_from_ansi).unwrap_or(Color::Gray),
+        primary: theme.primary.map_or(Color::Cyan, ratatui_color_from_ansi),
+        secondary: theme.secondary.map_or(Color::Gray, ratatui_color_from_ansi),
         surface,
         border: muted,
-        highlight: theme.primary.map(ratatui_color_from_ansi).unwrap_or(Color::Cyan),
+        highlight: theme.primary.map_or(Color::Cyan, ratatui_color_from_ansi),
         on_highlight: Color::Black,
         error: Color::Red,
         success: Color::Green,

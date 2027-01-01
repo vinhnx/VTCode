@@ -23,7 +23,7 @@ pub mod agent_execution {
     /// the actual cause instead of guessing (an unquoted glob read as
     /// "redirections are blocked", session 20261023T163309Z).
     pub(crate) fn planning_workflow_denial_message_with_detail(tool_name: &str, rejected: Option<&str>) -> String {
-        let rejected = rejected.map(|detail| format!("Rejected: {detail}\n\n")).unwrap_or_default();
+        let rejected = rejected.map_or_default(|detail| format!("Rejected: {detail}\n\n"));
         format!(
             "Tool '{tool_name}' execution failed: tool denied by planning workflow\n\n{rejected}\
              This call is not a recognized read-only planning action, so it is blocked during planning.\n\n\

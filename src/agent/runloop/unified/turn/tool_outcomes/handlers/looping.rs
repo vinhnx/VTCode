@@ -316,8 +316,7 @@ pub(crate) fn low_signal_family_key(canonical_tool_name: &str, args: &Value) -> 
             let path = args
                 .get("path")
                 .and_then(Value::as_str)
-                .map(|value| compact_loop_key_part(value, 120))
-                .unwrap_or_else(|| ".".to_string());
+                .map_or_else(|| ".".to_string(), |value| compact_loop_key_part(value, 120));
             key.push_str("::");
             key.push_str(&path);
             Some(key)

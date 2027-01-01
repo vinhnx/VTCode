@@ -462,7 +462,7 @@ fn convert_to_interaction_request_preserves_trailing_function_call_turn() {
                     ),
                     "thought signature should be preserved in request"
                 ),
-                other => panic!("expected content turn, got {other:?}"),
+                other @ InteractionTurnContent::Text(_) => panic!("expected content turn, got {other:?}"),
             }
         }
         other => panic!("expected turns input, got {other:?}"),

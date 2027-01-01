@@ -666,7 +666,7 @@ fn default_mcp_server_version() -> String {
 fn normalize_mcp_identifier(value: &str) -> String {
     value
         .chars()
-        .filter(|ch| ch.is_ascii_alphanumeric())
+        .filter(char::is_ascii_alphanumeric)
         .map(|ch| ch.to_ascii_lowercase())
         .collect()
 }

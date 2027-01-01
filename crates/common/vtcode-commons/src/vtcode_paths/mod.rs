@@ -140,22 +140,21 @@ impl VtCodePaths {
                 validate_absolute("VTCODE_CONFIG", &path)?;
                 path
             }
-            None => xdg_app_dir(environment, "XDG_CONFIG_HOME", &native.config_dir)?,
+            None => xdg_app_dir(environment, "XDG_CONFIG_HOME", &native.config_dir),
         };
         let data_dir = match env_path(environment, "VTCODE_DATA") {
             Some(path) => {
                 validate_absolute("VTCODE_DATA", &path)?;
                 path
             }
-            None => xdg_app_dir(environment, "XDG_DATA_HOME", &native.data_dir)?,
+            None => xdg_app_dir(environment, "XDG_DATA_HOME", &native.data_dir),
         };
-        let state_dir = xdg_app_dir(environment, "XDG_STATE_HOME", &native.state_dir)?;
-        let cache_dir = xdg_app_dir(environment, "XDG_CACHE_HOME", &native.cache_dir)?;
+        let state_dir = xdg_app_dir(environment, "XDG_STATE_HOME", &native.state_dir);
+        let cache_dir = xdg_app_dir(environment, "XDG_CACHE_HOME", &native.cache_dir);
         let runtime_dir = match () {
             _ if is_xdg_platform() => match env_path(environment, "XDG_RUNTIME_DIR") {
                 Some(path) if path.is_absolute() => path.join(APP),
-                None => state_dir.join("runtime"),
-                Some(_) => state_dir.join("runtime"),
+                None | Some(_) => state_dir.join("runtime"),
             },
             _ => native.runtime_dir.unwrap_or_else(|| state_dir.join("runtime")),
         };
@@ -174,9 +173,9 @@ impl VtCodePaths {
             state_dir,
             cache_dir,
             runtime_dir,
-            executable_dir: executable_dir(environment, native.executable_dir)?,
-            system_config_dirs: system_config_dirs(environment)?,
-            system_data_dirs: system_data_dirs(environment)?,
+            executable_dir: executable_dir(environment, native.executable_dir),
+            system_config_dirs: system_config_dirs(environment),
+            system_data_dirs: system_data_dirs(environment),
             legacy_home_dir,
         })
     }
@@ -468,27 +467,27 @@ fn env_path(environment: &BTreeMap<OsString, OsString>, name: &str) -> Option<Pa
             }
         })
 }
-fn xdg_app_dir(environment: &BTreeMap<OsString, OsString>, name: &str, native: &Path) -> Result<PathBuf> {
+fn xdg_app_dir(environment: &BTreeMap<OsString, OsString>, name: &str, native: &Path) -> PathBuf {
     if is_xdg_platform()
         && let Some(path) = env_path(environment, name)
         && path.is_absolute()
     {
-        return Ok(path.join(APP));
+        return path.join(APP);
     }
-    Ok(native.to_path_buf())
+    native.to_path_buf()
 }
-fn executable_dir(environment: &BTreeMap<OsString, OsString>, native: PathBuf) -> Result<PathBuf> {
+fn executable_dir(environment: &BTreeMap<OsString, OsString>, native: PathBuf) -> PathBuf {
     if is_xdg_platform()
         && let Some(path) = env_path(environment, "XDG_BIN_HOME")
         && path.is_absolute()
     {
-        return Ok(path);
+        return path;
     }
-    Ok(native)
+    native
 }
-fn system_config_dirs(environment: &BTreeMap<OsString, OsString>) -> Result<Vec<PathBuf>> {
+fn system_config_dirs(environment: &BTreeMap<OsString, OsString>) -> Vec<PathBuf> {
     if !is_xdg_platform() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let configured = environment.get(OsStr::new("XDG_CONFIG_DIRS")).map(OsString::as_os_str);
     let mut paths = configured
@@ -499,11 +498,11 @@ fn system_config_dirs(environment: &BTreeMap<OsString, OsString>) -> Result<Vec<
     if paths.is_empty() {
         paths.push(PathBuf::from("/etc/xdg"));
     }
-    Ok(paths)
+    paths
 }
-fn system_data_dirs(environment: &BTreeMap<OsString, OsString>) -> Result<Vec<PathBuf>> {
+fn system_data_dirs(environment: &BTreeMap<OsString, OsString>) -> Vec<PathBuf> {
     if !is_xdg_platform() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
     let configured = environment.get(OsStr::new("XDG_DATA_DIRS")).map(OsString::as_os_str);
     let mut paths = configured
@@ -514,7 +513,7 @@ fn system_data_dirs(environment: &BTreeMap<OsString, OsString>) -> Result<Vec<Pa
     if paths.is_empty() {
         paths.extend([PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
     }
-    Ok(paths)
+    paths
 }
 fn validate_absolute(name: &str, path: &Path) -> Result<()> {
     if path.is_absolute() {
@@ -722,8 +721,7 @@ fn validate_file_destination(path: &Path) -> Result<()> {
 fn unique_private_file(parent: &Path, stem: &OsStr) -> Result<(PathBuf, File)> {
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
+        .map_or_default(|duration| duration.as_nanos());
     let stem = stem.to_string_lossy();
     for attempt in 0..32u8 {
         let temporary = parent.join(format!(".{stem}.{}.{}.{}.tmp", std::process::id(), timestamp, attempt));

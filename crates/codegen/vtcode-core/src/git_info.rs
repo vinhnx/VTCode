@@ -142,8 +142,7 @@ pub(crate) fn is_git_repo(cwd: &Path) -> bool {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
+        .is_ok_and(|status| status.success())
 }
 
 /// Async variant of [`get_git_remote_urls`]. Runs the git subprocess on the

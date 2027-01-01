@@ -281,6 +281,6 @@ pub(super) fn find_placeholder_tokens(content: &str) -> Vec<String> {
     PLACEHOLDER_TOKENS
         .iter()
         .filter(|token| lower.contains(**token))
-        .map(|token| token.to_string())
+        .map(ToString::to_string)
         .collect()
 }

@@ -229,10 +229,11 @@ impl ToolDefinition {
     /// Supports regex and bm25 search algorithms
     pub fn tool_search(algorithm: ToolSearchAlgorithm) -> Self {
         let (tool_type, name) = match algorithm {
-            ToolSearchAlgorithm::Regex => ("tool_search_tool_regex_20251119", "tool_search_tool_regex"),
             ToolSearchAlgorithm::Bm25 => ("tool_search_tool_bm25_20251119", "tool_search_tool_bm25"),
             // Unknown algorithms default to regex
-            ToolSearchAlgorithm::Unknown => ("tool_search_tool_regex_20251119", "tool_search_tool_regex"),
+            ToolSearchAlgorithm::Regex | ToolSearchAlgorithm::Unknown => {
+                ("tool_search_tool_regex_20251119", "tool_search_tool_regex")
+            }
         };
 
         let mut tool = Self::empty(tool_type);
@@ -344,7 +345,6 @@ impl ToolDefinition {
     /// Validate that this tool definition is properly formed
     pub fn validate(&self) -> Result<(), String> {
         match self.tool_type.as_str() {
-            "function" => self.validate_function(),
             "apply_patch" => self.validate_apply_patch(),
             "shell" => self.validate_shell(),
             "custom" => self.validate_custom(),
@@ -354,7 +354,9 @@ impl ToolDefinition {
                 self.validate_hosted_tool_config()
             }
             "tool_search" => Ok(()),
-            "tool_search_tool_regex_20251119" | "tool_search_tool_bm25_20251119" => self.validate_function(),
+            "function" | "tool_search_tool_regex_20251119" | "tool_search_tool_bm25_20251119" => {
+                self.validate_function()
+            }
             other if other.starts_with("web_search_") => self.validate_anthropic_web_search(),
             other if other.starts_with("code_execution_") => Ok(()),
             other if other.starts_with("memory_") => Ok(()),

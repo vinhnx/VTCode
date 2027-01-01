@@ -564,8 +564,7 @@ fn valid_migration_marker(path: &Path) -> io::Result<bool> {
 fn unique_private_file(parent: &Path, stem: &OsStr) -> Result<(PathBuf, File)> {
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
+        .map_or_default(|duration| duration.as_nanos());
     let stem = stem.to_string_lossy();
     for attempt in 0..32u8 {
         let temporary = parent.join(format!(".{stem}.{}.{}.{}.migration", std::process::id(), timestamp, attempt));

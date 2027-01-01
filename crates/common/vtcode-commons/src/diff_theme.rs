@@ -306,13 +306,12 @@ fn is_windows_terminal(term_program: Option<&str>) -> bool {
 
 fn capability_color(rgb: (u8, u8, u8), theme: DiffTheme, level: DiffColorLevel) -> Color {
     match level {
-        DiffColorLevel::TrueColor => Color::Rgb(anstyle::RgbColor(rgb.0, rgb.1, rgb.2)),
         DiffColorLevel::Ansi256 => {
             Color::Ansi256(anstyle::Ansi256Color(rgb_to_ansi256_for_theme(rgb.0, rgb.1, rgb.2, theme.is_light())))
         }
         // ANSI16 callers use these colors only as a foreground fallback. The
         // renderer still suppresses all backgrounds at this capability level.
-        DiffColorLevel::Ansi16 => Color::Rgb(anstyle::RgbColor(rgb.0, rgb.1, rgb.2)),
+        DiffColorLevel::TrueColor | DiffColorLevel::Ansi16 => Color::Rgb(anstyle::RgbColor(rgb.0, rgb.1, rgb.2)),
     }
 }
 

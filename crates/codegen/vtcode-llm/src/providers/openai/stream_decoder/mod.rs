@@ -249,8 +249,7 @@ impl ChatToolCallState {
             let index = tool_delta_object
                 .get("index")
                 .and_then(Value::as_u64)
-                .map(|value| value as usize)
-                .unwrap_or(position);
+                .map_or(position, |value| value as usize);
             let provider_call_id = tool_delta_object
                 .get("id")
                 .and_then(Value::as_str)
@@ -258,9 +257,8 @@ impl ChatToolCallState {
             let call_id = if let Some(call_id) = self.call_ids_by_index.get(&index) {
                 call_id.clone()
             } else {
-                let call_id = provider_call_id
-                    .map(ToOwned::to_owned)
-                    .unwrap_or_else(crate::providers::shared::generate_tool_call_id);
+                let call_id =
+                    provider_call_id.map_or_else(crate::providers::shared::generate_tool_call_id, ToOwned::to_owned);
                 self.call_ids_by_index.insert(index, call_id.clone());
                 call_id
             };

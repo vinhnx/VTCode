@@ -18,16 +18,15 @@ pub(in crate::desktop::view) fn is_searchable_conversation_role(role: &str) -> b
 }
 
 pub(in crate::desktop::view) fn model_palette_command(model: &protocol::ModelInfo, current: bool) -> PaletteCommand {
-    let context = model
-        .context_window
-        .map(|tokens| rust_i18n::t!("app.palette.context_suffix", window = format_token_total(tokens)).to_string())
-        .unwrap_or_default();
+    let context = model.context_window.map_or_default(|tokens| {
+        rust_i18n::t!("app.palette.context_suffix", window = format_token_total(tokens)).to_string()
+    });
     let current = if current {
         rust_i18n::t!("app.palette.current_suffix").to_string()
     } else {
         String::new()
     };
-    let capabilities = model.capabilities.as_ref().map(model_capability_badges).unwrap_or_default();
+    let capabilities = model.capabilities.as_ref().map_or_default(model_capability_badges);
     let mut entry = command(
         model.display_name.clone(),
         PaletteAction::SelectModel {

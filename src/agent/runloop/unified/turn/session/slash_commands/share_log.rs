@@ -94,8 +94,7 @@ fn render_session_log_markdown(
                 let function_name = function
                     .and_then(|value| value.get("name"))
                     .and_then(Value::as_str)
-                    .map(canonical_tool_name)
-                    .unwrap_or_else(|| "unknown".to_string());
+                    .map_or_else(|| "unknown".to_string(), canonical_tool_name);
                 let _ = writeln!(markdown, "- `{id}`: `{function_name}`");
 
                 if let Some(arguments) = function.and_then(|value| value.get("arguments")) {
@@ -186,8 +185,7 @@ pub(crate) async fn handle_share_log(
             redacted_session_log_export
                 .get("messages")
                 .and_then(Value::as_array)
-                .map(Vec::as_slice)
-                .unwrap_or(&[]),
+                .map_or_default(Vec::as_slice),
         );
         write_file_with_context_sync(&markdown_output_path, &markdown, "session log")?;
     }

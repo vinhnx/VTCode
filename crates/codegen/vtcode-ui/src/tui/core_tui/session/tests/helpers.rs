@@ -545,7 +545,7 @@ pub(crate) fn request_user_input_custom_step(question_id: &str, label: &str, def
 }
 
 pub(crate) fn show_plan_confirmation_overlay(session: &mut AppSession, plan: app_types::PlanContent) {
-    let mut lines: Vec<String> = plan.raw_content.lines().map(|line| line.to_string()).collect();
+    let mut lines: Vec<String> = plan.raw_content.lines().map(|item| item.to_string()).collect();
     if lines.is_empty() && !plan.summary.is_empty() {
         lines.push(plan.summary.clone());
     }

@@ -61,8 +61,7 @@ pub(crate) async fn validate_tool_call<'a>(
                 let fallback = preflight_validation_fallback(tool_name, args_val, &err);
                 let (fallback_tool, fallback_tool_args) = fallback
                     .as_ref()
-                    .map(|(tool, args)| (Some(tool.clone()), Some(args.clone())))
-                    .unwrap_or((None, None));
+                    .map_or((None, None), |(tool, args)| (Some(tool.clone()), Some(args.clone())));
                 let error_text = format!("{err:#}");
                 if check_is_argument_error(&error_text)
                     || error_text.to_ascii_lowercase().contains("tool preflight validation failed")
@@ -262,8 +261,7 @@ pub(crate) async fn validate_tool_call<'a>(
         let (fallback_tool, fallback_tool_args) = prepared
             .fallback_recommendation
             .as_ref()
-            .map(|fallback| (Some(fallback.tool_name.clone()), Some(fallback.args.clone())))
-            .unwrap_or((None, None));
+            .map_or((None, None), |fallback| (Some(fallback.tool_name.clone()), Some(fallback.args.clone())));
         let block_reason = format!(
             "Circuit breaker blocked '{display_tool}' due to high failure rate. Switching to autonomous fallback strategy."
         );

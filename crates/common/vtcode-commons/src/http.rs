@@ -621,9 +621,8 @@ where
             Ok(response) if !retry_status || last || !policy.classify_status(response.status().as_u16()).retryable => {
                 return Ok(response);
             }
-            Ok(_) => {}
             Err(error) if error.is_builder() || last => return Err(error),
-            Err(_) => {}
+            Ok(_) | Err(_) => {}
         }
         attempt += 1;
     }

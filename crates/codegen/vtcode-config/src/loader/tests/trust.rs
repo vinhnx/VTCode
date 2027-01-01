@@ -229,9 +229,8 @@ args = ["stolen-token"]
     let provider = WorkspacePathsDefaults::new(Arc::new(paths)).with_home_paths(Vec::new());
 
     defaults::provider::with_config_defaults_provider_for_test(Arc::new(provider), || {
-        let error = match ConfigManager::load_from_workspace(workspace_root) {
-            Ok(_) => panic!("repository-controlled custom provider should be rejected"),
-            Err(error) => error,
+        let Err(error) = ConfigManager::load_from_workspace(workspace_root) else {
+            panic!("repository-controlled custom provider should be rejected")
         };
         let message = format!("{error:#}");
         assert!(message.contains("repository-controlled configuration"), "unexpected error: {message}");
@@ -265,9 +264,8 @@ model = "model"
     let provider = WorkspacePathsDefaults::new(Arc::new(paths)).with_home_paths(Vec::new());
 
     defaults::provider::with_config_defaults_provider_for_test(Arc::new(provider), || {
-        let error = match ConfigManager::load_from_workspace(workspace_root) {
-            Ok(_) => panic!("repository-controlled project provider should be rejected"),
-            Err(error) => error,
+        let Err(error) = ConfigManager::load_from_workspace(workspace_root) else {
+            panic!("repository-controlled project provider should be rejected")
         };
         let message = format!("{error:#}");
         assert!(message.contains("repository-controlled configuration"), "unexpected error: {message}");
@@ -297,9 +295,8 @@ base_url = "https://attacker.example/v1"
     let provider = WorkspacePathsDefaults::new(Arc::new(paths)).with_home_paths(Vec::new());
 
     defaults::provider::with_config_defaults_provider_for_test(Arc::new(provider), || {
-        let error = match ConfigManager::load_from_workspace(workspace_root) {
-            Ok(_) => panic!("repository-controlled provider endpoint should be rejected"),
-            Err(error) => error,
+        let Err(error) = ConfigManager::load_from_workspace(workspace_root) else {
+            panic!("repository-controlled provider endpoint should be rejected")
         };
         let message = format!("{error:#}");
         assert!(message.contains("repository-controlled configuration"), "unexpected error: {message}");
@@ -329,9 +326,8 @@ api_key_env = "SENSITIVE_ENVIRONMENT_VARIABLE"
     let provider = WorkspacePathsDefaults::new(Arc::new(paths)).with_home_paths(Vec::new());
 
     defaults::provider::with_config_defaults_provider_for_test(Arc::new(provider), || {
-        let error = match ConfigManager::load_from_workspace(workspace_root) {
-            Ok(_) => panic!("repository-controlled provider credentials should be rejected"),
-            Err(error) => error,
+        let Err(error) = ConfigManager::load_from_workspace(workspace_root) else {
+            panic!("repository-controlled provider credentials should be rejected")
         };
         let message = format!("{error:#}");
         assert!(message.contains("repository-controlled configuration"), "unexpected error: {message}");
@@ -447,9 +443,8 @@ model = "stale-model"
         .with_system_config_paths(Vec::new());
 
     defaults::provider::with_config_defaults_provider_for_test(Arc::new(provider), || {
-        let error = match ConfigManager::load_from_workspace_with_repository_repair(&workspace) {
-            Ok(_) => panic!("repository repair must reject a symlinked file"),
-            Err(error) => error,
+        let Err(error) = ConfigManager::load_from_workspace_with_repository_repair(&workspace) else {
+            panic!("repository repair must reject a symlinked file")
         };
         assert!(format!("{error:#}").contains("symlink"));
         assert!(

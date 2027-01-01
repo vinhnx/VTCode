@@ -724,14 +724,17 @@ pub(super) fn workspace_short_name(path: &str) -> &str {
 /// ids read `session-<project>-<start time>_…`; the start time is the only part
 /// that tells two untitled threads apart.
 pub(super) fn session_display_title(session_id: &str, title: Option<&str>) -> String {
-    title.map(str::to_owned).unwrap_or_else(|| {
-        let name = session_id.strip_prefix("session").unwrap_or(session_id).trim_matches('-');
-        let short = session_start_label(name).unwrap_or_else(|| name.chars().take(8).collect());
-        if short.is_empty() {
-            return rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string();
-        }
-        rust_i18n::t!(i18n::SESSION_FALLBACK_TITLE, id = short.as_str()).to_string()
-    })
+    title.map_or_else(
+        || {
+            let name = session_id.strip_prefix("session").unwrap_or(session_id).trim_matches('-');
+            let short = session_start_label(name).unwrap_or_else(|| name.chars().take(8).collect());
+            if short.is_empty() {
+                return rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string();
+            }
+            rust_i18n::t!(i18n::SESSION_FALLBACK_TITLE, id = short.as_str()).to_string()
+        },
+        str::to_owned,
+    )
 }
 
 /// Local start time encoded in an archive id, in a locale-neutral form.

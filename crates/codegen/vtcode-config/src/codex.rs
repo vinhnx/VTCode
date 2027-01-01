@@ -19,12 +19,11 @@ pub enum FileOpener {
 impl FileOpener {
     pub fn scheme(self) -> Option<&'static str> {
         match self {
-            Self::None => None,
             Self::Vscode => Some("vscode"),
             Self::Cursor => Some("cursor"),
             Self::Windsurf => Some("windsurf"),
             Self::VscodeInsiders => Some("vscode-insiders"),
-            Self::Unknown => None,
+            Self::None | Self::Unknown => None,
         }
     }
 }

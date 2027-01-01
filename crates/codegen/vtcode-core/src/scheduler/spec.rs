@@ -214,13 +214,13 @@ impl ScheduledTaskDefinition {
         workspace: Option<PathBuf>,
         created_at: DateTime<Utc>,
         expires_at: Option<DateTime<Utc>>,
-    ) -> Result<Self> {
+    ) -> Self {
         let rendered_name = name
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| summarize_task_name(action.summary()));
         let id = generate_task_id(&rendered_name, action.summary(), created_at);
-        Ok(Self {
+        Self {
             id,
             name: rendered_name,
             schedule,
@@ -228,7 +228,7 @@ impl ScheduledTaskDefinition {
             workspace,
             created_at,
             expires_at,
-        })
+        }
     }
 }
 

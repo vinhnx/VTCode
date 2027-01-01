@@ -68,7 +68,7 @@ impl OllamaProvider {
         const HISTORY_DIRECTIVES_SECTION_HEADER: &str = "[History Directives]";
         let directives = collect_history_system_directives(request);
         merge_system_prompt_with_history_directives(
-            request.system_prompt.as_ref().map(|prompt| prompt.as_ref()),
+            request.system_prompt.as_ref().map(|item| item.as_ref()),
             &directives,
             HISTORY_DIRECTIVES_SECTION_HEADER,
         )
@@ -213,7 +213,7 @@ impl OllamaProvider {
             .get("system")
             .and_then(|entry| entry.as_str())
             .filter(|text| !text.trim().is_empty())
-            .map(|text| text.to_string());
+            .map(|item| item.to_string());
         let mut messages = Vec::new();
 
         for entry in messages_value {
@@ -221,13 +221,10 @@ impl OllamaProvider {
                 .get("role")
                 .and_then(|r| r.as_str())
                 .unwrap_or(vtcode_config::constants::message_roles::USER);
-            let content = entry
-                .get("content")
-                .map(|c| match c {
-                    Value::String(text) => text.to_string(),
-                    other => other.to_string(),
-                })
-                .unwrap_or_default();
+            let content = entry.get("content").map_or_default(|c| match c {
+                Value::String(text) => text.to_string(),
+                other => other.to_string(),
+            });
 
             if content.trim().is_empty() {
                 continue;
@@ -261,17 +258,10 @@ impl OllamaProvider {
                 .get("model")
                 .and_then(|m| m.as_str())
                 .filter(|m| !m.trim().is_empty())
-                .map(|m| m.to_string())
-                .unwrap_or_else(|| self.model.clone()),
-            max_tokens: value
-                .get("max_tokens")
-                .and_then(|entry| entry.as_u64())
-                .map(|value| value as u32),
-            temperature: value
-                .get("temperature")
-                .and_then(|entry| entry.as_f64())
-                .map(|value| value as f32),
-            stream: value.get("stream").and_then(|entry| entry.as_bool()).unwrap_or(false),
+                .map_or_else(|| self.model.clone(), |m| m.to_string()),
+            max_tokens: value.get("max_tokens").and_then(Value::as_u64).map(|value| value as u32),
+            temperature: value.get("temperature").and_then(Value::as_f64).map(|value| value as f32),
+            stream: value.get("stream").and_then(Value::as_bool).unwrap_or(false),
             ..Default::default()
         })
     }
@@ -394,7 +384,7 @@ impl LLMProvider for OllamaProvider {
         self.stream_inner(request).await
     }
     fn supported_models(&self) -> Vec<String> {
-        models::ollama::SUPPORTED_MODELS.iter().map(|model| model.to_string()).collect()
+        models::ollama::SUPPORTED_MODELS.iter().map(|item| item.to_string()).collect()
     }
 
     fn validate_request(&self, request: &LLMRequest) -> Result<(), LLMError> {

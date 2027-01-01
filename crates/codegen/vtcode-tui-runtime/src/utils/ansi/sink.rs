@@ -14,7 +14,6 @@ use crate::ui::tui::{
 };
 use ansi_to_tui::IntoText;
 use anstyle::{Effects, Style};
-use anyhow::Result;
 use ratatui::style::Style as RatatuiStyle;
 use std::sync::Arc;
 use unicode_width::UnicodeWidthStr;
@@ -254,7 +253,7 @@ impl InlineSink {
             plain.push(String::new());
         }
 
-        let last_empty = plain.last().map(|line| line.trim().is_empty()).unwrap_or(true);
+        let last_empty = plain.last().is_none_or(|line| line.trim().is_empty());
 
         (prepared, plain, last_empty)
     }
@@ -266,11 +265,11 @@ impl InlineSink {
         base_style: Style,
         kind: InlineMessageKind,
         preserve_code_indentation: bool,
-    ) -> Result<bool> {
+    ) -> bool {
         let record_transcript = Self::should_record_transcript(kind);
         if let Some(payload) = Self::detect_large_json_payload(kind, text) {
-            self.emit_large_json_payload(payload, indent, kind, record_transcript)?;
-            return Ok(false);
+            self.emit_large_json_payload(payload, indent, kind, record_transcript);
+            return false;
         }
         let table_max_width = self.table_content_width(kind, indent);
         let (prepared, plain, last_empty) = self.prepare_markdown_lines_with_table_width(
@@ -287,7 +286,7 @@ impl InlineSink {
                 transcript::append(line);
             }
         }
-        Ok(last_empty)
+        last_empty
     }
 
     pub(super) fn replace_inline_lines(
@@ -366,9 +365,9 @@ impl InlineSink {
         style: Style,
         indent: &str,
         elapsed: Option<std::time::Duration>,
-    ) -> Result<()> {
+    ) {
         let footer = vtcode_commons::message_timestamp::current_message_timestamp_footer_with_elapsed(elapsed);
-        self.write_multiline_with_transcript(style, indent, &footer, InlineMessageKind::Agent, false, None)
+        self.write_multiline_with_transcript(style, indent, &footer, InlineMessageKind::Agent, false, None);
     }
 
     pub(super) fn show_list_modal(
@@ -501,7 +500,10 @@ impl InlineSink {
 
         for line in text.split('\n') {
             let mut segments = Vec::with_capacity(1);
-            if !line.is_empty() {
+            if line.is_empty() {
+                converted_lines.push(segments);
+                plain_lines.push(String::new());
+            } else {
                 let owned = line.to_string();
                 segments.push(InlineSegment {
                     text: owned.clone(),
@@ -509,9 +511,6 @@ impl InlineSink {
                 });
                 converted_lines.push(segments);
                 plain_lines.push(owned);
-            } else {
-                converted_lines.push(segments);
-                plain_lines.push(String::new());
             }
         }
 
@@ -528,14 +527,8 @@ impl InlineSink {
         (converted_lines, plain_lines)
     }
 
-    pub(super) fn write_multiline(
-        &mut self,
-        style: Style,
-        indent: &str,
-        text: &str,
-        kind: InlineMessageKind,
-    ) -> Result<()> {
-        self.write_multiline_with_transcript(style, indent, text, kind, Self::should_record_transcript(kind), None)
+    pub(super) fn write_multiline(&mut self, style: Style, indent: &str, text: &str, kind: InlineMessageKind) {
+        self.write_multiline_with_transcript(style, indent, text, kind, Self::should_record_transcript(kind), None);
     }
 
     pub(super) fn write_multiline_with_transcript(
@@ -546,7 +539,7 @@ impl InlineSink {
         kind: InlineMessageKind,
         record_transcript: bool,
         tool_output_id: Option<ToolOutputId>,
-    ) -> Result<()> {
+    ) {
         let text_storage;
         let text = if kind == InlineMessageKind::Agent {
             text_storage = vtcode_commons::ansi::strip_ansi(text);
@@ -562,15 +555,15 @@ impl InlineSink {
             } else {
                 self.append_transcript_line(kind, Vec::new());
             }
-            return Ok(());
+            return;
         }
 
         if let Some(payload) = Self::detect_large_json_payload(kind, text) {
             // Summary lines are ordinary short text, so an anchor cannot
             // normally reach this path. Keep the large-payload placeholder
             // protocol unchanged if a future caller does pass one through.
-            self.emit_large_json_payload(payload, indent, kind, record_transcript)?;
-            return Ok(());
+            self.emit_large_json_payload(payload, indent, kind, record_transcript);
+            return;
         }
 
         let fallback = self.resolve_fallback_style(style);
@@ -581,7 +574,7 @@ impl InlineSink {
         // creating a separate inline entry for each line. This prevents the
         // UI from showing a separate line per original line of tool output.
         if kind == InlineMessageKind::User || kind == InlineMessageKind::Tool {
-            let total_plain_len: usize = plain_lines.iter().map(|p| p.len()).sum();
+            let total_plain_len: usize = plain_lines.iter().map(String::len).sum();
             let mut combined_segments = Vec::with_capacity(converted_lines.len());
             let mut combined_plain = String::with_capacity(total_plain_len);
 
@@ -630,10 +623,10 @@ impl InlineSink {
                 transcript::append(&combined_plain);
             }
         } else {
-            let fallback_arc_opt = if !indent.is_empty() {
-                Some(Arc::new(fallback.clone()))
-            } else {
+            let fallback_arc_opt = if indent.is_empty() {
                 None
+            } else {
+                Some(Arc::new(fallback.clone()))
             };
             let mut tool_output_id = tool_output_id;
             for (mut segments, mut plain) in converted_lines.into_iter().zip(plain_lines) {
@@ -660,12 +653,10 @@ impl InlineSink {
                 }
             }
         }
-
-        Ok(())
     }
 
-    pub(super) fn write_line(&mut self, style: Style, indent: &str, text: &str, kind: InlineMessageKind) -> Result<()> {
-        self.write_multiline(style, indent, text, kind)
+    pub(super) fn write_line(&mut self, style: Style, indent: &str, text: &str, kind: InlineMessageKind) {
+        self.write_multiline(style, indent, text, kind);
     }
 
     pub(super) fn write_inline(&mut self, style: Style, text: &str, kind: InlineMessageKind) {
@@ -701,14 +692,13 @@ impl InlineSink {
         }
     }
 
-    pub(super) fn write_segments(&mut self, segments: &[MarkdownSegment], kind: InlineMessageKind) -> Result<()> {
+    pub(super) fn write_segments(&mut self, segments: &[MarkdownSegment], kind: InlineMessageKind) {
         let converted = self.convert_segments(segments);
         let plain = segments.iter().map(|segment| segment.text.clone()).collect::<String>();
         self.append_transcript_line(kind, converted);
         if Self::should_record_transcript(kind) {
             transcript::append(&plain);
         }
-        Ok(())
     }
 
     fn convert_segments(&self, segments: &[MarkdownSegment]) -> Vec<InlineSegment> {

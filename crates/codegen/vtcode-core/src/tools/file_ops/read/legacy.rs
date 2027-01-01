@@ -235,7 +235,7 @@ impl FileOpsTool {
             "chunk_lines": input.chunk_lines,
         });
 
-        self.log_chunking_operation(file_path, Some(total_lines)).await?;
+        self.log_chunking_operation(file_path, Some(total_lines))?;
 
         Ok((final_content, metadata, true))
     }

@@ -384,7 +384,7 @@ mod tests {
             ..McpClientConfig::default()
         };
         let manager = AsyncMcpManager::new(config, ApprovalPrompts::Ask, Arc::new(|_event| {}));
-        manager.start_initialization().expect("start initialization");
+        manager.start_initialization();
         tokio::time::timeout(Duration::from_secs(20), async {
             while !matches!(manager.get_status().await, McpInitStatus::Ready { .. }) {
                 tokio::time::sleep(Duration::from_millis(10)).await;

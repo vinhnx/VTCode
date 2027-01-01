@@ -91,8 +91,7 @@ impl OpenRouterToken {
         if let Some(expires_at) = self.expires_at {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
+                .map_or(0, |d| d.as_secs());
             now >= expires_at
         } else {
             false
@@ -265,8 +264,7 @@ pub fn get_auth_status_with_mode(mode: AuthCredentialsStoreMode) -> Result<AuthS
         Some(token) => {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
+                .map_or(0, |d| d.as_secs());
 
             let age_seconds = now.saturating_sub(token.obtained_at);
 
@@ -285,8 +283,7 @@ pub fn get_auth_status() -> Result<AuthStatus> {
         Some(token) => {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
+                .map_or(0, |d| d.as_secs());
 
             let age_seconds = now.saturating_sub(token.obtained_at);
 
@@ -322,11 +319,11 @@ impl AuthStatus {
     fn display_string(&self) -> String {
         match self {
             AuthStatus::Authenticated { label, age_seconds, expires_in } => {
-                let label_str = label.as_ref().map(|l| format!(" ({l})")).unwrap_or_default();
+                let label_str = label.as_ref().map_or_default(|l| format!(" ({l})"));
                 let age_str = format!("{} ago", vtcode_commons::formatting::humanize_duration_compact(*age_seconds));
-                let expiry_str = expires_in
-                    .map(|e| format!(", expires in {}", vtcode_commons::formatting::humanize_duration_compact(e)))
-                    .unwrap_or_default();
+                let expiry_str = expires_in.map_or_default(|e| {
+                    format!(", expires in {}", vtcode_commons::formatting::humanize_duration_compact(e))
+                });
                 format!("Authenticated{label_str}, obtained {age_str}{expiry_str}")
             }
             AuthStatus::NotAuthenticated => "Not authenticated".to_string(),

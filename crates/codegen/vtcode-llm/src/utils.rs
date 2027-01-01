@@ -17,7 +17,7 @@
 /// remaining content with reasoning sections removed.
 pub(crate) fn extract_reasoning_content(content: &str) -> (Vec<String>, Option<String>) {
     if let Some((deprecated_reasoning, deprecated_content)) = extract_deprecated_reasoning_sections(content) {
-        let reasoning_parts = deprecated_reasoning.map(|value| vec![value]).unwrap_or_default();
+        let reasoning_parts = deprecated_reasoning.map_or_default(|value| vec![value]);
         return (reasoning_parts, deprecated_content);
     }
 

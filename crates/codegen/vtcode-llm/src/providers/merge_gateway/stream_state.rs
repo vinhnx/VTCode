@@ -70,10 +70,7 @@ impl MergeStreamState {
         self.native_snapshot = Some(response);
     }
 
-    pub(crate) fn apply_native_snapshot(
-        &mut self,
-        response: LLMResponse,
-    ) -> Result<Vec<NormalizedStreamEvent>, LLMError> {
+    pub(crate) fn apply_native_snapshot(&mut self, response: LLMResponse) -> Vec<NormalizedStreamEvent> {
         let mut events = Vec::new();
 
         if let Some(content) = response.content.clone()
@@ -96,7 +93,7 @@ impl MergeStreamState {
                     continue;
                 }
 
-                events.extend(self.apply_tool_fragment(call_id, name, arguments, true)?);
+                events.extend(self.record_tool_arguments(call_id, name, arguments, true));
             }
         }
 
@@ -108,7 +105,7 @@ impl MergeStreamState {
         }
         self.final_response = Some(response);
 
-        Ok(events)
+        events
     }
 
     pub(crate) fn apply_text_fragment(&mut self, fragment: String, full_value: bool) -> Option<String> {
@@ -145,17 +142,7 @@ impl MergeStreamState {
         name: Option<String>,
         fragment: String,
         full_value: bool,
-    ) -> Result<Vec<NormalizedStreamEvent>, LLMError> {
-        self.apply_tool_fragment(call_id, name, fragment, full_value)
-    }
-
-    fn apply_tool_fragment(
-        &mut self,
-        call_id: String,
-        name: Option<String>,
-        fragment: String,
-        full_value: bool,
-    ) -> Result<Vec<NormalizedStreamEvent>, LLMError> {
+    ) -> Vec<NormalizedStreamEvent> {
         let mut events = Vec::new();
         if let Some(start) = self.record_tool_start(call_id.clone(), name) {
             events.push(start);
@@ -189,7 +176,7 @@ impl MergeStreamState {
             events.push(NormalizedStreamEvent::ToolCallDelta { call_id, delta });
         }
 
-        Ok(events)
+        events
     }
 
     pub(crate) fn record_tool_use_item(
@@ -222,8 +209,7 @@ impl MergeStreamState {
             .or_else(|| part.get("tool_use_id"))
             .or_else(|| part.get("tool_call_id"))
             .and_then(Value::as_str)
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(generate_tool_call_id);
+            .map_or_else(generate_tool_call_id, ToOwned::to_owned);
         let name = part
             .get("name")
             .or_else(|| part.get("function").and_then(|func| func.get("name")))
@@ -242,7 +228,7 @@ impl MergeStreamState {
                     provider_error(format!("Failed to serialize Merge Gateway streamed tool input: {e}"))
                 })?,
             };
-            events.extend(self.apply_tool_fragment(call_id, None, fragment, true)?);
+            events.extend(self.record_tool_arguments(call_id, None, fragment, true));
         }
 
         Ok(events)
@@ -323,10 +309,10 @@ impl MergeStreamState {
         }
     }
 
-    pub(crate) fn finish(mut self) -> Result<LLMResponse, LLMError> {
+    pub(crate) fn finish(mut self) -> LLMResponse {
         let mut response = self.final_response.take().unwrap_or_else(|| self.synthesize_response());
         self.merge_into_response(&mut response);
-        Ok(response)
+        response
     }
 }
 

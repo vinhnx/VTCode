@@ -22,8 +22,9 @@ pub(super) fn memory_lightweight_route_info(
     vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>,
 ) -> MemoryLightweightRouteInfo {
     let resolution = resolve_lightweight_route(runtime_config, vt_cfg, LightweightFeature::Memory, None);
-    let configured_label = vt_cfg
-        .map(|cfg| {
+    let configured_label = vt_cfg.map_or_else(
+        || "Use main model".to_string(),
+        |cfg| {
             if !cfg.agent.small_model.enabled || !cfg.agent.small_model.use_for_memory {
                 "Use main model".to_string()
             } else {
@@ -36,8 +37,8 @@ pub(super) fn memory_lightweight_route_info(
                     configured.to_string()
                 }
             }
-        })
-        .unwrap_or_else(|| "Use main model".to_string());
+        },
+    );
     let effective_label = match resolution.source {
         LightweightRouteSource::MainModel => runtime_config.model.clone(),
         _ => match resolution.fallback_to_main_model() {
@@ -61,7 +62,7 @@ pub(super) fn memory_lightweight_route_info(
 }
 
 pub(super) fn show_memory_actions_modal(s: &mut Session<'_>, memory_status: &PersistentMemoryStatus) {
-    let agent_config = s.vt_cfg.as_ref().map(|cfg| cfg.agent.clone()).unwrap_or_default();
+    let agent_config = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.clone());
     let lightweight_route = memory_lightweight_route_info(s.config, s.vt_cfg.as_ref());
     let title = "Memory Settings";
 

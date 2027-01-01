@@ -259,7 +259,10 @@ mod tests {
         };
 
         let payload = provider.core.convert_request(&request).expect("payload should be valid");
-        let top_p = payload.get("top_p").and_then(|v| v.as_f64()).expect("top_p should be present");
+        let top_p = payload
+            .get("top_p")
+            .and_then(serde_json::Value::as_f64)
+            .expect("top_p should be present");
         assert!((top_p - 0.95).abs() < 1e-6);
     }
 
@@ -285,8 +288,8 @@ mod tests {
         };
 
         let payload = provider.core.convert_request(&request).expect("payload should be valid");
-        assert_eq!(payload.get("stream").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(payload.get("tool_stream").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(payload.get("stream").and_then(serde_json::Value::as_bool), Some(true));
+        assert_eq!(payload.get("tool_stream").and_then(serde_json::Value::as_bool), Some(true));
     }
 
     #[test]
@@ -300,7 +303,7 @@ mod tests {
         };
 
         let payload = provider.core.convert_request(&request).expect("payload should be valid");
-        assert_eq!(payload.get("stream").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(payload.get("stream").and_then(serde_json::Value::as_bool), Some(true));
         assert!(payload.get("tool_stream").is_none());
     }
 
@@ -321,7 +324,7 @@ mod tests {
         };
 
         let payload = provider.core.convert_request(&request).expect("payload should be valid");
-        assert_eq!(payload.get("do_sample").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(payload.get("do_sample").and_then(serde_json::Value::as_bool), Some(false));
     }
 
     #[test]
@@ -395,7 +398,7 @@ mod tests {
             payload
                 .get("thinking")
                 .and_then(|v| v.get("clear_thinking"))
-                .and_then(|v| v.as_bool()),
+                .and_then(serde_json::Value::as_bool),
             Some(false)
         );
     }

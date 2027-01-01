@@ -1,6 +1,6 @@
 use vtcode_agent_plugins::LoadedPlugin;
 
-pub(super) async fn handle_info(name: &str) -> anyhow::Result<()> {
+pub(super) fn handle_info(name: &str) -> anyhow::Result<()> {
     let roots = super::plugin_roots();
     for root in roots {
         let plugin_dir = root.join(name);

@@ -93,9 +93,7 @@ fn resolve_session_primary_agent(input: SessionModeInput<'_>) -> Result<ActivePr
         }
     }
 
-    let default_primary_agent = vt_cfg
-        .map(|cfg| cfg.default_primary_agent.as_str())
-        .unwrap_or(DEFAULT_PRIMARY_AGENT_NAME);
+    let default_primary_agent = vt_cfg.map_or(DEFAULT_PRIMARY_AGENT_NAME, |cfg| cfg.default_primary_agent.as_str());
     Ok(ActivePrimaryAgentState::from_specs_with_default(specs, default_primary_agent))
 }
 

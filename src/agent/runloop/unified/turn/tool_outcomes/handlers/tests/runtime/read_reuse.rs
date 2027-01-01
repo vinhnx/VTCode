@@ -192,9 +192,7 @@ async fn recovery_skip_step_pushes_structured_tool_message() {
         &mut ctx,
         "recovery_call",
         crate::agent::runloop::unified::turn::recovery_flow::RecoveryAction::SkipStep,
-    )
-    .await
-    .expect("skip-step recovery should succeed");
+    );
 
     assert!(matches!(outcome, Some(ValidationResult::Handled)));
     assert!(

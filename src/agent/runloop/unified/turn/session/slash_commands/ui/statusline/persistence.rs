@@ -62,7 +62,7 @@ pub(super) async fn persist_statusline_config(
     refresh_runtime_config(s).await?;
 
     if target == StatuslineTargetMode::Workspace {
-        let command = draft.command.as_deref().map(str::trim).unwrap_or_default().to_string();
+        let command = draft.command.as_deref().map_or_default(str::trim).to_string();
         if command == default_script_command(target, script_path) && !statusline_script_exists(script_path) {
             s.renderer.line(
                 MessageStyle::Warning,
@@ -107,8 +107,7 @@ pub(super) fn statusline_script_path(target: StatuslineTargetMode, workspace: &P
         StatuslineTargetMode::Workspace => workspace.join(".vtcode").join(STATUSLINE_SCRIPT_FILE_NAME),
         StatuslineTargetMode::User => config_path
             .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| workspace.to_path_buf())
+            .map_or_else(|| workspace.to_path_buf(), Path::to_path_buf)
             .join(STATUSLINE_SCRIPT_FILE_NAME),
     }
 }
@@ -169,9 +168,7 @@ pub(super) fn scaffold_statusline_script(
 }
 
 pub(super) fn statusline_script_exists(path: &Path) -> bool {
-    fs::symlink_metadata(path)
-        .map(|metadata| metadata.is_file() && !metadata.file_type().is_symlink())
-        .unwrap_or(false)
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file() && !metadata.file_type().is_symlink())
 }
 
 #[cfg(unix)]

@@ -132,29 +132,28 @@ pub async fn execute_skill_with_sub_llm(
 
         // Check if there are tool calls to handle
         if let Some(tool_calls) = effective_tool_calls {
-            if !tool_calls.is_empty() {
-                // History already lives in `request.messages` via `Arc::make_mut`
-                // pushes in `execute_skill_tool_calls`, so no Vec-to-Arc resync
-                // is needed here.
-                if let Some(reason) = execute_skill_tool_calls(
-                    skill,
-                    tool_registry,
-                    &skill_tool_scope,
-                    &mut loop_detector,
-                    &mut request,
-                    tool_calls,
-                )
-                .await
-                {
-                    force_tool_free_synthesis = Some(reason);
-                    continue;
-                }
-
-                // Continue loop to process tool results
-            } else {
+            if tool_calls.is_empty() {
                 // No tool calls, return the text response
                 return ensure_visible_skill_content(skill, content);
             }
+            // History already lives in `request.messages` via `Arc::make_mut`
+            // pushes in `execute_skill_tool_calls`, so no Vec-to-Arc resync
+            // is needed here.
+            if let Some(reason) = execute_skill_tool_calls(
+                skill,
+                tool_registry,
+                &skill_tool_scope,
+                &mut loop_detector,
+                &mut request,
+                tool_calls,
+            )
+            .await
+            {
+                force_tool_free_synthesis = Some(reason);
+                continue;
+            }
+
+            // Continue loop to process tool results
         } else {
             // No tool calls, return the final response
             return ensure_visible_skill_content(skill, content);

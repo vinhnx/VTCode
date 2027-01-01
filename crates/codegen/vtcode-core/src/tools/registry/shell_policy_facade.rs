@@ -17,7 +17,7 @@ impl ToolRegistry {
         deny_regex_patterns: &[String],
         deny_glob_patterns: &[String],
     ) -> Result<()> {
-        let agent_type = self.agent_type.read().unwrap_or_else(|e| e.into_inner());
+        let agent_type = self.agent_type.read().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut checker = self
             .shell_policy
             .write()

@@ -298,9 +298,8 @@ async fn flush_lines(path: &Path, lines: Vec<(String, usize)>) -> bool {
         if parent_gone {
             return false;
         }
-        let file = match vtcode_commons::VtCodePaths::open_private_append_file(&path) {
-            Ok(file) => file,
-            Err(_) => return false,
+        let Ok(file) = vtcode_commons::VtCodePaths::open_private_append_file(&path) else {
+            return false;
         };
         let mut writer = BufWriter::new(file);
         for (line, _) in &lines {

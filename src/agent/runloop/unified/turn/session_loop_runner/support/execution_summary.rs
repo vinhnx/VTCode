@@ -143,33 +143,31 @@ fn execution_summary_blocker(
     final_response_was_fallback: bool,
     checklist: Option<&serde_json::Value>,
     changed_files: bool,
-) -> Option<String> {
+) -> String {
     if final_response_was_fallback {
-        return Some("recovery ended with a deterministic fallback and did not confirm the requested work".to_string());
+        return "recovery ended with a deterministic fallback and did not confirm the requested work".to_string();
     }
     if !changed_files
         && matches!(result, TurnLoopResult::Completed { .. })
         && !checklist.is_some_and(checklist_is_review_only)
     {
-        return Some(
-            "the approved-plan turn produced no file changes, so implementation completion was not confirmed"
-                .to_string(),
-        );
+        return "the approved-plan turn produced no file changes, so implementation completion was not confirmed"
+            .to_string();
     }
     if matches!(result, TurnLoopResult::Aborted | TurnLoopResult::Cancelled | TurnLoopResult::Exit) {
-        return Some("the execution turn did not finish successfully".to_string());
+        return "the execution turn did not finish successfully".to_string();
     }
     if let TurnLoopResult::Blocked { reason } = result {
-        return Some(reason.clone().unwrap_or_else(|| "the execution turn was blocked".to_string()));
+        return reason.clone().unwrap_or_else(|| "the execution turn was blocked".to_string());
     }
     let Some(checklist) = checklist else {
-        return Some("the approved-plan task checklist was not available".to_string());
+        return "the approved-plan task checklist was not available".to_string();
     };
     let pending = pending_checklist_items(checklist);
     if !pending.is_empty() {
-        return Some(format!("pending checklist items: {}", pending.join(", ")));
+        return format!("pending checklist items: {}", pending.join(", "));
     }
-    Some("the approved-plan checklist is not fully completed".to_string())
+    "the approved-plan checklist is not fully completed".to_string()
 }
 
 pub(in super::super) async fn approved_plan_execution_summary(
@@ -191,7 +189,6 @@ pub(in super::super) async fn approved_plan_execution_summary(
     let checklist = checklist_result.as_ref().and_then(|value| value.get("checklist"));
     let status = classify_execution_summary(result, final_response_was_fallback, checklist, changed_files);
     let blocker = (status != ExecutionSummaryStatus::Completed)
-        .then(|| execution_summary_blocker(result, final_response_was_fallback, checklist, changed_files))
-        .flatten();
+        .then(|| execution_summary_blocker(result, final_response_was_fallback, checklist, changed_files));
     ExecutionSummary { status, blocker }
 }

@@ -312,8 +312,7 @@ impl ToolRegistry {
             .get("wait_timeout_seconds")
             .or_else(|| payload.get("timeout_seconds"))
             .and_then(Value::as_u64)
-            .map(Duration::from_secs)
-            .unwrap_or(ceiling);
+            .map_or(ceiling, Duration::from_secs);
         let deadline = requested_seconds.min(ceiling);
         let max_tokens = max_output_tokens_from_payload(payload);
         let mut capture = self

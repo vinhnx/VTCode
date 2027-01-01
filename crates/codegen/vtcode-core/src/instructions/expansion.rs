@@ -67,7 +67,7 @@ pub async fn read_instruction_bundle(
                     std::slice::from_ref(&workspace_import_root)
                 },
             };
-            let contents = match expand_instruction_contents(
+            let Some(contents) = expand_instruction_contents(
                 &source.path,
                 &source.kind,
                 import_policy,
@@ -75,9 +75,9 @@ pub async fn read_instruction_bundle(
                 &mut seen_imports,
                 0,
                 &mut Vec::new(),
-            )? {
-                Some(contents) => contents,
-                None => continue,
+            )?
+            else {
+                continue;
             };
 
             if contents.len() > remaining {

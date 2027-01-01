@@ -136,10 +136,10 @@ impl WorkspacePathDisplay {
             // containment through an escaping symlink.
             match canonicalize_for_display(&candidate) {
                 DisplayResolution::Resolved(canonical_candidate) => {
-                    return canonical_candidate
-                        .strip_prefix(canonical_workspace)
-                        .map(|relative| relative.to_string_lossy().into_owned())
-                        .unwrap_or_else(|_| path.to_string_lossy().into_owned());
+                    return canonical_candidate.strip_prefix(canonical_workspace).map_or_else(
+                        |_| path.to_string_lossy().into_owned(),
+                        |relative| relative.to_string_lossy().into_owned(),
+                    );
                 }
                 DisplayResolution::Unresolved => return path.to_string_lossy().into_owned(),
             }

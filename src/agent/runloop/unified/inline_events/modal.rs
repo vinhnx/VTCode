@@ -113,7 +113,7 @@ async fn submit(s: &mut Session<'_>, selection: InlineListSelection) -> Result<I
             },
             InlineListSelection::Session(session_id),
         ) => {
-            show_fork_mode_palette(&mut s.renderer, &session_id)?;
+            show_fork_mode_palette(&mut s.renderer, &session_id);
             s.palette_state = Some(ActivePalette::ForkMode { session_id, listings, limit, show_all });
         }
         (ActivePalette::ForkMode { .. }, InlineListSelection::SessionForkMode { session_id, summarize }) => {

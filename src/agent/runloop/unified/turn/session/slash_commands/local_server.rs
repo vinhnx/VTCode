@@ -230,7 +230,7 @@ fn show_local_actions_modal(s: &mut Session<'_>, provider: LocalProvider, status
         } else {
             format!("{} model(s)", status.available_models.len())
         };
-        let ver = status.version.as_deref().map(|v| format!(" v{v}")).unwrap_or_default();
+        let ver = status.version.as_deref().map_or_default(|v| format!(" v{v}"));
         let mut header = format!("{} | {}{}", status.endpoint, model_info, ver);
         if !status.running_models.is_empty() {
             header.push_str(&format!(" | running: {}", status.running_models.join(", ")));
@@ -426,7 +426,7 @@ async fn execute_guide(s: &mut Session<'_>, provider: Option<LocalProvider>) -> 
 fn render_provider_status_text(s: &mut Session<'_>, status: &LocalServerStatus) -> Result<()> {
     let name = status.provider.display_name();
     if status.running {
-        let ver = status.version.as_deref().map(|v| format!(" v{v}")).unwrap_or_default();
+        let ver = status.version.as_deref().map_or_default(|v| format!(" v{v}"));
         s.renderer.line(
             MessageStyle::Info,
             &format!(

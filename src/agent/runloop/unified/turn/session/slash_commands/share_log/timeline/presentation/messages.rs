@@ -24,9 +24,10 @@ pub(crate) fn timeline_rows_from_messages(messages: &[Value]) -> Vec<TimelineRow
                 None,
                 None,
                 "Tool output".to_string(),
-                tool_call_id
-                    .map(|value| format!("tool call id: {value}"))
-                    .unwrap_or_else(|| truncate_preview(content, SUMMARY_PREVIEW_LIMIT)),
+                tool_call_id.map_or_else(
+                    || truncate_preview(content, SUMMARY_PREVIEW_LIMIT),
+                    |value| format!("tool call id: {value}"),
+                ),
                 content.to_string(),
                 pretty_json_value(message),
                 false,
@@ -57,8 +58,7 @@ pub(crate) fn timeline_rows_from_messages(messages: &[Value]) -> Vec<TimelineRow
                     .get("function")
                     .and_then(|value| value.get("name"))
                     .and_then(Value::as_str)
-                    .map(super::super::super::canonical_tool_name)
-                    .unwrap_or_else(|| "unknown".to_string());
+                    .map_or_else(|| "unknown".to_string(), super::super::super::canonical_tool_name);
                 let tool_call_id = tool_call.get("id").and_then(Value::as_str);
                 let mut body = String::new();
                 if let Some(arguments) = tool_call.get("function").and_then(|value| value.get("arguments")) {
@@ -75,8 +75,7 @@ pub(crate) fn timeline_rows_from_messages(messages: &[Value]) -> Vec<TimelineRow
                     None,
                     tool_name,
                     tool_call_id
-                        .map(|value| format!("tool call id: {value}"))
-                        .unwrap_or_else(|| "tool invocation".to_string()),
+                        .map_or_else(|| "tool invocation".to_string(), |value| format!("tool call id: {value}")),
                     body,
                     pretty_json_value(tool_call),
                     false,

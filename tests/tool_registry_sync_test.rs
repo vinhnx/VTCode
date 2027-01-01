@@ -49,7 +49,7 @@ async fn public_catalog_uses_canonical_names_only() {
     let temp = TempDir::new().expect("tempdir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
 
-    let public_tools = registry.available_tools().await;
+    let public_tools = registry.available_tools();
 
     assert_same_tool_set(&public_tools, &default_public_tool_names());
     assert!(!public_tools.contains(&tools::CODE_SEARCH.to_string()));
@@ -67,9 +67,7 @@ async fn acp_surface_matches_canonical_local_subset() {
     let temp = TempDir::new().expect("tempdir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
 
-    let acp_tools = registry
-        .public_tool_names(SessionSurface::Acp, CapabilityLevel::CodeSearch)
-        .await;
+    let acp_tools = registry.public_tool_names(SessionSurface::Acp, CapabilityLevel::CodeSearch);
 
     assert_same_tool_set(&acp_tools, &default_acp_tool_names());
     assert!(!acp_tools.contains(&tools::CODE_SEARCH.to_string()));
@@ -80,14 +78,12 @@ async fn schema_entries_follow_public_catalog() {
     let temp = TempDir::new().expect("tempdir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
 
-    let schema_entries = registry
-        .schema_entries(SessionToolsConfig::full_public(
-            SessionSurface::Interactive,
-            CapabilityLevel::CodeSearch,
-            ToolDocumentationMode::Full,
-            ToolModelCapabilities::default(),
-        ))
-        .await;
+    let schema_entries = registry.schema_entries(SessionToolsConfig::full_public(
+        SessionSurface::Interactive,
+        CapabilityLevel::CodeSearch,
+        ToolDocumentationMode::Full,
+        ToolModelCapabilities::default(),
+    ));
     let names: Vec<_> = schema_entries.into_iter().map(|entry| entry.name).collect();
 
     assert_same_tool_set(&names, &default_public_tool_names());
@@ -105,17 +101,15 @@ async fn advanced_profile_exposes_code_search_outside_default_catalog() {
     let temp = TempDir::new().expect("tempdir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
 
-    let schema_entries = registry
-        .schema_entries(
-            SessionToolsConfig::full_public(
-                SessionSurface::Interactive,
-                CapabilityLevel::CodeSearch,
-                ToolDocumentationMode::Full,
-                ToolModelCapabilities::default(),
-            )
-            .with_tool_profile(ToolProfile::AdvancedVtCode),
+    let schema_entries = registry.schema_entries(
+        SessionToolsConfig::full_public(
+            SessionSurface::Interactive,
+            CapabilityLevel::CodeSearch,
+            ToolDocumentationMode::Full,
+            ToolModelCapabilities::default(),
         )
-        .await;
+        .with_tool_profile(ToolProfile::AdvancedVtCode),
+    );
     let names: Vec<_> = schema_entries.into_iter().map(|entry| entry.name).collect();
 
     assert!(names.contains(&tools::CODE_SEARCH.to_string()));
@@ -126,7 +120,7 @@ async fn explicit_full_auto_retains_tool_exposed_by_planning_transition() {
     let temp = TempDir::new().expect("tempdir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
 
-    assert!(!registry.available_tools().await.contains(&tools::CODE_SEARCH.to_string()));
+    assert!(!registry.available_tools().contains(&tools::CODE_SEARCH.to_string()));
 
     registry.enable_full_auto_permission(&[tools::CODE_SEARCH.to_string()]).await;
 
@@ -135,7 +129,7 @@ async fn explicit_full_auto_retains_tool_exposed_by_planning_transition() {
 
     registry.enable_planning();
 
-    assert!(registry.available_tools().await.contains(&tools::CODE_SEARCH.to_string()));
+    assert!(registry.available_tools().contains(&tools::CODE_SEARCH.to_string()));
     assert!(
         registry
             .preflight_tool_permission(tools::CODE_SEARCH)

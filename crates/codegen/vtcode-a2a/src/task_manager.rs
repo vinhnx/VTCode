@@ -297,8 +297,7 @@ impl TaskManager {
         state
             .contexts
             .get(context_id)
-            .map(|task_ids| task_ids.iter().filter_map(|id| state.tasks.get(id).cloned()).collect())
-            .unwrap_or_default()
+            .map_or_default(|task_ids| task_ids.iter().filter_map(|id| state.tasks.get(id).cloned()).collect())
     }
 
     /// Get the number of tasks

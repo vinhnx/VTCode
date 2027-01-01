@@ -25,9 +25,7 @@ impl SubagentController {
             .await
             .with_context(|| format!("Failed to resolve background subagent '{agent_name}'"))?;
         ensure_isolation_supported(&spec, SpawnTarget::Subprocess)?;
-        let record_id = stable_id
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| background_record_id(agent_name));
+        let record_id = stable_id.map_or_else(|| background_record_id(agent_name), ToOwned::to_owned);
         let previous_record = {
             let state = self.state.read().await;
             state.background_children.get(&record_id).map(|record| {
@@ -218,13 +216,13 @@ impl SubagentController {
     /// [`Self::signal_shutdown`] this uses the transient `closing` flag, which
     /// is cleared again when the subtree is reopened, so a resumed child can
     /// delegate and its controller keeps saving background state.
-    pub(in crate::subagents) async fn begin_close(&self) {
+    pub(in crate::subagents) fn begin_close(&self) {
         self.closing.store(true, Ordering::Relaxed);
     }
 
     /// Clears the transient close-in-progress flag. Called when a closed
     /// subtree is reopened so its child-scoped controller can delegate again.
-    pub(in crate::subagents) async fn end_close(&self) {
+    pub(in crate::subagents) fn end_close(&self) {
         self.closing.store(false, Ordering::Relaxed);
     }
 
@@ -257,7 +255,7 @@ impl SubagentController {
         // a fresh grandchild outlive shutdown), then cascade.
         for (controller, _) in &nested {
             controller.shutdown_requested.store(true, Ordering::Relaxed);
-            controller.begin_close().await;
+            controller.begin_close();
             controller.stop_background_completion_monitor().await;
         }
         if let Err(error) = self.cancel_matrix().await {
@@ -301,7 +299,7 @@ impl SubagentController {
                 continue;
             }
             controller.shutdown_requested.store(true, Ordering::Relaxed);
-            controller.begin_close().await;
+            controller.begin_close();
             controller.stop_background_completion_monitor().await;
             nested.push((controller, session_id));
         }

@@ -42,8 +42,7 @@ pub(super) fn fixture_result(relative: &str, id: i64) -> Value {
     fixture_agent_messages(relative)
         .into_iter()
         .find(|message| message["id"] == id && message.get("result").is_some())
-        .map(|mut message| message["result"].take())
-        .unwrap_or_else(|| panic!("{relative}: no result for id {id}"))
+        .map_or_else(|| panic!("{relative}: no result for id {id}"), |mut message| message["result"].take())
 }
 
 /// Something the client sent through a [`ScriptedConnection`].

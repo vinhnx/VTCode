@@ -16,19 +16,19 @@ mod tests {
         let cache = FileCache::new(100);
 
         // Test cache miss
-        let result = cache.get_file("nonexistent").await;
+        let result = cache.get_file("nonexistent");
         assert!(result.is_none());
 
         // Test cache put and get
         let test_data = Value::String("test content".to_string());
-        cache.put_file("test_key".to_string(), test_data.clone()).await;
+        cache.put_file("test_key".to_string(), test_data.clone());
 
-        let cached_result = cache.get_file("test_key").await;
+        let cached_result = cache.get_file("test_key");
         assert!(cached_result.is_some());
         assert_eq!(cached_result.unwrap(), test_data);
 
         // Test cache statistics
-        let stats = cache.stats().await;
+        let stats = cache.stats();
         assert!(stats.hits >= 1);
         assert!(stats.entries >= 1);
     }
@@ -38,7 +38,7 @@ mod tests {
         let cache = FileCache::new(100);
 
         // Test directory cache miss
-        let result = cache.get_directory("nonexistent").await;
+        let result = cache.get_directory("nonexistent");
         assert!(result.is_none());
 
         // Test directory cache put and get
@@ -46,9 +46,9 @@ mod tests {
             Value::String("file1.txt".to_string()),
             Value::String("file2.txt".to_string()),
         ]);
-        cache.put_directory("test_dir".to_string(), test_data.clone()).await;
+        cache.put_directory("test_dir".to_string(), test_data.clone());
 
-        let cached_result = cache.get_directory("test_dir").await;
+        let cached_result = cache.get_directory("test_dir");
         assert!(cached_result.is_some());
         assert_eq!(cached_result.unwrap(), test_data);
     }
@@ -68,22 +68,22 @@ mod tests {
 
         // Add some data
         let test_data = Value::String("test".to_string());
-        cache.put_file("test_key".to_string(), test_data).await;
-        cache.put_directory("test_dir".to_string(), Value::Null).await;
+        cache.put_file("test_key".to_string(), test_data);
+        cache.put_directory("test_dir".to_string(), Value::Null);
 
         // Verify data exists
-        assert!(cache.get_file("test_key").await.is_some());
-        assert!(cache.get_directory("test_dir").await.is_some());
+        assert!(cache.get_file("test_key").is_some());
+        assert!(cache.get_directory("test_dir").is_some());
 
         // Clear cache
-        cache.clear().await;
+        cache.clear();
 
         // Verify data is gone
-        assert!(cache.get_file("test_key").await.is_none());
-        assert!(cache.get_directory("test_dir").await.is_none());
+        assert!(cache.get_file("test_key").is_none());
+        assert!(cache.get_directory("test_dir").is_none());
 
         // Check stats are reset
-        let stats = cache.stats().await;
+        let stats = cache.stats();
         assert_eq!(stats.entries, 0);
         assert_eq!(stats.total_size_bytes, 0);
     }

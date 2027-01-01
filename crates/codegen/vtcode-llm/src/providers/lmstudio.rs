@@ -322,10 +322,7 @@ impl LLMProvider for LmStudioProvider {
         // Hardcoded models prevent expensive network calls. Future enhancements:
         // 1. Lazy initialization to fetch models at startup
         // 2. Dynamic fetching with proper caching to avoid repeated network calls
-        models::lmstudio::SUPPORTED_MODELS
-            .iter()
-            .map(|model| model.to_string())
-            .collect()
+        models::lmstudio::SUPPORTED_MODELS.iter().map(|item| item.to_string()).collect()
     }
 
     fn validate_request(&self, request: &LLMRequest) -> Result<(), LLMError> {

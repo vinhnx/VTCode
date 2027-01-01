@@ -40,7 +40,7 @@ pub(super) struct AssembledRequest {
 }
 
 impl AgentRunner {
-    pub(super) async fn assemble_turn_request(&self, params: AssembleRequest<'_>) -> Result<AssembledRequest> {
+    pub(super) fn assemble_turn_request(&self, params: AssembleRequest<'_>) -> Result<AssembledRequest> {
         let AssembleRequest {
             runtime,
             prompt_bundle,

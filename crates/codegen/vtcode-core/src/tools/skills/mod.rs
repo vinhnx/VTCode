@@ -145,21 +145,18 @@ impl SkillToolSessionRuntime {
 
     async fn refresh_tool_snapshot(&self, reason: &'static str) {
         if let Some(active_tools) = &self.active_tools {
-            let refreshed = self
-                .tool_registry
-                .model_tools(
-                    SessionToolsConfig::full_public(
-                        SessionSurface::Interactive,
-                        CapabilityLevel::CodeSearch,
-                        self.tool_documentation_mode,
-                        self.model_capabilities,
-                    )
-                    .with_planning_active(true)
-                    .with_deferred_tool_policy(self.deferred_tool_policy.clone())
-                    .with_anthropic_native_memory_enabled(self.anthropic_native_memory_enabled)
-                    .with_tool_profile(self.tool_profile),
+            let refreshed = self.tool_registry.model_tools(
+                SessionToolsConfig::full_public(
+                    SessionSurface::Interactive,
+                    CapabilityLevel::CodeSearch,
+                    self.tool_documentation_mode,
+                    self.model_capabilities,
                 )
-                .await;
+                .with_planning_active(true)
+                .with_deferred_tool_policy(self.deferred_tool_policy.clone())
+                .with_anthropic_native_memory_enabled(self.anthropic_native_memory_enabled)
+                .with_tool_profile(self.tool_profile),
+            );
             *active_tools.write().await = refreshed;
         }
 
@@ -588,7 +585,7 @@ impl Tool for ListSkillsTool {
     }
 
     async fn execute(&self, args: Value) -> anyhow::Result<Value> {
-        let query = args.get("query").and_then(|v| v.as_str()).map(|s| s.to_lowercase());
+        let query = args.get("query").and_then(|v| v.as_str()).map(str::to_lowercase);
         let variety_filter = args.get("variety").and_then(|v| v.as_str());
 
         let active_names: HashSet<String> = self.active_skills.read().await.keys().cloned().collect();

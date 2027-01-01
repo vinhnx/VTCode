@@ -72,17 +72,14 @@ pub(crate) async fn handle_open_rewind_picker(s: &mut Session<'_>) -> Result<Sla
         return Ok(SlashCommandControl::Continue);
     }
 
-    let snapshots = match s.checkpoint_manager.as_ref() {
-        Some(manager) => {
-            manager
-                .rewind_points(&s.tool_registry.harness_context_snapshot().session_id)
-                .await
-        }
-        None => {
-            s.renderer
-                .line(MessageStyle::Info, "In-chat rewind requires access to the checkpoint manager.")?;
-            return Ok(SlashCommandControl::Continue);
-        }
+    let snapshots = if let Some(manager) = s.checkpoint_manager.as_ref() {
+        manager
+            .rewind_points(&s.tool_registry.harness_context_snapshot().session_id)
+            .await
+    } else {
+        s.renderer
+            .line(MessageStyle::Info, "In-chat rewind requires access to the checkpoint manager.")?;
+        return Ok(SlashCommandControl::Continue);
     };
 
     let snapshots = match snapshots {
@@ -148,8 +145,7 @@ fn rewind_checkpoint_title(metadata: &SnapshotMetadata) -> String {
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| format!("turn {}", metadata.turn_number))
+            .map_or_else(|| format!("turn {}", metadata.turn_number), str::to_string)
     } else {
         metadata.description.clone()
     };
@@ -180,8 +176,7 @@ fn show_rewind_checkpoint_modal(handle: &InlineHandle, snapshots: &[SnapshotMeta
         .map(|snapshot| {
             let timestamp = DateTime::<Utc>::from_timestamp(snapshot.created_at as i64, 0)
                 .map(|dt| dt.with_timezone(&Local))
-                .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
-                .unwrap_or_else(|| snapshot.created_at.to_string());
+                .map_or_else(|| snapshot.created_at.to_string(), |dt| dt.format("%Y-%m-%d %H:%M:%S").to_string());
             let event_text = rewind_checkpoint_title(snapshot);
             ui_list::choice(
                 timestamp,
@@ -352,9 +347,8 @@ async fn maybe_auto_recover_pending_rewind(s: &mut Session<'_>) -> Result<bool> 
         return Ok(false);
     };
     let session_id = s.tool_registry.harness_context_snapshot().session_id;
-    let restored = match manager.recover_pending_rewind(&session_id).await {
-        Ok(restored) => restored,
-        Err(_) => return Ok(false),
+    let Ok(restored) = manager.recover_pending_rewind(&session_id).await else {
+        return Ok(false);
     };
     let supports_reasoning = model_supports_reasoning(&*s.provider_client, &s.config.model);
     render_redo_restore_success(

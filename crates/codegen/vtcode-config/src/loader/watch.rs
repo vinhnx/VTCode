@@ -151,7 +151,7 @@ impl SimpleConfigWatcher {
                 let message = format!("{error:#}");
                 self.last_reload_error = Some(message.clone());
                 tracing::warn!(
-                    path = %override_path.as_deref().map(|p| p.display().to_string()).unwrap_or_default(),
+                    path = %override_path.as_deref().map_or_default(|p| p.display().to_string()),
                     "Failed to reload config; keeping the last known configuration: {message}"
                 );
             }

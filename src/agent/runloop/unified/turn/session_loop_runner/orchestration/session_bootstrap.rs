@@ -32,7 +32,7 @@ pub(super) async fn prepare_session_thread(
     reserved_archive_id: Option<String>,
     history_enabled: bool,
 ) -> Result<SessionThreadBootstrap> {
-    let summarized_fork_provider = if resume.is_some_and(|resume| resume.summarize_fork()) {
+    let summarized_fork_provider = if resume.is_some_and(|item| item.summarize_fork()) {
         Some(crate::agent::runloop::unified::session_setup::create_provider_client(config, vt_cfg)?)
     } else {
         None

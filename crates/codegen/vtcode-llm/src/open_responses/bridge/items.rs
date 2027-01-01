@@ -10,8 +10,7 @@ fn tool_output_text(output: &ToolOutputItem) -> String {
     output
         .spool_path
         .as_deref()
-        .map(|path| format!("Output saved to {path}"))
-        .unwrap_or_default()
+        .map_or_default(|path| format!("Output saved to {path}"))
 }
 
 impl ResponseBuilder {
@@ -339,15 +338,14 @@ impl ResponseBuilder {
     }
 
     fn handle_item_completed(&mut self, item: &ThreadItem, emitter: &mut VecStreamEmitter) {
-        let (was_started, output_index) = match self.item_id_to_index.get(&item.id) {
-            Some(&idx) => (true, idx),
-            None => {
-                // Item was completed without being started (atomic item)
-                let idx = self.next_output_index;
-                self.next_output_index += 1;
-                self.item_id_to_index.insert(item.id.clone(), idx);
-                (false, idx)
-            }
+        let (was_started, output_index) = if let Some(&idx) = self.item_id_to_index.get(&item.id) {
+            (true, idx)
+        } else {
+            // Item was completed without being started (atomic item)
+            let idx = self.next_output_index;
+            self.next_output_index += 1;
+            self.item_id_to_index.insert(item.id.clone(), idx);
+            (false, idx)
         };
 
         // Determine final status

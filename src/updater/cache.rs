@@ -90,7 +90,7 @@ fn read_snapshot_from_paths(canonical_path: &Path, legacy_paths: &[PathBuf]) -> 
         }
     }
 
-    Ok(fallback.map(|(snapshot, _)| snapshot).unwrap_or_default())
+    Ok(fallback.map_or_default(|(snapshot, _)| snapshot))
 }
 
 fn read_snapshot_file(path: &Path) -> Result<Option<(UpdateCacheSnapshot, bool)>> {

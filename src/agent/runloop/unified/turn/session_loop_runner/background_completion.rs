@@ -243,31 +243,27 @@ fn render_completion_line(event: &BackgroundCompletionEvent) -> String {
     let summary = bounded_completion_field(summary);
     let session_id = bounded_completion_field(&event.session_id);
     let exec_session_id = bounded_completion_field(&event.exec_session_id);
-    let exit = event.exit_code.map(|code| format!(", exit_code={code}")).unwrap_or_default();
+    let exit = event.exit_code.map_or_default(|code| format!(", exit_code={code}"));
     let archive = event
         .archive_path
         .as_ref()
-        .map(|path| format!(", archive={}", bounded_completion_field(&path.display().to_string())))
-        .unwrap_or_default();
+        .map_or_default(|path| format!(", archive={}", bounded_completion_field(&path.display().to_string())));
     let transcript = event
         .transcript_path
         .as_ref()
-        .map(|path| format!(", transcript={}", bounded_completion_field(&path.display().to_string())))
-        .unwrap_or_default();
+        .map_or_default(|path| format!(", transcript={}", bounded_completion_field(&path.display().to_string())));
     let output_tail = event
         .output_preview
         .as_deref()
         .map(str::trim)
         .filter(|text| !text.is_empty())
-        .map(|text| format!(", output_tail={}", bounded_completion_field(text)))
-        .unwrap_or_default();
+        .map_or_default(|text| format!(", output_tail={}", bounded_completion_field(text)));
     let spool = event
         .spool_path
         .as_deref()
         .map(str::trim)
         .filter(|path| !path.is_empty())
-        .map(|path| format!(", spool_path={}", bounded_completion_field(path)))
-        .unwrap_or_default();
+        .map_or_default(|path| format!(", spool_path={}", bounded_completion_field(path)));
     format!(
         "- task_id={}, status={}{}; summary={}; session_id={}, exec_session_id={}{}{}{}{}{}\n",
         task_id,
@@ -292,7 +288,7 @@ fn render_compact_completion_line(event: &BackgroundCompletionEvent) -> String {
     if event.delegated_agent.is_some() {
         return event.agent_note_line(BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES);
     }
-    let exit = event.exit_code.map(|code| format!(", exit_code={code}")).unwrap_or_default();
+    let exit = event.exit_code.map_or_default(|code| format!(", exit_code={code}"));
     format!(
         "- task_id={}, status={}{}; session_id={}, exec_session_id={}\n",
         bounded_note_field(&event.task_id, BACKGROUND_COMPLETION_COMPACT_FIELD_MAX_BYTES),
@@ -320,12 +316,11 @@ pub(crate) fn drain_background_completions(
                     result.events.push(event);
                 }
             }
-            Err(broadcast::error::TryRecvError::Empty) => break,
+            Err(broadcast::error::TryRecvError::Empty) | Err(broadcast::error::TryRecvError::Closed) => break,
             Err(broadcast::error::TryRecvError::Lagged(skipped)) => {
                 tracing::warn!(skipped, "Run loop lagged background completion notifications");
                 result.lagged = true;
             }
-            Err(broadcast::error::TryRecvError::Closed) => break,
         }
     }
     result
@@ -355,12 +350,11 @@ pub(crate) fn drain_exec_session_completions(
                     result.events.push(event);
                 }
             }
-            Err(broadcast::error::TryRecvError::Empty) => break,
+            Err(broadcast::error::TryRecvError::Empty) | Err(broadcast::error::TryRecvError::Closed) => break,
             Err(broadcast::error::TryRecvError::Lagged(skipped)) => {
                 tracing::warn!(skipped, "Run loop lagged raw exec-session completion notifications");
                 result.lagged = true;
             }
-            Err(broadcast::error::TryRecvError::Closed) => break,
         }
     }
     result
@@ -505,7 +499,7 @@ pub(crate) fn format_completion_banner(event: &BackgroundCompletionEvent) -> Str
         .as_deref()
         .or(event.error.as_deref())
         .unwrap_or("no summary recorded");
-    let exit = event.exit_code.map(|code| format!(" (exit {code})")).unwrap_or_default();
+    let exit = event.exit_code.map_or_default(|code| format!(" (exit {code})"));
     if let Some(label) = &event.delegated_agent {
         let detail = event.error.as_deref().unwrap_or(detail);
         let detail = bounded_note_field(detail, BACKGROUND_COMPLETION_BANNER_MAX_BYTES);

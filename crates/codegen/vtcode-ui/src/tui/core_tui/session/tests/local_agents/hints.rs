@@ -5,7 +5,7 @@ fn header_suggestions_include_subagent_shortcuts() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.local_agents = vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)];
 
-    let line = session.header_suggestions_line().expect("header suggestions line");
+    let line = session.header_suggestions_line();
     let rendered = line.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
 
     assert!(rendered.contains("Alt+S"));
@@ -15,7 +15,7 @@ fn header_suggestions_include_subagent_shortcuts() {
 fn header_suggestions_hide_subagent_shortcuts_without_agents() {
     let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
-    let line = session.header_suggestions_line().expect("header suggestions line");
+    let line = session.header_suggestions_line();
     let rendered = line.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
 
     assert!(!rendered.contains("Alt+S"));
@@ -26,7 +26,7 @@ fn header_suggestions_hide_subagent_shortcuts_with_background_only() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.local_agents = vec![sample_local_agent_entry(app_types::LocalAgentKind::Background)];
 
-    let line = session.header_suggestions_line().expect("header suggestions line");
+    let line = session.header_suggestions_line();
     let rendered = line.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
 
     assert!(!rendered.contains("Alt+S"));
@@ -37,7 +37,7 @@ fn header_suggestions_show_background_shortcut_when_foreground_pty_active() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
 
-    let line = session.header_suggestions_line().expect("header suggestions line");
+    let line = session.header_suggestions_line();
     let rendered = line.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
 
     assert!(rendered.contains("Ctrl+B"), "foreground PTY must surface Ctrl+B, got: {rendered:?}");
@@ -58,7 +58,7 @@ fn foreground_pty_hint_leaves_bottom_line_for_header_while_running() {
     assert!(!rendered.contains("background"), "busy bottom line keeps only stable context, got: {rendered:?}");
 
     // Discovery moves to the header while a foreground command runs.
-    let header = session.header_suggestions_line().expect("header suggestions line");
+    let header = session.header_suggestions_line();
     let header_text = line_text(&header);
     assert!(header_text.contains("Ctrl+B"), "header must keep one-click discovery, got: {header_text:?}");
     assert!(header_text.contains("background"), "header must explain background, got: {header_text:?}");
@@ -76,7 +76,7 @@ fn foreground_pty_hint_surfaces_once_in_header_while_running() {
     assert!(!rendered.contains("Ctrl+B"), "busy bottom line must not flicker PTY hint, got: {rendered:?}");
     assert!(!rendered.contains("Alt+S"), "drawer discovery waits for idle, got: {rendered:?}");
 
-    let header = session.header_suggestions_line().expect("header suggestions line");
+    let header = session.header_suggestions_line();
     let header_text = line_text(&header);
     assert!(header_text.contains("Alt+S"), "header must keep drawer shortcut, got: {header_text:?}");
     assert_eq!(
@@ -120,7 +120,7 @@ fn turn_busy_hides_drawer_hint_until_idle_restores_it() {
     assert!(busy_text.contains("Running tool: edit_file"), "{busy_text:?}");
     assert!(!busy_text.contains("Alt+S"), "drawer discovery waits for idle, got: {busy_text:?}");
     assert!(!busy_text.contains("Ctrl+B"), "busy bottom line must not flicker hints, got: {busy_text:?}");
-    let header = session.header_suggestions_line().expect("header suggestions line");
+    let header = session.header_suggestions_line();
     let header_text = line_text(&header);
     assert!(header_text.contains("Alt+S"), "header must keep drawer shortcut, got: {header_text:?}");
     assert!(header_text.contains("Ctrl+B"), "header must keep background shortcut, got: {header_text:?}");
@@ -142,8 +142,7 @@ fn empty_input_status_hides_subagent_shortcuts_without_agents() {
 
     let rendered = session
         .render_input_status_line(VIEW_WIDTH)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
 
     assert!(!rendered.contains("Alt+S"));
     assert!(!rendered.contains("Ctrl+B"));
@@ -155,8 +154,7 @@ fn empty_input_status_hides_subagent_shortcuts_with_background_only() {
 
     let rendered = session
         .render_input_status_line(VIEW_WIDTH)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
 
     assert!(!rendered.contains("Alt+S"));
     assert!(!rendered.contains("Ctrl+B"));

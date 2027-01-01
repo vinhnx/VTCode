@@ -31,8 +31,7 @@ fn request_user_input_result_stats(output: &serde_json::Value) -> (usize, bool) 
             let has_other = answer
                 .get("other")
                 .and_then(serde_json::Value::as_str)
-                .map(|text| !text.trim().is_empty())
-                .unwrap_or(false);
+                .is_some_and(|text| !text.trim().is_empty());
             selected_count > 0 || has_other
         })
         .count();
@@ -49,7 +48,7 @@ pub(super) fn record_request_user_input_interview_result(
         return;
     }
 
-    let (answered_questions, cancelled) = output.map(request_user_input_result_stats).unwrap_or((0, true));
+    let (answered_questions, cancelled) = output.map_or((0, true), request_user_input_result_stats);
     ctx.plan_session.record_interview_result(answered_questions, cancelled);
 }
 

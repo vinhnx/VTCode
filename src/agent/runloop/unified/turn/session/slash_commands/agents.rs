@@ -492,7 +492,7 @@ async fn refresh_agent_palette(
     handle.configure_agent_palette(
         specs
             .into_iter()
-            .filter(|spec| spec.is_subagent())
+            .filter(vtcode_config::SubagentSpec::is_subagent)
             .map(|spec| AgentPaletteItem {
                 name: spec.name,
                 description: Some(spec.description),

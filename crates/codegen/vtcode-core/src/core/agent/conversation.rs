@@ -73,8 +73,8 @@ pub(crate) fn messages_from_conversation(conversation: &[Content]) -> Vec<Messag
                 Part::ToolCall { .. }
                 | Part::ToolResponse { .. }
                 | Part::ExecutableCode { .. }
-                | Part::CodeExecutionResult { .. } => {}
-                Part::CacheControl { .. } => {}
+                | Part::CodeExecutionResult { .. }
+                | Part::CacheControl { .. } => {}
             }
         }
 

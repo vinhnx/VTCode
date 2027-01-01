@@ -77,10 +77,10 @@ pub(crate) fn process_llm_response(
     {
         is_harmony = true;
         let cleaned = strip_harmony_syntax(text);
-        if !cleaned.trim().is_empty() {
-            final_text = Some(cleaned);
-        } else {
+        if cleaned.trim().is_empty() {
             final_text = Some("".to_string());
+        } else {
+            final_text = Some(cleaned);
         }
     }
 
@@ -255,7 +255,7 @@ pub(crate) fn process_llm_response(
             interpreted_textual_call,
             reasoning_segments = reasoning_segment_count,
             reasoning_details = reasoning_details_count,
-            content_len = final_text.as_ref().map_or(0, |text| text.len()),
+            content_len = final_text.as_ref().map_or(0, String::len),
             is_harmony,
             planning_active,
             allow_plan_interview,

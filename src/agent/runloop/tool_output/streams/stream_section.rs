@@ -102,7 +102,15 @@ pub(crate) async fn render_stream_section(
         let total = preview.total;
 
         let mut msg_buffer = String::with_capacity(256);
-        if !is_run_command {
+        if is_run_command {
+            let _ = write!(
+                &mut msg_buffer,
+                "{} bytes, {} lines — spooled to: {}",
+                normalized_content.len(),
+                total,
+                log_path.display()
+            );
+        } else {
             let uppercase_title = if title.is_empty() {
                 Cow::Borrowed("OUTPUT")
             } else {
@@ -112,14 +120,6 @@ pub(crate) async fn render_stream_section(
                 &mut msg_buffer,
                 "[{}] {} bytes, {} lines — spooled to: {}",
                 uppercase_title.as_ref(),
-                normalized_content.len(),
-                total,
-                log_path.display()
-            );
-        } else {
-            let _ = write!(
-                &mut msg_buffer,
-                "{} bytes, {} lines — spooled to: {}",
                 normalized_content.len(),
                 total,
                 log_path.display()

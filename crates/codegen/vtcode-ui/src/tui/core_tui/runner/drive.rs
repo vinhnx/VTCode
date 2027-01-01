@@ -54,31 +54,31 @@ fn handle_inline_command(
     inputs: &mut EventListener,
     event_channels: &EventChannels,
     command: InlineCommand,
-) -> Result<EventStreamAction> {
+) -> EventStreamAction {
     if matches!(command, InlineCommand::SuspendEventLoop) {
         event_channels.pause();
-        return Ok(EventStreamAction::Lend);
+        return EventStreamAction::Lend;
     }
     if matches!(command, InlineCommand::ResumeEventLoop) {
         event_channels.resume();
         session.forget_terminal_title();
         flush_program_reports(session);
         session.mark_dirty();
-        return Ok(EventStreamAction::Reclaim);
+        return EventStreamAction::Reclaim;
     }
     if matches!(command, InlineCommand::ClearInputQueue) {
         inputs.clear_queue();
-        return Ok(EventStreamAction::None);
+        return EventStreamAction::None;
     }
     if matches!(command, InlineCommand::StopEventStream) {
-        return Ok(EventStreamAction::Stop);
+        return EventStreamAction::Stop;
     }
     if matches!(command, InlineCommand::StartEventStream) {
-        return Ok(EventStreamAction::Start);
+        return EventStreamAction::Start;
     }
     if matches!(command, InlineCommand::ForceRedraw) {
         session.handle_command(command);
-        return Ok(EventStreamAction::None);
+        return EventStreamAction::None;
     }
 
     session.handle_command(command);
@@ -86,7 +86,7 @@ fn handle_inline_command(
         flush_program_reports(session);
     }
 
-    Ok(EventStreamAction::None)
+    EventStreamAction::None
 }
 
 /// Send program status and resume reports. They go to the terminal, so they wait
@@ -361,7 +361,7 @@ pub(super) async fn drive_terminal<B: Backend>(
             session.request_exit();
         }
         for command in ready {
-            let action = handle_inline_command(terminal, session, inputs, &event_channels, command)?;
+            let action = handle_inline_command(terminal, session, inputs, &event_channels, command);
             process_event_stream_action(action, terminal, output, mouse_capture, &event_channels, inputs, event_stream)
                 .await;
         }
@@ -519,7 +519,7 @@ pub(super) async fn drive_terminal<B: Backend>(
                     Some(command) => {
                         let action = handle_inline_command(
                             terminal, session, inputs, &event_channels, command,
-                        )?;
+                        );
                         process_event_stream_action(
                             action,
                             terminal,
@@ -706,7 +706,7 @@ mod tests {
         let mut session = AppSession::new(InlineTheme::default(), None, 24);
         let (mut listener, channels) = EventListener::new();
         let mut run = |session: &mut AppSession, command| {
-            let _ = handle_inline_command(&mut terminal, session, &mut listener, &channels, command).unwrap();
+            let _ = handle_inline_command(&mut terminal, session, &mut listener, &channels, command);
             sync_terminal_title(session, &channels);
         };
         let items = |id: &str| InlineCommand::SetTerminalTitleItems { items: Some(vec![id.to_owned()]) };
@@ -731,8 +731,7 @@ mod tests {
             &mut listener,
             &channels,
             InlineCommand::ResumeEventLoop,
-        )
-        .unwrap();
+        );
         assert_eq!(session.last_terminal_title(), None, "resume forgets the cached title");
     }
 

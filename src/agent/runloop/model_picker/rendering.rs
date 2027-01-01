@@ -1,4 +1,3 @@
-use anyhow::Result;
 use std::str::FromStr;
 
 use vtcode_commons::modal_hints::MODEL_PICKER_NAVIGATE_FILTER;
@@ -95,8 +94,6 @@ fn compact_context_window_label(context_window_size: usize) -> String {
 
 fn context_window_segment(provider: &str, model_id: &str) -> Option<String> {
     effective_model_context_window(provider, model_id)
-        .ok()
-        .flatten()
         .filter(|context_window_size| *context_window_size > 0)
         .map(compact_context_window_label)
 }
@@ -291,8 +288,7 @@ pub(super) fn current_model_line(current_provider: &str, current_model: &str) ->
     }
 
     let provider_label = Provider::from_str(current_provider.trim())
-        .map(|provider| provider.label().to_string())
-        .unwrap_or_else(|_| current_provider.to_string());
+        .map_or_else(|_| current_provider.to_string(), |provider| provider.label().to_string());
     let base = format!("Current: {provider_label} / {current_model}");
     if let Some(context_window) = context_window_segment(current_provider, current_model) {
         format!("{base} • {context_window}")
@@ -331,7 +327,7 @@ pub(super) fn render_step_one_inline(
     selected: Option<InlineListSelection>,
     current_provider: &str,
     current_model: &str,
-) -> Result<()> {
+) {
     let StepOneLists {
         options,
         dynamic_models,
@@ -513,8 +509,6 @@ pub(super) fn render_step_one_inline(
         Some(MODEL_PICKER_NAVIGATE_FILTER.to_string()),
         None,
     );
-
-    Ok(())
 }
 
 /// Full-width, non-selectable separator between the provider list and the

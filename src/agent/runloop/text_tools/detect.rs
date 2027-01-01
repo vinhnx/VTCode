@@ -159,17 +159,14 @@ fn collect_pseudo_marker_regions(
     while let Some(relative_start) = lowered[search_start..].find(&open_lower) {
         let start = search_start + relative_start;
         let content_start = start + open_marker.len();
-        let end = lowered[content_start..]
-            .find(&close_lower)
-            .map(|idx| {
-                // Advance past the prefix bytes to the next '>' so that both
-                // `</function>` and `</function=name>` are consumed in full.
-                let prefix_end = content_start + idx + close_prefix.len();
-                lowered[prefix_end..]
-                    .find('>')
-                    .map_or(lowered.len(), |extra| prefix_end + extra + 1)
-            })
-            .unwrap_or(lowered.len());
+        let end = lowered[content_start..].find(&close_lower).map_or(lowered.len(), |idx| {
+            // Advance past the prefix bytes to the next '>' so that both
+            // `</function>` and `</function=name>` are consumed in full.
+            let prefix_end = content_start + idx + close_prefix.len();
+            lowered[prefix_end..]
+                .find('>')
+                .map_or(lowered.len(), |extra| prefix_end + extra + 1)
+        });
         if start < end && end <= lowered.len() {
             regions.push((start, end));
         }
@@ -321,9 +318,7 @@ impl TextualToolParser for PrefixedToolParser {
                     let after_name = &tail[name_len..];
 
                     let paren_pos = memchr(b'(', after_name.as_bytes());
-                    let paren_offset = if let Some(pos) = paren_pos {
-                        pos
-                    } else {
+                    let Some(paren_offset) = paren_pos else {
                         tracing::debug!(
                             parser = "prefixed",
                             reason = "no opening parenthesis",

@@ -147,7 +147,7 @@ impl AgentRunner {
                 turn,
                 should_write_blocked_handoff,
                 &mut forced_continuation,
-            )?
+            )
             .is_break()
         {
             return Ok(PostResponseFlow::Break);
@@ -372,28 +372,26 @@ impl AgentRunner {
 
         if had_tool_call {
             runtime.state.begin_idle_stretch();
-        } else {
-            if forced_continuation {
-                runtime.state.consecutive_idle_turns = 0;
-            } else if !runtime.state.is_completed {
-                runtime.state.consecutive_idle_turns = runtime.state.consecutive_idle_turns.saturating_add(1);
-                let idle_turn_limit = self.config().agent.idle_turn_limit;
-                if runtime.state.consecutive_idle_turns >= idle_turn_limit {
-                    let warning_message = format!(
-                        "No tool calls or completion for {} consecutive turns. \
-                         The agent appears to be idle — it is responding without \
-                         taking actions or declaring the task complete.\n\n\
-                         To proceed:\n\
-                         1. Take concrete action using the available tools.\n\
-                         2. If you have enough information, present your solution.\n\
-                         3. If you are waiting for something, explain the situation.",
-                        runtime.state.consecutive_idle_turns
-                    );
-                    self.record_warning(agent_prefix, &mut runtime.state, event_recorder, warning_message.clone());
-                    runtime.state.add_synthetic_user_message(warning_message);
-                    runtime.state.outcome = TaskOutcome::StoppedNoAction;
-                    return Ok(super::TurnFlow::Break);
-                }
+        } else if forced_continuation {
+            runtime.state.consecutive_idle_turns = 0;
+        } else if !runtime.state.is_completed {
+            runtime.state.consecutive_idle_turns = runtime.state.consecutive_idle_turns.saturating_add(1);
+            let idle_turn_limit = self.config().agent.idle_turn_limit;
+            if runtime.state.consecutive_idle_turns >= idle_turn_limit {
+                let warning_message = format!(
+                    "No tool calls or completion for {} consecutive turns. \
+                     The agent appears to be idle — it is responding without \
+                     taking actions or declaring the task complete.\n\n\
+                     To proceed:\n\
+                     1. Take concrete action using the available tools.\n\
+                     2. If you have enough information, present your solution.\n\
+                     3. If you are waiting for something, explain the situation.",
+                    runtime.state.consecutive_idle_turns
+                );
+                self.record_warning(agent_prefix, &mut runtime.state, event_recorder, warning_message.clone());
+                runtime.state.add_synthetic_user_message(warning_message);
+                runtime.state.outcome = TaskOutcome::StoppedNoAction;
+                return Ok(super::TurnFlow::Break);
             }
         }
 

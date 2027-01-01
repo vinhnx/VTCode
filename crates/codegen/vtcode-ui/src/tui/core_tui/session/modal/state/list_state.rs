@@ -88,12 +88,11 @@ impl ModalListState {
 
         while index > 0 {
             index -= 1;
-            let item_index = match self.visible_indices.get(index) {
-                Some(idx) => *idx,
-                None => {
-                    tracing::warn!("visible_indices index {index} out of bounds");
-                    continue;
-                }
+            let item_index = if let Some(idx) = self.visible_indices.get(index) {
+                *idx
+            } else {
+                tracing::warn!("visible_indices index {index} out of bounds");
+                continue;
             };
             if let Some(item) = self.items.get(item_index)
                 && item.selection.is_some()
@@ -320,7 +319,7 @@ impl ModalListState {
         let terms = normalized_query
             .split_whitespace()
             .filter(|term| !term.is_empty())
-            .map(|term| term.to_owned())
+            .map(ToOwned::to_owned)
             .collect::<Vec<_>>();
 
         if fuzzy {

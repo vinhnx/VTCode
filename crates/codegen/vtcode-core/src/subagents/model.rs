@@ -137,7 +137,7 @@ fn parse_model_or_custom(sources: &RuntimeModelSources<'_>, model: &str, provide
 
     // Local providers expose arbitrary runtime model identifiers that cannot be
     // validated against the built-in catalog; honor them as custom models.
-    if let Some(provider) = hinted_provider.filter(|provider| provider.is_local()) {
+    if let Some(provider) = hinted_provider.filter(Provider::is_local) {
         return Ok(ModelId::Custom(provider.to_string(), trimmed.to_string()));
     }
 
@@ -216,9 +216,8 @@ fn resolve_lightweight_model(
         tracing::warn!(
             agent_name,
             configured_model = configured,
-            active_provider = active_provider
-                .map(|provider| provider.to_string())
-                .unwrap_or_else(|| parent_provider.to_string()),
+            active_provider =
+                active_provider.map_or_else(|| parent_provider.to_string(), |provider| provider.to_string()),
             "Ignoring cross-provider lightweight subagent model; using same-provider automatic route"
         );
         auto_lightweight_model(parent_provider, parent_model)
@@ -301,8 +300,7 @@ fn handle_model_override_failure(
 
 fn normalize_subagent_model_alias(model: &str) -> &str {
     match model.trim() {
-        "claude-haiku-4.5" => models::anthropic::CLAUDE_SONNET_5,
-        "claude-sonnet-4.6" => models::anthropic::CLAUDE_SONNET_5,
+        "claude-haiku-4.5" | "claude-sonnet-4.6" => models::anthropic::CLAUDE_SONNET_5,
         "claude-opus-4.8" => models::anthropic::CLAUDE_OPUS_5,
         other => other,
     }

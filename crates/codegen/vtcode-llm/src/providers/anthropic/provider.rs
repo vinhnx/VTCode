@@ -371,11 +371,11 @@ impl AnthropicProvider {
         let request_id = response
             .headers()
             .get("request-id")
-            .and_then(|h| h.to_str().ok().map(|s| s.to_string()));
+            .and_then(|h| h.to_str().ok().map(|item| item.to_string()));
         let organization_id = response
             .headers()
             .get("anthropic-organization-id")
-            .and_then(|h| h.to_str().ok().map(|s| s.to_string()));
+            .and_then(|h| h.to_str().ok().map(|item| item.to_string()));
 
         Ok(AnthropicHttpResponse { response, request_id, organization_id })
     }
@@ -620,8 +620,7 @@ impl LLMProvider for AnthropicProvider {
                 .as_ref()
                 .and_then(|behavior| behavior.model_supports_reasoning_effort)
                 .filter(|supported| *supported)
-                .map(|_| crate::provider::GENERIC_REASONING_EFFORTS)
-                .unwrap_or(&[])
+                .map_or_default(|_| crate::provider::GENERIC_REASONING_EFFORTS)
         })
     }
 

@@ -176,7 +176,7 @@ pub(crate) async fn run_tui(
 
     let _signal_guard = SignalCleanupGuard::new()?;
 
-    let surface = TerminalSurface::detect(options.surface_preference, options.inline_rows)?;
+    let surface = TerminalSurface::detect(options.surface_preference, options.inline_rows);
     set_log_theme_name(options.log_theme.clone());
     let mut session = make_session(surface.rows());
     session.program_status.attach_terminal();

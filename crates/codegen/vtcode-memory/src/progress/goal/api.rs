@@ -154,20 +154,17 @@ impl GoalTracker {
     /// a cleared goal never resurrects on restart.
     pub fn persist(&self) -> Result<(), SessionStoreError> {
         let path = goal_snapshot_path(&self.session_dir)?;
-        match &self.orchestration {
-            Some(o) => {
-                let bytes = serde_json::to_vec(o)?;
-                VtCodePaths::write_private_file_atomic(&path, &bytes)
-                    .map_err(|err| SessionStoreError::io(path, io::Error::other(err)))
-            }
-            None => {
-                vtcode_commons::paths::validate_no_escaping_symlink_ancestors(&path, true)
-                    .map_err(|err| SessionStoreError::io(&path, err))?;
-                match fs::remove_file(&path) {
-                    Ok(()) => Ok(()),
-                    Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-                    Err(err) => Err(SessionStoreError::io(path, err)),
-                }
+        if let Some(o) = &self.orchestration {
+            let bytes = serde_json::to_vec(o)?;
+            VtCodePaths::write_private_file_atomic(&path, &bytes)
+                .map_err(|err| SessionStoreError::io(path, io::Error::other(err)))
+        } else {
+            vtcode_commons::paths::validate_no_escaping_symlink_ancestors(&path, true)
+                .map_err(|err| SessionStoreError::io(&path, err))?;
+            match fs::remove_file(&path) {
+                Ok(()) => Ok(()),
+                Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(err) => Err(SessionStoreError::io(path, err)),
             }
         }
     }

@@ -31,8 +31,7 @@ impl ToolEntryProjection {
                 description: self.description.as_str(),
                 parameters: &self.parameters,
             })
-            .map(|serialized| heuristic_tokens_from_byte_len(serialized.len()))
-            .unwrap_or(0)
+            .map_or(0, |serialized| heuristic_tokens_from_byte_len(serialized.len()))
         })
     }
 

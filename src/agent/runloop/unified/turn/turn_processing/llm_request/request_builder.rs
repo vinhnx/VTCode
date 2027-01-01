@@ -219,8 +219,7 @@ pub(super) async fn build_turn_request(
     let global_temperature = ctx
         .vt_cfg
         .as_ref()
-        .map(|cfg| cfg.agent.temperature)
-        .unwrap_or(llm_generation::DEFAULT_TEMPERATURE);
+        .map_or(llm_generation::DEFAULT_TEMPERATURE, |cfg| cfg.agent.temperature);
     let suppress_sampling = sampling_overrides.drops_sampling_params(
         matches!(turn_snapshot.provider_name.as_str(), "anthropic" | "minimax"),
         reasoning_active,
@@ -647,8 +646,7 @@ pub(super) async fn build_turn_request(
         let builtin_supported = turn_snapshot
             .provider_name
             .parse::<Provider>()
-            .map(|provider| provider.supports_service_tier_value(&turn_snapshot.active_model, tier))
-            .unwrap_or(false);
+            .is_ok_and(|provider| provider.supports_service_tier_value(&turn_snapshot.active_model, tier));
         let custom_openai = tier != vtcode_config::OpenAIServiceTier::Ultrafast
             && cfg.custom_provider(&turn_snapshot.provider_name).is_some_and(|custom| {
                 !matches!(
@@ -668,13 +666,11 @@ pub(super) async fn build_turn_request(
     let system_prompt_tokens = request
         .system_prompt
         .as_ref()
-        .map(|sp| heuristic_tokens_from_byte_len(sp.len()))
-        .unwrap_or(0);
+        .map_or(0, |sp| heuristic_tokens_from_byte_len(sp.len()));
     let (on_wire_tools, tool_schema_tokens) = request
         .tools
         .as_ref()
-        .map(|tools| (tools.len(), estimate_tool_schema_tokens(tools.as_slice())))
-        .unwrap_or((0, 0));
+        .map_or((0, 0), |tools| (tools.len(), estimate_tool_schema_tokens(tools.as_slice())));
     let message_history_tokens = estimate_message_history_tokens(request.messages.as_slice());
     // Keep prompt growth visible to the next compaction check even when the
     // provider rejects this request before returning usage. The message

@@ -98,8 +98,7 @@ fn tool_detail_lines(details: &ThreadItemDetails, workspace_root: Option<&Path>)
         ThreadItemDetails::McpToolCall(call) => call
             .arguments
             .as_ref()
-            .map(|args| collect_param_details(&call.tool_name, args, &[], workspace_root))
-            .unwrap_or_default(),
+            .map_or_default(|args| collect_param_details(&call.tool_name, args, &[], workspace_root)),
         // The harness message already sits on the status line and the command/path on
         // the title; only a failing exit code adds information.
         ThreadItemDetails::Harness(event) => event
@@ -127,9 +126,8 @@ fn tool_detail_lines(details: &ThreadItemDetails, workspace_root: Option<&Path>)
 }
 
 fn invocation_lines(tool: &ToolInvocationItem, workspace_root: Option<&Path>) -> Vec<String> {
-    let args = match tool.arguments.as_ref() {
-        Some(args) => args,
-        None => return Vec::new(),
+    let Some(args) = tool.arguments.as_ref() else {
+        return Vec::new();
     };
     // A session title doubles as the session predicate (shared with the row title so
     // the two can never disagree): titled follow-ups collapse to the shared
@@ -162,8 +160,7 @@ fn gist_keys(category: ToolCategory) -> &'static [&'static str] {
         ToolCategory::Edit => &["path", "file_path", "filepath", "target_path"],
         ToolCategory::Run => &["command", "cmd", "raw_command", "bash_command"],
         // Search keys ride `extra_gist_keys`: consumption varies per call.
-        ToolCategory::Search => &[],
-        ToolCategory::Tracker | ToolCategory::Other => &[],
+        ToolCategory::Search | ToolCategory::Tracker | ToolCategory::Other => &[],
     }
 }
 

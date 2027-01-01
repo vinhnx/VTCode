@@ -137,7 +137,7 @@ fn zero_left_allocation_preserves_mode_in_full_session() {
                 .buffer()
                 .content
                 .chunks(usize::from(width))
-                .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
+                .map(|row| row.iter().map(|item| item.symbol()).collect::<String>())
                 .collect::<Vec<_>>();
             assert!(
                 rows.iter()
@@ -159,8 +159,7 @@ fn loading_moves_background_off_bottom_line_onto_transcript_row() {
     // Idle: bottom line carries the background copy and the header badge is short/static.
     let idle: String = session
         .render_input_status_line(80)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
     assert!(idle.contains("Running 2 background tasks"), "{idle}");
     assert!(idle.contains("topic/stable*"), "{idle}");
     assert_eq!(session.background_header_badge_text().as_deref(), Some("• 2 backgrounds"));
@@ -182,8 +181,7 @@ fn loading_moves_background_off_bottom_line_onto_transcript_row() {
 
     let loading: String = session
         .render_input_status_line(80)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
     assert!(!loading.contains("background task"), "bottom line must not blink during loading: {loading}");
     assert!(!loading.contains("Ctrl+B"), "background hint must leave the bottom line during loading: {loading}");
     assert!(loading.contains("topic/stable*"), "configured context survives loading: {loading}");
@@ -199,8 +197,7 @@ fn loading_moves_background_off_bottom_line_onto_transcript_row() {
     session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Finish { operation }));
     let restored: String = session
         .render_input_status_line(80)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
     assert!(restored.contains("Running 2 background tasks"), "{restored}");
 }
 #[test]
@@ -221,8 +218,7 @@ fn busy_bottom_line_hides_pty_hint_while_header_keeps_discovery() {
     // branch status. The header carries discovery instead.
     let running: String = session
         .render_input_status_line(80)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
     assert!(running.contains("topic/stable*"), "{running}");
     assert!(!running.contains("Ctrl+B"), "bottom line must not flicker PTY hint: {running}");
     assert!(
@@ -231,8 +227,10 @@ fn busy_bottom_line_hides_pty_hint_while_header_keeps_discovery() {
     );
     let header_text: String = session
         .header_suggestions_line()
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .spans
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect();
     assert!(header_text.contains("Ctrl+B"), "header must keep discovery while busy: {header_text}");
 
     // Loading as well: still clean, with no click targets to reflow.
@@ -243,8 +241,7 @@ fn busy_bottom_line_hides_pty_hint_while_header_keeps_discovery() {
     }));
     let loading: String = session
         .render_input_status_line(80)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
     assert!(loading.contains("topic/stable*"), "{loading}");
     assert!(!loading.contains("Ctrl+B"), "loading bottom line must not flicker PTY hint: {loading}");
     assert!(!loading.contains("background task"), "live count stays off the bottom line: {loading}");
@@ -273,13 +270,14 @@ fn busy_bottom_line_hides_pty_hint_while_header_keeps_discovery() {
     pty.store(0, std::sync::atomic::Ordering::Relaxed);
     let idle: String = session
         .render_input_status_line(80)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
     assert!(idle.contains("Running 1 background task"), "{idle}");
     let header_text: String = session
         .header_suggestions_line()
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .spans
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect();
     assert!(!header_text.contains("Ctrl+B"), "header discovery must drop with the PTY: {header_text}");
 }
 #[test]
@@ -360,8 +358,7 @@ fn loading_fallback_without_transcript_row_keeps_header_only_background() {
     assert!(!session.progress_row_visible());
     let fallback: String = session
         .render_input_status_line(80)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
     assert!(fallback.contains("Waiting for model"), "{fallback}");
     assert!(fallback.contains("topic/stable*"), "{fallback}");
     assert!(!fallback.contains("background task"), "{fallback}");
@@ -401,8 +398,7 @@ fn idle_background_survives_running_turn_status_without_blinking() {
     // turn status and the background count stably instead of hiding one.
     let text: String = session
         .render_input_status_line(100)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect());
     assert!(text.contains("Running tool: edit_file"), "{text}");
     assert!(text.contains("Running 1 background task"), "{text}");
 }

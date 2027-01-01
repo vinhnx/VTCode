@@ -68,7 +68,7 @@ fn build_interaction_content(content: &MessageContent) -> Vec<InteractionContent
                         }
                     }
                     ContentPart::Image { data, mime_type, .. } => {
-                        converted.push(InteractionContent::Image { data: data.clone(), mime_type: mime_type.clone() })
+                        converted.push(InteractionContent::Image { data: data.clone(), mime_type: mime_type.clone() });
                     }
                     ContentPart::File { filename, file_id, file_url, .. } => {
                         let fallback = filename
@@ -121,7 +121,7 @@ fn build_interaction_tool_choice(
         }
     };
 
-    if choice.tools.as_ref().is_some_and(|tools| tools.is_empty()) {
+    if choice.tools.as_ref().is_some_and(Vec::is_empty) {
         choice.tools = None;
     }
 

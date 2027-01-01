@@ -11,7 +11,7 @@ impl ToolRegistry {
     pub(super) async fn route_call(&self, ctx: &mut CallContext) -> ControlFlow<Value, Option<PtySessionGuard>> {
         match self.resolve_execution_route(&ctx.requested_name, &ctx.tool_name).await {
             ToolRoute::Missing { lookup_error } => {
-                return ControlFlow::Break(self.unknown_tool_payload(ctx, lookup_error).await);
+                return ControlFlow::Break(self.unknown_tool_payload(ctx, lookup_error));
             }
             ToolRoute::Local => {
                 trace!(tool = %ctx.tool_name, requested = %ctx.requested_name, "Resolved local tool route");
@@ -41,7 +41,7 @@ impl ToolRegistry {
         }
     }
 
-    pub(super) async fn unknown_tool_payload(&self, ctx: &CallContext, lookup_error: Option<anyhow::Error>) -> Value {
+    pub(super) fn unknown_tool_payload(&self, ctx: &CallContext, lookup_error: Option<anyhow::Error>) -> Value {
         if let Some(err) = lookup_error {
             let message = format!("Failed to resolve MCP tool '{}': {err}", ctx.display_name);
             self.record_failure(ctx, message.clone());
@@ -53,7 +53,7 @@ impl ToolRegistry {
             )
             .to_json_value();
         }
-        let (all_tool_names, similar_tools) = self.public_tool_catalog_for_error(&ctx.requested_name).await;
+        let (all_tool_names, similar_tools) = self.public_tool_catalog_for_error(&ctx.requested_name);
         let suggestion = if similar_tools.is_empty() {
             String::new()
         } else {

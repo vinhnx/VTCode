@@ -648,8 +648,7 @@ impl ExecutionContextTracker {
         let rendered_output = output_override
             .map(str::trim)
             .filter(|text| !text.is_empty())
-            .map(str::to_owned)
-            .unwrap_or_else(|| harness.message.clone().unwrap_or_default());
+            .map_or_else(|| harness.message.clone().unwrap_or_default(), str::to_owned);
         let output = Self::exec_session_completion_event(
             &mut self.detached_launches,
             position,

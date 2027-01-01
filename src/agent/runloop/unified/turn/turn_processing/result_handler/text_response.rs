@@ -44,7 +44,7 @@ pub(super) async fn handle_text_response_result(
         repeated_tool_attempts.mark_verification_complete();
     }
     if ctx.tool_registry.completion_verification_pending() && !is_planning_synthesis && !tool_free_synthesis {
-        match ctx.handle_pending_verification_text_response(repeated_tool_attempts, turn_modified_files)? {
+        match ctx.handle_pending_verification_text_response(repeated_tool_attempts, turn_modified_files) {
             PendingVerificationTextOutcome::Block { reason } => {
                 return Ok(TurnHandlerOutcome::Break(TurnLoopResult::Blocked { reason: Some(reason) }));
             }
@@ -190,7 +190,7 @@ pub(super) async fn handle_text_response_result(
         .trim()
         .to_string();
         if ctx.is_planning_active() {
-            if ctx.try_planning_violation_repair(&salvage)? {
+            if ctx.try_planning_violation_repair(&salvage) {
                 return Ok(TurnHandlerOutcome::Continue);
             }
             return ctx

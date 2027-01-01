@@ -34,7 +34,7 @@ pub(crate) async fn apply_model_switch_compaction(
 ) -> Result<()> {
     let ModelRouteSwitch { prev_provider, prev_model, new_provider, new_model } = route;
     let real_switch = is_real_model_switch(&prev_provider, &prev_model, &new_provider, &new_model);
-    let compact_on_model_switch_enabled = vt_cfg.map(|cfg| cfg.agent.harness.compact_on_model_switch).unwrap_or(true);
+    let compact_on_model_switch_enabled = vt_cfg.is_none_or(|cfg| cfg.agent.harness.compact_on_model_switch);
 
     let reasoning_dropped = client_installed
         && real_switch
@@ -75,7 +75,7 @@ pub(crate) async fn apply_model_switch_compaction(
         },
     })
     .await?;
-    let compact_elapsed = compaction_progress.map_or(Duration::ZERO, |progress| progress.finish());
+    let compact_elapsed = compaction_progress.map_or(Duration::ZERO, |item| item.finish());
 
     match outcome {
         ModelSwitchCompactionOutcome::Unchanged => {

@@ -154,9 +154,7 @@ async fn desktop_delivery_does_not_fall_back_to_terminal_attention() {
     };
     let manager = NotificationManager::with_config(config);
 
-    let result = manager.send_message("Session started", &manager.get_config_sync()).await;
-
-    result.unwrap();
+    manager.send_message("Session started", &manager.get_config_sync());
 }
 
 #[cfg(target_os = "macos")]

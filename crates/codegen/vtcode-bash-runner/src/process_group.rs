@@ -242,9 +242,8 @@ pub enum GracefulTerminationResult {
 pub fn is_process_running(pid: u32) -> bool {
     let target_pid = Pid::from_raw(pid as libc::pid_t);
     match signal::kill(target_pid, None::<Signal>) {
-        Ok(()) => true,
         // EPERM = exists but no permission (still running)
-        Err(Errno::EPERM) => true,
+        Ok(()) | Err(Errno::EPERM) => true,
         Err(_) => false,
     }
 }

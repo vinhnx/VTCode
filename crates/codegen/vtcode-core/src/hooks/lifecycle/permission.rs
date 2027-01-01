@@ -55,10 +55,9 @@ fn parse_permission_updates(value: Option<&Value>) -> Vec<PermissionUpdateReques
 fn parse_permission_update(value: &Value) -> Option<PermissionUpdateRequest> {
     let object = value.as_object()?;
     let destination = match object.get("destination").and_then(Value::as_str) {
-        Some("session") => PermissionUpdateDestination::Session,
+        Some("session") | None => PermissionUpdateDestination::Session,
         Some("projectSettings") => PermissionUpdateDestination::ProjectSettings,
         Some(other) => PermissionUpdateDestination::Unsupported(other.to_owned()),
-        None => PermissionUpdateDestination::Session,
     };
 
     let rules = |key| parse_rules(object.get(key));

@@ -51,8 +51,7 @@ fn on_wire_schema_tokens(catalog: &SessionToolCatalog, config: SessionToolsConfi
                 description: &entry.description,
                 parameters: &entry.parameters,
             })
-            .map(|s| s.len().div_ceil(4))
-            .unwrap_or(0)
+            .map_or(0, |s| s.len().div_ceil(4))
         })
         .sum()
 }

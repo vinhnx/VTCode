@@ -205,12 +205,11 @@ pub struct ResolvedCustomProviderProfile {
 impl ResolvedCustomProviderProfile {
     fn from_layers(defaults: &CustomProviderProfileConfig, profile: Option<&CustomProviderProfileConfig>) -> Self {
         let fallback_profile;
-        let profile = match profile {
-            Some(profile) => profile,
-            None => {
-                fallback_profile = CustomProviderProfileConfig::default();
-                &fallback_profile
-            }
+        let profile = if let Some(profile) = profile {
+            profile
+        } else {
+            fallback_profile = CustomProviderProfileConfig::default();
+            &fallback_profile
         };
 
         Self {

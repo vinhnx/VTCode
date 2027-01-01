@@ -188,7 +188,7 @@ impl TurnContext<'_> {
             // The boundary handler may await goal validation or persistence.
             // Drain once more without awaiting so a control that arrived during
             // those waits cannot slip through to plan approval or completion.
-            if !self.drain_late_final_steering()? {
+            if !self.drain_late_final_steering() {
                 break;
             }
         }
@@ -198,13 +198,13 @@ impl TurnContext<'_> {
     /// Reject follow-ups that arrived after the final boundary's application
     /// phase, but preserve controls observed during its awaits. Returns true
     /// when those controls still need the normal boundary handler.
-    fn drain_late_final_steering(&mut self) -> anyhow::Result<bool> {
+    fn drain_late_final_steering(&mut self) -> bool {
         let Some(mut receiver) = self.runtime_steering.take_receiver() else {
             let interrupt = self.runtime_steering.has_deferred_control_interrupt();
             if !interrupt {
                 self.runtime_steering.clear_deferred_control_messages();
             }
-            return Ok(interrupt);
+            return interrupt;
         };
         let mut pending = Vec::new();
         while let Ok(message) = receiver.try_recv() {
@@ -234,7 +234,7 @@ impl TurnContext<'_> {
         if !interrupt {
             self.runtime_steering.clear_deferred_control_messages();
         }
-        Ok(interrupt)
+        interrupt
     }
 
     /// Drain and admit steering received during the in-flight final response,
@@ -300,7 +300,7 @@ impl TurnContext<'_> {
         // Validation may await the goal tracker. Preserve the existing
         // late-follow-up rejection contract, but do not discard controls that
         // arrived during the wait: an interrupt must force another boundary.
-        if self.drain_late_final_steering()? {
+        if self.drain_late_final_steering() {
             return Ok(true);
         }
         self.runtime_steering.close_admission();

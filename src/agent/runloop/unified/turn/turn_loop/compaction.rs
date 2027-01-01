@@ -146,9 +146,7 @@ pub(super) async fn compact_before_request(
             crate::agent::runloop::unified::turn::compaction::CompactionRequest::Auto,
         )
         .await;
-        let auto_elapsed = auto_progress
-            .map(|guard| guard.finish())
-            .unwrap_or_else(|| auto_start.elapsed());
+        let auto_elapsed = auto_progress.map_or_else(|| auto_start.elapsed(), |guard| guard.finish());
         match auto_result {
             Ok(Some(outcome)) => {
                 repeated_tool_attempts.clear_navigation_evidence();

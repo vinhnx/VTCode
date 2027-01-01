@@ -226,7 +226,7 @@ async fn checkpoint_turn(s: &mut Session<'_>, turn: FinishedTurn<'_>) -> Phase<S
     let (ctrl_c_state, ctrl_c_notify) = (s.ctrl_c_state.clone(), s.ctrl_c_notify.clone());
     let persisted =
         crate::agent::runloop::unified::stop_requests::await_with_stop(&ctrl_c_state, &ctrl_c_notify, async {
-            vtcode_core::tools::cache::FILE_CACHE.check_pressure_and_evict().await;
+            vtcode_core::tools::cache::FILE_CACHE.check_pressure_and_evict();
             s.execution.tool_result_cache.write().await.check_pressure_and_evict();
             s.persist_primary_agent();
             persist_turn_tail(s, turn).await

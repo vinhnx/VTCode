@@ -29,9 +29,8 @@ async fn cancellation_drops_progress_scope_and_emits_matching_finish() {
         let _guard = worker_handle.begin_progress(ProgressPhase::WaitingForModel);
         std::future::pending::<()>().await;
     });
-    let operation = match rx.recv().await.unwrap() {
-        InlineCommand::UpdateProgress(ProgressUpdate::Begin { operation, .. }) => operation,
-        _ => panic!("expected progress begin"),
+    let InlineCommand::UpdateProgress(ProgressUpdate::Begin { operation, .. }) = rx.recv().await.unwrap() else {
+        panic!("expected progress begin")
     };
     worker.abort();
     assert!(worker.await.unwrap_err().is_cancelled());

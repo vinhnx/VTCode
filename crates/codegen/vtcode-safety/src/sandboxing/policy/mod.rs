@@ -581,7 +581,7 @@ impl SandboxPolicy {
                 sensitive_paths
             }
             Self::DangerFullAccess | Self::ExternalSandbox { .. } => self.sensitive_paths(),
-            _ => {
+            Self::ReadOnly { .. } => {
                 let scan_roots = [cwd.to_path_buf()];
                 let mut sensitive_paths = self.sensitive_paths();
                 sensitive_paths.extend(workspace_env_sensitive_paths(&scan_roots));

@@ -192,27 +192,7 @@ impl TerminalProcess {
                 } else {
                     let _wake = wake_rx.recv_timeout(PROCESS_POLL_INTERVAL);
                 }
-                if !worker_closing.load(Ordering::Acquire) {
-                    // The shell leads its session, so its group id is its pid.
-                    let group = master.process_group_leader().and_then(|id| u32::try_from(id).ok());
-                    let job = !reaped && group.is_some_and(|group| Some(group) != child.process_id());
-                    if worker_foreground_job.swap(job, Ordering::AcqRel) && !job {
-                        // A command may be waiting for the prompt to return.
-                        let _woken = events_out.wake.try_send(());
-                    }
-                    let size = match worker_resize.lock() {
-                        Ok(mut pending) => pending.take(),
-                        Err(error) => error.into_inner().take(),
-                    };
-                    if let Some(size) = size {
-                        match master.resize(size) {
-                            Ok(()) => {}
-                            Err(error) => {
-                                events_out.send(TerminalProcessEvent::Error(format!("Terminal resize: {error}")));
-                            }
-                        }
-                    }
-                } else {
+                if worker_closing.load(Ordering::Acquire) {
                     // The foreground job may be in a different group from
                     // the shell. Both are still anchored to this live PTY.
                     let pid = child.process_id();
@@ -248,6 +228,25 @@ impl TerminalProcess {
                         }
                     }
                     break;
+                }
+                // The shell leads its session, so its group id is its pid.
+                let group = master.process_group_leader().and_then(|id| u32::try_from(id).ok());
+                let job = !reaped && group.is_some_and(|group| Some(group) != child.process_id());
+                if worker_foreground_job.swap(job, Ordering::AcqRel) && !job {
+                    // A command may be waiting for the prompt to return.
+                    let _woken = events_out.wake.try_send(());
+                }
+                let size = match worker_resize.lock() {
+                    Ok(mut pending) => pending.take(),
+                    Err(error) => error.into_inner().take(),
+                };
+                if let Some(size) = size {
+                    match master.resize(size) {
+                        Ok(()) => {}
+                        Err(error) => {
+                            events_out.send(TerminalProcessEvent::Error(format!("Terminal resize: {error}")));
+                        }
+                    }
                 }
             }
             finished.store(true, Ordering::Release);

@@ -62,8 +62,7 @@ pub(crate) fn prompt_lightweight_model(
 
 fn model_options(provider: Provider, default_model: &str) -> Vec<String> {
     let mut options: Vec<String> = model_helpers::supported_for(provider.as_ref())
-        .map(|list| list.iter().map(|model| (*model).to_owned()).collect())
-        .unwrap_or_default();
+        .map_or_default(|list| list.iter().map(|model| (*model).to_owned()).collect());
 
     if options.is_empty() {
         options.push(default_model.to_owned());
@@ -170,12 +169,11 @@ fn prompt_model_text(
         return Ok(default_model.to_owned());
     }
 
-    match trimmed.parse::<ModelId>() {
-        Ok(id) => Ok(id.as_str().into_owned()),
-        Err(_) => {
-            renderer.line(MessageStyle::Info, "Unrecognized model identifier. It will be saved as entered.")?;
-            Ok(trimmed.to_owned())
-        }
+    if let Ok(id) = trimmed.parse::<ModelId>() {
+        Ok(id.as_str().into_owned())
+    } else {
+        renderer.line(MessageStyle::Info, "Unrecognized model identifier. It will be saved as entered.")?;
+        Ok(trimmed.to_owned())
     }
 }
 
@@ -194,8 +192,7 @@ fn prompt_lightweight_model_text(renderer: &mut AnsiRenderer, options: &[Lightwe
         return Ok(options
             .iter()
             .find(|option| option.label == "Use main model")
-            .map(|option| option.value.clone())
-            .unwrap_or_default());
+            .map_or_default(|option| option.value.clone()));
     }
     if let Some(option) = select_numbered_option(options, trimmed) {
         return Ok(option.value.clone());
@@ -208,8 +205,7 @@ fn prompt_lightweight_model_text(renderer: &mut AnsiRenderer, options: &[Lightwe
 fn display_model_label(model: &str) -> String {
     model
         .parse::<ModelId>()
-        .map(|model_id| model_id.display_name().to_string())
-        .unwrap_or_else(|_| model.to_string())
+        .map_or_else(|_| model.to_string(), |model_id| model_id.display_name().to_string())
 }
 
 fn explicit_lightweight_subtitle(provider: Provider, model: &str, auto_model: &str) -> String {

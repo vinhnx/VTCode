@@ -150,8 +150,8 @@ impl LoggingClientHandler {
             }
         } else {
             let message_str = match &request {
-                ElicitRequestParams::FormElicitationParams { message, .. } => message.as_str(),
-                ElicitRequestParams::UrlElicitationParams { message, .. } => message.as_str(),
+                ElicitRequestParams::FormElicitationParams { message, .. }
+                | ElicitRequestParams::UrlElicitationParams { message, .. } => message.as_str(),
                 _ => "unknown",
             };
             info!(
@@ -175,8 +175,7 @@ impl LoggingClientHandler {
             redacted_payload
                 .get("message")
                 .and_then(Value::as_str)
-                .map(str::to_owned)
-                .unwrap_or_else(|| redacted_payload.to_string()),
+                .map_or_else(|| redacted_payload.to_string(), str::to_owned),
         );
         let payload = sanitize_provider_diagnostic(redacted_payload.to_string());
 

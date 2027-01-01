@@ -60,7 +60,7 @@ impl ToolRegistry {
 
     pub(super) async fn execute_get_errors(&self, args: Value) -> Result<Value> {
         let scope = args.get("scope").and_then(|v| v.as_str()).unwrap_or("archive");
-        let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(5) as usize;
+        let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(5) as usize;
         let error_patterns = crate::tools::constants::ERROR_DETECTION_PATTERNS;
 
         let mut error_report = json!({

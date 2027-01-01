@@ -472,10 +472,10 @@ fn strip_verify_remark(command: &str) -> &str {
 fn expects_subshell(command: &str) -> bool {
     let mut words = command.split_whitespace().rev();
     match (words.next(), words.next()) {
-        (Some("!" | "time" | "coproc" | "if" | "then" | "else" | "elif" | "do" | "while" | "until") | None, _) => true,
+        (Some("!" | "time" | "coproc" | "if" | "then" | "else" | "elif" | "do" | "while" | "until") | None, _)
+        | (Some(_), Some("coproc" | "repeat")) => true,
         // `time -p`, `coproc NAME`, and zsh's `repeat COUNT`.
         (Some(option), Some("time")) => option.starts_with('-'),
-        (Some(_), Some("coproc" | "repeat")) => true,
         _ => false,
     }
 }

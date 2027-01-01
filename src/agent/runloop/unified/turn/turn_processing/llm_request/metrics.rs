@@ -344,9 +344,7 @@ pub(super) fn estimate_tool_schema_tokens(tools: &[ToolDefinition]) -> usize {
         .iter()
         .map(|tool| {
             buf.clear();
-            serde_json::to_writer(&mut buf, tool)
-                .map(|_| heuristic_tokens_from_byte_len(buf.len()))
-                .unwrap_or(0)
+            serde_json::to_writer(&mut buf, tool).map_or(0, |_| heuristic_tokens_from_byte_len(buf.len()))
         })
         .sum()
 }

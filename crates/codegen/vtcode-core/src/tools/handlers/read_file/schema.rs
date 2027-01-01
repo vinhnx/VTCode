@@ -2,8 +2,8 @@
 
 use serde_json::{Value, json};
 
-pub(super) fn read_file_schema() -> Option<Value> {
-    Some(json!({
+pub(super) fn read_file_schema() -> Value {
+    json!({
         "type": "object",
         "properties": {
             "file_path": {
@@ -153,5 +153,5 @@ pub(super) fn read_file_schema() -> Option<Value> {
                 "description": "Video only: frame width (px); never upscaled past source."
             }
         }
-    }))
+    })
 }

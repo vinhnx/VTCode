@@ -111,9 +111,7 @@ mod tests {
             let (transport, _stderr) =
                 create_stdio_transport_with_stderr(OsStr::new("/bin/sh"), &args, working_dir, &env).unwrap();
             let contents = child_env_dump(transport, &dump).await.unwrap();
-            let expected = working_dir
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| std::env::current_dir().unwrap());
+            let expected = working_dir.map_or_else(|| std::env::current_dir().unwrap(), Path::to_path_buf);
             assert_eq!(
                 vtcode_commons::canonicalize(contents).unwrap(),
                 vtcode_commons::canonicalize(expected).unwrap()

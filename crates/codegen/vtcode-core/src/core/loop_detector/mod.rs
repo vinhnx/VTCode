@@ -406,10 +406,7 @@ impl LoopDetector {
                 self.readonly_streak
             );
             let now = Instant::now();
-            let should_warn = self
-                .last_warning
-                .map(|last| now.duration_since(last).as_secs() > 30)
-                .unwrap_or(true);
+            let should_warn = self.last_warning.is_none_or(|last| now.duration_since(last).as_secs() > 30);
 
             if should_warn {
                 self.last_warning = Some(now);
@@ -527,10 +524,7 @@ impl LoopDetector {
         // Soft limit - warning with cooldown and alternative suggestions
         if count >= max_calls {
             let now = Instant::now();
-            let should_warn = self
-                .last_warning
-                .map(|last| now.duration_since(last).as_secs() > 30)
-                .unwrap_or(true);
+            let should_warn = self.last_warning.is_none_or(|last| now.duration_since(last).as_secs() > 30);
 
             if should_warn {
                 self.last_warning = Some(now);

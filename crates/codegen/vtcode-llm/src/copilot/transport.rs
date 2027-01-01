@@ -237,7 +237,12 @@ impl PendingRequestGuard {
 
 impl Drop for PendingRequestGuard {
     fn drop(&mut self) {
-        drop(self.pending.lock().unwrap_or_else(|error| error.into_inner()).remove(&self.id));
+        drop(
+            self.pending
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .remove(&self.id),
+        );
     }
 }
 
@@ -295,7 +300,7 @@ fn spawn_stderr_logger(stderr: ChildStderr) {
                         truncated,
                         "{}",
                         safe_line
-                    )
+                    );
                 }
                 Err(error) => {
                     tracing::warn!(
@@ -351,7 +356,7 @@ fn spawn_reader(
             // Extract tx before releasing the lock so `tx.send` runs lock-free.
             if let Some(id) = response_id(&message) {
                 let result = extract_rpc_result(&message);
-                let tx = pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                let tx = pending.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&id);
                 if let Some(tx) = tx {
                     let _ = tx.send(result);
                 }
@@ -360,7 +365,11 @@ fn spawn_reader(
 
             // Clone the handler Arc out of the lock so the lock is released
             // before the handler runs (prevents re-entrancy / call-site latency).
-            if let Some(handler) = notification_handler.lock().unwrap_or_else(|e| e.into_inner()).as_ref().cloned()
+            if let Some(handler) = notification_handler
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .as_ref()
+                .cloned()
                 && let Err(e) = handler(message)
             {
                 tracing::warn!("stdio transport: notification handler error: {e}");
@@ -403,7 +412,7 @@ pub(super) fn trim_line_ending(mut line: &[u8]) -> &[u8] {
 fn fail_pending_requests(pending: &PendingRequestStore, reason: &str) {
     let senders: Vec<_> = pending
         .lock()
-        .unwrap_or_else(|error| error.into_inner())
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .drain()
         .map(|(_, sender)| sender)
         .collect();

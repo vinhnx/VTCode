@@ -260,8 +260,7 @@ fn seccomp_profile_from_runtime_config(
     } else {
         match seccomp_cfg.profile {
             SeccompProfilePreset::Strict => SeccompProfile::strict(),
-            SeccompProfilePreset::Permissive => SeccompProfile::permissive(),
-            SeccompProfilePreset::Disabled => SeccompProfile::permissive(),
+            SeccompProfilePreset::Permissive | SeccompProfilePreset::Disabled => SeccompProfile::permissive(),
         }
     };
 

@@ -128,7 +128,7 @@ impl OpenRouterProvider {
             base_url,
             timeouts.unwrap_or_default(),
             model_behavior,
-            openrouter.map(|c| c.attribution).unwrap_or_default(),
+            openrouter.map_or_default(|c| c.attribution),
         )
     }
 
@@ -169,7 +169,7 @@ impl OpenRouterProvider {
     }
 
     fn request_includes_tools(request: &LLMRequest) -> bool {
-        request.tools.as_ref().map(|tools| !tools.is_empty()).unwrap_or(false)
+        request.tools.as_ref().is_some_and(|tools| !tools.is_empty())
     }
 
     fn enforce_tool_capabilities<'a>(&'a self, request: &'a LLMRequest) -> Cow<'a, LLMRequest> {

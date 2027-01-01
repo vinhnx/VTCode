@@ -133,9 +133,7 @@ fn handle_non_plan_response(
         );
     }
 
-    let explicit_questions = response_text
-        .map(|text| !extract_interview_questions(text).is_empty())
-        .unwrap_or(false);
+    let explicit_questions = response_text.is_some_and(|text| !extract_interview_questions(text).is_empty());
     if explicit_questions {
         if gate.allow_interview {
             plan_session.mark_interview_shown();

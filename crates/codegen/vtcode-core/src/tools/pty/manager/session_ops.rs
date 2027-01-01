@@ -74,7 +74,7 @@ impl PtyManager {
             writer.flush().context("failed to flush PTY session input")?;
         }
 
-        let written = data.len() + if append_newline { 1 } else { 0 };
+        let written = data.len() + usize::from(append_newline);
         Ok(written)
     }
 

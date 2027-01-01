@@ -83,8 +83,7 @@ pub fn mutation_target_paths(tool_name: &str, args: &Value) -> Vec<PathBuf> {
             .ok()
             .flatten()
             .and_then(|decoded| Patch::parse(&decoded.text).ok())
-            .map(|patch| patch_mutation_target_paths(&patch))
-            .unwrap_or_default();
+            .map_or_default(|patch| patch_mutation_target_paths(&patch));
     }
 
     const SINGULAR_KEYS: [&str; 7] = [

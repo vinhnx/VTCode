@@ -197,14 +197,13 @@ fn extract_entry_names(result: &serde_json::Value) -> Vec<String> {
     result
         .get("items")
         .and_then(|items| items.as_array())
-        .map(|entries| {
+        .map_or_default(|entries| {
             entries
                 .iter()
                 .filter_map(|entry| entry.get("name").and_then(|name| name.as_str()))
-                .map(|name| name.to_string())
+                .map(ToString::to_string)
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -113,12 +113,13 @@ pub(crate) fn dispatch_rebindable_action(session: &mut Session, action: Action) 
         }
         // Panel visibility lives on the AppSession layer, which dispatches
         // these before the core action dispatch.
-        Action::ToggleTaskPanel | Action::ToggleQueuePanel => None,
+        Action::ToggleTaskPanel
+        | Action::ToggleQueuePanel
+        | Action::OpenTranscriptReview
+        | Action::ToggleTranscriptRenderMode => None,
         // Transcript review visibility lives on the AppSession layer, which
         // handles this action before delegating to the core session.
-        Action::OpenTranscriptReview => None,
         // Transcript review render mode is also owned by the AppSession layer.
-        Action::ToggleTranscriptRenderMode => None,
         Action::GeneratePromptSuggestion => {
             if !session.input_enabled {
                 return None;

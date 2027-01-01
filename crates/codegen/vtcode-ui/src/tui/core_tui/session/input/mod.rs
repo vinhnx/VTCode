@@ -706,7 +706,7 @@ impl Session {
     /// Returns `None` when no mode name is set so modeless chrome is unchanged.
     fn primary_mode_color(&self) -> Option<Color> {
         self.primary_mode_name()?;
-        let fallback = self.theme.primary.map(ratatui_color_from_ansi).unwrap_or(Color::LightMagenta);
+        let fallback = self.theme.primary.map_or(Color::LightMagenta, ratatui_color_from_ansi);
         super::super::style::agent_color_style(self.header_context.primary_agent_color.as_deref(), fallback).fg
     }
 

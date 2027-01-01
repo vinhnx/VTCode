@@ -57,8 +57,7 @@ fn header_hides_primary_agent_by_default_bottom_pill_keeps_it() {
 
         let bottom = session
             .render_input_status_line(VIEW_WIDTH)
-            .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-            .unwrap_or_default();
+            .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
         assert!(
             bottom.contains("• Reviewer"),
             "hide_header={hide_header}: bottom pill is the canonical mode home, got: {bottom}"

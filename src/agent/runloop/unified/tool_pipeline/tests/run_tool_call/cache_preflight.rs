@@ -164,11 +164,11 @@ async fn test_run_tool_call_command_session_git_diff_uses_cache_on_repeat() {
     let mut second_stable = second_output.clone();
     let first_wall_time = first_stable
         .get("wall_time")
-        .and_then(|value| value.as_f64())
+        .and_then(Value::as_f64)
         .expect("first output should include wall_time");
     let second_wall_time = second_stable
         .get("wall_time")
-        .and_then(|value| value.as_f64())
+        .and_then(Value::as_f64)
         .expect("second output should include wall_time");
     assert!(first_wall_time >= 0.0);
     assert!(second_wall_time >= 0.0);

@@ -131,8 +131,8 @@ pub fn disclose_app_resource(data: &McpResourceData) -> McpAppDisclosure {
     McpAppDisclosure {
         uri: data.uri.clone(),
         mime_type: data.contents.first().and_then(|content| match content {
-            ResourceContents::TextResourceContents { mime_type, .. } => mime_type.clone(),
-            ResourceContents::BlobResourceContents { mime_type, .. } => mime_type.clone(),
+            ResourceContents::TextResourceContents { mime_type, .. }
+            | ResourceContents::BlobResourceContents { mime_type, .. } => mime_type.clone(),
             _ => None,
         }),
         bytes: data
@@ -149,10 +149,10 @@ pub fn disclose_app_resource(data: &McpResourceData) -> McpAppDisclosure {
             .contents
             .iter()
             .find_map(|content| {
-                let meta = match content {
-                    ResourceContents::TextResourceContents { meta, .. } => meta,
-                    ResourceContents::BlobResourceContents { meta, .. } => meta,
-                    _ => return None,
+                let (ResourceContents::TextResourceContents { meta, .. }
+                | ResourceContents::BlobResourceContents { meta, .. }) = content
+                else {
+                    return None;
                 };
                 parse_ui_resource_meta(meta.as_ref().map(|meta| &meta.0))
             })

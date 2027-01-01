@@ -316,7 +316,7 @@ fn spawn_agent_palette_and_background_refresh(
             handle_for_agents.configure_agent_palette(
                 specs
                     .into_iter()
-                    .filter(|spec| spec.is_subagent())
+                    .filter(vtcode_config::SubagentSpec::is_subagent)
                     .map(|spec| AgentPaletteItem {
                         name: spec.name,
                         description: Some(spec.description),
@@ -342,8 +342,7 @@ fn spawn_agent_palette_and_background_refresh(
     let controller_for_subprocesses = controller;
     let exec_sessions_for_subprocesses = exec_sessions;
     let refresh_interval_ms = vt_cfg
-        .map(|cfg| cfg.subagents.background.refresh_interval_ms)
-        .unwrap_or(2_000)
+        .map_or(2_000, |cfg| cfg.subagents.background.refresh_interval_ms)
         .max(250);
     BackgroundTaskGuard::new(tokio::spawn(async move {
         let refresh = async move {

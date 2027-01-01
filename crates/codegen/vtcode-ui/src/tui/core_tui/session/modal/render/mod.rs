@@ -325,8 +325,7 @@ pub(crate) fn render_modal_body(
             ModalSection::Search => {
                 let rows = context
                     .search
-                    .map(|s| if s.label.is_empty() { 1 } else { 2 })
-                    .unwrap_or(2)
+                    .map_or(2, |s| if s.label.is_empty() { 1 } else { 2 })
                     .min(area.height);
                 constraints.push(Constraint::Length(rows));
             }

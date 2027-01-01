@@ -159,8 +159,7 @@ impl MergeGatewayProvider {
             .or_else(|| value.get("tool_use_id"))
             .or_else(|| value.get("tool_call_id"))
             .and_then(Value::as_str)
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(generate_tool_call_id);
+            .map_or_else(generate_tool_call_id, ToOwned::to_owned);
 
         let name = value
             .get("name")

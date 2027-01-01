@@ -381,7 +381,7 @@ impl ContinuationController {
                 .items
                 .iter()
                 .map(|item| Milestone {
-                    id: item.index.map(|i| i.to_string()).unwrap_or_else(|| item.description.clone()),
+                    id: item.index.map_or_else(|| item.description.clone(), |i| i.to_string()),
                     description: item.description.clone(),
                     status: milestone_status_from_str(&item.status),
                 })
@@ -633,11 +633,11 @@ pub(super) fn build_verification_failure_payload(failure: &VerificationResult) -
 fn build_verification_failure_prompt(failure: &VerificationResult) -> String {
     let mut prompt = build_verification_failure_summary(failure);
     prompt.push_str(&verification_failure_shape_note(failure));
-    if !failure.output.trim().is_empty() {
+    if failure.output.trim().is_empty() {
+        prompt.push_str(" Fix the failure and run verification again.");
+    } else {
         prompt.push_str(" Fix the failure and run verification again. Command output:\n");
         prompt.push_str(failure.output.trim());
-    } else {
-        prompt.push_str(" Fix the failure and run verification again.");
     }
     prompt
 }

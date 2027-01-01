@@ -201,6 +201,6 @@ async fn sync_workspace_trust_prompt_policy(s: &mut Session<'_>) -> Result<()> {
         None => load_workspace_trust_level(&s.config.workspace).await?,
     };
     let enforce_safe_mode_prompts = should_enforce_safe_mode_prompts(s.full_auto, false, workspace_trust_level);
-    s.tool_registry.set_enforce_safe_mode_prompts(enforce_safe_mode_prompts).await;
+    s.tool_registry.set_enforce_safe_mode_prompts(enforce_safe_mode_prompts);
     Ok(())
 }

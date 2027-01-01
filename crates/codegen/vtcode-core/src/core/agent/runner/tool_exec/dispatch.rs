@@ -174,7 +174,7 @@ impl AgentRunner {
                             res,
                             &tool_call_item,
                             is_gemini,
-                        )?;
+                        );
                     } else {
                         let category = e.category;
                         let should_halt = apply_tool_failure_halt_policy(&mut runtime.state, category);
@@ -267,7 +267,7 @@ impl AgentRunner {
                         res,
                         &tool_call_item,
                         is_gemini,
-                    )?;
+                    );
                     Ok(None)
                 } else {
                     // Main failure and fallback failed / not present

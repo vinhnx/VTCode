@@ -132,8 +132,8 @@ pub(crate) fn discover_metadata_under_root(root: &SkillRoot, outcome: &mut Skill
                 match root.kind {
                     SkillRootKind::Skills => {}
                     SkillRootKind::Tools => {
-                        if let Ok(Some(tool)) = try_load_tool_from_dir(&path, root.scope) {
-                            outcome.skills.push(tool);
+                        if let Ok(tool) = CliToolBridge::from_directory(&path) {
+                            outcome.skills.push(tool_config_to_metadata(&tool.config, root.scope));
                         }
                     }
                     // A plugin directory is a unit: once it loads, the walk never
@@ -171,16 +171,6 @@ fn read_skill_metadata(path: &Path, scope: SkillScope) -> Result<SkillMetadata> 
     })
 }
 
-/// Load a CLI tool directory; a directory that is not a tool yields `None`
-/// unless it declares itself one with `tool.json`.
-fn try_load_tool_from_dir(path: &Path, scope: SkillScope) -> Result<Option<SkillMetadata>> {
-    match CliToolBridge::from_directory(path) {
-        Ok(tool) => tool_config_to_metadata(&tool.config, scope).map(Some),
-        Err(err) if path.join("tool.json").exists() => Err(err),
-        Err(_) => Ok(None),
-    }
-}
-
 /// Load a portable Agent Plugin from `path` and add its skills to `outcome`.
 /// Returns `false` when `path` is not a valid plugin.
 fn ingest_plugin_skills(path: &Path, scope: SkillScope, outcome: &mut SkillLoadOutcome) -> bool {
@@ -198,8 +188,8 @@ fn ingest_plugin_skills(path: &Path, scope: SkillScope, outcome: &mut SkillLoadO
     true
 }
 
-pub(crate) fn tool_config_to_metadata(config: &CliToolConfig, scope: SkillScope) -> Result<SkillMetadata> {
-    Ok(SkillMetadata {
+pub(crate) fn tool_config_to_metadata(config: &CliToolConfig, scope: SkillScope) -> SkillMetadata {
+    SkillMetadata {
         name: config.name.clone(),
         description: config.description.clone(),
         short_description: None,
@@ -208,5 +198,5 @@ pub(crate) fn tool_config_to_metadata(config: &CliToolConfig, scope: SkillScope)
         // Here we use executable path or tool directory.
         scope,
         manifest: None, // CLI tools don't have a manifest in the same sense, or we could synthesize one
-    })
+    }
 }

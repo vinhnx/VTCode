@@ -15,7 +15,7 @@ fn rendered_wide_session_text(session: &mut AppSession) -> String {
     SessionWidget::new(&mut session.core)
         .layout_mode(LayoutMode::Wide)
         .render(area, &mut buffer);
-    buffer.content().iter().map(|cell| cell.symbol()).collect::<String>()
+    buffer.content().iter().map(|item| item.symbol()).collect::<String>()
 }
 
 #[test]

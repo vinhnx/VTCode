@@ -292,8 +292,7 @@ async fn empty_model_response_after_recovery_is_visible_and_blocked() {
         .iter()
         .rev()
         .find(|message| message.role == uni::MessageRole::Assistant)
-        .map(|message| message.content.as_text().trim().to_string())
-        .unwrap_or_default();
+        .map_or_default(|message| message.content.as_text().trim().to_string());
     assert!(!final_text.is_empty(), "recovery must not leave an empty final response");
 }
 
@@ -616,8 +615,7 @@ async fn tool_free_recovery_retries_on_contract_violation_then_salvages() {
         .iter()
         .rev()
         .find(|m| m.role == uni::MessageRole::Assistant)
-        .map(|m| m.content.as_text().to_string())
-        .unwrap_or_default();
+        .map_or_default(|m| m.content.as_text().to_string());
     assert!(final_text.contains("Here is my plan:"), "expected salvaged prose, got: {final_text}");
     assert!(
         !final_text.contains(RECOVERY_SYNTHESIS_FALLBACK_FINAL_ANSWER),

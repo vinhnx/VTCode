@@ -88,7 +88,7 @@ fn decode_source(value: u8) -> ColorOutputPolicySource {
 }
 
 fn no_color_env_active_from(value: Option<OsString>) -> bool {
-    value.map(|v| !v.is_empty()).unwrap_or(false)
+    value.is_some_and(|v| !v.is_empty())
 }
 
 /// Returns true when NO_COLOR is present and non-empty.

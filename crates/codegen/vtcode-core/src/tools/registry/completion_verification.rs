@@ -464,10 +464,9 @@ impl ToolRegistry {
 
     pub fn unverified_completion_reason(&self) -> String {
         let state = self.harness_context.completion_verification.lock();
-        let evidence = state
-            .evidence
-            .back()
-            .map(|entry| {
+        let evidence = state.evidence.back().map_or_else(
+            || " No terminal verifier evidence was observed.".to_string(),
+            |entry| {
                 let outcome = match entry.exit_code {
                     Some(code) => format!("exited with code {code}"),
                     None => "has not reported an exit code".to_string(),
@@ -478,8 +477,8 @@ impl ToolRegistry {
                     " Code changed after it started, so its result no longer counts."
                 };
                 format!(" Last command: `{}` {outcome}.{stale}", entry.command)
-            })
-            .unwrap_or_else(|| " No terminal verifier evidence was observed.".to_string());
+            },
+        );
         let remaining = state.required_commands.iter().find(|command| !state.command_passed(command));
         let required = remaining.map_or_else(String::new, |command| {
             let preview = vtcode_commons::formatting::truncate_within(command, 1024, "...");
@@ -758,7 +757,6 @@ impl ToolRegistry {
         }
         match crate::tools::file_ops::diff_output_has_effective_change(output) {
             Some(false) if !exec_changed => return,
-            Some(false) | Some(true) => {}
             None if output.get("success").and_then(Value::as_bool) != Some(true)
                 && output.get("exit_code").and_then(Value::as_i64) != Some(0)
                 && command_args::session_id_text(output).is_none()
@@ -769,7 +767,7 @@ impl ToolRegistry {
             {
                 return;
             }
-            None => {}
+            Some(false) | Some(true) | None => {}
         }
         let mut state = self.harness_context.completion_verification.lock();
         state.mutate_with(name, output);

@@ -40,7 +40,7 @@ pub(crate) async fn handle_manage_plugins(
     if matches!(outcome, PluginCommandOutcome::Installed { .. } | PluginCommandOutcome::Removed { .. }) {
         refresh_plugin_mcp_runtime(s).await?;
     }
-    apply_plugin_command_outcome(s, outcome).await
+    apply_plugin_command_outcome(s, outcome)
 }
 
 /// Rebuild the live MCP configuration so newly installed or removed plugin
@@ -69,20 +69,13 @@ async fn refresh_plugin_mcp_runtime(s: &mut Session<'_>) -> Result<()> {
     Ok(())
 }
 
-async fn apply_plugin_command_outcome(
-    s: &mut Session<'_>,
-    outcome: PluginCommandOutcome,
-) -> Result<SlashCommandControl> {
+fn apply_plugin_command_outcome(s: &mut Session<'_>, outcome: PluginCommandOutcome) -> Result<SlashCommandControl> {
     match outcome {
-        PluginCommandOutcome::Handled { message } => {
-            s.renderer.line(MessageStyle::Info, &message)?;
-            Ok(SlashCommandControl::Continue)
-        }
         PluginCommandOutcome::Installed { message } => {
             s.renderer.line(MessageStyle::Output, &message)?;
             Ok(SlashCommandControl::Continue)
         }
-        PluginCommandOutcome::Removed { message } => {
+        PluginCommandOutcome::Handled { message } | PluginCommandOutcome::Removed { message } => {
             s.renderer.line(MessageStyle::Info, &message)?;
             Ok(SlashCommandControl::Continue)
         }
@@ -95,7 +88,7 @@ async fn apply_plugin_command_outcome(
 
 async fn execute_plugin_action(s: &mut Session<'_>, action: PluginCommandAction) -> Result<()> {
     let outcome = handle_plugin_command(action, s.config.workspace.clone()).await?;
-    let _ = apply_plugin_command_outcome(s, outcome).await?;
+    let _ = apply_plugin_command_outcome(s, outcome)?;
     Ok(())
 }
 

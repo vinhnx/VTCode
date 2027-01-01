@@ -613,16 +613,13 @@ impl InlineSession {
         let Some(mut worker) = self.worker.take() else {
             return true;
         };
-        let result = tokio::time::timeout(timeout, &mut worker).await;
-        match result {
-            Ok(_) => true,
-            Err(_) => {
-                worker.abort();
-                // Give abort a brief moment to run drop handlers.
-                let _ = tokio::time::timeout(std::time::Duration::from_millis(50), worker).await;
-                false
-            }
+        let exited = tokio::time::timeout(timeout, &mut worker).await.is_ok();
+        if !exited {
+            worker.abort();
+            // Give abort a brief moment to run drop handlers.
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(50), worker).await;
         }
+        exited
     }
 
     pub fn set_skip_confirmations(&mut self, skip: bool) {

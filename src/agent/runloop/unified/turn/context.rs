@@ -134,8 +134,7 @@ impl PreparedAssistantToolCall {
         self.raw_call
             .function
             .as_ref()
-            .map(|function| function.name.as_str())
-            .unwrap_or(self.raw_call.call_type.as_str())
+            .map_or(self.raw_call.call_type.as_str(), |function| function.name.as_str())
     }
 
     pub(crate) fn args(&self) -> Option<&serde_json::Value> {

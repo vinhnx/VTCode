@@ -44,13 +44,13 @@ pub(super) async fn handle_empty_result(
             // falls through to the handoff below.
             if facts.dropped_tool_calls
                 && let Some(voided) = facts.voided_text.as_deref()
-                && ctx.try_planning_violation_repair(voided)?
+                && ctx.try_planning_violation_repair(voided)
             {
                 return Ok(TurnHandlerOutcome::Continue);
             }
             // Every response failure uses the same persisted admission
             // allowance; private reasoning never becomes a draft.
-            if ctx.try_planning_empty_output_salvage(&facts)? {
+            if ctx.try_planning_empty_output_salvage(&facts) {
                 return Ok(TurnHandlerOutcome::Continue);
             }
             // Keep the detail honest: only a response with neither

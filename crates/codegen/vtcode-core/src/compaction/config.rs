@@ -105,8 +105,7 @@ impl CompactionRoutePolicy {
         ROUTE_POLICIES
             .iter()
             .find(|(provider, model_match, _)| provider_name.contains(provider) && model.contains(model_match))
-            .map(|(_, _, policy)| *policy)
-            .unwrap_or_default()
+            .map_or_default(|(_, _, policy)| *policy)
     }
 
     /// Verbatim-tail budget for a route window. Unknown windows (`0`) keep the

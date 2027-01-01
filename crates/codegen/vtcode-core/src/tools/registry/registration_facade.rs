@@ -9,8 +9,7 @@ impl ToolRegistry {
     pub(crate) fn tool_network_access(&self, name: &str) -> super::ToolNetworkAccess {
         self.inventory
             .registration_for(name)
-            .map(|registration| registration.network_access())
-            .unwrap_or_default()
+            .map_or_default(|registration| registration.network_access())
     }
     /// Register or replace a tool with the registry.
     ///
@@ -24,7 +23,7 @@ impl ToolRegistry {
         self.inventory.register_tool(registration)?;
         // Invalidate cache
         *self.cached_available_tools.write() = None;
-        self.rebuild_tool_assembly().await;
+        self.rebuild_tool_assembly();
         self.tool_catalog_state.note_explicit_refresh("tool_registration");
         self.sync_policy_catalog().await;
         Ok(())
@@ -32,10 +31,10 @@ impl ToolRegistry {
 
     /// Unregister a tool from the registry.
     pub(crate) async fn unregister_tool(&self, name: &str) -> Result<bool> {
-        let removed = self.inventory.remove_tool(name)?.is_some();
+        let removed = self.inventory.remove_tool(name).is_some();
         if removed {
             *self.cached_available_tools.write() = None;
-            self.rebuild_tool_assembly().await;
+            self.rebuild_tool_assembly();
             self.tool_catalog_state.note_explicit_refresh("tool_unregistration");
             self.sync_policy_catalog().await;
         }

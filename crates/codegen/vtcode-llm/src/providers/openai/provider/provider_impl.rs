@@ -358,7 +358,7 @@ impl provider::LLMProvider for OpenAIProvider {
         if self.provider_key_override.is_some() {
             return vec![self.model.to_string()];
         }
-        models::openai::SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect()
+        models::openai::SUPPORTED_MODELS.iter().map(|item| item.to_string()).collect()
     }
 
     fn validate_request(&self, request: &provider::LLMRequest) -> Result<(), provider::LLMError> {

@@ -216,7 +216,7 @@ fn normalize_fallback_question_id(raw: Option<&str>, index: usize) -> String {
     if out.is_empty() {
         return format!("question_{}", index + 1);
     }
-    if !out.chars().next().map(|ch| ch.is_ascii_lowercase()).unwrap_or(false) {
+    if !out.chars().next().is_some_and(|ch| ch.is_ascii_lowercase()) {
         out.insert(0, 'q');
     }
     out
@@ -273,7 +273,7 @@ fn normalize_fallback_options(value: &Value) -> Option<Vec<Value>> {
         let label = normalized_option
             .get("label")
             .and_then(Value::as_str)
-            .map(|value| value.to_ascii_lowercase());
+            .map(str::to_ascii_lowercase);
         if let Some(label) = label
             && !seen_labels.insert(label)
         {

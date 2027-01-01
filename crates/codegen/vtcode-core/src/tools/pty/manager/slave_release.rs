@@ -161,7 +161,7 @@ mod tests {
         let (done_sender, done_receiver) = mpsc::channel();
         thread::spawn(move || {
             let mut buffer = [0_u8; 16];
-            let _ = done_sender.send(reader.read(&mut buffer).map(|read| read == 0).unwrap_or(true));
+            let _ = done_sender.send(reader.read(&mut buffer).map_or(true, |read| read == 0));
         });
         assert_eq!(done_receiver.recv_timeout(Duration::from_secs(5)), Ok(true));
     }

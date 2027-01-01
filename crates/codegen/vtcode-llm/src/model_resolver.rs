@@ -52,8 +52,7 @@ impl ResolvedModel {
 
     pub fn reasoning_supported(&self) -> bool {
         self.catalog
-            .map(|entry| entry.reasoning)
-            .unwrap_or_else(|| self.provider.supports_reasoning(&self.model_id))
+            .map_or_else(|| self.provider.supports_reasoning(&self.model_id), |entry| entry.reasoning)
     }
 
     /// Whether this route accepts a configurable reasoning effort.
@@ -63,19 +62,19 @@ impl ResolvedModel {
     /// Provider trait metadata remains the fallback for explicitly configured
     /// custom routes.
     pub fn reasoning_effort_supported(&self) -> bool {
-        self.catalog
-            .map(|entry| !entry.reasoning_efforts.is_empty())
-            .unwrap_or_else(|| {
+        self.catalog.map_or_else(
+            || {
                 self.provider.supports_reasoning_effort(&self.model_id)
                     && !self.provider.supported_reasoning_efforts(&self.model_id).is_empty()
-            })
+            },
+            |entry| !entry.reasoning_efforts.is_empty(),
+        )
     }
 
     /// Exact effort levels accepted by this resolved route.
     pub fn supported_reasoning_efforts(&self) -> &'static [&'static str] {
         self.catalog
-            .map(|entry| entry.reasoning_efforts)
-            .unwrap_or_else(|| self.provider.supported_reasoning_efforts(&self.model_id))
+            .map_or_else(|| self.provider.supported_reasoning_efforts(&self.model_id), |entry| entry.reasoning_efforts)
     }
 
     pub fn service_tier_supported(&self) -> bool {
@@ -83,7 +82,7 @@ impl ResolvedModel {
     }
 
     pub fn supports_tool_calls(&self) -> bool {
-        self.catalog.map(|entry| entry.tool_call).unwrap_or(true)
+        self.catalog.is_none_or(|entry| entry.tool_call)
     }
 
     pub fn context_window(&self) -> Option<usize> {
@@ -94,7 +93,7 @@ impl ResolvedModel {
     }
 
     pub fn input_modalities(&self) -> &'static [&'static str] {
-        self.catalog.map(|entry| entry.input_modalities).unwrap_or(&[])
+        self.catalog.map_or_default(|entry| entry.input_modalities)
     }
 
     pub fn display_name(&self) -> Cow<'_, str> {
@@ -433,8 +432,7 @@ fn resolved_api_key_env(provider: Provider, api_key_env: Option<&str>) -> String
     api_key_env
         .map(str::trim)
         .filter(|env_key| !env_key.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| api_key_env_var(provider.as_ref()))
+        .map_or_else(|| api_key_env_var(provider.as_ref()), ToOwned::to_owned)
 }
 
 fn heuristic_provider_from_model(model: &str) -> Option<Provider> {

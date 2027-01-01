@@ -57,7 +57,7 @@ async fn read_session_until_exit(
             .expect("read pty session");
 
         output.push_str(read.get("output").and_then(|value| value.as_str()).unwrap_or_default());
-        if read.get("is_exited").and_then(|value| value.as_bool()).unwrap_or(false) || read.get("error").is_some() {
+        if read.get("is_exited").and_then(serde_json::Value::as_bool).unwrap_or(false) || read.get("error").is_some() {
             return (output, read);
         }
         last = read;

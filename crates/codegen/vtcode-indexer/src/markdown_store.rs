@@ -207,7 +207,7 @@ impl SimpleProjectManager {
     /// Create a new project
     pub fn create_project(&self, name: &str, description: Option<&str>) -> Result<()> {
         let mut project = ProjectData::new(name);
-        project.description = description.map(|s| s.to_string());
+        project.description = description.map(ToString::to_string);
 
         self.storage.save_project(&project)?;
         Ok(())

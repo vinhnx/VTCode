@@ -46,9 +46,7 @@ pub(crate) fn agent_color_style(color: Option<&str>, fallback_color: Color) -> S
         vtcode_commons::ansi_capabilities::detect_color_scheme(),
         vtcode_commons::ansi_capabilities::ColorScheme::Light
     );
-    let color = color
-        .map(|c| crate::design::color::resolve_agent_color(c, fallback_color, light))
-        .unwrap_or(fallback_color);
+    let color = color.map_or(fallback_color, |c| crate::design::color::resolve_agent_color(c, fallback_color, light));
     Style::default().fg(color).add_modifier(Modifier::BOLD)
 }
 

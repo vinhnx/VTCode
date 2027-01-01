@@ -272,7 +272,7 @@ pub(super) fn build_settings_items(state: &SettingsPaletteState, draft: &TomlVal
                 let node = get_node(draft, nested_path)
                     .ok_or_else(|| anyhow!("Could not resolve settings path {nested_path}"))?;
                 let open_prefix = format!("{SETTINGS_GROUP_PREFIX}{group_id}:");
-                append_node_items_with_context(&mut items, nested_path, node, draft, Some(open_prefix.as_str()))?;
+                append_node_items(&mut items, nested_path, node, draft, Some(open_prefix.as_str()));
                 return Ok(items);
             }
 
@@ -282,12 +282,12 @@ pub(super) fn build_settings_items(state: &SettingsPaletteState, draft: &TomlVal
             }
         }
 
-        if append_synthetic_model_config_items(&mut items, view_path, draft)? {
+        if append_synthetic_model_config_items(&mut items, view_path, draft) {
             return Ok(items);
         }
 
         let node = get_node(draft, view_path).ok_or_else(|| anyhow!("Could not resolve settings path {view_path}"))?;
-        append_node_items(&mut items, view_path, node, draft)?;
+        append_node_items(&mut items, view_path, node, draft, None);
     } else {
         append_curated_root_items(&mut items, draft);
         items.push(super::secrets::root_item());
@@ -392,40 +392,22 @@ fn curated_setting_item(path: &str, draft: &TomlValue, open_prefix: Option<&str>
 }
 
 fn append_advanced_items(items: &mut Vec<InlineListItem>, view_path: &str, draft: &TomlValue) -> Result<()> {
-    if let Some(path) = view_path.strip_prefix(super::SETTINGS_ADVANCED_NESTED_PREFIX) {
-        if let Some(node) = get_node(draft, path)
-            && matches!(node, TomlValue::Array(_) | TomlValue::Table(_))
-        {
-            return append_node_items_with_context(
-                items,
-                path,
-                node,
-                draft,
-                Some(super::SETTINGS_ADVANCED_NESTED_PREFIX),
-            );
+    const NESTED: &str = super::SETTINGS_ADVANCED_NESTED_PREFIX;
+    let target = match view_path.strip_prefix(NESTED) {
+        Some(path) => Some((path, Some(NESTED))),
+        None => view_path.strip_prefix("advanced.").map(|path| (path, None)),
+    };
+    if let Some((path, open_prefix)) = target {
+        if let Some(node @ (TomlValue::Array(_) | TomlValue::Table(_))) = get_node(draft, path) {
+            append_node_items(items, path, node, draft, Some(NESTED));
+            return Ok(());
         }
-        return append_advanced_path_item(items, path, draft, Some(super::SETTINGS_ADVANCED_NESTED_PREFIX));
-    }
-
-    if let Some(path) = view_path.strip_prefix("advanced.") {
-        if let Some(node) = get_node(draft, path)
-            && matches!(node, TomlValue::Array(_) | TomlValue::Table(_))
-        {
-            return append_node_items_with_context(
-                items,
-                path,
-                node,
-                draft,
-                Some(super::SETTINGS_ADVANCED_NESTED_PREFIX),
-            );
-        }
-        return append_advanced_path_item(items, path, draft, None);
+        return append_advanced_path_item(items, path, draft, open_prefix);
     }
 
     for path in advanced_paths(draft) {
         append_advanced_path_item(items, &path, draft, Some("advanced."))?;
     }
-
     Ok(())
 }
 
@@ -543,8 +525,7 @@ pub(super) fn advanced_label(path: &str) -> String {
         .and_then(|tokens| tokens.into_iter().next_back())
         .and_then(|token| match token {
             PathToken::Key(key) if key != "*" => Some(key),
-            PathToken::Index(_) => None,
-            PathToken::Key(_) => None,
+            PathToken::Index(_) | PathToken::Key(_) => None,
         })
         .unwrap_or_else(|| fallback.to_string());
     humanize_identifier(if label.is_empty() { path } else { &label })
@@ -555,17 +536,8 @@ fn append_node_items(
     path: &str,
     node: &TomlValue,
     draft_root: &TomlValue,
-) -> Result<()> {
-    append_node_items_with_context(items, path, node, draft_root, None)
-}
-
-fn append_node_items_with_context(
-    items: &mut Vec<InlineListItem>,
-    path: &str,
-    node: &TomlValue,
-    draft_root: &TomlValue,
     open_prefix: Option<&str>,
-) -> Result<()> {
+) {
     match node {
         TomlValue::Table(table) => {
             append_table_items(items, table, Some(path), Some(node), draft_root, open_prefix);
@@ -594,15 +566,13 @@ fn append_node_items_with_context(
             items.push(with_open_context(item_for_value(path, path, node, draft_root), open_prefix));
         }
     }
-
-    Ok(())
 }
 
 fn append_synthetic_model_config_items(
     items: &mut Vec<InlineListItem>,
     view_path: &str,
     draft_root: &TomlValue,
-) -> Result<bool> {
+) -> bool {
     match view_path {
         SETTINGS_MODEL_CONFIG_PATH => {
             items.push(section_item("Sections"));
@@ -612,15 +582,15 @@ fn append_synthetic_model_config_items(
                 None,
                 &format!("{ACTION_PREFIX_OPEN}{SETTINGS_MODEL_CONFIG_MAIN_PATH}"),
             ));
-            Ok(true)
+            true
         }
         SETTINGS_MODEL_CONFIG_MAIN_PATH => {
             items.push(section_item("Settings"));
             append_mapped_setting_item(items, draft_root, ConfigKey::PROVIDER);
             append_mapped_setting_item(items, draft_root, ConfigKey::DEFAULT_MODEL);
-            Ok(true)
+            true
         }
-        _ => Ok(false),
+        _ => false,
     }
 }
 
@@ -647,9 +617,7 @@ fn append_table_items(
         let Some(value) = table.get(key) else {
             continue;
         };
-        let path = parent_path
-            .map(|parent| path_with_key(parent, key))
-            .unwrap_or_else(|| path_with_key("", key));
+        let path = parent_path.map_or_else(|| path_with_key("", key), |parent| path_with_key(parent, key));
         if HIDDEN_SETTINGS_PATHS.contains(&path.as_str()) {
             continue;
         }

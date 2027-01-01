@@ -43,9 +43,9 @@ impl PromptCapabilityIdentity {
         catalog_epoch: u64,
         catalog: Option<vtcode_config::models::ModelCatalogEntry>,
     ) -> Self {
-        let context_window = catalog.map(|entry| entry.context_window).unwrap_or_default();
+        let context_window = catalog.map_or_default(|entry| entry.context_window);
         let reasoning_effort = catalog.is_some_and(|entry| !entry.reasoning_efforts.is_empty());
-        let tools = catalog.map(|entry| entry.tool_call).unwrap_or(true);
+        let tools = catalog.is_none_or(|entry| entry.tool_call);
         let caching = catalog.is_some_and(|entry| entry.caching);
         Self {
             provider: provider.into(),

@@ -124,7 +124,7 @@ mod tests {
         ResumeTarget {
             argv: ["vtcode", "--resume", "session-1"]
                 .iter()
-                .map(|part| part.to_string())
+                .map(|item| item.to_string())
                 .collect(),
             cwd: Some("/tmp/ws".to_string()),
         }
@@ -194,7 +194,7 @@ mod tests {
         resume.apply(ProgramResumeUpdate::SetTarget {
             argv: ["vtcode", "--resume", "session-2"]
                 .iter()
-                .map(|part| part.to_string())
+                .map(|item| item.to_string())
                 .collect(),
             cwd: None,
         });

@@ -100,8 +100,9 @@ impl LiveActionContext {
             LiveAction::ReportBackground(result) => {
                 exec_session_actions::show_background_result(renderer, handle, result)
             }
-            LiveAction::Subprocess(action) => self.subprocess(renderer, action).await,
-            LiveAction::Slash(LiveSlashCommand::Subprocess(action)) => self.subprocess(renderer, action).await,
+            LiveAction::Subprocess(action) | LiveAction::Slash(LiveSlashCommand::Subprocess(action)) => {
+                self.subprocess(renderer, action).await
+            }
             LiveAction::Slash(LiveSlashCommand::Clear) => clear_screen(renderer),
             LiveAction::Slash(LiveSlashCommand::Jobs) => {
                 if let Some(registry) = self.ready_registry(renderer)? {

@@ -66,11 +66,10 @@ pub(crate) fn compact_model_tool_payload(output: serde_json::Value) -> serde_jso
     let mut sanitized = serde_json::Map::with_capacity(obj.len());
     for (key, value) in obj {
         let skip = match key.as_str() {
-            "message" | "metadata" | "no_spool" | "follow_up_prompt" | "next_poll_args" | "rows" | "cols"
-            | "wall_time" | "modified_files" => true,
             "success" => value.as_bool().unwrap_or(false),
             "status" => value.as_str().is_some_and(|status| status == ToolOutcome::Success.as_str()),
-            "spool_hint" | "spooled_bytes" | "spooled_to_file" => true,
+            "message" | "metadata" | "no_spool" | "follow_up_prompt" | "next_poll_args" | "rows" | "cols"
+            | "wall_time" | "modified_files" | "spool_hint" | "spooled_bytes" | "spooled_to_file" => true,
             "id" => session_id.is_some_and(|sid| value == sid),
             "working_directory" => is_exec_like || value.is_null(),
             "critical_note" => !keep_exec_success_critical_note,
@@ -301,8 +300,7 @@ fn tool_output_summary_feature(
     let action = args_val.get("action").and_then(serde_json::Value::as_str);
     let command = args_val
         .get("command")
-        .map(serialize_json_for_model)
-        .unwrap_or_default()
+        .map_or_default(serialize_json_for_model)
         .to_ascii_lowercase();
     let is_git_diff = ToolResultFacts::from_value(output).is_git_diff();
 
@@ -625,11 +623,11 @@ fn should_keep_search_recovery_success_next_action(obj: &serde_json::Map<String,
         && (obj
             .get("matches")
             .and_then(serde_json::Value::as_array)
-            .is_some_and(|matches| matches.is_empty())
+            .is_some_and(Vec::is_empty)
             || obj
                 .get("results")
                 .and_then(serde_json::Value::as_array)
-                .is_some_and(|results| results.is_empty()))
+                .is_some_and(Vec::is_empty))
         && has_non_empty_string_field(obj, "hint")
         && recovery.next_action().is_some()
 }

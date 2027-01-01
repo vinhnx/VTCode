@@ -89,10 +89,10 @@ impl CopilotRuntimeHost<'_> {
         Ok(CopilotTerminalCreateResponse { terminal_id })
     }
 
-    pub(super) async fn handle_terminal_output(&self, terminal_id: &str) -> Result<CopilotTerminalOutputResponse> {
+    pub(super) fn handle_terminal_output(&self, terminal_id: &str) -> Result<CopilotTerminalOutputResponse> {
         self.local_terminal_sessions
             .get(terminal_id)
-            .map(|s| s.snapshot_output())
+            .map(LocalTerminalSession::snapshot_output)
             .ok_or_else(|| anyhow!("copilot terminal '{terminal_id}' not found"))
     }
 
@@ -526,7 +526,7 @@ fn terminal_command_display(command: &str, args: &[String]) -> String {
     if args.is_empty() {
         command.to_string()
     } else {
-        let parts: Vec<&str> = std::iter::once(command).chain(args.iter().map(|s| s.as_str())).collect();
+        let parts: Vec<&str> = std::iter::once(command).chain(args.iter().map(String::as_str)).collect();
         shell_words::join(&parts)
     }
 }

@@ -146,7 +146,7 @@ fn normalize_harmony_command_value(command: &Value) -> Result<Value, String> {
                 })
                 .collect::<Result<Vec<_>, _>>()?;
 
-            if command.first().map(|part| part.trim().is_empty()).unwrap_or(true) {
+            if command.first().is_none_or(|part| part.trim().is_empty()) {
                 Err("command executable cannot be empty".to_string())
             } else {
                 Ok(serde_json::json!(command))
@@ -184,16 +184,11 @@ impl TextualToolParser for ChannelToolParser {
     }
 
     fn try_parse(&self, text: &str) -> ParseResult {
-        match parse_channel_tool_call(text) {
-            Some((name, args)) => ParseResult::Success(ParsedToolCall { name, args }),
-            None => {
-                tracing::debug!(
-                    parser = "channel",
-                    reason = "no matching <|start|> pattern",
-                    "Rejected textual tool call"
-                );
-                ParseResult::Reject("no matching <|start|> pattern")
-            }
+        if let Some((name, args)) = parse_channel_tool_call(text) {
+            ParseResult::Success(ParsedToolCall { name, args })
+        } else {
+            tracing::debug!(parser = "channel", reason = "no matching <|start|> pattern", "Rejected textual tool call");
+            ParseResult::Reject("no matching <|start|> pattern")
         }
     }
 

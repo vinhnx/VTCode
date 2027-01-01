@@ -58,10 +58,10 @@ async fn build_local_agent_entries(
         } else {
             None
         };
-        let preview = snapshot
-            .as_ref()
-            .map(|snapshot| delegated_local_agent_preview(&entry, snapshot))
-            .unwrap_or_else(|| delegated_local_agent_preview_placeholder(&entry));
+        let preview = snapshot.as_ref().map_or_else(
+            || delegated_local_agent_preview_placeholder(&entry),
+            |snapshot| delegated_local_agent_preview(&entry, snapshot),
+        );
         let summary = snapshot
             .as_ref()
             .map(|snapshot| delegated_local_agent_summary(&entry, snapshot))
@@ -107,8 +107,7 @@ async fn build_local_agent_entries(
         };
         let preview = snapshot
             .as_ref()
-            .map(background_local_agent_preview)
-            .unwrap_or_else(|| background_local_agent_preview_placeholder(&entry));
+            .map_or_else(|| background_local_agent_preview_placeholder(&entry), background_local_agent_preview);
         entries.push((
             Some(entry.updated_at),
             LocalAgentEntry {
@@ -273,24 +272,26 @@ fn delegated_local_agent_summary(entry: &SubagentStatusEntry, snapshot: &Subagen
         .as_deref()
         .map(str::trim)
         .filter(|summary| !summary.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| {
-            if snapshot.snapshot.turn_in_flight {
-                "Turn in flight; streaming live updates.".to_string()
-            } else if matches!(entry.status, SubagentStatus::Failed) {
-                entry
-                    .error
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|error| !error.is_empty())
-                    .map(ToOwned::to_owned)
-                    .unwrap_or_else(|| "Delegated agent failed before producing a summary.".to_string())
-            } else if matches!(entry.status, SubagentStatus::Queued) {
-                "Queued and waiting to start.".to_string()
-            } else {
-                "Running without a final summary yet.".to_string()
-            }
-        })
+        .map_or_else(
+            || {
+                if snapshot.snapshot.turn_in_flight {
+                    "Turn in flight; streaming live updates.".to_string()
+                } else if matches!(entry.status, SubagentStatus::Failed) {
+                    entry
+                        .error
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|error| !error.is_empty())
+                        .unwrap_or("Delegated agent failed before producing a summary.")
+                        .to_string()
+                } else if matches!(entry.status, SubagentStatus::Queued) {
+                    "Queued and waiting to start.".to_string()
+                } else {
+                    "Running without a final summary yet.".to_string()
+                }
+            },
+            ToOwned::to_owned,
+        )
 }
 
 fn delegated_local_agent_preview(entry: &SubagentStatusEntry, snapshot: &SubagentThreadSnapshot) -> String {
@@ -311,8 +312,7 @@ pub(super) fn delegated_local_agent_preview_placeholder(entry: &SubagentStatusEn
             .as_deref()
             .map(str::trim)
             .filter(|error| !error.is_empty())
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| "Agent failed before emitting more transcript output.".to_string())
+            .map_or_else(|| "Agent failed before emitting more transcript output.".to_string(), ToOwned::to_owned)
     } else {
         "Waiting for the next delegated transcript update.".to_string()
     }
@@ -324,13 +324,15 @@ fn background_local_agent_summary(entry: &BackgroundSubprocessEntry) -> String {
         .as_deref()
         .map(str::trim)
         .filter(|summary| !summary.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| match entry.status {
-            BackgroundSubprocessStatus::Starting => "Starting; waiting for subprocess output.".to_string(),
-            BackgroundSubprocessStatus::Running => "Running; waiting for transcript output.".to_string(),
-            BackgroundSubprocessStatus::Stopped => "Stopped.".to_string(),
-            BackgroundSubprocessStatus::Error => "Exited with an error.".to_string(),
-        })
+        .map_or_else(
+            || match entry.status {
+                BackgroundSubprocessStatus::Starting => "Starting; waiting for subprocess output.".to_string(),
+                BackgroundSubprocessStatus::Running => "Running; waiting for transcript output.".to_string(),
+                BackgroundSubprocessStatus::Stopped => "Stopped.".to_string(),
+                BackgroundSubprocessStatus::Error => "Exited with an error.".to_string(),
+            },
+            ToOwned::to_owned,
+        )
 }
 
 fn background_local_agent_preview(snapshot: &BackgroundSubprocessSnapshot) -> String {
@@ -422,14 +424,14 @@ fn thread_event_preview_line(event: &ThreadEvent) -> Option<(String, String)> {
         ThreadItemDetails::ToolInvocation(tool) => {
             format!("tool {}: {}", tool.tool_name, tool_status_label(tool.status.clone()))
         }
-        ThreadItemDetails::ToolOutput(output) => summarize_preview_text(&output.output)
-            .map(|text| format!("tool output: {text}"))
-            .unwrap_or_else(|| format!("tool output: {}", tool_status_label(output.status.clone()))),
-        ThreadItemDetails::CommandExecution(command) => summarize_preview_text(&command.aggregated_output)
-            .map(|text| format!("command {}: {}", command.command, text))
-            .unwrap_or_else(|| {
-                format!("command {}: {}", command.command, command_status_label(command.status.clone()))
-            }),
+        ThreadItemDetails::ToolOutput(output) => summarize_preview_text(&output.output).map_or_else(
+            || format!("tool output: {}", tool_status_label(output.status.clone())),
+            |text| format!("tool output: {text}"),
+        ),
+        ThreadItemDetails::CommandExecution(command) => summarize_preview_text(&command.aggregated_output).map_or_else(
+            || format!("command {}: {}", command.command, command_status_label(command.status.clone())),
+            |text| format!("command {}: {}", command.command, text),
+        ),
         _ => return None,
     };
 

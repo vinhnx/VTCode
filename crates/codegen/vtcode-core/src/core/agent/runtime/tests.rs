@@ -920,7 +920,7 @@ async fn distinct_steers_are_admitted_in_fifo_order_with_distinct_ids() {
     let ids: Vec<String> =
         futures::future::join_all(receipts.into_iter().map(async |receipt| match receipt.await.unwrap() {
             SteerOutcome::Accepted { intent_id } => intent_id,
-            other => panic!("unexpected outcome: {other:?}"),
+            other @ SteerOutcome::Rejected { .. } => panic!("unexpected outcome: {other:?}"),
         }))
         .await;
     assert_eq!(ids.len(), 3);

@@ -303,7 +303,7 @@ impl SnapshotManager {
             current.push(part);
             match fs::symlink_metadata(&current) {
                 Ok(metadata) => {
-                    anyhow::ensure!(!metadata.file_type().is_symlink(), "Checkpoint path crosses a symlink")
+                    anyhow::ensure!(!metadata.file_type().is_symlink(), "Checkpoint path crosses a symlink");
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),

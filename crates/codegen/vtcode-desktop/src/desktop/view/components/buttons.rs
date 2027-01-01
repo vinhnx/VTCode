@@ -117,7 +117,7 @@ impl DesktopButtonExt for Button {
                 CursorStyle::PointingHand
             })
             // Kit replays instance shadows after its own disabled shadow reset.
-            .when(disabled, |button| button.shadow_none())
+            .when(disabled, Styled::shadow_none)
     }
 
     fn desktop_selected(self, selected: bool, colors: &gpui_kit::component::theme::ThemeColor) -> Self {

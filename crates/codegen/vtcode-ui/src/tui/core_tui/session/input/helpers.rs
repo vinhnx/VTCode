@@ -286,8 +286,7 @@ pub(super) fn char_index_to_byte_index(content: &str, char_index: usize) -> usiz
     content
         .char_indices()
         .nth(char_index)
-        .map(|(byte_index, _)| byte_index)
-        .unwrap_or(content.len())
+        .map_or(content.len(), |(byte_index, _)| byte_index)
 }
 
 pub(super) fn byte_index_to_char_index(content: &str, byte_index: usize) -> usize {

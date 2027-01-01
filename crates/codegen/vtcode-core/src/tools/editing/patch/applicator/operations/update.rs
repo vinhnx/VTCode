@@ -27,12 +27,12 @@ impl<'a> UpdateOperation<'a> {
         let source_path = root.join(self.path);
         let (original_lines, had_trailing_newline, line_ending) = load_file_lines(&source_path).await?;
         let plan = compute_replacements(&source_path, &original_lines, self.chunks, self.path).await?;
-        let ensure_trailing_newline = had_trailing_newline || self.chunks.iter().any(|chunk| chunk.is_end_of_file());
+        let ensure_trailing_newline = had_trailing_newline || self.chunks.iter().any(PatchChunk::is_end_of_file);
         let Some(backup) = snapshot_for(&source_path).await? else {
             return Err(PatchError::MissingFile { path: self.path.to_string() });
         };
 
-        let destination_path = self.new_path.map(|rel| root.join(rel)).unwrap_or_else(|| source_path.clone());
+        let destination_path = self.new_path.map_or_else(|| source_path.clone(), |rel| root.join(rel));
 
         let mut writer = match AtomicWriter::create(&destination_path, Some(self.permissions)).await {
             Ok(w) => w,

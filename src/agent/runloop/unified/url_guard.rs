@@ -46,7 +46,7 @@ impl UrlGuardPrompt {
         }
 
         let host = parsed.host_str()?.to_ascii_lowercase();
-        let port = parsed.port().map(|value| format!(":{value}")).unwrap_or_default();
+        let port = parsed.port().map_or_default(|value| format!(":{value}"));
         let host_label = format!("{host}{port}");
 
         let shown_url = if url.chars().all(|character| character.is_ascii_graphic()) {

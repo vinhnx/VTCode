@@ -248,18 +248,19 @@ impl EditedFileMonitor {
     pub(crate) async fn track_read(&self, path: &Path) -> Result<()> {
         let path = normalize_event_path(path);
         let snapshot = snapshot_path_async(path.clone()).await?;
-        self.record_read_snapshot(&path, snapshot)
+        self.record_read_snapshot(&path, snapshot);
+        Ok(())
     }
 
     /// Accept and return the same snapshot so callers expose exactly the accepted bytes.
     pub async fn accept_disk_version_snapshot(&self, path: &Path) -> Result<FileSnapshot> {
         let path = normalize_event_path(path);
         let snapshot = snapshot_path_async(path.clone()).await?;
-        self.record_read_snapshot(&path, snapshot.clone())?;
+        self.record_read_snapshot(&path, snapshot.clone());
         Ok(snapshot)
     }
 
-    pub(crate) fn record_read_snapshot(&self, path: &Path, snapshot: FileSnapshot) -> Result<()> {
+    pub(crate) fn record_read_snapshot(&self, path: &Path, snapshot: FileSnapshot) {
         let path = normalize_event_path(path);
         {
             let mut state = self.inner.state.lock();
@@ -270,14 +271,13 @@ impl EditedFileMonitor {
             entry.stale_conflict = None;
         }
         self.watch_parent(&path);
-        Ok(())
     }
 
-    pub(crate) fn record_read_text(&self, path: &Path, content: &str) -> Result<()> {
-        self.record_read_snapshot(path, FileSnapshot::from_text_content(content))
+    pub(crate) fn record_read_text(&self, path: &Path, content: &str) {
+        self.record_read_snapshot(path, FileSnapshot::from_text_content(content));
     }
 
-    pub(crate) fn record_agent_write_snapshot(&self, path: &Path, snapshot: FileSnapshot) -> Result<()> {
+    pub(crate) fn record_agent_write_snapshot(&self, path: &Path, snapshot: FileSnapshot) {
         let path = normalize_event_path(path);
         {
             let mut state = self.inner.state.lock();
@@ -289,18 +289,17 @@ impl EditedFileMonitor {
             entry.stale_conflict = None;
         }
         self.watch_parent(&path);
-        Ok(())
     }
 
-    pub(crate) fn record_agent_write_text(&self, path: &Path, content: &str) -> Result<()> {
-        self.record_agent_write_snapshot(path, FileSnapshot::from_text_content(content))
+    pub(crate) fn record_agent_write_text(&self, path: &Path, content: &str) {
+        self.record_agent_write_snapshot(path, FileSnapshot::from_text_content(content));
     }
 
-    pub(crate) fn record_agent_removal(&self, path: &Path) -> Result<()> {
-        self.record_agent_write_snapshot(path, FileSnapshot::missing())
+    pub(crate) fn record_agent_removal(&self, path: &Path) {
+        self.record_agent_write_snapshot(path, FileSnapshot::missing());
     }
 
-    pub(crate) async fn tracked_read_text(&self, path: &Path) -> Option<String> {
+    pub(crate) fn tracked_read_text(&self, path: &Path) -> Option<String> {
         let path = normalize_event_path(path);
         let state = self.inner.state.lock();
         state
@@ -437,17 +436,14 @@ impl EditedFileMonitor {
                 return Ok(None);
             }
 
-            let emit_hitl_notification = match entry.stale_conflict.as_mut() {
-                Some(existing) => {
-                    let emit = !existing.notification_emitted;
-                    existing.notification_emitted = true;
-                    emit
-                }
-                None => {
-                    entry.stale_conflict = Some(StaleConflictState { notification_emitted: true });
-                    should_audit = true;
-                    true
-                }
+            let emit_hitl_notification = if let Some(existing) = entry.stale_conflict.as_mut() {
+                let emit = !existing.notification_emitted;
+                existing.notification_emitted = true;
+                emit
+            } else {
+                entry.stale_conflict = Some(StaleConflictState { notification_emitted: true });
+                should_audit = true;
+                true
             };
 
             Some(FileConflict {
@@ -467,7 +463,7 @@ impl EditedFileMonitor {
     }
 
     #[cfg(test)]
-    pub(crate) async fn debug_process_path_change(&self, path: &Path) -> Result<()> {
+    pub(crate) fn debug_process_path_change(&self, path: &Path) -> Result<()> {
         self.process_path_change(path.to_path_buf())
     }
 

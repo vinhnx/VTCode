@@ -29,7 +29,7 @@ fn model_catalog_orders_generations_newest_first_within_each_provider() {
     // The CLI picker lists one Copilot row; the others need a live sign-in.
     let mut expected_models = ModelId::all_models();
     expected_models.retain(|model| model.provider().as_ref() != "copilot" || *model == ModelId::CopilotAuto);
-    expected_models.sort_by_key(|model| model.generation_sort_key());
+    expected_models.sort_by_key(ModelId::generation_sort_key);
     let mut expected: Vec<(String, String)> = expected_models
         .into_iter()
         .map(|model| (model.provider().as_ref().to_string(), model.as_str().to_string()))

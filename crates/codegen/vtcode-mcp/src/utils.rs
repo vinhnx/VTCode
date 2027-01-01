@@ -1,6 +1,6 @@
 //! Utility functions for MCP client operations.
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use chrono::Local;
 use hashbrown::HashMap;
 use iana_time_zone::get_timezone;
@@ -100,41 +100,40 @@ const TZ_ENV_VAR: &str = "TZ";
 pub(crate) const TIMEZONE_ARGUMENT: &str = "timezone";
 
 /// Ensure a timezone argument is present when required by the schema.
-pub(crate) fn ensure_timezone_argument(arguments: &mut Map<String, Value>, requires_timezone: bool) -> Result<()> {
+pub(crate) fn ensure_timezone_argument(arguments: &mut Map<String, Value>, requires_timezone: bool) {
     if !requires_timezone {
-        return Ok(());
+        return;
     }
 
-    let timezone = detect_local_timezone().context("failed to determine a default timezone for MCP tool invocation")?;
+    let timezone = detect_local_timezone();
     debug!("Injecting local timezone '{timezone}' for MCP tool call");
     let _entry = arguments
         .entry(TIMEZONE_ARGUMENT.to_string())
         .or_insert_with(|| Value::String(timezone));
-    Ok(())
 }
 
 /// Detect the local timezone using environment variables or system detection.
-fn detect_local_timezone() -> Result<String> {
+fn detect_local_timezone() -> String {
     if let Some(value) = read_env_var(LOCAL_TIMEZONE_ENV_VAR) {
         let trimmed = value.trim();
         if !trimmed.is_empty() {
-            return Ok(trimmed.to_string());
+            return trimmed.to_string();
         }
     }
 
     if let Some(value) = read_env_var(TZ_ENV_VAR) {
         let trimmed = value.trim();
         if !trimmed.is_empty() {
-            return Ok(trimmed.to_string());
+            return trimmed.to_string();
         }
     }
 
     match get_timezone() {
-        Ok(timezone) => Ok(timezone),
+        Ok(timezone) => timezone,
         Err(err) => {
             let fallback = Local::now().format("%:z").to_string();
             warn!("Falling back to numeric offset '{fallback}' after failing to resolve IANA timezone: {err}");
-            Ok(fallback)
+            fallback
         }
     }
 }
@@ -146,8 +145,7 @@ pub(crate) fn schema_requires_field(schema: &Value, field: &str) -> bool {
             if map
                 .get("required")
                 .and_then(Value::as_array)
-                .map(|items| items.iter().any(|item| item.as_str() == Some(field)))
-                .unwrap_or(false)
+                .is_some_and(|items| items.iter().any(|item| item.as_str() == Some(field)))
             {
                 return true;
             }

@@ -491,8 +491,7 @@ fn staged_value_with<'a>(
     }
     overrides
         .get(command.id.as_str())
-        .map(String::as_str)
-        .unwrap_or(command.default_binding)
+        .map_or(command.default_binding, String::as_str)
 }
 
 /// Whether a command matches every search term across its label, description,
@@ -536,8 +535,7 @@ pub(super) fn shortcut_accessibility_value(value: &str) -> String {
     }
 
     gpui_kit::Keystroke::parse_with_os(value, host_operating_system())
-        .map(|keystroke| Kbd::format(&keystroke))
-        .unwrap_or_else(|_| rust_i18n::t!("app.shortcuts.a11y_invalid").to_string())
+        .map_or_else(|_| rust_i18n::t!("app.shortcuts.a11y_invalid").to_string(), |keystroke| Kbd::format(&keystroke))
 }
 
 #[cfg(test)]

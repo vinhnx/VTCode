@@ -81,17 +81,15 @@ impl ZedAgent {
         // Approved local commands must run under the operator's sandbox;
         // without this the registry launches processes unsandboxed.
         core_tool_registry.apply_sandbox_config(&settings.sandbox);
-        let local_definitions = core_tool_registry
-            .model_tools(
-                SessionToolsConfig::full_public(
-                    SessionSurface::Acp,
-                    CapabilityLevel::CodeSearch,
-                    ToolDocumentationMode::default(),
-                    ToolModelCapabilities::default(),
-                )
-                .with_tool_profile(tools_config.profile),
+        let local_definitions = core_tool_registry.model_tools(
+            SessionToolsConfig::full_public(
+                SessionSurface::Acp,
+                CapabilityLevel::CodeSearch,
+                ToolDocumentationMode::default(),
+                ToolModelCapabilities::default(),
             )
-            .await;
+            .with_tool_profile(tools_config.profile),
+        );
         let acp_tool_registry = Arc::new(AcpToolRegistry::new(
             workspace_root.as_path(),
             read_file_enabled,
@@ -127,7 +125,11 @@ impl ZedAgent {
 
     /// Borrow the SACP `cx` handle, if one is attached.
     fn client(&self) -> Option<Arc<ConnectionHandle>> {
-        self.client.lock().unwrap_or_else(|e| e.into_inner()).as_ref().cloned()
+        self.client
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .cloned()
     }
 
     /// Optional human-readable title used during `initialize`.

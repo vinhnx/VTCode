@@ -53,10 +53,10 @@ fn failed_patch_signature(canonical_tool_name: &str, args: &Value) -> Option<Str
     // Real apply_patch args carry no top-level `path`; the targets live in
     // the patch payload. Embed them so the read/write forget can match.
     let targets = vtcode_core::tools::mutation_target_paths(canonical_tool_name, args);
-    let path = if !targets.is_empty() {
-        targets.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join(",")
-    } else {
+    let path = if targets.is_empty() {
         args.get("path").and_then(Value::as_str).unwrap_or_default().to_string()
+    } else {
+        targets.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join(",")
     };
     Some(format!("apply_patch::{path}::{}", vtcode_commons::utils::calculate_sha256(patch.as_bytes())))
 }

@@ -172,7 +172,7 @@ impl OpenAIProvider {
                             request,
                             &warmup,
                             &self.model,
-                        )
+                        );
                     }
                     Err(err) => {
                         if !retried_reconnect

@@ -156,8 +156,7 @@ pub(super) fn skill_command_completed_event(skill_name: &str, error: Option<&str
 pub(super) fn skill_invocation_status_message(skill_name: &str) -> String {
     let invocation_target = skill_name
         .strip_prefix("cmd-")
-        .map(|slash_name| format!("/{slash_name}"))
-        .unwrap_or_else(|| skill_name.to_string());
+        .map_or_else(|| skill_name.to_string(), |slash_name| format!("/{slash_name}"));
     format!("Running {invocation_target}...")
 }
 
@@ -172,7 +171,7 @@ pub(super) fn skill_runtime_for_session(
     config: &vtcode_core::config::types::AgentConfig,
     vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>,
 ) -> vtcode_core::tools::skills::SkillToolSessionRuntime {
-    let tool_documentation_mode = vt_cfg.map(|cfg| cfg.agent.tool_documentation_mode).unwrap_or_default();
+    let tool_documentation_mode = vt_cfg.map_or_default(|cfg| cfg.agent.tool_documentation_mode);
 
     vtcode_core::tools::skills::SkillToolSessionRuntime::new(
         Arc::new(tool_registry.clone()),
@@ -196,5 +195,5 @@ pub(super) fn skill_runtime_for_session(
 pub(super) fn configured_tool_profile(
     config: Option<&vtcode_core::config::loader::VTCodeConfig>,
 ) -> vtcode_core::config::ToolProfile {
-    config.map(|cfg| cfg.tools.profile).unwrap_or_default()
+    config.map_or_default(|cfg| cfg.tools.profile)
 }

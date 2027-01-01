@@ -58,10 +58,7 @@ impl DesktopView {
             return;
         }
         // Placement, not `open`: a pane without room to dock can be open but hidden.
-        if self.side_pane_placement(window) != SidePanePlacement::Hidden {
-            self.side_pane.hide();
-            self.focus_composer(window, cx);
-        } else {
+        if self.side_pane_placement(window) == SidePanePlacement::Hidden {
             self.reveal_side_pane(window, cx);
             if self.empty_session_has_no_changes() && self.side_pane.active.is_none() {
                 self.side_pane.show_launcher();
@@ -72,6 +69,9 @@ impl DesktopView {
                 self.side_pane.select(SidePaneTab::Overview);
             }
             self.focus_side_pane(window, cx);
+        } else {
+            self.side_pane.hide();
+            self.focus_composer(window, cx);
         }
         self.save_preferences();
         cx.notify();

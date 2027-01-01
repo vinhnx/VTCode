@@ -287,7 +287,7 @@ impl ToolExecutionHistory {
         mode: ReplayMode,
         mut matches: impl FnMut(&ToolExecutionRecord) -> Option<()>,
     ) -> Option<Value> {
-        let records = self.records.read().unwrap_or_else(|e| e.into_inner());
+        let records = self.records.read().unwrap_or_else(|poisoned| poisoned.into_inner());
         let now = SystemTime::now();
         let mut later_mutated_paths = Vec::new();
         let mut later_pathless_mutation = false;
@@ -502,7 +502,7 @@ impl ToolExecutionHistory {
     /// Returns `(next_offset, chunk_limit)` when the recent call indicates more chunks are
     /// available (`spool_chunked=true`, `has_more=true`).
     pub(crate) fn find_recent_read_file_spool_progress(&self, path: &str, max_age: Duration) -> Option<(usize, usize)> {
-        let records = self.records.read().unwrap_or_else(|e| e.into_inner());
+        let records = self.records.read().unwrap_or_else(|poisoned| poisoned.into_inner());
         let now = SystemTime::now();
         let expected_path = path.trim();
 
@@ -529,8 +529,8 @@ impl ToolExecutionHistory {
             let Ok(result) = &record.result else {
                 continue;
             };
-            let chunked = result.get("spool_chunked").and_then(|v| v.as_bool()).unwrap_or(false);
-            let has_more = result.get("has_more").and_then(|v| v.as_bool()).unwrap_or(false);
+            let chunked = result.get("spool_chunked").and_then(Value::as_bool).unwrap_or(false);
+            let has_more = result.get("has_more").and_then(Value::as_bool).unwrap_or(false);
             if !(chunked && has_more) {
                 continue;
             }

@@ -144,8 +144,7 @@ pub fn parse_ui_resource_meta(meta: Option<&serde_json::Map<String, Value>>) -> 
 fn string_list(obj: Option<&serde_json::Map<String, Value>>, key: &str) -> Vec<String> {
     obj.and_then(|map| map.get(key))
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-        .unwrap_or_default()
+        .map_or_default(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect())
 }
 
 /// Extract the MCP Apps linkage from a tool's `_meta` map.

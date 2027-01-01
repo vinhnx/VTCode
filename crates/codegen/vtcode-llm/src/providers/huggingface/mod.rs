@@ -332,7 +332,10 @@ impl HuggingFaceProvider {
     }
 
     fn available_models() -> Vec<String> {
-        models::huggingface::SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect()
+        models::huggingface::SUPPORTED_MODELS
+            .iter()
+            .map(|item| item.to_string())
+            .collect()
     }
 
     fn get_endpoint(&self) -> String {
@@ -449,7 +452,7 @@ impl LLMProvider for HuggingFaceProvider {
 
         let response = handle_openai_http_error(response, PROVIDER_NAME).await?;
 
-        self.create_stream(response, model).await
+        Ok(self.create_stream(response, model))
     }
 
     fn supported_models(&self) -> Vec<String> {
@@ -476,7 +479,7 @@ impl LLMProvider for HuggingFaceProvider {
 }
 
 impl HuggingFaceProvider {
-    async fn create_stream(&self, response: Response, model: String) -> Result<LLMStream, LLMError> {
+    fn create_stream(&self, response: Response, model: String) -> LLMStream {
         let mut bytes_stream = response.bytes_stream();
         let mut buffer = String::with_capacity(4096);
         let mut decoder = Utf8StreamDecoder::new();
@@ -509,25 +512,19 @@ impl HuggingFaceProvider {
                         continue;
                     }
 
-                    let data = match line.strip_prefix("data: ") {
-                        Some(stripped) => stripped,
-                        None => {
+                    let Some(data) = line.strip_prefix("data: ") else {
                             offset = newline_pos + 1;
                             continue;
-                        }
-                    };
+                        };
 
                     if data == "[DONE]" {
                         aggregator.mark_ended();
                         break 'outer;
                     }
 
-                    let event: Value = match serde_json::from_str(data) {
-                        Ok(v) => v,
-                        Err(_) => {
-                            offset = newline_pos + 1;
-                            continue;
-                        }
+                    let event: Value = if let Ok(v) = serde_json::from_str(data) { v } else {
+                        offset = newline_pos + 1;
+                        continue;
                     };
 
                     offset = newline_pos + 1;
@@ -567,9 +564,9 @@ impl HuggingFaceProvider {
                                 aggregator.set_finish_reason(map_finish_reason_common(finish_reason_str));
                                 if let Some(usage_value) = event.get("usage") {
                                     aggregator.set_usage(crate::provider::Usage {
-                                        prompt_tokens: usage_value.get("prompt_tokens").and_then(|pt| pt.as_u64()).unwrap_or(0) as u32,
-                                        completion_tokens: usage_value.get("completion_tokens").and_then(|ct| ct.as_u64()).unwrap_or(0) as u32,
-                                        total_tokens: usage_value.get("total_tokens").and_then(|tt| tt.as_u64()).unwrap_or(0) as u32,
+                                        prompt_tokens: usage_value.get("prompt_tokens").and_then(Value::as_u64).unwrap_or(0) as u32,
+                                        completion_tokens: usage_value.get("completion_tokens").and_then(Value::as_u64).unwrap_or(0) as u32,
+                                        total_tokens: usage_value.get("total_tokens").and_then(Value::as_u64).unwrap_or(0) as u32,
                                         cached_prompt_tokens: None,
                                         cache_creation_tokens: None,
                                         cache_read_tokens: None,
@@ -598,7 +595,7 @@ impl HuggingFaceProvider {
             yield LLMStreamEvent::Completed { response: Box::new(aggregator.finalize_ended(PROVIDER_NAME)?) };
         };
 
-        Ok(Box::pin(stream))
+        Box::pin(stream)
     }
 }
 

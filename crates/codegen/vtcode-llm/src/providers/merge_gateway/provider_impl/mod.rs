@@ -94,10 +94,7 @@ impl MergeGatewayProvider {
     }
 
     fn tool_vendor_known_missing(&self, model: &str) -> bool {
-        self.no_tool_vendor_cache
-            .lock()
-            .map(|guard| guard.contains(model))
-            .unwrap_or(false)
+        self.no_tool_vendor_cache.lock().is_ok_and(|guard| guard.contains(model))
     }
 
     pub(crate) fn mark_tool_vendor_missing(&self, model: &str) {
@@ -518,15 +515,12 @@ impl MergeGatewayProvider {
                     .map_err(|error| format_parse_error("Merge Gateway", &error))?
                 {
 
-                    let payload_text = match extract_data_payload(raw_event) {
-                        Some(payload) => payload.into_owned(),
-                        None => {
-                            let trimmed = raw_event.trim();
-                            if trimmed.starts_with('{') || trimmed.starts_with('[') {
-                                trimmed.to_string()
-                            } else {
-                                continue;
-                            }
+                    let payload_text = if let Some(payload) = extract_data_payload(raw_event) { payload.into_owned() } else {
+                        let trimmed = raw_event.trim();
+                        if trimmed.starts_with('{') || trimmed.starts_with('[') {
+                            trimmed.to_string()
+                        } else {
+                            continue;
                         }
                     };
 
@@ -561,12 +555,12 @@ impl MergeGatewayProvider {
             }
 
             if let Some(response) = state.native_snapshot.take() {
-                for event in state.apply_native_snapshot(response)? {
+                for event in state.apply_native_snapshot(response) {
                     yield event;
                 }
             }
 
-            let response = state.finish()?;
+            let response = state.finish();
             if let Some(usage) = response.usage.clone() {
                 yield NormalizedStreamEvent::Usage { usage };
             }

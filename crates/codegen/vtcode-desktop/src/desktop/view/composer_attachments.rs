@@ -122,7 +122,7 @@ impl DesktopView {
             let root = workspace.clone();
             let (attachment, thumbnail) = cx.background_spawn(async move { load_attachment(root, path) }).await;
             let _updated = view.update(cx, |view, cx| {
-                view.settle_attachments(&workspace, &session, vec![(attachment, thumbnail)], cx)
+                view.settle_attachments(&workspace, &session, vec![(attachment, thumbnail)], cx);
             });
         }));
         cx.notify();

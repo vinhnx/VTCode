@@ -71,8 +71,7 @@ impl LLMProvider for EchoFirstUserProvider {
         let first_message = request
             .messages
             .first()
-            .map(|message| message.content.as_text().to_string())
-            .unwrap_or_default();
+            .map_or_default(|message| message.content.as_text().to_string());
 
         Ok(LLMResponse {
             content: Some(first_message),
@@ -118,8 +117,7 @@ impl LLMProvider for UnknownToolThenFinalizeProvider {
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(prompt.contains("unified_diff"));
                 assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
 
@@ -170,8 +168,7 @@ impl LLMProvider for OutOfScopeToolThenFinalizeProvider {
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(prompt.contains("not available for this skill"));
                 assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
 
@@ -222,8 +219,7 @@ impl LLMProvider for RepeatToolThenFinalizeProvider {
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(prompt.contains(crate::core::loop_detector::HARD_STOP_PREFIX));
                 assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
 
@@ -330,8 +326,7 @@ impl LLMProvider for MaxIterationsThenFinalizeProvider {
         let prompt = request
             .messages
             .last()
-            .map(|message| message.content.as_text().to_string())
-            .unwrap_or_default();
+            .map_or_default(|message| message.content.as_text().to_string());
         assert!(prompt.contains("maximum tool-call iterations"));
         assert!(prompt.contains(&MAX_SKILL_LLM_ITERATIONS.to_string()));
         assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
@@ -609,8 +604,7 @@ impl LLMProvider for TextualUnknownToolThenFinalizeProvider {
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(prompt.contains("unified_diff"));
                 assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
 
@@ -658,8 +652,7 @@ impl LLMProvider for TextualOutOfScopeToolThenFinalizeProvider {
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(
                     prompt.contains("exec_command") || prompt.contains("bash"),
                     "forced synthesis must name the denied tool, got: {prompt}"

@@ -37,7 +37,7 @@ impl DesktopView {
                             .checked(checked)
                             .disabled(self.interaction_panel.pending_interaction_response.is_some())
                             .on_change(cx.listener(move |this, _: &bool, _, cx| {
-                                this.choose_interaction_option(index, id.clone(), cx)
+                                this.choose_interaction_option(index, id.clone(), cx);
                             })),
                     )
                     .when_some(choice.description.clone(), |row, description| {
@@ -105,8 +105,10 @@ impl DesktopView {
                                 .as_deref()
                                 .map(str::trim)
                                 .filter(|label| !label.is_empty())
-                                .map(ToString::to_string)
-                                .unwrap_or_else(|| rust_i18n::t!("app.interaction.your_answer").to_string()),
+                                .map_or_else(
+                                    || rust_i18n::t!("app.interaction.your_answer").to_string(),
+                                    ToString::to_string,
+                                ),
                         )
                         .when(self.interaction_panel.pending_interaction_response.is_some(), |input| {
                             input.cursor_default()

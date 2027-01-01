@@ -39,7 +39,7 @@ impl ModelPickerState {
         let Some(selection) = self.selection.as_ref() else {
             return Err(anyhow!("Reasoning requested before selecting a model"));
         };
-        render_reasoning_inline(renderer, selection, self.settings.current_reasoning)?;
+        render_reasoning_inline(renderer, selection, self.settings.current_reasoning);
         Ok(())
     }
 
@@ -56,30 +56,21 @@ impl ModelPickerState {
         let Some(selection) = self.selection.as_ref() else {
             return Err(anyhow!("Service tier requested before selecting a model"));
         };
-        render_service_tier_inline(renderer, selection, self.settings.current_service_tier)?;
+        render_service_tier_inline(renderer, selection, self.settings.current_service_tier);
         Ok(())
     }
 
     fn continue_after_reasoning(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
         // Insert MiMo auth method step after reasoning, before service tier
-        if self
-            .selection
-            .as_ref()
-            .map(|d| d.provider_enum == Some(Provider::MiMo))
-            .unwrap_or(false)
+        if self.selection.as_ref().is_some_and(|d| d.provider_enum == Some(Provider::MiMo))
             && self.selected_mimo_auth.is_none()
         {
             self.step = PickerStep::AwaitMiMoAuthMethod;
-            self.prompt_mimo_auth_method_step(renderer)?;
+            self.prompt_mimo_auth_method_step(renderer);
             return Ok(ModelPickerProgress::InProgress);
         }
 
-        if self
-            .selection
-            .as_ref()
-            .map(|detail| detail.service_tier_supported)
-            .unwrap_or(false)
-        {
+        if self.selection.as_ref().is_some_and(|detail| detail.service_tier_supported) {
             self.step = PickerStep::AwaitServiceTier;
             self.prompt_service_tier_step(renderer)?;
             return Ok(ModelPickerProgress::InProgress);
@@ -102,7 +93,7 @@ impl ModelPickerState {
                     MessageStyle::Error,
                     "Unknown auth method. Use 'token-plan' or 'pay-as-you-go', or type 'skip' for default.",
                 )?;
-                render_mimo_auth_method_inline(renderer)?;
+                render_mimo_auth_method_inline(renderer);
                 return Ok(ModelPickerProgress::InProgress);
             }
         };
@@ -130,12 +121,7 @@ impl ModelPickerState {
     }
 
     pub(super) fn finish_after_mimo_auth_method(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
-        if self
-            .selection
-            .as_ref()
-            .map(|detail| detail.service_tier_supported)
-            .unwrap_or(false)
-        {
+        if self.selection.as_ref().is_some_and(|detail| detail.service_tier_supported) {
             self.step = PickerStep::AwaitServiceTier;
             self.prompt_service_tier_step(renderer)?;
             return Ok(ModelPickerProgress::InProgress);
@@ -144,21 +130,20 @@ impl ModelPickerState {
         self.finish_after_service_tier(renderer)
     }
 
-    fn prompt_mimo_auth_method_step(&mut self, renderer: &mut AnsiRenderer) -> Result<()> {
-        render_mimo_auth_method_inline(renderer)?;
-        Ok(())
+    fn prompt_mimo_auth_method_step(&mut self, renderer: &mut AnsiRenderer) {
+        render_mimo_auth_method_inline(renderer);
     }
 
     fn finish_after_service_tier(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
         if self.anthropic_speed_eligible() {
             self.step = PickerStep::AwaitAnthropicSpeed;
-            return self.prompt_anthropic_speed(renderer);
+            return Ok(self.prompt_anthropic_speed(renderer));
         }
         self.finish_after_speed(renderer)
     }
 
     pub(super) fn finish_after_speed(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
-        if self.selection.as_ref().map(|detail| detail.requires_api_key).unwrap_or(false) {
+        if self.selection.as_ref().is_some_and(|detail| detail.requires_api_key) {
             self.step = PickerStep::AwaitApiKey;
             self.prompt_api_key_step(renderer)?;
             return Ok(ModelPickerProgress::InProgress);
@@ -199,7 +184,7 @@ impl ModelPickerState {
         let Some(selection) = self.selection.as_ref() else {
             return Err(anyhow!("Decisions probe requested before selecting a model"));
         };
-        render_decisions_probe_inline(renderer, selection)?;
+        render_decisions_probe_inline(renderer, selection);
         Ok(())
     }
 
@@ -261,7 +246,7 @@ impl ModelPickerState {
                     selection.model_display, selection.model_id, supported
                 ),
             )?;
-            render_reasoning_inline(renderer, selection, self.settings.current_reasoning)?;
+            render_reasoning_inline(renderer, selection, self.settings.current_reasoning);
             return Ok(ModelPickerProgress::InProgress);
         }
         self.selected_reasoning = Some(level);
@@ -287,7 +272,7 @@ impl ModelPickerState {
 
         let Some(ref target_model) = current_selection.reasoning_off_model else {
             renderer.line(MessageStyle::Error, "This model does not have a non-reasoning variant.")?;
-            render_reasoning_inline(renderer, current_selection, self.settings.current_reasoning)?;
+            render_reasoning_inline(renderer, current_selection, self.settings.current_reasoning);
             return Ok(ModelPickerProgress::InProgress);
         };
 
@@ -301,7 +286,7 @@ impl ModelPickerState {
                 MessageStyle::Error,
                 &format!("Unable to locate the non-reasoning variant {}.", target_model.as_str()),
             )?;
-            render_reasoning_inline(renderer, current_selection, self.settings.current_reasoning)?;
+            render_reasoning_inline(renderer, current_selection, self.settings.current_reasoning);
             return Ok(ModelPickerProgress::InProgress);
         };
 
@@ -364,20 +349,17 @@ impl ModelPickerState {
     ) -> Result<ModelPickerProgress> {
         if let Some(preset) = ExternalAcpPresetId::from_provider_id(&selection.provider_key) {
             let display = selection.provider_label.clone();
-            return match selection::external_preset_availability(preset) {
-                Err(reason) => {
-                    renderer.line(MessageStyle::Error, &format!("{display} is not available yet: {reason}"))?;
-                    Ok(ModelPickerProgress::Cancelled)
-                }
-                Ok(()) => {
-                    renderer.line(
-                        MessageStyle::Info,
-                        &format!(
-                            "Selected external agent {display}. It applies from your next session; this session is unchanged."
-                        ),
-                    )?;
-                    Ok(ModelPickerProgress::ExternalPreset(preset))
-                }
+            return if let Err(reason) = selection::external_preset_availability(preset) {
+                renderer.line(MessageStyle::Error, &format!("{display} is not available yet: {reason}"))?;
+                Ok(ModelPickerProgress::Cancelled)
+            } else {
+                renderer.line(
+                    MessageStyle::Info,
+                    &format!(
+                        "Selected external agent {display}. It applies from your next session; this session is unchanged."
+                    ),
+                )?;
+                Ok(ModelPickerProgress::ExternalPreset(preset))
             };
         }
         let message =
@@ -402,13 +384,11 @@ impl ModelPickerState {
         let provider_changed = self
             .selection
             .as_ref()
-            .map(|prev| prev.provider_key != selection.provider_key)
-            .unwrap_or(true);
+            .is_none_or(|prev| prev.provider_key != selection.provider_key);
         let credential_target_changed = self
             .selection
             .as_ref()
-            .map(|prev| prev.provider_key != selection.provider_key || prev.env_key != selection.env_key)
-            .unwrap_or(true);
+            .is_none_or(|prev| prev.provider_key != selection.provider_key || prev.env_key != selection.env_key);
         if credential_target_changed {
             self.pending_api_key = None;
             self.pending_credential_source = None;
@@ -448,12 +428,7 @@ impl ModelPickerState {
                 )?;
             }
         }
-        if self
-            .selection
-            .as_ref()
-            .map(|detail| detail.reasoning_effort_supported)
-            .unwrap_or(false)
-        {
+        if self.selection.as_ref().is_some_and(|detail| detail.reasoning_effort_supported) {
             self.step = PickerStep::AwaitReasoning;
             self.prompt_reasoning_step(renderer)?;
             return Ok(ModelPickerProgress::InProgress);
@@ -513,11 +488,7 @@ impl ModelPickerState {
         self.finish_after_service_tier(renderer)
     }
 
-    pub(super) async fn handle_api_key(
-        &mut self,
-        renderer: &mut AnsiRenderer,
-        input: &str,
-    ) -> Result<ModelPickerProgress> {
+    pub(super) fn handle_api_key(&mut self, renderer: &mut AnsiRenderer, input: &str) -> Result<ModelPickerProgress> {
         let Some(selection) = self.selection.as_ref() else {
             return Err(anyhow!("API key requested before selecting a model"));
         };
@@ -528,7 +499,7 @@ impl ModelPickerState {
         }
 
         if input.eq_ignore_ascii_case("skip") {
-            return self.handle_skip_api_key(renderer, selection.clone()).await;
+            return self.handle_skip_api_key(renderer, selection.clone());
         }
 
         self.status_wait = None;
@@ -539,33 +510,30 @@ impl ModelPickerState {
         self.maybe_prompt_decisions_probe(renderer)
     }
 
-    async fn handle_skip_api_key(
+    fn handle_skip_api_key(
         &mut self,
         renderer: &mut AnsiRenderer,
         selection: SelectionDetail,
     ) -> Result<ModelPickerProgress> {
         renderer.close_modal();
         let mut selection = selection;
-        match self.resolve_selection_credential(&selection)? {
-            Some(resolved) => {
-                let message = existing_credential_message(&selection, &resolved);
-                self.apply_resolved_credential(&mut selection, resolved);
-                renderer.line(MessageStyle::Info, &message)?;
-                self.selection = Some(selection);
-                self.status_wait = None;
-                self.maybe_prompt_decisions_probe(renderer)
-            }
-            None => {
-                renderer.line(
-                    MessageStyle::Error,
-                    &format!(
-                        "No API key found for {}. Run `/secret add {}` to store one in secure storage, then type 'skip' to continue.",
-                        selection.provider_label, selection.provider_key
-                    ),
-                )?;
-                prompt_api_key_plain(renderer, &selection)?;
-                Ok(ModelPickerProgress::InProgress)
-            }
+        if let Some(resolved) = self.resolve_selection_credential(&selection)? {
+            let message = existing_credential_message(&selection, &resolved);
+            self.apply_resolved_credential(&mut selection, resolved);
+            renderer.line(MessageStyle::Info, &message)?;
+            self.selection = Some(selection);
+            self.status_wait = None;
+            self.maybe_prompt_decisions_probe(renderer)
+        } else {
+            renderer.line(
+                MessageStyle::Error,
+                &format!(
+                    "No API key found for {}. Run `/secret add {}` to store one in secure storage, then type 'skip' to continue.",
+                    selection.provider_label, selection.provider_key
+                ),
+            )?;
+            prompt_api_key_plain(renderer, &selection)?;
+            Ok(ModelPickerProgress::InProgress)
         }
     }
 

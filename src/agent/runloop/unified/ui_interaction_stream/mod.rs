@@ -352,9 +352,7 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_ste
     loop {
         if ctrl_c_state.is_cancel_requested() || ctrl_c_state.is_exit_requested() {
             finish_spinner(&mut spinner_active, true);
-            reasoning_state
-                .handle_stream_failure(renderer)
-                .map_err(|err| map_render_error(provider_name, err))?;
+            reasoning_state.handle_stream_failure(renderer);
             return Err(uni::LLMError::Provider {
                 message: error_display::format_llm_error(provider_name, "Interrupted by user"),
                 metadata: None,
@@ -366,8 +364,7 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_ste
             _ = wait_for_stop(ctrl_c_state, ctrl_c_notify) => {
                 finish_spinner(&mut spinner_active, true);
                 reasoning_state
-                    .handle_stream_failure(renderer)
-                    .map_err(|err| map_render_error(provider_name, err))?;
+                    .handle_stream_failure(renderer);
                 return Err(uni::LLMError::Provider { message: error_display::format_llm_error(provider_name, "Interrupted by user"), metadata: None });
             }
             _ = async {
@@ -378,8 +375,7 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_ste
             } => {
                 finish_spinner(&mut spinner_active, true);
                 reasoning_state
-                    .handle_stream_failure(renderer)
-                    .map_err(|err| map_render_error(provider_name, err))?;
+                    .handle_stream_failure(renderer);
                 return Err(first_progress_timeout_error(
                     provider_name,
                     first_progress_timeout.map_or(Duration::ZERO, |timeout| timeout.budget),
@@ -391,47 +387,43 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_ste
                     None => std::future::pending().await,
                 }
             } => {
-                match request {
-                    Some(request) => {
-                        first_progress_timeout = None;
-                        finish_spinner(&mut spinner_active, true);
-                        let Some(handler) = runtime_handler.as_deref_mut() else {
-                            return Err(uni::LLMError::Provider {
-                                message: error_display::format_llm_error(
-                                    provider_name,
-                                    "Copilot runtime request arrived without a VT Code handler",
-                                ),
-                                metadata: None,
-                            });
-                        };
-                        if let Some(callback) = on_progress.as_deref_mut() {
-                            callback(StreamProgressEvent::ProviderActivity);
-                        }
-                        let runtime_request = handler.handle_runtime_request(renderer, request);
-                        tokio::pin!(runtime_request);
-                        loop {
-                            tokio::select! {
-                                biased;
-                                result = &mut runtime_request => break result?,
-                                () = async {
-                                    match runtime_steering.as_deref_mut() {
-                                        Some(steering) => steering.pump_steering_while_blocked().await,
-                                        None => std::future::pending().await,
-                                    }
-                                } => {}
-                            }
-                        }
-                        // Return status mapping to the caller after tool/approval work.
-                        if let Some(callback) = on_progress.as_deref_mut() {
-                            callback(StreamProgressEvent::ProviderActivity);
-                        }
-                        continue;
+                if let Some(request) = request {
+                    first_progress_timeout = None;
+                    finish_spinner(&mut spinner_active, true);
+                    let Some(handler) = runtime_handler.as_deref_mut() else {
+                        return Err(uni::LLMError::Provider {
+                            message: error_display::format_llm_error(
+                                provider_name,
+                                "Copilot runtime request arrived without a VT Code handler",
+                            ),
+                            metadata: None,
+                        });
+                    };
+                    if let Some(callback) = on_progress.as_deref_mut() {
+                        callback(StreamProgressEvent::ProviderActivity);
                     }
-                    None => {
-                        runtime_requests = None;
-                        continue;
+                    let runtime_request = handler.handle_runtime_request(renderer, request);
+                    tokio::pin!(runtime_request);
+                    loop {
+                        tokio::select! {
+                            biased;
+                            result = &mut runtime_request => break result?,
+                            () = async {
+                                match runtime_steering.as_deref_mut() {
+                                    Some(steering) => steering.pump_steering_while_blocked().await,
+                                    None => std::future::pending().await,
+                                }
+                            } => {}
+                        }
                     }
+                    // Return status mapping to the caller after tool/approval work.
+                    if let Some(callback) = on_progress.as_deref_mut() {
+                        callback(StreamProgressEvent::ProviderActivity);
+                    }
+                    continue;
                 }
+                runtime_requests = None;
+                continue;
             }
             progress_event = async {
                 match progress_events.as_deref_mut() {
@@ -542,11 +534,11 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_ste
                     }
                 }
 
-                let is_drafting_plan = plan_parser.as_ref().is_some_and(|parser| parser.is_drafting_plan());
+                let is_drafting_plan = plan_parser.as_ref().is_some_and(|item| item.is_drafting_plan());
 
                 if !spinner_message_updated {
                     if is_drafting_plan {
-                        let len = plan_parser.as_ref().map(|parser| parser.drafted_plan_len()).unwrap_or(0);
+                        let len = plan_parser.as_ref().map_or(0, |parser| parser.drafted_plan_len());
                         spinner.update_message(format!("Drafting plan... ({len} chars)"));
                     } else {
                         spinner.update_message("Receiving response...");
@@ -554,7 +546,7 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_ste
                     spinner_message_updated = true;
                 } else if is_drafting_plan {
                     if last_progress_update.elapsed() >= Duration::from_millis(200) {
-                        let len = plan_parser.as_ref().map(|parser| parser.drafted_plan_len()).unwrap_or(0);
+                        let len = plan_parser.as_ref().map_or(0, |parser| parser.drafted_plan_len());
                         spinner.update_message(format!("Drafting plan... ({len} chars)"));
                         last_progress_update = Instant::now();
                     }
@@ -672,9 +664,7 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_ste
             }
             Err(err) => {
                 finish_spinner(&mut spinner_active, true);
-                reasoning_state
-                    .handle_stream_failure(renderer)
-                    .map_err(|render_err| map_render_error(provider_name, render_err))?;
+                reasoning_state.handle_stream_failure(renderer);
                 return Err(err);
             }
         }
@@ -726,17 +716,11 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_ste
         emitted_tokens = true;
     }
 
-    let mut response = match final_response {
-        Some(response) => response,
-        None => {
-            reasoning_state
-                .handle_stream_failure(renderer)
-                .map_err(|err| map_render_error(provider_name, err))?;
-            finish_spinner(&mut spinner_active, true);
-            let formatted_error =
-                error_display::format_llm_error(provider_name, "Stream ended without a completion event");
-            return Err(uni::LLMError::Provider { message: formatted_error, metadata: None });
-        }
+    let Some(mut response) = final_response else {
+        reasoning_state.handle_stream_failure(renderer);
+        finish_spinner(&mut spinner_active, true);
+        let formatted_error = error_display::format_llm_error(provider_name, "Stream ended without a completion event");
+        return Err(uni::LLMError::Provider { message: formatted_error, metadata: None });
     };
 
     let streamed_visible_content = if pending_content.is_empty() {
@@ -801,10 +785,7 @@ pub(crate) async fn render_stream_with_options_and_copilot_runtime_impl_with_ste
         response.content.clone()
     };
     let content_for_render = content_for_render.map(|text| stream_sanitizer.finalize(&text));
-    let has_renderable_content = content_for_render
-        .as_deref()
-        .map(|content| !content.trim().is_empty())
-        .unwrap_or(false);
+    let has_renderable_content = content_for_render.as_deref().is_some_and(|content| !content.trim().is_empty());
 
     if !content_suppressed && let Some(content) = content_for_render.as_deref() {
         let content_trimmed = content.trim();

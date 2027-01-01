@@ -290,12 +290,10 @@ fn line_number_style(theme_styles: &ThemeStyles, base_style: Style) -> Style {
     // No DIMMED effect — keep line numbers readable without squinting.
     let blended_fg = source
         .get_fg_color()
-        .and_then(|fg| vtcode_commons::colors::blend_colors(&fg, &theme_styles.background, 0.35));
+        .map(|fg| vtcode_commons::colors::blend_colors(&fg, &theme_styles.background, 0.35));
     let mut style = Style::new();
     if let Some(color) = blended_fg {
         style = style.fg_color(Some(color));
-    } else if let Some(fg) = source.get_fg_color() {
-        style = style.fg_color(Some(fg));
     } else {
         // Last resort: use the theme foreground color
         style = style.fg_color(Some(theme_styles.foreground));
@@ -509,8 +507,7 @@ pub(crate) fn normalize_code_indentation(code: &str, language: Option<&str>, pre
             }
             &acc[..len]
         })
-        .map(|s| s.len())
-        .unwrap_or(0);
+        .map_or(0, str::len);
 
     let normalized = lines
         .iter()

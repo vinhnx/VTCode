@@ -91,11 +91,10 @@ fn is_generated_tracker_title(raw: &str) -> bool {
 }
 
 fn descriptive_or_fallback(first_item_short: Option<&str>, fallback_default: &str) -> String {
-    first_item_short
-        .map(str::trim)
-        .filter(|short| !short.is_empty())
-        .map(|short| truncate_byte_budget(short, TRACKER_TITLE_ITEM_BUDGET, "…"))
-        .unwrap_or_else(|| fallback_default.to_string())
+    first_item_short.map(str::trim).filter(|short| !short.is_empty()).map_or_else(
+        || fallback_default.to_string(),
+        |short| truncate_byte_budget(short, TRACKER_TITLE_ITEM_BUDGET, "…"),
+    )
 }
 
 #[cfg(test)]

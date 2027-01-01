@@ -17,7 +17,7 @@ use vtcode_commons::VtCodePaths;
 use vtcode_commons::fs::{read_private_file_no_follow, read_private_json_file};
 
 pub(crate) async fn resolve_sessions_dir_for_archive_writes() -> Result<PathBuf> {
-    resolve_sessions_dir().await
+    resolve_sessions_dir()
 }
 
 pub async fn list_recent_sessions(limit: usize) -> Result<Vec<SessionListing>> {
@@ -51,9 +51,8 @@ struct ScannedSession {
 /// Header parsing skips transcript/message/progress allocation; corrupt files
 /// are skipped exactly as a failed full parse would skip them.
 async fn scan_session_headers() -> Result<Vec<ScannedSession>> {
-    let sessions_dir = match resolve_sessions_dir().await {
-        Ok(dir) => dir,
-        Err(_) => return Ok(Vec::new()),
+    let Ok(sessions_dir) = resolve_sessions_dir() else {
+        return Ok(Vec::new());
     };
 
     if !sessions_dir.exists() {
@@ -90,9 +89,8 @@ async fn scan_session_headers() -> Result<Vec<ScannedSession>> {
         for path in batch {
             let path = path.clone();
             let task = tokio::task::spawn(async move {
-                let bytes = match read_private_file_no_follow(&path).await {
-                    Ok(bytes) => bytes,
-                    Err(_) => return None,
+                let Ok(bytes) = read_private_file_no_follow(&path).await else {
+                    return None;
                 };
                 let header: SessionListHeader = match serde_json::from_slice(&bytes) {
                     Ok(header) => header,
@@ -186,18 +184,16 @@ where
 
 /// Find a session archive by its identifier (file stem) without needing to list all sessions.
 pub async fn find_session_by_identifier(identifier: &str) -> Result<Option<SessionListing>> {
-    let sessions_dir = match resolve_sessions_dir().await {
-        Ok(dir) => dir,
-        Err(_) => return Ok(None),
+    let Ok(sessions_dir) = resolve_sessions_dir() else {
+        return Ok(None);
     };
 
     if !sessions_dir.exists() {
         return Ok(None);
     }
 
-    let path = match session_archive_path_for_identifier(&sessions_dir, identifier) {
-        Ok(path) => path,
-        Err(_) => return Ok(None),
+    let Ok(path) = session_archive_path_for_identifier(&sessions_dir, identifier) else {
+        return Ok(None);
     };
     match tokio::fs::symlink_metadata(&path).await {
         Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => return Ok(None),
@@ -222,9 +218,8 @@ pub(crate) fn write_private_json_file_sync<T: Serialize>(path: &Path, value: &T)
 /// Delete one session archive by identifier. Returns false when no archive
 /// file exists. Invalid identifiers are rejected before any filesystem access.
 pub async fn delete_session_archive(identifier: &str) -> Result<bool> {
-    let sessions_dir = match resolve_sessions_dir().await {
-        Ok(dir) => dir,
-        Err(_) => return Ok(false),
+    let Ok(sessions_dir) = resolve_sessions_dir() else {
+        return Ok(false);
     };
 
     if !sessions_dir.exists() {
@@ -249,10 +244,10 @@ pub async fn delete_session_archive(identifier: &str) -> Result<bool> {
 
 /// Resolve the session archive directory for storage accounting.
 pub async fn sessions_dir() -> Result<PathBuf> {
-    resolve_sessions_dir().await
+    resolve_sessions_dir()
 }
 
-async fn resolve_sessions_dir() -> Result<PathBuf> {
+fn resolve_sessions_dir() -> Result<PathBuf> {
     if let Some(custom) = read_env_var_os(SESSION_DIR_ENV) {
         let path = PathBuf::from(custom);
         VtCodePaths::ensure_user_dir(&path)

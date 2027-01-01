@@ -100,7 +100,7 @@ pub(crate) async fn handle_input_commands(input: &str, s: &mut Session<'_>) -> R
     }
 
     if scheduler_enabled(s)
-        && let Some(result) = handle_session_language_command(input, s).await?
+        && let Some(result) = handle_session_language_command(input, s)?
     {
         return Ok(result);
     }
@@ -108,7 +108,7 @@ pub(crate) async fn handle_input_commands(input: &str, s: &mut Session<'_>) -> R
     Ok(CommandProcessingResult::NotHandled)
 }
 
-async fn handle_session_language_command(input: &str, s: &mut Session<'_>) -> Result<Option<CommandProcessingResult>> {
+fn handle_session_language_command(input: &str, s: &mut Session<'_>) -> Result<Option<CommandProcessingResult>> {
     let Some(command) = vtcode_core::scheduler::parse_session_language_command(input, chrono::Local::now()) else {
         return Ok(None);
     };
@@ -135,10 +135,10 @@ async fn handle_session_language_command(input: &str, s: &mut Session<'_>) -> Re
                 return Ok(Some(CommandProcessingResult::ContinueLoop));
             }
             for task in tasks {
-                let next_run = task
-                    .next_run_at
-                    .map(|value| value.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string())
-                    .unwrap_or_else(|| "none".to_string());
+                let next_run = task.next_run_at.map_or_else(
+                    || "none".to_string(),
+                    |value| value.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string(),
+                );
                 let status = task.last_status.unwrap_or_else(|| "never_run".to_string());
                 s.renderer.line(
                     MessageStyle::Info,
@@ -159,11 +159,7 @@ async fn handle_session_language_command(input: &str, s: &mut Session<'_>) -> Re
 }
 
 fn scheduler_enabled(s: &Session<'_>) -> bool {
-    let enabled = s
-        .vt_cfg
-        .as_ref()
-        .map(|cfg| cfg.automation.scheduled_tasks.enabled)
-        .unwrap_or(false);
+    let enabled = s.vt_cfg.as_ref().is_some_and(|cfg| cfg.automation.scheduled_tasks.enabled);
     scheduled_tasks_enabled(enabled)
 }
 

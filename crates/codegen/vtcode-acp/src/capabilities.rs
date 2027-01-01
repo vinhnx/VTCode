@@ -40,7 +40,7 @@ pub struct InitializeParams {
 impl Default for InitializeParams {
     fn default() -> Self {
         Self {
-            protocol_versions: SUPPORTED_VERSIONS.iter().map(|s| s.to_string()).collect(),
+            protocol_versions: SUPPORTED_VERSIONS.iter().map(ToString::to_string).collect(),
             capabilities: ClientCapabilities::default(),
             client_info: ClientInfo::default(),
         }

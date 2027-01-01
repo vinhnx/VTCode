@@ -266,7 +266,7 @@ impl ExecSessionManager {
         }))
         .await;
 
-        let mut failures: Vec<String> = results.into_iter().filter_map(|r| r.err()).collect();
+        let mut failures: Vec<String> = results.into_iter().filter_map(Result::err).collect();
 
         if let Err(err) = self.pipe_sessions.terminate_all_sessions().await {
             failures.push(err.to_string());
@@ -310,8 +310,7 @@ impl ExecSessionManager {
                 let should_close = self
                     .session_record(session_id.as_str())
                     .await
-                    .map(|record| !record.background.load(Ordering::Acquire))
-                    .unwrap_or(false);
+                    .is_ok_and(|record| !record.background.load(Ordering::Acquire));
                 if !should_close {
                     return Ok(());
                 }
@@ -322,7 +321,7 @@ impl ExecSessionManager {
             }))
             .await;
 
-        let failures: Vec<String> = results.into_iter().filter_map(|r| r.err()).collect();
+        let failures: Vec<String> = results.into_iter().filter_map(Result::err).collect();
 
         if failures.is_empty() {
             Ok(())

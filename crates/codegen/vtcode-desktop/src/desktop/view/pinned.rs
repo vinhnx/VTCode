@@ -157,7 +157,7 @@ impl DesktopView {
                     .items_center()
                     .gap_1()
                     .child(header.flex_1())
-                    .when_some(menu, |row, menu| row.child(menu)),
+                    .when_some(menu, ParentElement::child),
             );
         if !expanded {
             return section.into_any_element();
@@ -228,8 +228,7 @@ impl DesktopView {
 
         if !pinned_projects.is_empty() {
             section = section.when(grouped, |section| section.child(eyebrow_label("Projects", &colors)));
-            let click: WorkspaceRowClick<DesktopView> =
-                Rc::new(|view, path, window, cx| view.select_workspace_from_ui(path, window, cx));
+            let click: WorkspaceRowClick<DesktopView> = Rc::new(DesktopView::select_workspace_from_ui);
             let pin: WorkspaceRowPin<DesktopView> =
                 Rc::new(|view, path, _window, cx| view.toggle_pin_workspace(&path, cx));
             let is_pinned = |path: &str| self.preferences.pinned.is_workspace_pinned(path);

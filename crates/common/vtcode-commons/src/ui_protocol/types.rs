@@ -429,7 +429,7 @@ impl PlanContent {
             if trimmed.starts_with(|c: char| c.is_ascii_digit()) && trimmed.contains('.') {
                 total_steps += 1;
                 if let Some(ref mut phase) = current_phase {
-                    let desc = trimmed.split_once('.').map(|x| x.1).unwrap_or("").trim();
+                    let desc = trimmed.split_once('.').map_or("", |x| x.1).trim();
                     phase.steps.push(PlanStep {
                         number: phase.steps.len() + 1,
                         description: desc.to_string(),

@@ -55,7 +55,7 @@ impl FileOpsTool {
 
         let file_path = self.normalize_and_validate_user_path(&input.path).await?;
 
-        if self.should_exclude(&file_path).await {
+        if self.should_exclude(&file_path) {
             return Err(anyhow!("Error: Path '{}' is excluded by .vtcodegitignore", input.path));
         }
 
@@ -135,12 +135,11 @@ impl FileOpsTool {
         }
 
         let intended_content = match effective_mode {
-            "overwrite" => Some(input.content.clone()),
             "append" => existing_content
                 .as_ref()
                 .map(|content| format!("{content}{}", input.content))
                 .or_else(|| Some(input.content.clone())),
-            "skip_if_exists" | "fail_if_exists" => Some(input.content.clone()),
+            "overwrite" | "skip_if_exists" | "fail_if_exists" => Some(input.content.clone()),
             _ => None,
         };
 
@@ -245,22 +244,14 @@ impl FileOpsTool {
         }
 
         // Log write operation
-        self.log_write_operation(&file_path, content_size).await?;
-        if let Err(err) = self
-            .edited_file_monitor
-            .record_agent_write_text(&file_path, &final_written_content)
-        {
-            tracing::warn!(
-                path = %file_path.display(),
-                error = %err,
-                "Failed to refresh edited-file snapshot after write"
-            );
-        }
+        self.log_write_operation(&file_path, content_size)?;
+        self.edited_file_monitor
+            .record_agent_write_text(&file_path, &final_written_content);
 
         if diff_preview.is_none() {
             let existing_snapshot = existing_content.as_deref();
             let total_len = if effective_mode == "append" {
-                existing_snapshot.map(|content| content.len()).unwrap_or_default() + input.content.len()
+                existing_snapshot.map_or_default(str::len) + input.content.len()
             } else {
                 input.content.len()
             };
@@ -269,9 +260,7 @@ impl FileOpsTool {
                 // Nothing changed. A size skip would report an edit.
                 diff_preview = Some(build_diff_preview(&input.path, None, ""));
             } else if total_len > diff::MAX_PREVIEW_BYTES
-                || existing_snapshot
-                    .map(|content| content.len() > diff::MAX_PREVIEW_BYTES)
-                    .unwrap_or(false)
+                || existing_snapshot.is_some_and(|content| content.len() > diff::MAX_PREVIEW_BYTES)
             {
                 diff_preview = Some(diff_preview_size_skip());
             } else {

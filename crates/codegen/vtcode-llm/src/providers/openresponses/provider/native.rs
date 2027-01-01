@@ -46,10 +46,7 @@ impl OpenResponsesProvider {
                 "function_call" => {
                     let id = item_val.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
                     let name = item_val.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                    let arguments = item_val
-                        .get("arguments")
-                        .map(|v| v.to_string())
-                        .unwrap_or_else(|| "{}".to_string());
+                    let arguments = item_val.get("arguments").map_or_else(|| "{}".to_string(), |v| v.to_string());
                     let namespace = item_val.get("namespace").and_then(|v| v.as_str()).map(ToOwned::to_owned);
                     tool_calls.push(ToolCall::function_with_namespace(id, namespace, name, arguments));
                 }
@@ -101,7 +98,7 @@ impl OpenResponsesProvider {
             reasoning: final_reasoning,
             reasoning_details,
             tool_references,
-            request_id: json.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            request_id: json.get("id").and_then(|v| v.as_str()).map(|item| item.to_string()),
             ..Default::default()
         })
     }

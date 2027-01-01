@@ -142,7 +142,7 @@ pub(crate) async fn handle_show_status(s: &mut Session<'_>) -> Result<SlashComma
             message_count: s.runtime.state.messages.len(),
             stats: &mut s.session_stats,
             available_tools: tool_count,
-            async_mcp_manager: s.async_mcp_manager.as_ref().map(|manager| manager.as_ref()),
+            async_mcp_manager: s.async_mcp_manager.as_ref().map(|item| item.as_ref()),
             loaded_skills: &s.loaded_skills,
         },
     )
@@ -350,7 +350,7 @@ async fn run_checkup(s: &mut Session<'_>, quick: bool) -> Result<()> {
         s.config,
         s.vt_cfg.as_ref(),
         &provider_runtime,
-        s.async_mcp_manager.as_ref().map(|m| m.as_ref()),
+        s.async_mcp_manager.as_ref().map(|item| item.as_ref()),
         &s.linked_directories,
         Some(&s.loaded_skills),
         CheckupOptions { quick },

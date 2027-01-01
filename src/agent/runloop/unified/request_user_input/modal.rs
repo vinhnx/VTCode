@@ -179,9 +179,9 @@ fn append_summary_lines(
 
     for question in questions {
         append_info_line(handle, &format!("  • {}", question.question));
-        let answer_text = answers
-            .get(&question.id)
-            .map(|answer| {
+        let answer_text = answers.get(&question.id).map_or_else(
+            || "(unanswered)".to_string(),
+            |answer| {
                 let mut parts = Vec::new();
                 if !answer.selected.is_empty() {
                     parts.push(answer.selected.join(", "));
@@ -198,8 +198,8 @@ fn append_summary_lines(
                 } else {
                     parts.join(" — ")
                 }
-            })
-            .unwrap_or_else(|| "(unanswered)".to_string());
+            },
+        );
         append_info_line(handle, &format!("    answer: {answer_text}"));
     }
 }

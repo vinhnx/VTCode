@@ -65,7 +65,7 @@ impl SandboxManager {
         proxy: Option<&ProxyEndpoints>,
     ) -> Result<ExecEnv, SandboxTransformError> {
         // Determine the sandbox type based on policy and platform
-        let sandbox_type = self.determine_sandbox_type(policy)?;
+        let sandbox_type = self.determine_sandbox_type(policy);
 
         // A restrictive sandbox must not inherit secrets or dynamic-loader
         // controls, including values supplied by a caller through `spec.env`.
@@ -114,12 +114,10 @@ impl SandboxManager {
     }
 
     /// Determine the appropriate sandbox type for the given policy.
-    fn determine_sandbox_type(&self, policy: &SandboxPolicy) -> Result<SandboxType, SandboxTransformError> {
+    fn determine_sandbox_type(&self, policy: &SandboxPolicy) -> SandboxType {
         match policy {
-            SandboxPolicy::DangerFullAccess | SandboxPolicy::ExternalSandbox { .. } => Ok(SandboxType::None),
-            SandboxPolicy::ReadOnly { .. } | SandboxPolicy::WorkspaceWrite { .. } => {
-                Ok(SandboxType::platform_default())
-            }
+            SandboxPolicy::DangerFullAccess | SandboxPolicy::ExternalSandbox { .. } => SandboxType::None,
+            SandboxPolicy::ReadOnly { .. } | SandboxPolicy::WorkspaceWrite { .. } => SandboxType::platform_default(),
         }
     }
 
@@ -376,11 +374,11 @@ mod tests {
 
         // Full access = no sandbox
         let result = manager.determine_sandbox_type(&SandboxPolicy::DangerFullAccess);
-        assert_eq!(result.unwrap(), SandboxType::None);
+        assert_eq!(result, SandboxType::None);
 
         // Read-only = platform default
         let result = manager.determine_sandbox_type(&SandboxPolicy::read_only());
-        assert_eq!(result.unwrap(), SandboxType::platform_default());
+        assert_eq!(result, SandboxType::platform_default());
     }
 
     #[cfg(target_os = "macos")]

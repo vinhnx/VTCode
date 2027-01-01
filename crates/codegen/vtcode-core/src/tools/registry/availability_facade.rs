@@ -29,8 +29,8 @@ impl ToolRegistry {
     }
 
     /// Suggest a fallback tool for a failed invocation using lightweight heuristics.
-    pub async fn suggest_fallback_tool(&self, failed_tool: &str) -> Option<String> {
-        let available = self.available_tools().await;
+    pub fn suggest_fallback_tool(&self, failed_tool: &str) -> Option<String> {
+        let available = self.available_tools();
         let failed_name = failed_tool;
         let seed = self.resolve_fallback_seed_tool(failed_name);
 
@@ -57,7 +57,7 @@ impl ToolRegistry {
     }
 
     /// Get a list of all available tools, including MCP tools.
-    pub async fn available_tools(&self) -> Vec<String> {
+    pub fn available_tools(&self) -> Vec<String> {
         // Use try_read to avoid blocking on contested locks
         if let Some(cache) = self.cached_available_tools.try_read()
             && let Some(tools) = cache.as_ref()
@@ -65,9 +65,7 @@ impl ToolRegistry {
             return tools.clone();
         }
 
-        let tools = self
-            .public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch)
-            .await;
+        let tools = self.public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch);
 
         // Update cache with try_write to avoid blocking
         if let Some(mut cache) = self.cached_available_tools.try_write() {

@@ -68,7 +68,7 @@ pub async fn dispatch(args: &Cli, startup: &StartupContext, print_mode: Option<S
 
     if args.ide
         && args.command.is_none()
-        && let Some(ide_target) = crate::main_helpers::detect_available_ide()?
+        && let Some(ide_target) = crate::main_helpers::detect_available_ide()
     {
         acp::handle_acp_command(core_cfg, cfg, ide_target).await?;
         return Ok(());
@@ -239,7 +239,7 @@ mod tests {
 
         match action {
             ResolvedCliAction::Resume { mode: SessionResumeMode::Specific(session_id) } => {
-                assert_eq!(session_id, "session-123")
+                assert_eq!(session_id, "session-123");
             }
             other => panic!("expected specific resume action, got {other:?}"),
         }

@@ -25,12 +25,11 @@ fn shipped_registrations(plan_state: Option<&PlanningWorkflowState>) -> Vec<Tool
         std::sync::Arc::new(crate::tools::edited_file_monitor::EditedFileMonitor::new()),
     );
     let owned_state;
-    let plan_state = match plan_state {
-        Some(state) => state,
-        None => {
-            owned_state = PlanningWorkflowState::new(temp.path().to_path_buf());
-            &owned_state
-        }
+    let plan_state = if let Some(state) = plan_state {
+        state
+    } else {
+        owned_state = PlanningWorkflowState::new(temp.path().to_path_buf());
+        &owned_state
     };
     super::super::builtin_tools::register_builtin_tools(&inventory, plan_state, &ToolConfigSnapshot::default());
     inventory.registrations_snapshot()
@@ -370,14 +369,12 @@ async fn tool_descriptions_satisfy_documented_contract() {
     // missing cue. Read through `ToolRegistry` so the projection the model
     // receives is the one asserted.
     let registry = ToolRegistry::new_for_schema(temp.path().to_path_buf()).await;
-    let progressive_entries = registry
-        .schema_entries(SessionToolsConfig::full_public(
-            SessionSurface::Interactive,
-            CapabilityLevel::CodeSearch,
-            ToolDocumentationMode::Progressive,
-            ToolModelCapabilities::default(),
-        ))
-        .await;
+    let progressive_entries = registry.schema_entries(SessionToolsConfig::full_public(
+        SessionSurface::Interactive,
+        CapabilityLevel::CodeSearch,
+        ToolDocumentationMode::Progressive,
+        ToolModelCapabilities::default(),
+    ));
     assert!(!progressive_entries.is_empty(), "Progressive catalog must expose builtin tools");
 
     for registration in &registrations {
@@ -473,7 +470,7 @@ async fn default_config_exposed_tool_count_within_cap() {
                         ToolModelCapabilities::default(),
                     )
                 };
-                let tools = registry.model_tools(config).await;
+                let tools = registry.model_tools(config);
                 worst = worst.max(tools.len());
             }
         }
@@ -504,12 +501,7 @@ async fn public_decision_is_available_in_interactive_and_headless_planning_and_e
                 ToolModelCapabilities::default(),
             )
             .with_planning_active(planning);
-            let names: Vec<String> = registry
-                .schema_entries(config)
-                .await
-                .into_iter()
-                .map(|entry| entry.name)
-                .collect();
+            let names: Vec<String> = registry.schema_entries(config).into_iter().map(|entry| entry.name).collect();
             assert!(
                 names.iter().any(|name| name == tools::RECORD_DECISION),
                 "decision missing on {surface:?}, planning={planning}; got {names:?}"
@@ -539,7 +531,7 @@ async fn model_tool_catalog_baseline_by_mode() {
                 ToolModelCapabilities::default(),
             )
             .with_planning_active(planning);
-            let entries = registry.schema_entries(config.clone()).await;
+            let entries = registry.schema_entries(config.clone());
             assert!(!entries.is_empty(), "catalog must not be empty");
             assert!(entries.iter().any(|entry| entry.name == tools::EXEC_COMMAND));
             assert_eq!(entries.iter().any(|entry| entry.name == tools::APPLY_PATCH), !planning);
@@ -553,7 +545,7 @@ async fn model_tool_catalog_baseline_by_mode() {
                 );
             }
             let bytes = serde_json::to_vec(&entries).expect("serialize catalog").len();
-            let model_tools = registry.model_tools(config).await;
+            let model_tools = registry.model_tools(config);
             let model_bytes = serde_json::to_vec(&model_tools).expect("serialize model tools").len();
             eprintln!(
                 "{mode:?} planning={planning}: {} entries, {bytes} bytes; {} model tools, {model_bytes} bytes",
@@ -598,12 +590,7 @@ async fn model_surface_inventory_by_surface() {
                 ToolModelCapabilities::default(),
             )
             .with_planning_active(planning);
-            let mut names: Vec<_> = registry
-                .schema_entries(config)
-                .await
-                .iter()
-                .map(|entry| entry.name.clone())
-                .collect();
+            let mut names: Vec<_> = registry.schema_entries(config).iter().map(|entry| entry.name.clone()).collect();
             names.sort();
             eprintln!("{surface:?} planning={planning}: {}", names.join(", "));
             for absent in [tools::GREP_FILE, tools::READ_FILE, tools::LIST_FILES] {
@@ -654,7 +641,7 @@ async fn decision_tool_hosted_deferral_and_minimal_description() {
             ToolModelCapabilities::default(),
         )
         .with_planning_active(planning);
-        let entries = registry.schema_entries(config.clone()).await;
+        let entries = registry.schema_entries(config.clone());
         let decision = entries
             .iter()
             .find(|entry| entry.name == tools::RECORD_DECISION)
@@ -668,7 +655,7 @@ async fn decision_tool_hosted_deferral_and_minimal_description() {
             (DeferredToolPolicy::openai_hosted(Vec::new()), true),
             (DeferredToolPolicy::openai_hosted(vec![tools::RECORD_DECISION.to_string()]), false),
         ] {
-            let definitions = registry.model_tools(config.clone().with_deferred_tool_policy(policy)).await;
+            let definitions = registry.model_tools(config.clone().with_deferred_tool_policy(policy));
             let decision = definitions
                 .iter()
                 .find(|tool| tool.function_name() == tools::RECORD_DECISION)
@@ -714,7 +701,7 @@ async fn emitted_model_tool_schema_fits_within_first_request_budget() {
         ToolModelCapabilities::default(),
     );
 
-    let schema_entries = registry.schema_entries(config).await;
+    let schema_entries = registry.schema_entries(config);
     let total_tokens: usize = schema_entries
         .iter()
         .map(|entry| {
@@ -723,7 +710,7 @@ async fn emitted_model_tool_schema_fits_within_first_request_budget() {
                 description: &entry.description,
                 parameters: &entry.parameters,
             };
-            serde_json::to_string(&estimate).map(|s| s.len() / 4).unwrap_or(0)
+            serde_json::to_string(&estimate).map_or(0, |s| s.len() / 4)
         })
         .sum();
 
@@ -805,7 +792,7 @@ async fn first_request_total_token_budget_within_limit() {
         ToolModelCapabilities::default(),
     );
 
-    let schema_entries = registry.schema_entries(config).await;
+    let schema_entries = registry.schema_entries(config);
     let tool_schema_tokens: usize = schema_entries
         .iter()
         .map(|entry| {
@@ -814,7 +801,7 @@ async fn first_request_total_token_budget_within_limit() {
                 description: &entry.description,
                 parameters: &entry.parameters,
             };
-            serde_json::to_string(&estimate).map(|s| s.len() / 4).unwrap_or(0)
+            serde_json::to_string(&estimate).map_or(0, |s| s.len() / 4)
         })
         .sum();
 
@@ -893,7 +880,7 @@ async fn system_prompt_and_tools_prefix_is_byte_stable_across_rebuilds() {
             ToolModelCapabilities::default(),
         );
 
-        let schema_entries = registry.schema_entries(config).await;
+        let schema_entries = registry.schema_entries(config);
         for entry in &schema_entries {
             let estimate = ToolSchemaEstimate {
                 name: &entry.name,

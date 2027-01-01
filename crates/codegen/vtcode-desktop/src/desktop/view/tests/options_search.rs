@@ -243,27 +243,24 @@ fn options_search_dispatches_typed_session_options_and_cli_settings(cx: &mut Tes
                 _ => None,
             })
             .unwrap_or_else(|| panic!("no {expected_method} for {query}: {received:?}"));
-        match action {
-            PaletteAction::SelectModel { .. } => {
-                assert_eq!(params["provider"], "google");
-                assert_eq!(params["model"], "gemini-3.8-flash");
-            }
-            _ => {
-                let decoded: vtcode_desktop_protocol::SessionOptionsSelectParams =
-                    serde_json::from_value(params).expect("typed session options");
-                assert!(
-                    decoded.mode.is_some() || decoded.permission_mode.is_some() || decoded.reasoning_effort.is_some(),
-                    "selection must carry the typed field, not a reconstructed label: {decoded:?}"
-                );
-                match query {
-                    "duck" => assert_eq!(decoded.mode.as_deref(), Some("duck")),
-                    "auto-approve" => assert_eq!(
-                        decoded.permission_mode,
-                        Some(vtcode_desktop_protocol::PermissionMode::AutoApproveCommands)
-                    ),
-                    "high" => assert_eq!(decoded.reasoning_effort.as_deref(), Some("high")),
-                    _ => panic!("unexpected query {query}"),
-                }
+        if let PaletteAction::SelectModel { .. } = action {
+            assert_eq!(params["provider"], "google");
+            assert_eq!(params["model"], "gemini-3.8-flash");
+        } else {
+            let decoded: vtcode_desktop_protocol::SessionOptionsSelectParams =
+                serde_json::from_value(params).expect("typed session options");
+            assert!(
+                decoded.mode.is_some() || decoded.permission_mode.is_some() || decoded.reasoning_effort.is_some(),
+                "selection must carry the typed field, not a reconstructed label: {decoded:?}"
+            );
+            match query {
+                "duck" => assert_eq!(decoded.mode.as_deref(), Some("duck")),
+                "auto-approve" => assert_eq!(
+                    decoded.permission_mode,
+                    Some(vtcode_desktop_protocol::PermissionMode::AutoApproveCommands)
+                ),
+                "high" => assert_eq!(decoded.reasoning_effort.as_deref(), Some("high")),
+                _ => panic!("unexpected query {query}"),
             }
         }
         acknowledge(cx, window, &view, expected_method);

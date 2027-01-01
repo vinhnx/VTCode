@@ -15,83 +15,62 @@ use anstyle::{AnsiColor, Color, Effects, RgbColor, Style};
     clippy::cast_sign_loss,
     reason = "ratio is clamped to 0.0..=1.0 below, so the interpolated channels stay in byte range"
 )]
-pub fn blend_colors(color1: &Color, color2: &Color, ratio: f32) -> Option<Color> {
-    let rgb1 = color_to_rgb(color1)?;
-    let rgb2 = color_to_rgb(color2)?;
+pub fn blend_colors(color1: &Color, color2: &Color, ratio: f32) -> Color {
+    let rgb1 = color_to_rgb(color1);
+    let rgb2 = color_to_rgb(color2);
     let ratio = ratio.clamp(0.0, 1.0);
 
     let r = (rgb1.r() as f32 * (1.0 - ratio) + rgb2.r() as f32 * ratio) as u8;
     let g = (rgb1.g() as f32 * (1.0 - ratio) + rgb2.g() as f32 * ratio) as u8;
     let b = (rgb1.b() as f32 * (1.0 - ratio) + rgb2.b() as f32 * ratio) as u8;
 
-    Some(Color::Rgb(RgbColor(r, g, b)))
+    Color::Rgb(RgbColor(r, g, b))
 }
 
 /// Convert a terminal color to RGB, approximating the named and indexed ones.
-pub fn color_to_rgb(color: &Color) -> Option<RgbColor> {
+pub fn color_to_rgb(color: &Color) -> RgbColor {
     match color {
-        Color::Rgb(rgb) => Some(*rgb),
+        Color::Rgb(rgb) => *rgb,
         Color::Ansi(ansi_color) => ansi_to_rgb(*ansi_color),
         Color::Ansi256(ansi256_color) => ansi256_to_rgb(*ansi256_color),
     }
 }
 
 /// Convert an ANSI color to RGB approximation
-fn ansi_to_rgb(ansi_color: AnsiColor) -> Option<RgbColor> {
+fn ansi_to_rgb(ansi_color: AnsiColor) -> RgbColor {
     match ansi_color {
-        AnsiColor::Black => Some(RgbColor(0, 0, 0)),
-        AnsiColor::Red => Some(RgbColor(170, 0, 0)),
-        AnsiColor::Green => Some(RgbColor(0, 170, 0)),
-        AnsiColor::Yellow => Some(RgbColor(170, 85, 0)),
-        AnsiColor::Blue => Some(RgbColor(0, 0, 170)),
-        AnsiColor::Magenta => Some(RgbColor(170, 0, 170)),
-        AnsiColor::Cyan => Some(RgbColor(0, 170, 170)),
-        AnsiColor::White => Some(RgbColor(170, 170, 170)),
-        AnsiColor::BrightBlack => Some(RgbColor(85, 85, 85)),
-        AnsiColor::BrightRed => Some(RgbColor(255, 85, 85)),
-        AnsiColor::BrightGreen => Some(RgbColor(85, 255, 85)),
-        AnsiColor::BrightYellow => Some(RgbColor(255, 255, 85)),
-        AnsiColor::BrightBlue => Some(RgbColor(85, 85, 255)),
-        AnsiColor::BrightMagenta => Some(RgbColor(255, 85, 255)),
-        AnsiColor::BrightCyan => Some(RgbColor(85, 255, 255)),
-        AnsiColor::BrightWhite => Some(RgbColor(255, 255, 255)),
+        AnsiColor::Black => RgbColor(0, 0, 0),
+        AnsiColor::Red => RgbColor(170, 0, 0),
+        AnsiColor::Green => RgbColor(0, 170, 0),
+        AnsiColor::Yellow => RgbColor(170, 85, 0),
+        AnsiColor::Blue => RgbColor(0, 0, 170),
+        AnsiColor::Magenta => RgbColor(170, 0, 170),
+        AnsiColor::Cyan => RgbColor(0, 170, 170),
+        AnsiColor::White => RgbColor(170, 170, 170),
+        AnsiColor::BrightBlack => RgbColor(85, 85, 85),
+        AnsiColor::BrightRed => RgbColor(255, 85, 85),
+        AnsiColor::BrightGreen => RgbColor(85, 255, 85),
+        AnsiColor::BrightYellow => RgbColor(255, 255, 85),
+        AnsiColor::BrightBlue => RgbColor(85, 85, 255),
+        AnsiColor::BrightMagenta => RgbColor(255, 85, 255),
+        AnsiColor::BrightCyan => RgbColor(85, 255, 255),
+        AnsiColor::BrightWhite => RgbColor(255, 255, 255),
     }
 }
 
 /// Convert an ANSI256 color to RGB approximation
-fn ansi256_to_rgb(ansi256_color: anstyle::Ansi256Color) -> Option<RgbColor> {
-    let code = ansi256_color.0;
-    match code {
-        0 => Some(RgbColor(0, 0, 0)),
-        1 => Some(RgbColor(170, 0, 0)),
-        2 => Some(RgbColor(0, 170, 0)),
-        3 => Some(RgbColor(170, 85, 0)),
-        4 => Some(RgbColor(0, 0, 170)),
-        5 => Some(RgbColor(170, 0, 170)),
-        6 => Some(RgbColor(0, 170, 170)),
-        7 => Some(RgbColor(170, 170, 170)),
-        8 => Some(RgbColor(85, 85, 85)),
-        9 => Some(RgbColor(255, 85, 85)),
-        10 => Some(RgbColor(85, 255, 85)),
-        11 => Some(RgbColor(255, 255, 85)),
-        12 => Some(RgbColor(85, 85, 255)),
-        13 => Some(RgbColor(255, 85, 255)),
-        14 => Some(RgbColor(85, 255, 255)),
-        15 => Some(RgbColor(255, 255, 255)),
-        n if (16..=231).contains(&n) => {
-            let adjusted = n - 16;
-            let r = adjusted / 36;
-            let g = (adjusted % 36) / 6;
-            let b = adjusted % 6;
-            let scale = |x: u8| -> u8 { if x == 0 { 0 } else { 55 + x * 40 } };
-            Some(RgbColor(scale(r), scale(g), scale(b)))
-        }
-        n if n >= 232 => {
-            let gray = 8 + (n - 232) * 10;
-            Some(RgbColor(gray, gray, gray))
-        }
-        _ => Some(RgbColor(128, 128, 128)),
+fn ansi256_to_rgb(ansi256_color: anstyle::Ansi256Color) -> RgbColor {
+    if let Some(ansi_color) = ansi256_color.into_ansi() {
+        return ansi_to_rgb(ansi_color);
     }
+    let code = ansi256_color.0;
+    if code >= 232 {
+        let gray = 8 + (code - 232) * 10;
+        return RgbColor(gray, gray, gray);
+    }
+    let adjusted = code - 16;
+    let scale = |x: u8| if x == 0 { 0 } else { 55 + x * 40 };
+    RgbColor(scale(adjusted / 36), scale((adjusted % 36) / 6), scale(adjusted % 6))
 }
 
 fn styled(text: &str, style: Style) -> String {
@@ -246,11 +225,11 @@ mod tests {
         // Out-of-range ratios clamp to the nearer endpoint instead of
         // extrapolating past it (100 blended toward 50 at ratio 2.0 would
         // extrapolate to 0 without the clamp).
-        assert_eq!(blend_colors(&gray100, &gray50, 2.0), Some(gray50));
-        assert_eq!(blend_colors(&gray100, &gray50, -1.0), Some(gray100));
-        assert_eq!(blend_colors(&white, &black, 2.0), Some(black));
-        assert_eq!(blend_colors(&gray100, &gray50, f32::INFINITY), Some(gray50));
-        assert_eq!(blend_colors(&white, &black, 0.5), Some(Color::Rgb(RgbColor(127, 127, 127))));
+        assert_eq!(blend_colors(&gray100, &gray50, 2.0), gray50);
+        assert_eq!(blend_colors(&gray100, &gray50, -1.0), gray100);
+        assert_eq!(blend_colors(&white, &black, 2.0), black);
+        assert_eq!(blend_colors(&gray100, &gray50, f32::INFINITY), gray50);
+        assert_eq!(blend_colors(&white, &black, 0.5), Color::Rgb(RgbColor(127, 127, 127)));
     }
 
     #[test]
@@ -278,7 +257,7 @@ mod tests {
         ];
         let mut prev: Option<RgbColor> = None;
         for ratio in ratios {
-            let Some(Color::Rgb(blended)) = blend_colors(&low, &high, ratio) else {
+            let Color::Rgb(blended) = blend_colors(&low, &high, ratio) else {
                 panic!("blend of rgb colors must stay rgb at ratio {ratio}");
             };
             assert!((10..=200).contains(&blended.0), "r={} at ratio {ratio}", blended.0);
@@ -306,6 +285,6 @@ mod tests {
         assert_eq!(blend_colors(&low, &high, 2.0), blend_colors(&low, &high, 1.0));
         assert_eq!(blend_colors(&low, &high, -1.0), blend_colors(&low, &high, 0.0));
         // NaN has no clamping order; the contract is only that it cannot panic.
-        assert!(blend_colors(&low, &high, f32::NAN).is_some());
+        assert!(matches!(blend_colors(&low, &high, f32::NAN), Color::Rgb(_)));
     }
 }

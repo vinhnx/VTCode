@@ -174,7 +174,7 @@ pub(crate) fn format_diff_line_with_gutter_to_width<'a>(
         content
     };
 
-    let bg = base_style.and_then(|style| style.get_bg_color());
+    let bg = base_style.and_then(anstyle::Style::get_bg_color);
     // Unified gutter: the sign uses the shared accessible marker foreground;
     // numbers use a theme-aware muted foreground. The body uses the row tint
     // while changed spans receive the stronger word background.

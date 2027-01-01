@@ -71,9 +71,7 @@ fn detached_exec_progress_and_completion_follow_the_launch_item() {
 async fn ephemeral_emitter_does_not_create_session_store() {
     let temp = TempDir::new().expect("temp dir");
     let turn = TurnRunId("ephemeral-session".to_string());
-    let emitter = HarnessEventEmitter::new_async_ephemeral(temp.path(), &turn.0)
-        .await
-        .expect("ephemeral emitter");
+    let emitter = HarnessEventEmitter::new_async_ephemeral(temp.path(), &turn.0);
     emitter
         .emit(ThreadEvent::ThreadStarted(ThreadStartedEvent { thread_id: turn.0.clone() }))
         .expect("emit live event");

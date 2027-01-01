@@ -297,8 +297,7 @@ async fn halting_failure_keeps_results_of_calls_that_ran_beside_it() {
         messages
             .iter()
             .find(|message| message.tool_call_id.as_deref() == Some(id))
-            .map(|message| message.content.as_text().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|message| message.content.as_text().into_owned())
     };
     assert!(output("limited").to_lowercase().contains("rate limit"), "{}", output("limited"));
     assert!(output("read").contains("completed-read-body"), "completed sibling was dropped: {}", output("read"));

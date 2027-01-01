@@ -48,19 +48,11 @@ fn parse_standard_tagged_tool_call(text: &str) -> Option<(String, Value)> {
             continue;
         }
 
-        if let Some(parsed) = finish_parse_standard_tagged_tool_call(rest_initial, name_end, name) {
-            return Some(parsed);
-        }
-        // Clean name but payload failed to parse — try the next tag.
-        search_from = start + TOOL_TAG.len();
+        return Some(finish_parse_standard_tagged_tool_call(rest_initial, name_end, name));
     }
 }
 
-fn finish_parse_standard_tagged_tool_call(
-    rest_initial: &str,
-    name_end: usize,
-    name: String,
-) -> Option<(String, Value)> {
+fn finish_parse_standard_tagged_tool_call(rest_initial: &str, name_end: usize, name: String) -> (String, Value) {
     let mut rest = &rest_initial[name_end..];
     let mut object = Map::new();
     let mut indexed_values: BTreeMap<String, BTreeMap<usize, Value>> = BTreeMap::new();
@@ -161,7 +153,7 @@ fn finish_parse_standard_tagged_tool_call(
         object.insert("command".to_string(), Value::Array(array));
     }
 
-    Some((name.to_string(), Value::Object(object)))
+    (name.to_string(), Value::Object(object))
 }
 
 /// Open/close tag pair for the `<tools:call name="NAME">` dialect.
@@ -213,9 +205,8 @@ fn parse_invoke_style_tool_call(working_text: &str, invoke_tag: &str, invoke_clo
         found_parameter_tags = true;
         rest = &rest[parameter_start + PARAMETER_TAG.len()..];
 
-        let parameter_name_end = match rest.find('"') {
-            Some(index) => index,
-            None => break,
+        let Some(parameter_name_end) = rest.find('"') else {
+            break;
         };
         let parameter_name = rest[..parameter_name_end].trim();
         if parameter_name.is_empty() {
@@ -223,9 +214,8 @@ fn parse_invoke_style_tool_call(working_text: &str, invoke_tag: &str, invoke_clo
         }
 
         let after_parameter_name = &rest[parameter_name_end + 1..];
-        let value_start = match after_parameter_name.find('>') {
-            Some(index) => index,
-            None => break,
+        let Some(value_start) = after_parameter_name.find('>') else {
+            break;
         };
         rest = &after_parameter_name[value_start + 1..];
 
@@ -271,17 +261,13 @@ fn parse_invoke_style_tool_call(working_text: &str, invoke_tag: &str, invoke_clo
             let tag_name = &rest[..tag_name_end].trim();
 
             // Skip attributes if any and find the '>'
-            let content_start = match rest.find('>') {
-                Some(pos) => pos,
-                None => break,
-            };
+            let Some(content_start) = rest.find('>') else { break };
             rest = &rest[content_start + 1..];
 
             // Find the matching closing tag
             let close_tag = format!("</{tag_name}>");
-            let content_end = match rest.find(&close_tag) {
-                Some(pos) => pos,
-                None => break,
+            let Some(content_end) = rest.find(&close_tag) else {
+                break;
             };
             let content = rest[..content_end].trim();
 
@@ -508,16 +494,12 @@ fn collect_function_equals_regions(text: &str, regions: &mut Vec<(usize, usize)>
         let start = search_start + relative_start;
         let content_start = start + FUNCTION_OPEN.len();
         // Find the close tag prefix, then extend to the next > after it.
-        let end = text[content_start..]
-            .find(FUNCTION_CLOSE_PREFIX)
-            .map(|idx| {
-                let prefix_end = content_start + idx + FUNCTION_CLOSE_PREFIX.len();
-                text[prefix_end..]
-                    .find(char::from(62))
-                    .map(|gt_idx| prefix_end + gt_idx + 1)
-                    .unwrap_or(text.len())
-            })
-            .unwrap_or(text.len());
+        let end = text[content_start..].find(FUNCTION_CLOSE_PREFIX).map_or(text.len(), |idx| {
+            let prefix_end = content_start + idx + FUNCTION_CLOSE_PREFIX.len();
+            text[prefix_end..]
+                .find(char::from(62))
+                .map_or(text.len(), |gt_idx| prefix_end + gt_idx + 1)
+        });
         if start < end && end <= text.len() {
             regions.push((start, end));
         }
@@ -534,16 +516,15 @@ impl TextualToolParser for TaggedToolParser {
     }
 
     fn try_parse(&self, text: &str) -> ParseResult {
-        match parse_tagged_tool_call(text) {
-            Some((name, args)) => ParseResult::Success(ParsedToolCall { name, args }),
-            None => {
-                tracing::debug!(
-                    parser = "tagged",
-                    reason = "no matching <tool_call> or <invoke> pattern",
-                    "Rejected textual tool call"
-                );
-                ParseResult::Reject("no matching <tool_call> or <invoke> pattern")
-            }
+        if let Some((name, args)) = parse_tagged_tool_call(text) {
+            ParseResult::Success(ParsedToolCall { name, args })
+        } else {
+            tracing::debug!(
+                parser = "tagged",
+                reason = "no matching <tool_call> or <invoke> pattern",
+                "Rejected textual tool call"
+            );
+            ParseResult::Reject("no matching <tool_call> or <invoke> pattern")
         }
     }
 

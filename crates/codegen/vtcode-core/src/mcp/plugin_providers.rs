@@ -82,7 +82,7 @@ pub(crate) fn discover_plugin_mcp_providers_in_roots(roots: &[PathBuf]) -> Vec<M
                             match map_server_to_provider(&loaded.manifest.name, &server_name, server, &loaded.root) {
                                 Ok(provider) => providers.push(provider),
                                 Err(e) => {
-                                    warn!(plugin = %loaded.manifest.name, server = %server_name, error = %e, "skipping plugin MCP server")
+                                    warn!(plugin = %loaded.manifest.name, server = %server_name, error = %e, "skipping plugin MCP server");
                                 }
                             }
                         }

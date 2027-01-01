@@ -143,6 +143,6 @@ impl ConfigManager {
         workspace_root
             .file_name()
             .and_then(|name| name.to_str())
-            .map(|name| name.to_string())
+            .map(|item| item.to_string())
     }
 }

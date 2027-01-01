@@ -4,7 +4,6 @@ use super::types::{EnhancedCacheEntry, EnhancedCacheStats};
 use quick_cache::sync::Cache;
 use quick_cache::{DefaultHashBuilder, Lifecycle, UnitWeighter};
 use serde_json::Value;
-use std::future::Future;
 use std::sync::Arc;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -82,12 +81,12 @@ impl FileCache {
     }
 
     /// Get cached file content (clones the value for backwards compatibility)
-    pub async fn get_file(&self, key: &str) -> Option<Value> {
-        self.get_file_arc(key).await.map(|arc| (*arc).clone())
+    pub fn get_file(&self, key: &str) -> Option<Value> {
+        self.get_file_arc(key).map(|arc| (*arc).clone())
     }
 
     /// Get cached file content as Arc for zero-copy access
-    pub(crate) async fn get_file_arc(&self, key: &str) -> Option<Arc<Value>> {
+    pub(crate) fn get_file_arc(&self, key: &str) -> Option<Arc<Value>> {
         let mut stats = self.stats.lock();
 
         if let Some(entry) = self.file_cache.get(key) {
@@ -96,16 +95,15 @@ impl FileCache {
                 // Note: quick-cache handles access tracking automatically
                 stats.hits += 1;
                 return Some(Arc::clone(&entry.data));
-            } else {
-                // Entry expired, remove it
-                let size = entry.size_bytes;
-                self.file_cache.remove(key);
-                stats.expired_evictions += 1;
-                stats.file_entries = stats.file_entries.saturating_sub(1);
-                stats.entries = stats.file_entries + stats.directory_entries;
-                stats.total_size_bytes = stats.total_size_bytes.saturating_sub(size);
-                stats.file_size_bytes = stats.file_size_bytes.saturating_sub(size);
             }
+            // Entry expired, remove it
+            let size = entry.size_bytes;
+            self.file_cache.remove(key);
+            stats.expired_evictions += 1;
+            stats.file_entries = stats.file_entries.saturating_sub(1);
+            stats.entries = stats.file_entries + stats.directory_entries;
+            stats.total_size_bytes = stats.total_size_bytes.saturating_sub(size);
+            stats.file_size_bytes = stats.file_size_bytes.saturating_sub(size);
         }
 
         stats.misses += 1;
@@ -149,12 +147,12 @@ impl FileCache {
     }
 
     /// Cache file content
-    pub fn put_file(&self, key: String, value: Value) -> impl Future<Output = ()> + '_ {
-        self.put_file_arc(key, Arc::new(value))
+    pub fn put_file(&self, key: String, value: Value) {
+        self.put_file_arc(key, Arc::new(value));
     }
 
     /// Cache file content with pre-wrapped Arc for zero-copy insertion
-    pub(crate) async fn put_file_arc(&self, key: String, value: Arc<Value>) {
+    pub(crate) fn put_file_arc(&self, key: String, value: Arc<Value>) {
         let size_bytes = Self::estimate_value_size(&value);
         let entry = EnhancedCacheEntry::new(value, size_bytes);
 
@@ -166,27 +164,26 @@ impl FileCache {
     }
 
     /// Get cached directory listing (clones for backwards compatibility)
-    pub async fn get_directory(&self, key: &str) -> Option<Value> {
-        self.get_directory_arc(key).await.map(|arc| (*arc).clone())
+    pub fn get_directory(&self, key: &str) -> Option<Value> {
+        self.get_directory_arc(key).map(|arc| (*arc).clone())
     }
 
     /// Get cached directory listing as Arc for zero-copy access
-    pub(crate) async fn get_directory_arc(&self, key: &str) -> Option<Arc<Value>> {
+    pub(crate) fn get_directory_arc(&self, key: &str) -> Option<Arc<Value>> {
         let mut stats = self.stats.lock();
 
         if let Some(entry) = self.directory_cache.get(key) {
             if entry.timestamp.elapsed() < self.ttl() {
                 stats.hits += 1;
                 return Some(Arc::clone(&entry.data));
-            } else {
-                let size = entry.size_bytes;
-                self.directory_cache.remove(key);
-                stats.expired_evictions += 1;
-                stats.directory_entries = stats.directory_entries.saturating_sub(1);
-                stats.entries = stats.file_entries + stats.directory_entries;
-                stats.total_size_bytes = stats.total_size_bytes.saturating_sub(size);
-                stats.directory_size_bytes = stats.directory_size_bytes.saturating_sub(size);
             }
+            let size = entry.size_bytes;
+            self.directory_cache.remove(key);
+            stats.expired_evictions += 1;
+            stats.directory_entries = stats.directory_entries.saturating_sub(1);
+            stats.entries = stats.file_entries + stats.directory_entries;
+            stats.total_size_bytes = stats.total_size_bytes.saturating_sub(size);
+            stats.directory_size_bytes = stats.directory_size_bytes.saturating_sub(size);
         }
 
         stats.misses += 1;
@@ -194,12 +191,12 @@ impl FileCache {
     }
 
     /// Cache directory listing
-    pub fn put_directory(&self, key: String, value: Value) -> impl Future<Output = ()> + '_ {
-        self.put_directory_arc(key, Arc::new(value))
+    pub fn put_directory(&self, key: String, value: Value) {
+        self.put_directory_arc(key, Arc::new(value));
     }
 
     /// Cache directory listing with pre-wrapped Arc
-    pub(crate) async fn put_directory_arc(&self, key: String, value: Arc<Value>) {
+    pub(crate) fn put_directory_arc(&self, key: String, value: Arc<Value>) {
         let size_bytes = Self::estimate_value_size(&value);
         let entry = EnhancedCacheEntry::new(value, size_bytes);
 
@@ -211,12 +208,12 @@ impl FileCache {
     }
 
     /// Get cache statistics
-    pub async fn stats(&self) -> EnhancedCacheStats {
+    pub fn stats(&self) -> EnhancedCacheStats {
         self.stats.lock().clone()
     }
 
     /// Clear all caches
-    pub async fn clear(&self) {
+    pub fn clear(&self) {
         self.file_cache.clear();
         self.directory_cache.clear();
         *self.stats.lock() = EnhancedCacheStats::default();
@@ -236,7 +233,7 @@ impl FileCache {
     }
 
     /// Check memory pressure and enforce limits with tiered eviction
-    pub async fn check_pressure_and_evict(&self) {
+    pub fn check_pressure_and_evict(&self) {
         let mut stats = self.stats.lock();
 
         let current_size = stats.total_size_bytes;

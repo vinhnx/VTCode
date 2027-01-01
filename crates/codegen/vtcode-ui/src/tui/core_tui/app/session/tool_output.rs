@@ -81,8 +81,7 @@ impl AppSession {
         let pinned = self
             .tool_output_viewer_state
             .as_ref()
-            .map(|viewer| viewer.pinned_tool_ids())
-            .unwrap_or_default();
+            .map_or_default(ToolOutputViewerState::pinned_tool_ids);
         while over_bounds(self.tool_output_blocks.len(), total_lines) {
             let newest = self.tool_output_blocks.len().saturating_sub(1);
             let Some(pos) = self

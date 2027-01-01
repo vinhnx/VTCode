@@ -133,21 +133,21 @@ impl AsyncMcpManager {
     /// This method is designed to never block tokio worker threads, ensuring
     /// that signal handling (Ctrl+C) remains responsive. The initialization
     /// is spawned as a background task that does not block the caller.
-    pub(crate) fn start_initialization(&self) -> Result<()> {
+    pub(crate) fn start_initialization(&self) {
         let config = self.config();
         if !config.enabled {
             // MCP is disabled. Status is already set to Disabled in the
             // constructor (new()), so no additional write is needed.
             // This avoids blocking a tokio worker thread and ensures
             // signal handling remains responsive.
-            return Ok(());
+            return;
         }
 
         if let Ok(guard) = self.init_task.lock()
             && let Some(existing_task) = guard.as_ref()
             && !existing_task.is_finished()
         {
-            return Ok(());
+            return;
         }
 
         // Clone what we need for the async task
@@ -209,8 +209,6 @@ impl AsyncMcpManager {
         if let Ok(mut guard) = self.init_task.lock() {
             *guard = Some(init_handle);
         }
-
-        Ok(())
     }
 
     pub(crate) fn config(&self) -> McpClientConfig {
@@ -248,7 +246,7 @@ impl AsyncMcpManager {
         self.reconfigure(config).await?;
 
         if should_restart {
-            self.start_initialization()?;
+            self.start_initialization();
         }
 
         Ok(should_restart)
@@ -437,7 +435,7 @@ mod tests {
             *guard = Some(blocker);
         }
 
-        manager.start_initialization().expect("start should succeed");
+        manager.start_initialization();
 
         if let Ok(mut guard) = manager.init_task.lock() {
             let task = guard.as_ref().expect("running init task should still be present");

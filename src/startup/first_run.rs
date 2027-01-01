@@ -187,14 +187,13 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
     let workspace_for_modes = workspace.to_path_buf();
     let agent_specs = tokio::task::spawn_blocking(move || {
         vtcode_config::discover_subagents(&vtcode_config::SubagentDiscoveryInput::new(workspace_for_modes))
-            .map(|discovered| {
+            .map_or_default(|discovered| {
                 discovered
                     .effective
                     .into_iter()
                     .filter(vtcode_config::SubagentSpec::is_primary)
                     .collect::<Vec<_>>()
             })
-            .unwrap_or_default()
     })
     .await
     .unwrap_or_default();
@@ -275,20 +274,17 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                 renderer.line(MessageStyle::Info, "")?;
 
                 renderer.line(MessageStyle::Status, &step_header(10, SETUP_STEP_TITLES[9]))?;
-                let consent = match prior_consent {
-                    Some(allowed) => {
-                        renderer.line(
-                            MessageStyle::Info,
-                            &format!("Bundled skills: already {}.", if allowed { "allowed" } else { "declined" }),
-                        )?;
-                        renderer.line(MessageStyle::Info, "")?;
-                        allowed
-                    }
-                    None => {
-                        let allowed = prompt_bundled_skills_consent(&mut renderer)?;
-                        renderer.line(MessageStyle::Info, "")?;
-                        allowed
-                    }
+                let consent = if let Some(allowed) = prior_consent {
+                    renderer.line(
+                        MessageStyle::Info,
+                        &format!("Bundled skills: already {}.", if allowed { "allowed" } else { "declined" }),
+                    )?;
+                    renderer.line(MessageStyle::Info, "")?;
+                    allowed
+                } else {
+                    let allowed = prompt_bundled_skills_consent(&mut renderer)?;
+                    renderer.line(MessageStyle::Info, "")?;
+                    allowed
                 };
 
                 Ok((

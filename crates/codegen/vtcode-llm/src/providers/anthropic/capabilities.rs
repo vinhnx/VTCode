@@ -511,9 +511,12 @@ pub(crate) fn supports_vision(model: &str, default_model: &str) -> bool {
 }
 
 pub(crate) fn supported_models() -> Vec<String> {
-    let mut supported: Vec<String> = models::anthropic::SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect();
+    let mut supported: Vec<String> = models::anthropic::SUPPORTED_MODELS
+        .iter()
+        .map(|item| item.to_string())
+        .collect();
 
-    supported.extend(models::minimax::SUPPORTED_MODELS.iter().map(|s| s.to_string()));
+    supported.extend(models::minimax::SUPPORTED_MODELS.iter().map(|item| item.to_string()));
 
     supported.sort();
     supported.dedup();

@@ -389,15 +389,12 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
         if let Some(tools) = &request.tools {
             let serialized_tools = {
                 let mut cache = self.tools_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                match cache.get(tools) {
-                    Some(serialized) => serialized,
-                    None => {
-                        let serialized = serialize_tools_openai_format(tools)
-                            .map(Arc::new)
-                            .unwrap_or_else(|| Arc::new(Vec::new()));
-                        cache.insert(tools, Arc::clone(&serialized));
-                        serialized
-                    }
+                if let Some(serialized) = cache.get(tools) {
+                    serialized
+                } else {
+                    let serialized = Arc::new(serialize_tools_openai_format(tools).unwrap_or_default());
+                    cache.insert(tools, Arc::clone(&serialized));
+                    serialized
                 }
             };
             if !serialized_tools.is_empty() {
@@ -409,12 +406,10 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
         S::insert_reasoning(self, request, &mut payload)?;
 
         if let Some(tier) = request.service_tier.as_deref().map(str::trim).filter(|v| !v.is_empty())
-            && <vtcode_config::models::Provider as std::str::FromStr>::from_str(S::KEY)
-                .map(|provider| {
-                    use vtcode_config::models::ProviderModelSupport;
-                    provider.supports_service_tier(&request.model)
-                })
-                .unwrap_or(false)
+            && <vtcode_config::models::Provider as std::str::FromStr>::from_str(S::KEY).is_ok_and(|provider| {
+                use vtcode_config::models::ProviderModelSupport;
+                provider.supports_service_tier(&request.model)
+            })
         {
             payload.insert("service_tier".to_owned(), Value::String(tier.to_owned()));
         }
@@ -478,7 +473,7 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
     }
 
     pub(crate) fn supported_models(&self) -> Vec<String> {
-        S::listed_models(self).iter().map(|model| model.to_string()).collect()
+        S::listed_models(self).iter().map(|item| item.to_string()).collect()
     }
 
     pub(crate) fn validate(&self, request: &LLMRequest) -> Result<(), LLMError> {

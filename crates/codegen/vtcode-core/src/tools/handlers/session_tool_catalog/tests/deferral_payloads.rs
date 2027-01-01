@@ -443,7 +443,7 @@ fn workflow_coordination_tools_stay_eager_under_hosted_deferral_outside_planning
         assert!(tool.defer_loading.is_none(), "{name} must be eager on the wire so allowed_tools references resolve");
     }
     assert!(
-        wire.iter().any(|tool| tool.is_tool_search()),
+        wire.iter().any(ToolDefinition::is_tool_search),
         "hosted tool_search must be injected while deferrable tools remain"
     );
 }

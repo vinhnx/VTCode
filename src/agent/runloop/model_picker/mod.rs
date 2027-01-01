@@ -163,10 +163,10 @@ impl ModelPickerState {
         current_model: String,
     ) -> Result<Self> {
         let options = build_filtered_options(vt_cfg.as_ref());
-        let provider_order = vt_cfg
-            .as_ref()
-            .map(|cfg| picker_provider_order_with_whitelist(&cfg.providers_whitelist))
-            .unwrap_or_else(|| picker_provider_order().to_vec());
+        let provider_order = vt_cfg.as_ref().map_or_else(
+            || picker_provider_order().to_vec(),
+            |cfg| picker_provider_order_with_whitelist(&cfg.providers_whitelist),
+        );
         let dynamic_models = DynamicModelRegistry::open(&options, workspace.as_deref(), vt_cfg.as_ref()).await;
         let custom_providers = custom_provider_selections(vt_cfg.as_ref());
         let external_presets =
@@ -174,8 +174,7 @@ impl ModelPickerState {
 
         let current_decisions_probe = vt_cfg
             .as_ref()
-            .map(|cfg| cfg.permissions.auto_permission.use_decisions_probe)
-            .unwrap_or(false);
+            .is_some_and(|cfg| cfg.permissions.auto_permission.use_decisions_probe);
         let settings = PickerSettings {
             options,
             vt_cfg,
@@ -217,7 +216,7 @@ impl ModelPickerState {
             state.preferred_model_selection(),
             &state.settings.current_provider,
             &state.settings.current_model,
-        )?;
+        );
 
         Ok(state)
     }
@@ -259,12 +258,12 @@ impl ModelPickerState {
             self.preferred_model_selection(),
             &self.settings.current_provider,
             &self.settings.current_model,
-        )?;
+        );
         Ok(())
     }
 
     /// Follow-up steps return to the model list without cancelling the picker.
-    fn back_to_model_list(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
+    fn back_to_model_list(&mut self, renderer: &mut AnsiRenderer) -> ModelPickerProgress {
         self.status_wait = None;
         self.step = PickerStep::AwaitModel;
         self.selection = None;
@@ -287,11 +286,11 @@ impl ModelPickerState {
             self.preferred_model_selection(),
             &self.settings.current_provider,
             &self.settings.current_model,
-        )?;
-        Ok(ModelPickerProgress::InProgress)
+        );
+        ModelPickerProgress::InProgress
     }
 
-    pub async fn handle_input(&mut self, renderer: &mut AnsiRenderer, input: &str) -> Result<ModelPickerProgress> {
+    pub fn handle_input(&mut self, renderer: &mut AnsiRenderer, input: &str) -> Result<ModelPickerProgress> {
         let trimmed = input.trim();
         if trimmed.is_empty() {
             renderer.line(MessageStyle::Error, "Please enter a value or type 'cancel'.")?;
@@ -312,7 +311,7 @@ impl ModelPickerState {
             PickerStep::AwaitMiMoAuthMethod => self.handle_mimo_auth_method(renderer, trimmed),
             PickerStep::AwaitServiceTier => self.handle_service_tier(renderer, trimmed),
             PickerStep::AwaitAnthropicSpeed => self.handle_anthropic_speed(renderer, trimmed),
-            PickerStep::AwaitApiKey => self.handle_api_key(renderer, trimmed).await,
+            PickerStep::AwaitApiKey => self.handle_api_key(renderer, trimmed),
             PickerStep::AwaitDecisionsProbe => self.handle_decisions_probe(renderer, trimmed),
         }
     }
@@ -355,8 +354,7 @@ impl ModelPickerState {
         self.settings
             .vt_cfg
             .as_ref()
-            .map(|cfg| cfg.agent.credential_storage_mode)
-            .unwrap_or_default()
+            .map_or_default(|cfg| cfg.agent.credential_storage_mode)
     }
 }
 

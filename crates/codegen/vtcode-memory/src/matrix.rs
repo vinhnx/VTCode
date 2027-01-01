@@ -485,9 +485,7 @@ impl MatrixState {
         attempt.outcome = Some(outcome);
         attempt.cleanup_confirmed = cleanup_confirmed;
         attempt.evidence = evidence;
-        task.status = if !cleanup_confirmed {
-            MatrixTaskStatus::CleanupUncertain
-        } else {
+        task.status = if cleanup_confirmed {
             match outcome {
                 MatrixOutcome::Success => {
                     if phase == MatrixPhase::Execute {
@@ -500,6 +498,8 @@ impl MatrixState {
                 MatrixOutcome::TimedOut => MatrixTaskStatus::TimedOut,
                 _ => MatrixTaskStatus::Failed,
             }
+        } else {
+            MatrixTaskStatus::CleanupUncertain
         };
         if !terminal {
             if cleanup_confirmed

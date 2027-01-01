@@ -82,8 +82,7 @@ impl McpProvider {
                     Some(env),
                     elicitation_handler.clone(),
                     sandbox_context,
-                )
-                .await?;
+                )?;
                 (client, latest_protocol_version().to_string())
             }
             McpTransportConfig::Http(http) => {
@@ -127,8 +126,7 @@ impl McpProvider {
                     bearer_token,
                     headers,
                     elicitation_handler,
-                )
-                .await?;
+                )?;
                 (client, http.protocol_version.clone())
             }
         };
@@ -297,7 +295,7 @@ impl McpProvider {
         let requires_timezone = self
             .tool_requires_field(tool_name, TIMEZONE_ARGUMENT, allowlist, timeout)
             .await?;
-        ensure_timezone_argument(arguments, requires_timezone)?;
+        ensure_timezone_argument(arguments, requires_timezone);
         Ok(())
     }
 
@@ -318,8 +316,7 @@ impl McpProvider {
             Ok(tools) => Ok(tools
                 .iter()
                 .find(|tool| tool.name == tool_name)
-                .map(|tool| schema_requires_field(&tool.input_schema, field))
-                .unwrap_or(false)),
+                .is_some_and(|tool| schema_requires_field(&tool.input_schema, field))),
             Err(err) => {
                 warn!(
                     "Failed to refresh tools while inspecting schema for '{}' on provider '{}': {err}",

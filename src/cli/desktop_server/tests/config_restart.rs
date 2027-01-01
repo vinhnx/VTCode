@@ -154,7 +154,7 @@ fn config_restart_preserves_live_output_and_rejects_old_runtime_events() {
             live.shutdown_real_runtime().await;
             assert!(live.context.state.lock().await.live_output_spools.is_empty());
             live.runtime_task.abort();
-        })
+        });
     });
 }
 

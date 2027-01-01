@@ -273,7 +273,7 @@ fn scope_review_shape_error(
 }
 
 fn implementation_step_shape_error(step: &ImplementationStepBlock, validation_body: Option<&str>) -> Option<String> {
-    let first_line = step.lines.first().map(String::as_str).unwrap_or_default();
+    let first_line = step.lines.first().map_or_default(String::as_str);
     let action = first_line.trim();
     if action.is_empty() {
         return Some("action is empty".to_string());

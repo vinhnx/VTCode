@@ -116,7 +116,7 @@ pub(crate) async fn handle_plugin_command(
             match result {
                 Ok(installed) => {
                     let skill_count = installed.loaded.skills.len();
-                    let mcp_count = installed.loaded.mcp.as_ref().map(|m| m.servers.len()).unwrap_or(0);
+                    let mcp_count = installed.loaded.mcp.as_ref().map_or(0, |m| m.servers.len());
                     let message = format!(
                         "Installed plugin '{}' to {}.\nValidated: {} skill(s), {} MCP server(s).\n\
                          Plugin skills load at the next session start; use '/plugin refresh' to re-discover MCP providers.",
@@ -152,7 +152,7 @@ pub(crate) async fn handle_plugin_command(
             match result {
                 Ok(loaded) => {
                     let skill_count = loaded.skills.len();
-                    let mcp_count = loaded.mcp.as_ref().map(|m| m.servers.len()).unwrap_or(0);
+                    let mcp_count = loaded.mcp.as_ref().map_or(0, |m| m.servers.len());
                     Ok(PluginCommandOutcome::Handled {
                         message: format!(
                             "Valid plugin '{}': {} skill(s), {} MCP server(s).",
@@ -230,7 +230,7 @@ fn collect_plugins_from_root(root: &Path, scope: PluginScope, out: &mut Vec<Inst
             root: path,
             scope,
             skill_count: loaded.skills.len(),
-            mcp_server_count: loaded.mcp.as_ref().map(|m| m.servers.len()).unwrap_or(0),
+            mcp_server_count: loaded.mcp.as_ref().map_or(0, |m| m.servers.len()),
         });
     }
 }

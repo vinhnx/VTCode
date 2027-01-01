@@ -368,7 +368,7 @@ mod tests {
         ActivePlanEntry {
             file_path: ".vtcode/plans/task.md".to_string(),
             status: "approved -> build".to_string(),
-            step_titles: step_titles.iter().map(|title| title.to_string()).collect(),
+            step_titles: step_titles.iter().map(|item| item.to_string()).collect(),
             total_steps,
         }
     }

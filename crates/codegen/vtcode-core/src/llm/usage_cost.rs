@@ -34,7 +34,7 @@ pub fn estimate_tool_definition_tokens(tools: &[ToolDefinition]) -> u64 {
         .iter()
         .map(|tool| {
             buf.clear();
-            serde_json::to_writer(&mut buf, tool).map(|_| buf.len() as u64).unwrap_or(0)
+            serde_json::to_writer(&mut buf, tool).map_or(0, |_| buf.len() as u64)
         })
         .sum();
     heuristic_tokens_from_byte_len_u64(total_bytes)

@@ -29,13 +29,13 @@ impl ToolRegistry {
         *self.cached_available_tools.write() = None;
     }
 
-    pub(super) async fn rebuild_tool_assembly(&self) {
+    pub(super) fn rebuild_tool_assembly(&self) {
         let registrations = self.inventory.registrations_snapshot();
         let next = super::assembly::ToolAssembly::from_registrations(registrations);
         *self.tool_assembly.write().unwrap_or_else(std::sync::PoisonError::into_inner) = next;
     }
 
-    pub async fn public_tool_names(&self, surface: SessionSurface, capability_level: CapabilityLevel) -> Vec<String> {
+    pub fn public_tool_names(&self, surface: SessionSurface, capability_level: CapabilityLevel) -> Vec<String> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut names = assembly.catalog().public_tool_names(
             self.session_catalog_config(
@@ -64,7 +64,7 @@ impl ToolRegistry {
         names
     }
 
-    pub async fn schema_entries(&self, config: SessionToolsConfig) -> Vec<ToolSchemaEntry> {
+    pub fn schema_entries(&self, config: SessionToolsConfig) -> Vec<ToolSchemaEntry> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut entries = assembly.catalog().schema_entries(self.session_catalog_config(config));
         if !self.has_subagent_controller() {
@@ -77,7 +77,7 @@ impl ToolRegistry {
         entries
     }
 
-    pub async fn model_tools(&self, config: SessionToolsConfig) -> Vec<ToolDefinition> {
+    pub fn model_tools(&self, config: SessionToolsConfig) -> Vec<ToolDefinition> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut tools = assembly.catalog().model_tools(self.session_catalog_config(config));
         if !self.has_subagent_controller() {
@@ -99,10 +99,10 @@ impl ToolRegistry {
     ///
     /// The planning projection comes first, so a tool present in both keeps its
     /// planning-safe schema.
-    pub async fn model_tools_for_all_modes(&self, config: SessionToolsConfig) -> Vec<ToolDefinition> {
-        let mut definitions = self.model_tools(config.clone().with_planning_active(true)).await;
+    pub fn model_tools_for_all_modes(&self, config: SessionToolsConfig) -> Vec<ToolDefinition> {
+        let mut definitions = self.model_tools(config.clone().with_planning_active(true));
         let mut names: HashSet<String> = definitions.iter().map(|tool| tool.function_name().to_string()).collect();
-        for tool in self.model_tools(config.with_planning_active(false)).await {
+        for tool in self.model_tools(config.with_planning_active(false)) {
             if names.insert(tool.function_name().to_string()) {
                 definitions.push(tool);
             }

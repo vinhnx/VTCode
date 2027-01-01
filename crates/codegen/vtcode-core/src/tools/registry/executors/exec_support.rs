@@ -78,31 +78,23 @@ const PTY_DENY_INTERACTIVE_PROGRAMS: &[&str] = &[
 const PTY_DENY_SHELLS: &[&str] = &["python", "python3", "bash", "sh", "zsh", "fish"];
 
 fn pty_policy_denies(command_text: &str) -> bool {
-    match crate::command_safety::shell_parser::parse_shell_commands(command_text) {
-        Ok(commands) => commands.iter().any(|tokens| {
-            let Some(program) = tokens.first() else {
-                return false;
-            };
-            let program = program.rsplit('/').next().unwrap_or(program).to_ascii_lowercase();
-            if PTY_DENY_INTERACTIVE_PROGRAMS.contains(&program.as_str()) {
-                return true;
-            }
-            if PTY_DENY_SHELLS.contains(&program.as_str()) {
-                let args = &tokens[1..];
-                return args.is_empty() || args.iter().any(|arg| arg == "-i");
-            }
-            false
-        }),
+    let Ok(commands) = crate::command_safety::shell_parser::parse_shell_commands(command_text) else {
         // Keep the conservative raw-text check for shell text that cannot be
         // tokenized (e.g. unbalanced quotes), matching the previous behavior.
-        Err(_) => {
-            let trimmed = command_text.to_ascii_lowercase();
-            let trimmed = trimmed.trim();
-            let is_standalone = trimmed.split_whitespace().count() == 1;
-            PTY_DENY_PREFIXES.iter().any(|prefix| trimmed.starts_with(prefix))
-                || (is_standalone && PTY_DENY_STANDALONE.contains(&trimmed))
-        }
-    }
+        let lowered = command_text.to_ascii_lowercase();
+        let trimmed = lowered.trim();
+        let is_standalone = trimmed.split_whitespace().count() == 1;
+        return PTY_DENY_PREFIXES.iter().any(|prefix| trimmed.starts_with(prefix))
+            || (is_standalone && PTY_DENY_STANDALONE.contains(&trimmed));
+    };
+    commands.iter().any(|tokens| {
+        let Some((program, args)) = tokens.split_first() else {
+            return false;
+        };
+        let program = program.rsplit('/').next().unwrap_or(program).to_ascii_lowercase();
+        PTY_DENY_INTERACTIVE_PROGRAMS.contains(&program.as_str())
+            || (PTY_DENY_SHELLS.contains(&program.as_str()) && (args.is_empty() || args.iter().any(|arg| arg == "-i")))
+    })
 }
 
 pub(super) struct ExecOutputPreview {
@@ -145,7 +137,7 @@ pub(super) fn summarized_arg_keys(args: &Value) -> String {
             if map.is_empty() {
                 return "<none>".to_string();
             }
-            let mut keys: Vec<&str> = map.keys().map(|k| k.as_str()).collect();
+            let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
             keys.sort_unstable();
             let mut preview = keys.into_iter().take(10).collect::<Vec<_>>().join(", ");
             if map.len() > 10 {
@@ -165,9 +157,7 @@ pub(super) fn summarized_arg_keys(args: &Value) -> String {
 }
 
 pub(super) fn serialized_payload_size_bytes(args: &Value) -> usize {
-    serde_json::to_vec(args)
-        .map(|bytes| bytes.len())
-        .unwrap_or_else(|_| args.to_string().len())
+    serde_json::to_vec(args).map_or_else(|_| args.to_string().len(), |bytes| bytes.len())
 }
 
 #[cold]

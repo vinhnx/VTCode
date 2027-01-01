@@ -99,12 +99,10 @@ pub(super) async fn refresh_iteration_head(
             ) {
                 tracing::warn!("Failed to apply live-reloaded workspace config: {}", err);
             } else if let Some(cfg) = s.vt_cfg.as_ref() {
-                if let Err(err) = crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(
+                crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(
                     &s.tool_registry,
                     cfg,
-                ) {
-                    tracing::warn!("Failed to apply live-reloaded workspace config: {}", err);
-                }
+                );
                 apply_ui_config(&mut s.renderer, &s.handle, cfg, &s.session_bootstrap);
                 s.config.reasoning_effort = cfg.agent.reasoning_effort;
                 s.config.theme.clone_from(&cfg.agent.theme);
@@ -145,10 +143,7 @@ pub(super) async fn refresh_iteration_head(
                 s.config,
                 s.vt_cfg.as_ref(),
                 &*s.provider_client,
-                s.vt_cfg
-                    .as_ref()
-                    .map(|cfg| cfg.agent.tool_documentation_mode)
-                    .unwrap_or_default(),
+                s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.tool_documentation_mode),
                 &mut s.renderer,
                 &mut s.mcp_catalog_initialized,
                 &mut s.last_mcp_refresh,
@@ -222,8 +217,7 @@ pub(super) async fn drain_background_phase(
         let finished_agents = s
             .tool_registry
             .subagent_controller()
-            .map(|controller| s.pending_background_completions.drain_finished_agents(&controller))
-            .unwrap_or_default();
+            .map_or_default(|controller| s.pending_background_completions.drain_finished_agents(&controller));
         for event in completion_drain
             .events
             .iter()

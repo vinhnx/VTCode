@@ -40,7 +40,7 @@ fn payload_preserves_explicit_none_in_both_transports() {
                 if native {
                     provider.build_native_payload(request, stream)
                 } else {
-                    provider.build_payload(request, stream)
+                    Ok(provider.build_payload(request, stream))
                 }
             };
             let disabled = build(&request).expect("disabled payload");

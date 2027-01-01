@@ -135,7 +135,7 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
         let incomplete = match tracker_snapshot {
             // Complete clears the cache so auto-queue stops after tracker finishes.
             Some(snapshot) if !planning_active => {
-                session_stats.apply_tracker_probe(snapshot.outcome).map(|items| items.to_vec())
+                session_stats.apply_tracker_probe(snapshot.outcome).map(<[String]>::to_vec)
             }
             _ => None,
         };
@@ -354,7 +354,7 @@ pub(super) async fn run_corrective_gate(gate: CorrectiveGate<'_>) -> Result<Corr
         } else if !planning_active
             && session_stats.preflight_recovery.is_clear()
             && !crate::agent::runloop::unified::turn::is_internal_harness_follow_up(next_turn_input)
-            && incomplete.as_ref().is_none_or(|items| items.is_empty())
+            && incomplete.as_ref().is_none_or(Vec::is_empty)
         {
             // Tracker work cleared (or none) outside planning: reset the
             // episode budgets only at a user boundary. Internal correction

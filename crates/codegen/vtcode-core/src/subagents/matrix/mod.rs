@@ -287,7 +287,7 @@ impl SubagentController {
                     }
                 }
                 "retry" => {
-                    next.retry(args.get("task_id").and_then(Value::as_str).context("retry requires task_id")?)?
+                    next.retry(args.get("task_id").and_then(Value::as_str).context("retry requires task_id")?)?;
                 }
                 "cancel" => {
                     self.matrix.cancellation.read().cancel();
@@ -426,10 +426,10 @@ impl SubagentController {
                     .all(|task| task.status == MatrixTaskStatus::Verified)
             {
                 let generation = fingerprint::fingerprint(&self.config.workspace_root, &next.snapshot().spec).await?;
-                if next.snapshot().generation.as_deref() != Some(generation.as_str()) {
-                    next.invalidate_verification(generation)?;
-                } else {
+                if next.snapshot().generation.as_deref() == Some(generation.as_str()) {
                     next.finalize_verification(&generation)?;
+                } else {
+                    next.invalidate_verification(generation)?;
                 }
             }
             let available = self.admission.available_permits();

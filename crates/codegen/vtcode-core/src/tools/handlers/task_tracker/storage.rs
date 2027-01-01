@@ -141,7 +141,7 @@ impl TaskTrackerTool {
         workspace_relative_display(&self.workspace_root, path)
     }
 
-    async fn plan_task_file(&self) -> Option<PathBuf> {
+    fn plan_task_file(&self) -> Option<PathBuf> {
         let plan_file = self.planning_workflow_state.get_plan_file()?;
         tracker_file_for_plan_file(&plan_file)
     }
@@ -151,7 +151,7 @@ impl TaskTrackerTool {
         ensure_dir_exists(&dir)
             .await
             .with_context(|| format!("Failed to create tasks directory: {}", dir.display()))?;
-        let md = self.global_markdown(checklist).await;
+        let md = self.global_markdown(checklist);
         write_tracker_artifact(&self.task_file(), &md, "task checklist")
             .await
             .with_context(|| "Failed to write task checklist")?;
@@ -160,9 +160,9 @@ impl TaskTrackerTool {
 
     /// `current_task.md` body for `checklist`, stamped with the active plan
     /// tracker it mirrors (see `with_plan_tracker_provenance`).
-    async fn global_markdown(&self, checklist: &TaskChecklist) -> String {
+    fn global_markdown(&self, checklist: &TaskChecklist) -> String {
         let markdown = checklist.to_markdown();
-        match self.plan_task_file().await {
+        match self.plan_task_file() {
             Some(tracker_file) => crate::core::agent::harness_artifacts::with_plan_tracker_provenance(
                 &markdown,
                 &self.workspace_root,
@@ -260,7 +260,7 @@ impl TaskTrackerTool {
 
     pub(super) async fn load_preferred_checklist(&self) -> Result<Option<TaskChecklist>> {
         let task_file = self.task_file();
-        let plan_file = self.plan_task_file().await;
+        let plan_file = self.plan_task_file();
 
         let global_exists = tokio::fs::try_exists(&task_file).await.unwrap_or(false);
         let plan_exists = match plan_file.as_ref() {
@@ -328,10 +328,9 @@ impl TaskTrackerTool {
     }
 
     async fn persist_edit_mode_snapshot(&self, checklist: &TaskChecklist) -> Result<()> {
-        let mut artifacts = vec![
-            TrackerArtifact::new(self.task_file(), self.global_markdown(checklist).await, "task checklist").await?,
-        ];
-        if let Some(tracker_file) = self.plan_task_file().await {
+        let mut artifacts =
+            vec![TrackerArtifact::new(self.task_file(), self.global_markdown(checklist), "task checklist").await?];
+        if let Some(tracker_file) = self.plan_task_file() {
             artifacts.extend(Self::plan_mirror_artifacts(&tracker_file, checklist).await?);
         }
         persist_tracker_artifacts(artifacts).await

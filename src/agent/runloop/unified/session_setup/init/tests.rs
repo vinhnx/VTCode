@@ -39,26 +39,22 @@ async fn interactive_catalogue_uses_configured_tool_profile() {
     let mut advanced = VTCodeConfig::default();
     advanced.tools.profile = ToolProfile::AdvancedVtCode;
 
-    let advanced_tools = registry
-        .model_tools(interactive_session_tools_config(
-            "gpt-5",
-            Some(&advanced),
-            vtcode_core::config::ToolDocumentationMode::default(),
-            DeferredToolPolicy::default(),
-            false,
-            registry.is_planning_active(),
-        ))
-        .await;
-    let default_tools = registry
-        .model_tools(interactive_session_tools_config(
-            "gpt-5",
-            None,
-            vtcode_core::config::ToolDocumentationMode::default(),
-            DeferredToolPolicy::default(),
-            false,
-            registry.is_planning_active(),
-        ))
-        .await;
+    let advanced_tools = registry.model_tools(interactive_session_tools_config(
+        "gpt-5",
+        Some(&advanced),
+        vtcode_core::config::ToolDocumentationMode::default(),
+        DeferredToolPolicy::default(),
+        false,
+        registry.is_planning_active(),
+    ));
+    let default_tools = registry.model_tools(interactive_session_tools_config(
+        "gpt-5",
+        None,
+        vtcode_core::config::ToolDocumentationMode::default(),
+        DeferredToolPolicy::default(),
+        false,
+        registry.is_planning_active(),
+    ));
 
     assert!(advanced_tools.iter().any(|tool| tool.function_name() == tools::CODE_SEARCH));
     assert!(default_tools.iter().all(|tool| tool.function_name() != tools::CODE_SEARCH));
@@ -73,8 +69,7 @@ async fn the_computer_use_switch_offers_its_tool_in_the_default_profile() {
     let mut config = VTCodeConfig::default();
     for enabled in [false, true, false] {
         config.computer_use.enabled = enabled;
-        crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(&registry, &config)
-            .expect("apply config");
+        crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(&registry, &config);
         let offered = interactive_session_base_tools(
             &registry,
             "gpt-5",
@@ -82,10 +77,9 @@ async fn the_computer_use_switch_offers_its_tool_in_the_default_profile() {
             vtcode_core::config::ToolDocumentationMode::default(),
             DeferredToolPolicy::default(),
             false,
-        )
-        .await;
+        );
         assert_eq!(offered.iter().any(|tool| tool.function_name() == tools::COMPUTER_USE), enabled);
-        let callable = registry.available_tools().await;
+        let callable = registry.available_tools();
         assert_eq!(callable.iter().any(|tool| tool == tools::COMPUTER_USE), enabled);
     }
 }
@@ -94,17 +88,14 @@ async fn the_computer_use_switch_offers_its_tool_in_the_default_profile() {
 async fn planning_transition_exposes_planning_tools_from_attached_base() {
     let temp = TempDir::new().expect("temp dir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
-    let base_tools = Arc::new(RwLock::new(
-        interactive_session_base_tools(
-            &registry,
-            "gpt-5",
-            None,
-            vtcode_core::config::ToolDocumentationMode::default(),
-            DeferredToolPolicy::default(),
-            false,
-        )
-        .await,
-    ));
+    let base_tools = Arc::new(RwLock::new(interactive_session_base_tools(
+        &registry,
+        "gpt-5",
+        None,
+        vtcode_core::config::ToolDocumentationMode::default(),
+        DeferredToolPolicy::default(),
+        false,
+    )));
     let tool_catalog = registry.tool_catalog_state();
 
     let inactive = tool_catalog

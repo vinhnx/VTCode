@@ -10,9 +10,10 @@ pub(super) fn looks_like_natural_language_request(command_part: &str) -> bool {
 }
 
 pub(super) fn looks_like_shell_command(command_part: &str) -> bool {
-    parse_shell_commands_tree_sitter(command_part)
-        .map(|commands| !commands.is_empty())
-        .unwrap_or_else(|_| shell_split(command_part).map(|tokens| !tokens.is_empty()).unwrap_or(false))
+    parse_shell_commands_tree_sitter(command_part).map_or_else(
+        |_| shell_split(command_part).is_ok_and(|tokens| !tokens.is_empty()),
+        |commands| !commands.is_empty(),
+    )
 }
 
 pub(super) fn extract_inline_backtick_command(command_part: &str) -> Option<&str> {

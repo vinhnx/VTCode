@@ -429,7 +429,6 @@ impl AgentRunner {
         };
         let available_tools = tool_registry
             .model_tools(session_tools_config.clone())
-            .await
             .into_iter()
             .map(|tool| tool.function_name().to_string())
             .collect::<Vec<_>>();
@@ -686,14 +685,14 @@ impl AgentRunner {
     /// else may admit `exec_command` to a review.
     pub async fn enable_review(&mut self, allowed_tools: &[String]) {
         self.tool_registry.restrict_commands_to_inspection();
-        let allowed_tools = self.review_tool_allowlist(allowed_tools).await;
+        let allowed_tools = self.review_tool_allowlist(allowed_tools);
         self.enable_full_auto(&allowed_tools).await;
     }
 
     /// Restrict an allow-list to tools suitable for strict review-only runs.
-    async fn review_tool_allowlist(&self, allowed_tools: &[String]) -> Vec<String> {
+    fn review_tool_allowlist(&self, allowed_tools: &[String]) -> Vec<String> {
         let review_candidates = if allowed_tools.iter().any(|tool| tool.trim() == tools::WILDCARD_ALL) {
-            let mut candidates = self.tool_registry.available_tools().await;
+            let mut candidates = self.tool_registry.available_tools();
             if !candidates.iter().any(|tool| tool == tools::CODE_SEARCH) {
                 candidates.push(tools::CODE_SEARCH.to_string());
             }

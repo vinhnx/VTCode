@@ -328,14 +328,15 @@ fn parse_local(args: &str) -> Parsed<LocalServerAction> {
             Some(provider) => return Ok(Action::Provider(provider)),
             None => (word, None),
         },
-        [first, second] => match LocalProvider::from_key(first) {
-            Some(provider) => (second, Some(provider)),
-            None => {
+        [first, second] => {
+            if let Some(provider) = LocalProvider::from_key(first) {
+                (second, Some(provider))
+            } else {
                 let provider = LocalProvider::from_key(second)
                     .ok_or_else(|| format!("Unknown provider '{second}'. Use: ollama, lmstudio, llamacpp"))?;
                 (first, Some(provider))
             }
-        },
+        }
         _ => return Err(Reply::Usage),
     };
     Ok(match verb {
@@ -355,7 +356,7 @@ fn parse_secret(args: &str) -> Parsed<SecretCommandAction> {
     let words = shell_split(args)?;
     let provider = words.get(1).map(|word| word.to_ascii_lowercase());
     let key_name = words.get(2..).and_then(parse_secret_key_name);
-    let verb = words.first().map(|word| word.to_ascii_lowercase()).unwrap_or_default();
+    let verb = words.first().map_or_default(|word| word.to_ascii_lowercase());
     Ok(match verb.as_str() {
         "" => Action::Interactive,
         "list" | "ls" => Action::List,

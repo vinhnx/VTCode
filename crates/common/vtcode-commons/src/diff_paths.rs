@@ -49,7 +49,7 @@ pub fn language_hint_from_path(path: &str) -> Option<String> {
         .extension()
         .and_then(|ext| ext.to_str())
         .filter(|ext| !ext.is_empty())
-        .map(|ext| ext.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
 }
 
 /// Whether a language hint refers to plain prose where token highlighting is

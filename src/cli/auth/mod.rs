@@ -72,12 +72,8 @@ pub(crate) fn supports_auth_provider(provider: &str) -> bool {
 }
 
 pub(crate) fn prepare_openrouter_login(vt_cfg: Option<&VTCodeConfig>) -> Result<PreparedOpenRouterLogin> {
-    let callback_port = vt_cfg
-        .map(|cfg| cfg.auth.openrouter.callback_port)
-        .unwrap_or(DEFAULT_OPENROUTER_CALLBACK_PORT);
-    let timeout_secs = vt_cfg
-        .map(|cfg| cfg.auth.openrouter.flow_timeout_secs)
-        .unwrap_or(DEFAULT_FLOW_TIMEOUT_SECS);
+    let callback_port = vt_cfg.map_or(DEFAULT_OPENROUTER_CALLBACK_PORT, |cfg| cfg.auth.openrouter.callback_port);
+    let timeout_secs = vt_cfg.map_or(DEFAULT_FLOW_TIMEOUT_SECS, |cfg| cfg.auth.openrouter.flow_timeout_secs);
     let storage_mode = credential_storage_mode(vt_cfg);
     let pkce = generate_pkce_challenge()?;
     let state = generate_oauth_state()?;
@@ -214,9 +210,13 @@ pub(crate) async fn handle_login_command(
     }
 
     if provider == COPILOT_PROVIDER {
-        let auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
+        let auth_cfg = vt_cfg.map_or_default(|cfg| cfg.auth.copilot.clone());
         println!("Starting GitHub Copilot authentication via the official `copilot` CLI...");
-        login_with_events(&auth_cfg, workspace, print_copilot_auth_event).await?;
+        login_with_events(&auth_cfg, workspace, |event| {
+            print_copilot_auth_event(event);
+            Ok(())
+        })
+        .await?;
         println!("GitHub Copilot authentication complete.");
         return Ok(());
     }
@@ -262,8 +262,12 @@ pub(crate) async fn handle_logout_command(vt_cfg: Option<&VTCodeConfig>, provide
 
     if provider == COPILOT_PROVIDER {
         let workspace = current_auth_workspace();
-        let auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
-        logout_with_events(&auth_cfg, &workspace, print_copilot_auth_event).await?;
+        let auth_cfg = vt_cfg.map_or_default(|cfg| cfg.auth.copilot.clone());
+        logout_with_events(&auth_cfg, &workspace, |event| {
+            print_copilot_auth_event(event);
+            Ok(())
+        })
+        .await?;
         println!("GitHub Copilot authentication cleared.");
         return Ok(());
     }
@@ -298,13 +302,13 @@ pub(crate) async fn handle_show_auth_command(vt_cfg: Option<&VTCodeConfig>, prov
         }
         Some(value) if value.eq_ignore_ascii_case(COPILOT_PROVIDER) => {
             let workspace = current_auth_workspace();
-            let auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
+            let auth_cfg = vt_cfg.map_or_default(|cfg| cfg.auth.copilot.clone());
             render_copilot_auth_status(probe_auth_status(&auth_cfg, Some(&workspace)).await);
         }
         Some(value) if value.eq_ignore_ascii_case(OPENAI_PROVIDER) => render_openai_auth_status(vt_cfg),
         Some(value) => match value.parse::<OAuthProvider>() {
             Ok(OAuthProvider::OpenRouter) => {
-                render_openrouter_auth_status(openrouter_auth_status(vt_cfg)?, credential_storage_mode(vt_cfg))
+                render_openrouter_auth_status(openrouter_auth_status(vt_cfg)?, credential_storage_mode(vt_cfg));
             }
             Err(()) => {
                 return Err(anyhow!(
@@ -329,7 +333,7 @@ pub(crate) async fn handle_show_auth_command(vt_cfg: Option<&VTCodeConfig>, prov
             render_openai_auth_status(vt_cfg);
             println!();
             let workspace = current_auth_workspace();
-            let auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
+            let auth_cfg = vt_cfg.map_or_default(|cfg| cfg.auth.copilot.clone());
             render_copilot_auth_status(probe_auth_status(&auth_cfg, Some(&workspace)).await);
             println!();
             println!("Use `vtcode login <provider>` to authenticate.");
@@ -341,7 +345,7 @@ pub(crate) async fn handle_show_auth_command(vt_cfg: Option<&VTCodeConfig>, prov
 }
 
 fn credential_storage_mode(vt_cfg: Option<&VTCodeConfig>) -> AuthCredentialsStoreMode {
-    vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default()
+    vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode)
 }
 
 fn current_auth_workspace() -> PathBuf {

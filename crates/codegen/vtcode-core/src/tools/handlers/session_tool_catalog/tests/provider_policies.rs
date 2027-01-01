@@ -159,7 +159,7 @@ fn unsupported_providers_keep_catalog_eager() {
         .with_tool_profile(ToolProfile::AdvancedVtCode),
     );
 
-    assert!(!definitions.iter().any(|tool| tool.is_tool_search()));
+    assert!(!definitions.iter().any(ToolDefinition::is_tool_search));
     assert!(
         definitions.iter().all(|tool| tool.defer_loading.is_none()),
         "unsupported providers should keep the eager catalog"

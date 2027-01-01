@@ -252,9 +252,8 @@ async fn execute_parallel_group_inner<'a, 'b>(
         let harness_emitter = t_ctx.ctx.harness_emitter;
         let streamed_item = t_ctx.ctx.harness_state.take_streamed_tool_call_item_id(&call_id);
         let already_started = streamed_item.is_some();
-        let harness_item_id = streamed_item
-            .map(|item| item.item_id)
-            .unwrap_or_else(|| resolve_harness_item_identity(&call_id).1);
+        let harness_item_id =
+            streamed_item.map_or_else(|| resolve_harness_item_identity(&call_id).1, |item| item.item_id);
         let tool_started_emitted =
             emit_tool_start_if_needed(harness_emitter, already_started, &harness_item_id, &call_id, &name, &args);
 
@@ -527,8 +526,7 @@ pub(crate) async fn handle_tool_call_batch_prepared<'a, 'b>(
         .ctx
         .vt_cfg
         .as_ref()
-        .map(|config| config.agent.harness.max_parallel_tool_calls)
-        .unwrap_or(DEFAULT_MAX_PARALLEL_TOOL_CALLS);
+        .map_or(DEFAULT_MAX_PARALLEL_TOOL_CALLS, |config| config.agent.harness.max_parallel_tool_calls);
     let planned_layout = planned_execution_layout(&validated_calls, true, max_parallel_tool_calls);
     let (group_count, parallel_group_count, maximum_group_size) = execution_group_stats_from_layout(&planned_layout);
     let admitted_parallel_calls = planned_layout

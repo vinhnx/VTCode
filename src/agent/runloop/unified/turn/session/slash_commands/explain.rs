@@ -82,29 +82,23 @@ pub(super) async fn handle_explain(s: &mut Session<'_>, args: &str) -> Result<Sl
         let mut report_model = model.clone();
         let mut bytes = 0usize;
         for reference in model.evidence_references() {
-            let mut page = match emitter.evidence(reference, 0).await {
-                Ok(page) => page,
-                Err(_) => {
-                    report_model
-                        .completeness
-                        .warnings
-                        .push("Some canonical evidence expired or could not be read during export".into());
-                    continue;
-                }
+            let Ok(mut page) = emitter.evidence(reference, 0).await else {
+                report_model
+                    .completeness
+                    .warnings
+                    .push("Some canonical evidence expired or could not be read during export".into());
+                continue;
             };
             while let Some(offset) = page.next_offset {
                 if bytes.saturating_add(page.text.len()) >= 16 * 1024 * 1024 {
                     break;
                 }
-                let next = match emitter.evidence(page.reference.clone(), offset).await {
-                    Ok(page) => page,
-                    Err(_) => {
-                        report_model
-                            .completeness
-                            .warnings
-                            .push("An exported evidence record is incomplete".into());
-                        break;
-                    }
+                let Ok(next) = emitter.evidence(page.reference.clone(), offset).await else {
+                    report_model
+                        .completeness
+                        .warnings
+                        .push("An exported evidence record is incomplete".into());
+                    break;
                 };
                 page.text.push_str(&next.text);
                 page.next_offset = next.next_offset;

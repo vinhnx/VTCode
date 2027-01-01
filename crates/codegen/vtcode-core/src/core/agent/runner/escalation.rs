@@ -68,10 +68,6 @@ impl IrreversibilityClassifier {
     pub fn classify(tool_name: &str, args: &serde_json::Value) -> IrreversibilityClass {
         // --- Irreversible patterns ---
         match tool_name {
-            "delete_file" | "remove" | "rm" => return IrreversibilityClass::Irreversible,
-
-            "move_file" | "mv" | "rename" => return IrreversibilityClass::Irreversible,
-
             "apply_patch" => {
                 // Large destructive patches are irreversible
                 if let Some(patch) = args.get("patch").and_then(|v| v.as_str()) {
@@ -82,7 +78,9 @@ impl IrreversibilityClassifier {
                 return IrreversibilityClass::HighCost;
             }
 
-            "git_push" | "git_force_push" => return IrreversibilityClass::Irreversible,
+            "delete_file" | "remove" | "rm" | "move_file" | "mv" | "rename" | "git_push" | "git_force_push" => {
+                return IrreversibilityClass::Irreversible;
+            }
 
             _ => {}
         }
@@ -234,9 +232,8 @@ impl EscalationGate {
         estimated_cost_usd: Option<f64>,
     ) -> EscalationDecision {
         // Extract function details; proceed if no function data is available
-        let func = match tc.function.as_ref() {
-            Some(f) => f,
-            None => return EscalationDecision::Proceed,
+        let Some(func) = tc.function.as_ref() else {
+            return EscalationDecision::Proceed;
         };
         let tool_name = &func.name;
         let args_value: serde_json::Value = func.parsed_arguments().unwrap_or(serde_json::Value::Null);

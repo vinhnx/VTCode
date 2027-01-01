@@ -125,7 +125,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
             for selective in [false, true] {
                 let fixture = ListingFixture::new(entries, selective);
                 for cache_hit in [false, true] {
-                    runtime.block_on(FILE_CACHE.clear());
+                    FILE_CACHE.clear();
                     drop(runtime.block_on(fixture.list()));
                     let case = format!(
                         "{runtime_name}/{}{}",
@@ -135,14 +135,14 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     // Prime threads and metadata before either measurement mode.
                     for _ in 0..5 {
                         if !cache_hit {
-                            runtime.block_on(FILE_CACHE.clear());
+                            FILE_CACHE.clear();
                         }
                         let _ = runtime.block_on(measure(Some(&fixture)));
                     }
                     if let Some(samples) = raw_samples {
                         for sample in 0..samples {
                             if !cache_hit {
-                                runtime.block_on(FILE_CACHE.clear());
+                                FILE_CACHE.clear();
                             }
                             let measurement = runtime.block_on(measure(Some(&fixture)));
                             println!(
@@ -161,7 +161,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                                     for _ in 0..iterations {
                                         // Cache clearing and timer setup are outside the measured listing latency.
                                         if !cache_hit {
-                                            runtime.block_on(FILE_CACHE.clear());
+                                            FILE_CACHE.clear();
                                         }
                                         let measurement = runtime.block_on(measure(Some(&fixture)));
                                         total += if wake_delay {

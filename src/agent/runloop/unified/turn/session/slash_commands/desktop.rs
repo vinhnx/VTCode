@@ -48,9 +48,7 @@ pub(crate) async fn handle_open_desktop(s: &mut Session<'_>) -> Result<SlashComm
         .as_ref()
         .map(|listing| listing.snapshot.metadata.workspace_path.clone())
         .filter(|path| !path.is_empty());
-    let workspace = archive_workspace
-        .map(PathBuf::from)
-        .unwrap_or_else(|| s.config.workspace.clone());
+    let workspace = archive_workspace.map_or_else(|| s.config.workspace.clone(), PathBuf::from);
     // Fork the live thread so the desktop app owns its own copy. The fork
     // inherits the source thread's history and records it as its parent.
     let handoff = match listing.as_ref() {
@@ -158,7 +156,12 @@ fn report_desktop_opened(s: &mut Session<'_>, handoff: &Handoff, workspace: &Pat
         // The desktop app owns a forked copy and can continue it while this
         // CLI session keeps its own.
         Handoff::Forked { .. } => {
-            if workspace != s.config.workspace.as_path() {
+            if workspace == s.config.workspace.as_path() {
+                s.renderer.line(
+                    MessageStyle::Info,
+                    &format!("Opened VT Code Desktop with a copy of thread {}.", s.turn_run_id.0),
+                )?;
+            } else {
                 s.renderer.line(
                     MessageStyle::Info,
                     &format!(
@@ -166,11 +169,6 @@ fn report_desktop_opened(s: &mut Session<'_>, handoff: &Handoff, workspace: &Pat
                         s.turn_run_id.0,
                         workspace.display()
                     ),
-                )?;
-            } else {
-                s.renderer.line(
-                    MessageStyle::Info,
-                    &format!("Opened VT Code Desktop with a copy of thread {}.", s.turn_run_id.0),
                 )?;
             }
         }

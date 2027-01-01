@@ -290,7 +290,7 @@ fn style_content(kind: DiffLineType, style_context: DiffRenderStyleContext) -> R
     let fg = indicator_fg(kind, style_context);
     match (kind, style_context.level, bg) {
         (DiffLineType::Context, _, _) => RatatuiStyle::default(),
-        (_, DiffColorLevel::Ansi16, _) => fg.map(|c| RatatuiStyle::default().fg(c)).unwrap_or_default(),
+        (_, DiffColorLevel::Ansi16, _) => fg.map_or_default(|c| RatatuiStyle::default().fg(c)),
         (_, _, Some(bg)) => RatatuiStyle::default().bg(bg),
         (_, _, None) => RatatuiStyle::default(),
     }
@@ -348,8 +348,7 @@ pub(crate) fn style_file_header_new_ansi(style_context: DiffRenderStyleContext) 
 
 pub(crate) fn ratatui_color_to_anstyle(color: RatatuiColor) -> AnstyleColor {
     match color {
-        RatatuiColor::Reset => AnstyleColor::Ansi(anstyle::AnsiColor::Black),
-        RatatuiColor::Black => AnstyleColor::Ansi(anstyle::AnsiColor::Black),
+        RatatuiColor::Reset | RatatuiColor::Black => AnstyleColor::Ansi(anstyle::AnsiColor::Black),
         RatatuiColor::Red => AnstyleColor::Ansi(anstyle::AnsiColor::Red),
         RatatuiColor::Green => AnstyleColor::Ansi(anstyle::AnsiColor::Green),
         RatatuiColor::Yellow => AnstyleColor::Ansi(anstyle::AnsiColor::Yellow),
@@ -724,7 +723,7 @@ mod tests {
         let original = active_theme_id();
         let mut unreadable = Vec::new();
         let rgb = |color: &anstyle::Color| {
-            let anstyle::RgbColor(red, green, blue) = color_to_rgb(color).expect("known color");
+            let anstyle::RgbColor(red, green, blue) = color_to_rgb(color);
             (red, green, blue)
         };
         for palette in [DiffPalette::Default, DiffPalette::ColorblindDark] {

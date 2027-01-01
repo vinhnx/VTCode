@@ -669,13 +669,11 @@ async fn generate_sends_attribution_when_enabled() {
     let referer = headers
         .iter()
         .find(|(n, _)| n == "http-referer")
-        .map(|(_, v)| v.as_str())
-        .unwrap_or("");
+        .map_or("", |(_, v)| v.as_str());
     let categories = headers
         .iter()
         .find(|(n, _)| n == "x-openrouter-categories")
-        .map(|(_, v)| v.as_str())
-        .unwrap_or("");
+        .map_or("", |(_, v)| v.as_str());
     assert_eq!(referer, OpenRouterAttributionConfig::DEFAULT_REFERER);
     assert_eq!(categories, "cli-agent");
     env.restore_var(env_vars::VTCODE_OPENROUTER_ATTRIBUTION, prior);
@@ -738,13 +736,11 @@ async fn generate_uses_custom_attribution_override_vs_default() {
     let referer = headers
         .iter()
         .find(|(n, _)| n == "http-referer")
-        .map(|(_, v)| v.as_str())
-        .unwrap_or("");
+        .map_or("", |(_, v)| v.as_str());
     let title = headers
         .iter()
         .find(|(n, _)| n == "x-openrouter-title")
-        .map(|(_, v)| v.as_str())
-        .unwrap_or("");
+        .map_or("", |(_, v)| v.as_str());
     assert_eq!(referer, "https://example.com/my-fork");
     assert_eq!(title, "My Fork");
 

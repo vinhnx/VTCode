@@ -36,12 +36,11 @@ use vtcode_commons::canonicalize;
 use vtcode_core::tools::SafetyDecision;
 
 pub(crate) fn resolve_harness_item_identity(tool_item_id: &str) -> (ToolInvocationId, String) {
-    match ToolInvocationId::parse(tool_item_id) {
-        Ok(invocation_id) => (invocation_id, tool_item_id.to_string()),
-        Err(_) => {
-            let invocation_id = invocation_id_from_call_id(tool_item_id);
-            (invocation_id, format!("{tool_item_id}:{}", invocation_id.short()))
-        }
+    if let Ok(invocation_id) = ToolInvocationId::parse(tool_item_id) {
+        (invocation_id, tool_item_id.to_string())
+    } else {
+        let invocation_id = invocation_id_from_call_id(tool_item_id);
+        (invocation_id, format!("{tool_item_id}:{}", invocation_id.short()))
     }
 }
 
@@ -222,7 +221,9 @@ async fn run_tool_call_with_args_inner(
     let tool_call_id = tool_item_id.as_str();
     let (safety_invocation_id, fallback_harness_item_id) = resolve_harness_item_identity(&tool_item_id);
 
-    if !prevalidated {
+    if prevalidated {
+        canonical_name = ctx.tool_registry.resolve_public_tool_name(requested_name).ok();
+    } else {
         match ctx.tool_registry.admit_public_tool_call(requested_name, args_val) {
             Ok(prepared) => {
                 canonical_name = Some(prepared.canonical_name);
@@ -246,8 +247,6 @@ async fn run_tool_call_with_args_inner(
                 return Ok(outcome);
             }
         }
-    } else {
-        canonical_name = ctx.tool_registry.resolve_public_tool_name(requested_name).ok();
     }
     let name = canonical_name.as_deref().unwrap_or(requested_name);
 
@@ -629,10 +628,10 @@ pub(crate) fn exec_settlement_mode_for_tool_call(prevalidated: bool, name: &str,
     };
 
     if action.eq_ignore_ascii_case("run") {
-        return if !args.get("tty").and_then(Value::as_bool).unwrap_or(false) {
-            ExecSettlementMode::SettleNonInteractive
-        } else {
+        return if args.get("tty").and_then(Value::as_bool).unwrap_or(false) {
             ExecSettlementMode::Manual
+        } else {
+            ExecSettlementMode::SettleNonInteractive
         };
     }
 
@@ -780,7 +779,17 @@ async fn apply_post_execution_side_effects(
     tool_started_emitted: bool,
     pipeline_outcome: &mut ToolPipelineOutcome,
 ) -> Result<(), anyhow::Error> {
-    if !pipeline_outcome.modified_files().is_empty() {
+    if pipeline_outcome.modified_files().is_empty() {
+        ctx.traj.log_tool_call(
+            turn_index,
+            name,
+            args_val,
+            pipeline_outcome.command_success,
+            ctx.agent_name.as_deref(),
+            ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+            &ctx.harness_state.run_id.0,
+        );
+    } else {
         let modified_files = pipeline_outcome.modified_files().to_vec();
         let keep_changes = match confirm_changes_with_git_diff(&modified_files, skip_confirmations).await {
             Ok(value) => value,
@@ -846,16 +855,6 @@ async fn apply_post_execution_side_effects(
             }
             pipeline_outcome.set_command_success();
         }
-    } else {
-        ctx.traj.log_tool_call(
-            turn_index,
-            name,
-            args_val,
-            pipeline_outcome.command_success,
-            ctx.agent_name.as_deref(),
-            ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
-            &ctx.harness_state.run_id.0,
-        );
     }
 
     Ok(())

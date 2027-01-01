@@ -316,10 +316,7 @@ fn run_bounded_no_follow_with_visit(
     let search_directory = &config.search_directory;
     let mut walk_builder = ignore::WalkBuilder::new(search_directory);
     vtcode_commons::walk::apply_defaults(&mut walk_builder);
-    walk_builder
-        .follow_links(false)
-        .require_git(false)
-        .sort_by_file_path(|left, right| left.cmp(right));
+    walk_builder.follow_links(false).require_git(false).sort_by_file_path(Ord::cmp);
 
     if !config.respect_gitignore {
         walk_builder
@@ -345,10 +342,7 @@ fn run_bounded_no_follow_with_visit(
         if config.cancel_flag.load(Ordering::Relaxed) {
             break;
         }
-        let entry = match result {
-            Ok(entry) => entry,
-            Err(_) => continue,
-        };
+        let Ok(entry) = result else { continue };
         visit(entry.path());
         if !entry.file_type().is_some_and(|file_type| file_type.is_file()) {
             continue;
@@ -423,9 +417,8 @@ fn run_with_policy(config: FileSearchConfig) -> anyhow::Result<FileSearchResults
                 return ignore::WalkState::Quit;
             }
 
-            let entry = match result {
-                Ok(e) => e,
-                Err(_) => return ignore::WalkState::Continue,
+            let Ok(entry) = result else {
+                return ignore::WalkState::Continue;
             };
 
             // Make path relative to search directory

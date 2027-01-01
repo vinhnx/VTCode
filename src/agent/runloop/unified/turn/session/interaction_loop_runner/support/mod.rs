@@ -134,11 +134,7 @@ pub(super) fn sync_mcp_approval_prompts(s: &Session<'_>) {
 }
 
 pub(super) fn scheduler_enabled(s: &Session<'_>) -> bool {
-    let enabled = s
-        .vt_cfg
-        .as_ref()
-        .map(|cfg| cfg.automation.scheduled_tasks.enabled)
-        .unwrap_or(false);
+    let enabled = s.vt_cfg.as_ref().is_some_and(|cfg| cfg.automation.scheduled_tasks.enabled);
     vtcode_core::scheduler::scheduled_tasks_enabled(enabled)
 }
 

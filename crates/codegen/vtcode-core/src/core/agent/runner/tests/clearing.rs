@@ -298,7 +298,20 @@ async fn headless_clearing_stages_before_compaction_capacity_sweep() {
             assert_eq!(final_request.max_tokens, Some(2_000));
             assert!(validate_history_invariants(&final_request.messages).is_valid());
             assert!(!result.warnings.iter().any(|warning| warning.starts_with("Pre-flight check:")));
-            if !protected_large {
+            if protected_large {
+                let boundary = result
+                    .thread_events
+                    .iter()
+                    .find_map(|event| match event {
+                        ThreadEvent::ThreadCompactBoundary(boundary) => Some(boundary),
+                        _ => None,
+                    })
+                    .expect("compaction boundary");
+                let artifact = boundary.history_artifact_path.as_ref().expect("full-history artifact");
+                let original = fs::read_to_string(workspace_root(&temp).join(artifact)).unwrap();
+                assert!(original.contains("raw_evidence_0_0"), "compaction receives full original evidence");
+                assert!(!original.contains("\"cleared\":\"tool_result\""));
+            } else {
                 let tool_results: Vec<_> = final_request
                     .messages
                     .iter()
@@ -324,19 +337,6 @@ async fn headless_clearing_stages_before_compaction_capacity_sweep() {
                         .iter()
                         .any(|event| matches!(event, ThreadEvent::ThreadCompactBoundary(_)))
                 );
-            } else {
-                let boundary = result
-                    .thread_events
-                    .iter()
-                    .find_map(|event| match event {
-                        ThreadEvent::ThreadCompactBoundary(boundary) => Some(boundary),
-                        _ => None,
-                    })
-                    .expect("compaction boundary");
-                let artifact = boundary.history_artifact_path.as_ref().expect("full-history artifact");
-                let original = fs::read_to_string(workspace_root(&temp).join(artifact)).unwrap();
-                assert!(original.contains("raw_evidence_0_0"), "compaction receives full original evidence");
-                assert!(!original.contains("\"cleared\":\"tool_result\""));
             }
             eprintln!(
                 "clearing fixture: capacity={capacity} protected_large={protected_large} raw_tokens={raw_tokens} projected_tokens={projected_tokens} overhead={overhead} retained_results={} summary_calls={summaries}",

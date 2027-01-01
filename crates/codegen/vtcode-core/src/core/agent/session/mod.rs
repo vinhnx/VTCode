@@ -345,7 +345,7 @@ impl AgentSessionState {
         intent_id: Option<String>,
         synthetic: bool,
     ) -> crate::core::message_metadata::MessageMetadata {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let tokens = heuristic_tokens_from_byte_len(text.len());
         let metadata = if synthetic {
             crate::core::message_metadata::MessageMetadata::harness_notice(now, tokens)
@@ -428,7 +428,7 @@ impl AgentSessionState {
     /// Call this after mutations that bypass push methods (e.g., `normalize_history`,
     /// direct `messages` field access, or deserialization).
     pub(crate) fn reconcile_token_count(&mut self) {
-        self.cached_total_tokens = self.messages.iter().map(|m| m.estimate_tokens()).sum();
+        self.cached_total_tokens = self.messages.iter().map(Message::estimate_tokens).sum();
     }
 
     /// Manually adjust the cached token count. Use when a message is added

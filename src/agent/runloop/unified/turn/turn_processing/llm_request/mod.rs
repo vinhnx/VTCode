@@ -247,9 +247,7 @@ async fn execute_llm_request_with_options_impl(
             &continuation_messages,
             supports_non_streaming,
             step_result,
-        )
-        .await?
-        {
+        )? {
             execution::AttemptContinuation::Retry => continue,
             execution::AttemptContinuation::Break => break,
         }

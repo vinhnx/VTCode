@@ -67,8 +67,7 @@ pub(super) async fn enforce_response_budget(
             let threshold = turn_processing_ctx
                 .vt_cfg
                 .as_ref()
-                .map(|cfg| cfg.agent.harness.budget_warning_threshold)
-                .unwrap_or(usage_cost::DEFAULT_BUDGET_WARNING_RATIO);
+                .map_or(usage_cost::DEFAULT_BUDGET_WARNING_RATIO, |cfg| cfg.agent.harness.budget_warning_threshold);
             match usage_cost::BudgetStatus::classify(estimate.raw_usd, max_budget_usd, threshold) {
                 usage_cost::BudgetStatus::Exceeded { max, .. } => {
                     turn_processing_ctx
@@ -107,14 +106,13 @@ pub(super) async fn enforce_response_budget(
                         "Budget exhausted during planning workflow. The plan draft is preserved for approval or revision.",
                     );
                         return Some(break_result);
-                    } else {
-                        return Some(TurnLoopResult::Blocked {
-                            reason: Some(format!(
-                                "Stopped after reaching budget limit (max: ${max:.4}, spent: ${:.4}, cache-adjusted: ${:.4}).",
-                                estimate.raw_usd, estimate.effective_usd
-                            )),
-                        });
                     }
+                    return Some(TurnLoopResult::Blocked {
+                        reason: Some(format!(
+                            "Stopped after reaching budget limit (max: ${max:.4}, spent: ${:.4}, cache-adjusted: ${:.4}).",
+                            estimate.raw_usd, estimate.effective_usd
+                        )),
+                    });
                 }
                 usage_cost::BudgetStatus::Warning { max, .. }
                     if !turn_processing_ctx.session_stats.budget_warning_emitted() =>

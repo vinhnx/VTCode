@@ -91,7 +91,7 @@ async fn anthropic_speed_picker_back_and_cancel_do_not_change_preferences() {
     assert_eq!(toml::Value::try_from(state.settings.vt_cfg.as_ref().unwrap()).unwrap(), original);
     state.step = PickerStep::AwaitAnthropicSpeed;
     state.selected_anthropic_speed = Some(AnthropicSpeed::Standard);
-    let progress = state.handle_input(&mut AnsiRenderer::stdout(), "cancel").await.unwrap();
+    let progress = state.handle_input(&mut AnsiRenderer::stdout(), "cancel").unwrap();
     assert!(matches!(progress, ModelPickerProgress::Cancelled));
     assert_eq!(toml::Value::try_from(state.settings.vt_cfg.as_ref().unwrap()).unwrap(), original);
 }

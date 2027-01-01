@@ -141,7 +141,7 @@ impl Transcript {
     /// Unknown ids (normal rows, or survivors lost to eviction) resolve to
     /// themselves; callers still check row existence before merging output.
     pub(in crate::desktop) fn resolve_coalesced_call<'a>(&'a self, call_id: &'a str) -> &'a str {
-        self.coalesced_call_rows.get(call_id).map(String::as_str).unwrap_or(call_id)
+        self.coalesced_call_rows.get(call_id).map_or(call_id, String::as_str)
     }
 }
 

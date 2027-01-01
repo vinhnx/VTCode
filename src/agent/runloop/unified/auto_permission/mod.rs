@@ -266,8 +266,7 @@ fn build_classifier_transcript(workspace_root: &Path, history: &[uni::Message]) 
                     let tool_name = tool_call
                         .function
                         .as_ref()
-                        .map(|function| function.name.as_str())
-                        .unwrap_or(tool_call.call_type.as_str());
+                        .map_or(tool_call.call_type.as_str(), |function| function.name.as_str());
                     let args = tool_call
                         .function
                         .as_ref()
@@ -293,13 +292,9 @@ fn normalized_tool_payload(workspace_root: &Path, tool_name: &str, tool_args: Op
         vtcode_core::permissions::PermissionRequestKind::Bash { command } => {
             normalize_shell_payload(command, tool_args)
         }
-        vtcode_core::permissions::PermissionRequestKind::Read { paths } => {
-            format!("{} {}", tool_name, render_paths(paths))
-        }
-        vtcode_core::permissions::PermissionRequestKind::Edit { paths } => {
-            format!("{} {}", tool_name, render_paths(paths))
-        }
-        vtcode_core::permissions::PermissionRequestKind::Write { paths } => {
+        vtcode_core::permissions::PermissionRequestKind::Read { paths }
+        | vtcode_core::permissions::PermissionRequestKind::Edit { paths }
+        | vtcode_core::permissions::PermissionRequestKind::Write { paths } => {
             format!("{} {}", tool_name, render_paths(paths))
         }
         vtcode_core::permissions::PermissionRequestKind::WebFetch { domains } => {
@@ -317,9 +312,8 @@ fn normalized_tool_payload(workspace_root: &Path, tool_name: &str, tool_args: Op
             format!("mcp {server}::{tool}")
         }
         vtcode_core::permissions::PermissionRequestKind::Other => {
-            let rendered_args = tool_args
-                .map(|args| truncate_text(&args.to_string(), 600))
-                .unwrap_or_else(|| "<none>".to_string());
+            let rendered_args =
+                tool_args.map_or_else(|| "<none>".to_string(), |args| truncate_text(&args.to_string(), 600));
             format!("{tool_name} {rendered_args}")
         }
     }
@@ -375,8 +369,7 @@ fn prior_script_context(
             let tool_name = tool_call
                 .function
                 .as_ref()
-                .map(|function| function.name.as_str())
-                .unwrap_or(tool_call.call_type.as_str());
+                .map_or(tool_call.call_type.as_str(), |function| function.name.as_str());
             let args = tool_call
                 .function
                 .as_ref()
@@ -396,8 +389,10 @@ fn prior_script_context(
             let payload = args
                 .as_ref()
                 .and_then(|value| extract_written_content(tool_name, value))
-                .map(|content| truncate_text(content.as_str(), MAX_ENTRY_CHARS))
-                .unwrap_or_else(|| "<content unavailable>".to_string());
+                .map_or_else(
+                    || "<content unavailable>".to_string(),
+                    |content| truncate_text(content.as_str(), MAX_ENTRY_CHARS),
+                );
             return Some(format!("path: {}\n{}", script_path.display(), payload));
         }
     }
@@ -434,14 +429,10 @@ fn first_script_path_in_segment(segment: &[String]) -> Option<PathBuf> {
         return None;
     }
 
-    let start_index = if matches!(
+    let start_index = usize::from(matches!(
         segment.first().map(String::as_str),
         Some("bash" | "sh" | "zsh" | "python" | "python3" | "node" | "ruby")
-    ) {
-        1
-    } else {
-        0
-    };
+    ));
 
     segment.iter().skip(start_index).find_map(|token| script_like_path(token))
 }

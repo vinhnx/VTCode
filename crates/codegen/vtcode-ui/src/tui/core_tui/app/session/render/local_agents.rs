@@ -136,10 +136,7 @@ fn key_hints(session: &Session) -> String {
     if !session.local_agents_own_shortcuts() {
         return "↑↓ select a task to use its keys · Esc hide".to_string();
     }
-    let stop = state
-        .stop_step()
-        .map(|step| format!("Ctrl+X {} · ", step.label()))
-        .unwrap_or_default();
+    let stop = state.stop_step().map_or_default(|step| format!("Ctrl+X {} · ", step.label()));
     if session.background_viewer_visible() {
         return format!("↑↓ switch · PgUp/PgDn scroll · {stop}Esc back");
     }
@@ -203,16 +200,13 @@ pub fn render_local_agents(session: &mut Session, frame: &mut Frame<'_>, panel_a
     let hint_area = Rect { height: 1, ..inner };
     let body = Rect { y: inner.y + 1, height: inner.height - 1, ..inner };
 
-    let question = session.local_agents_state.stop_question();
-    let (hint_line, hint_style, clickable) = match question {
+    let (hint_line, hint_style, clickable) = if let Some((answers, label)) = session.local_agents_state.stop_question()
+    {
         // An agent chooses its own label, so only the fixed part is clickable.
-        Some((answers, label)) => {
-            (format!("{answers} · {label} is still running"), highlight_style, answers.to_string())
-        }
-        None => {
-            let hints = key_hints(session);
-            (hints.clone(), muted_style, hints)
-        }
+        (format!("{answers} · {label} is still running"), highlight_style, answers.to_string())
+    } else {
+        let hints = key_hints(session);
+        (hints.clone(), muted_style, hints)
     };
     session.core.cta.register_key_hints(hint_area, &clickable);
     let hint_line = truncate_row(hint_line, usize::from(hint_area.width));
@@ -301,9 +295,8 @@ fn panel_line(state: &LocalAgentsState, row: PanelRow, stop_buttons: bool) -> Pa
             PanelLine::Task {
                 // Commands may span lines; a row has one.
                 label: entry
-                    .map(|entry| entry.display_label.split_whitespace().collect::<Vec<_>>().join(" "))
-                    .unwrap_or_default(),
-                state: entry.map(|entry| state.status_text(entry)).unwrap_or_default(),
+                    .map_or_default(|entry| entry.display_label.split_whitespace().collect::<Vec<_>>().join(" ")),
+                state: entry.map_or_default(|entry| state.status_text(entry)),
                 stoppable: stop_buttons && entry.is_some_and(LocalAgentEntry::is_loading),
             }
         }

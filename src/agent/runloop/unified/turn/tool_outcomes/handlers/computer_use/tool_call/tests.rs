@@ -141,7 +141,7 @@ async fn tool_call_without_a_task_fails_before_any_model_call() {
             .expect("tool result");
         match &outcome.status {
             ToolExecutionStatus::Failure { error } => {
-                assert!(error.message.contains("non-empty task"), "{}", error.message)
+                assert!(error.message.contains("non-empty task"), "{}", error.message);
             }
             status => panic!("missing task must fail loudly, got {status:?}"),
         }

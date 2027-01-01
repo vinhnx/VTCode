@@ -134,7 +134,7 @@ fn check_read_family_cap(
         return ReadFamilyCapDecision::BelowCap;
     }
     let target = if canonical_tool_name == tool_names::CODE_SEARCH {
-        normalised_code_search_path(effective_args).unwrap_or_else(|| "workspace".to_string())
+        normalised_code_search_path(effective_args)
     } else {
         read_family_target(&family_key)
     };
@@ -331,14 +331,14 @@ fn enforce_spool_source_path_cap(
     Some(ValidationResult::ReadCapBlocked)
 }
 
-fn normalised_code_search_path(effective_args: &Value) -> Option<String> {
+fn normalised_code_search_path(effective_args: &Value) -> String {
     let path = effective_args
         .get("path")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|path| !path.is_empty())
         .unwrap_or(".");
-    Some(vtcode_core::tools::normalised_code_search_path(path))
+    vtcode_core::tools::normalised_code_search_path(path)
 }
 
 /// Planning-aware variant: in plan mode the model must finalize the
@@ -499,7 +499,7 @@ fn duplicate_history_servable(raw_output: &str, effective_args: &Value, handler_
             if path.is_empty() || path.split('.').any(|segment| segment.trim().is_empty()) {
                 return None;
             }
-            let canonical = path.split('.').map(|segment| segment.trim()).collect::<Vec<_>>().join(".");
+            let canonical = path.split('.').map(str::trim).collect::<Vec<_>>().join(".");
             if !fields.contains(&canonical) {
                 fields.push(canonical);
             }

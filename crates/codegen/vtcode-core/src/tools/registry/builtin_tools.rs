@@ -411,7 +411,7 @@ mod tests {
             ToolModelCapabilities::default(),
         );
 
-        let entries = registry.schema_entries(config).await;
+        let entries = registry.schema_entries(config);
         assert!(
             entries.iter().all(|entry| entry.name != "matrix"),
             "a session without matrix access must not receive the matrix schema"

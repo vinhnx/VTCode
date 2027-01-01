@@ -318,12 +318,11 @@ impl RuntimeSteering {
         if self.recovered_follow_up.is_some() {
             return Err(FollowUpQueueFull { capacity: MAX_PENDING_FOLLOW_UP_INTENTS });
         }
-        match self.try_queue_follow_up_intent(intent.clone()) {
-            Ok(()) => Ok(()),
-            Err(_) => {
-                self.recovered_follow_up = Some(intent);
-                Ok(())
-            }
+        if let Ok(()) = self.try_queue_follow_up_intent(intent.clone()) {
+            Ok(())
+        } else {
+            self.recovered_follow_up = Some(intent);
+            Ok(())
         }
     }
 
@@ -453,12 +452,11 @@ impl RuntimeSteering {
             let Some(receiver) = self.steering_receiver.as_mut() else {
                 return std::future::pending::<RuntimeControl>().await;
             };
-            match receiver.recv().await {
-                Some(message) => message,
-                None => {
-                    self.steering_receiver = None;
-                    return std::future::pending::<RuntimeControl>().await;
-                }
+            if let Some(message) = receiver.recv().await {
+                message
+            } else {
+                self.steering_receiver = None;
+                return std::future::pending::<RuntimeControl>().await;
             }
         };
         let mut pending = vec![first];
@@ -578,13 +576,12 @@ impl RuntimeSteering {
                 receiver.recv().await
             };
             match message {
-                Some(SteeringMessage::Resume) => return RuntimeControl::Continue,
                 Some(SteeringMessage::SteerStop) => return RuntimeControl::StopRequested,
                 Some(SteeringMessage::FollowUpInput(steer)) => {
                     let _ = self.admit_follow_up_steer(steer);
                 }
                 Some(SteeringMessage::Pause) => {}
-                None => return RuntimeControl::Continue,
+                Some(SteeringMessage::Resume) | None => return RuntimeControl::Continue,
             }
         }
     }

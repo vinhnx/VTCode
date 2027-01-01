@@ -95,12 +95,11 @@ async fn stream_model(
     let started_at = Instant::now();
     let request_model = request.model.clone();
     let mut stream = if let Some(duration) = timeout {
-        match tokio::time::timeout(duration, provider.stream_normalized(request)).await {
-            Ok(result) => result?,
-            Err(_) => {
-                tracing::warn!(model = %request_model, elapsed_ms = started_at.elapsed().as_millis() as u64, "model stream timed out");
-                return Err(anyhow::anyhow!("Stream request timed out after {duration:?}"));
-            }
+        if let Ok(result) = tokio::time::timeout(duration, provider.stream_normalized(request)).await {
+            result?
+        } else {
+            tracing::warn!(model = %request_model, elapsed_ms = started_at.elapsed().as_millis() as u64, "model stream timed out");
+            return Err(anyhow::anyhow!("Stream request timed out after {duration:?}"));
         }
     } else {
         provider.stream_normalized(request).await?

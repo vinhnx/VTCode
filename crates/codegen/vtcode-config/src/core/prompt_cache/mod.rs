@@ -566,9 +566,7 @@ fn default_enabled() -> bool {
 }
 
 fn default_cache_dir() -> String {
-    VtCodePaths::resolve()
-        .map(|paths| paths.cache_dir().join("prompts").display().to_string())
-        .unwrap_or_default()
+    VtCodePaths::resolve().map_or_default(|paths| paths.cache_dir().join("prompts").display().to_string())
 }
 
 fn default_max_entries() -> usize {
@@ -603,6 +601,7 @@ fn default_openai_prompt_cache_key_mode() -> OpenAIPromptCacheKeyMode {
     OpenAIPromptCacheKeyMode::Session
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "serde default of an optional setting")]
 fn default_anthropic_extended_ttl() -> Option<u64> {
     Some(prompt_cache::ANTHROPIC_EXTENDED_TTL_SECONDS)
 }
@@ -627,6 +626,7 @@ fn default_gemini_min_prefix_tokens() -> u32 {
     prompt_cache::GEMINI_MIN_PREFIX_TOKENS
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "serde default of an optional setting")]
 fn default_gemini_explicit_ttl() -> Option<u64> {
     Some(prompt_cache::GEMINI_EXPLICIT_DEFAULT_TTL_SECONDS)
 }

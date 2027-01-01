@@ -15,7 +15,9 @@ async fn steer_arriving_during_the_final_response_is_applied_and_admits_another_
         let outcome = receipt.await.expect("receipt resolved at the final boundary");
         let intent_id = match &outcome {
             SteerOutcome::Accepted { intent_id } => intent_id.clone(),
-            other => panic!("a steer received before the drain must be accepted, got {other:?}"),
+            other @ SteerOutcome::Rejected { .. } => {
+                panic!("a steer received before the drain must be accepted, got {other:?}")
+            }
         };
         let steered: Vec<String> = ctx
             .working_history

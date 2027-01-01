@@ -60,7 +60,7 @@ impl DynamicModelRegistry {
         let static_index = build_static_model_index(options);
         let mut registry = Self::with_static_models(&static_index);
         let endpoints = ProviderEndpointConfig::gather(vt_cfg);
-        let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+        let storage_mode = vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode);
         let openai_api_key_env = configured_openai_api_key_env(vt_cfg);
         let copilot_base = vt_cfg.map_or_else(
             || copilot_cache_base(&vtcode_config::auth::CopilotAuthConfig::default()),
@@ -113,9 +113,7 @@ impl DynamicModelRegistry {
         let mut registry = Self::with_static_models(&static_index);
         let endpoints = ProviderEndpointConfig::gather(vt_cfg);
         let workspace_root = Arc::new(
-            workspace
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))),
+            workspace.map_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), Path::to_path_buf),
         );
 
         let openai_base_url = endpoints.resolved_base_url(Provider::OpenAI);
@@ -128,7 +126,7 @@ impl DynamicModelRegistry {
         let ollama_base_url = endpoints.resolved_base_url(Provider::Ollama);
         let llamacpp_base_url = endpoints.resolved_base_url(Provider::LlamaCpp);
         let lmstudio_base_url = endpoints.resolved_base_url(Provider::LmStudio);
-        let copilot_auth_cfg = Arc::new(vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default());
+        let copilot_auth_cfg = Arc::new(vt_cfg.map_or_default(|cfg| cfg.auth.copilot.clone()));
 
         // Discovery is best-effort for four independent providers. Keep each
         // provider's cache view isolated while the requests run concurrently;
@@ -180,14 +178,14 @@ impl DynamicModelRegistry {
                 openai_result,
                 openai_base_url,
                 &static_index,
-                vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default(),
+                vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode),
                 openai_api_key_env.as_deref(),
             );
             if let Some(warning) = openai_warning {
                 registry.record_warning(Provider::OpenAI, warning);
             }
         }
-        let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+        let storage_mode = vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode);
         let (ollama_result, ollama_warning) = ollama_result;
         registry.process_fetch(Provider::Ollama, ollama_result, ollama_base_url, &static_index, storage_mode, None);
         if let Some(warning) = ollama_warning {
@@ -254,7 +252,7 @@ impl DynamicModelRegistry {
     }
 
     pub(super) fn indexes_for(&self, provider: Provider) -> &[usize] {
-        self.provider_models.get(&provider).map(Vec::as_slice).unwrap_or(&[])
+        self.provider_models.get(&provider).map_or_default(Vec::as_slice)
     }
 
     pub(super) fn detail(&self, index: usize) -> Option<&SelectionDetail> {
@@ -449,7 +447,7 @@ fn resolve_openai_dynamic_auth(
     workspace: Option<&Path>,
     api_key_env: Option<&str>,
 ) -> Option<String> {
-    let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+    let storage_mode = vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode);
     let api_key_env = api_key_env.unwrap_or(Provider::OpenAI.default_api_key_env());
     vtcode_config::api_keys::resolve_credential_with_mode("openai", api_key_env, workspace, storage_mode)
         .ok()
@@ -481,8 +479,10 @@ fn copilot_cache_base(config: &vtcode_config::auth::CopilotAuthConfig) -> String
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(|value| format!("copilot-cli://{}", value.trim_end_matches('/')))
-        .unwrap_or_else(|| "copilot-cli://github.com".to_string())
+        .map_or_else(
+            || "copilot-cli://github.com".to_string(),
+            |value| format!("copilot-cli://{}", value.trim_end_matches('/')),
+        )
 }
 
 async fn fetch_openai_models(base_url: Option<String>, api_key: String) -> Result<Vec<String>, anyhow::Error> {

@@ -131,7 +131,7 @@ pub(in super::super) async fn force_reload_workspace_config_for_execution(
     crate::agent::runloop::unified::turn::workspace::refresh_vt_config(workspace, runtime_cfg, vt_cfg).await?;
 
     if let Some(cfg) = vt_cfg.as_ref() {
-        crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(tool_registry, cfg)?;
+        crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(tool_registry, cfg);
 
         if let Some(mcp_manager) = async_mcp_manager {
             mcp_manager.set_approval_prompts(ApprovalPrompts::from_config(Some(cfg)));

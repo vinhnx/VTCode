@@ -186,8 +186,8 @@ impl BridgeRequest {
         match self {
             Self::ExplanationGet { request_id, .. }
             | Self::ExplanationEvidence { request_id, .. }
-            | Self::ExplanationNavigate { request_id, .. } => request_id,
-            Self::Pair { request_id, .. }
+            | Self::ExplanationNavigate { request_id, .. }
+            | Self::Pair { request_id, .. }
             | Self::Status { request_id, .. }
             | Self::ListFiles { request_id, .. }
             | Self::ReadFile { request_id, .. }
@@ -203,11 +203,11 @@ impl BridgeRequest {
     /// Returns the session token for authenticated requests.
     pub(crate) fn token(&self) -> Option<&str> {
         match self {
+            Self::Pair { .. } => None,
             Self::ExplanationGet { token, .. }
             | Self::ExplanationEvidence { token, .. }
-            | Self::ExplanationNavigate { token, .. } => Some(token),
-            Self::Pair { .. } => None,
-            Self::Status { token, .. }
+            | Self::ExplanationNavigate { token, .. }
+            | Self::Status { token, .. }
             | Self::ListFiles { token, .. }
             | Self::ReadFile { token, .. }
             | Self::ProposeChanges { token, .. }

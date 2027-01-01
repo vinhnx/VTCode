@@ -127,9 +127,10 @@ impl<'a> CopilotRuntimeHost<'a> {
         harness_emitter: Option<&'a HarnessEventEmitter>,
         harness_item_prefix: String,
     ) -> Self {
-        let allowlist = vt_cfg
-            .map(|cfg| cfg.auth.copilot.vtcode_tool_allowlist.clone())
-            .unwrap_or_else(|| CopilotAuthConfig::default().vtcode_tool_allowlist);
+        let allowlist = vt_cfg.map_or_else(
+            || CopilotAuthConfig::default().vtcode_tool_allowlist,
+            |cfg| cfg.auth.copilot.vtcode_tool_allowlist.clone(),
+        );
         let exposed_tools = filter_copilot_tools(available_tools, &allowlist);
         let exposed_tool_names = exposed_tools
             .iter()
@@ -538,8 +539,7 @@ impl<'a> CopilotRuntimeHost<'a> {
                         let invocation_id = invocation_id_from_call_id(tool_call_id);
                         match validate_tool_call_safety(self.safety_validator, tool_name, &updated, invocation_id).await
                         {
-                            SafetyDecision::Allow => {}
-                            SafetyDecision::NeedsApproval(_) => {
+                            SafetyDecision::Allow | SafetyDecision::NeedsApproval(_) => {
                                 // The user already approved the final arguments
                                 // in the PermissionRequest prompt; the gateway's
                                 // NeedsApproval for the rewritten command is

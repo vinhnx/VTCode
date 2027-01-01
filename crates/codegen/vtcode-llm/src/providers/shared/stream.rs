@@ -102,9 +102,8 @@ fn update_tool_calls(builders: &mut Vec<ToolCallBuilder>, deltas: &[Value]) {
     for (position, delta) in deltas.iter().enumerate() {
         let index = delta
             .get("index")
-            .and_then(|value| value.as_u64())
-            .map(|value| value as usize)
-            .unwrap_or(position);
+            .and_then(Value::as_u64)
+            .map_or(position, |value| value as usize);
 
         if builders.len() <= index {
             builders.resize_with(index + 1, ToolCallBuilder::default);
@@ -259,14 +258,14 @@ impl StreamAggregator {
 
         self.reasoning_details = details
             .iter()
-            .map(|detail| detail.as_str().map(ToOwned::to_owned).unwrap_or_else(|| detail.to_string()))
+            .map(|detail| detail.as_str().map_or_else(|| detail.to_string(), ToOwned::to_owned))
             .collect();
     }
 
     /// Append a completed structured item received from a streaming
     /// output-item event.
     pub(crate) fn append_reasoning_detail(&mut self, detail: &Value) {
-        let serialized = detail.as_str().map(ToOwned::to_owned).unwrap_or_else(|| detail.to_string());
+        let serialized = detail.as_str().map_or_else(|| detail.to_string(), ToOwned::to_owned);
         if !self.reasoning_details.iter().any(|existing| existing == &serialized) {
             self.reasoning_details.push(serialized);
         }

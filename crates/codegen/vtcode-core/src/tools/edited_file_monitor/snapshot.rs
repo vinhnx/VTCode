@@ -22,8 +22,7 @@ impl FileSnapshot {
     pub(super) fn fingerprint(&self) -> String {
         let modified = self
             .modified_millis
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "none".to_string());
+            .map_or_else(|| "none".to_string(), |value| value.to_string());
         format!("exists={};size={};modified={};sha256={}", self.exists, self.size_bytes, modified, self.sha256)
     }
 

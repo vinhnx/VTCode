@@ -247,7 +247,7 @@ async fn call_under_prompt_policy(
     // agent overlay and any persisted Allow. A Prompt policy keeps
     // `policy_decision != Allow`, so only the auto-approve command exemption
     // can disarm the safety prompt; guard that precondition explicitly.
-    registry.set_enforce_safe_mode_prompts(true).await;
+    registry.set_enforce_safe_mode_prompts(true);
     registry
         .set_tool_policy(tool_name, ToolPolicy::Prompt)
         .await

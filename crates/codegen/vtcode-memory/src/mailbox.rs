@@ -474,13 +474,10 @@ pub fn drain_inbox(workspace: &Path, session: &str) -> Result<InboxDrain, Sessio
     names.sort();
     for name in names {
         let path = inbox.join(&name);
-        let message = match read_message_file(&path) {
-            Ok(message) => message,
-            Err(_) => {
-                move_to_read(&inbox, &name)?;
-                drain.quarantined += 1;
-                continue;
-            }
+        let Ok(message) = read_message_file(&path) else {
+            move_to_read(&inbox, &name)?;
+            drain.quarantined += 1;
+            continue;
         };
         if message_is_expired(&message, &now) {
             move_to_read(&inbox, &name)?;

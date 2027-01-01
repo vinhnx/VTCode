@@ -105,10 +105,10 @@ fn session_archive_retention_prunes_oldest_by_count() -> Result<()> {
 
     let mut remaining = fs::read_dir(temp_dir.path())
         .context("failed to list retained session files")?
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("json"))
-        .filter_map(|path| path.file_name().and_then(|name| name.to_str()).map(|name| name.to_string()))
+        .filter_map(|path| path.file_name().and_then(|name| name.to_str()).map(ToString::to_string))
         .collect::<Vec<_>>();
     remaining.sort();
 
@@ -136,7 +136,7 @@ fn session_archive_retention_prunes_by_total_size() -> Result<()> {
 
     let remaining = fs::read_dir(temp_dir.path())
         .context("failed to list retained session files")?
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("json"))
         .collect::<Vec<_>>();

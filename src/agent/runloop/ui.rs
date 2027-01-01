@@ -57,17 +57,13 @@ async fn gather_inline_status_details(
     } else if let Some(enabled) = session_bootstrap.mcp_enabled {
         if enabled {
             let configured = session_bootstrap.mcp_providers.is_some();
-            let active_providers = session_bootstrap
-                .mcp_providers
-                .as_ref()
-                .map(|providers| {
-                    providers
-                        .iter()
-                        .filter(|provider| provider.enabled)
-                        .map(|provider| provider.name.clone())
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
+            let active_providers = session_bootstrap.mcp_providers.as_ref().map_or_default(|providers| {
+                providers
+                    .iter()
+                    .filter(|provider| provider.enabled)
+                    .map(|provider| provider.name.clone())
+                    .collect::<Vec<_>>()
+            });
             McpStatusSummary::Enabled { active_providers, configured }
         } else {
             McpStatusSummary::Disabled
@@ -319,7 +315,7 @@ pub(crate) async fn build_inline_header_context(
 
     let memory_enabled = workspace_signals
         .memory_enabled
-        .unwrap_or_else(|| vt_cfg.map(VTCodeConfig::persistent_memory_enabled).unwrap_or(false));
+        .unwrap_or_else(|| vt_cfg.is_some_and(VTCodeConfig::persistent_memory_enabled));
     let persistent_memory = memory_enabled.then_some(InlineHeaderStatusBadge {
         text: "Memory: On".to_string(),
         tone: InlineHeaderStatusTone::Ready,
@@ -418,8 +414,7 @@ fn build_subagent_badge_style(color_spec: Option<&str>) -> InlineTextStyle {
 
     let effects = parsed
         .as_ref()
-        .map(|style| style.get_effects() | Effects::BOLD)
-        .unwrap_or(Effects::BOLD);
+        .map_or(Effects::BOLD, |style| style.get_effects() | Effects::BOLD);
 
     match parsed {
         Some(style) => {

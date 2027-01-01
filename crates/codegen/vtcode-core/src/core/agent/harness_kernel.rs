@@ -14,8 +14,7 @@ pub fn tool_enabled_for_mode(tool_name: &str, planning_active: bool, request_use
         _ if !planning_active => true,
         _ => {
             builtin_tool_behavior(tool_name)
-                .map(|behavior| !matches!(behavior.mutation_model, ToolMutationModel::Mutating))
-                .unwrap_or(false) // fail-closed: deny unknown tools in planning mode
+                .is_some_and(|behavior| !matches!(behavior.mutation_model, ToolMutationModel::Mutating)) // fail-closed: deny unknown tools in planning mode
         }
     }
 }
@@ -151,7 +150,7 @@ mod tests {
         ]);
 
         let filtered = filter_tool_definitions_for_mode(Some(tools), true).expect("filtered tools");
-        let names: Vec<&str> = filtered.iter().map(|tool| tool.function_name()).collect();
+        let names: Vec<&str> = filtered.iter().map(ToolDefinition::function_name).collect();
 
         assert!(names.contains(&tools::CODE_SEARCH));
         assert!(!names.contains(&tools::REQUEST_USER_INPUT));
@@ -168,7 +167,7 @@ mod tests {
         ]);
 
         let filtered = filter_tool_definitions_for_mode(Some(tools), true).expect("filtered tools");
-        let names: Vec<&str> = filtered.iter().map(|tool| tool.function_name()).collect();
+        let names: Vec<&str> = filtered.iter().map(ToolDefinition::function_name).collect();
 
         assert!(names.contains(&tools::CODE_SEARCH));
         assert!(names.contains(&tools::UNIFIED_FILE));
@@ -278,8 +277,8 @@ mod tests {
             .expect("stable planning catalog");
         let execution = filter_tool_definitions_for_mode_with_stability(Some(tools), false, false, true)
             .expect("stable execution catalog");
-        let planning_names: Vec<&str> = planning.iter().map(|tool| tool.function_name()).collect();
-        let execution_names: Vec<&str> = execution.iter().map(|tool| tool.function_name()).collect();
+        let planning_names: Vec<&str> = planning.iter().map(ToolDefinition::function_name).collect();
+        let execution_names: Vec<&str> = execution.iter().map(ToolDefinition::function_name).collect();
         assert_eq!(planning_names, execution_names, "stable catalog must match across modes");
         assert!(planning_names.contains(&tools::APPLY_PATCH));
         assert!(planning_names.contains(&tools::WRITE_FILE));
@@ -307,7 +306,7 @@ mod tests {
         let pruned = filter_tool_definitions_for_mode_with_stability(Some(mixed.clone()), true, false, true)
             .expect("stable catalog");
         assert!(!Arc::ptr_eq(&mixed, &pruned));
-        let names: Vec<&str> = pruned.iter().map(|tool| tool.function_name()).collect();
+        let names: Vec<&str> = pruned.iter().map(ToolDefinition::function_name).collect();
         assert!(names.contains(&tools::CODE_SEARCH));
         assert!(!names.contains(&tools::REQUEST_USER_INPUT));
 

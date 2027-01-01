@@ -40,7 +40,7 @@ const MEMORY_LIGHTWEIGHT_MODEL_PREFIX: &str = "lightweight_model:";
 
 pub(super) async fn run_memory_modal(s: &mut Session<'_>) -> Result<SlashCommandControl> {
     loop {
-        let agent_config = s.vt_cfg.as_ref().map(|cfg| cfg.agent.clone()).unwrap_or_default();
+        let agent_config = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.clone());
         let cfg = agent_config.persistent_memory.clone();
         let ws = s.config.workspace.clone();
         let memory_status = tokio::task::spawn_blocking(move || persistent_memory_status(&cfg, &ws))
@@ -92,11 +92,7 @@ async fn handle_memory_action(
 
     match action_key {
         "toggle_enabled" => {
-            let enabled = s
-                .vt_cfg
-                .as_ref()
-                .map(vtcode_core::config::loader::VTCodeConfig::persistent_memory_enabled)
-                .unwrap_or(true);
+            let enabled = s.vt_cfg.as_ref().is_none_or(|item| item.persistent_memory_enabled());
             persist_workspace_config_change(s, move |root| {
                 set_workspace_memory_enabled(root, !enabled);
                 Ok(())
@@ -105,11 +101,7 @@ async fn handle_memory_action(
             s.renderer.line(MessageStyle::Info, "Toggled persistent memory.")?;
         }
         "toggle_auto_write" => {
-            let auto_write = s
-                .vt_cfg
-                .as_ref()
-                .map(|cfg| cfg.agent.persistent_memory.auto_write)
-                .unwrap_or(true);
+            let auto_write = s.vt_cfg.as_ref().is_none_or(|cfg| cfg.agent.persistent_memory.auto_write);
             persist_workspace_config_change(s, move |root| {
                 set_workspace_memory_auto_write(root, !auto_write);
                 Ok(())
@@ -118,11 +110,7 @@ async fn handle_memory_action(
             s.renderer.line(MessageStyle::Info, "Toggled auto-write.")?;
         }
         "toggle_small_model" => {
-            let enabled = s
-                .vt_cfg
-                .as_ref()
-                .map(|cfg| cfg.agent.small_model.use_for_memory)
-                .unwrap_or(true);
+            let enabled = s.vt_cfg.as_ref().is_none_or(|cfg| cfg.agent.small_model.use_for_memory);
             persist_workspace_config_change(s, move |root| {
                 set_workspace_small_model_for_memory(root, !enabled);
                 Ok(())
@@ -134,8 +122,7 @@ async fn handle_memory_action(
             let current = s
                 .vt_cfg
                 .as_ref()
-                .map(|cfg| cfg.agent.persistent_memory.startup_line_limit)
-                .unwrap_or(200);
+                .map_or(200, |cfg| cfg.agent.persistent_memory.startup_line_limit);
             let Some(value) = s
                 .ask_required_text(TextQuestion {
                     title: "Startup Line Limit",
@@ -156,8 +143,7 @@ async fn handle_memory_action(
             let current = s
                 .vt_cfg
                 .as_ref()
-                .map(|cfg| cfg.agent.persistent_memory.startup_byte_limit)
-                .unwrap_or(25_600);
+                .map_or(25_600, |cfg| cfg.agent.persistent_memory.startup_byte_limit);
             let Some(value) = s
                 .ask_required_text(TextQuestion {
                     title: "Startup Byte Limit",
@@ -175,7 +161,7 @@ async fn handle_memory_action(
             s.renderer.line(MessageStyle::Info, "Updated startup byte limit.")?;
         }
         "set_import_depth" => {
-            let current = s.vt_cfg.as_ref().map(|cfg| cfg.agent.instruction_import_max_depth).unwrap_or(5);
+            let current = s.vt_cfg.as_ref().map_or(5, |cfg| cfg.agent.instruction_import_max_depth);
             let Some(value) = s
                 .ask_required_text(TextQuestion {
                     title: "Instruction Import Depth",
@@ -233,11 +219,7 @@ async fn handle_memory_action(
                 return Ok(None);
             };
             let value = value.trim().to_string();
-            let mut excludes = s
-                .vt_cfg
-                .as_ref()
-                .map(|cfg| cfg.agent.instruction_excludes.clone())
-                .unwrap_or_default();
+            let mut excludes = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.instruction_excludes.clone());
             if !excludes.iter().any(|entry| entry == &value) {
                 excludes.push(value);
             }
@@ -262,11 +244,7 @@ async fn handle_memory_action(
                 return Ok(None);
             };
             let value = value.trim().to_string();
-            let mut excludes = s
-                .vt_cfg
-                .as_ref()
-                .map(|cfg| cfg.agent.instruction_excludes.clone())
-                .unwrap_or_default();
+            let mut excludes = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.instruction_excludes.clone());
             excludes.retain(|entry| entry != &value);
             persist_workspace_config_change(s, move |root| {
                 set_workspace_instruction_excludes(root, excludes);
@@ -276,11 +254,7 @@ async fn handle_memory_action(
             s.renderer.line(MessageStyle::Info, "Removed matching instruction excludes.")?;
         }
         "scaffold" => {
-            let persistent_memory_config = s
-                .vt_cfg
-                .as_ref()
-                .map(|cfg| cfg.agent.persistent_memory.clone())
-                .unwrap_or_default();
+            let persistent_memory_config = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.persistent_memory.clone());
             s.renderer.line(MessageStyle::Info, "Scaffolding persistent memory files...")?;
             let spinner = start_loading_status(&s.handle, &s.input_status_state, "Scaffolding memory files...");
             let status = scaffold_persistent_memory(&persistent_memory_config, &s.config.workspace)

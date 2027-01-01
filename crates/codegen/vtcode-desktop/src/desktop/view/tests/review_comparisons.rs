@@ -176,7 +176,7 @@ fn a_failed_ref_list_still_offers_the_working_tree(cx: &mut TestAppContext) {
             assert_eq!(groups.len(), 1);
             let row = &groups[0].1[0];
             assert_eq!(
-                row.description.as_ref().map(|text| text.as_ref()),
+                row.description.as_ref().map(|item| item.as_ref()),
                 Some("Branches and commits could not be read")
             );
             assert!(view.palette_action_available(&row.action));

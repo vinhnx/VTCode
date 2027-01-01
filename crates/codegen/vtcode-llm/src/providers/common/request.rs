@@ -49,8 +49,7 @@ pub(crate) fn merge_system_prompt_with_history_directives(
     let mut system_prompt = base_prompt
         .map(str::trim)
         .filter(|prompt| !prompt.is_empty())
-        .map(str::to_owned)
-        .unwrap_or_default();
+        .map_or_default(str::to_owned);
 
     if directives.is_empty() {
         return (!system_prompt.is_empty()).then_some(system_prompt);
@@ -94,7 +93,7 @@ pub(crate) fn validate_supported_models(
     provider_key: &str,
     supported_models: &[&str],
 ) -> Result<(), LLMError> {
-    let models: Vec<String> = supported_models.iter().map(|m| m.to_string()).collect();
+    let models: Vec<String> = supported_models.iter().map(|item| item.to_string()).collect();
     validate_request_common(request, provider_name, provider_key, Some(&models))
 }
 

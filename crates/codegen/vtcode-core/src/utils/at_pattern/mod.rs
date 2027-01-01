@@ -74,7 +74,7 @@ pub async fn parse_at_patterns_with_options(
             data: m.data,
         });
     }
-    matches.sort_by_key(|m| m.start());
+    matches.sort_by_key(PathMatch::start);
 
     let mut parts = Vec::with_capacity(matches.len());
     let mut last_end = 0;
@@ -276,15 +276,13 @@ enum PathMatch {
 impl PathMatch {
     fn start(&self) -> usize {
         match self {
-            PathMatch::At { start, .. } | PathMatch::Raw { start, .. } => *start,
-            PathMatch::DataUrl { start, .. } => *start,
+            PathMatch::At { start, .. } | PathMatch::Raw { start, .. } | PathMatch::DataUrl { start, .. } => *start,
         }
     }
 
     fn end(&self) -> usize {
         match self {
-            PathMatch::At { end, .. } | PathMatch::Raw { end, .. } => *end,
-            PathMatch::DataUrl { end, .. } => *end,
+            PathMatch::At { end, .. } | PathMatch::Raw { end, .. } | PathMatch::DataUrl { end, .. } => *end,
         }
     }
 }
@@ -569,7 +567,7 @@ fn parse_data_image_url(raw: &str) -> Option<(String, String)> {
 }
 
 fn looks_like_image_url(url: &str) -> bool {
-    let without_query = url.split(['?', '#']).next().map(str::trim).unwrap_or(url);
+    let without_query = url.split(['?', '#']).next().map_or(url, str::trim);
     crate::utils::image_processing::has_supported_image_extension(Path::new(without_query))
 }
 

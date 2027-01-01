@@ -118,7 +118,7 @@ impl Violation {
             severity: DiagnosticSeverity::Warning,
             code: code.to_string(),
             summary: self.kind.summary().to_string(),
-            agent_details: self.item_id.as_ref().map(|id| format!("item: {id}")).unwrap_or_default(),
+            agent_details: self.item_id.as_ref().map_or_default(|id| format!("item: {id}")),
             correlation_id: format!("{code}:{subject}"),
             actions: Vec::new(),
         }

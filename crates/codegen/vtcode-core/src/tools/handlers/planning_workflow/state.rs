@@ -180,8 +180,7 @@ fn workspace_slug_for_tmp(workspace_root: &Path) -> String {
     let candidate = workspace_root
         .file_name()
         .and_then(|name| name.to_str())
-        .map(|name| name.to_string())
-        .unwrap_or(fallback);
+        .map_or(fallback, ToString::to_string);
     let sanitized = candidate
         .chars()
         .map(|ch| {

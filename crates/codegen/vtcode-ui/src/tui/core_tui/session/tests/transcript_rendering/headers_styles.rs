@@ -8,7 +8,7 @@ fn pty_wrapped_lines_do_not_exceed_viewport_width() {
     let width = 18usize;
     let rendered = session.reflow_pty_lines(0, width as u16);
     for line in rendered {
-        let line_width: usize = line.line.spans.iter().map(|span| span.width()).sum();
+        let line_width: usize = line.line.spans.iter().map(|item| item.width()).sum();
         assert!(line_width <= width, "wrapped PTY line exceeded viewport width: {line_width} > {width}",);
     }
 }
@@ -80,7 +80,7 @@ fn pty_command_header_wraps_in_full_without_truncation_at_narrow_width() {
     assert!(flat.contains("\"\\.backup\""), "final pipe arg lost: {narrow_joined:?}");
     assert!(narrow_joined.contains('│'), "continuation glyph lost: {narrow_joined:?}");
     for line in &narrow_rows {
-        let row_width: usize = line.line.spans.iter().map(|span| span.width()).sum();
+        let row_width: usize = line.line.spans.iter().map(|item| item.width()).sum();
         assert!(
             row_width <= 40,
             "reflowed header row exceeded viewport width: {row_width} > 40: {:?}",

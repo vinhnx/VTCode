@@ -87,7 +87,7 @@ pub(crate) async fn render_terminal_command_panel(
         .and_then(Value::as_str)
         .filter(|note| !note.trim().is_empty());
 
-    let output_mode = vt_config.map(|cfg| cfg.ui.tool_output_mode).unwrap_or(ToolOutputMode::Compact);
+    let output_mode = vt_config.map_or(ToolOutputMode::Compact, |cfg| cfg.ui.tool_output_mode);
     let tail_limit = resolve_stdout_tail_limit(vt_config);
 
     // Render stdin if available and different from command (avoid repeating the "• Ran" header)

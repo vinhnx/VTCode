@@ -193,8 +193,7 @@ pub(crate) fn build_recovery_context_previews_with_workspace(
             let fallback = recovery
                 .fallback_tool_args()
                 .and_then(compact_json_preview)
-                .map(|a| format!("Fallback tool: {tool} {a}"))
-                .unwrap_or_else(|| format!("Fallback tool: {tool}"));
+                .map_or_else(|| format!("Fallback tool: {tool}"), |a| format!("Fallback tool: {tool} {a}"));
             push_unique(&mut parts, Some(fallback));
             priority = priority.max(60);
         }
@@ -266,7 +265,7 @@ pub(crate) fn build_recovery_context_previews_with_workspace(
                 MessageRole::Tool => RECOVERY_PREVIEW_TOOL_LABEL,
                 MessageRole::Assistant => RECOVERY_PREVIEW_ASSISTANT_LABEL,
                 MessageRole::User => RECOVERY_PREVIEW_USER_LABEL,
-                _ => return None,
+                MessageRole::System => return None,
             };
             Some(preview_line(label, &text))
         })

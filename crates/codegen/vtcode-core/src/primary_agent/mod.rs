@@ -129,21 +129,20 @@ impl ActivePrimaryAgentState {
         } else {
             requested_default.trim()
         };
-        let active = match resolve_primary_agent(specs, requested) {
-            Ok(active) => active,
-            Err(_) => {
-                if let Some(requested_name) = fallback_notice(requested) {
-                    warn!(
-                        requested = %requested_name,
-                        fallback = %DEFAULT_PRIMARY_AGENT_NAME,
-                        "Primary agent '{}' was not discovered; falling back to the built-in '{}' agent. \
-                         Set default_primary_agent to a discovered agent or add a matching primary agent.",
-                        requested_name,
-                        DEFAULT_PRIMARY_AGENT_NAME,
-                    );
-                }
-                ActivePrimaryAgent::from_spec(&builtin_primary_build_agent())
+        let active = if let Ok(active) = resolve_primary_agent(specs, requested) {
+            active
+        } else {
+            if let Some(requested_name) = fallback_notice(requested) {
+                warn!(
+                    requested = %requested_name,
+                    fallback = %DEFAULT_PRIMARY_AGENT_NAME,
+                    "Primary agent '{}' was not discovered; falling back to the built-in '{}' agent. \
+                     Set default_primary_agent to a discovered agent or add a matching primary agent.",
+                    requested_name,
+                    DEFAULT_PRIMARY_AGENT_NAME,
+                );
             }
+            ActivePrimaryAgent::from_spec(&builtin_primary_build_agent())
         };
         Self { active }
     }

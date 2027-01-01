@@ -7,7 +7,7 @@ use tracing::info;
 
 impl FileOpsTool {
     /// Log write operations for debugging
-    pub(super) async fn log_write_operation(&self, file_path: &Path, bytes_written: usize) -> Result<()> {
+    pub(super) fn log_write_operation(&self, file_path: &Path, bytes_written: usize) -> Result<()> {
         let log_entry = json!({
             "operation": tools::WRITE_FILE,
             "file_path": file_path.to_string_lossy(),

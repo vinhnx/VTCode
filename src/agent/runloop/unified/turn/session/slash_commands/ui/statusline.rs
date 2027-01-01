@@ -50,7 +50,7 @@ pub(crate) async fn handle_start_statusline_setup(s: &mut Session<'_>) -> Result
     let script_path = statusline_script_path(target, &s.config.workspace, &config_path);
     let script_command = default_script_command(target, &script_path);
 
-    let mut draft = s.vt_cfg.as_ref().map(|cfg| cfg.ui.status_line.clone()).unwrap_or_default();
+    let mut draft = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.ui.status_line.clone());
 
     loop {
         let script_exists = statusline_script_exists(&script_path);
@@ -73,8 +73,7 @@ pub(crate) async fn handle_start_statusline_setup(s: &mut Session<'_>) -> Result
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
-            .map(ToString::to_string)
-            .unwrap_or_else(|| "(unset)".to_string());
+            .map_or_else(|| "(unset)".to_string(), ToString::to_string);
         let mode_label = statusline_mode_id(&draft.mode);
         let clock_label = if draft.show_clock { "on" } else { "off" };
 

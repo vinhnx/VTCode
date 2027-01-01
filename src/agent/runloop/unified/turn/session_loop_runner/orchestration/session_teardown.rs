@@ -116,10 +116,10 @@ async fn drain_session_teardown(context: SessionTeardownContext<'_>, output: &mu
                 match timeout(Duration::from_millis(500), manager.complete_session_navigation(&session_id)).await {
                     Ok(Ok(())) => {}
                     Ok(Err(error)) => {
-                        tracing::debug!(%error, "checkpoint navigation trim failed after thread completion")
+                        tracing::debug!(%error, "checkpoint navigation trim failed after thread completion");
                     }
                     Err(_elapsed) => {
-                        tracing::debug!(%session_id, "checkpoint navigation trim timed out during exit")
+                        tracing::debug!(%session_id, "checkpoint navigation trim timed out during exit");
                     }
                 }
             }
@@ -308,8 +308,7 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
         archive.set_primary_agent(s.active_primary_agent.active().name());
         let skill_names = tokio::time::timeout_at(deadline, s.loaded_skills.read())
             .await
-            .map(|skills| skills.keys().cloned().collect::<Vec<_>>())
-            .unwrap_or_default();
+            .map_or_default(|skills| skills.keys().cloned().collect::<Vec<_>>());
         archive.set_loaded_skills(skill_names);
         archive.set_continuation_metadata(s.session_stats.budget_limit().map(|(max_budget_usd, actual_cost_usd)| {
             session_archive::SessionContinuationMetadata::budget_limit(
@@ -474,9 +473,8 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
         .and_then(|stem| stem.to_str());
     let trust_label = match s.session_bootstrap.acp_workspace_trust {
         Some(vtcode_core::config::AgentClientProtocolZedWorkspaceTrustMode::FullAuto) => "full auto",
-        Some(vtcode_core::config::AgentClientProtocolZedWorkspaceTrustMode::ToolsPolicy) => "tools policy",
         None if s.full_auto => "full auto",
-        None => "tools policy",
+        Some(vtcode_core::config::AgentClientProtocolZedWorkspaceTrustMode::ToolsPolicy) | None => "tools policy",
     };
     let provider_label = {
         let label = crate::agent::runloop::unified::session_setup::resolve_provider_label(s.config, s.vt_cfg.as_ref());
@@ -486,12 +484,11 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
             label
         }
     };
-    let reasoning_label = s
-        .vt_cfg
-        .as_ref()
-        .map(|cfg| cfg.agent.reasoning_effort.as_str().to_string())
-        .unwrap_or_else(|| s.config.reasoning_effort.as_str().to_string());
-    let (code_additions, code_deletions) = code_change_delta.map(|d| (d.additions, d.deletions)).unwrap_or((0, 0));
+    let reasoning_label = s.vt_cfg.as_ref().map_or_else(
+        || s.config.reasoning_effort.as_str().to_string(),
+        |cfg| cfg.agent.reasoning_effort.as_str().to_string(),
+    );
+    let (code_additions, code_deletions) = code_change_delta.map_or((0, 0), |d| (d.additions, d.deletions));
     if s.terminal_enabled && !finalization_succeeded {
         let _ = vtcode_ui::tui::panic_hook::restore_tui();
     }

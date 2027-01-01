@@ -28,7 +28,7 @@ async fn test_parse_at_patterns_with_image() {
             assert!(matches!(parts[0], ContentPart::Text { .. }));
             assert!(matches!(parts[1], ContentPart::Image { .. }));
         }
-        _ => panic!("Expected multi-part content"),
+        MessageContent::Text(_) => panic!("Expected multi-part content"),
     }
 }
 
@@ -55,7 +55,7 @@ async fn test_parse_raw_absolute_image_path() {
             assert!(matches!(parts[0], ContentPart::Text { .. }));
             assert!(matches!(parts[1], ContentPart::Image { .. }));
         }
-        _ => panic!("Expected multi-part content"),
+        MessageContent::Text(_) => panic!("Expected multi-part content"),
     }
 }
 
@@ -82,7 +82,7 @@ async fn test_parse_raw_relative_image_path() {
             assert!(matches!(parts[0], ContentPart::Text { .. }));
             assert!(matches!(parts[1], ContentPart::Image { .. }));
         }
-        _ => panic!("Expected multi-part content"),
+        MessageContent::Text(_) => panic!("Expected multi-part content"),
     }
 }
 
@@ -107,7 +107,7 @@ async fn test_parse_raw_quoted_image_path_with_spaces() {
         MessageContent::Parts(parts) => {
             assert!(parts.iter().any(|part| matches!(part, ContentPart::Image { .. })));
         }
-        _ => panic!("Expected multi-part content"),
+        MessageContent::Text(_) => panic!("Expected multi-part content"),
     }
 }
 
@@ -133,7 +133,7 @@ async fn test_parse_raw_escaped_space_image_path() {
         MessageContent::Parts(parts) => {
             assert!(parts.iter().any(|part| matches!(part, ContentPart::Image { .. })));
         }
-        _ => panic!("Expected multi-part content"),
+        MessageContent::Text(_) => panic!("Expected multi-part content"),
     }
 }
 
@@ -158,7 +158,7 @@ async fn test_parse_raw_unescaped_space_image_path() {
         MessageContent::Parts(parts) => {
             assert!(parts.iter().any(|part| matches!(part, ContentPart::Image { .. })));
         }
-        _ => panic!("Expected multi-part content"),
+        MessageContent::Text(_) => panic!("Expected multi-part content"),
     }
 }
 
@@ -183,7 +183,7 @@ async fn test_parse_raw_narrow_no_break_space_image_path() {
         MessageContent::Parts(parts) => {
             assert!(parts.iter().any(|part| matches!(part, ContentPart::Image { .. })));
         }
-        _ => panic!("Expected multi-part content"),
+        MessageContent::Text(_) => panic!("Expected multi-part content"),
     }
 }
 
@@ -210,7 +210,7 @@ async fn test_parse_at_absolute_image_path() {
             assert!(matches!(parts[0], ContentPart::Text { .. }));
             assert!(matches!(parts[1], ContentPart::Image { .. }));
         }
-        _ => panic!("Expected multi-part content"),
+        MessageContent::Text(_) => panic!("Expected multi-part content"),
     }
 }
 
@@ -225,7 +225,7 @@ async fn test_parse_at_patterns_regular_text() {
         MessageContent::Text(text) => {
             assert_eq!(text, input);
         }
-        _ => panic!("Expected single text content"),
+        MessageContent::Parts(_) => panic!("Expected single text content"),
     }
 }
 
@@ -250,7 +250,7 @@ async fn test_parse_at_patterns_invalid_file() {
         MessageContent::Text(text) => {
             assert_eq!(text, input);
         }
-        other => panic!("Expected single text content, got {other:?}"),
+        other @ MessageContent::Parts(_) => panic!("Expected single text content, got {other:?}"),
     }
 }
 
@@ -281,7 +281,7 @@ async fn test_parse_at_patterns_data_url_image() {
             assert!(matches!(parts[0], ContentPart::Text { .. }));
             assert!(matches!(parts[1], ContentPart::Image { .. }));
         }
-        _ => panic!("Expected multi-part content"),
+        MessageContent::Text(_) => panic!("Expected multi-part content"),
     }
 }
 
@@ -316,7 +316,7 @@ async fn test_parse_at_patterns_with_non_image_file_input_enabled() {
                 other => panic!("Expected file content part, got {other:?}"),
             }
         }
-        other => panic!("Expected multi-part content, got {other:?}"),
+        other @ MessageContent::Text(_) => panic!("Expected multi-part content, got {other:?}"),
     }
 }
 
@@ -348,7 +348,7 @@ async fn test_parse_at_patterns_with_non_image_url_input_enabled() {
                 other => panic!("Expected file content part, got {other:?}"),
             }
         }
-        other => panic!("Expected multi-part content, got {other:?}"),
+        other @ MessageContent::Text(_) => panic!("Expected multi-part content, got {other:?}"),
     }
 }
 
@@ -370,7 +370,7 @@ async fn test_parse_at_patterns_keeps_remote_non_image_url_as_text_when_remote_d
 
     match result {
         MessageContent::Text(text) => assert_eq!(text, input),
-        other => panic!("Expected plain text content, got {other:?}"),
+        other @ MessageContent::Parts(_) => panic!("Expected plain text content, got {other:?}"),
     }
 }
 
@@ -385,7 +385,7 @@ async fn test_parse_at_patterns_keeps_non_image_file_as_text_when_disabled() {
 
     match result {
         MessageContent::Text(text) => assert_eq!(text, input),
-        other => panic!("Expected plain text content, got {other:?}"),
+        other @ MessageContent::Parts(_) => panic!("Expected plain text content, got {other:?}"),
     }
 }
 
@@ -409,7 +409,7 @@ async fn test_parse_at_patterns_never_auto_parses_raw_non_image_paths() {
 
     match result {
         MessageContent::Text(text) => assert_eq!(text, input),
-        other => panic!("Expected plain text content, got {other:?}"),
+        other @ MessageContent::Parts(_) => panic!("Expected plain text content, got {other:?}"),
     }
 }
 
@@ -475,7 +475,7 @@ async fn test_raw_image_path_with_trailing_text_resolves_only_path() {
             let image_count = parts.iter().filter(|p| matches!(p, ContentPart::Image { .. })).count();
             assert_eq!(image_count, 1, "Should detect exactly one image");
         }
-        other => panic!("Expected multi-part content, got {other:?}"),
+        other @ MessageContent::Text(_) => panic!("Expected multi-part content, got {other:?}"),
     }
 }
 

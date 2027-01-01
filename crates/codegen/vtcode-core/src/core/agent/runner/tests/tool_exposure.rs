@@ -228,29 +228,26 @@ async fn build_universal_tools_matches_registry_agent_runner_snapshot() {
     .expect("runner");
     runner.provider_client = Box::new(RecordingQueuedProvider::new(Vec::new()));
 
-    let registry_tools = runner
-        .tool_registry
-        .model_tools(SessionToolsConfig {
-            surface: SessionSurface::AgentRunner,
-            capability_level: CapabilityLevel::CodeSearch,
-            documentation_mode: runner.config().agent.tool_documentation_mode,
-            planning_active: runner.tool_registry.is_planning_active(),
-            request_user_input_enabled: false,
-            model_capabilities: ToolModelCapabilities::for_model_name(&runner.model),
-            deferred_tool_policy: crate::tools::handlers::deferred_tool_policy_for_runtime(
-                crate::llm::factory::infer_provider(Some(&runner.config().agent.provider), &runner.model),
-                runner.provider_client.supports_responses_compaction(&runner.model),
-                Some(runner.config()),
-            ),
-            anthropic_native_memory_enabled: crate::tools::handlers::anthropic_native_memory_enabled_for_runtime(
-                crate::llm::factory::infer_provider(Some(&runner.config().agent.provider), &runner.model),
-                &runner.model,
-                Some(runner.config()),
-            ),
-            tool_profile: runner.config().tools.profile,
-            computer_use_enabled: false,
-        })
-        .await;
+    let registry_tools = runner.tool_registry.model_tools(SessionToolsConfig {
+        surface: SessionSurface::AgentRunner,
+        capability_level: CapabilityLevel::CodeSearch,
+        documentation_mode: runner.config().agent.tool_documentation_mode,
+        planning_active: runner.tool_registry.is_planning_active(),
+        request_user_input_enabled: false,
+        model_capabilities: ToolModelCapabilities::for_model_name(&runner.model),
+        deferred_tool_policy: crate::tools::handlers::deferred_tool_policy_for_runtime(
+            crate::llm::factory::infer_provider(Some(&runner.config().agent.provider), &runner.model),
+            runner.provider_client.supports_responses_compaction(&runner.model),
+            Some(runner.config()),
+        ),
+        anthropic_native_memory_enabled: crate::tools::handlers::anthropic_native_memory_enabled_for_runtime(
+            crate::llm::factory::infer_provider(Some(&runner.config().agent.provider), &runner.model),
+            &runner.model,
+            Some(runner.config()),
+        ),
+        tool_profile: runner.config().tools.profile,
+        computer_use_enabled: false,
+    });
     let registry_tool_names = registry_tools
         .iter()
         .map(|tool| tool.function_name().to_string())
@@ -821,15 +818,13 @@ async fn review_tool_allowlist_excludes_mutating_and_plan_only_tools() {
     .await
     .expect("runner");
 
-    let allowlist = runner
-        .review_tool_allowlist(&[
-            tools::UNIFIED_FILE.to_string(),
-            tools::UNIFIED_EXEC.to_string(),
-            tools::UNIFIED_SEARCH.to_string(),
-            "task_tracker".to_string(),
-            "start_planning".to_string(),
-        ])
-        .await;
+    let allowlist = runner.review_tool_allowlist(&[
+        tools::UNIFIED_FILE.to_string(),
+        tools::UNIFIED_EXEC.to_string(),
+        tools::UNIFIED_SEARCH.to_string(),
+        "task_tracker".to_string(),
+        "start_planning".to_string(),
+    ]);
 
     assert!(allowlist.is_empty());
 }
@@ -851,7 +846,7 @@ async fn review_tool_allowlist_expands_wildcard_read_only() {
     .await
     .expect("runner");
 
-    let allowlist = runner.review_tool_allowlist(&[tools::WILDCARD_ALL.to_string()]).await;
+    let allowlist = runner.review_tool_allowlist(&[tools::WILDCARD_ALL.to_string()]);
     assert!(allowlist.contains(&tools::CODE_SEARCH.to_string()));
 
     runner.enable_review(&[tools::WILDCARD_ALL.to_string()]).await;

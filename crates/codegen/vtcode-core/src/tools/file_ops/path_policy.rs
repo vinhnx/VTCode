@@ -184,12 +184,8 @@ impl FileOpsTool {
         Ok(paths)
     }
 
-    pub(super) async fn missing_path_suggestion_suffix(
-        &self,
-        requested_path: &str,
-        kind: PathSuggestionKind,
-    ) -> String {
-        let suggestions = self.suggest_workspace_paths(requested_path, kind).await;
+    pub(super) fn missing_path_suggestion_suffix(&self, requested_path: &str, kind: PathSuggestionKind) -> String {
+        let suggestions = self.suggest_workspace_paths(requested_path, kind);
         if suggestions.is_empty() {
             String::new()
         } else {
@@ -197,7 +193,7 @@ impl FileOpsTool {
         }
     }
 
-    async fn suggest_workspace_paths(&self, requested_path: &str, kind: PathSuggestionKind) -> Vec<String> {
+    fn suggest_workspace_paths(&self, requested_path: &str, kind: PathSuggestionKind) -> Vec<String> {
         let requested_path = normalize_path_for_suggestion(requested_path);
         if requested_path.is_empty() || requested_path == "." {
             return Vec::new();

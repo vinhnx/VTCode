@@ -21,7 +21,7 @@ fn runtime_progress_owns_feedback_through_the_production_event_path() {
         session.handle_command(command_rx.try_recv().unwrap());
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         terminal.draw(|frame| session.render(frame)).unwrap();
-        let text: String = terminal.backend().buffer().content.iter().map(|cell| cell.symbol()).collect();
+        let text: String = terminal.backend().buffer().content.iter().map(|item| item.symbol()).collect();
         assert!(text.contains("Preparing context"));
         assert!(!session.core.is_running_activity());
         assert!(session.core.transcript_export_text().is_empty());
@@ -30,7 +30,7 @@ fn runtime_progress_owns_feedback_through_the_production_event_path() {
         session.handle_command(command_rx.try_recv().unwrap());
         assert!(!session.core.progress.is_active());
         terminal.draw(|frame| session.render(frame)).unwrap();
-        let text: String = terminal.backend().buffer().content.iter().map(|cell| cell.symbol()).collect();
+        let text: String = terminal.backend().buffer().content.iter().map(|item| item.symbol()).collect();
         assert!(!text.contains("Preparing context"));
     }
 }

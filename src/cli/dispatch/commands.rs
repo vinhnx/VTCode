@@ -230,7 +230,7 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
                 let directory = output.context("--all-pages requires an output directory")?;
                 man::handle_all_man_pages(&directory)?;
             } else {
-                man::handle_man_command(command, output).await?;
+                man::handle_man_command(command, output)?;
             }
         }
         Commands::BenchAllocator(args) => {
@@ -247,8 +247,7 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
                 cfg,
                 &startup.workspace,
                 startup.config.agent.credential_storage_mode,
-            )
-            .await?;
+            )?;
         }
         Commands::Skills(skills_cmd) => {
             dispatch_skills_command(startup, skills_cmd).await?;

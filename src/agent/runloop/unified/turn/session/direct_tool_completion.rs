@@ -122,8 +122,7 @@ impl DirectToolCompletion<'_> {
                 .and_then(|value| value.get("agent_name"))
                 .and_then(Value::as_str)
                 .or_else(|| args.as_ref().and_then(|value| value.get("agent_type")).and_then(Value::as_str))
-                .map(|agent| format!("{agent} subagent"))
-                .unwrap_or_else(|| function.name.clone()),
+                .map_or_else(|| function.name.clone(), |agent| format!("{agent} subagent")),
             name if is_command_run_tool_name(name) => args
                 .as_ref()
                 .and_then(|args| {
@@ -132,8 +131,7 @@ impl DirectToolCompletion<'_> {
                         .then(|| args.get("command").and_then(Value::as_str))
                         .flatten()
                 })
-                .map(str::to_string)
-                .unwrap_or_else(|| "previous direct command".to_string()),
+                .map_or_else(|| "previous direct command".to_string(), str::to_string),
             tool_names::UNIFIED_FILE => args
                 .as_ref()
                 .and_then(|args| {
@@ -141,8 +139,7 @@ impl DirectToolCompletion<'_> {
                         .then(|| args.get("path").and_then(Value::as_str))
                         .flatten()
                 })
-                .map(|path| format!("read {path}"))
-                .unwrap_or_else(|| function.name.clone()),
+                .map_or_else(|| function.name.clone(), |path| format!("read {path}")),
             _ => function.name.clone(),
         }
     }

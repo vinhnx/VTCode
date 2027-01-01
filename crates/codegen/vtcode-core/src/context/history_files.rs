@@ -297,8 +297,7 @@ fn history_text_from_message_content(content: &MessageContent) -> String {
                     .clone()
                     .or_else(|| file_id.clone())
                     .or_else(|| file_url.clone())
-                    .map(|value| format!("[File: {value}]"))
-                    .unwrap_or_else(|| "[File]".to_string()),
+                    .map_or_else(|| "[File]".to_string(), |value| format!("[File: {value}]")),
             })
             .collect::<Vec<_>>()
             .join("\n"),

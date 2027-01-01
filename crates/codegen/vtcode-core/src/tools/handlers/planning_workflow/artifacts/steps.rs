@@ -154,8 +154,7 @@ fn strip_entries(entries: Vec<String>) -> Vec<String> {
 fn unwrap_bracket_group(item: &str) -> &str {
     item.strip_prefix('[')
         .and_then(|value| value.strip_suffix(']'))
-        .map(str::trim)
-        .unwrap_or(item)
+        .map_or(item, str::trim)
 }
 
 /// Return the inner body when `value` is a single bracket group that wraps the

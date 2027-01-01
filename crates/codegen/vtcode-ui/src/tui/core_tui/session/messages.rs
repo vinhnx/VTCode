@@ -49,13 +49,13 @@ impl Session {
     pub(crate) fn prefix_text(&self, kind: InlineMessageKind) -> Option<String> {
         match kind {
             InlineMessageKind::User => Some(self.labels.user.clone().unwrap_or_else(|| USER_PREFIX.to_owned())),
-            InlineMessageKind::Agent => None,
-            InlineMessageKind::Policy => self.labels.agent.clone(),
-            InlineMessageKind::Tool
+            InlineMessageKind::Agent
+            | InlineMessageKind::Tool
             | InlineMessageKind::Pty
             | InlineMessageKind::Error
-            | InlineMessageKind::Warning => None,
-            InlineMessageKind::Info => None,
+            | InlineMessageKind::Warning
+            | InlineMessageKind::Info => None,
+            InlineMessageKind::Policy => self.labels.agent.clone(),
         }
     }
 
@@ -432,7 +432,7 @@ impl Session {
                     Err(pos) => pos.saturating_sub(1),
                 };
                 let start = cache.row_offsets.get(idx).copied().unwrap_or(0);
-                let height = cache.messages.get(idx).map(|msg| msg.lines.len()).unwrap_or(1);
+                let height = cache.messages.get(idx).map_or(1, |msg| msg.lines.len());
                 if row < start.saturating_add(height.max(1)) {
                     Some(idx)
                 } else {
@@ -466,7 +466,7 @@ impl Session {
                 Err(pos) => pos.saturating_sub(1),
             };
             let start = cache.row_offsets.get(idx).copied().unwrap_or(0);
-            let height = cache.messages.get(idx).map(|msg| msg.lines.len()).unwrap_or(1);
+            let height = cache.messages.get(idx).map_or(1, |msg| msg.lines.len());
             if row < start.saturating_add(height.max(1)) {
                 Some(idx)
             } else {
@@ -604,8 +604,7 @@ impl Session {
         let can_reuse_last = self
             .lines
             .last()
-            .map(|line| line.kind == kind && line.segments.is_empty())
-            .unwrap_or(false);
+            .is_some_and(|line| line.kind == kind && line.segments.is_empty());
         if can_reuse_last {
             let revision = self.next_revision();
             let index = self.lines.len() - 1;
@@ -726,8 +725,7 @@ impl Session {
         let should_remove = self
             .lines
             .last()
-            .map(|line| line.kind == InlineMessageKind::Tool && line.segments.is_empty())
-            .unwrap_or(false);
+            .is_some_and(|line| line.kind == InlineMessageKind::Tool && line.segments.is_empty());
         if should_remove {
             let index = self.lines.len() - 1;
             self.lines.pop();

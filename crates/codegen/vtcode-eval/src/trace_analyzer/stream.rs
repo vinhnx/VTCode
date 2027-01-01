@@ -18,16 +18,13 @@ struct AnalyzerState {
 
 impl AnalyzerState {
     fn record_bytes(&mut self, line: &[u8]) {
-        if line.iter().all(|byte| byte.is_ascii_whitespace()) {
+        if line.iter().all(u8::is_ascii_whitespace) {
             return;
         }
 
-        let value = match serde_json::from_slice::<Value>(line) {
-            Ok(value) => value,
-            Err(_) => {
-                self.summary.malformed_lines = self.summary.malformed_lines.saturating_add(1);
-                return;
-            }
+        let Ok(value) = serde_json::from_slice::<Value>(line) else {
+            self.summary.malformed_lines = self.summary.malformed_lines.saturating_add(1);
+            return;
         };
 
         if !record_value(

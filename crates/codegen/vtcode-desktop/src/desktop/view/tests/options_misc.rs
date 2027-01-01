@@ -753,7 +753,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         view.update(cx, |view, _| {
-            view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS)
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| view.appearance_controls.effort_focus.focus(window, cx));

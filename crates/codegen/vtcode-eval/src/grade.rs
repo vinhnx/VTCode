@@ -118,14 +118,14 @@ pub(crate) fn grade_attempt(task: &EvalTask, result: &EvalRunResult) -> Vec<Stri
         }
     }
     if let Some(max_cost_usd) = task.max_cost_usd {
-        if !max_cost_usd.is_finite() {
-            violations.push(format!("max_cost_usd {max_cost_usd} is not finite"));
-        } else {
+        if max_cost_usd.is_finite() {
             match priced_cost(result.cost_usd) {
                 Some(cost) if cost <= max_cost_usd => {}
                 Some(cost) => violations.push(format!("cost ${cost:.6} exceeded max_cost_usd ${max_cost_usd:.6}")),
                 None => violations.push(format!("max_cost_usd ${max_cost_usd:.6} has no priced cost evidence")),
             }
+        } else {
+            violations.push(format!("max_cost_usd {max_cost_usd} is not finite"));
         }
     }
 

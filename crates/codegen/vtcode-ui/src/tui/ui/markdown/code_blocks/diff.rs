@@ -160,7 +160,7 @@ pub(crate) fn render_diff_code_block_with_context(
                 if body.is_empty() {
                     line.push_segment(added_style, " ");
                 } else {
-                    let word_ranges = word_ranges_by_line.get(line_index).map(Vec::as_slice).unwrap_or(&[]);
+                    let word_ranges = word_ranges_by_line.get(line_index).map_or_default(Vec::as_slice);
                     push_highlighted_diff_body(
                         &mut line,
                         body,
@@ -185,7 +185,7 @@ pub(crate) fn render_diff_code_block_with_context(
                 if body.is_empty() {
                     line.push_segment(removed_style, " ");
                 } else {
-                    let word_ranges = word_ranges_by_line.get(line_index).map(Vec::as_slice).unwrap_or(&[]);
+                    let word_ranges = word_ranges_by_line.get(line_index).map_or_default(Vec::as_slice);
                     push_highlighted_diff_body(&mut line, body, None, removed_text, word_ranges, removed_word);
                 }
                 paint_line_background(&mut line, removed_background);
@@ -303,17 +303,18 @@ pub fn highlight_line_for_diff(line: &str, language: Option<&str>) -> Option<Vec
                             anstyle::Color::Rgb(anstyle::RgbColor(brighten(rgb.0), brighten(rgb.1), brighten(rgb.2)))
                         }
                         anstyle::Color::Ansi(ansi) => match ansi {
-                            anstyle::AnsiColor::Black => anstyle::Color::Ansi(anstyle::AnsiColor::BrightWhite),
                             anstyle::AnsiColor::Red => anstyle::Color::Ansi(anstyle::AnsiColor::BrightRed),
                             anstyle::AnsiColor::Green => anstyle::Color::Ansi(anstyle::AnsiColor::BrightGreen),
                             anstyle::AnsiColor::Yellow => anstyle::Color::Ansi(anstyle::AnsiColor::BrightYellow),
                             anstyle::AnsiColor::Blue => anstyle::Color::Ansi(anstyle::AnsiColor::BrightBlue),
                             anstyle::AnsiColor::Magenta => anstyle::Color::Ansi(anstyle::AnsiColor::BrightMagenta),
                             anstyle::AnsiColor::Cyan => anstyle::Color::Ansi(anstyle::AnsiColor::BrightCyan),
-                            anstyle::AnsiColor::White => anstyle::Color::Ansi(anstyle::AnsiColor::BrightWhite),
+                            anstyle::AnsiColor::Black | anstyle::AnsiColor::White => {
+                                anstyle::Color::Ansi(anstyle::AnsiColor::BrightWhite)
+                            }
                             other => anstyle::Color::Ansi(other),
                         },
-                        other => other,
+                        other @ anstyle::Color::Ansi256(_) => other,
                     });
                     let bg = style.get_bg_color();
                     let new_style = style.fg_color(fg).bg_color(bg);

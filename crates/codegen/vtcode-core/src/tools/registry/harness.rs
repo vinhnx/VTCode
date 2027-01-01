@@ -38,8 +38,7 @@ impl Default for HarnessContext {
     fn default() -> Self {
         let session_id = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| format!("session-{}", d.as_millis()))
-            .unwrap_or_else(|_| "session-unknown".to_string());
+            .map_or_else(|_| "session-unknown".to_string(), |d| format!("session-{}", d.as_millis()));
 
         Self {
             session_id: Arc::new(ArcSwap::from_pointee(session_id)),

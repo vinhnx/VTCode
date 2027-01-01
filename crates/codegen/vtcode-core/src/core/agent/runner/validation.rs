@@ -39,9 +39,9 @@ impl AgentRunner {
         // Keep definitions stable across runtime mode transitions. Active names
         // still follow the current profile, mode, permissions, and allow-list.
         let mut config = self.session_tools_config_for_snapshot(planning_active);
-        let mut definitions = self.tool_registry.model_tools_for_all_modes(config.clone()).await;
+        let mut definitions = self.tool_registry.model_tools_for_all_modes(config.clone());
         config.request_user_input_enabled = request_user_input_enabled;
-        let runtime_tools = self.tool_registry.model_tools(config).await;
+        let runtime_tools = self.tool_registry.model_tools(config);
         if let Some(runtime_task_tracker) = runtime_tools
             .iter()
             .find(|tool| tool.function_name() == crate::config::constants::tools::TASK_TRACKER)
@@ -146,16 +146,12 @@ impl AgentRunner {
     async fn build_exposed_tool_definitions(&self) -> Result<Vec<ToolDefinition>> {
         let snapshot = self.build_exposed_tool_snapshot().await?;
         let active_tool_names: HashSet<&str> = snapshot.active_tool_names.iter().map(String::as_str).collect();
-        Ok(snapshot
-            .snapshot
-            .as_ref()
-            .map(|defs| {
-                defs.iter()
-                    .filter(|tool| active_tool_names.contains(tool.function_name()))
-                    .cloned()
-                    .collect()
-            })
-            .unwrap_or_default())
+        Ok(snapshot.snapshot.as_ref().map_or_default(|defs| {
+            defs.iter()
+                .filter(|tool| active_tool_names.contains(tool.function_name()))
+                .cloned()
+                .collect()
+        }))
     }
 
     /// Build universal ToolDefinitions for the current agent.

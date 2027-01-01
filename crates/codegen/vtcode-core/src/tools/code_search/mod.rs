@@ -241,17 +241,16 @@ pub async fn execute(workspace_root: &Path, request: CodeSearchRequest) -> Resul
         }
         let query = path_query;
         if path_requested_is_file {
-            let relative = path_requested_path
-                .strip_prefix(&path_workspace_root)
-                .ok()
-                .map(|relative| {
+            let relative = path_requested_path.strip_prefix(&path_workspace_root).ok().map_or_else(
+                || CompactStr::from("."),
+                |relative| {
                     if relative.as_os_str().is_empty() {
                         CompactStr::from(".")
                     } else {
                         CompactStr::from(relative.to_string_lossy().replace('\\', "/"))
                     }
-                })
-                .unwrap_or_else(|| CompactStr::from("."));
+                },
+            );
             let matches = relative.to_lowercase().contains(&query.to_lowercase());
             Ok(Some(BoundedPathSearch {
                 paths: matches.then(|| path_requested_path.clone()).into_iter().collect(),

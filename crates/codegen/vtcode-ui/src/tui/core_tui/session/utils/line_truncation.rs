@@ -18,7 +18,7 @@ use crate::design::constants::ELLIPSIS_CHAR as ELLIPSIS;
 ///
 /// The original line if it fits, or a truncated line with ellipsis appended
 pub(crate) fn truncate_line_with_ellipsis_if_overflow(line: Line<'static>, max_width: usize) -> Line<'static> {
-    let total_width: usize = line.spans.iter().map(|s| s.width()).sum();
+    let total_width: usize = line.spans.iter().map(Span::width).sum();
     if total_width <= max_width {
         // Fast path: no truncation needed
         return line;
@@ -42,7 +42,7 @@ pub(crate) fn truncate_line_with_ellipsis_if_overflow(line: Line<'static>, max_w
 /// alignment. Line are trimmed at the character boundary that exceeds the
 /// width; any remaining spans are dropped.
 fn truncate_line_to_width(line: Line<'static>, max_width: usize) -> Line<'static> {
-    let total: usize = line.spans.iter().map(|s| s.width()).sum();
+    let total: usize = line.spans.iter().map(Span::width).sum();
     if total <= max_width {
         return line;
     }

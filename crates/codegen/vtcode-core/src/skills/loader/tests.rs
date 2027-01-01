@@ -257,7 +257,7 @@ fn full_discovery_loads_skill_with_renamed_directory() {
     assert!(
         outcome.errors.is_empty(),
         "renamed skill must not record a load error, got {:?}",
-        outcome.errors.iter().map(|e| e.to_string()).collect::<Vec<_>>(),
+        outcome.errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
     );
 }
 

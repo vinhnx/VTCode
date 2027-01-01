@@ -458,18 +458,20 @@ fn active_agent_summary(
         .as_deref()
         .map(str::trim)
         .filter(|summary| !summary.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| {
-            if snapshot.snapshot.turn_in_flight {
-                "Turn in flight; streaming live updates.".to_string()
-            } else if matches!(entry.status, vtcode_core::subagents::SubagentStatus::Queued) {
-                "Queued and waiting to start.".to_string()
-            } else if entry.status.is_terminal() {
-                "No summary recorded".to_string()
-            } else {
-                "Running without a final summary yet.".to_string()
-            }
-        })
+        .map_or_else(
+            || {
+                if snapshot.snapshot.turn_in_flight {
+                    "Turn in flight; streaming live updates.".to_string()
+                } else if matches!(entry.status, vtcode_core::subagents::SubagentStatus::Queued) {
+                    "Queued and waiting to start.".to_string()
+                } else if entry.status.is_terminal() {
+                    "No summary recorded".to_string()
+                } else {
+                    "Running without a final summary yet.".to_string()
+                }
+            },
+            ToOwned::to_owned,
+        )
 }
 
 pub(super) fn background_subprocess_summary(entry: &BackgroundSubprocessEntry) -> String {
@@ -478,17 +480,19 @@ pub(super) fn background_subprocess_summary(entry: &BackgroundSubprocessEntry) -
         .as_deref()
         .map(str::trim)
         .filter(|summary| !summary.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| match entry.status {
-            vtcode_core::subagents::BackgroundSubprocessStatus::Starting => {
-                "Starting; waiting for subprocess output.".to_string()
-            }
-            vtcode_core::subagents::BackgroundSubprocessStatus::Running => {
-                "Running; waiting for transcript output.".to_string()
-            }
-            vtcode_core::subagents::BackgroundSubprocessStatus::Stopped
-            | vtcode_core::subagents::BackgroundSubprocessStatus::Error => "No summary recorded".to_string(),
-        })
+        .map_or_else(
+            || match entry.status {
+                vtcode_core::subagents::BackgroundSubprocessStatus::Starting => {
+                    "Starting; waiting for subprocess output.".to_string()
+                }
+                vtcode_core::subagents::BackgroundSubprocessStatus::Running => {
+                    "Running; waiting for transcript output.".to_string()
+                }
+                vtcode_core::subagents::BackgroundSubprocessStatus::Stopped
+                | vtcode_core::subagents::BackgroundSubprocessStatus::Error => "No summary recorded".to_string(),
+            },
+            ToOwned::to_owned,
+        )
 }
 
 fn background_subprocess_preview_placeholder(entry: &BackgroundSubprocessEntry) -> String {
@@ -672,7 +676,7 @@ pub(super) fn render_subprocess_status(renderer: &mut AnsiRenderer, entry: &Back
             "{} {} pid {}",
             entry.display_label,
             entry.status.as_str(),
-            entry.pid.map(|pid| pid.to_string()).unwrap_or_else(|| "-".to_string())
+            entry.pid.map_or_else(|| "-".to_string(), |pid| pid.to_string())
         ),
     )?;
     renderer.line(MessageStyle::Output, &format!("Summary: {}", background_subprocess_summary(entry)))?;

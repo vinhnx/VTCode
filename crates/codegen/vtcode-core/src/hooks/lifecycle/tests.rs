@@ -65,7 +65,7 @@ async fn test_session_start_hook_execution() {
             None,
             "printf '{\"additional_context\": \"Session started successfully\"}'",
             None,
-        )]
+        )];
     });
 
     let outcome = engine.run_session_start().await;
@@ -139,7 +139,7 @@ async fn test_notification_hook_execution_uses_notification_type_matcher() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.notification = vec![hook(Some("permission_prompt"), "echo 'Notification hook fired'", None)]
+        hooks.notification = vec![hook(Some("permission_prompt"), "echo 'Notification hook fired'", None)];
     });
 
     let messages = engine
@@ -160,7 +160,7 @@ async fn test_pre_compact_hook_execution_uses_trigger_matcher() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.pre_compact = vec![hook(Some("auto"), "echo 'Compaction hook fired'", None)]
+        hooks.pre_compact = vec![hook(Some("auto"), "echo 'Compaction hook fired'", None)];
     });
 
     let outcome = engine
@@ -231,7 +231,7 @@ async fn test_subagent_start_hook_execution_uses_agent_name_matcher() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.subagent_start = vec![hook(Some("worker"), "echo 'Subagent start matched'", None)]
+        hooks.subagent_start = vec![hook(Some("worker"), "echo 'Subagent start matched'", None)];
     });
 
     let messages = engine.run_subagent_start(&subagent(None)).await;
@@ -246,7 +246,7 @@ async fn test_subagent_stop_hook_execution_uses_agent_name_matcher() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.subagent_stop = vec![hook(Some("worker"), "echo 'Subagent stop matched'", None)]
+        hooks.subagent_stop = vec![hook(Some("worker"), "echo 'Subagent stop matched'", None)];
     });
 
     let messages = engine.run_subagent_stop(&subagent(None)).await;
@@ -265,7 +265,7 @@ async fn test_pre_tool_use_hook_receives_tool_call_id_in_payload() {
             Some("read_file"),
             "python3 -c 'import json,sys; print(json.load(sys.stdin).get(\"tool_call_id\"))'",
             None,
-        )]
+        )];
     });
 
     let outcome = engine
@@ -285,7 +285,7 @@ async fn test_post_tool_use_hook_receives_tool_call_id_in_payload() {
             Some("read_file"),
             "python3 -c 'import json,sys; print(json.load(sys.stdin).get(\"tool_call_id\"))'",
             None,
-        )]
+        )];
     });
 
     let outcome = engine
@@ -359,7 +359,7 @@ async fn test_user_prompt_submit_hook_allows_prompt_by_default() {
 
     // Create a config with user prompt hooks
     let engine = engine_with(workspace, |hooks| {
-        hooks.user_prompt_submit = vec![hook(None, "printf 'Processing prompt...'", None)]
+        hooks.user_prompt_submit = vec![hook(None, "printf 'Processing prompt...'", None)];
     });
 
     let outcome = engine.run_user_prompt_submit("turn-1", "Test prompt").await;
@@ -377,7 +377,7 @@ async fn test_user_prompt_submit_hook_blocks_prompt_with_exit_code_2() {
 
     // Create a hook that returns exit code 2 to block the prompt
     let engine = engine_with(workspace, |hooks| {
-        hooks.user_prompt_submit = vec![hook(None, "echo 'Prompt blocked' >&2; exit 2", None)]
+        hooks.user_prompt_submit = vec![hook(None, "echo 'Prompt blocked' >&2; exit 2", None)];
     });
 
     let outcome = engine.run_user_prompt_submit("turn-1", "Test prompt").await;
@@ -397,7 +397,7 @@ async fn test_user_prompt_submit_hook_blocks_prompt_preserves_stdout_context() {
             None,
             "printf 'Retry with a narrower scope.'; echo 'Prompt blocked' >&2; exit 2",
             None,
-        )]
+        )];
     });
 
     let outcome = engine.run_user_prompt_submit("turn-1", "Test prompt").await;
@@ -412,7 +412,7 @@ async fn test_session_start_json_like_stdout_failure_does_not_become_context() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.session_start = vec![hook(None, r#"printf '{"additional_context":"missing brace"'"#, None)]
+        hooks.session_start = vec![hook(None, r#"printf '{"additional_context":"missing brace"'"#, None)];
     });
 
     let outcome = engine.run_session_start().await;
@@ -436,7 +436,7 @@ async fn test_session_start_structured_message_and_context_are_both_applied() {
             None,
             r#"printf '{"systemMessage":"Session banner","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":["Context one","Context two"]}}'"#,
             None,
-        )]
+        )];
     });
 
     let outcome = engine.run_session_start().await;
@@ -469,7 +469,7 @@ async fn test_user_prompt_submit_json_block_requires_reason() {
     let workspace = temp_dir.path();
 
     let engine = engine_with(workspace, |hooks| {
-        hooks.user_prompt_submit = vec![hook(None, r#"printf '{"decision":"block"}'"#, None)]
+        hooks.user_prompt_submit = vec![hook(None, r#"printf '{"decision":"block"}'"#, None)];
     });
 
     let outcome = engine.run_user_prompt_submit("turn-1", "Test prompt").await;

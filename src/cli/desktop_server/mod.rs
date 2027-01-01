@@ -380,12 +380,9 @@ async fn process_frame<W>(
 where
     W: AsyncWrite + Unpin,
 {
-    let value = match serde_json::from_slice::<Value>(frame) {
-        Ok(value) => value,
-        Err(_) => {
-            protocol::write_frame(stdout, &protocol::error_response(None, -32700, "invalid JSON-RPC message")).await?;
-            return Ok(true);
-        }
+    let Ok(value) = serde_json::from_slice::<Value>(frame) else {
+        protocol::write_frame(stdout, &protocol::error_response(None, -32700, "invalid JSON-RPC message")).await?;
+        return Ok(true);
     };
 
     let Some(raw_id) = value.get("id") else {
@@ -558,18 +555,17 @@ async fn pair_webmcp(
     let allowed_origins = configured_origins(settings, origin)?;
 
     let mut bridge_slot = context.webmcp.lock().await;
-    let bridge = match bridge_slot.as_ref() {
-        Some(bridge) => bridge,
-        None => {
-            let adapter = DesktopWebmcpRuntime {
-                workspace: browser_workspace(&context.workspace).await?,
-                state: std::sync::Arc::clone(&context.state),
-                notifications: context.notifications.clone(),
-            };
-            let bridge = WebmcpListener::start(adapter, settings, allowed_origins).await?;
-            context.state.lock().await.webmcp_event_hub = Some(bridge.event_hub());
-            bridge_slot.insert(bridge)
-        }
+    let bridge = if let Some(bridge) = bridge_slot.as_ref() {
+        bridge
+    } else {
+        let adapter = DesktopWebmcpRuntime {
+            workspace: browser_workspace(&context.workspace).await?,
+            state: std::sync::Arc::clone(&context.state),
+            notifications: context.notifications.clone(),
+        };
+        let bridge = WebmcpListener::start(adapter, settings, allowed_origins).await?;
+        context.state.lock().await.webmcp_event_hub = Some(bridge.event_hub());
+        bridge_slot.insert(bridge)
     };
     let pairing = bridge.pair(origin, params.replace)?;
     Ok(protocol::WebmcpPairResult {

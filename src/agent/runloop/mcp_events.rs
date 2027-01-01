@@ -102,7 +102,7 @@ impl McpEvent {
     /// Get the detailed title for this event
     #[cfg(test)]
     fn detailed_title(&self) -> String {
-        let duration = self.duration_ms.map(|ms| format!(" (duration: {ms}ms)")).unwrap_or_default();
+        let duration = self.duration_ms.map_or_default(|ms| format!(" (duration: {ms}ms)"));
 
         format!(
             "[{}] MCP {} `{}` - {}{}",

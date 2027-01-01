@@ -200,19 +200,16 @@ pub(crate) fn describe_jsonschema_error(err: &ValidationError<'_>) -> String {
     let value_str = truncate_for_error(&raw_value_str, 500);
     match err.kind() {
         ValidationErrorKind::Enum { options } => {
-            let opts = options
-                .as_array()
-                .map(|items| {
-                    items
-                        .iter()
-                        .map(|v| match v {
-                            Value::String(s) => s.clone(),
-                            other => other.to_string(),
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                })
-                .unwrap_or_default();
+            let opts = options.as_array().map_or_default(|items| {
+                items
+                    .iter()
+                    .map(|v| match v {
+                        Value::String(s) => s.clone(),
+                        other => other.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            });
             format!("field '{path_label}' value {value_str} is not one of the allowed enum: [{opts}]")
         }
         ValidationErrorKind::Constant { expected_value } => {

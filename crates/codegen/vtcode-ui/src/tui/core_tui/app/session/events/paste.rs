@@ -235,9 +235,8 @@ fn read_wsl_fallback_text(command_runner: &impl ClipboardCommandRunner) -> Resul
     ];
 
     for (program, args) in attempts {
-        let output = match command_runner.run(program, args, WSL_FALLBACK_TIMEOUT) {
-            Ok(output) => output,
-            Err(_) => continue,
+        let Ok(output) = command_runner.run(program, args, WSL_FALLBACK_TIMEOUT) else {
+            continue;
         };
         if output.timed_out {
             continue;
@@ -261,9 +260,7 @@ fn is_wsl() -> bool {
     if env::var_os("WSL_DISTRO_NAME").is_some() {
         return true;
     }
-    fs::read_to_string("/proc/version")
-        .map(|version| version.to_ascii_lowercase().contains("microsoft"))
-        .unwrap_or(false)
+    fs::read_to_string("/proc/version").is_ok_and(|version| version.to_ascii_lowercase().contains("microsoft"))
 }
 
 #[cfg(not(target_os = "android"))]

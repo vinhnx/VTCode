@@ -59,7 +59,7 @@ pub(super) fn openrouter_modal_subtitle(action: OAuthAction, status: &AuthStatus
         OAuthAction::Login => match status {
             AuthStatus::Authenticated { label, .. } => format!(
                 "Connected{}; re-authenticate to replace the stored OpenRouter token.",
-                label.as_deref().map(|value| format!(" as {value}")).unwrap_or_default()
+                label.as_deref().map_or_default(|value| format!(" as {value}"))
             ),
             AuthStatus::NotAuthenticated => "Sign in with OpenRouter OAuth.".to_string(),
         },

@@ -42,7 +42,7 @@ impl Incoming {
     /// `method` are not requests or notifications and are dropped.
     fn classify(mut message: Value) -> Option<Self> {
         let method = message.get("method")?.as_str()?.to_string();
-        let params = message.get_mut("params").map(Value::take).unwrap_or(Value::Null);
+        let params = message.get_mut("params").map_or(Value::Null, Value::take);
         Some(match message.get_mut("id").map(Value::take) {
             Some(id) if !id.is_null() => Self::Request { id, method, params },
             _ => Self::Notification { method, params },

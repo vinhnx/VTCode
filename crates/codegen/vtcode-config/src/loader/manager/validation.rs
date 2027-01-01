@@ -155,7 +155,13 @@ impl ConfigManager {
                         trusted.as_ref().and_then(toml::Value::as_str) == Some("none")
                             && value.and_then(toml::Value::as_str) == Some("file")
                     }
-                    "telemetry.trajectory_enabled" | "permissions.audit_enabled" | "agent.checkpointing.enabled" => {
+                    "telemetry.trajectory_enabled"
+                    | "permissions.audit_enabled"
+                    | "agent.checkpointing.enabled"
+                    | "agent.open_responses.emit_events"
+                    | "agent.open_responses.include_extensions"
+                    | "agent.open_responses.map_tool_calls"
+                    | "agent.open_responses.include_reasoning" => {
                         trusted.as_ref().and_then(toml::Value::as_bool) == Some(false)
                             && value.and_then(toml::Value::as_bool) == Some(true)
                     }
@@ -163,13 +169,6 @@ impl ConfigManager {
                     | "debug.enable_tracing"
                     | "tools.code_mode.audit_enabled"
                     | "agent.open_responses.enabled" => value.and_then(toml::Value::as_bool) == Some(true),
-                    "agent.open_responses.emit_events"
-                    | "agent.open_responses.include_extensions"
-                    | "agent.open_responses.map_tool_calls"
-                    | "agent.open_responses.include_reasoning" => {
-                        trusted.as_ref().and_then(toml::Value::as_bool) == Some(false)
-                            && value.and_then(toml::Value::as_bool) == Some(true)
-                    }
                     "debug.trace_level" | "debug.trace_targets" => trusted_debug_tracing,
                     "history.max_bytes"
                     | "telemetry.trajectory_max_files"
@@ -299,19 +298,21 @@ impl ConfigManager {
                     .and_then(toml::Value::as_str)
                     .is_some_and(|policy| matches!(policy, "danger_full_access" | "external")),
                 "sandbox.network.policy" => value.and_then(toml::Value::as_str) == Some("allow_all"),
-                "sandbox.network.allow_all" => value.and_then(toml::Value::as_bool) == Some(true),
-                "sandbox.sensitive_paths.use_defaults" => value.and_then(toml::Value::as_bool) == Some(false),
+                "sandbox.network.allow_all" | "sandbox.seccomp.log_only" => {
+                    value.and_then(toml::Value::as_bool) == Some(true)
+                }
+                "sandbox.sensitive_paths.use_defaults" | "sandbox.seccomp.enabled" => {
+                    value.and_then(toml::Value::as_bool) == Some(false)
+                }
                 "sandbox.sensitive_paths.exceptions" => {
                     value.and_then(toml::Value::as_array).is_some_and(|paths| !paths.is_empty())
                 }
                 "sandbox.resource_limits.preset" => value
                     .and_then(toml::Value::as_str)
                     .is_some_and(|preset| matches!(preset, "unlimited" | "generous")),
-                "sandbox.seccomp.enabled" => value.and_then(toml::Value::as_bool) == Some(false),
                 "sandbox.seccomp.profile" => value
                     .and_then(toml::Value::as_str)
                     .is_some_and(|profile| matches!(profile, "permissive" | "disabled")),
-                "sandbox.seccomp.log_only" => value.and_then(toml::Value::as_bool) == Some(true),
                 _ => false,
             };
             if relaxing {

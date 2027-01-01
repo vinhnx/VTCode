@@ -49,7 +49,7 @@ impl McpClient {
                 "connection_state": if connected { "connected" } else { "disconnected" },
                 "transport": transport,
                 "target": target,
-                "negotiated_protocol_version": negotiated.map(Value::String).unwrap_or(Value::Null),
+                "negotiated_protocol_version": negotiated.map_or(Value::Null, Value::String),
             }));
         }
         servers

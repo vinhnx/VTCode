@@ -146,7 +146,6 @@ impl ToolRegistry {
         let intended_content = self
             .edited_file_monitor_ref()
             .tracked_read_text(&canonical_path)
-            .await
             .and_then(|content| {
                 ReplacementPlan::build(&canonical_path, &content, &effective_old_str, &effective_new_str)
                     .ok()
