@@ -232,6 +232,9 @@ pub enum SandboxType {
 
     /// Windows restricted token sandbox.
     WindowsRestrictedToken,
+
+    /// Microsoft MXC process container on Windows, used only when configured.
+    WindowsMxc,
 }
 
 impl SandboxType {
@@ -278,6 +281,20 @@ impl SandboxType {
             // a ReadOnly/WorkspaceWrite policy on Windows yields an explicit
             // error rather than silently running without a sandbox.
             Self::WindowsRestrictedToken => false,
+            // Resolving the launch reports why MXC cannot run, so a missing
+            // install or an old Windows version still fails closed there.
+            Self::WindowsMxc => cfg!(windows),
+        }
+    }
+
+    /// What the user can do about an unavailable sandbox type; empty if nothing.
+    pub fn unavailable_hint(&self) -> &'static str {
+        match self {
+            Self::WindowsRestrictedToken => {
+                " On Windows, sandboxing needs Microsoft MXC, a separate opt-in that sends telemetry to Microsoft: \
+                 see \"Windows sandbox (MXC)\" in docs/guides/security.md."
+            }
+            _ => "",
         }
     }
 }

@@ -37,6 +37,7 @@ The table below maps the primary subcommands to their purpose; detailed sections
 | `vtcode debug capabilities`                                            | Show which OS sandbox mechanisms are available on this platform     |
 | `vtcode debug seatbelt --cmd <argv…>`                                  | Run a command under macOS Seatbelt with the workspace policy        |
 | `vtcode debug landlock --cmd <argv…>`                                  | Run a command under Linux Landlock with the workspace policy        |
+| `vtcode debug mxc --cmd <argv…>`                                       | Run a command under Microsoft MXC on Windows, if it is turned on    |
 | `vtcode snapshots` / `vtcode revert`                                   | List and roll back to workspace snapshots                           |
 | `vtcode cleanup-snapshots`                                             | Prune old snapshots with a retention limit                          |
 | `vtcode update`                                                        | Check for and install binary updates from GitHub Releases           |

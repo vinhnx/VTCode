@@ -1,6 +1,6 @@
 //! Shared sandbox context for MCP stdio launches.
 
-use anyhow::{Result, anyhow};
+use anyhow::{Context as _, Result, anyhow};
 use hashbrown::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -15,6 +15,7 @@ pub struct McpSandboxContext {
     policy: SandboxPolicy,
     sandbox_cwd: PathBuf,
     linux_sandbox_executable: Option<LinuxSandboxLauncher>,
+    windows_mxc: bool,
 }
 
 impl McpSandboxContext {
@@ -25,7 +26,15 @@ impl McpSandboxContext {
             policy,
             sandbox_cwd: sandbox_cwd.into(),
             linux_sandbox_executable: LinuxSandboxLauncher::resolve(),
+            windows_mxc: false,
         }
+    }
+
+    /// Use Microsoft MXC on Windows. No effect elsewhere.
+    #[must_use]
+    pub fn with_windows_mxc(mut self, enabled: bool) -> Self {
+        self.windows_mxc = enabled;
+        self
     }
 
     /// Return the policy carried by this context.
@@ -63,11 +72,32 @@ impl McpSandboxContext {
             policy,
             sandbox_cwd: self.sandbox_cwd.clone(),
             linux_sandbox_executable: self.linux_sandbox_executable.clone(),
+            windows_mxc: self.windows_mxc,
         })
     }
 
-    pub(crate) fn transform_stdio(
+    pub(crate) async fn transform_stdio(
+        self,
+        program: OsString,
+        args: Vec<OsString>,
+        working_dir: Option<PathBuf>,
+        env: HashMap<OsString, OsString>,
+    ) -> Result<SandboxedStdioCommand> {
+        let manager = SandboxManager::new().with_windows_mxc(self.windows_mxc);
+        if !manager.uses_windows_mxc(&self.policy) {
+            return self.transform_stdio_with(&manager, program, args, working_dir.as_deref(), env);
+        }
+        // Checking that MXC works starts a process and can take up to 30 seconds.
+        tokio::task::spawn_blocking(move || {
+            self.transform_stdio_with(&manager, program, args, working_dir.as_deref(), env)
+        })
+        .await
+        .context("set up the MXC sandbox")?
+    }
+
+    fn transform_stdio_with(
         &self,
+        manager: &SandboxManager,
         program: OsString,
         args: Vec<OsString>,
         working_dir: Option<&Path>,
@@ -86,7 +116,7 @@ impl McpSandboxContext {
                     .map(|(key, value)| (key.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))
                     .collect(),
             );
-        let exec_env = SandboxManager::new()
+        let exec_env = manager
             .transform(spec, &self.policy, &cwd, self.linux_sandbox_executable.as_ref())
             .map_err(|error| anyhow!("failed to apply MCP sandbox: {error}"))?;
 
@@ -142,6 +172,44 @@ mod tests {
             .narrowed(&McpSandboxOverrideConfig::default())
             .expect("empty overrides inherit");
         assert_eq!(narrowed.policy().resource_limits(), parent.policy().resource_limits());
+    }
+
+    #[test]
+    fn narrowed_keeps_the_windows_sandbox_choice() {
+        for enabled in [false, true] {
+            let parent = session_context(SandboxPolicy::workspace_write(vec![])).with_windows_mxc(enabled);
+            let narrowed = parent
+                .narrowed(&McpSandboxOverrideConfig::default())
+                .expect("empty overrides inherit");
+            assert_eq!(narrowed.windows_mxc, enabled);
+        }
+    }
+
+    /// MXC setup must wait for the only blocking thread, which is busy. It then
+    /// refuses the server, because this test's executable is in the working folder.
+    #[cfg(windows)]
+    #[test]
+    fn mxc_is_set_up_on_a_blocking_thread_and_fails_closed() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .build()
+            .expect("runtime");
+        runtime.block_on(async {
+            let (release, wait) = std::sync::mpsc::channel::<()>();
+            let busy = tokio::task::spawn_blocking(move || wait.recv().is_err());
+
+            let executable = std::env::current_exe().expect("test executable");
+            let folder = executable.parent().expect("folder").to_path_buf();
+            let context = McpSandboxContext::new(SandboxPolicy::read_only(), folder).with_windows_mxc(true);
+            let transform = context.transform_stdio("cmd".into(), Vec::new(), None, HashMap::new());
+            let mut transform = std::pin::pin!(transform);
+            assert!(futures::poll!(transform.as_mut()).is_pending(), "ran on the async thread");
+
+            drop(release);
+            assert!(busy.await.expect("busy thread"));
+            let error = transform.await.err().expect("unsafe launcher");
+            assert!(error.to_string().contains("not safe to start"), "{error:#}");
+        });
     }
 
     #[test]

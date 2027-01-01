@@ -1,6 +1,7 @@
 //! `vtcode debug` handlers: inspect and exercise the configured OS sandbox.
 
 use anyhow::{Context, Result, bail};
+use vtcode_config::SandboxConfig;
 use vtcode_core::cli::args::DebugCommand;
 use vtcode_core::sandboxing::{
     DomainPolicy, LinuxSandboxLauncher, SandboxType, debug_sandbox, proxy_enforcement_available,
@@ -17,8 +18,23 @@ pub(crate) async fn handle_sandbox_debug_command(startup: &StartupContext, comma
             Ok(())
         }
         DebugCommand::Seatbelt { command } => run_sandboxed(startup, SandboxType::MacosSeatbelt, &command).await,
+        DebugCommand::Mxc { command } => {
+            ensure_mxc_is_on(&startup.config.sandbox)?;
+            run_sandboxed(startup, SandboxType::WindowsMxc, &command).await
+        }
         DebugCommand::Landlock { command } => run_sandboxed(startup, SandboxType::LinuxLandlock, &command).await,
     }
+}
+
+/// Refuse to test MXC when agent commands would not run in it.
+fn ensure_mxc_is_on(config: &SandboxConfig) -> Result<()> {
+    if !config.uses_windows_mxc() {
+        bail!("MXC is off.{}", SandboxType::WindowsRestrictedToken.unavailable_hint());
+    }
+    if !config.enabled {
+        bail!("The sandbox is off, so agent commands do not run in MXC. Set `sandbox.enabled = true` in vtcode.toml.");
+    }
+    Ok(())
 }
 
 async fn run_sandboxed(startup: &StartupContext, sandbox_type: SandboxType, command: &[String]) -> Result<()> {
@@ -45,15 +61,27 @@ async fn run_sandboxed(startup: &StartupContext, sandbox_type: SandboxType, comm
             .await?;
 
     if !result.sandbox_active() {
-        let detail = result.stderr();
-        if detail.trim().is_empty() {
-            bail!("sandbox was not applied; the workspace policy may be danger-full-access");
-        }
-        bail!("sandbox was not applied: {detail}");
+        bail!("sandbox was not applied: {}", result.stderr());
     }
     print!("{}", result.stdout());
     if !result.success() {
         bail!("sandboxed command failed: {}", result.stderr());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vtcode_config::WindowsSandboxBackend;
+
+    #[test]
+    fn mxc_is_tested_only_when_agent_commands_use_it() {
+        let config = |enabled, windows_backend| SandboxConfig { enabled, windows_backend, ..Default::default() };
+
+        let error = ensure_mxc_is_on(&config(false, WindowsSandboxBackend::Mxc)).expect_err("sandbox is off");
+        assert!(error.to_string().contains("sandbox.enabled = true"), "{error}");
+        assert!(ensure_mxc_is_on(&config(true, WindowsSandboxBackend::None)).is_err());
+        assert!(ensure_mxc_is_on(&config(true, WindowsSandboxBackend::Mxc)).is_ok());
+    }
 }

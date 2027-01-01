@@ -10,7 +10,7 @@ use super::{
     sandbox_policy_from_runtime_config, sandbox_policy_with_additional_permissions,
 };
 use crate::sandboxing::{
-    AdditionalPermissions, NetworkAllowlistEntry, SandboxPermissions, SandboxPolicy, SensitivePath,
+    AdditionalPermissions, NetworkAllowlistEntry, SandboxManager, SandboxPermissions, SandboxPolicy, SensitivePath,
 };
 
 async fn parse_permissions(
@@ -24,6 +24,8 @@ async fn parse_permissions(
 }
 
 mod escalation;
+#[cfg(windows)]
+mod mxc;
 #[test]
 fn runtime_sandbox_config_maps_workspace_policy_overrides() {
     let mut config = vtcode_config::SandboxConfig {
@@ -488,7 +490,7 @@ async fn hostname_allowlist_starts_proxy_and_no_longer_fails_closed() {
         .expect("macOS proxy is available");
     let endpoints = proxy.endpoints();
     assert_ne!(endpoints.http.port(), 0);
-    let exec_env = crate::sandboxing::SandboxManager::new()
+    let exec_env = SandboxManager::new()
         .transform_with_proxy(
             crate::sandboxing::CommandSpec::new("echo"),
             &policy,
@@ -503,10 +505,16 @@ async fn hostname_allowlist_starts_proxy_and_no_longer_fails_closed() {
     );
 
     let command = vec!["curl".to_string(), "https://api.github.com".to_string()];
-    let transformed =
-        apply_runtime_sandbox_to_command(command.clone(), &command, None, Path::new("/tmp/ws"), Some(policy))
-            .await
-            .expect("hostname allowlist must be enforced by the proxy, not rejected");
+    let transformed = apply_runtime_sandbox_to_command(
+        command.clone(),
+        &command,
+        None,
+        Path::new("/tmp/ws"),
+        Some(policy),
+        &SandboxManager::new(),
+    )
+    .await
+    .expect("hostname allowlist must be enforced by the proxy, not rejected");
     assert_eq!(transformed.first().map(String::as_str), Some("/usr/bin/sandbox-exec"));
 }
 
@@ -524,6 +532,7 @@ async fn redirection_guard_runs_in_the_runtime_transform() {
         Some(&command[2]),
         PathBuf::from("/tmp/ws").as_path(),
         Some(policy),
+        &SandboxManager::new(),
     )
     .await
     .expect_err("runtime transform must apply the redirection guard");
@@ -550,10 +559,16 @@ async fn external_mode_is_rejected_for_local_pty_execution() {
         None,
     )
     .expect("sandbox plan");
-    let error =
-        apply_runtime_sandbox_to_command(command, &requested, None, PathBuf::from(".").as_path(), plan.sandbox_policy)
-            .await
-            .expect_err("external sandbox should not be allowed in local PTY flow");
+    let error = apply_runtime_sandbox_to_command(
+        command,
+        &requested,
+        None,
+        PathBuf::from(".").as_path(),
+        plan.sandbox_policy,
+        &SandboxManager::new(),
+    )
+    .await
+    .expect_err("external sandbox should not be allowed in local PTY flow");
     assert!(error.to_string().contains("not supported"));
 }
 
@@ -686,6 +701,7 @@ async fn with_additional_permissions_widens_read_only_for_write_roots() {
         None,
         PathBuf::from("/tmp/ws").as_path(),
         plan.sandbox_policy,
+        &SandboxManager::new(),
     )
     .await
     .expect("sandbox transform should succeed");

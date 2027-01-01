@@ -1,8 +1,6 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-#[cfg(all(test, target_os = "linux"))]
-use std::sync::{LazyLock, Mutex};
 
 use anyhow::{Context, Result, anyhow};
 use serde_json::Value;
@@ -10,17 +8,20 @@ use tokio::sync::Mutex as AsyncMutex;
 use vtcode_config::{ResourceLimitsPreset, SandboxPolicy as RuntimeSandboxPolicy, SeccompProfilePreset};
 
 use crate::sandboxing::{
-    AdditionalPermissions, CommandSpec as SandboxCommandSpec, DomainPolicy, LinuxSandboxLauncher,
-    NetworkAllowlistEntry, NetworkProxy, ProxyEndpoints, ResourceLimits, SandboxManager, SandboxPermissions,
-    SandboxPolicy, SandboxTransformError, SeccompProfile, SensitivePath, WritableRoot, default_sensitive_paths,
+    AdditionalPermissions, DomainPolicy, NetworkAllowlistEntry, NetworkProxy, ResourceLimits, SandboxManager,
+    SandboxPermissions, SandboxPolicy, SeccompProfile, SensitivePath, WritableRoot, default_sensitive_paths,
     proxy_enforcement_available, start_proxy, workspace_env_sensitive_paths,
 };
 use crate::tools::tool_intent;
 
 mod preflight;
+mod transform;
 
 use preflight::command_likely_writes_workspace;
 pub(super) use preflight::enforce_sandbox_preflight_guards;
+#[cfg(all(test, target_os = "linux"))]
+pub(super) use transform::set_linux_sandbox_executable_override_for_tests;
+pub(super) use transform::transform_command;
 
 #[derive(Debug, Clone)]
 pub(super) struct ShellExecutionPlan {
@@ -656,6 +657,7 @@ pub(super) async fn apply_runtime_sandbox_to_command(
     shell_script: Option<&str>,
     working_dir: &Path,
     sandbox_policy: Option<SandboxPolicy>,
+    manager: &SandboxManager,
 ) -> Result<Vec<String>> {
     let Some(policy) = sandbox_policy else {
         return Ok(command);
@@ -669,7 +671,8 @@ pub(super) async fn apply_runtime_sandbox_to_command(
 
     enforce_sandbox_preflight_guards(requested_command, shell_script, &policy, working_dir).await?;
     let proxy = proxy_for_policy(&policy).await?;
-    transform_command_with_sandbox_policy(command, &policy, working_dir, proxy.as_ref().map(|proxy| proxy.endpoints()))
+    let endpoints = proxy.as_ref().map(|proxy| proxy.endpoints());
+    transform_command(command, policy, working_dir, endpoints, manager).await
 }
 
 /// One proxy per distinct allowlist, kept alive for the process so descendants
@@ -704,95 +707,4 @@ pub(super) async fn proxy_for_policy(policy: &SandboxPolicy) -> Result<Option<Ar
     );
     let mut guard = cache.lock().await;
     Ok(Some(Arc::clone(guard.entry(key).or_insert(proxy))))
-}
-
-fn transform_command_with_sandbox_policy(
-    command: Vec<String>,
-    policy: &SandboxPolicy,
-    sandbox_cwd: &Path,
-    proxy: Option<ProxyEndpoints>,
-) -> Result<Vec<String>> {
-    if command.is_empty() {
-        return Err(anyhow!("Sandbox transform received an empty command"));
-    }
-
-    let spec = SandboxCommandSpec::new(command[0].clone())
-        .with_args(command[1..].to_vec())
-        .with_cwd(sandbox_cwd.to_path_buf());
-    let manager = SandboxManager::new();
-    let linux_sandbox_launcher = resolve_linux_sandbox_launcher();
-    let exec_env = manager
-        .transform_with_proxy(spec, policy, sandbox_cwd, linux_sandbox_launcher.as_ref(), proxy.as_ref())
-        .map_err(|err| map_sandbox_transform_error(err, policy))?;
-
-    let executable = exec_env.program.to_string_lossy().to_string();
-    if exec_env.sandbox_active && !Path::new(&executable).exists() {
-        return Err(anyhow!("Sandbox is enabled but executable '{executable}' was not found on this system."));
-    }
-
-    let mut transformed = Vec::with_capacity(1 + exec_env.args.len());
-    transformed.push(executable);
-    transformed.extend(exec_env.args);
-    Ok(transformed)
-}
-
-fn map_sandbox_transform_error(error: SandboxTransformError, policy: &SandboxPolicy) -> anyhow::Error {
-    match error {
-        SandboxTransformError::MissingSandboxExecutable => anyhow!(
-            "Sandbox is enabled for '{}' but the VT Code sandbox launcher could not be resolved \
-             (std::env::current_exe() failed). Set `VTCODE_LINUX_SANDBOX_EXECUTABLE` to a helper \
-             that accepts `--sandbox-policy`, `--seccomp-profile`, and `--resource-limits`.",
-            policy.description()
-        ),
-        SandboxTransformError::UnavailableSandboxType(sandbox_type) => anyhow!(
-            "Sandbox policy '{}' requires {:?}, which is unavailable on this platform.",
-            policy.description(),
-            sandbox_type
-        ),
-        SandboxTransformError::CreationFailed(msg) | SandboxTransformError::InvalidPolicy(msg) => {
-            anyhow!("Failed to initialize sandbox for command execution: {msg}")
-        }
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn resolve_linux_sandbox_launcher() -> Option<LinuxSandboxLauncher> {
-    #[cfg(test)]
-    if let Some(launcher) = LINUX_SANDBOX_EXECUTABLE_OVERRIDE.lock().ok().and_then(|guard| guard.clone()) {
-        return Some(launcher);
-    }
-
-    // Explicit env override keeps the external-helper protocol; otherwise the
-    // vtcode binary itself is the helper via its hidden `sandbox-exec`
-    // subcommand (busybox dispatch).
-    LinuxSandboxLauncher::resolve()
-}
-
-#[cfg(not(target_os = "linux"))]
-fn resolve_linux_sandbox_launcher() -> Option<LinuxSandboxLauncher> {
-    None
-}
-
-#[cfg(all(test, target_os = "linux"))]
-static LINUX_SANDBOX_EXECUTABLE_OVERRIDE: LazyLock<Mutex<Option<LinuxSandboxLauncher>>> =
-    LazyLock::new(|| Mutex::new(None));
-
-#[cfg(all(test, target_os = "linux"))]
-pub(super) struct LinuxSandboxExecutableOverrideGuard;
-
-#[cfg(all(test, target_os = "linux"))]
-impl Drop for LinuxSandboxExecutableOverrideGuard {
-    fn drop(&mut self) {
-        if let Ok(mut guard) = LINUX_SANDBOX_EXECUTABLE_OVERRIDE.lock() {
-            *guard = None;
-        }
-    }
-}
-
-#[cfg(all(test, target_os = "linux"))]
-pub(super) fn set_linux_sandbox_executable_override_for_tests(path: PathBuf) -> LinuxSandboxExecutableOverrideGuard {
-    if let Ok(mut guard) = LINUX_SANDBOX_EXECUTABLE_OVERRIDE.lock() {
-        *guard = Some(LinuxSandboxLauncher::external(path));
-    }
-    LinuxSandboxExecutableOverrideGuard
 }

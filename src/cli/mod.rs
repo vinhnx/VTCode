@@ -28,6 +28,9 @@ mod notify;
 pub(crate) mod sandbox_debug;
 #[cfg(target_os = "linux")]
 pub(crate) mod sandbox_exec;
+#[cfg(windows)]
+#[path = "sandbox_exec_windows.rs"]
+pub(crate) mod sandbox_exec;
 mod session_store;
 mod sessions;
 mod setup;
