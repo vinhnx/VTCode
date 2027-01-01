@@ -7,7 +7,7 @@ use anstyle::{Ansi256Color, AnsiColor, Color as AnsiColorEnum, Effects, RgbColor
 use ratatui::style::{Color as RatColor, Modifier as RatModifier, Style as RatatuiStyle};
 
 impl InlineSink {
-    pub(super) fn ansi_from_ratatui_color(color: RatColor) -> Option<AnsiColorEnum> {
+    fn ansi_from_ratatui_color(color: RatColor) -> Option<AnsiColorEnum> {
         match color {
             RatColor::Reset => None,
             RatColor::Black => Some(AnsiColorEnum::Ansi(AnsiColor::Black)),

@@ -70,8 +70,6 @@ fn gpt_63_merge_gateway_route_does_not_advertise_persistent() {
     assert_eq!(ModelId::MergeGatewayOpenAIGpt63Astra.as_str(), route);
     assert_eq!(ModelId::MergeGatewayOpenAIGpt63Astra.display_name(), "GPT-6.3 Astra (Merge Gateway)");
     assert!(models::merge_gateway::SUPPORTED_MODELS.contains(&route));
-    assert!(models::merge_gateway::REASONING_MODELS.contains(&route));
-    assert!(models::merge_gateway::REASONING_EFFORT_ROUTES.contains(&route));
     assert_eq!(ModelId::MergeGatewayOpenAIGpt63Astra.generation(), "6.3");
     assert!(ModelId::MergeGatewayOpenAIGpt63Astra.is_top_tier());
     assert!(!Provider::MergeGateway.supports_persistent_reasoning(route));

@@ -4,7 +4,7 @@ use super::*;
 async fn pseudo_reprompt_queues_bounded_cap_allowance() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     assert!(!ctx.plan_session.bounded_planning_follow_up_allowed());
 
     let outcome = ctx
@@ -22,7 +22,7 @@ async fn denied_interview_retry_queues_bounded_cap_allowance() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
     backing.mark_interview_denied_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     assert!(!ctx.plan_session.bounded_planning_follow_up_allowed());
 
     let outcome = ctx
@@ -59,7 +59,7 @@ async fn explicit_plan_mode_requires_approval_with_full_auto_enabled() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
     let events_path = backing.enable_harness_emitter();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.plan_session.mark_explicit_plan_request();
     ctx.handle = &handle;
     ctx.renderer = &mut renderer;
@@ -102,7 +102,7 @@ async fn explicit_plan_mode_waits_without_inline_approval_ui() {
     backing.activate_planning_for_test();
     let events_path = backing.enable_harness_emitter();
     let mut renderer = AnsiRenderer::stdout();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.renderer = &mut renderer;
     ctx.plan_session.mark_explicit_plan_request();
     ctx.skip_confirmations = true;
@@ -142,7 +142,7 @@ async fn session_161453_draft_reaches_repair_then_persisted_approval_request() {
     backing.activate_planning_for_test();
     backing.set_skip_confirmations_for_test(false);
     let events_path = backing.enable_harness_emitter();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.handle = &handle;
     ctx.renderer = &mut renderer;
     ctx.session = &mut session;
@@ -211,7 +211,7 @@ async fn session_161453_draft_reaches_repair_then_persisted_approval_request() {
 async fn session_161453_repeated_invalid_draft_stops_with_validator_feedback() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.session_stats.record_tool(vtcode_core::config::constants::tools::READ_FILE);
     ctx.plan_session.increment_turns();
     for attempt in 0..=crate::agent::runloop::unified::planning_workflow_state::MAX_PLAN_VALIDATION_REPAIR_REPROMPTS {

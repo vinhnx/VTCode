@@ -243,7 +243,7 @@ impl WebmcpServer {
     }
 
     /// Build the WebSocket router. No listener is opened by this method.
-    pub fn router(&self) -> Router {
+    pub(crate) fn router(&self) -> Router {
         let mut router = Router::new().route("/webmcp", axum::routing::get(websocket_handler));
         if let Some(remote_mcp) = self.state.remote_mcp.as_ref() {
             let remote_routes = remote_mcp

@@ -10,7 +10,7 @@ async fn steer_arriving_during_the_final_response_is_applied_and_admits_another_
     backing.set_steering_receiver(receiver);
 
     let (admitted, outcome, steered, carries_intent) = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let admitted = ctx.finalize_steering_before_completion().await.expect("final steering drain");
         let outcome = receipt.await.expect("receipt resolved at the final boundary");
         let intent_id = match &outcome {
@@ -38,7 +38,7 @@ async fn steer_arriving_during_the_final_response_is_applied_and_admits_another_
     // rejected instead of being stranded in the channel.
     let (late_steer, late_receipt) = FollowUpSteer::channel("too late".to_string());
     sender.send(SteeringMessage::FollowUpInput(late_steer)).expect("late steer");
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     assert!(!ctx.finalize_steering_before_completion().await.expect("second final drain"));
     assert_eq!(
         late_receipt.await.expect("late receipt resolved"),
@@ -59,7 +59,7 @@ async fn steer_arriving_during_final_goal_validation_is_rejected() {
     let (late, late_receipt) = FollowUpSteer::channel("late".to_string());
 
     let admitted = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let (admitted, ()) = tokio::join!(ctx.finalize_steering_before_completion(), async {
             assert!(matches!(first_receipt.await.expect("initial receipt"), SteerOutcome::Accepted { .. }));
             sender.send(SteeringMessage::FollowUpInput(late)).expect("late steer");
@@ -95,7 +95,7 @@ async fn stop_arriving_during_final_goal_validation_is_not_discarded() {
     let tracker = backing.goal_tracker().clone().lock_owned().await;
 
     let admitted = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let (admitted, ()) = tokio::join!(ctx.finalize_steering_before_completion(), async {
             assert!(matches!(first_receipt.await.expect("initial receipt"), SteerOutcome::Accepted { .. }));
             sender.send(SteeringMessage::SteerStop).expect("stop during validation");
@@ -115,7 +115,7 @@ async fn final_drain_stop_rejects_same_batch_follow_up() {
     sender.send(SteeringMessage::FollowUpInput(steer)).expect("queue follow-up");
     sender.send(SteeringMessage::SteerStop).expect("queue stop");
     backing.set_steering_receiver(receiver);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     assert!(ctx.finalize_steering_before_completion().await.expect("final steering drain"));
     assert_eq!(
         receipt.await.expect("receipt"),
@@ -136,7 +136,7 @@ async fn validation_drain_stop_rejects_same_batch_follow_up() {
     let (late, late_receipt) = FollowUpSteer::channel("late".to_string());
 
     let admitted = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let (admitted, ()) = tokio::join!(ctx.finalize_steering_before_completion(), async {
             assert!(matches!(first_receipt.await.expect("initial receipt"), SteerOutcome::Accepted { .. }));
             sender.send(SteeringMessage::FollowUpInput(late)).expect("late steer");
@@ -162,7 +162,7 @@ async fn no_steer_at_the_final_boundary_leaves_history_untouched() {
     backing.set_steering_receiver(receiver);
 
     let (admitted, empty) = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let admitted = ctx.finalize_steering_before_completion().await.expect("final steering drain");
         (admitted, ctx.working_history.is_empty())
     };
@@ -176,7 +176,7 @@ async fn channel_stop_at_the_final_boundary_requests_another_boundary() {
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     sender.send(SteeringMessage::SteerStop).expect("channel stop");
     backing.set_steering_receiver(receiver);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     assert!(ctx.finalize_steering_before_completion().await.expect("final steering drain"));
     assert!(ctx.runtime_steering.has_deferred_control_interrupt());
 }
@@ -188,7 +188,7 @@ async fn deferred_stop_requests_another_boundary_before_completion() {
     sender.send(SteeringMessage::SteerStop).expect("deferred stop");
     backing.set_steering_receiver(receiver);
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.runtime_steering.pump_steering_while_blocked().await;
     assert!(ctx.finalize_steering_before_completion().await.expect("final steering drain"));
     assert!(ctx.runtime_steering.has_deferred_control_interrupt());
@@ -201,18 +201,13 @@ async fn deferred_stop_is_cancelled_by_final_boundary_handler() {
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     sender.send(SteeringMessage::SteerStop).expect("deferred stop");
     backing.set_steering_receiver(receiver);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.runtime_steering.pump_steering_while_blocked().await;
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let interrupted = {
-        let (mut loop_ctx, working_history) = ctx.as_turn_loop_context_with_history();
-        crate::agent::runloop::unified::turn::turn_loop_helpers::handle_steering_messages(
-            &mut loop_ctx,
-            working_history,
-            &mut result,
-        )
-        .await
-        .expect("handle final deferred stop")
+        crate::agent::runloop::unified::turn::turn_loop_helpers::handle_steering_messages(&mut ctx, &mut result)
+            .await
+            .expect("handle final deferred stop")
     };
     assert!(interrupted);
     assert!(matches!(result, TurnLoopResult::Cancelled));
@@ -226,7 +221,7 @@ async fn deferred_stop_cancels_early_planning_clarifying_question() {
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     sender.send(SteeringMessage::SteerStop).expect("deferred stop");
     backing.set_steering_receiver(receiver);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     assert!(ctx.consume_recovery_pass());
     ctx.runtime_steering.pump_steering_while_blocked().await;
 
@@ -243,7 +238,7 @@ async fn deferred_stop_cancels_final_text_response() {
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     sender.send(SteeringMessage::SteerStop).expect("deferred stop");
     backing.set_steering_receiver(receiver);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.runtime_steering.pump_steering_while_blocked().await;
 
     let outcome = ctx
@@ -263,9 +258,9 @@ async fn stop_during_final_validation_is_caught_by_late_drain_loop() {
         .send(SteeringMessage::FollowUpInput(steer))
         .expect("queue cancelled steer");
     backing.set_steering_receiver(receiver);
-    backing.turn_loop_context().ctrl_c_state.cancel_pending_steer(7, "cancelled");
+    backing.turn_context().ctrl_c_state.cancel_pending_steer(7, "cancelled");
     let tracker = backing.goal_tracker().clone().lock_owned().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let (outcome, ()) =
         tokio::join!(ctx.handle_text_response("done".to_string(), Vec::new(), None, None, false), async {
@@ -283,7 +278,7 @@ async fn deferred_stop_cancels_plan_response_before_approval() {
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     sender.send(SteeringMessage::SteerStop).expect("deferred stop");
     backing.set_steering_receiver(receiver);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.runtime_steering.pump_steering_while_blocked().await;
 
     let outcome = ctx
@@ -301,7 +296,7 @@ async fn settled_deferred_pause_resume_does_not_block_completion() {
     sender.send(SteeringMessage::Resume).expect("deferred resume");
     backing.set_steering_receiver(receiver);
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.runtime_steering.pump_steering_while_blocked().await;
     assert!(!ctx.finalize_steering_before_completion().await.expect("final steering drain"));
     assert!(ctx.runtime_steering.take_deferred_control_messages().is_empty());

@@ -34,7 +34,7 @@ pub async fn handle_skills_list(options: &SkillsCommandOptions) -> Result<()> {
     let mut built_in_rows = Vec::new();
 
     for entry in &listing.skills {
-        let manifest = entry.context.manifest();
+        let manifest = &entry.context.manifest;
 
         match &entry.skill {
             Ok(EnhancedSkill::Traditional(skill)) => {
@@ -63,7 +63,7 @@ pub async fn handle_skills_list(options: &SkillsCommandOptions) -> Result<()> {
                     usage: skill.usage().to_string(),
                 });
             }
-            Ok(EnhancedSkill::CliTool(_)) | Ok(EnhancedSkill::NativePlugin(_)) => {}
+            Ok(EnhancedSkill::CliTool(_)) => {}
             Err(_) => {
                 warnings.push(format!("x {} - Requires container skills (validation failed)", manifest.name));
                 skill_rows.push(TraditionalSkillRow {
@@ -165,13 +165,6 @@ pub async fn handle_skills_info(options: &SkillsCommandOptions, name: &str) -> R
 
             println!("\n--- Instructions ---");
             println!("{}", skill.instructions);
-
-            if !skill.list_resources().is_empty() {
-                println!("\n--- Available Resources ---");
-                for resource in skill.list_resources() {
-                    println!("  • {resource}");
-                }
-            }
         }
         EnhancedSkill::CliTool(bridge) => {
             println!("CLI Tool Skill: {}", bridge.config.name);
@@ -187,13 +180,6 @@ pub async fn handle_skills_info(options: &SkillsCommandOptions, name: &str) -> R
             println!("Category: {}", skill.category());
             println!("\n--- Backend ---");
             println!("Executes the existing slash command backend");
-        }
-        EnhancedSkill::NativePlugin(plugin) => {
-            let meta = plugin.metadata();
-            println!("Native Plugin: {}", meta.name);
-            println!("Description: {}", meta.description);
-            println!("\n--- Plugin Configuration ---");
-            println!("Native plugin available for execution");
         }
     }
 
@@ -278,10 +264,7 @@ fn print_loaded_skill_summary(skill: EnhancedSkill) -> String {
             let name = skill.name().to_string();
             let summary = LoadedSkillSummary {
                 headline: format!("Loaded skill: {name}"),
-                details: vec![
-                    format!("Description: {}", skill.description()),
-                    format!("Resources: {} files", skill.list_resources().len()),
-                ],
+                details: vec![format!("Description: {}", skill.description())],
             };
             print_loaded_skill(&summary);
             name
@@ -303,16 +286,6 @@ fn print_loaded_skill_summary(skill: EnhancedSkill) -> String {
                     format!("Slash alias: /{}", skill.slash_name()),
                     format!("Usage: {}", skill.usage()),
                 ],
-            };
-            print_loaded_skill(&summary);
-            name
-        }
-        EnhancedSkill::NativePlugin(plugin) => {
-            let meta = plugin.metadata();
-            let name = meta.name.clone();
-            let summary = LoadedSkillSummary {
-                headline: format!("Loaded native plugin: {name}"),
-                details: vec![format!("Description: {}", meta.description)],
             };
             print_loaded_skill(&summary);
             name

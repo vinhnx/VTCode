@@ -10,8 +10,8 @@ use vtcode_core::subagents::{
 };
 use vtcode_core::tools::exec_session::{ExecSessionCompletionEvent, MonitorWakeNote};
 
-pub(crate) const MAX_PENDING_BACKGROUND_COMPLETIONS: usize = 16;
-pub(crate) const MONITOR_WAKE_NOTE_MAX_BYTES: usize = 4_096;
+const MAX_PENDING_BACKGROUND_COMPLETIONS: usize = 16;
+const MONITOR_WAKE_NOTE_MAX_BYTES: usize = 4_096;
 const BACKGROUND_COMPLETION_NOTE_MAX_BYTES: usize = 4_096;
 const BACKGROUND_COMPLETION_FIELD_MAX_BYTES: usize = 512;
 /// An agent summary can be a full report; the transcript shows one line.
@@ -141,7 +141,7 @@ impl PendingBackgroundCompletions {
     }
 
     #[cfg(test)]
-    pub(crate) fn is_empty(&self) -> bool {
+    fn is_empty(&self) -> bool {
         self.events.is_empty()
     }
 
@@ -217,7 +217,7 @@ impl PendingBackgroundCompletions {
     }
 
     #[cfg(test)]
-    pub(crate) fn len(&self) -> usize {
+    fn len(&self) -> usize {
         self.events.len()
     }
 }
@@ -419,7 +419,7 @@ pub(crate) fn background_completion_from_exec_session(
     })
 }
 
-pub(crate) fn completion_identity(event: &BackgroundCompletionEvent) -> String {
+fn completion_identity(event: &BackgroundCompletionEvent) -> String {
     format!("{}:{}", event.task_id, event.exec_session_id)
 }
 

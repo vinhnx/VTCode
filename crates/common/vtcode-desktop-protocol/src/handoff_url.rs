@@ -11,9 +11,9 @@
 use std::path::{Path, PathBuf};
 
 /// URL scheme claimed by the desktop bundle (`CFBundleURLTypes`).
-pub const HANDOFF_SCHEME: &str = "vtcode";
+const HANDOFF_SCHEME: &str = "vtcode";
 /// Host for links that open a settings tab instead of a thread.
-pub const SETTINGS_HOST: &str = "settings";
+const SETTINGS_HOST: &str = "settings";
 
 /// A parsed handoff link: load this thread in this workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]

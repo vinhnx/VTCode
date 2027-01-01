@@ -89,36 +89,36 @@ pub struct LineMatch {
 #[derive(Debug, Clone)]
 pub struct SearchRequest {
     /// The pattern to match.
-    pub pattern: String,
+    pattern: String,
     /// Root directory (or file) to search.
-    pub root: PathBuf,
+    root: PathBuf,
     /// How to interpret [`SearchRequest::pattern`].
-    pub mode: MatchMode,
+    mode: MatchMode,
     /// Whether matching is case-sensitive.
-    pub case: CaseSensitivity,
+    case: CaseSensitivity,
     /// Only report files whose path matches one of these globs.
     ///
     /// Matched case-sensitively, mirroring ripgrep's `--glob`.
-    pub include_globs: Vec<String>,
+    include_globs: Vec<String>,
     /// Only report files whose path matches one of these globs.
     ///
     /// Matched case-insensitively, mirroring ripgrep's `--iglob`, which is
     /// what the language filters use so `*.RS` still matches a Rust file.
-    pub language_globs: Vec<String>,
+    language_globs: Vec<String>,
     /// Never report files whose path matches one of these globs.
-    pub exclude_globs: Vec<String>,
+    exclude_globs: Vec<String>,
     /// Maximum number of matches to report.
-    pub max_results: usize,
+    max_results: usize,
     /// Maximum number of matches to report per file.
-    pub max_per_file: usize,
+    max_per_file: usize,
     /// Skip files larger than this many bytes.
-    pub max_file_size: Option<u64>,
+    max_file_size: Option<u64>,
     /// Include files inside hidden directories.
-    pub include_hidden: bool,
+    include_hidden: bool,
     /// Honour `.gitignore`, `.ignore`, and `.git/exclude` while walking.
-    pub respect_ignore_files: bool,
+    respect_ignore_files: bool,
     /// Report files that contain a match instead of the matching lines.
-    pub files_with_matches: bool,
+    files_with_matches: bool,
 }
 
 impl SearchRequest {

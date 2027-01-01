@@ -550,21 +550,21 @@ fn write_section_comments(output: &mut String, path: &str) {
 
 fn write_field_comments(output: &mut String, path: &str) {
     if let Some(doc) = FIELD_DOCS.lookup(path) {
-        write_doc_comments(output, doc, true);
+        write_doc_comments(output, doc);
     }
 }
 
-fn write_doc_comments(output: &mut String, doc: &FieldDoc, include_type_and_options: bool) {
+fn write_doc_comments(output: &mut String, doc: &FieldDoc) {
     if !doc.description.is_empty() {
         push_comment_lines(output, &doc.description);
     }
-    if include_type_and_options && !doc.options.is_empty() {
+    if !doc.options.is_empty() {
         let _ = writeln!(output, "# Possible values: {}", doc.options.join(", "));
     }
     if !doc.default_value.is_empty() {
         let _ = writeln!(output, "# Default: {}", doc.default_value);
     }
-    if include_type_and_options && !doc.type_name.is_empty() {
+    if !doc.type_name.is_empty() {
         let _ = writeln!(output, "# Type: {}", doc.type_name);
     }
 }

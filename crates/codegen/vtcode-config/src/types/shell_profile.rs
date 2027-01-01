@@ -61,11 +61,6 @@ impl ShellPromptProfile {
         }
     }
 
-    /// Allowed configuration values for validation.
-    pub fn allowed_values() -> &'static [&'static str] {
-        &["auto", "unix_like", "powershell"]
-    }
-
     /// Resolve this configured value against the current runtime platform.
     pub fn resolve_for_current_platform(self) -> ResolvedShellPromptProfile {
         self.resolve_for_platform(ShellProfilePlatform::current())
@@ -139,7 +134,7 @@ pub enum ResolvedShellPromptProfile {
 }
 
 impl ResolvedShellPromptProfile {
-    pub(crate) fn as_str(self) -> &'static str {
+    fn as_str(self) -> &'static str {
         match self {
             Self::UnixLike => "unix_like",
             Self::PowerShell => "powershell",

@@ -131,7 +131,7 @@ pub(crate) async fn run_list(list_args: ListArgs) -> Result<()> {
     }
 
     if !stdio_rows.is_empty() {
-        print_stdio_table(&stdio_rows);
+        print_table(["Name", "Command", "Args", "Env", "Working Dir", "Status"], &stdio_rows);
     }
 
     if !stdio_rows.is_empty() && !http_rows.is_empty() {
@@ -139,7 +139,7 @@ pub(crate) async fn run_list(list_args: ListArgs) -> Result<()> {
     }
 
     if !http_rows.is_empty() {
-        print_http_table(&http_rows);
+        print_table(["Name", "Endpoint", "Auth", "Protocol", "OAuth Status", "Status"], &http_rows);
     }
 
     Ok(())
@@ -333,85 +333,17 @@ fn format_env_map(map: &HashMap<String, String>) -> String {
         .join(", ")
 }
 
-fn print_stdio_table(rows: &[[String; 6]]) {
-    let mut widths = [
-        "Name".len(),
-        "Command".len(),
-        "Args".len(),
-        "Env".len(),
-        "Working Dir".len(),
-        "Status".len(),
-    ];
-
+/// Print rows under `headers`, each column as wide as its longest cell.
+pub(super) fn print_table<const N: usize>(headers: [&str; N], rows: &[[String; N]]) {
+    let widths: [usize; N] =
+        std::array::from_fn(|column| rows.iter().map(|row| row[column].len()).fold(headers[column].len(), usize::max));
+    let line = |cells: [&str; N]| {
+        let cells: [String; N] = std::array::from_fn(|column| format!("{:<1$}", cells[column], widths[column]));
+        println!("{}", cells.join("  "));
+    };
+    line(headers);
     for row in rows {
-        for (width, cell) in widths.iter_mut().zip(row.iter()) {
-            *width = (*width).max(cell.len());
-        }
-    }
-
-    let [name_w, command_w, args_w, env_w, workdir_w, status_w] = widths;
-
-    println!(
-        "{name:<name_w$}  {command:<command_w$}  {args:<args_w$}  {env:<env_w$}  {workdir:<workdir_w$}  {status:<status_w$}",
-        name = "Name",
-        command = "Command",
-        args = "Args",
-        env = "Env",
-        workdir = "Working Dir",
-        status = "Status",
-    );
-
-    for row in rows {
-        println!(
-            "{name:<name_w$}  {command:<command_w$}  {args:<args_w$}  {env:<env_w$}  {workdir:<workdir_w$}  {status:<status_w$}",
-            name = row[0],
-            command = row[1],
-            args = row[2],
-            env = row[3],
-            workdir = row[4],
-            status = row[5],
-        );
-    }
-}
-
-fn print_http_table(rows: &[[String; 6]]) {
-    let mut widths = [
-        "Name".len(),
-        "Endpoint".len(),
-        "Auth".len(),
-        "Protocol".len(),
-        "OAuth Status".len(),
-        "Status".len(),
-    ];
-
-    for row in rows {
-        for (width, cell) in widths.iter_mut().zip(row.iter()) {
-            *width = (*width).max(cell.len());
-        }
-    }
-
-    let [name_w, endpoint_w, auth_w, protocol_w, oauth_w, status_w] = widths;
-
-    println!(
-        "{name:<name_w$}  {endpoint:<endpoint_w$}  {auth:<auth_w$}  {protocol:<protocol_w$}  {oauth:<oauth_w$}  {status:<status_w$}",
-        name = "Name",
-        endpoint = "Endpoint",
-        auth = "Auth",
-        protocol = "Protocol",
-        oauth = "OAuth Status",
-        status = "Status",
-    );
-
-    for row in rows {
-        println!(
-            "{name:<name_w$}  {endpoint:<endpoint_w$}  {auth:<auth_w$}  {protocol:<protocol_w$}  {oauth:<oauth_w$}  {status:<status_w$}",
-            name = row[0],
-            endpoint = row[1],
-            auth = row[2],
-            protocol = row[3],
-            oauth = row[4],
-            status = row[5],
-        );
+        line(row.each_ref().map(String::as_str));
     }
 }
 

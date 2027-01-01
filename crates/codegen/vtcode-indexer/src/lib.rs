@@ -25,7 +25,7 @@ mod types;
 
 pub use config::{ConfigTraversalFilter, SimpleIndexerConfig, TraversalFilter};
 pub use storage::{IndexStorage, MarkdownIndexStorage};
-pub use types::{FileIndex, SearchResult};
+pub use types::FileIndex;
 
 use anyhow::Result;
 use hashbrown::HashMap;
@@ -122,7 +122,8 @@ impl SimpleIndexer {
     }
 
     /// Get the index directory used for persisted metadata.
-    pub fn index_dir(&self) -> &Path {
+    #[cfg(test)]
+    fn index_dir(&self) -> &Path {
         self.config.index_dir()
     }
 

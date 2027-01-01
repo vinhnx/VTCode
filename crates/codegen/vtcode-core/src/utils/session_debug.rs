@@ -63,7 +63,7 @@ pub fn set_runtime_debug_log_path(path: impl Into<PathBuf>) {
     });
 }
 
-pub fn sanitize_debug_component(value: &str, fallback: &str) -> String {
+pub(crate) fn sanitize_debug_component(value: &str, fallback: &str) -> String {
     let mut normalized = String::new();
     let mut last_was_separator = false;
     for ch in value.chars() {
@@ -105,7 +105,7 @@ fn debug_log_file_name(session_id: &str) -> String {
     format!("{DEBUG_LOG_FILE_PREFIX}{normalized}.log")
 }
 
-pub fn default_sessions_dir() -> Result<PathBuf> {
+pub(crate) fn default_sessions_dir() -> Result<PathBuf> {
     if let Some(custom) = std::env::var_os(SESSION_DIR_ENV) {
         return Ok(PathBuf::from(custom));
     }

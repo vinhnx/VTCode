@@ -103,10 +103,10 @@ pub(crate) struct PlanApprovalRequestContext<'a> {
 /// Grouped so the async confirmation driver stays within the argument budget
 /// and re-show after an external edit cannot drop one of them.
 pub(crate) struct PlanConfirmationOptions<'a> {
-    pub(crate) context_usage_percent: u8,
-    pub(crate) auto_agent_active: bool,
-    pub(crate) editor: &'a EditorToolConfig,
-    pub(crate) workspace_root: &'a Path,
+    context_usage_percent: u8,
+    auto_agent_active: bool,
+    editor: &'a EditorToolConfig,
+    workspace_root: &'a Path,
 }
 
 fn line_count(text: &str) -> usize {
@@ -133,7 +133,7 @@ fn append_message(handle: &InlineHandle, kind: InlineMessageKind, text: impl Int
 /// On rendering failure or empty output the caller receives `false` and should
 /// fall back to plain text plus an explicit warning so the user gets clear
 /// feedback instead of a silent blank block.
-fn append_markdown_message(handle: &InlineHandle, kind: InlineMessageKind, markdown: &str) -> bool {
+fn append_markdown_message(handle: &InlineHandle, markdown: &str) -> bool {
     use std::sync::Arc;
     use tui_rt::ui::markdown::{CodeBlockWeight, RenderMarkdownOptions, render_markdown_to_lines_with_options};
     use tui_rt::ui::theme;
@@ -144,13 +144,7 @@ fn append_markdown_message(handle: &InlineHandle, kind: InlineMessageKind, markd
         return false;
     }
 
-    let base_style = match kind {
-        InlineMessageKind::Agent => MessageStyle::Response.style(),
-        InlineMessageKind::Info => MessageStyle::Info.style(),
-        InlineMessageKind::Warning => MessageStyle::Warning.style(),
-        InlineMessageKind::Error => MessageStyle::Error.style(),
-        _ => MessageStyle::Info.style(),
-    };
+    let base_style = MessageStyle::Response.style();
     let theme_styles = theme::active_styles();
     let rendered = render_markdown_to_lines_with_options(
         markdown,
@@ -159,10 +153,8 @@ fn append_markdown_message(handle: &InlineHandle, kind: InlineMessageKind, markd
         None,
         RenderMarkdownOptions {
             preserve_code_indentation: true,
-            disable_code_block_table_reparse: false,
-            table_max_width: None,
             code_block_weight: CodeBlockWeight::Primary,
-            on_terminal_background: false,
+            ..Default::default()
         },
     );
 
@@ -214,7 +206,7 @@ fn append_markdown_message(handle: &InlineHandle, kind: InlineMessageKind, markd
     }
 
     for segments in lines {
-        handle.append_line(kind, segments);
+        handle.append_line(InlineMessageKind::Agent, segments);
     }
     true
 }
@@ -229,7 +221,7 @@ fn render_confirmation_prompt(handle: &InlineHandle, plan: &PlanContent) {
     append_message(handle, InlineMessageKind::Info, "A plan is ready to execute. Would you like to proceed?");
 
     if !plan.summary.trim().is_empty() {
-        if !append_markdown_message(handle, InlineMessageKind::Agent, plan.summary.trim()) {
+        if !append_markdown_message(handle, plan.summary.trim()) {
             append_message(handle, InlineMessageKind::Agent, plan.summary.clone());
             append_message(
                 handle,
@@ -260,7 +252,7 @@ fn render_confirmation_prompt(handle: &InlineHandle, plan: &PlanContent) {
                 InlineMessageKind::Warning,
                 "Plan content could not be rendered (empty after cleanup). See the plan file for details.",
             );
-        } else if !append_markdown_message(handle, InlineMessageKind::Agent, &display_markdown) {
+        } else if !append_markdown_message(handle, &display_markdown) {
             append_message(handle, InlineMessageKind::Agent, display_markdown.clone());
             append_message(
                 handle,
@@ -424,7 +416,7 @@ pub(crate) async fn execute_plan_confirmation_with_context(
     handle.show_transient(first_request.clone());
     handle.force_redraw();
     tokio::task::yield_now().await;
-    notify_overlay_attention(OverlayAttention::Permission, &first_request).await;
+    notify_overlay_attention(&first_request).await;
     render_confirmation_prompt(handle, &plan);
     handle.force_redraw();
 
@@ -651,7 +643,7 @@ use vtcode_core::tools::registry::ToolRegistry;
 /// renders the plan, shows the confirmation overlay, and maps the user's
 /// choice onto the appropriate `TurnHandlerOutcome` (break/switch/continue).
 ///
-/// Separated from `TurnProcessingContext` so the planning module owns the
+/// Separated from `TurnContext` so the planning module owns the
 /// approval flow and callers only provide the minimal dependencies.
 pub(crate) async fn execute_plan_approval(
     tool_registry: &mut ToolRegistry,

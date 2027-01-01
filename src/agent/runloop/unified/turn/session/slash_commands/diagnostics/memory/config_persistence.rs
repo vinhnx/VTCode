@@ -5,49 +5,28 @@ use toml::Value as TomlValue;
 use vtcode_core::config::current_config_defaults;
 use vtcode_core::config::loader::ConfigManager;
 
-use crate::agent::runloop::unified::palettes::refresh_runtime_config_from_manager;
+use crate::agent::runloop::unified::palettes::refresh_runtime_config;
 
 use super::super::super::config_toml::{edit_toml_value, ensure_child_table, preferred_workspace_config_path};
-use super::SlashCommandContext;
+use super::Session;
 
-pub(crate) async fn persist_workspace_config_change<F>(ctx: &mut SlashCommandContext<'_>, update: F) -> Result<()>
+pub(crate) async fn persist_workspace_config_change<F>(s: &mut Session<'_>, update: F) -> Result<()>
 where
     F: FnOnce(&mut toml::map::Map<String, TomlValue>) -> Result<()>,
 {
     let manager =
-        ConfigManager::load_from_workspace(&ctx.config.workspace).context("Failed to load VT Code configuration")?;
-    let workspace_config_path = preferred_workspace_config_path(&manager, &ctx.config.workspace);
+        ConfigManager::load_from_workspace(&s.config.workspace).context("Failed to load VT Code configuration")?;
+    let workspace_config_path = preferred_workspace_config_path(&manager, &s.config.workspace);
     edit_toml_value(&workspace_config_path, update)?;
-    refresh_runtime_config_from_manager(
-        ctx.renderer,
-        ctx.handle,
-        ctx.config,
-        ctx.vt_cfg,
-        ctx.provider_client.as_ref(),
-        ctx.session_bootstrap,
-        ctx.full_auto,
-    )
-    .await
+    refresh_runtime_config(s).await
 }
 
-pub(super) async fn persist_user_directory_override(
-    ctx: &mut SlashCommandContext<'_>,
-    value: Option<String>,
-) -> Result<()> {
+pub(super) async fn persist_user_directory_override(s: &mut Session<'_>, value: Option<String>) -> Result<()> {
     let manager =
-        ConfigManager::load_from_workspace(&ctx.config.workspace).context("Failed to load VT Code configuration")?;
+        ConfigManager::load_from_workspace(&s.config.workspace).context("Failed to load VT Code configuration")?;
     let user_config_path = preferred_user_config_path(&manager).context("Could not resolve user config path")?;
     write_user_directory_override(&user_config_path, value)?;
-    refresh_runtime_config_from_manager(
-        ctx.renderer,
-        ctx.handle,
-        ctx.config,
-        ctx.vt_cfg,
-        ctx.provider_client.as_ref(),
-        ctx.session_bootstrap,
-        ctx.full_auto,
-    )
-    .await
+    refresh_runtime_config(s).await
 }
 
 pub(super) fn write_user_directory_override(path: &Path, value: Option<String>) -> Result<()> {

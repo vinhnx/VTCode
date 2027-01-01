@@ -16,7 +16,7 @@ use std::path::Path;
 use vtcode_config::VTCodeConfig;
 
 /// Shown when ChatGPT plan login is requested but `codex` is not available.
-pub(crate) const CODEX_REQUIRED_FOR_CHATGPT: &str = "Signing in with a ChatGPT plan uses the official Codex \
+const CODEX_REQUIRED_FOR_CHATGPT: &str = "Signing in with a ChatGPT plan uses the official Codex \
      sidecar, and the `codex` CLI was not found. Install Codex, then rerun `vtcode login openai`. To use the \
      OpenAI API instead, set OPENAI_API_KEY or run `vtcode secret add openai`.";
 
@@ -26,7 +26,7 @@ pub(crate) const OPENAI_LOGIN_TUI_HINT: &str = "To use a ChatGPT plan, run `vtco
      OpenAI API, add a key with `/secret` or set OPENAI_API_KEY.";
 
 /// Whether the configured Codex sidecar command resolves on `$PATH`.
-pub(crate) fn codex_sidecar_installed(vt_cfg: Option<&VTCodeConfig>) -> bool {
+fn codex_sidecar_installed(vt_cfg: Option<&VTCodeConfig>) -> bool {
     crate::codex_app_server::ensure_codex_sidecar_available(vt_cfg).is_ok()
 }
 
@@ -63,7 +63,7 @@ pub(super) async fn run_codex_sidecar_login(vt_cfg: Option<&VTCodeConfig>, devic
             println!("Starting Codex ChatGPT device-code authentication...");
             println!("Enter this code after signing in:");
             println!("{user_code}");
-            vtcode_commons::ansi_codes::notify_attention(true, Some(&format!("Codex device code: {user_code}")));
+            vtcode_commons::ansi_codes::notify_attention(Some(&format!("Codex device code: {user_code}")));
             open_browser_or_print_url(&verification_url)?;
             login_id
         }

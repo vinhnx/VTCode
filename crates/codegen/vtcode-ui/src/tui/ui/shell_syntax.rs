@@ -15,19 +15,19 @@ pub struct ShellLineStyles {
     pub output: Arc<InlineTextStyle>,
     pub glyph: Arc<InlineTextStyle>,
     pub verb: Arc<InlineTextStyle>,
-    pub command: Arc<InlineTextStyle>,
-    pub args: Arc<InlineTextStyle>,
-    pub keyword: Arc<InlineTextStyle>,
-    pub variable: Arc<InlineTextStyle>,
-    pub string: Arc<InlineTextStyle>,
-    pub option: Arc<InlineTextStyle>,
+    pub(crate) command: Arc<InlineTextStyle>,
+    args: Arc<InlineTextStyle>,
+    keyword: Arc<InlineTextStyle>,
+    variable: Arc<InlineTextStyle>,
+    string: Arc<InlineTextStyle>,
+    pub(crate) option: Arc<InlineTextStyle>,
     pub truncation: Arc<InlineTextStyle>,
     /// Structural tokens (`|`, `;`, `&&`, redirections) — muted so command
     /// words and args carry the color hierarchy.
-    pub separator: Arc<InlineTextStyle>,
+    separator: Arc<InlineTextStyle>,
     /// Grouped `N commands` counts — dimmed like the verb so collapsed
     /// rows recede. Only a failure or warning colors the verb.
-    pub count: Arc<InlineTextStyle>,
+    count: Arc<InlineTextStyle>,
 }
 
 impl ShellLineStyles {
@@ -40,7 +40,7 @@ impl ShellLineStyles {
 
     /// Styles derived from a session's resolved theme — preferred inside
     /// `AppSession`/`Session` where `InlineTheme` is already available.
-    pub fn from_session(_session: &crate::tui::core_tui::app::session::AppSession) -> Self {
+    pub(crate) fn from_session(_session: &crate::tui::core_tui::app::session::AppSession) -> Self {
         let theme_styles = crate::theme::active_styles();
         // Body-derived tones so compact rows track theme changes
         // (e.g. catppuccin-latte).
@@ -259,7 +259,6 @@ pub fn shell_syntax_segments(text: &str, styles: &ShellLineStyles, expect_comman
         text,
         Some("bash"),
         syntax_highlight::get_active_syntax_theme(),
-        true,
     );
     shell_syntax_segments_with_highlighted(text, styles, expect_command, highlighted)
 }
@@ -324,7 +323,7 @@ pub(crate) fn shell_syntax_segments_with_highlighted(
     converted
 }
 
-pub fn line_to_compact_segments(
+pub(crate) fn line_to_compact_segments(
     metadata: &vtcode_commons::ui_protocol::CompactActivityMetadata,
     styles: &ShellLineStyles,
 ) -> Vec<InlineSegment> {

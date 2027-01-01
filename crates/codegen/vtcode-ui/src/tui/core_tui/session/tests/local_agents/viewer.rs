@@ -17,15 +17,15 @@ fn stream(session: &mut AppSession, id: &str, lines: Vec<InlineTranscriptLine>) 
         kind: app_types::LocalAgentKind::Delegated,
         id: id.to_string(),
     };
-    session.handle_command(app_types::InlineCommand::SetBackgroundTranscript { target, lines });
+    session.handle_command(InlineCommand::SetBackgroundTranscript { target, lines });
 }
 
 /// A busy turn with the panel open on one delegated child, as while the
 /// parent agent waits on it.
 fn busy_session_with_child() -> AppSession {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetActivityState(ActivityState::Building));
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetActivityState(ActivityState::Building));
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
     assert!(session.local_agents_visible(), "a new child auto-opens the panel");
@@ -35,7 +35,7 @@ fn busy_session_with_child() -> AppSession {
 fn open_viewer(session: &mut AppSession) {
     let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(
-        matches!(&event, Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target))) if target.id == "agent-1"),
+        matches!(&event, Some(InlineEvent::WatchBackgroundTranscript(Some(target))) if target.id == "agent-1"),
         "Enter asks the host to stream the child, never submits a queued command: {event:?}"
     );
 }
@@ -112,7 +112,7 @@ fn escape_closes_the_viewer_back_to_the_panel_and_stops_the_stream() {
     assert_eq!(session.core.input_manager.content(), "");
 
     let closed = session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
-    assert!(matches!(closed, Some(app_types::InlineEvent::WatchBackgroundTranscript(None))), "{closed:?}");
+    assert!(matches!(closed, Some(InlineEvent::WatchBackgroundTranscript(None))), "{closed:?}");
     assert_eq!(session.background_viewer_probe(), None);
     assert!(session.local_agents_visible(), "closing returns to the panel");
 
@@ -120,7 +120,7 @@ fn escape_closes_the_viewer_back_to_the_panel_and_stops_the_stream() {
     assert_eq!(session.background_viewer_probe(), None, "late rows never reopen a closed viewer");
 }
 
-fn press(session: &mut AppSession, code: KeyCode) -> Option<app_types::InlineEvent> {
+fn press(session: &mut AppSession, code: KeyCode) -> Option<InlineEvent> {
     session.process_key(KeyEvent::new(code, KeyModifiers::NONE))
 }
 
@@ -152,7 +152,7 @@ fn a_changing_last_row_keeps_the_readers_place() {
 #[test]
 fn arrows_switch_the_viewer_to_another_row() {
     let mut session = busy_session_with_child();
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry(app_types::LocalAgentKind::Delegated),
             sample_local_agent_entry_with_id("exec-7", "cargo test", app_types::LocalAgentKind::ExecSession),
@@ -163,7 +163,7 @@ fn arrows_switch_the_viewer_to_another_row() {
 
     let event = press(&mut session, KeyCode::Down);
     assert!(
-        matches!(&event, Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target)))
+        matches!(&event, Some(InlineEvent::WatchBackgroundTranscript(Some(target)))
             if target.id == "exec-7" && target.kind == app_types::LocalAgentKind::ExecSession),
         "{event:?}"
     );
@@ -179,10 +179,10 @@ fn a_subagent_that_finishes_while_read_stays_open() {
     open_viewer(&mut session);
     let mut done = sample_local_agent_entry(app_types::LocalAgentKind::Delegated);
     done.status = crate::tui::core_tui::types::LocalAgentStatus::Completed;
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![done] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![done] });
     assert!(session.background_viewer_probe().is_some());
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: Vec::new() });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: Vec::new() });
     assert_eq!(session.background_viewer_probe(), None, "a removed row takes its viewer along");
 }
 
@@ -192,7 +192,7 @@ fn ctrl_x_in_the_viewer_stops_the_row_it_shows() {
     open_viewer(&mut session);
     let event = session.process_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
     assert!(
-        matches!(&event, Some(app_types::InlineEvent::Submit(value)) if value.text == "/agent close agent-1"),
+        matches!(&event, Some(InlineEvent::Submit(value)) if value.text == "/agent close agent-1"),
         "{event:?}"
     );
     assert!(session.background_viewer_probe().is_some());
@@ -222,8 +222,8 @@ fn a_host_close_after_an_answered_prompt_keeps_the_viewer_open() {
 
     // The parent turn asks for input over the viewer; the viewer is hidden
     // beneath the prompt, not closed.
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::Modal(app_types::ModalOverlayRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::Modal(app_types::ModalOverlayRequest {
             title: "Approve".to_string(),
             lines: vec!["Run the command?".to_string()],
             secure_prompt: None,
@@ -235,6 +235,6 @@ fn a_host_close_after_an_answered_prompt_keeps_the_viewer_open() {
     // The UI closes the prompt as it is answered, then the host sends its own
     // close for that prompt. The viewer the user opened must survive it.
     assert!(session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)).is_none());
-    session.handle_command(app_types::InlineCommand::CloseTransient);
+    session.handle_command(InlineCommand::CloseTransient);
     assert_eq!(session.background_viewer_probe().map(|probe| probe.0), Some("agent-1".to_string()));
 }

@@ -3,32 +3,10 @@
 //! This module is intentionally isolated from the session catalog and registry
 //! plumbing in `tool_catalog_facade`. It owns exactly one concern: ranking
 //! tool definitions against a query string.
-//!
-//! The [`ToolSearchEngine`] trait is the strict interface guardrail. Callers
-//! (the session catalog, executors) depend on the trait, never on the concrete
-//! scoring implementation, so the current BM25 lexical engine
-//! ([`ToolEmbeddingIndex`]) can be replaced by an embedding-based engine in a
-//! future generation without touching any consumer.
 
 use std::collections::HashMap;
 
 use crate::llm::provider::ToolDefinition;
-
-/// Strict interface for a client-side tool search engine.
-///
-/// This is the boundary between "how tools are ranked" and "how ranked tools
-/// are consumed". Any future engine (embedding vectors, hybrid, provider API)
-/// only needs to implement this trait to be swapped in.
-pub trait ToolSearchEngine {
-    /// Rank tools against `query`, returning at most `max_results` hits ordered
-    /// by descending relevance. An empty or unmatched query yields an empty
-    /// result set.
-    fn search(&self, query: &str, max_results: usize) -> Vec<ToolSearchResult>;
-
-    /// The catalog epoch this engine was built for. Consumers use it to decide
-    /// whether a cached engine is still valid.
-    fn epoch(&self) -> u64;
-}
 
 /// A single tool search result with a relevance score.
 #[derive(Debug, Clone)]
@@ -48,11 +26,6 @@ pub struct ToolSearchResult {
 /// A pre-computed index for client-side tool search. Instead of sending all
 /// tool definitions to the provider for server-side search, this index ranks
 /// tools by lexical relevance locally.
-///
-/// The current implementation uses BM25 term-frequency scoring as a baseline.
-/// A future enhancement could replace this with a proper embedding model
-/// (e.g. a lightweight local model or the provider's embedding API) behind the
-/// same [`ToolSearchEngine`] interface.
 #[derive(Debug, Clone)]
 pub struct ToolEmbeddingIndex {
     /// One entry per indexed tool with pre-computed term frequencies.
@@ -167,7 +140,7 @@ fn parameter_search_text(schema: &serde_json::Value) -> String {
 impl ToolEmbeddingIndex {
     /// Build an index from a set of tool definitions.
     #[must_use]
-    pub fn build(tools: &[ToolDefinition], epoch: u64) -> Self {
+    pub(crate) fn build(tools: &[ToolDefinition], epoch: u64) -> Self {
         let entries: Vec<ToolIndexEntry> = tools
             .iter()
             .enumerate()
@@ -227,14 +200,14 @@ impl ToolEmbeddingIndex {
     }
 }
 
-impl ToolSearchEngine for ToolEmbeddingIndex {
+impl ToolEmbeddingIndex {
     /// Search the index with a query string. Returns tools ranked by relevance.
     ///
     /// Uses BM25-inspired scoring:
     /// - Term frequency: how often the query term appears in the tool's text
     /// - Inverse document frequency: rare terms score higher
     /// - Field boost: name matches score higher than description matches
-    fn search(&self, query: &str, max_results: usize) -> Vec<ToolSearchResult> {
+    pub fn search(&self, query: &str, max_results: usize) -> Vec<ToolSearchResult> {
         if max_results == 0 {
             return Vec::new();
         }
@@ -299,7 +272,7 @@ impl ToolSearchEngine for ToolEmbeddingIndex {
             .collect()
     }
 
-    fn epoch(&self) -> u64 {
+    pub fn epoch(&self) -> u64 {
         self.epoch
     }
 }

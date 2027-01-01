@@ -6,10 +6,8 @@
 // Re-export diff theme from vtcode-commons
 pub use vtcode_commons::diff_theme::{
     DiffColorLevel, DiffPalette, DiffTheme, diff_add_bg, diff_add_fg, diff_add_word_bg, diff_del_bg, diff_del_fg,
-    diff_del_word_bg, diff_gutter_bg_add_light, diff_gutter_bg_del_light, diff_gutter_fg, diff_gutter_fg_light,
-    diff_hunk_bg, diff_meta_fg,
+    diff_del_word_bg, diff_gutter_fg, diff_meta_fg,
 };
-pub use vtcode_commons::styling::DiffColorPalette;
 
 use crate::tui::ui::syntax_highlight::{DiffScopeBackgroundRgbs, diff_scope_background_rgbs};
 use crate::tui::utils::diff_syntax::readable_diff_fg;
@@ -50,21 +48,21 @@ pub struct DiffRenderStyleContext {
 }
 
 impl DiffRenderStyleContext {
-    pub fn theme(self) -> DiffTheme {
+    pub(crate) fn theme(self) -> DiffTheme {
         self.theme
     }
 
-    pub fn level(self) -> DiffColorLevel {
+    pub(crate) fn level(self) -> DiffColorLevel {
         self.level
     }
 
     /// Stronger addition background for changed intraline spans.
-    pub fn add_word_bg(self) -> Option<AnstyleColor> {
+    pub(crate) fn add_word_bg(self) -> Option<AnstyleColor> {
         (self.level != DiffColorLevel::Ansi16).then(|| diff_add_word_bg(self.theme, self.level))
     }
 
     /// Stronger deletion background for changed intraline spans.
-    pub fn del_word_bg(self) -> Option<AnstyleColor> {
+    pub(crate) fn del_word_bg(self) -> Option<AnstyleColor> {
         (self.level != DiffColorLevel::Ansi16).then(|| diff_del_word_bg(self.theme, self.level))
     }
 }
@@ -287,7 +285,7 @@ pub(crate) fn row_takes_syntax(kind: DiffLineType, context: DiffRenderStyleConte
 /// Color-capable terminals use the row tint with the terminal's normal
 /// foreground. ANSI16 retains the bright foreground fallback because it
 /// cannot represent the tint.
-pub(crate) fn style_content(kind: DiffLineType, style_context: DiffRenderStyleContext) -> RatatuiStyle {
+fn style_content(kind: DiffLineType, style_context: DiffRenderStyleContext) -> RatatuiStyle {
     let bg = content_background(kind, style_context);
     let fg = indicator_fg(kind, style_context);
     match (kind, style_context.level, bg) {

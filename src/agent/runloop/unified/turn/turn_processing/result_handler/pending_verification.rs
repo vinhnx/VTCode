@@ -5,7 +5,7 @@ use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers;
 
 /// Outcome of accounting for one text response while verification is pending.
@@ -16,7 +16,7 @@ pub(crate) enum PendingVerificationTextOutcome {
     AutoVerify { command: String },
 }
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     /// Account for a text response while verification is pending.
     ///
     /// The answer is withheld until missing checks finish. The registry owns
@@ -29,7 +29,6 @@ impl TurnProcessingContext<'_> {
     pub(crate) fn handle_pending_verification_text_response(
         &mut self,
         repeated_tool_attempts: &mut helpers::LoopTracker,
-        _assistant_text: &str,
         turn_modified_files: &BTreeSet<PathBuf>,
     ) -> Result<PendingVerificationTextOutcome> {
         repeated_tool_attempts.mark_verification_pending();
@@ -80,14 +79,17 @@ impl TurnProcessingContext<'_> {
         repeated_tool_attempts: &mut helpers::LoopTracker,
         turn_modified_files: &BTreeSet<PathBuf>,
     ) -> Option<String> {
-        let max_failures = helpers::verification_max_consecutive_failures(self.vt_cfg);
-        if helpers::verification_auto_execute_enabled(self.vt_cfg)
+        let max_failures = helpers::verification_max_consecutive_failures(self.vt_cfg.as_ref());
+        if helpers::verification_auto_execute_enabled(self.vt_cfg.as_ref())
             && self.verification_execution_blocker(turn_modified_files).is_none()
             && self.session_stats.verification_consecutive_failures() < max_failures
             && repeated_tool_attempts.should_auto_execute_verifier()
         {
-            let command =
-                helpers::resolve_pending_verifier_command(self.vt_cfg, self.tool_registry, self.working_history);
+            let command = helpers::resolve_pending_verifier_command(
+                self.vt_cfg.as_ref(),
+                self.tool_registry,
+                self.working_history,
+            );
             return command.or_else(|| {
                 repeated_tool_attempts
                     .pending_verifier_session_id

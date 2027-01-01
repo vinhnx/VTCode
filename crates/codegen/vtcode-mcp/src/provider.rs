@@ -356,14 +356,6 @@ impl McpProvider {
         self.refresh_resources_shared(allowlist, timeout).await
     }
 
-    pub(super) async fn refresh_resources(
-        &self,
-        allowlist: &McpAllowListConfig,
-        timeout: Option<Duration>,
-    ) -> Result<Vec<McpResourceInfo>> {
-        Ok(self.refresh_resources_shared(allowlist, timeout).await?.as_ref().clone())
-    }
-
     async fn refresh_resources_shared(
         &self,
         allowlist: &McpAllowListConfig,

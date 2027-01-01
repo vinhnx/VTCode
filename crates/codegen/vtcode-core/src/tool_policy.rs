@@ -18,19 +18,15 @@ mod mcp;
 mod model;
 mod shell_approval;
 
-pub use self::alternative::{
-    AlternativeArgsPolicy, AlternativeDefaultPolicy, AlternativeToolPolicy, AlternativeToolPolicyConfig,
-};
-
 pub use self::manager::ToolPolicyManager;
 pub use self::mcp::{McpPolicyStore, McpProviderPolicy};
+pub(crate) use self::model::APPROVAL_CACHE_TTL_SECS;
+pub(crate) use self::model::ToolExecutionDecision;
 pub use self::model::{
-    APPROVAL_CACHE_MAX_ENTRIES, APPROVAL_CACHE_TTL_SECS, ApprovalCacheConfig, ApprovalCacheEntry, ApprovalCacheKind,
-    PermissionPromptHandler, ToolConstraints, ToolExecutionDecision, ToolPolicyConfig, epoch_secs_now,
+    ApprovalCacheConfig, ApprovalCacheEntry, ApprovalCacheKind, ToolConstraints, ToolPolicyConfig, epoch_secs_now,
 };
 pub use self::shell_approval::{
-    DEFAULT_APPROVAL_SCOPE_SIGNATURE, KNOWN_MUTATING_COMMANDS, MUTATING_OPTION_HINTS, SHELL_APPROVAL_SCOPE_MARKER,
-    command_looks_like_readonly_path_query, is_probable_workspace_path, shell_command_words_match_prefix,
+    DEFAULT_APPROVAL_SCOPE_SIGNATURE, command_looks_like_readonly_path_query, shell_command_words_match_prefix,
     shell_program_basename, split_shell_approval_entry, strip_default_approval_scope,
 };
 

@@ -104,7 +104,7 @@ pub async fn handle_skills_ref_list(path: Option<&Path>) -> Result<()> {
         && let Ok(home) = vtcode_core::skills::system::bundled_skills_home()
     {
         let system_root = vtcode_core::skills::system::system_cache_root_dir(&home);
-        result.skills.retain(|skill| !skill.path().starts_with(&system_root));
+        result.skills.retain(|skill| !skill.path.starts_with(&system_root));
     }
 
     println!("Discovered {} skills:\n", result.skills.len() + result.tools.len());
@@ -113,7 +113,7 @@ pub async fn handle_skills_ref_list(path: Option<&Path>) -> Result<()> {
     if !result.skills.is_empty() {
         println!("Traditional Skills:");
         for skill_ctx in &result.skills {
-            let manifest = skill_ctx.manifest();
+            let manifest = &skill_ctx.manifest;
             println!("  {} - {}", manifest.name, manifest.description);
         }
         println!();

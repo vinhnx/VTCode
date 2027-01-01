@@ -12,13 +12,7 @@ categories = ["development-tools", "command-line-utilities"]
 keywords = ["vtcode", "vt", "cross-platform", "shell", "bash-runner"]
 
 [features]
-default = ["std-process", "powershell-process"]
-std-process = []
-powershell-process = []
-dry-run = []
-pure-rust = []
-serde-errors = ["dep:serde"]
-exec-events = ["dep:vtcode-exec-events", "dep:parking_lot"]
+default = []
 # Native posix_spawn adapter for portable-pty children (pty_spawn module).
 portable-pty = ["dep:portable-pty"]
 
@@ -26,10 +20,6 @@ portable-pty = ["dep:portable-pty"]
 anyhow = { workspace = true }
 bytes = "1.11"
 hashbrown = { workspace = true }
-parking_lot = { version = "0.13", optional = true }
-path-clean = { workspace = true }
-shell-escape = "0.1"
-shell-words = { workspace = true }
 tokio = { workspace = true, features = [
     "sync",
     "macros",
@@ -42,8 +32,6 @@ tokio = { workspace = true, features = [
 ] }
 vtcode-commons = { workspace = true }
 portable-pty = { workspace = true, optional = true }
-serde = { workspace = true, features = ["derive"], optional = true }
-vtcode-exec-events = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
@@ -62,10 +50,6 @@ workspace = true
 [dev-dependencies]
 assert_fs = { workspace = true }
 serial_test = { workspace = true }
-
-[[example]]
-name = "dry_run"
-required-features = ["dry-run"]
 
 [package.metadata.docs.rs]
 all-features = true

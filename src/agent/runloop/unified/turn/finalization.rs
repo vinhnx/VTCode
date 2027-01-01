@@ -198,15 +198,14 @@ pub(super) async fn finalize_session(
 
     let hooks_future = async {
         let Some(hooks) = lifecycle_hooks else {
-            return (Vec::new(), None);
+            return Vec::new();
         };
         let hook_budget = interrupt_budget(interrupt_exit, std::time::Duration::from_secs(3));
         match tokio::time::timeout(hook_budget, hooks.run_session_end(turn_id, session_end_reason)).await {
-            Ok(Ok(messages)) => (messages, None),
-            Ok(Err(err)) => (Vec::new(), Some(err)),
+            Ok(messages) => messages,
             Err(_elapsed) => {
                 tracing::warn!("Session end hooks timed out, skipping");
-                (Vec::new(), None)
+                Vec::new()
             }
         }
     };
@@ -231,7 +230,7 @@ pub(super) async fn finalize_session(
             Ok(Ok(())) => {}
         }
     };
-    let ((hook_messages, hook_error), ()) = tokio::join!(hooks_future, mcp_future);
+    let (hook_messages, ()) = tokio::join!(hooks_future, mcp_future);
 
     handle.shutdown();
     set_global_notification_hook_engine(None);
@@ -268,14 +267,10 @@ pub(super) async fn finalize_session(
 
     set_tui_mode(false);
 
-    if let Some(err) = hook_error {
-        renderer.line(MessageStyle::Error, &format!("Failed to run session end hooks: {err}"))?;
-    } else {
-        render_hook_messages(renderer, &hook_messages)?;
-    }
+    render_hook_messages(renderer, &hook_messages);
 
     // Phase 4 Telemetry: Report Resilience Metrics
-    let open_circuits = session_stats.circuit_breaker.get_open_circuits();
+    let open_circuits = session_stats.circuit_breaker.open_circuits();
     if !open_circuits.is_empty() {
         renderer.line(MessageStyle::Warning, &format!("Open Circuit Breakers ({}):", open_circuits.len()))?;
         for tool in &open_circuits {

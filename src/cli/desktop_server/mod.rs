@@ -49,11 +49,11 @@ use vtcode_webmcp::runtime::{
 use vtcode_webmcp::{FileChange, FilesystemWorkspace};
 
 use crate::agent::agents::{ResumeSession, load_resume_session};
-use crate::agent::runloop::unified::QueuedInput;
 use crate::agent::runloop::unified::stop_requests::StopHandleSlot;
 use crate::agent::runloop::unified::turn::run_single_agent_loop_unified_with_host;
 use crate::agent::runloop::unified::webmcp::{WebmcpListener, browser_workspace, configured_origins};
 use crate::startup::StartupContext;
+use vtcode_ui::tui::queue::QueuedInput;
 
 mod cancel;
 #[cfg(test)]
@@ -246,7 +246,7 @@ struct ServiceContext {
 pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> Result<()> {
     // The desktop frontend maps interaction and turn events to its own in-app
     // toasts and OS banners. Other backend notifications remain enabled.
-    vtcode_core::notifications::set_global_frontend_notification_ownership(true);
+    vtcode_core::notifications::set_global_frontend_notification_ownership();
     let workspace = vtcode_commons::paths::canonicalize(&startup.workspace)
         .with_context(|| format!("failed to resolve workspace {}", startup.workspace.display()))?;
     let (notifications, mut notification_rx) = mpsc::channel(protocol::DEFAULT_QUEUE_CAPACITY);

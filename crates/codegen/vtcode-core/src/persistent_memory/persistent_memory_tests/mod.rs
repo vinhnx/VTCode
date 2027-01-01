@@ -2,7 +2,6 @@ pub(super) use super::*;
 pub(super) use crate::llm::provider::{
     FinishReason, LLMError, LLMNormalizedStream, LLMProvider, LLMRequest, LLMResponse, NormalizedStreamEvent,
 };
-pub(super) use crate::llm::resolve_api_key_for_model_route;
 pub(super) use async_trait::async_trait;
 pub(super) use futures::stream;
 pub(super) use std::sync::Mutex;
@@ -146,15 +145,8 @@ impl LLMProvider for StreamingOnlyMemoryProvider {
             response: Box::new(LLMResponse {
                 content: Some(self.response.to_string()),
                 model: "stub-model".to_string(),
-                tool_calls: None,
-                usage: None,
                 finish_reason: FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             }),
         })])))
     }

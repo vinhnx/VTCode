@@ -39,7 +39,7 @@ async fn auto_permission_headless_fallback_returns_blocked_summary() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -96,12 +96,7 @@ async fn auto_permission_interactive_fallback_notice_is_emitted_once() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::Reject(RejectConfig {
-                sandbox_approval: true,
-                rules: true,
-                request_permissions: true,
-                mcp_elicitations: true,
-            }))
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -128,12 +123,7 @@ async fn auto_permission_interactive_fallback_notice_is_emitted_once() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::Reject(RejectConfig {
-                sandbox_approval: true,
-                rules: true,
-                request_permissions: true,
-                mcp_elicitations: true,
-            }))
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -171,7 +161,7 @@ async fn full_access_approves_promptable_commands_but_preserves_explicit_denials
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_safety_approval_justification(Some("requires approval".into()))
             .build(),
         tools::UNIFIED_EXEC,
@@ -202,7 +192,7 @@ async fn full_access_approves_promptable_commands_but_preserves_explicit_denials
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .build(),
         tools::UNIFIED_EXEC,
         Some(&json!({"action": "run", "command": "echo hello"})),
@@ -250,7 +240,7 @@ async fn call_under_prompt_policy(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(skip_confirmations)
             .with_safety_approval_justification(safety_flagged.then(|| "Destructive operation".to_string()))
             .build(),
@@ -324,7 +314,7 @@ async fn once_approval_for_one_command_does_not_approve_other_commands() {
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_tool_permission_cache(&permission_cache)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,

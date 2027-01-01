@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::core_tui::app::session::AppSession;
 
 #[test]
 fn transcript_progress_keeps_git_branch_and_status_in_the_footer() {
@@ -51,7 +52,7 @@ fn transcript_progress_keeps_git_branch_and_status_in_the_footer() {
 #[test]
 fn git_branches_with_activity_words_remain_static_footer_context() {
     for status in ["git: fix/blocked | *", "fix/blocked*", "fix/blocked✓"] {
-        let mut session = Session::new(InlineTheme::default(), None, 20);
+        let mut session = AppSession::new(InlineTheme::default(), None, 20);
         session.appearance.hide_header = false;
         session.handle_command(InlineCommand::SetConfiguredInputStatus { left: Some(status.to_owned()), right: None });
         assert!(!session.is_running_activity(), "Git status must not claim input authority: {status}");
@@ -128,7 +129,7 @@ fn configured_custom_status_and_hidden_mode_survive_progress_and_runtime_updates
 }
 #[test]
 fn transcript_progress_suppresses_legacy_tool_status_in_the_footer() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running tool: edit_file".to_owned()),
         right: Some("10:30".to_owned()),
@@ -146,7 +147,7 @@ fn transcript_progress_suppresses_legacy_tool_status_in_the_footer() {
 }
 #[test]
 fn transcript_progress_retains_git_through_tool_status_and_clears_removed_context() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session.handle_command(InlineCommand::SetConfiguredInputStatus {
         left: Some("topic/retained*".to_owned()),
         right: Some("10:30".to_owned()),
@@ -181,7 +182,7 @@ fn transcript_progress_retains_git_through_tool_status_and_clears_removed_contex
 #[test]
 fn progress_footer_fallback_tracks_current_frame_even_without_a_transcript_body() {
     for static_label in [false, true] {
-        let mut session = Session::new(InlineTheme::default(), None, 20);
+        let mut session = AppSession::new(InlineTheme::default(), None, 20);
         session.appearance.screen_reader_mode = static_label;
         session.handle_command(InlineCommand::SetConfiguredInputStatus {
             left: Some("topic/footer*".to_owned()),

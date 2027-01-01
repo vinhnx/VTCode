@@ -83,19 +83,20 @@ impl LiveActionContext {
         let handle = &self.handle;
         match action {
             LiveAction::ExecSession { id, action } => {
-                let registry = self.registry();
-                let exec_sessions = registry.as_ref().map(ToolRegistry::exec_session_manager);
-                exec_session_actions::run(renderer, handle, exec_sessions.as_ref(), &id, action).await?;
+                let Some(registry) = self.ready_registry(renderer)? else {
+                    return Ok(());
+                };
+                let exec_sessions = registry.exec_session_manager();
+                exec_session_actions::run(renderer, handle, &exec_sessions, &id, action).await?;
                 // The row shows the result now, not at the next periodic refresh.
-                if let (Some(registry), Some(exec_sessions)) = (registry, exec_sessions) {
-                    refresh_local_agents(handle, registry.subagent_controller().as_ref(), exec_sessions).await?;
+                refresh_local_agents(handle, registry.subagent_controller().as_ref(), exec_sessions).await
+            }
+            LiveAction::ForceCancel => match self.ready_registry(renderer)? {
+                Some(registry) => {
+                    exec_session_actions::force_cancel(renderer, &registry, self.state.is_force_kill()).await
                 }
-                Ok(())
-            }
-            LiveAction::ForceCancel => {
-                let registry = self.registry();
-                exec_session_actions::force_cancel(renderer, registry.as_ref(), None, self.state.is_force_kill()).await
-            }
+                None => Ok(()),
+            },
             LiveAction::ReportBackground(result) => {
                 exec_session_actions::show_background_result(renderer, handle, result)
             }

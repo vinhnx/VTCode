@@ -145,7 +145,6 @@ impl Session {
         {
             let placeholder_style = InlineTextStyle {
                 color: self.placeholder_color(),
-                bg_color: None,
                 effects: Effects::new(),
                 ..InlineTextStyle::default()
             };
@@ -200,7 +199,6 @@ impl Session {
                 let ghost_style = ratatui_style_from_inline(
                     &InlineTextStyle {
                         color: self.placeholder_color(),
-                        bg_color: None,
                         effects: Effects::ITALIC,
                         ..InlineTextStyle::default()
                     },
@@ -210,7 +208,6 @@ impl Session {
             } else if let Some(placeholder) = &self.placeholder {
                 let placeholder_style = self.placeholder_style.clone().unwrap_or(InlineTextStyle {
                     color: self.placeholder_color(),
-                    bg_color: None,
                     effects: Effects::ITALIC,
                     ..InlineTextStyle::default()
                 });
@@ -279,7 +276,7 @@ impl Session {
     /// text around it stays in the layout so the composer grows and scrolls as
     /// the user types. `None` while the cursor is inside the block (editing
     /// shows the full text) or when no qualifying range is tracked.
-    pub(super) fn compact_paste_display(&self) -> Option<String> {
+    fn compact_paste_display(&self) -> Option<String> {
         if !self.input_compact_mode || self.input_manager.cursor() != self.input_manager.content().len() {
             return None;
         }
@@ -346,7 +343,6 @@ impl Session {
             let ghost_style = ratatui_style_from_inline(
                 &InlineTextStyle {
                     color: self.placeholder_color(),
-                    bg_color: None,
                     effects: Effects::ITALIC,
                     ..InlineTextStyle::default()
                 },

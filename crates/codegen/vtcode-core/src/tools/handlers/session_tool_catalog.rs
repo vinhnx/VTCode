@@ -5,13 +5,12 @@ use crate::config::loader::VTCodeConfig;
 use crate::config::models::Provider;
 use crate::config::types::CapabilityLevel;
 use crate::llm::provider::{ToolDefinition, ToolNamespace, ToolSearchAlgorithm};
-use crate::llm::providers::gemini::wire::FunctionDeclaration;
 use crate::tool_policy::ToolPolicy;
 #[cfg(test)]
 use crate::tools::handlers::compact::compact_tool_description;
 use crate::tools::handlers::compact::{MCP_TOOL_DESCRIPTION_MAX_LEN, compact_parameters};
 use crate::tools::mcp::MCP_QUALIFIED_TOOL_PREFIX;
-use crate::tools::registry::{ToolHandler as RegistryToolHandler, ToolRegistration};
+use crate::tools::registry::ToolRegistration;
 use crate::tools::tool_intent::ToolSurfaceKind;
 use crate::utils::tool_name_parsing::parse_canonical_mcp_tool_name;
 use rustc_hash::FxHashSet;
@@ -20,12 +19,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 use vtcode_commons::tokens::heuristic_tokens_from_byte_len;
-use vtcode_utility_tool_specs::{
-    parse_tool_input_schema, with_max_output_tokens_parameter, with_output_fields_parameter,
-};
+use vtcode_utility_tool_specs::{with_max_output_tokens_parameter, with_output_fields_parameter};
 
 use super::session_tool_projection::{ToolEntryProjection, ToolProjectionCache};
-use super::tool_handler::{ConfiguredToolSpec, ResponsesApiTool, ToolSpec};
 
 pub use crate::config::ToolProfile;
 pub use crate::tools::registry::ToolCatalogSource;
@@ -57,7 +53,7 @@ impl SessionSurface {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ToolModelCapabilities {
     /// Whether the model supports the native `apply_patch` tool.
-    pub supports_apply_patch_tool: bool,
+    pub(crate) supports_apply_patch_tool: bool,
 }
 
 impl ToolModelCapabilities {
@@ -130,7 +126,10 @@ pub struct DeferredToolPolicy {
 impl DeferredToolPolicy {
     /// Creates a policy for Anthropic's tool search.
     #[must_use]
-    pub fn anthropic(algorithm: ToolSearchAlgorithm, always_available_tools: impl IntoIterator<Item = String>) -> Self {
+    pub(crate) fn anthropic(
+        algorithm: ToolSearchAlgorithm,
+        always_available_tools: impl IntoIterator<Item = String>,
+    ) -> Self {
         Self {
             search_kind: Some(DeferredToolSearchKind::Anthropic(algorithm)),
             always_available_tools: always_available_tools.into_iter().collect(),
@@ -267,25 +266,25 @@ pub fn anthropic_native_memory_enabled_for_runtime(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionToolsConfig {
     /// The execution surface (interactive, agent runner, ACP).
-    pub surface: SessionSurface,
+    pub(crate) surface: SessionSurface,
     /// Minimum capability level required for tools to be visible.
-    pub capability_level: CapabilityLevel,
+    pub(crate) capability_level: CapabilityLevel,
     /// Documentation detail mode for tool descriptions.
-    pub documentation_mode: ToolDocumentationMode,
+    pub(crate) documentation_mode: ToolDocumentationMode,
     /// Whether the planning workflow is active.
-    pub planning_active: bool,
+    pub(crate) planning_active: bool,
     /// Whether the request_user_input tool is enabled.
-    pub request_user_input_enabled: bool,
+    pub(crate) request_user_input_enabled: bool,
     /// Model-specific capabilities.
-    pub model_capabilities: ToolModelCapabilities,
+    pub(crate) model_capabilities: ToolModelCapabilities,
     /// Policy for deferred tool loading.
-    pub deferred_tool_policy: DeferredToolPolicy,
+    pub(crate) deferred_tool_policy: DeferredToolPolicy,
     /// Whether Anthropic native memory is enabled.
-    pub anthropic_native_memory_enabled: bool,
+    pub(crate) anthropic_native_memory_enabled: bool,
     /// Model-facing tool profile.
-    pub tool_profile: ToolProfile,
+    pub(crate) tool_profile: ToolProfile,
     /// The user turned computer use on, so every profile offers its tool.
-    pub computer_use_enabled: bool,
+    pub(crate) computer_use_enabled: bool,
 }
 
 impl SessionToolsConfig {
@@ -352,34 +351,30 @@ pub enum CatalogToolKind {
 #[derive(Debug, Clone)]
 pub struct ToolCatalogEntry {
     /// Name exposed to the LLM.
-    pub public_name: String,
+    pub(crate) public_name: String,
     /// Internal registration name.
-    pub registration_name: String,
+    pub(crate) registration_name: String,
     /// Tool description.
-    pub description: String,
+    pub(crate) description: String,
     /// JSON Schema for tool parameters.
-    pub parameters: Value,
+    pub(crate) parameters: Value,
     /// Alternative names for the tool.
-    pub aliases: Vec<String>,
+    pub(crate) aliases: Vec<String>,
     /// Minimum capability level required to use this tool.
-    pub capability: CapabilityLevel,
+    pub(crate) capability: CapabilityLevel,
     /// Default permission policy for this tool.
-    pub default_permission: ToolPolicy,
-    /// Whether this tool supports parallel execution.
-    pub supports_parallel_tool_calls: bool,
+    pub(crate) default_permission: ToolPolicy,
     /// Source of this tool in the catalog.
-    pub source: ToolCatalogSource,
+    pub(crate) source: ToolCatalogSource,
     /// The kind of tool (function or apply_patch).
-    pub kind: CatalogToolKind,
-    /// The configured tool specification.
-    pub configured_spec: ConfiguredToolSpec,
+    pub(crate) kind: CatalogToolKind,
     /// Optional per-tool description length cap. When set, overrides the
     /// documentation mode's default max length. Used for MCP tools whose
     /// descriptions can be arbitrarily long.
-    pub max_description_length: Option<usize>,
+    pub(crate) max_description_length: Option<usize>,
     /// Namespace grouping derived from the registration (currently only MCP
     /// tools, keyed by server name). `None` for core/builtin tools.
-    pub namespace: Option<ToolNamespace>,
+    pub(crate) namespace: Option<ToolNamespace>,
 }
 
 /// A simplified tool schema entry for serialization.
@@ -408,7 +403,7 @@ impl Default for SessionToolCatalog {
 
 impl SessionToolCatalog {
     /// Creates a new catalog from the given entries.
-    pub fn new(entries: Vec<ToolCatalogEntry>) -> Self {
+    pub(crate) fn new(entries: Vec<ToolCatalogEntry>) -> Self {
         let projection_cache = Arc::new(ToolProjectionCache::new(entries.len()));
         Self { entries, projection_cache }
     }
@@ -428,7 +423,7 @@ impl SessionToolCatalog {
     }
 
     /// Returns the names of all public tools visible with the given config.
-    pub fn public_tool_names(&self, config: SessionToolsConfig) -> Vec<String> {
+    pub(crate) fn public_tool_names(&self, config: SessionToolsConfig) -> Vec<String> {
         self.visible_entry_indices(&config)
             .into_iter()
             .map(|index| self.entries[index].public_name.clone())
@@ -447,18 +442,6 @@ impl SessionToolCatalog {
                     description: self.description_for_entry(entry, projection, &config).to_owned(),
                     parameters: self.parameters_for_entry(entry, projection, &config),
                 }
-            })
-            .collect()
-    }
-
-    /// Returns Gemini function declarations for all visible tools.
-    pub fn function_declarations(&self, config: SessionToolsConfig) -> Vec<FunctionDeclaration> {
-        self.schema_entries(config)
-            .into_iter()
-            .map(|entry| FunctionDeclaration {
-                name: entry.name,
-                description: entry.description,
-                parameters: entry.parameters,
             })
             .collect()
     }
@@ -535,7 +518,7 @@ impl SessionToolCatalog {
                     let mut tool =
                         ToolDefinition::apply_patch(self.description_for_entry(entry, projection, &config).to_owned());
                     if defer_loading && !expose_tools_directly {
-                        tool = tool.with_defer_loading(true);
+                        tool = tool.with_defer_loading();
                         has_deferred_tools = true;
                     }
                     tools.push(tool);
@@ -551,7 +534,7 @@ impl SessionToolCatalog {
                         )
                     };
                     if defer_loading && !expose_tools_directly {
-                        tool = tool.with_defer_loading(true);
+                        tool = tool.with_defer_loading();
                         has_deferred_tools = true;
                         // Namespace metadata is only attached to deferred
                         // tools. It never reaches the wire payload (provider
@@ -575,11 +558,6 @@ impl SessionToolCatalog {
         }
 
         tools
-    }
-
-    /// Returns the schema entry for a tool by name.
-    pub fn schema_for_name(&self, name: &str, config: SessionToolsConfig) -> Option<ToolSchemaEntry> {
-        self.schema_entries(config).into_iter().find(|entry| entry.name == name)
     }
 
     pub(crate) fn entries(&self) -> &[ToolCatalogEntry] {

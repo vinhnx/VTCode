@@ -227,7 +227,7 @@ pub(crate) enum ComputerTurnProposal {
 /// Progress streams against the caller-supplied outer row identity, exactly
 /// as the wrapper supplies it in production.
 #[cfg(test)]
-pub(crate) async fn run_computer_turn<Fut>(
+async fn run_computer_turn<Fut>(
     provider: &dyn LLMProvider,
     request: LLMRequest,
     config: &ComputerUseConfig,

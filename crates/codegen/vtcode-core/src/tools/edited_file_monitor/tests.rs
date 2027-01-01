@@ -240,47 +240,6 @@ async fn clears_conflict_state_when_disk_returns_to_read_snapshot() -> Result<()
 }
 
 #[tokio::test]
-async fn stale_path_queries_expose_external_change_without_clearing_state() -> Result<()> {
-    let temp = TempDir::new()?;
-    let file = temp.path().join("sample.txt");
-    std::fs::write(&file, "before\n")?;
-    let monitor = EditedFileMonitor::new();
-
-    monitor.track_read(&file).await?;
-    let tracked_paths = monitor.tracked_paths();
-    assert_eq!(tracked_paths.len(), 1);
-    let tracked_path = tracked_paths[0].clone();
-    assert!(monitor.stale_tracked_paths().is_empty());
-
-    std::fs::write(&file, "external\n")?;
-    monitor.debug_process_path_change(&file).await?;
-
-    let freshness = monitor.tracked_path_freshness();
-    assert_eq!(freshness.len(), 1);
-    assert_eq!(freshness[0].path, tracked_path);
-    assert!(freshness[0].is_stale);
-    assert!(freshness[0].fingerprint.is_some());
-    assert_eq!(monitor.stale_tracked_paths(), vec![freshness[0].path.clone()]);
-    assert_eq!(monitor.tracked_path_fingerprint(&freshness[0].path), freshness[0].fingerprint);
-    Ok(())
-}
-
-#[tokio::test]
-async fn untracked_event_leaves_no_tracked_state() -> Result<()> {
-    let temp = TempDir::new()?;
-    let sibling = temp.path().join("untracked.log");
-    std::fs::write(&sibling, "build output\n")?;
-    let monitor = EditedFileMonitor::new();
-
-    // No `track_read` — the path was never read or written by the agent, so
-    // the event must be dropped before any file snapshot is taken.
-    monitor.debug_process_path_change(&sibling).await?;
-
-    assert!(monitor.tracked_paths().is_empty());
-    Ok(())
-}
-
-#[tokio::test]
 async fn untracked_sibling_event_does_not_block_tracked_processing() -> Result<()> {
     let temp = TempDir::new()?;
     let file = temp.path().join("tracked.txt");

@@ -282,7 +282,7 @@ impl OpenAIProvider {
         clippy::too_many_arguments,
         reason = "Intentional compatibility, platform, test, or API-shape suppression."
     )]
-    pub fn from_custom_config(
+    pub(crate) fn from_custom_config(
         provider_key: String,
         display_name: String,
         api_key: Option<String>,
@@ -323,12 +323,6 @@ impl OpenAIProvider {
 
     pub(crate) fn with_api_format_override(mut self, api_format: Option<CustomProviderApiFormat>) -> Self {
         self.api_format_override = api_format;
-        self
-    }
-
-    /// Set an optional context window override for a custom provider.
-    pub fn with_context_window(mut self, context_window: Option<usize>) -> Self {
-        self.context_window_override = context_window;
         self
     }
 
@@ -673,10 +667,6 @@ impl OpenAIProvider {
             include_encrypted_reasoning: false,
             hosted_shell: self.hosted_shell_for_model(&request.model),
             include_structured_history_in_input: true,
-            preserve_structured_history_on_replay: false,
-            preserve_assistant_phase_on_replay: false,
-            reasoning_context: None,
-            safety_identifier: None,
             include_structured_output: true,
         };
 
@@ -706,6 +696,13 @@ impl OpenAIProvider {
         self.record_persistent_deadline_from_output(&response_json);
         let response = parse_responses_completion(response_json, model.clone(), true)?;
         Ok(Self::normalize_reasoning_output(&model, response))
+    }
+
+    #[cfg(test)]
+    /// Set an optional context window override for a custom provider.
+    fn with_context_window(mut self, context_window: Option<usize>) -> Self {
+        self.context_window_override = context_window;
+        self
     }
 }
 

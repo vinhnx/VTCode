@@ -12,11 +12,7 @@ use crate::desktop::files::FileEntry;
 
 /// Tree rows for the entries under `parent`, with expanded directories
 /// expanded. Entries keep their scan order at every level.
-pub(super) fn file_tree_items(
-    entries: &[FileEntry],
-    parent: Option<&str>,
-    expanded: &HashSet<String>,
-) -> Vec<TreeItem> {
+pub(super) fn file_tree_items(entries: &[FileEntry], expanded: &HashSet<String>) -> Vec<TreeItem> {
     // Group once by parent directory so each level below walks only its own
     // children instead of re-scanning every entry; pushes preserve entry
     // order within each level, and output order never depends on map order.
@@ -27,7 +23,7 @@ pub(super) fn file_tree_items(
             .or_default()
             .push(entry);
     }
-    file_tree_items_grouped(&by_parent, parent, expanded)
+    file_tree_items_grouped(&by_parent, None, expanded)
 }
 
 fn file_tree_items_grouped(

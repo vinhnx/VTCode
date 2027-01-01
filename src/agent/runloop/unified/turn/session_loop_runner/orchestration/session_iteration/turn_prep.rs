@@ -1,104 +1,54 @@
-//! Turn preparation gate for the session interaction loop.
-//!
-//! Validates the next turn input, splits runtime borrows, captures the
-//! refused-turn rollback, prepares the prompt checkpoint lease, and injects
-//! transient system notes before request execution.
+//! Turn preparation: validate the input, capture the refused-turn rollback,
+//! take the prompt checkpoint, and inject transient system notes.
 
-use std::collections::BTreeSet;
-use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Result;
-use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
-use vtcode_commons::ui_protocol::ActivityState;
-use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
-use vtcode_core::core::agent::runtime::{AgentRuntime, RuntimeSteering};
+use vtcode_commons::ui_protocol::{ActivityState, ProgressPhase};
 use vtcode_core::core::agent::snapshots::{
     PromptCheckpointLease, checkpoint_failure_is_recoverable, classify_begin_prompt_error,
 };
+use vtcode_core::exec::events::planning::PlanningOutcome;
+use vtcode_core::exec::events::{HarnessEventKind, InputOrigin};
 use vtcode_core::hooks::SessionEndReason;
 use vtcode_core::llm::provider::Message;
-use vtcode_core::tools::ToolRegistry;
 use vtcode_core::utils::session_archive::SessionMessage;
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
-use vtcode_ui::tui::app::{InlineHandle, ProgressGuard};
-
-mod stages;
+use vtcode_tui_runtime::utils::ansi::MessageStyle;
+use vtcode_ui::tui::app::ProgressGuard;
 
 use super::super::super::support::{
-    RefusedTurnRollback, ack_peer_messages, build_unrelated_dirty_worktree_note, checkpoint_unavailable_notice,
-    degraded_checkpoint_warning, prepare_transient_turn_notes, restore_kept_prompt, skipped_paths_turn_warning,
+    PeerMessageDelivery, RefusedTurnRollback, ack_peer_messages, build_unrelated_dirty_worktree_note,
+    checkpoint_unavailable_notice, degraded_checkpoint_warning, prepare_transient_turn_notes, restore_kept_prompt,
+    skipped_paths_turn_warning,
 };
+use super::{Phase, Session, TurnExit, TurnInput, TurnOrigin};
 use crate::agent::runloop::unified::inline_events::harness::{
-    HarnessEventEmitter, harness_event, harness_session_message_event,
+    HarnessEventEmitter, harness_event, harness_session_message_event, turn_failed_event, turn_started_event,
 };
-use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
-use crate::agent::runloop::unified::state::CtrlCState;
-use crate::agent::runloop::unified::turn::background_completion::PendingBackgroundCompletions;
-use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
+use crate::agent::runloop::unified::planning_workflow::recovery_state;
+use crate::agent::runloop::unified::stop_requests::await_with_stop;
+use crate::agent::runloop::unified::turn::context::{TurnLoopResult, tracker_request_explicitly_adopts};
+use crate::agent::runloop::unified::turn::is_internal_harness_follow_up;
 
 /// No turn runs from here until the next one opens the steering window, so
 /// answer late steers now: rejection sends them to the queue.
-pub(super) fn end_steering(ctrl_c_state: &CtrlCState, runtime: &mut AgentRuntime, handle: &InlineHandle) {
-    ctrl_c_state.close_steering_window();
-    runtime.drain_rejected_steers();
-    handle.set_turn_active(false);
+pub(super) fn end_steering(s: &mut Session<'_>) {
+    s.ctrl_c_state.close_steering_window();
+    s.runtime.drain_rejected_steers();
+    s.handle.set_turn_active(false);
 }
 
-/// Mutable turn-preparation state threaded through the prep gate.
-pub(super) struct TurnPrep<'a> {
-    pub plan_session: &'a mut PlanningWorkflowSessionState,
-    pub renderer: &'a mut AnsiRenderer,
-    pub last_turn_result: &'a mut Option<RunLoopTurnLoopResult>,
-    pub session_end_reason: &'a mut SessionEndReason,
-    pub next_checkpoint_turn: &'a mut usize,
-    pub pending_background_completions: &'a mut PendingBackgroundCompletions,
-    pub pending_matrix_note: &'a mut Option<String>,
-    pub pending_monitor_note: &'a mut Option<String>,
-    pub tool_registry: &'a ToolRegistry,
-    pub goal_tracker: &'a crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
-    pub required_goal_activation: Option<uuid::Uuid>,
-    pub automatic_goal_limit: Option<u8>,
-    pub config: &'a CoreAgentConfig,
-    pub handle: &'a InlineHandle,
-    pub ctrl_c_state: &'a Arc<CtrlCState>,
-    pub ctrl_c_notify: &'a Arc<Notify>,
-    pub harness_emitter: &'a Option<HarnessEventEmitter>,
-    pub checkpoint_manager: &'a Option<vtcode_core::core::agent::snapshots::SnapshotManager>,
-    pub agent_touched_paths: &'a BTreeSet<PathBuf>,
-    pub turn_progress: &'a ProgressGuard,
-    pub next_turn_input: &'a str,
-    pub thread_id: &'a str,
-    pub turn_id: &'a str,
-    pub executing_approved_plan: bool,
-    pub active_task_follow_up: bool,
-    pub completed_turn_prompt_message_index: Option<usize>,
-    pub preparation_started_at: Instant,
-}
-
-/// How the interaction loop proceeds after turn preparation.
-#[allow(
-    clippy::large_enum_variant,
-    reason = "Matched immediately at the call site; never stored."
-)]
-pub(super) enum TurnPrepFlow<'a> {
-    ContinueLoop,
-    BreakLoop,
-    Proceed {
-        working_history: &'a mut Vec<Message>,
-        runtime_steering: &'a mut RuntimeSteering,
-        refused_turn_rollback: RefusedTurnRollback,
-        transient_system_notes: Vec<String>,
-        prompt_checkpoint_lease: Option<PromptCheckpointLease>,
-    },
+/// What an admitted turn must undo or release when it ends.
+pub(super) struct PreparedTurn {
+    pub rollback: RefusedTurnRollback,
+    pub transient_notes: Vec<String>,
+    _checkpoint: Option<PromptCheckpointLease>,
 }
 
 /// Preparation runs before the turn loop emits `turn.started`, so a reported
 /// prep failure opens the turn itself: every `turn.failed` has a start.
 fn emit_prep_failure(emitter: Option<&HarnessEventEmitter>, reports_terminal: bool, reason: &str) -> Result<()> {
-    use crate::agent::runloop::unified::inline_events::harness::{turn_failed_event, turn_started_event};
     if reports_terminal && let Some(emitter) = emitter {
         emitter.emit(turn_started_event())?;
         emitter.emit(turn_failed_event(reason, None))?;
@@ -106,147 +56,328 @@ fn emit_prep_failure(emitter: Option<&HarnessEventEmitter>, reports_terminal: bo
     Ok(())
 }
 
-/// Prepare the next turn: validate input, split borrows, checkpoint, notes.
-pub(super) async fn run_turn_prep<'a>(runtime: &'a mut AgentRuntime, gate: TurnPrep<'_>) -> Result<TurnPrepFlow<'a>> {
-    let TurnPrep {
-        plan_session,
-        renderer,
-        last_turn_result,
-        session_end_reason,
-        next_checkpoint_turn,
-        pending_background_completions,
-        pending_matrix_note,
-        pending_monitor_note,
-        tool_registry,
-        goal_tracker,
-        required_goal_activation,
-        automatic_goal_limit,
-        config,
-        handle,
-        ctrl_c_state,
-        ctrl_c_notify,
-        harness_emitter,
-        checkpoint_manager,
-        agent_touched_paths,
-        turn_progress,
-        next_turn_input,
-        thread_id,
-        turn_id,
-        executing_approved_plan,
-        active_task_follow_up,
-        completed_turn_prompt_message_index,
-        preparation_started_at,
-    } = gate;
+/// Stop waiting because the user did. Preparation has not admitted tools, so
+/// the request stays as a draft and needs a new submission.
+fn cancel_preparation(s: &mut Session<'_>, input: &TurnInput, rollback: &RefusedTurnRollback) -> TurnExit {
+    if !input.reports_terminal() {
+        rollback.apply(s.runtime.state.messages_mut());
+    }
+    if let Err(error) =
+        emit_prep_failure(s.harness_emitter.as_ref(), input.reports_terminal(), "turn cancelled during preparation")
+    {
+        return error.into();
+    }
+    s.handle
+        .set_placeholder(Some(vtcode_config::constants::ui::CHAT_INPUT_PLACEHOLDER_INTERRUPTED.to_owned()));
+    s.handle.set_activity_state(ActivityState::Idle);
+    s.last_turn_result = Some(TurnLoopResult::Cancelled);
+    if s.ctrl_c_state.is_exit_requested() {
+        s.session_end_reason = SessionEndReason::Exit;
+        return TurnExit::EndSession;
+    }
+    s.ctrl_c_state.mark_cancel_handled();
+    s.session_end_reason = SessionEndReason::Cancelled;
+    TurnExit::NextTurn
+}
 
-    let stages::AdmissionFlow::Proceed(parts) = stages::reset_and_begin_task(
-        runtime,
-        ctrl_c_state,
-        next_turn_input,
-        harness_emitter,
-        executing_approved_plan,
-        active_task_follow_up,
-        turn_id,
-        tool_registry,
-        completed_turn_prompt_message_index,
-    )?
-    else {
-        return Ok(TurnPrepFlow::ContinueLoop);
+/// Undo a turn whose goal changed before the turn was admitted.
+fn reject_superseded_goal(s: &mut Session<'_>, input: &TurnInput, rollback: &RefusedTurnRollback) -> TurnExit {
+    rollback.apply(s.runtime.state.messages_mut());
+    let reason = "goal changed or paused before turn admission";
+    if let Err(error) = emit_prep_failure(s.harness_emitter.as_ref(), input.reports_terminal(), reason) {
+        return error.into();
+    }
+    s.handle.set_activity_state(ActivityState::Idle);
+    TurnExit::NextTurn
+}
+
+/// Open the admission window for a new turn.
+///
+/// The prep drain rejects channel steers left over from the previous turn, and
+/// the matching unprocessed rows are abandoned so their inputs fall through to
+/// the ordinary queue exactly once when their events drain. Admitted rows stay:
+/// their intents may still sit in the FIFO for a later turn.
+fn open_admission(s: &mut Session<'_>) {
+    // Watermark before the drain: steers registered after this point land
+    // after the drain snapshot (another thread owns registration), so
+    // abandonment must retain them regardless of admission state.
+    let registered_after = s.ctrl_c_state.pending_steer_watermark();
+    s.runtime.drain_rejected_steers();
+    s.runtime.open_admission();
+    s.ctrl_c_state.open_steering_window();
+    // Admission alone does not mark a registry row (the outcome watcher marks
+    // it when the Steer event drains, which can lag a turn), so hand the
+    // abandonment every seq with a live admitted intent.
+    let (_, steering) = s.runtime.split_mut();
+    let admitted_seqs: Vec<u64> = steering
+        .pending_follow_up_intents_snapshot()
+        .iter()
+        .filter_map(|intent| intent.client_id())
+        .collect();
+    s.ctrl_c_state
+        .abandon_unadmitted_pending_steers(&admitted_seqs, registered_after);
+}
+
+fn begin_harness_task(s: &Session<'_>, input: &TurnInput) -> Result<()> {
+    let Some(emitter) = s.harness_emitter.as_ref() else {
+        return Ok(());
     };
-    let stages::TurnPrepParts {
-        working_history,
-        runtime_steering,
-        refused_turn_rollback,
-    } = *parts;
-    let reports_terminal = required_goal_activation.is_none() || !active_task_follow_up;
-    if !stages::check_required_goal_activation(
-        goal_tracker,
-        required_goal_activation,
-        &refused_turn_rollback,
-        working_history,
-        harness_emitter,
-        reports_terminal,
-        handle,
-    )
-    .await?
-    {
-        return Ok(TurnPrepFlow::ContinueLoop);
+    let origin = match input.origin {
+        TurnOrigin::ApprovedPlan => InputOrigin::PlanApproval,
+        _ if is_internal_harness_follow_up(&input.text) => InputOrigin::Continuation,
+        TurnOrigin::FollowUp | TurnOrigin::Goal(_) => InputOrigin::Correction,
+        TurnOrigin::User => InputOrigin::User,
+    };
+    let task_id = emitter.begin_task_turn(&s.turn_id, &input.text, origin)?;
+    if let Some(validator) = emitter.decision_validator() {
+        s.tool_registry.set_decision_evidence_validator(validator);
     }
-    let mut waiter = stages::PreparationWaiter::new(
-        ctrl_c_state,
-        ctrl_c_notify,
-        harness_emitter,
-        reports_terminal,
-        &refused_turn_rollback,
-        handle,
-        last_turn_result,
-        session_end_reason,
-    );
-    let (prompt_checkpoint_lease, mut transient_system_notes, peer_delivery) =
-        match stages::prepare_checkpoint_and_notes(
-            &mut waiter,
-            working_history,
-            checkpoint_manager,
-            handle,
-            completed_turn_prompt_message_index,
-            next_checkpoint_turn,
-            next_turn_input,
-            tool_registry,
-            harness_emitter,
-            renderer,
-            required_goal_activation,
-            reports_terminal,
-            &refused_turn_rollback,
-            config,
-            agent_touched_paths,
-            turn_progress,
-        )
-        .await?
-        {
-            stages::CheckpointNotesFlow::Proceed {
-                prompt_checkpoint_lease,
-                transient_system_notes,
-                peer_delivery,
-            } => (prompt_checkpoint_lease, transient_system_notes, peer_delivery),
-            stages::CheckpointNotesFlow::ContinueLoop => return Ok(TurnPrepFlow::ContinueLoop),
-            stages::CheckpointNotesFlow::BreakLoop => return Ok(TurnPrepFlow::BreakLoop),
-        };
-    if stages::apply_admitted_turn_state(
-        goal_tracker,
-        required_goal_activation,
-        automatic_goal_limit,
-        renderer,
-        harness_emitter,
-        &refused_turn_rollback,
-        working_history,
-        reports_terminal,
-        handle,
-        tool_registry,
-        executing_approved_plan,
-        next_turn_input,
-        active_task_follow_up,
-        plan_session,
-        pending_background_completions,
-        pending_matrix_note,
-        pending_monitor_note,
-        &mut transient_system_notes,
-        &peer_delivery,
-        config,
-        thread_id,
-        turn_id,
-        turn_progress,
-        preparation_started_at,
+    s.tool_registry.set_harness_task(Some(task_id));
+    Ok(())
+}
+
+enum PromptCheckpoint {
+    /// The turn may run, without rewind when there is no lease.
+    Ready(Option<PromptCheckpointLease>),
+    /// The turn must not run; the notice says why the prompt was kept.
+    PromptKept(String),
+}
+
+/// Disabled checkpoints skip the lease entirely: no lock, no capture, and the
+/// turn proceeds exactly like a checkpoint-less session.
+async fn begin_checkpoint(
+    s: &mut Session<'_>,
+    input: &TurnInput,
+    rollback: &RefusedTurnRollback,
+) -> Phase<PromptCheckpoint> {
+    let Some(manager) = s.checkpoint_manager.as_ref().filter(|manager| manager.enabled()) else {
+        return Ok(PromptCheckpoint::Ready(None));
+    };
+    s.handle.set_progress_phase(ProgressPhase::SavingCheckpoint);
+    let history = &s.runtime.state.messages;
+    let prefix = input.prompt_message_index.unwrap_or(history.len()).min(history.len());
+    let conversation: Vec<_> = history[..prefix].iter().map(SessionMessage::from).collect();
+    let session_id = s.harness_session_id();
+    let turn = s.next_checkpoint_turn;
+    let begun = await_with_stop(
+        &s.ctrl_c_state,
+        &s.ctrl_c_notify,
+        manager.begin_prompt_with_cancellation(turn, &session_id, &input.text, &conversation, CancellationToken::new()),
     )
-    .await?
-    {
-        return Ok(TurnPrepFlow::ContinueLoop);
+    .await;
+    match begun {
+        None => Err(cancel_preparation(s, input, rollback)),
+        Some(Ok(Some(lease))) => {
+            let skipped = lease.skipped_paths().filter(|skipped| !skipped.is_empty());
+            if let Some(emitter) = s.harness_emitter.as_ref() {
+                let suffix = skipped.map_or(String::new(), |skipped| format!(" ({} skipped)", skipped.total));
+                let _ = emitter.emit(harness_event(
+                    HarnessEventKind::SnapshotCreated,
+                    Some(format!("Before prompt {turn} snapshot saved{suffix}")),
+                    None,
+                    None,
+                    None,
+                ));
+            }
+            if let Some(skipped) = skipped {
+                tracing::warn!(skipped = %skipped.summary(), "Checkpoint skipped paths; turn proceeds degraded");
+                let _ = s.renderer.line(MessageStyle::Warning, &skipped_paths_turn_warning(skipped));
+            }
+            s.next_checkpoint_turn = turn.saturating_add(1);
+            Ok(PromptCheckpoint::Ready(Some(lease)))
+        }
+        // Cooperative cancellation: retain the prompt and retry rather than
+        // dropping the user's request.
+        Some(Ok(None)) => {
+            tracing::debug!("Checkpoint preparation cancelled; prompt retained in input");
+            Ok(PromptCheckpoint::PromptKept("Prompt kept — checkpoint cancelled. Retry when ready.".to_owned()))
+        }
+        // Deterministic failures (storage, capture, worker) carry no concurrent
+        // writer, so the turn proceeds without rewind for it instead of wedging
+        // the session. The counter stays: no record was written, so the turn-end
+        // snapshot keeps this turn's number.
+        Some(Err(error)) if checkpoint_failure_is_recoverable(classify_begin_prompt_error(&error)) => {
+            tracing::warn!(%error, "Checkpoint unavailable; proceeding without rewind for this turn");
+            let _ = s.renderer.line(MessageStyle::Warning, &degraded_checkpoint_warning(&error));
+            Ok(PromptCheckpoint::Ready(None))
+        }
+        Some(Err(error)) => {
+            tracing::warn!(%error, "Checkpoint unavailable; prompt retained in input");
+            Ok(PromptCheckpoint::PromptKept(checkpoint_unavailable_notice(&error).into_owned()))
+        }
     }
-    Ok(TurnPrepFlow::Proceed {
-        working_history,
-        runtime_steering,
-        refused_turn_rollback,
-        transient_system_notes,
-        prompt_checkpoint_lease,
-    })
+}
+
+fn keep_prompt(s: &mut Session<'_>, input: &TurnInput, rollback: &RefusedTurnRollback, notice: &str) -> TurnExit {
+    let _ = s.renderer.line(MessageStyle::Info, notice);
+    let history = s.runtime.state.messages_mut();
+    if input.reports_terminal() {
+        restore_kept_prompt(history, &s.handle, input.prompt_message_index, &input.text);
+    } else {
+        rollback.apply(history);
+        s.handle.set_activity_state(ActivityState::Idle);
+    }
+    if input.required_goal_activation.is_some() {
+        let reason = "goal turn checkpoint preparation did not complete";
+        if let Err(error) = emit_prep_failure(s.harness_emitter.as_ref(), input.reports_terminal(), reason) {
+            return error.into();
+        }
+    }
+    TurnExit::NextTurn
+}
+
+/// Apply request-scoped planning state only after the input is admitted.
+async fn begin_request(s: &mut Session<'_>, input: &TurnInput) -> Result<()> {
+    if is_internal_harness_follow_up(&input.text) {
+        return Ok(());
+    }
+    let approved_plan = matches!(input.origin, TurnOrigin::ApprovedPlan);
+    let follow_up = input.origin.is_follow_up();
+    s.tool_registry
+        .begin_tracker_request(approved_plan || tracker_request_explicitly_adopts(&input.text));
+    let planning_active = s.tool_registry.is_planning_active();
+    let typed_by_user = !follow_up
+        || s.runtime.state.messages.last().is_some_and(|message| {
+            message.metadata.as_ref().and_then(|metadata| metadata.source()) == Some("user_input")
+        });
+    if !approved_plan
+        && typed_by_user
+        && planning_active
+        && recovery_state::begin_user_revision(&mut s.plan_session.recovery)
+        && let Some(emitter) = s.harness_emitter.as_ref()
+    {
+        let event = recovery_state::checkpoint_event(&s.plan_session.recovery, &s.turn_run_id.0, &s.turn_id);
+        emitter.persist_checkpoint(&event).await?;
+    }
+    // An explicit user turn after a terminal plan rejection rearms the
+    // validation-repair budget. Planning mode parks recovery in
+    // AwaitingInput/AwaitingApproval; execution mode (no recovery cycle) sets a
+    // one-shot pending flag, taken last so nothing else consumes the rearm.
+    let planning_retry_ready = planning_active
+        && matches!(
+            s.plan_session.recovery.outcome,
+            PlanningOutcome::AwaitingInput | PlanningOutcome::AwaitingApproval
+        );
+    if !follow_up && (planning_retry_ready || s.plan_session.take_execution_plan_rejection_pending()) {
+        s.plan_session.begin_explicit_recovery_cycle_for_user_input();
+        if planning_active {
+            recovery_state::record_clarification(&mut s.plan_session.recovery, &input.text, false);
+        }
+    }
+    Ok(())
+}
+
+/// What woke this turn: finished background work, a matrix, or a monitor.
+async fn take_wake_note(s: &mut Session<'_>) -> Option<String> {
+    let mut completion = s.pending_background_completions.take_transient_note();
+    if let Some(note) = completion.as_mut()
+        && let Some(controller) = s.tool_registry.subagent_controller()
+        && let Some(awaited) = controller.awaited_agents_note().await
+    {
+        note.push_str(&awaited);
+    }
+    let notes: Vec<String> = [completion, s.pending_matrix_note.take(), s.pending_monitor_note.take()]
+        .into_iter()
+        .flatten()
+        .collect();
+    (!notes.is_empty()).then(|| notes.join("\n"))
+}
+
+/// Ack only after admission: a stop accepted before the notes reach history
+/// leaves the mail queued for redelivery instead of losing it.
+fn acknowledge_peer_mail(s: &Session<'_>, delivery: &PeerMessageDelivery) {
+    let received = ack_peer_messages(&s.config.workspace, &s.harness_session_id(), &delivery.pending);
+    let Some(emitter) = s.harness_emitter.as_ref() else {
+        return;
+    };
+    for receipt in &received {
+        let _ = emitter.emit(harness_session_message_event(
+            HarnessEventKind::SessionMessageReceived,
+            Some(format!("{} from session {}", receipt.kind_label, receipt.peer_session)),
+            Some(receipt.peer_session.clone()),
+            Some(receipt.message_id.clone()),
+        ));
+    }
+    for expired_id in &delivery.expired_ids {
+        let _ = emitter.emit(harness_session_message_event(
+            HarnessEventKind::SessionMessageExpired,
+            Some("peer message expired before delivery".to_string()),
+            None,
+            Some(expired_id.clone()),
+        ));
+    }
+}
+
+/// Prepare the next turn, or end it before it starts.
+pub(super) async fn prepare_turn(
+    s: &mut Session<'_>,
+    input: &TurnInput,
+    progress: &ProgressGuard,
+    started_at: Instant,
+) -> Phase<PreparedTurn> {
+    open_admission(s);
+    if input.text.trim().is_empty() {
+        return Err(TurnExit::NextTurn);
+    }
+    begin_harness_task(s, input)?;
+    let rollback = RefusedTurnRollback::capture(&s.runtime.state.messages, input.prompt_message_index, &input.text);
+    if let Some(expected) = input.required_goal_activation
+        && s.goal_tracker.lock().await.active_activation_id() != Some(expected)
+    {
+        return Err(reject_superseded_goal(s, input, &rollback));
+    }
+
+    let workspace = s.config.workspace.clone();
+    let touched = s.agent_touched_paths.clone();
+    let dirty_worktree = tokio::task::spawn_blocking(move || build_unrelated_dirty_worktree_note(&workspace, &touched));
+    let checkpoint_started_at = Instant::now();
+    let checkpoint = begin_checkpoint(s, input, &rollback).await?;
+    tracing::debug!(target: "vtcode.response_latency", operation_id = progress.operation().id(),
+        checkpoint_ms = checkpoint_started_at.elapsed().as_secs_f64() * 1000.0, "checkpoint preparation complete");
+    s.handle.set_progress_phase(ProgressPhase::PreparingContext);
+    let Some(dirty_worktree) = await_with_stop(&s.ctrl_c_state, &s.ctrl_c_notify, dirty_worktree).await else {
+        return Err(cancel_preparation(s, input, &rollback));
+    };
+    let lease = match checkpoint {
+        PromptCheckpoint::Ready(lease) => lease,
+        PromptCheckpoint::PromptKept(notice) => return Err(keep_prompt(s, input, &rollback, &notice)),
+    };
+    let dirty_note = dirty_worktree.map_err(anyhow::Error::from).flatten().unwrap_or_else(|error| {
+        tracing::warn!(%error, "Failed to inspect unrelated dirty worktree entries before turn");
+        None
+    });
+    let notes = prepare_transient_turn_notes(&s.config.workspace, &s.tool_registry, dirty_note);
+    let Some((mut transient_notes, peer_mail)) = await_with_stop(&s.ctrl_c_state, &s.ctrl_c_notify, notes).await else {
+        return Err(cancel_preparation(s, input, &rollback));
+    };
+
+    if !super::goal_loop::admit_goal_turn(
+        &s.goal_tracker,
+        input.required_goal_activation,
+        input.goal_turn.automatic_limit(s.vt_cfg.as_ref()),
+        &mut s.renderer,
+        s.harness_emitter.as_ref(),
+    )
+    .await
+    {
+        return Err(reject_superseded_goal(s, input, &rollback));
+    }
+    begin_request(s, input).await?;
+    if let Some(note) = take_wake_note(s).await {
+        // The peer note, when there is one, stays last.
+        let before_peer_note = transient_notes.len().saturating_sub(usize::from(peer_mail.note.is_some()));
+        transient_notes.insert(before_peer_note, note);
+    }
+    s.runtime
+        .state
+        .messages_mut()
+        .extend(transient_notes.iter().cloned().map(Message::system));
+    acknowledge_peer_mail(s, &peer_mail);
+    tracing::debug!(target: "vtcode.response_latency", operation_id = progress.operation().id(),
+        preparation_ms = started_at.elapsed().as_secs_f64() * 1000.0,
+        accepted_to_prepared_ms = progress.operation().started_at().elapsed().as_secs_f64() * 1000.0,
+        "turn preparation complete");
+    Ok(PreparedTurn { rollback, transient_notes, _checkpoint: lease })
 }
 
 #[cfg(test)]

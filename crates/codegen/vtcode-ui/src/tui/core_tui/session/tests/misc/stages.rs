@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn background_activity_animates_loading_shimmer_without_looking_busy() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(!session.background_status_shimmer_active());
 
     session.set_background_activity_count(2);
@@ -17,7 +17,7 @@ fn background_activity_animates_loading_shimmer_without_looking_busy() {
 }
 #[test]
 fn progress_ticks_follow_reduce_motion_override_and_screen_reader_policy() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.thinking_spinner.start();
     session.set_background_activity_count(1);
 
@@ -60,7 +60,7 @@ fn animation_tick_needed_only_for_active_or_pending_work() {
 
     // A fresh idle session rests — input, commands (new messages), and
     // crossterm events already render immediately, so no periodic tick is needed.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(!session.needs_animation_tick(), "fresh idle session must not need animation ticks");
 
     // Thinking spinner needs active-rate ticks for its 80ms frames.
@@ -113,7 +113,7 @@ fn animation_tick_needed_only_for_active_or_pending_work() {
 }
 #[test]
 fn active_pty_observer_overrides_idle_stage_status() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let active_pty_sessions = Arc::new(AtomicUsize::new(1));
     session.active_pty_sessions = Some(Arc::clone(&active_pty_sessions));
     session.handle_command(InlineCommand::SetActivityState(ActivityState::Building));
@@ -141,7 +141,7 @@ fn task_panel_visibility_is_independent_from_logs() {
 #[test]
 fn stage_states_keep_input_enabled() {
     for state in [ActivityState::Planning, ActivityState::Building] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         session.handle_command(InlineCommand::SetActivityState(state));
 
         assert!(session.input_enabled(), "{state:?} should keep input enabled");
@@ -151,7 +151,7 @@ fn stage_states_keep_input_enabled() {
 }
 #[test]
 fn git_status_is_not_rendered_in_footer() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("git: main*".to_string()),
         right: Some("10:30".to_string()),
@@ -168,7 +168,7 @@ fn git_status_is_not_rendered_in_footer() {
 }
 #[test]
 fn stage_state_with_running_tool_shows_tool_status() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetActivityState(ActivityState::Planning));
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running tool: edit_file".to_string()),
@@ -184,7 +184,7 @@ fn stage_state_with_running_tool_shows_tool_status() {
 }
 #[test]
 fn planning_stage_surfaces_live_drafting_status() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetActivityState(ActivityState::Planning));
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Drafting plan... (42 chars)".to_string()),
@@ -201,7 +201,7 @@ fn planning_stage_surfaces_live_drafting_status() {
 }
 #[test]
 fn stage_state_idle_shows_stage_label() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetActivityState(ActivityState::Planning));
     // No active tool — the status refresh may set a git-branch left text that
     // does not indicate active work. The stage label must still be shown.
@@ -213,7 +213,7 @@ fn stage_state_idle_shows_stage_label() {
 }
 #[test]
 fn busy_state_disables_input_and_shows_busy_status() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetActivityState(ActivityState::StartingBuild));
 
     assert!(!session.input_enabled(), "busy states must block input");
@@ -222,7 +222,7 @@ fn busy_state_disables_input_and_shows_busy_status() {
 }
 #[test]
 fn blocked_state_persists_status_for_direct_left_status_readers() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetActivityState(ActivityState::Blocked));
 
     assert!(session.input_enabled(), "blocked state must keep input enabled");
@@ -237,7 +237,7 @@ fn blocked_state_persists_status_for_direct_left_status_readers() {
 }
 #[test]
 fn idle_state_clears_left_status() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetActivityState(ActivityState::Blocked));
     session.handle_command(InlineCommand::SetActivityState(ActivityState::Idle));
 
@@ -245,7 +245,7 @@ fn idle_state_clears_left_status() {
 }
 #[test]
 fn hidden_terminal_suppresses_animation_ticks_and_resumes_on_visible() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(session.is_terminal_visible(), "fresh session must default to visible (fail-visible)");
 
     session.thinking_spinner.start();
@@ -261,7 +261,7 @@ fn hidden_terminal_suppresses_animation_ticks_and_resumes_on_visible() {
 }
 #[test]
 fn duplicate_visibility_reports_are_noops() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let _ = session.take_redraw();
 
     session.apply_terminal_visibility_report(true);
@@ -279,7 +279,7 @@ fn duplicate_visibility_reports_are_noops() {
 #[test]
 #[cfg(vendored_crossterm)]
 fn visibility_report_event_updates_terminal_visibility() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let (sender, _receiver) = mpsc::unbounded_channel();
 
     session.handle_event(CrosstermEvent::VisibilityReport { visible: false }, &sender, None);

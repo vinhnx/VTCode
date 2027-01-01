@@ -12,7 +12,7 @@ use crate::config::types::ReasoningEffortLevel;
 use crate::core::agent::runner::{AgentRunner, RunnerSettings};
 use crate::core::agent::task::Task;
 use crate::core::threads::{ThreadBootstrap, ThreadId, ThreadRuntimeHandle, ThreadSnapshot};
-use crate::hooks::{LifecycleHookEngine, SessionStartTrigger};
+use crate::hooks::{HookMessage, LifecycleHookEngine, SessionStartTrigger, SubagentHookContext};
 use crate::llm::provider::Message;
 use crate::primary_agent::ActivePrimaryAgent;
 use crate::tools::exec_session::ExecSessionManager;
@@ -122,44 +122,19 @@ impl SubagentController {
             ))
             .await;
 
-            let (has_more_work, hook_payload) = {
+            let (has_more_work, finished) = {
                 let mut state = self.state.write().await;
                 let Some(record) = state.children.get_mut(child_id) else {
                     return;
                 };
                 record.updated_at = Utc::now();
                 let has_more_work = record.apply_result(execute);
-                let hook_payload = (!has_more_work).then(|| record.build_hook_payload());
-                (has_more_work, hook_payload)
+                let finished = (!has_more_work).then(|| record.hook_context());
+                (has_more_work, finished)
             };
 
-            if let Some((
-                parent_session_id,
-                child_thread_id,
-                agent_name,
-                display_label,
-                background,
-                status,
-                transcript_path,
-            )) = hook_payload
-                && let Some(hooks) = self.lifecycle_hooks.as_ref()
-                && let Err(err) = hooks
-                    .run_subagent_stop(
-                        &parent_session_id,
-                        &child_thread_id,
-                        &agent_name,
-                        &display_label,
-                        background,
-                        &status,
-                        transcript_path.as_deref(),
-                    )
-                    .await
-            {
-                tracing::warn!(
-                    child_id,
-                    error = %err,
-                    "Failed to run subagent stop hooks"
-                );
+            if let Some((subagent, hooks)) = finished.zip(self.lifecycle_hooks.as_ref()) {
+                log_hook_messages(child_id, hooks.run_subagent_stop(&subagent).await);
             }
 
             if has_more_work {
@@ -282,13 +257,13 @@ impl SubagentController {
         ))
         .await?;
         let mut owned_commands = owned_commands::OwnedCommands::new(runner.tool_registry());
-        runner.set_quiet(true);
+        runner.set_quiet();
         runner.set_subagent_mode(true);
         if spec.is_read_only() {
             runner.set_read_only_child();
         }
         // The progress checkpoints below read the thread while the child runs.
-        runner.set_publish_live_history(true);
+        runner.set_publish_live_history();
         // Attach the child spec's own tool/permission policy so concrete
         // tool admission evaluates child-local denies — not just the global
         // policy. Name filtering alone cannot enforce argument- or
@@ -361,24 +336,17 @@ impl SubagentController {
                 record.child_controller = Some(controller);
             }
         }
-        if let Some(hooks) = self.lifecycle_hooks.as_ref()
-            && let Err(err) = hooks
-                .run_subagent_start(
-                    parent_session_id.as_str(),
-                    thread_handle.thread_id().as_str(),
-                    spec.name.as_str(),
-                    &display_label,
-                    background,
-                    SubagentStatus::Running.as_str(),
-                    Some(archive_path.as_path()),
-                )
-                .await
-        {
-            tracing::warn!(
-                child_id,
-                error = %err,
-                "Failed to run subagent start hooks"
-            );
+        if let Some(hooks) = self.lifecycle_hooks.as_ref() {
+            let subagent = SubagentHookContext {
+                parent_session_id: parent_session_id.to_string(),
+                child_thread_id: thread_handle.thread_id().to_string(),
+                agent_name: spec.name.clone(),
+                display_label: display_label.to_string(),
+                background,
+                status: SubagentStatus::Running.as_str(),
+                transcript_path: Some(archive_path.clone()),
+            };
+            log_hook_messages(child_id, hooks.run_subagent_start(&subagent).await);
         }
 
         // Fail closed on tool exposure: only expose the delegation tools when
@@ -457,4 +425,10 @@ pub(super) fn child_handoff_text(results: &crate::core::agent::task::TaskResults
         .find(|text| !text.trim().is_empty())
         .map(str::to_owned)
         .unwrap_or_else(|| results.outcome.description())
+}
+
+fn log_hook_messages(child_id: &str, messages: Vec<HookMessage>) {
+    for message in messages {
+        tracing::debug!(child_id, message = %message.text, "subagent hook message");
+    }
 }

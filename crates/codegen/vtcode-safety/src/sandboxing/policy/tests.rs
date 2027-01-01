@@ -1,5 +1,6 @@
 use super::paths::vtcode_sensitive_paths;
 use super::*;
+use crate::sandboxing::policy::seccomp::BLOCKED_SYSCALLS;
 use vtcode_commons::VtCodePaths;
 
 #[test]

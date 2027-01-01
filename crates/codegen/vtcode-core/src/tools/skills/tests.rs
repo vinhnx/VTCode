@@ -153,69 +153,6 @@ Use `/rust-skills`.
 }
 
 #[tokio::test]
-async fn traditional_skill_registration_exposes_native_cgp_factory() {
-    let temp_dir = TempDir::new().expect("temp dir");
-    write_skill_fixture(temp_dir.path(), DEMO_SKILL_TOOL_NAME);
-    // Declined consent keeps the test hermetic (no home install) and proves
-    // workspace skills load without bundled skills.
-    decline_bundled_skills(temp_dir.path());
-
-    let mut loader = EnhancedSkillLoader::new(temp_dir.path().to_path_buf());
-    let skill = match loader.get_skill(DEMO_SKILL_TOOL_NAME).await.expect("discover skill") {
-        EnhancedSkill::Traditional(skill) => *skill,
-        _ => panic!("expected traditional skill"),
-    };
-
-    let registration = build_traditional_skill_tool_registration(&skill, None);
-    assert!(registration.native_cgp_factory().is_some());
-}
-
-#[tokio::test]
-async fn traditional_skill_native_factory_preserves_registration_metadata() {
-    let temp_dir = TempDir::new().expect("temp dir");
-    write_skill_fixture(temp_dir.path(), DEMO_SKILL_TOOL_NAME);
-    decline_bundled_skills(temp_dir.path());
-
-    let mut loader = EnhancedSkillLoader::new(temp_dir.path().to_path_buf());
-    let skill = match loader.get_skill(DEMO_SKILL_TOOL_NAME).await.expect("discover skill") {
-        EnhancedSkill::Traditional(skill) => *skill,
-        _ => panic!("expected traditional skill"),
-    };
-
-    let registration = build_traditional_skill_tool_registration(&skill, None);
-    let native_factory = registration
-        .native_cgp_factory()
-        .expect("registration should expose native factory");
-    let wrapped = native_factory(&registration, temp_dir.path().to_path_buf(), CgpRuntimeMode::Interactive);
-
-    assert_eq!(wrapped.name(), DEMO_SKILL_TOOL_NAME);
-    assert_eq!(wrapped.description(), skill.description());
-    assert_eq!(wrapped.prompt_path().as_deref(), Some(SKILL_TOOL_PROMPT_PATH));
-    assert_eq!(wrapped.default_permission(), ToolPolicy::Prompt);
-    assert!(wrapped.parameter_schema().is_some());
-}
-
-#[tokio::test]
-async fn traditional_skill_registration_schema_includes_empty_properties() {
-    let temp_dir = TempDir::new().expect("temp dir");
-    write_skill_fixture(temp_dir.path(), DEMO_SKILL_TOOL_NAME);
-    decline_bundled_skills(temp_dir.path());
-
-    let mut loader = EnhancedSkillLoader::new(temp_dir.path().to_path_buf());
-    let skill = match loader.get_skill(DEMO_SKILL_TOOL_NAME).await.expect("discover skill") {
-        EnhancedSkill::Traditional(skill) => *skill,
-        _ => panic!("expected traditional skill"),
-    };
-
-    let registration = build_traditional_skill_tool_registration(&skill, None);
-    let schema = registration.parameter_schema().expect("skill schema");
-
-    assert_eq!(schema["type"].as_str(), Some("object"));
-    assert_eq!(schema["properties"], json!({}));
-    assert_eq!(schema["additionalProperties"], json!(true));
-}
-
-#[tokio::test]
 async fn skill_activation_lifecycle_tracks_metrics() {
     let temp_dir = TempDir::new().expect("temp dir");
     write_skill_fixture(temp_dir.path(), DEMO_SKILL_TOOL_NAME);
@@ -241,11 +178,9 @@ async fn skill_activation_lifecycle_tracks_metrics() {
         runtime.activate_skill(&active_skills, skill).await.expect("activate"),
         SkillActivationState::Activated
     ));
-    let tracked = registry.metrics_collector().get_skill_metrics();
-    let stats = tracked.skill_stats.get(DEMO_SKILL_TOOL_NAME).expect("created entry");
-    assert_eq!(stats.language, "agent_skill");
-    assert_eq!(stats.execution_count, 0);
-    assert_eq!(tracked.active_skills, 1);
+    let stats = registry.skill_usage().usage(DEMO_SKILL_TOOL_NAME).expect("created entry");
+    assert_eq!(stats.kind.as_str(), "agent_skill");
+    assert_eq!(stats.runs, 0);
 
     assert!(
         runtime
@@ -254,9 +189,7 @@ async fn skill_activation_lifecycle_tracks_metrics() {
             .expect("deactivate"),
         "deactivation settles the skill"
     );
-    let after = registry.metrics_collector().get_skill_metrics();
-    assert!(!after.skill_stats.contains_key(DEMO_SKILL_TOOL_NAME));
-    assert_eq!(after.active_skills, 0);
+    assert_eq!(registry.skill_usage().usage(DEMO_SKILL_TOOL_NAME), None);
 }
 
 #[tokio::test]

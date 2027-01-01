@@ -130,7 +130,7 @@ fn package_release(args: PackageReleaseArgs) -> Result<(), Box<dyn std::error::E
         fs::remove_file(&archive)?;
     }
 
-    create_archive(&workspace_root, &out_dir, &archive, &stage_dir)?;
+    create_archive(&out_dir, &archive, &stage_dir)?;
     println!("{}", archive.display());
     Ok(())
 }
@@ -183,12 +183,7 @@ fn reject_workspace_instruction_files(path: &Path) -> Result<(), Box<dyn std::er
     Ok(())
 }
 
-fn create_archive(
-    _workspace_root: &Path,
-    out_dir: &Path,
-    archive: &Path,
-    stage_dir: &Path,
-) -> Result<(), Box<dyn std::error::Error>> {
+fn create_archive(out_dir: &Path, archive: &Path, stage_dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // Build list of entries from the stage directory.
     let mut entries: Vec<String> = Vec::new();
     for entry in fs::read_dir(stage_dir)? {
@@ -463,7 +458,7 @@ mod tests {
         fs::write(stage_dir.join("completions/bash/vtcode"), "completion").expect("completion");
 
         let archive = out_dir.join("vtcode-smoke.tar.gz");
-        create_archive(&root, &out_dir, &archive, &stage_dir).expect("archive");
+        create_archive(&out_dir, &archive, &stage_dir).expect("archive");
 
         let listing = Command::new("tar")
             .args(["-tzf", archive.to_str().expect("archive path")])
@@ -499,7 +494,7 @@ mod tests {
         fs::write(stage_dir.join("AGENTS.md"), "maintainer guidance").expect("instruction file");
 
         let archive = out_dir.join("vtcode-allowlist.tar.gz");
-        let error = create_archive(&root, &out_dir, &archive, &stage_dir).expect_err("unexpected file must fail");
+        let error = create_archive(&out_dir, &archive, &stage_dir).expect_err("unexpected file must fail");
         assert!(error.to_string().contains("unexpected release entry `AGENTS.md`"));
 
         fs::remove_dir_all(root).expect("cleanup");
@@ -516,7 +511,7 @@ mod tests {
         fs::write(stage_dir.join("man/AGENTS.md"), "maintainer guidance").expect("instruction file");
 
         let archive = out_dir.join("vtcode-nested-allowlist.tar.gz");
-        let error = create_archive(&root, &out_dir, &archive, &stage_dir).expect_err("nested file must fail");
+        let error = create_archive(&out_dir, &archive, &stage_dir).expect_err("nested file must fail");
         assert!(error.to_string().contains("workspace instruction file in release stage"));
 
         fs::remove_dir_all(root).expect("cleanup");

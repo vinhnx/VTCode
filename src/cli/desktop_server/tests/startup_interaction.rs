@@ -11,14 +11,8 @@ async fn session_install_delivers_a_queued_startup_interaction() {
         .send(InlineCommand::ShowTransient {
             request: Box::new(TransientRequest::List(ListOverlayRequest {
                 title: "Startup question".into(),
-                lines: Vec::new(),
-                footer_hint: None,
-                items: Vec::new(),
-                selected: None,
-                search: None,
-                hotkeys: Vec::new(),
-                status: None,
                 plan_markdown: Some("# Startup plan\n\nFirst boot.".to_string()),
+                ..Default::default()
             })),
         })
         .await
@@ -94,14 +88,7 @@ async fn restored_queue_waits_for_the_startup_interaction_response() {
         .send(InlineCommand::ShowTransient {
             request: Box::new(TransientRequest::List(ListOverlayRequest {
                 title: "Startup question".into(),
-                lines: Vec::new(),
-                footer_hint: None,
-                items: Vec::new(),
-                selected: None,
-                search: None,
-                hotkeys: Vec::new(),
-                status: None,
-                plan_markdown: None,
+                ..Default::default()
             })),
         })
         .await
@@ -122,13 +109,8 @@ async fn restored_queue_waits_for_the_startup_interaction_response() {
             session_id: "session".into(),
             turn_id: interaction.turn_id,
             interaction_id: interaction.interaction_id,
-            choice_id: None,
-            choice_ids: Vec::new(),
-            choice_id_groups: Vec::new(),
-            text: None,
-            answer_texts: Vec::new(),
             cancelled: true,
-            hotkey: None,
+            ..Default::default()
         },
     )
     .await
@@ -234,13 +216,8 @@ async fn startup_interaction_blocks_turns_and_session_changes_until_answered() {
             session_id: "session".into(),
             turn_id: interaction.turn_id,
             interaction_id: interaction.interaction_id,
-            choice_id: None,
-            choice_ids: Vec::new(),
-            choice_id_groups: Vec::new(),
-            text: None,
-            answer_texts: Vec::new(),
             cancelled: true,
-            hotkey: None,
+            ..Default::default()
         },
     )
     .await

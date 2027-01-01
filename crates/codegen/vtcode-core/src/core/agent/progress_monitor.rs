@@ -69,7 +69,7 @@ struct PendingProgress {
 impl SessionProgressSink {
     /// Create a sink rooted at `workspace`.
     #[must_use]
-    pub fn new(workspace: PathBuf) -> Self {
+    pub(crate) fn new(workspace: PathBuf) -> Self {
         let (signal, receiver) = mpsc::sync_channel(1);
         let pending = Arc::new(Mutex::new(PendingProgress::default()));
         let writer_workspace = workspace.clone();
@@ -159,7 +159,7 @@ fn persist_pending_progress(workspace: &Path, pending: PendingProgress) {
 /// The monitor holds the domain state ([`ProgressLedger`]) and defers all IO to
 /// an injected [`ProgressLedgerSink`], so the progress invariant logic is fully
 /// testable in isolation.
-pub struct ProgressMonitor {
+pub(crate) struct ProgressMonitor {
     ledger: ProgressLedger,
     sink: Box<dyn ProgressLedgerSink>,
     /// Consecutive turns with no forward progress. Reset to 0 on advance.
@@ -169,20 +169,21 @@ pub struct ProgressMonitor {
 impl ProgressMonitor {
     /// Create an in-memory monitor (no persistence) for `session_id`.
     #[must_use]
-    pub fn new(session_id: &str, goal: &str) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(session_id: &str, goal: &str) -> Self {
         Self::with_sink(ProgressLedger::new(session_id, goal), Box::new(NullProgressSink))
     }
 
     /// Create a monitor from an explicit ledger and sink (primary constructor
     /// for testing and custom persistence backends).
     #[must_use]
-    pub fn with_sink(ledger: ProgressLedger, sink: Box<dyn ProgressLedgerSink>) -> Self {
+    pub(crate) fn with_sink(ledger: ProgressLedger, sink: Box<dyn ProgressLedgerSink>) -> Self {
         Self { ledger, sink, consecutive_stalls: 0 }
     }
 
     /// Create a persistent monitor without performing the initial ledger read
     /// on the Tokio worker running task setup.
-    pub async fn with_persistence_async(workspace: PathBuf, session_id: &str, goal: &str) -> Self {
+    pub(crate) async fn with_persistence_async(workspace: PathBuf, session_id: &str, goal: &str) -> Self {
         let load_workspace = workspace.clone();
         let load_session_id = session_id.to_string();
         let fallback_goal = goal.to_string();
@@ -195,33 +196,21 @@ impl ProgressMonitor {
         Self::with_sink(ledger, Box::new(SessionProgressSink::new(workspace)))
     }
 
-    /// Fraction of milestones complete, `0.0..=1.0`.
-    #[must_use]
-    pub fn completion_ratio(&self) -> f32 {
-        self.ledger.completion_ratio()
-    }
-
-    /// Whether all tracked milestones are complete (or none are tracked).
-    #[must_use]
-    pub fn is_complete(&self) -> bool {
-        self.ledger.is_complete()
-    }
-
     /// Replace the milestone set from the live task tracker/plan and persist.
-    pub fn set_milestones(&mut self, milestones: Vec<Milestone>) {
+    pub(crate) fn set_milestones(&mut self, milestones: Vec<Milestone>) {
         self.ledger.set_milestones(milestones);
         self.persist();
     }
 
     /// Record that this turn made forward progress (clears any stall).
-    pub fn record_advance(&mut self) {
+    pub(crate) fn record_advance(&mut self) {
         self.ledger.note_advance();
         self.consecutive_stalls = 0;
         self.persist();
     }
 
     /// Record that this turn made no forward progress (may set a stall).
-    pub fn record_stall(&mut self) {
+    pub(crate) fn record_stall(&mut self) {
         self.ledger.note_stall();
         self.consecutive_stalls = self.consecutive_stalls.saturating_add(1);
         self.persist();
@@ -230,7 +219,7 @@ impl ProgressMonitor {
     /// Number of consecutive turns with no forward progress.
     /// Used by the context reset logic to decide when to trigger a reset.
     #[must_use]
-    pub fn consecutive_stalls(&self) -> u32 {
+    pub(crate) fn consecutive_stalls(&self) -> u32 {
         self.consecutive_stalls
     }
 
@@ -246,14 +235,14 @@ impl ProgressMonitor {
     ///
     /// Best-effort: for the default filesystem sink a write failure is logged,
     /// not fatal, and the [`NullProgressSink`] is a no-op.
-    pub fn checkpoint(&self) {
+    pub(crate) fn checkpoint(&self) {
         self.sink.checkpoint(&self.ledger);
     }
 }
 
 /// Map a free-form tracker status string onto a [`MilestoneStatus`].
 #[must_use]
-pub fn milestone_status_from_str(status: &str) -> MilestoneStatus {
+pub(crate) fn milestone_status_from_str(status: &str) -> MilestoneStatus {
     match status.trim().to_ascii_lowercase().as_str() {
         "done" | "complete" | "completed" | "pass" | "passed" | "success" => MilestoneStatus::Done,
         "blocked" | "stuck" | "waiting" => MilestoneStatus::Blocked,
@@ -306,19 +295,6 @@ mod tests {
         // set_milestones + record_advance + record_stall = 3 persists.
         assert_eq!(persists.load(Ordering::Relaxed), 3);
         assert_eq!(checkpoints.load(Ordering::Relaxed), 1);
-    }
-
-    #[test]
-    fn null_sink_monitor_is_pure_in_memory() {
-        let mut monitor = ProgressMonitor::new("s2", "goal");
-        assert!(monitor.is_complete()); // no milestones tracked yet
-        monitor.set_milestones(vec![Milestone {
-            id: "1".into(),
-            description: "step".into(),
-            status: MilestoneStatus::Pending,
-        }]);
-        assert!(!monitor.is_complete());
-        assert!((monitor.completion_ratio() - 0.0).abs() < f32::EPSILON);
     }
 
     #[test]

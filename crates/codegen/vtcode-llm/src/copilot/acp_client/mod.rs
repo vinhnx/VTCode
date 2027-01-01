@@ -171,7 +171,7 @@ define_pending_request!(
 
 #[derive(Clone)]
 pub struct CopilotAcpClient {
-    pub(super) inner: Arc<CopilotAcpClientInner>,
+    inner: Arc<CopilotAcpClientInner>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,18 +188,18 @@ pub struct CopilotCompatibilityNotice {
 
 pub(super) struct CopilotAcpClientInner {
     /// Generic JSON-RPC-over-stdio transport.
-    pub(super) transport: StdioTransport,
+    transport: StdioTransport,
     /// State for the currently active prompt session (if any).
-    pub(super) active_prompt: StdMutex<Option<ActivePrompt>>,
+    active_prompt: StdMutex<Option<ActivePrompt>>,
     /// Copilot session identifier (set after session.create succeeds).
-    pub(super) session_id: StdMutex<Option<String>>,
+    session_id: StdMutex<Option<String>>,
     /// Copilot ACP compatibility state (updated as messages arrive).
-    pub(super) compatibility_state: StdMutex<CopilotAcpCompatibilityState>,
+    compatibility_state: StdMutex<CopilotAcpCompatibilityState>,
 }
 
 pub(super) struct ActivePrompt {
-    pub(super) updates: tokio::sync::mpsc::UnboundedSender<PromptUpdate>,
-    pub(super) runtime_requests: tokio::sync::mpsc::UnboundedSender<CopilotRuntimeRequest>,
+    updates: tokio::sync::mpsc::UnboundedSender<PromptUpdate>,
+    runtime_requests: tokio::sync::mpsc::UnboundedSender<CopilotRuntimeRequest>,
 }
 
 #[derive(Debug, Clone)]
@@ -277,7 +277,7 @@ use dispatch::{
 // StdioTransport already handles JSON-RPC response routing (id → pending).
 // This function receives only server-initiated requests and notifications.
 
-pub(super) fn handle_acp_message(inner: &Arc<CopilotAcpClientInner>, message: Value) -> Result<()> {
+fn handle_acp_message(inner: &Arc<CopilotAcpClientInner>, message: Value) -> Result<()> {
     let Some(method) = message.get("method").and_then(Value::as_str) else {
         return Ok(());
     };

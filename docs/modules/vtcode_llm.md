@@ -42,13 +42,13 @@ This is a partial extraction from `vtcode-core`; integration-point files remain 
 
 ## Architecture Notes
 
-- `ProviderConfig` is defined here AND in vtcode-core (identical fields) — will merge when CGP integration is decoupled
+- `ProviderConfig` is defined here only; vtcode-core re-exports it
 - `system_prompt.rs` provides stub getters with `OnceLock` setters; vtcode-core overrides at init
 - Provider trait uses feature gates: `#[cfg(feature = "copilot")]`, `#[cfg(feature = "anthropic-api")]`
 
 ## Dependencies
 
-- `vtcode-commons` — HTTP, CGP, error types, model families, CompactStr
+- `vtcode-commons` — HTTP, error types, model families, CompactStr
 - `vtcode-config` — provider config, timeouts, auth
 - `vtcode-utility-tool-specs` — apply_patch schemas
 

@@ -483,7 +483,7 @@ impl SubagentController {
                     );
                     return Ok(Some((record.agent_name.clone(), record.id.clone(), next_restart_attempt)));
                 }
-                Self::mark_background_record_stopped_or_error(record, &snapshot, &self.config);
+                Self::mark_background_record_stopped_or_error(record, &snapshot);
             }
         }
 
@@ -520,7 +520,6 @@ impl SubagentController {
     pub(super) fn mark_background_record_stopped_or_error(
         record: &mut BackgroundRecord,
         snapshot: &crate::tools::types::VTCodeExecSession,
-        _config: &SubagentControllerConfig,
     ) {
         // Defensive: a retained `Some(0)` snapshot must never surface as
         // `Error`. This covers paths that bypass the early clean-exit return
@@ -558,7 +557,7 @@ impl SubagentController {
     /// panel. Unknown ids resolve to `Ok(None)` (fail-closed) rather than
     /// an error so the unified `agent action=wait` dispatcher can race this
     /// alongside the delegated wait without hallucinating completion.
-    pub async fn wait_for_background(
+    pub(crate) async fn wait_for_background(
         &self,
         targets: &[String],
         timeout_ms: Option<u64>,
@@ -635,54 +634,25 @@ impl SubagentController {
 
     /// Returns a thread snapshot for a tracked child subagent by its target id.
     pub async fn snapshot_for_thread(&self, target: &str) -> Result<SubagentThreadSnapshot> {
-        let (
-            id,
-            session_id,
-            parent_thread_id,
-            agent_name,
-            display_label,
-            status,
-            background,
-            created_at,
-            updated_at,
-            archive_path,
-            transcript_path,
-            effective_config,
-            thread_handle,
-            archive_metadata,
-            stored_messages,
-            recent_events,
-            task,
-        ) = {
+        let (archive_path, effective_config, thread_handle, archive_metadata, stored_messages, task) = {
             let state = self.state.read().await;
             let record = state
                 .children
                 .get(target)
                 .ok_or_else(|| anyhow!("Unknown subagent id {target}"))?;
             (
-                record.id.clone(),
-                record.session_id.clone(),
-                record.parent_thread_id.clone(),
-                record.spec.name.clone(),
-                record.display_label.clone(),
-                record.status,
-                record.background,
-                record.created_at,
-                record.updated_at,
                 record.archive_path.clone(),
-                record.transcript_path.clone(),
                 record.effective_config.clone(),
                 record.thread_handle.clone(),
                 record.archive_metadata.clone(),
                 record.stored_messages.clone(),
-                record
-                    .thread_handle
-                    .as_ref()
-                    .map(ThreadRuntimeHandle::recent_events)
-                    .unwrap_or_default(),
                 record.last_prompt.clone(),
             )
         };
+        let recent_events = thread_handle
+            .as_ref()
+            .map(ThreadRuntimeHandle::recent_events)
+            .unwrap_or_default();
 
         let effective_config = effective_config
             .ok_or_else(|| anyhow!("Subagent {target} does not have a captured runtime configuration yet"))?;
@@ -707,7 +677,6 @@ impl SubagentController {
                         ))
                     });
                 ThreadSnapshot {
-                    thread_id: ThreadId::new(session_id.clone()),
                     metadata,
                     archive_listing,
                     messages: stored_messages,
@@ -717,23 +686,7 @@ impl SubagentController {
             }
         };
 
-        Ok(SubagentThreadSnapshot {
-            id,
-            session_id,
-            parent_thread_id,
-            agent_name,
-            display_label,
-            status,
-            background,
-            created_at,
-            updated_at,
-            archive_path,
-            transcript_path,
-            effective_config,
-            snapshot,
-            recent_events,
-            task,
-        })
+        Ok(SubagentThreadSnapshot { snapshot, recent_events, task })
     }
 }
 

@@ -22,7 +22,9 @@ pub(crate) use schema::{
 pub(crate) use schema::{TASK_STATUS_VALUES, task_status_schema};
 
 mod summary;
-pub use summary::{CreateOutcome, TaskCounts, status_change_message};
+pub(crate) use summary::CreateOutcome;
+pub(crate) use summary::TaskCounts;
+pub(crate) use summary::status_change_message;
 
 mod tree_view;
 pub use tree_view::compact_task_tree_view_from_items;
@@ -31,19 +33,19 @@ pub(crate) use tree_view::{TaskTreeNode, compact_task_tree_view};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct TaskStepMetadata {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub files: Vec<String>,
+    pub(crate) files: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub outcome: Option<String>,
+    pub(crate) outcome: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub verify: Vec<String>,
+    pub(crate) verify: Vec<String>,
     /// Workspace-scope evidence, kept separate from functional verification.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub scope_review: Vec<String>,
+    pub(crate) scope_review: Vec<String>,
 }
 
 impl TaskStepMetadata {
     /// Whether the step carries no files, outcome, verification, or scope review.
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.files.is_empty() && self.outcome.is_none() && self.verify.is_empty() && self.scope_review.is_empty()
     }
 }
@@ -57,17 +59,17 @@ pub enum TaskItemInput {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct TaskItemInputObject {
-    pub description: String,
+    pub(crate) description: String,
     #[serde(default)]
-    pub status: Option<String>,
+    pub(crate) status: Option<String>,
     #[serde(default, deserialize_with = "deserialize_optional_string_list")]
-    pub files: Option<Vec<String>>,
+    pub(crate) files: Option<Vec<String>>,
     #[serde(default)]
-    pub outcome: Option<String>,
+    pub(crate) outcome: Option<String>,
     #[serde(default, deserialize_with = "deserialize_optional_string_list")]
-    pub verify: Option<Vec<String>>,
+    pub(crate) verify: Option<Vec<String>>,
     #[serde(default, deserialize_with = "deserialize_optional_string_list")]
-    pub scope_review: Option<Vec<String>>,
+    pub(crate) scope_review: Option<Vec<String>>,
 }
 
 pub(crate) struct TaskMetadataRef<'a> {
@@ -224,11 +226,11 @@ impl TaskTrackingStatus {
         }
     }
 
-    pub fn as_str(&self) -> &'static str {
+    pub(crate) fn as_str(&self) -> &'static str {
         self.as_tracker().as_str()
     }
 
-    pub fn flat_checkbox(&self) -> &'static str {
+    pub(crate) fn flat_checkbox(&self) -> &'static str {
         match self {
             Self::Pending => "[ ]",
             Self::InProgress => "[/]",
@@ -237,7 +239,7 @@ impl TaskTrackingStatus {
         }
     }
 
-    pub fn plan_checkbox(&self) -> &'static str {
+    pub(crate) fn plan_checkbox(&self) -> &'static str {
         match self {
             Self::Pending => "[ ]",
             Self::InProgress => "[~]",
@@ -246,7 +248,7 @@ impl TaskTrackingStatus {
         }
     }
 
-    pub fn compact_view_symbol(&self) -> &'static str {
+    pub(crate) fn compact_view_symbol(&self) -> &'static str {
         match self {
             Self::Pending => "□",
             Self::InProgress => "[-]",
@@ -256,7 +258,7 @@ impl TaskTrackingStatus {
     }
 }
 
-pub fn parse_marked_status_prefix(value: &str) -> Option<(TaskTrackingStatus, String)> {
+pub(crate) fn parse_marked_status_prefix(value: &str) -> Option<(TaskTrackingStatus, String)> {
     let trimmed = value.trim_start();
     let mapping = [
         ("[x] ", TaskTrackingStatus::Completed),
@@ -274,11 +276,11 @@ pub fn parse_marked_status_prefix(value: &str) -> Option<(TaskTrackingStatus, St
     None
 }
 
-pub fn parse_status_prefix(value: &str) -> (TaskTrackingStatus, String) {
+pub(crate) fn parse_status_prefix(value: &str) -> (TaskTrackingStatus, String) {
     parse_marked_status_prefix(value).unwrap_or((TaskTrackingStatus::Pending, value.trim_start().to_string()))
 }
 
-pub fn append_notes(existing: Option<String>, append: Option<&str>) -> Option<String> {
+pub(crate) fn append_notes(existing: Option<String>, append: Option<&str>) -> Option<String> {
     match (existing, append) {
         (None, None) => None,
         (Some(text), None) => {
@@ -312,7 +314,7 @@ pub fn append_notes(existing: Option<String>, append: Option<&str>) -> Option<St
     }
 }
 
-pub fn append_notes_section(markdown: &mut String, notes: Option<&str>) {
+pub(crate) fn append_notes_section(markdown: &mut String, notes: Option<&str>) {
     if let Some(text) = notes {
         let trimmed = text.trim();
         if !trimmed.is_empty() {
@@ -365,7 +367,7 @@ pub(crate) fn parse_update_status(
 }
 
 /// Checklist replacement must not interpret encoded update commands as descriptions.
-pub(crate) fn validate_task_item_inputs(items: &[TaskItemInput]) -> Result<()> {
+fn validate_task_item_inputs(items: &[TaskItemInput]) -> Result<()> {
     for item in items {
         let TaskItemInput::Text(text) = item else {
             continue;
@@ -388,7 +390,7 @@ pub(crate) fn validate_task_item_inputs(items: &[TaskItemInput]) -> Result<()> {
     Ok(())
 }
 
-pub fn is_bulk_sync_update<T>(
+pub(crate) fn is_bulk_sync_update<T>(
     items: Option<&[T]>,
     index: Option<usize>,
     index_path: Option<&str>,
@@ -397,7 +399,9 @@ pub fn is_bulk_sync_update<T>(
     items.is_some() && index.is_none() && index_path.is_none() && status.is_none()
 }
 
-pub fn deserialize_optional_string_list<'de, D>(deserializer: D) -> std::result::Result<Option<Vec<String>>, D::Error>
+pub(crate) fn deserialize_optional_string_list<'de, D>(
+    deserializer: D,
+) -> std::result::Result<Option<Vec<String>>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -488,7 +492,7 @@ pub(crate) fn verify_command_text(item: &str) -> &str {
 
 /// Normalize the executable `verify` item: trim, drop the decoration around
 /// the command, and drop empties.
-pub(crate) fn normalize_verify_items<'a>(items: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+fn normalize_verify_items<'a>(items: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     items
         .into_iter()
         .filter_map(|item| {
@@ -498,7 +502,7 @@ pub(crate) fn normalize_verify_items<'a>(items: impl IntoIterator<Item = &'a str
         .collect()
 }
 
-pub fn normalize_string_items(items: Option<&[String]>) -> Vec<String> {
+pub(crate) fn normalize_string_items(items: Option<&[String]>) -> Vec<String> {
     items
         .unwrap_or(&[])
         .iter()
@@ -508,21 +512,21 @@ pub fn normalize_string_items(items: Option<&[String]>) -> Vec<String> {
         .collect()
 }
 
-pub fn normalize_optional_text(value: Option<&str>) -> Option<String> {
+pub(crate) fn normalize_optional_text(value: Option<&str>) -> Option<String> {
     value.map(str::trim).filter(|value| !value.is_empty()).map(ToOwned::to_owned)
 }
 
 /// Parse a `files: [...]` metadata value into trimmed non-empty paths.
 /// Commas inside single/double quotes stay part of one item, and both the
 /// whole-group (`[a, b]`) and per-item (`[a], [b]`) forms are unwrapped.
-pub fn parse_files_metadata(value: &str) -> Vec<String> {
+pub(crate) fn parse_files_metadata(value: &str) -> Vec<String> {
     super::planning_workflow::parse_bracket_list(value)
 }
 
 /// Consume one indented markdown metadata line (`files:`, `outcome:`,
 /// `verify:`, `scope-review:`) into `metadata`, tracking multi-line `verify:` blocks through
 /// `in_verify_block`. Returns `true` when the line was metadata.
-pub fn apply_metadata_line(metadata: &mut TaskStepMetadata, raw: &str, in_verify_block: &mut bool) -> bool {
+pub(crate) fn apply_metadata_line(metadata: &mut TaskStepMetadata, raw: &str, in_verify_block: &mut bool) -> bool {
     let trimmed = raw.trim_start();
 
     if *in_verify_block {
@@ -568,7 +572,7 @@ pub fn apply_metadata_line(metadata: &mut TaskStepMetadata, raw: &str, in_verify
     false
 }
 
-pub fn append_task_step_metadata(markdown: &mut String, indent: &str, metadata: &TaskStepMetadata) {
+pub(crate) fn append_task_step_metadata(markdown: &mut String, indent: &str, metadata: &TaskStepMetadata) {
     if !metadata.files.is_empty() {
         markdown.push_str(indent);
         markdown.push_str("  files: ");
@@ -607,7 +611,7 @@ pub fn append_task_step_metadata(markdown: &mut String, indent: &str, metadata: 
     }
 }
 
-pub fn metadata_from_input(
+pub(crate) fn metadata_from_input(
     files: Option<&[String]>,
     outcome: Option<&str>,
     verify: Option<&[String]>,

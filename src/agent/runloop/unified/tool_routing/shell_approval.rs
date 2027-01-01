@@ -249,7 +249,7 @@ pub(super) fn is_web_fetch_domain_persistent_target(target: &PersistentApprovalT
 ///
 /// `web_fetch:docs.example.com` -> `web_fetch:example.com`. Returns `None`
 /// for non-web-fetch keys and hosts with no parent label to widen to.
-pub(super) fn web_fetch_parent_approval_key(approval_key: &str) -> Option<String> {
+fn web_fetch_parent_approval_key(approval_key: &str) -> Option<String> {
     let (tool, host) = approval_key.split_once(':')?;
     if tool != tools::WEB_FETCH && tool != tools::FETCH_URL {
         return None;

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 const CONTEXT_RESET_DIR: &str = ".vtcode/tasks";
-pub const CONTEXT_RESET_FILE: &str = "current_transition.json";
+pub(crate) const CONTEXT_RESET_FILE: &str = "current_transition.json";
 const LEGACY_CONTEXT_RESET_FILE: &str = "current_context_reset.md";
 const TRANSITION_MANIFEST_VERSION: u32 = 1;
 
@@ -20,19 +20,19 @@ pub enum TransitionKind {
 /// separate from the frozen public `ThreadEvent` schema.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransitionManifest {
-    pub version: u32,
-    pub thread_id: Option<String>,
-    pub turn_id: Option<String>,
-    pub transition_kind: TransitionKind,
-    pub triggered_at: String,
-    pub local_trigger: String,
-    pub stall_count: u32,
+    pub(crate) version: u32,
+    pub(crate) thread_id: Option<String>,
+    pub(crate) turn_id: Option<String>,
+    pub(crate) transition_kind: TransitionKind,
+    pub(crate) triggered_at: String,
+    pub(crate) local_trigger: String,
+    pub(crate) stall_count: u32,
     #[serde(default)]
-    pub checkpoint_paths: Vec<String>,
+    pub(crate) checkpoint_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub compact_boundary_ref: Option<String>,
+    pub(crate) compact_boundary_ref: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub context_reset_ref: Option<String>,
+    pub(crate) context_reset_ref: Option<String>,
 }
 
 impl TransitionManifest {
@@ -55,17 +55,12 @@ impl TransitionManifest {
             context_reset_ref: None,
         }
     }
-
-    fn as_legacy_reset(&self) -> ContextResetManifest {
-        ContextResetManifest {
-            triggered_at: self.triggered_at.clone(),
-            trigger: self.local_trigger.clone(),
-            stall_count: self.stall_count,
-        }
-    }
 }
 
-pub async fn write_transition_manifest_async(workspace_root: &Path, manifest: &TransitionManifest) -> Result<bool> {
+pub(crate) async fn write_transition_manifest_async(
+    workspace_root: &Path,
+    manifest: &TransitionManifest,
+) -> Result<bool> {
     anyhow::ensure!(
         manifest.version == TRANSITION_MANIFEST_VERSION,
         "unsupported transition manifest version {}",
@@ -90,19 +85,13 @@ pub enum ContextResetDecision {
 
 #[derive(Debug, Clone)]
 pub struct ContextResetManifest {
-    pub triggered_at: String,
-    pub trigger: String,
-    pub stall_count: u32,
+    pub(crate) triggered_at: String,
+    pub(crate) trigger: String,
+    pub(crate) stall_count: u32,
 }
 
 impl ContextResetManifest {
-    pub fn to_markdown(&self) -> String {
-        format!(
-            "# Context Reset Manifest\n\n - **Triggered at:** {}\n - **Trigger:** {}\n - **Stall count:** {}\n\nThis session starts fresh from external artifacts only.\nRead the current feature list and progress tracker to reorient.\n",
-            self.triggered_at, self.trigger, self.stall_count
-        )
-    }
-    pub fn from_markdown(md: &str) -> Option<Self> {
+    pub(crate) fn from_markdown(md: &str) -> Option<Self> {
         /// Extract the value following `- **<key>:**` on a line, trimmed.
         fn field_value(line: &str, key: &str) -> Option<String> {
             let line = line.trim();
@@ -129,7 +118,7 @@ impl ContextResetManifest {
     }
 }
 
-pub fn should_reset(mode: &str, compaction: bool, stall: u32, threshold: u32) -> ContextResetDecision {
+pub(crate) fn should_reset(mode: &str, compaction: bool, stall: u32, threshold: u32) -> ContextResetDecision {
     match mode {
         "off" => ContextResetDecision::Continue,
         "on_compaction" => {
@@ -156,44 +145,8 @@ pub fn should_reset(mode: &str, compaction: bool, stall: u32, threshold: u32) ->
     }
 }
 
-/// Write a context-reset manifest without blocking the async executor.
-pub async fn write_manifest_async(workspace_root: &Path, manifest: &ContextResetManifest) -> Result<bool> {
-    let transition = TransitionManifest::from_legacy(manifest);
-    write_transition_manifest_async(workspace_root, &transition).await
-}
-
-pub fn read_transition_manifest(workspace_root: &Path) -> Result<Option<TransitionManifest>> {
-    let directory = workspace_root.join(CONTEXT_RESET_DIR);
-    let current = directory.join(CONTEXT_RESET_FILE);
-    match std::fs::read(&current) {
-        Ok(contents) => {
-            let manifest: TransitionManifest = serde_json::from_slice(&contents)
-                .with_context(|| format!("parse context transition manifest {}", current.display()))?;
-            anyhow::ensure!(
-                manifest.version == TRANSITION_MANIFEST_VERSION,
-                "unsupported context transition manifest version {}",
-                manifest.version
-            );
-            Ok(Some(manifest))
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let legacy_path = directory.join(LEGACY_CONTEXT_RESET_FILE);
-            match std::fs::read_to_string(&legacy_path) {
-                Ok(legacy) => ContextResetManifest::from_markdown(&legacy)
-                    .map(|manifest| Some(TransitionManifest::from_legacy(&manifest)))
-                    .ok_or_else(|| anyhow::anyhow!("invalid legacy context reset manifest {}", legacy_path.display())),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-                Err(error) => {
-                    Err(error).with_context(|| format!("read legacy context reset manifest {}", legacy_path.display()))
-                }
-            }
-        }
-        Err(error) => Err(error).with_context(|| format!("read context transition manifest {}", current.display())),
-    }
-}
-
 /// Read a pending transition manifest without blocking the async executor.
-pub async fn read_transition_manifest_async(workspace_root: &Path) -> Result<Option<TransitionManifest>> {
+pub(crate) async fn read_transition_manifest_async(workspace_root: &Path) -> Result<Option<TransitionManifest>> {
     let directory = workspace_root.join(CONTEXT_RESET_DIR);
     let current = directory.join(CONTEXT_RESET_FILE);
     match tokio::fs::read(&current).await {
@@ -223,15 +176,8 @@ pub async fn read_transition_manifest_async(workspace_root: &Path) -> Result<Opt
     }
 }
 
-pub fn read_manifest(workspace_root: &Path) -> Option<ContextResetManifest> {
-    read_transition_manifest(workspace_root)
-        .ok()
-        .flatten()
-        .map(|manifest| manifest.as_legacy_reset())
-}
-
 /// Consume a pending transition manifest without blocking the async executor.
-pub async fn consume_manifest_async(workspace_root: &Path) -> Result<()> {
+pub(crate) async fn consume_manifest_async(workspace_root: &Path) -> Result<()> {
     let directory = workspace_root.join(CONTEXT_RESET_DIR);
     for path in [
         directory.join(CONTEXT_RESET_FILE),
@@ -248,12 +194,7 @@ pub async fn consume_manifest_async(workspace_root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Write the compaction-triggered reset manifest without blocking the runtime.
-pub async fn maybe_write_reset_after_compaction_async(workspace_root: &Path, mode: &str) -> Result<bool> {
-    maybe_write_reset_after_compaction_with_context_async(workspace_root, mode, None, None, Vec::new(), None).await
-}
-
-pub async fn maybe_write_reset_after_compaction_with_context_async(
+pub(crate) async fn maybe_write_reset_after_compaction_with_context_async(
     workspace_root: &Path,
     mode: &str,
     thread_id: Option<String>,
@@ -279,17 +220,7 @@ pub async fn maybe_write_reset_after_compaction_with_context_async(
     write_transition_manifest_async(workspace_root, &manifest).await
 }
 
-/// Write the stall-triggered reset manifest without blocking the runtime.
-pub async fn maybe_write_reset_on_stall_async(
-    workspace_root: &Path,
-    stall_count: u32,
-    mode: &str,
-    threshold: u32,
-) -> Result<bool> {
-    maybe_write_reset_on_stall_with_context_async(workspace_root, stall_count, mode, threshold, None, None).await
-}
-
-pub async fn maybe_write_reset_on_stall_with_context_async(
+pub(crate) async fn maybe_write_reset_on_stall_with_context_async(
     workspace_root: &Path,
     stall_count: u32,
     mode: &str,
@@ -331,65 +262,44 @@ mod tests {
     fn stall_triggers_at_threshold() {
         assert!(matches!(should_reset("on_stall", false, 2, 2), ContextResetDecision::Reset { stall_count: 2, .. }));
     }
-    #[test]
-    fn manifest_round_trips_through_markdown() {
-        let m = ContextResetManifest {
-            triggered_at: "2026-01-01T00:00:00Z".into(),
-            trigger: "stall".into(),
-            stall_count: 3,
-        };
-        let md = m.to_markdown();
-        let back = ContextResetManifest::from_markdown(&md).expect("round-trip");
-        assert_eq!(back.triggered_at, m.triggered_at);
-        assert_eq!(back.trigger, m.trigger);
-        assert_eq!(back.stall_count, 3);
-    }
-    #[test]
-    fn manifest_from_empty_is_none() {
-        assert!(ContextResetManifest::from_markdown("").is_none());
-    }
-
-    #[tokio::test]
-    async fn async_manifest_writer_preserves_manifest_contents() {
-        let workspace = TempDir::new().expect("workspace");
-        let manifest = ContextResetManifest {
-            triggered_at: "2026-01-01T00:00:00Z".into(),
-            trigger: "compaction".into(),
-            stall_count: 0,
-        };
-
-        assert!(write_manifest_async(workspace.path(), &manifest).await.expect("write manifest"));
-        let loaded = read_manifest(workspace.path()).expect("read manifest");
-        assert_eq!(loaded.triggered_at, manifest.triggered_at);
-        assert_eq!(loaded.trigger, manifest.trigger);
-        assert_eq!(loaded.stall_count, manifest.stall_count);
-    }
 
     #[tokio::test]
     async fn async_reset_helpers_only_write_for_matching_modes() {
         let workspace = TempDir::new().expect("workspace");
 
         assert!(
-            !maybe_write_reset_after_compaction_async(workspace.path(), "off")
-                .await
-                .expect("compaction mode")
+            !maybe_write_reset_after_compaction_with_context_async(
+                workspace.path(),
+                "off",
+                None,
+                None,
+                Vec::new(),
+                None
+            )
+            .await
+            .expect("compaction mode")
         );
         assert!(
-            !maybe_write_reset_on_stall_async(workspace.path(), 1, "on_stall", 2)
+            !maybe_write_reset_on_stall_with_context_async(workspace.path(), 1, "on_stall", 2, None, None)
                 .await
                 .expect("stall threshold")
         );
-        assert!(read_manifest(workspace.path()).is_none());
+        assert!(
+            read_transition_manifest_async(workspace.path())
+                .await
+                .expect("manifest read")
+                .is_none()
+        );
     }
 
-    #[test]
-    fn malformed_transition_manifest_remains_retryable() {
+    #[tokio::test]
+    async fn malformed_transition_manifest_remains_retryable() {
         let workspace = TempDir::new().expect("workspace");
         let path = workspace.path().join(CONTEXT_RESET_DIR).join(CONTEXT_RESET_FILE);
         std::fs::create_dir_all(path.parent().expect("manifest parent")).expect("create manifest parent");
         std::fs::write(&path, b"{ malformed").expect("write malformed manifest");
 
-        assert!(read_transition_manifest(workspace.path()).is_err());
+        assert!(read_transition_manifest_async(workspace.path()).await.is_err());
         assert!(path.exists(), "failed reads must not consume the pending transition");
     }
 

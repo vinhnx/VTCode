@@ -1,8 +1,6 @@
 use super::FileOpsTool;
 use super::path_policy::PathSuggestionKind;
-use crate::config::constants::tools;
 use crate::tools::builder::ToolResponseBuilder;
-use crate::tools::traits::FileTool;
 use crate::tools::types::ListInput;
 use crate::types::CompactStr;
 use anyhow::{Context, Result, anyhow};
@@ -70,7 +68,7 @@ pub(super) struct ListNameMatcher<'a> {
 }
 
 impl<'a> ListNameMatcher<'a> {
-    pub(super) fn new(input: &'a ListInput) -> Self {
+    fn new(input: &'a ListInput) -> Self {
         let pattern = input.name_pattern.as_deref().unwrap_or("*");
         let case_sensitive = input.case_sensitive.unwrap_or(true);
         let lowered_pattern = if !case_sensitive && pattern != "*" {
@@ -114,7 +112,7 @@ pub(super) fn list_entry_matches(
 }
 
 impl FileOpsTool {
-    pub(super) async fn normalize_list_path(&self, input: &ListInput) -> Result<std::path::PathBuf> {
+    async fn normalize_list_path(&self, input: &ListInput) -> Result<std::path::PathBuf> {
         self.normalize_and_validate_candidate(Path::new(&input.path), &input.path).await
     }
 
@@ -350,8 +348,7 @@ impl FileOpsTool {
             None
         };
 
-        let mut builder = ToolResponseBuilder::new(tools::LIST_FILES)
-            .success()
+        let mut builder = ToolResponseBuilder::default()
             .field("items", json!(page_items))
             .field("count", json!(page_items.len()))
             .field("total", json!(capped_total))

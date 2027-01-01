@@ -61,19 +61,10 @@ fn test_convert_to_anthropic_format_includes_native_web_search_tool() {
         messages: vec![Message::user("find latest rust release notes".to_string())].into(),
         tools: Some(Arc::new(vec![ToolDefinition {
             tool_type: "web_search_20260209".to_string(),
-            function: None,
-            allowed_callers: None,
-            input_examples: None,
             web_search: Some(json!({
                 "allowed_callers": ["direct"]
             })),
-            hosted_tool_config: None,
-            shell: None,
-            grammar: None,
-            strict: None,
-            defer_loading: None,
-            namespace: None,
-            advisor: None,
+            ..Default::default()
         }])),
         ..Default::default()
     };
@@ -102,20 +93,11 @@ fn test_convert_to_anthropic_format_rejects_mixed_web_search_domain_filters() {
         messages: vec![Message::user("search docs".to_string())].into(),
         tools: Some(Arc::new(vec![ToolDefinition {
             tool_type: "web_search_20250305".to_string(),
-            function: None,
-            allowed_callers: None,
-            input_examples: None,
             web_search: Some(json!({
                 "allowed_domains": ["docs.rs"],
                 "blocked_domains": ["example.com"]
             })),
-            hosted_tool_config: None,
-            shell: None,
-            grammar: None,
-            strict: None,
-            defer_loading: None,
-            namespace: None,
-            advisor: None,
+            ..Default::default()
         }])),
         ..Default::default()
     };
@@ -139,17 +121,7 @@ fn test_convert_to_anthropic_format_includes_native_code_execution_tool() {
         messages: vec![Message::user("analyze this csv".to_string())].into(),
         tools: Some(Arc::new(vec![ToolDefinition {
             tool_type: "code_execution_20250825".to_string(),
-            function: None,
-            allowed_callers: None,
-            input_examples: None,
-            web_search: None,
-            hosted_tool_config: None,
-            shell: None,
-            grammar: None,
-            strict: None,
-            defer_loading: None,
-            namespace: None,
-            advisor: None,
+            ..Default::default()
         }])),
         ..Default::default()
     };

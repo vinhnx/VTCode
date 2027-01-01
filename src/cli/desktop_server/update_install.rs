@@ -49,7 +49,7 @@ pub(super) fn set_test_install_state(state: UpdateInstallState) {
 
 /// Whether an install is currently in flight. Callers use this to refuse a
 /// second concurrent install rather than racing two bundle replacements.
-pub(super) fn install_in_flight() -> bool {
+fn install_in_flight() -> bool {
     install_state().is_in_flight()
 }
 

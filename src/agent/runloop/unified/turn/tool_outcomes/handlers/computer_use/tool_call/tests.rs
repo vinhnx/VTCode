@@ -134,7 +134,7 @@ fn computer_outcome_mapping_reports_completion_and_refusals() {
 #[tokio::test]
 async fn tool_call_without_a_task_fails_before_any_model_call() {
     let mut backing = super::super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     for args in [serde_json::json!({}), serde_json::json!({"task": "  "})] {
         let outcome = handle_computer_use_tool_call(&mut ctx, &args, "test-call")
             .await
@@ -157,7 +157,7 @@ async fn tool_call_without_a_task_fails_before_any_model_call() {
 #[tokio::test]
 async fn computer_use_validation_proceeds_by_default() {
     let mut backing = super::super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.session.set_skip_confirmations(false);
     let result = super::super::super::validation::validate_tool_call(
         &mut ctx,
@@ -183,13 +183,12 @@ async fn computer_use_flagged_scope_review_proceeds_to_batch() {
     // no event sender), so asserting Proceed fails on a reverted
     // reroute. Single-prompt behavior itself is verified
     // interactively.
-    use crate::agent::runloop::unified::tool_call_safety::invocation_id_from_call_id;
     use crate::agent::runloop::unified::tool_pipeline::validation::{
-        SafetyValidationFailure, validate_tool_call_safety,
+        invocation_id_from_call_id, validate_tool_call_safety,
     };
 
     let mut backing = super::super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.session.set_skip_confirmations(false);
     let args = serde_json::json!({"task": "take a screenshot"});
     let safety = validate_tool_call_safety(
@@ -200,7 +199,7 @@ async fn computer_use_flagged_scope_review_proceeds_to_batch() {
     )
     .await;
     assert!(
-        matches!(safety, Err(SafetyValidationFailure::NeedsApproval(_))),
+        matches!(safety, vtcode_core::tools::SafetyDecision::NeedsApproval(_)),
         "gateway must flag computer_use (destructive classification)"
     );
     let result = super::super::super::validation::validate_tool_call(&mut ctx, "reroute-1", "computer_use", &args)
@@ -215,7 +214,7 @@ async fn computer_use_flagged_scope_review_proceeds_to_batch() {
 #[tokio::test]
 async fn computer_use_cached_denial_still_blocks() {
     let mut backing = super::super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.tool_permission_cache
         .write()
         .await
@@ -240,7 +239,7 @@ async fn computer_use_full_auto_allowlist_denies_at_validation() {
     // bypass) so interactive steering keeps working — but execution
     // must still deny when the allow-list omits it. Fail-closed.
     let mut backing = super::super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.tool_registry
         .enable_full_auto_permission(&["exec_command".to_string()])
         .await;
@@ -287,7 +286,7 @@ async fn computer_use_prompts_exactly_once_across_validation_and_batch() {
         events: event_rx,
         worker: None,
     };
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.session = &mut approving;
     ctx.session.set_skip_confirmations(false);
     let target = tempfile::tempdir().expect("target dir");
@@ -295,7 +294,7 @@ async fn computer_use_prompts_exactly_once_across_validation_and_batch() {
     let mut vt_cfg = vtcode_core::config::loader::VTCodeConfig::default();
     vt_cfg.computer_use.enabled = true;
     vt_cfg.computer_use.browser_build = Some(target.path().to_path_buf());
-    ctx.vt_cfg = Some(&vt_cfg);
+    *ctx.vt_cfg = Some(vt_cfg.clone());
     *ctx.provider_client = Box::new(ScriptedNativeProvider);
     let args = serde_json::json!({"task": "take a screenshot of the preview"});
     let validation =
@@ -321,11 +320,11 @@ async fn computer_use_prompts_exactly_once_across_validation_and_batch() {
 #[tokio::test]
 async fn tool_call_headless_denial_cancels_before_launch() {
     let mut backing = super::super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut vt_cfg = vtcode_core::config::loader::VTCodeConfig::default();
     vt_cfg.computer_use.enabled = true;
     vt_cfg.computer_use.browser_build = Some(std::path::PathBuf::from("/tmp/fixture-build"));
-    ctx.vt_cfg = Some(&vt_cfg);
+    *ctx.vt_cfg = Some(vt_cfg.clone());
     *ctx.provider_client = Box::new(ScriptedNativeProvider);
     let outcome =
         handle_computer_use_tool_call(&mut ctx, &serde_json::json!({"task": "take a screenshot"}), "test-call")
@@ -399,7 +398,7 @@ impl LLMProvider for NeverCalledProvider {
 #[tokio::test]
 async fn external_address_task_refuses_before_provider_config_and_approval() {
     let mut backing = super::super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(NeverCalledProvider);
     let outcome = handle_computer_use_tool_call(
         &mut ctx,
@@ -421,11 +420,11 @@ async fn tool_call_full_auto_denial_cancels_before_launch() {
     // allow-list that omits the tool, the batch approval denies and
     // the turn cancels without launching anything.
     let mut backing = super::super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut vt_cfg = vtcode_core::config::loader::VTCodeConfig::default();
     vt_cfg.computer_use.enabled = true;
     vt_cfg.computer_use.browser_build = Some(std::path::PathBuf::from("/tmp/fixture-build"));
-    ctx.vt_cfg = Some(&vt_cfg);
+    *ctx.vt_cfg = Some(vt_cfg.clone());
     *ctx.provider_client = Box::new(ScriptedNativeProvider);
     ctx.tool_registry
         .enable_full_auto_permission(&["exec_command".to_string()])

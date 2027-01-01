@@ -3,7 +3,6 @@ use hashbrown::HashMap;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
-use vtcode_ui::tui::app::WizardModalMode;
 
 #[derive(Debug, Deserialize)]
 pub(super) struct RequestUserInputArgs {
@@ -44,28 +43,10 @@ pub(super) struct RequestUserInputAnswer {
     pub(super) other: Option<String>,
 }
 
-pub(super) struct NormalizedRequestUserInput {
-    pub(super) args: RequestUserInputArgs,
-    pub(super) wizard_mode: WizardModalMode,
-    pub(super) current_step: usize,
-    pub(super) title_override: Option<String>,
-    pub(super) allow_freeform: bool,
-    pub(super) freeform_label: Option<String>,
-    pub(super) freeform_placeholder: Option<String>,
-}
-
-pub(super) fn normalize_request_user_input_args(args: &Value) -> Result<NormalizedRequestUserInput> {
+pub(super) fn parse_request_user_input_args(args: &Value) -> Result<RequestUserInputArgs> {
     let parsed = RequestUserInputArgs::deserialize(args)?;
     validate_questions(&parsed.questions)?;
-    Ok(NormalizedRequestUserInput {
-        args: parsed,
-        wizard_mode: WizardModalMode::MultiStep,
-        current_step: 0,
-        title_override: None,
-        allow_freeform: true,
-        freeform_label: Some("Custom note".to_string()),
-        freeform_placeholder: Some("Type your response...".to_string()),
-    })
+    Ok(parsed)
 }
 
 pub(crate) fn normalize_request_user_input_fallback_args(args_val: &Value) -> Option<Value> {
@@ -176,7 +157,7 @@ pub(crate) fn normalize_request_user_input_fallback_args(args_val: &Value) -> Op
     None
 }
 
-pub(super) fn validate_questions(questions: &[RequestUserInputQuestion]) -> Result<()> {
+fn validate_questions(questions: &[RequestUserInputQuestion]) -> Result<()> {
     if questions.is_empty() || questions.len() > 3 {
         bail!("questions must contain 1 to 3 entries");
     }

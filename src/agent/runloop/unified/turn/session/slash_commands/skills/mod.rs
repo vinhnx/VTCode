@@ -1,14 +1,14 @@
 use crate::agent::runloop::ui_list::{self, Tone};
+use crate::agent::runloop::unified::turn::session::ask::TextQuestion;
 
 use anyhow::Result;
 use vtcode_core::skills::{loader::EnhancedSkillLoader, types::SkillVariety};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
-use vtcode_ui::tui::app::{InlineListItem, InlineListSearchConfig, InlineListSelection, WizardModalMode, WizardStep};
+use vtcode_ui::tui::app::{InlineListItem, InlineListSearchConfig, InlineListSelection};
 
-use crate::agent::runloop::unified::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
 use crate::agent::runloop::{SkillCommandAction, handle_skill_command};
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 
 const SKILL_ACTION_PREFIX: &str = "skills.action.";
 const SKILL_ACTION_BACK: &str = "skills.action.back";
@@ -22,7 +22,6 @@ const SKILL_PACKAGE_PREFIX: &str = "skills.package.";
 const SKILL_BACK_ACTION: &str = "skills.back";
 const SKILL_PICK_PREFIX: &str = "skills.pick.";
 const SKILL_PICK_BACK_ACTION: &str = "skills.pick.back";
-const SKILL_PROMPT_QUESTION_ID: &str = "skills.input";
 
 #[derive(Clone)]
 struct InteractiveSkillEntry {
@@ -83,34 +82,34 @@ impl SkillFilter {
 }
 
 pub(crate) async fn handle_manage_skills(
-    mut ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     action: SkillCommandAction,
 ) -> Result<SlashCommandControl> {
-    super::activation::ensure_skills_context_activated(&ctx).await?;
+    super::activation::ensure_skills_context_activated(s).await?;
 
     if matches!(action, SkillCommandAction::Interactive) {
-        return run_interactive_skills_manager(&mut ctx).await;
+        return run_interactive_skills_manager(s).await;
     }
 
-    let outcome = handle_skill_command(action, ctx.config.workspace.clone()).await?;
-    outcome::apply_skill_command_outcome(&mut ctx, outcome).await
+    let outcome = handle_skill_command(action, s.config.workspace.clone()).await?;
+    outcome::apply_skill_command_outcome(s, outcome).await
 }
 
-async fn execute_skill_action(ctx: &mut SlashCommandContext<'_>, action: SkillCommandAction) -> Result<()> {
-    let outcome = handle_skill_command(action, ctx.config.workspace.clone()).await?;
-    let _ = outcome::apply_skill_command_outcome(ctx, outcome).await?;
+async fn execute_skill_action(s: &mut Session<'_>, action: SkillCommandAction) -> Result<()> {
+    let outcome = handle_skill_command(action, s.config.workspace.clone()).await?;
+    let _ = outcome::apply_skill_command_outcome(s, outcome).await?;
     Ok(())
 }
 
-async fn run_interactive_skills_manager(ctx: &mut SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        execute_skill_action(ctx, SkillCommandAction::Help).await?;
+async fn run_interactive_skills_manager(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    if !s.renderer.supports_inline_ui() {
+        execute_skill_action(s, SkillCommandAction::Help).await?;
         return Ok(SlashCommandControl::Continue);
     }
 
     loop {
-        show_skills_manager_actions_modal(ctx);
-        let Some(selection) = super::ui::wait_for_list_modal_selection(ctx).await else {
+        show_skills_manager_actions_modal(s);
+        let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {
             return Ok(SlashCommandControl::Continue);
         };
 
@@ -127,37 +126,39 @@ async fn run_interactive_skills_manager(ctx: &mut SlashCommandContext<'_>) -> Re
         };
 
         match action_key {
-            "browse" => run_skill_browser(ctx).await?,
-            "list" => execute_skill_action(ctx, SkillCommandAction::List { query: None }).await?,
+            "browse" => run_skill_browser(s).await?,
+            "list" => execute_skill_action(s, SkillCommandAction::List { query: None }).await?,
             "search" => {
-                if let Some(query) = prompt_required_text(
-                    ctx,
-                    "Search Skills",
-                    "Provide a query to filter by name or description.",
-                    "Query:",
-                    "Type search text",
-                )
-                .await?
+                if let Some(query) = s
+                    .ask_required_text(TextQuestion {
+                        title: "Search Skills",
+                        question: "Provide a query to filter by name or description.",
+                        label: "Query:",
+                        placeholder: "Type search text",
+                        default: None,
+                    })
+                    .await?
                 {
-                    execute_skill_action(ctx, SkillCommandAction::List { query: Some(query) }).await?;
+                    execute_skill_action(s, SkillCommandAction::List { query: Some(query) }).await?;
                 }
             }
             "create" => {
-                if let Some(name) = prompt_required_text(
-                    ctx,
-                    "Create Skill",
-                    "Provide a new skill name (kebab-case recommended).",
-                    "Name:",
-                    "Type skill name",
-                )
-                .await?
+                if let Some(name) = s
+                    .ask_required_text(TextQuestion {
+                        title: "Create Skill",
+                        question: "Provide a new skill name (kebab-case recommended).",
+                        label: "Name:",
+                        placeholder: "Type skill name",
+                        default: None,
+                    })
+                    .await?
                 {
-                    execute_skill_action(ctx, SkillCommandAction::Create { name, path: None }).await?;
+                    execute_skill_action(s, SkillCommandAction::Create { name, path: None }).await?;
                 }
             }
             "load" => {
                 if let Some(name) = pick_skill_name(
-                    ctx,
+                    s,
                     SkillFilter::Unloaded,
                     "Enable Skill",
                     "Select a skill to enable for this session.",
@@ -165,12 +166,12 @@ async fn run_interactive_skills_manager(ctx: &mut SlashCommandContext<'_>) -> Re
                 )
                 .await?
                 {
-                    execute_skill_action(ctx, SkillCommandAction::Load { name }).await?;
+                    execute_skill_action(s, SkillCommandAction::Load { name }).await?;
                 }
             }
             "unload" => {
                 if let Some(name) = pick_skill_name(
-                    ctx,
+                    s,
                     SkillFilter::Loaded,
                     "Disable Skill",
                     "Select an enabled skill to unload from this session.",
@@ -178,46 +179,42 @@ async fn run_interactive_skills_manager(ctx: &mut SlashCommandContext<'_>) -> Re
                 )
                 .await?
                 {
-                    execute_skill_action(ctx, SkillCommandAction::Unload { name }).await?;
+                    execute_skill_action(s, SkillCommandAction::Unload { name }).await?;
                 }
             }
             "info" => {
-                if let Some(name) = pick_skill_name(
-                    ctx,
-                    SkillFilter::Any,
-                    "Skill Details",
-                    "Select a skill to inspect.",
-                    PickerMode::Any,
-                )
-                .await?
+                if let Some(name) =
+                    pick_skill_name(s, SkillFilter::Any, "Skill Details", "Select a skill to inspect.", PickerMode::Any)
+                        .await?
                 {
-                    execute_skill_action(ctx, SkillCommandAction::Info { name }).await?;
+                    execute_skill_action(s, SkillCommandAction::Info { name }).await?;
                 }
             }
             "use" => {
                 if let Some(name) = pick_skill_name(
-                    ctx,
+                    s,
                     SkillFilter::Any,
                     "Run Skill",
                     "Select a skill to execute with input.",
                     PickerMode::Any,
                 )
                 .await?
-                    && let Some(input) = prompt_optional_text(
-                        ctx,
-                        "Run Skill",
-                        "Provide input for this skill run (optional).",
-                        "Input:",
-                        "Type skill input (optional)",
-                    )
-                    .await?
+                    && let Some(input) = s
+                        .ask_text(TextQuestion {
+                            title: "Run Skill",
+                            question: "Provide input for this skill run (optional).",
+                            label: "Input:",
+                            placeholder: "Type skill input (optional)",
+                            default: None,
+                        })
+                        .await?
                 {
-                    execute_skill_action(ctx, SkillCommandAction::Use { name, input }).await?;
+                    execute_skill_action(s, SkillCommandAction::Use { name, input }).await?;
                 }
             }
             "validate" => {
                 if let Some(name) = pick_skill_name(
-                    ctx,
+                    s,
                     SkillFilter::Any,
                     "Validate Skill",
                     "Select a skill to validate.",
@@ -225,12 +222,12 @@ async fn run_interactive_skills_manager(ctx: &mut SlashCommandContext<'_>) -> Re
                 )
                 .await?
                 {
-                    execute_skill_action(ctx, SkillCommandAction::Validate { name }).await?;
+                    execute_skill_action(s, SkillCommandAction::Validate { name }).await?;
                 }
             }
             "package" => {
                 if let Some(name) = pick_skill_name(
-                    ctx,
+                    s,
                     SkillFilter::Any,
                     "Package Skill",
                     "Select a skill to package to .skill.",
@@ -238,28 +235,28 @@ async fn run_interactive_skills_manager(ctx: &mut SlashCommandContext<'_>) -> Re
                 )
                 .await?
                 {
-                    execute_skill_action(ctx, SkillCommandAction::Package { name }).await?;
+                    execute_skill_action(s, SkillCommandAction::Package { name }).await?;
                 }
             }
-            "regen" => execute_skill_action(ctx, SkillCommandAction::RegenerateIndex).await?,
-            "doctor" => execute_skill_action(ctx, SkillCommandAction::Doctor).await?,
-            "help" => execute_skill_action(ctx, SkillCommandAction::Help).await?,
+            "regen" => execute_skill_action(s, SkillCommandAction::RegenerateIndex).await?,
+            "doctor" => execute_skill_action(s, SkillCommandAction::Doctor).await?,
+            "help" => execute_skill_action(s, SkillCommandAction::Help).await?,
             _ => continue,
         }
     }
 }
 
-async fn run_skill_browser(ctx: &mut SlashCommandContext<'_>) -> Result<()> {
+async fn run_skill_browser(s: &mut Session<'_>) -> Result<()> {
     loop {
-        let entries = discover_interactive_skills(ctx).await?;
+        let entries = discover_interactive_skills(s).await?;
         if entries.is_empty() {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "No skills found. Use /skills --create <name> to scaffold a new one.")?;
             return Ok(());
         }
 
-        show_skills_list_modal(ctx, &entries);
-        let Some(selection) = super::ui::wait_for_list_modal_selection(ctx).await else {
+        show_skill_list(s, "Skills Manager", "Browse and manage discovered skills.", SKILL_OPEN_PREFIX, &entries);
+        let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {
             return Ok(());
         };
 
@@ -277,8 +274,8 @@ async fn run_skill_browser(ctx: &mut SlashCommandContext<'_>) -> Result<()> {
             continue;
         };
 
-        show_skill_actions_modal(ctx, &entry);
-        let Some(skill_action) = super::ui::wait_for_list_modal_selection(ctx).await else {
+        show_skill_actions_modal(s, &entry);
+        let Some(skill_action) = super::ui::wait_for_list_modal_selection(s).await else {
             continue;
         };
         let InlineListSelection::ConfigAction(skill_action) = skill_action else {
@@ -289,57 +286,58 @@ async fn run_skill_browser(ctx: &mut SlashCommandContext<'_>) -> Result<()> {
         }
 
         if let Some(name) = skill_action.strip_prefix(SKILL_ENABLE_PREFIX) {
-            execute_skill_action(ctx, SkillCommandAction::Load { name: name.to_string() }).await?;
+            execute_skill_action(s, SkillCommandAction::Load { name: name.to_string() }).await?;
             continue;
         }
 
         if let Some(name) = skill_action.strip_prefix(SKILL_DISABLE_PREFIX) {
-            execute_skill_action(ctx, SkillCommandAction::Unload { name: name.to_string() }).await?;
+            execute_skill_action(s, SkillCommandAction::Unload { name: name.to_string() }).await?;
             continue;
         }
 
         if let Some(name) = skill_action.strip_prefix(SKILL_INFO_PREFIX) {
-            execute_skill_action(ctx, SkillCommandAction::Info { name: name.to_string() }).await?;
+            execute_skill_action(s, SkillCommandAction::Info { name: name.to_string() }).await?;
             continue;
         }
 
         if let Some(name) = skill_action.strip_prefix(SKILL_USE_PREFIX) {
-            if let Some(input) = prompt_optional_text(
-                ctx,
-                &format!("Run Skill: {name}"),
-                "Provide input for this skill run (optional).",
-                "Input:",
-                "Type skill input (optional)",
-            )
-            .await?
+            if let Some(input) = s
+                .ask_text(TextQuestion {
+                    title: &format!("Run Skill: {name}"),
+                    question: "Provide input for this skill run (optional).",
+                    label: "Input:",
+                    placeholder: "Type skill input (optional)",
+                    default: None,
+                })
+                .await?
             {
-                execute_skill_action(ctx, SkillCommandAction::Use { name: name.to_string(), input }).await?;
+                execute_skill_action(s, SkillCommandAction::Use { name: name.to_string(), input }).await?;
             }
             continue;
         }
 
         if let Some(name) = skill_action.strip_prefix(SKILL_VALIDATE_PREFIX) {
-            execute_skill_action(ctx, SkillCommandAction::Validate { name: name.to_string() }).await?;
+            execute_skill_action(s, SkillCommandAction::Validate { name: name.to_string() }).await?;
             continue;
         }
 
         if let Some(name) = skill_action.strip_prefix(SKILL_PACKAGE_PREFIX) {
-            execute_skill_action(ctx, SkillCommandAction::Package { name: name.to_string() }).await?;
+            execute_skill_action(s, SkillCommandAction::Package { name: name.to_string() }).await?;
             continue;
         }
     }
 }
 
-async fn discover_interactive_skills(ctx: &SlashCommandContext<'_>) -> Result<Vec<InteractiveSkillEntry>> {
-    let mut loader = EnhancedSkillLoader::new(ctx.config.workspace.clone());
+async fn discover_interactive_skills(s: &mut Session<'_>) -> Result<Vec<InteractiveSkillEntry>> {
+    let mut loader = EnhancedSkillLoader::new(s.config.workspace.clone());
     let discovered = loader.discover_all_skills().await?;
-    let loaded = ctx.loaded_skills.read().await;
+    let loaded = s.loaded_skills.read().await;
 
     let mut entries: Vec<InteractiveSkillEntry> = discovered
         .skills
         .into_iter()
         .map(|skill_ctx| {
-            let manifest = skill_ctx.manifest();
+            let manifest = &skill_ctx.manifest;
             InteractiveSkillEntry {
                 name: manifest.name.clone(),
                 description: manifest.description.clone(),
@@ -364,26 +362,26 @@ async fn discover_interactive_skills(ctx: &SlashCommandContext<'_>) -> Result<Ve
 }
 
 async fn pick_skill_name(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     filter: SkillFilter,
     title: &str,
     description: &str,
     picker_mode: PickerMode,
 ) -> Result<Option<String>> {
-    let entries = discover_interactive_skills(ctx).await?;
+    let entries = discover_interactive_skills(s).await?;
     let filtered: Vec<InteractiveSkillEntry> = entries
         .into_iter()
         .filter(|entry| filter.matches(entry) && picker_mode.allows(entry))
         .collect();
 
     if filtered.is_empty() {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, "No matching skills available for that action.")?;
         return Ok(None);
     }
 
-    show_skill_picker_modal(ctx, title, description, &filtered);
-    let Some(selection) = super::ui::wait_for_list_modal_selection(ctx).await else {
+    show_skill_list(s, title, description, SKILL_PICK_PREFIX, &filtered);
+    let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {
         return Ok(None);
     };
 
@@ -412,113 +410,7 @@ impl PickerMode {
     }
 }
 
-async fn prompt_required_text(
-    ctx: &mut SlashCommandContext<'_>,
-    title: &str,
-    question: &str,
-    freeform_label: &str,
-    placeholder: &str,
-) -> Result<Option<String>> {
-    let Some(value) = prompt_text(ctx, title, question, freeform_label, placeholder, false).await? else {
-        return Ok(None);
-    };
-
-    let trimmed = value.trim().to_string();
-    if trimmed.is_empty() {
-        ctx.renderer.line(MessageStyle::Info, "Input was empty. Nothing executed.")?;
-        return Ok(None);
-    }
-
-    Ok(Some(trimmed))
-}
-
-async fn prompt_optional_text(
-    ctx: &mut SlashCommandContext<'_>,
-    title: &str,
-    question: &str,
-    freeform_label: &str,
-    placeholder: &str,
-) -> Result<Option<String>> {
-    prompt_text(ctx, title, question, freeform_label, placeholder, true).await
-}
-
-async fn prompt_text(
-    ctx: &mut SlashCommandContext<'_>,
-    title: &str,
-    question: &str,
-    freeform_label: &str,
-    placeholder: &str,
-    allow_empty: bool,
-) -> Result<Option<String>> {
-    let step = WizardStep {
-        multi_select: false,
-        title: "Input".to_string(),
-        question: question.to_string(),
-        items: vec![
-            ui_list::choice(
-                "Submit",
-                Some("Press Tab to type text, then Enter to submit.".to_string()),
-                Some(InlineListSelection::RequestUserInputAnswer {
-                    question_id: SKILL_PROMPT_QUESTION_ID.to_string(),
-                    selected: vec![],
-                    other: Some(String::new()),
-                }),
-            )
-            .with_search_value("submit input".to_string()),
-        ],
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some(freeform_label.to_string()),
-        freeform_placeholder: Some(placeholder.to_string()),
-        mask_input: false,
-        freeform_default: None,
-    };
-
-    let outcome = show_wizard_modal_and_wait(
-        ctx.handle,
-        ctx.session,
-        title.to_string(),
-        vec![step],
-        0,
-        None,
-        WizardModalMode::MultiStep,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
-    )
-    .await?;
-    let value = match outcome {
-        WizardModalOutcome::Submitted(selections) => selections.into_iter().find_map(|selection| match selection {
-            InlineListSelection::RequestUserInputAnswer { question_id, selected, other }
-                if question_id == SKILL_PROMPT_QUESTION_ID =>
-            {
-                if let Some(other) = other {
-                    Some(other)
-                } else {
-                    selected.first().cloned()
-                }
-            }
-            _ => None,
-        }),
-        WizardModalOutcome::Cancelled { .. } => None,
-    };
-
-    let Some(value) = value else {
-        return Ok(None);
-    };
-
-    if allow_empty {
-        return Ok(Some(value));
-    }
-
-    let trimmed = value.trim().to_string();
-    if trimmed.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(trimmed))
-}
-
-fn show_skills_manager_actions_modal(ctx: &mut SlashCommandContext<'_>) {
+fn show_skills_manager_actions_modal(s: &mut Session<'_>) {
     let items = vec![
         ui_list::group_header("Actions"),
         ui_list::action(
@@ -635,7 +527,7 @@ fn show_skills_manager_actions_modal(ctx: &mut SlashCommandContext<'_>) {
         .with_search_value("back close".to_string()),
     ];
 
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         "Skills Manager",
         vec!["Configure skills interactively.".to_string()],
         items,
@@ -644,7 +536,15 @@ fn show_skills_manager_actions_modal(ctx: &mut SlashCommandContext<'_>) {
     );
 }
 
-fn show_skills_list_modal(ctx: &mut SlashCommandContext<'_>, entries: &[InteractiveSkillEntry]) {
+fn show_skill_list(
+    s: &mut Session<'_>,
+    title: &str,
+    description: &str,
+    action_prefix: &str,
+    entries: &[InteractiveSkillEntry],
+) {
+    let select =
+        |entry: &InteractiveSkillEntry| InlineListSelection::ConfigAction(format!("{action_prefix}{}", entry.name));
     let mut items: Vec<InlineListItem> = entries
         .iter()
         .map(|entry| {
@@ -653,12 +553,11 @@ fn show_skills_list_modal(ctx: &mut SlashCommandContext<'_>, entries: &[Interact
                 entry.description.clone(),
                 Some(entry.badge()),
                 Tone::Accent,
-                Some(InlineListSelection::ConfigAction(format!("{}{}", SKILL_OPEN_PREFIX, entry.name))),
+                Some(select(entry)),
             )
             .with_search_value(format!("{} {}", entry.name, entry.description))
         })
         .collect();
-
     items.push(
         ui_list::action(
             "Back",
@@ -667,75 +566,22 @@ fn show_skills_list_modal(ctx: &mut SlashCommandContext<'_>, entries: &[Interact
             Tone::Neutral,
             Some(InlineListSelection::ConfigAction(SKILL_PICK_BACK_ACTION.to_string())),
         )
-        .with_search_value("back".to_string()),
-    );
-
-    let selected = entries
-        .first()
-        .map(|entry| InlineListSelection::ConfigAction(format!("{}{}", SKILL_OPEN_PREFIX, entry.name)));
-
-    ctx.renderer.show_list_modal(
-        "Skills Manager",
-        vec!["Browse and manage discovered skills.".to_string()],
-        items,
-        selected,
-        Some(InlineListSearchConfig {
-            label: String::new(),
-            placeholder: Some("skill name or description".to_string()),
-            fuzzy: false,
-        }),
-    );
-}
-
-fn show_skill_picker_modal(
-    ctx: &mut SlashCommandContext<'_>,
-    title: &str,
-    description: &str,
-    entries: &[InteractiveSkillEntry],
-) {
-    let mut items: Vec<InlineListItem> = entries
-        .iter()
-        .map(|entry| {
-            ui_list::action(
-                entry.name.clone(),
-                entry.description.clone(),
-                Some(entry.badge()),
-                Tone::Accent,
-                Some(InlineListSelection::ConfigAction(format!("{}{}", SKILL_PICK_PREFIX, entry.name))),
-            )
-            .with_search_value(format!("{} {}", entry.name, entry.description))
-        })
-        .collect();
-
-    items.push(
-        ui_list::action(
-            "Back",
-            "Cancel and return".to_string(),
-            None,
-            Tone::Neutral,
-            Some(InlineListSelection::ConfigAction(SKILL_PICK_BACK_ACTION.to_string())),
-        )
         .with_search_value("back cancel".to_string()),
     );
 
-    let selected = entries
-        .first()
-        .map(|entry| InlineListSelection::ConfigAction(format!("{}{}", SKILL_PICK_PREFIX, entry.name)));
-
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         title,
         vec![description.to_string()],
         items,
-        selected,
+        entries.first().map(select),
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some("skill name or description".to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
 }
 
-fn show_skill_actions_modal(ctx: &mut SlashCommandContext<'_>, entry: &InteractiveSkillEntry) {
+fn show_skill_actions_modal(s: &mut Session<'_>, entry: &InteractiveSkillEntry) {
     let mut items = Vec::new();
     if entry.is_loadable() && entry.loaded {
         items.push(
@@ -822,7 +668,7 @@ fn show_skill_actions_modal(ctx: &mut SlashCommandContext<'_>, entry: &Interacti
 
     let default_selection = items.first().and_then(|item| item.selection.clone());
     let title = format!("Skill: {}", entry.name);
-    ctx.renderer
+    s.renderer
         .show_list_modal(&title, vec![entry.description.clone()], items, default_selection, None);
 }
 

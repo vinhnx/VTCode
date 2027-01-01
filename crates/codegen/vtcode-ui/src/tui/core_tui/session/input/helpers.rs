@@ -157,7 +157,7 @@ pub(super) fn compact_image_placeholders(content: &str) -> Option<String> {
     Some(result)
 }
 
-pub(super) fn image_label_for_path(raw: &str) -> Option<String> {
+fn image_label_for_path(raw: &str) -> Option<String> {
     let trimmed = raw.trim_matches(|ch: char| matches!(ch, '"' | '\'')).trim();
     if trimmed.is_empty() {
         return None;
@@ -175,7 +175,7 @@ pub(super) fn image_label_for_path(raw: &str) -> Option<String> {
     Some(label.to_string())
 }
 
-pub(super) fn is_spinner_frame(indicator: &str) -> bool {
+fn is_spinner_frame(indicator: &str) -> bool {
     matches!(indicator, "⠋" | "⠙" | "⠹" | "⠸" | "⠼" | "⠴" | "⠦" | "⠧" | "⠇" | "⠏" | "-" | "\\" | "|" | "/" | ".")
 }
 
@@ -296,7 +296,7 @@ pub(super) fn byte_index_to_char_index(content: &str, byte_index: usize) -> usiz
     content[..content.floor_char_boundary(byte_index)].chars().count()
 }
 
-pub(super) fn compact_inline_segment(content: &str) -> String {
+fn compact_inline_segment(content: &str) -> String {
     content
         .chars()
         .map(|ch| if ch == '\n' || ch == '\r' { ' ' } else { ch })
@@ -308,7 +308,7 @@ pub(super) fn compact_inline_segment(content: &str) -> String {
 /// Counts clipboard `[Image #N]` placeholders, inline `data:image/…` payloads,
 /// and image file-path matches. Used with the attachment count to decide when
 /// the composer should collapse to a summary instead of showing full text.
-pub(super) fn count_input_image_tokens(content: &str) -> usize {
+fn count_input_image_tokens(content: &str) -> usize {
     let placeholder_count = content.matches("[Image #").count();
     let inline_data_count = content.matches("data:image/").count();
     // Hotpath: the path regex requires a literal `.ext` suffix, so content
@@ -322,7 +322,7 @@ pub(super) fn count_input_image_tokens(content: &str) -> usize {
 }
 
 /// Number of `@file` reference tokens in composer text.
-pub(super) fn count_input_file_tokens(content: &str) -> usize {
+fn count_input_file_tokens(content: &str) -> usize {
     // Hotpath: `FileReference` is only assigned to `@`-led tokens, so content
     // without `@` needs no tokenization for this counter.
     if !content.contains('@') {
@@ -337,7 +337,7 @@ pub(super) fn count_input_file_tokens(content: &str) -> usize {
 /// Effective image count for collapse decisions: the larger of visible text
 /// tokens and live attachments, so orphaned-attachment payloads still collapse
 /// while deleted placeholders do not double-count.
-pub(super) fn effective_image_count(content: &str, attachment_count: usize) -> usize {
+fn effective_image_count(content: &str, attachment_count: usize) -> usize {
     count_input_image_tokens(content).max(attachment_count)
 }
 
@@ -416,7 +416,7 @@ impl InputSizeMetrics {
 /// attachments, `file_count` is `@file` tokens. Keeps the legacy
 /// `[Pasted Content N chars]` prefix so existing transcript/status matching
 /// keeps working, appending line/image/file details when present.
-pub(super) fn format_large_input_placeholder(
+fn format_large_input_placeholder(
     char_count: usize,
     line_count: usize,
     image_count: usize,
@@ -550,12 +550,12 @@ pub(crate) fn should_track_compact_paste(pasted: &str) -> bool {
 }
 
 /// End byte index of the first `n` chars (char-boundary safe, no allocation).
-pub(super) fn first_n_chars_end(content: &str, n: usize) -> usize {
+fn first_n_chars_end(content: &str, n: usize) -> usize {
     content.char_indices().nth(n).map_or(content.len(), |(idx, _)| idx)
 }
 
 /// Start byte index of the last `n` chars (char-boundary safe, no allocation).
-pub(super) fn last_n_chars_start(content: &str, n: usize) -> usize {
+fn last_n_chars_start(content: &str, n: usize) -> usize {
     if n == 0 {
         return content.len();
     }

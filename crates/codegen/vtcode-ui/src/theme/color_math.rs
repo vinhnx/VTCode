@@ -3,9 +3,9 @@ use vtcode_commons::color256_theme::rgb_to_ansi256_for_theme;
 use vtcode_commons::colors::color_to_rgb;
 use vtcode_config::constants::ui;
 
-pub(crate) const MAX_DARK_BG_TEXT_LUMINANCE: f32 = 0.92;
-pub(crate) const MIN_DARK_BG_TEXT_LUMINANCE: f32 = 0.20;
-pub(crate) const MAX_LIGHT_BG_TEXT_LUMINANCE: f32 = 0.68;
+const MAX_DARK_BG_TEXT_LUMINANCE: f32 = 0.92;
+const MIN_DARK_BG_TEXT_LUMINANCE: f32 = 0.20;
+const MAX_LIGHT_BG_TEXT_LUMINANCE: f32 = 0.68;
 
 pub(crate) fn relative_luminance(color: RgbColor) -> f32 {
     fn channel(value: u8) -> f32 {
@@ -190,19 +190,6 @@ pub(crate) fn lighten(color: RgbColor, ratio: f32) -> RgbColor {
         RgbColor(ui::THEME_COLOR_WHITE_RED, ui::THEME_COLOR_WHITE_GREEN, ui::THEME_COLOR_WHITE_BLUE),
         ratio,
     )
-}
-
-/// Foreground for a filled control: the white/black choice at the WCAG
-/// equal-contrast crossover (luminance 0.179), readable on every saturated
-/// accent. Shared by the desktop client and the CLI palette export.
-pub fn filled_text(color: RgbColor) -> RgbColor {
-    const BLACK: RgbColor = RgbColor(0, 0, 0);
-    const WHITE: RgbColor = RgbColor(255, 255, 255);
-    if relative_luminance(color) > ui::THEME_FILLED_TEXT_LUMINANCE_CROSSOVER {
-        BLACK
-    } else {
-        WHITE
-    }
 }
 
 /// The softest text color that still meets WCAG AA against `background`: the

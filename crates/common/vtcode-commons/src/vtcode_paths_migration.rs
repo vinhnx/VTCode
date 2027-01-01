@@ -19,12 +19,12 @@ pub struct LegacyMigrator {
 
 impl LegacyMigrator {
     /// Creates a migrator bound to one resolved global path policy.
-    pub fn new(paths: VtCodePaths) -> Self {
+    pub(crate) fn new(paths: VtCodePaths) -> Self {
         Self { paths }
     }
 
     /// Scans and copies eligible legacy content without modifying its source.
-    pub fn run(&self) -> Result<MigrationReport> {
+    pub(crate) fn run(&self) -> Result<MigrationReport> {
         let marker = self.paths.migration_marker_path();
         let mut report = MigrationReport::default();
         let marker_parent = marker.parent().ok_or_else(|| anyhow!("migration marker has no parent"))?;
@@ -192,16 +192,16 @@ impl LegacyMigrator {
 /// Outcome of a legacy migration attempt.
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct MigrationReport {
-    pub migrated: Vec<MigrationEntry>,
-    pub skipped: Vec<MigrationSkip>,
+    pub(crate) migrated: Vec<MigrationEntry>,
+    pub(crate) skipped: Vec<MigrationSkip>,
     pub failures: Vec<MigrationFailure>,
-    pub marker_written: bool,
-    pub already_completed: bool,
+    pub(crate) marker_written: bool,
+    pub(crate) already_completed: bool,
 }
 
 impl MigrationReport {
     /// Returns whether a later startup should retry the migration.
-    pub fn has_retryable_failures(&self) -> bool {
+    fn has_retryable_failures(&self) -> bool {
         !self.failures.is_empty()
     }
 }
@@ -209,22 +209,22 @@ impl MigrationReport {
 /// A source file copied by migration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MigrationEntry {
-    pub source: PathBuf,
-    pub destination: PathBuf,
+    source: PathBuf,
+    pub(crate) destination: PathBuf,
 }
 
 /// A legacy item that was deliberately left untouched.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MigrationSkip {
-    pub path: PathBuf,
-    pub reason: MigrationSkipReason,
+    pub(crate) path: PathBuf,
+    pub(crate) reason: MigrationSkipReason,
 }
 
 /// An individual migration failure; remaining entries are still scanned.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MigrationFailure {
-    pub path: PathBuf,
-    pub error: String,
+    path: PathBuf,
+    error: String,
 }
 
 /// Reason a legacy item was not copied.

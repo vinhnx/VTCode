@@ -212,7 +212,7 @@ fn reduce_command_result(result: Value) -> Value {
     Value::Object(reduced)
 }
 
-pub fn truncate_lines(text: &str, max_lines: usize) -> Option<(String, usize)> {
+pub(crate) fn truncate_lines(text: &str, max_lines: usize) -> Option<(String, usize)> {
     if max_lines == 0 {
         return Some((String::new(), text.lines().count()));
     }

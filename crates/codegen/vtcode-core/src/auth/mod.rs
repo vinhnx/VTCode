@@ -5,15 +5,11 @@
 //! - ACP authentication method handling
 //! - Authentication configuration management
 
-pub mod auth_handler;
-
 #[cfg(feature = "a2a-server")]
 pub use vtcode_auth::{
     AuthCallbackOutcome as OAuthResult, OAuthCallbackPage, OAuthProvider,
     run_auth_code_callback_server as run_oauth_callback_server,
 };
-
-pub use auth_handler::{AuthHandler, AuthMethod};
 
 // Re-export config auth types for convenience
 pub use vtcode_config::auth::{

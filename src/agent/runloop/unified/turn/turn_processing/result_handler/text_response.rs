@@ -10,7 +10,7 @@ use super::*;
     reason = "outcome handler mirrors the params fields it consumes"
 )]
 pub(super) async fn handle_text_response_result(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     text: String,
     reasoning: Vec<vtcode_core::llm::providers::ReasoningSegment>,
     reasoning_details: Option<Vec<String>>,
@@ -44,7 +44,7 @@ pub(super) async fn handle_text_response_result(
         repeated_tool_attempts.mark_verification_complete();
     }
     if ctx.tool_registry.completion_verification_pending() && !is_planning_synthesis && !tool_free_synthesis {
-        match ctx.handle_pending_verification_text_response(repeated_tool_attempts, &text, turn_modified_files)? {
+        match ctx.handle_pending_verification_text_response(repeated_tool_attempts, turn_modified_files)? {
             PendingVerificationTextOutcome::Block { reason } => {
                 return Ok(TurnHandlerOutcome::Break(TurnLoopResult::Blocked { reason: Some(reason) }));
             }

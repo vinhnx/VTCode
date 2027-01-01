@@ -276,7 +276,6 @@ async fn workspace_review_protocol_uses_shared_cli_git_capture() {
         id: RequestId::String("review-2".into()),
         method: protocol::method::WORKSPACE_REVIEW.into(),
         params: serde_json::to_value(protocol::WorkspaceReviewParams {
-            include_untracked: false,
             request_id: "review-2".into(),
             scope: Some("../outside".into()),
             ..Default::default()

@@ -434,7 +434,7 @@ impl DesktopView {
             }
         } else {
             body = body.children(props.custom_themes.iter().map(|theme| {
-                Self::render_custom_theme_row_content(theme, colors, props.theme_id == theme.id, view.clone(), cx)
+                Self::render_custom_theme_row_content(theme, colors, props.theme_id == theme.id, view.clone())
             }));
         }
         body.child(
@@ -456,7 +456,6 @@ impl DesktopView {
         colors: &gpui_kit::component::theme::ThemeColor,
         active: bool,
         view: Entity<Self>,
-        _cx: &mut App,
     ) -> AnyElement {
         let mode_label = rust_i18n::t!(match theme.mode {
             ThemeMode::Light => "app.settings.appearance.light",

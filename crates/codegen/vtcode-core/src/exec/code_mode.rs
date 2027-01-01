@@ -41,7 +41,7 @@ pub fn env_flag_enabled() -> bool {
 
 /// Pure parser behind the code-mode flag check (kept side-effect free so
 /// tests never mutate process-global environment).
-pub fn parse_code_mode_flag(raw: Option<&str>) -> bool {
+pub(crate) fn parse_code_mode_flag(raw: Option<&str>) -> bool {
     match raw {
         None => false,
         Some(v) => {
@@ -58,17 +58,17 @@ pub fn parse_code_mode_flag(raw: Option<&str>) -> bool {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolDescriptor {
     /// Canonical tool name (MCP `provider::tool` or built-in name).
-    pub name: String,
+    pub(crate) name: String,
     /// Human-readable description.
-    pub description: String,
+    pub(crate) description: String,
     /// Provider (`"builtin"` for curated built-in tools).
-    pub provider: String,
+    pub(crate) provider: String,
     /// JSON Schema for the tool's arguments.
-    pub input_schema: Value,
+    pub(crate) input_schema: Value,
     /// Origin flag: true only for curated builtins. Summary capping keys
     /// off origin, never the provider string — an MCP server literally
     /// named `builtin` must still get the untrusted-text cap.
-    pub builtin: bool,
+    pub(crate) builtin: bool,
 }
 
 impl From<&McpToolInfo> for ToolDescriptor {
@@ -142,7 +142,7 @@ pub(crate) fn builtin_name_set(
 /// to apply to the raw inner result. Invalid shapes error like a direct
 /// call's preflight rejection. Ownership is judged against the server
 /// tool's advertised schema (listing is provider-cached).
-pub(crate) async fn prepare_inner_mcp_call(
+async fn prepare_inner_mcp_call(
     mcp_client: &Arc<dyn McpToolExecutor>,
     tool_name: &str,
     args: &Value,
@@ -235,7 +235,7 @@ pub async fn search_tools(
     limit: usize,
 ) -> Result<Vec<Value>> {
     use crate::llm::provider::ToolDefinition;
-    use crate::tools::registry::{ToolEmbeddingIndex, ToolSearchEngine};
+    use crate::tools::registry::ToolEmbeddingIndex;
 
     let descriptors = collect_descriptors(mcp_client, builtin_executor).await?;
     let limit = if limit == 0 { 10 } else { limit.min(50) };
@@ -303,15 +303,15 @@ pub async fn describe_tool(
 }
 
 /// IPC tool name behind the generated SDKs' `search()` method.
-pub const SEARCH_TOOL_NAME: &str = "codemode.search";
+pub(crate) const SEARCH_TOOL_NAME: &str = "codemode.search";
 /// IPC tool name behind the generated SDKs' `describe()` method.
-pub const DESCRIBE_TOOL_NAME: &str = "codemode.describe";
+pub(crate) const DESCRIBE_TOOL_NAME: &str = "codemode.describe";
 
 /// Serve a snippet's discovery call (`search` / `describe`) locally.
 ///
 /// Returns `None` for any other tool name, so the caller routes it to the
 /// built-in executor or the MCP client as usual.
-pub async fn dispatch_discovery_call(
+pub(crate) async fn dispatch_discovery_call(
     tool_name: &str,
     args: &Value,
     mcp_client: &Arc<dyn McpToolExecutor>,
@@ -452,33 +452,26 @@ fn javascript_string_literal(value: &str) -> String {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodeAuditRecord {
     /// Language of the snippet (`python3` / `javascript`).
-    pub language: String,
+    pub(crate) language: String,
     /// The exact generated code that ran.
-    pub code: String,
+    pub(crate) code: String,
     /// Inner tool calls in dispatch order.
-    pub inner_calls: Vec<CodeInnerCall>,
+    pub(crate) inner_calls: Vec<CodeInnerCall>,
     /// Total wall-clock time in milliseconds.
-    pub duration_ms: u128,
+    pub(crate) duration_ms: u128,
 }
 
 /// One inner tool call made from a running snippet.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CodeInnerCall {
     /// Tool name as requested by the snippet.
-    pub tool_name: String,
+    pub(crate) tool_name: String,
     /// Arguments passed to the tool.
-    pub args: Value,
+    pub(crate) args: Value,
     /// Whether the call succeeded.
-    pub success: bool,
+    pub(crate) success: bool,
     /// Dispatch duration in milliseconds.
-    pub duration_ms: u128,
-}
-
-impl CodeAuditRecord {
-    /// Serialize the record as pretty JSON for audit logs.
-    pub fn to_json(&self) -> Result<String> {
-        serde_json::to_string_pretty(self).context("failed to serialize code audit record")
-    }
+    pub(crate) duration_ms: u128,
 }
 
 /// Append a redacted audit record using the shared private-file policy.
@@ -496,7 +489,7 @@ pub(crate) fn write_audit_record(path: &Path, record: &CodeAuditRecord) -> Resul
 }
 
 /// Sanitize a tool name into a valid Python/JS identifier.
-pub fn sanitize_code_ident(name: &str) -> String {
+pub(crate) fn sanitize_code_ident(name: &str) -> String {
     name.chars()
         .map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' })
         .collect()
@@ -510,7 +503,7 @@ pub fn sanitize_code_ident(name: &str) -> String {
 /// lifecycle control, raw PTY/subprocess spawning outside the audited IPC
 /// channel) are denied fail-closed. Direct agent use of these tools is
 /// unaffected; only the in-snippet path is gated.
-pub const DENIED_INNER_CALLS: &[&str] = &[
+pub(crate) const DENIED_INNER_CALLS: &[&str] = &[
     // Nested Code Mode: a snippet must not launch another snippet (no
     // recursive plan execution outside the outer approval + audit record).
     "execute_code",
@@ -522,7 +515,7 @@ pub const DENIED_INNER_CALLS: &[&str] = &[
 /// Matching is case-insensitive and also matches namespaced variants
 /// (`mcp::<provider>::execute_code`, `code.search::execute_code`) so a
 /// provider prefix cannot smuggle a denied tool past the gate.
-pub fn ensure_inner_call_allowed(tool_name: &str) -> Result<()> {
+pub(crate) fn ensure_inner_call_allowed(tool_name: &str) -> Result<()> {
     let normalized = tool_name.trim().to_lowercase();
     let short = normalized.rsplit("::").next().unwrap_or(&normalized);
     // Session and subprocess lifecycle tools run outside the audited IPC

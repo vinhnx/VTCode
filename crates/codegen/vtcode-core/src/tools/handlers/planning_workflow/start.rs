@@ -45,7 +45,7 @@ pub struct StartPlanningTool {
 }
 
 impl StartPlanningTool {
-    pub fn new(state: PlanningWorkflowState) -> Self {
+    pub(crate) fn new(state: PlanningWorkflowState) -> Self {
         Self { state }
     }
 
@@ -286,9 +286,5 @@ impl Tool for StartPlanningTool {
 
     fn is_mutating(&self) -> bool {
         false // This changes the planning permission state, not files.
-    }
-
-    fn is_parallel_safe(&self) -> bool {
-        false // Planning permission changes should be sequential.
     }
 }

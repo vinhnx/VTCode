@@ -503,7 +503,6 @@ pub(crate) fn create_chat_normalized_stream(
 pub(crate) fn create_responses_stream(
     response: reqwest::Response,
     model: String,
-    include_metrics: bool,
     prefer_completed_text: bool,
 ) -> provider::LLMStream {
     let stream = try_stream! {
@@ -740,7 +739,7 @@ pub(crate) fn create_responses_stream(
         };
 
         let final_aggregator_response = aggregator.finalize();
-        let response = match parse_responses_completion(response_value.clone(), model.clone(), include_metrics) {
+        let response = match parse_responses_completion(response_value.clone(), model.clone(), true) {
             Ok(mut response) => {
                 crate::providers::shared::merge_responses_text(
                     &mut response.content,
@@ -760,7 +759,7 @@ pub(crate) fn create_responses_stream(
                     && streamed_response_is_usable(&final_aggregator_response) =>
             {
                 let mut response = final_aggregator_response;
-                merge_final_response_metadata(&mut response, &response_value, include_metrics);
+                merge_final_response_metadata(&mut response, &response_value, true);
                 response
             }
             Err(err) => Err(err)?,

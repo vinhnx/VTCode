@@ -88,17 +88,7 @@ fn effective_betas_include_code_execution_but_not_files_api_for_file_inputs() {
         .into(),
         tools: Some(std::sync::Arc::new(vec![ToolDefinition {
             tool_type: "code_execution_20250825".to_string(),
-            function: None,
-            allowed_callers: None,
-            input_examples: None,
-            web_search: None,
-            hosted_tool_config: None,
-            shell: None,
-            grammar: None,
-            strict: None,
-            defer_loading: None,
-            namespace: None,
-            advisor: None,
+            ..Default::default()
         }])),
         ..Default::default()
     };
@@ -116,17 +106,7 @@ fn effective_betas_include_context_management_beta_for_memory_tools() {
         messages: vec![Message::user("remember this preference".to_string())].into(),
         tools: Some(std::sync::Arc::new(vec![ToolDefinition {
             tool_type: "memory_20250818".to_string(),
-            function: None,
-            allowed_callers: None,
-            input_examples: None,
-            web_search: None,
-            hosted_tool_config: None,
-            shell: None,
-            grammar: None,
-            strict: None,
-            defer_loading: None,
-            namespace: None,
-            advisor: None,
+            ..Default::default()
         }])),
         ..Default::default()
     };

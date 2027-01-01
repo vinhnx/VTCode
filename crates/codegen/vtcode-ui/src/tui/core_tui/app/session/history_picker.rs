@@ -204,7 +204,7 @@ impl HistoryPickerState {
     }
 
     /// Cycle to the next scope (Ctrl+S) and re-filter.
-    pub(crate) fn cycle_scope(&mut self, history: &[(String, Vec<ContentPart>, DateTime<Utc>)]) {
+    fn cycle_scope(&mut self, history: &[(String, Vec<ContentPart>, DateTime<Utc>)]) {
         self.scope = self.scope.cycle_next();
         self.update_search(history);
     }

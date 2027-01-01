@@ -5,12 +5,12 @@ use vtcode_commons::diagnostics::{Diagnostic, DiagnosticAction, DiagnosticSeveri
 use vtcode_commons::ui_protocol::ActivityState;
 use vtcode_core::exec::events::planning::PlanningOutcome;
 
-pub(crate) const RETRY_LABEL: &str = "Retry from retained evidence";
-pub(crate) const RETRY_ANYWAY_LABEL: &str = "Retry once anyway";
-pub(crate) const CLARIFY_LABEL: &str = "Add clarification";
-pub(crate) const MODEL_LABEL: &str = "Choose another model";
+const RETRY_LABEL: &str = "Retry from retained evidence";
+const RETRY_ANYWAY_LABEL: &str = "Retry once anyway";
+const CLARIFY_LABEL: &str = "Add clarification";
+const MODEL_LABEL: &str = "Choose another model";
 
-pub(crate) fn recovery_question(repeated: bool) -> serde_json::Value {
+fn recovery_question(repeated: bool) -> serde_json::Value {
     if !repeated {
         return serde_json::json!({"questions": [{
             "id": "planning_recovery", "header": "Planning",
@@ -36,7 +36,7 @@ pub(crate) fn recovery_question(repeated: bool) -> serde_json::Value {
     }]})
 }
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     pub(crate) async fn persist_planning_recovery(&self) -> anyhow::Result<()> {
         if let Some(emitter) = self.harness_emitter {
             emitter

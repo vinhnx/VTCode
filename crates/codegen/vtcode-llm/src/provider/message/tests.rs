@@ -67,7 +67,6 @@ fn image_detail_string_paths_stay_in_lockstep() {
             serde_json::json!(expected),
             "serde form drifted for {detail:?}"
         );
-        assert_eq!(ImageDetail::from_str(expected), Some(detail), "from_str drift");
     }
 }
 

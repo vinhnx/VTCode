@@ -178,7 +178,6 @@ impl StreamingLifecycleBridge {
         if !self.lifecycle.append_tool_call_delta(
             &call_id,
             delta,
-            None,
             Some(format!("{}-tool-call-{call_id}", self.assistant_item_id)),
         ) {
             return;

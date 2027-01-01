@@ -1,6 +1,6 @@
 use crate::provider::{AnthropicThinkingDisplayOverride, AnthropicThinkingModeOverride, LLMRequest};
 use crate::providers::anthropic_types::{ThinkingConfig, ThinkingDisplay};
-use crate::rig_adapter::RigProviderCapabilities;
+use crate::rig_adapter::validate_reasoning_effort;
 use serde_json::{Value, json};
 use std::env;
 use vtcode_config::constants::env_vars;
@@ -147,9 +147,7 @@ pub(crate) fn rewrite_thinking_for_model(
 ) -> Option<ThinkingConfig> {
     let resolved_model = resolve_model_name(model, default_model);
     let rewritten = claude_thinking_profile(resolved_model, default_model).and_then(|profile| match thinking {
-        ThinkingConfig::Enabled { display, .. } if !profile.supports_manual_budget => {
-            Some(ThinkingConfig::Adaptive { display: *display })
-        }
+        ThinkingConfig::Enabled { display, .. } => Some(ThinkingConfig::Adaptive { display: *display }),
         ThinkingConfig::Disabled | ThinkingConfig::BetweenTools => {
             rewrite_lowest_thinking(thinking, &profile, resolved_model, effort)
         }
@@ -163,7 +161,7 @@ pub(crate) fn rewrite_thinking_for_model(
     if thinking_display(candidate) == Some(ThinkingDisplay::Updates)
         && !supports_thinking_display_updates(resolved_model, default_model)
     {
-        return Some(with_thinking_display(candidate, None));
+        return Some(with_thinking_display(candidate));
     }
     rewritten
 }
@@ -176,11 +174,11 @@ fn thinking_display(thinking: &ThinkingConfig) -> Option<ThinkingDisplay> {
     }
 }
 
-fn with_thinking_display(thinking: &ThinkingConfig, display: Option<ThinkingDisplay>) -> ThinkingConfig {
+fn with_thinking_display(thinking: &ThinkingConfig) -> ThinkingConfig {
     match thinking {
-        ThinkingConfig::Adaptive { .. } => ThinkingConfig::Adaptive { display },
+        ThinkingConfig::Adaptive { .. } => ThinkingConfig::Adaptive { display: None },
         ThinkingConfig::Enabled { budget_tokens, .. } => {
-            ThinkingConfig::Enabled { budget_tokens: *budget_tokens, display }
+            ThinkingConfig::Enabled { budget_tokens: *budget_tokens, display: None }
         }
         other => other.clone(),
     }
@@ -209,7 +207,7 @@ pub(crate) fn build_thinking_config(
         return Ok((Some(ThinkingConfig::Adaptive { display }), None));
     }
 
-    let default_thinking = profile.is_some_and(|p| p.default_thinking_enabled);
+    let default_thinking = profile.is_some();
     // The request builder sends this same default whenever thinking is on, so
     // manual budgets are clamped against the real `max_tokens`.
     let thinking_max_tokens = request
@@ -222,7 +220,7 @@ pub(crate) fn build_thinking_config(
                 // Models that think by default need an explicit "thinking off"
                 // setting when they accept one; otherwise the field is omitted
                 // and the model runs its default thinking mode.
-                if let Some(profile) = profile.filter(|p| p.default_thinking_enabled)
+                if let Some(profile) = profile
                     && let Some(thinking) = lowest_thinking_config(&profile, resolved_model, || {
                         effort_is_at_most_high(request, anthropic_config)
                     })
@@ -238,7 +236,7 @@ pub(crate) fn build_thinking_config(
                 // Profiled models without manual-budget support (every
                 // current Claude 5.x model) reject `budget_tokens` with a
                 // 400, so an explicit budget is served as adaptive thinking.
-                if profile.is_some_and(|p| !p.supports_manual_budget) {
+                if profile.is_some() {
                     return Ok((Some(ThinkingConfig::Adaptive { display }), None));
                 }
                 return Ok((manual_thinking_config(budget, thinking_max_tokens, display), None));
@@ -270,11 +268,6 @@ pub(crate) fn build_thinking_config(
 
     if thinking_enabled {
         if profile.is_some() {
-            if profile.is_some_and(|p| p.supports_manual_budget)
-                && let Some(explicit_budget) = request.thinking_budget
-            {
-                return Ok((manual_thinking_config(explicit_budget, thinking_max_tokens, display), None));
-            }
             return Ok((Some(ThinkingConfig::Adaptive { display }), None));
         }
 
@@ -313,13 +306,11 @@ pub(crate) fn build_thinking_config(
         if effort.is_persistent() {
             return Ok((None, None));
         }
-        if let Some(payload) =
-            RigProviderCapabilities::new(Provider::Anthropic, &request.model).reasoning_parameters(effort)?
-        {
-            return Ok((None, Some(payload)));
-        } else {
-            return Ok((None, Some(json!({ "effort": effort.as_str() }))));
+        let supported = crate::provider::catalog_or_generic_reasoning_efforts("anthropic", &request.model);
+        if effort != ReasoningEffortLevel::None {
+            validate_reasoning_effort(Provider::Anthropic, &request.model, effort, supported)?;
         }
+        return Ok((None, Some(json!({ "effort": effort.as_str() }))));
     }
 
     Ok((None, None))

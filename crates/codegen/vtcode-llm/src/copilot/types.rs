@@ -94,12 +94,6 @@ pub struct CopilotToolCallRequest {
     pub arguments: Value,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CopilotToolUse {
-    tool_call_id: String,
-    tool_name: String,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopilotObservedToolCallStatus {
     Pending,

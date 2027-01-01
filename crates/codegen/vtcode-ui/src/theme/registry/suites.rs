@@ -56,11 +56,6 @@ pub fn theme_suite_id(theme_id: &str) -> Option<&'static str> {
     suite_id_for_theme(theme_id)
 }
 
-/// Return the logical theme suite label for a built-in theme.
-pub fn theme_suite_label(theme_id: &str) -> Option<&'static str> {
-    suite_id_for_theme(theme_id).and_then(suite_label)
-}
-
 /// Grouping of the gpui-kit theme variants into selectable theme suites.
 ///
 /// A suite is only meaningful when it carries both a light and a dark variant

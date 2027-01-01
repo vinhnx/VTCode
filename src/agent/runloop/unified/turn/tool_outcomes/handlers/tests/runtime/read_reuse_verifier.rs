@@ -22,7 +22,7 @@ async fn masked_checker_feedback_is_bounded_and_standalone_verification_continue
     }
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.tool_registry
         .set_inspection_mode(vtcode_core::config::core::agent::InspectionMode::Off);
     let mut outcome_ctx = ToolOutcomeContext {
@@ -152,7 +152,7 @@ async fn filtered_verifier_failure_grants_repair_and_success_continues_loop() {
     cache_tool_permission(&mut backing, tool_names::APPLY_PATCH, &setup_patch, PermissionGrant::Permanent).await;
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut tracker,
@@ -222,7 +222,7 @@ async fn repeated_paginated_sed_reads_eventually_trip_per_file_path_cap() {
 
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut tp_ctx = backing.turn_processing_context();
+    let mut tp_ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut tp_ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,

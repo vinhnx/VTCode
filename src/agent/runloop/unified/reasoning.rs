@@ -41,7 +41,7 @@ static DECISION_TOOL_PATTERNS: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Returns whether the active provider/model pair supports reasoning traces.
 pub(crate) fn model_supports_reasoning(provider: &dyn uni::LLMProvider, model: &str) -> bool {
-    uni::get_cached_capabilities(provider, model).reasoning
+    provider.supports_reasoning(model)
 }
 
 /// Resolve runtime reasoning visibility with provider/model capability gating.
@@ -66,7 +66,7 @@ pub(crate) fn resolve_reasoning_visibility(config: Option<&VTCodeConfig>, suppor
 /// Detects if reasoning text indicates the agent is giving up on a task.
 ///
 /// Looks for patterns like "stop", "probably stop", "can't continue", "too complex", etc.
-pub(crate) fn is_giving_up_reasoning(text: &str) -> bool {
+fn is_giving_up_reasoning(text: &str) -> bool {
     let lower = text.to_lowercase();
 
     let giving_up_patterns = [
@@ -84,17 +84,17 @@ pub(crate) fn is_giving_up_reasoning(text: &str) -> bool {
 }
 
 /// Detects rushing behavior indicating context anxiety.
-pub(crate) fn is_rushing_to_conclude(text: &str) -> bool {
+fn is_rushing_to_conclude(text: &str) -> bool {
     RUSHING_PATTERNS.is_match(text)
 }
 
 /// Detects uncertainty in agent reasoning.
-pub(crate) fn has_high_uncertainty(text: &str) -> bool {
+fn has_high_uncertainty(text: &str) -> bool {
     UNCERTAIN_PATTERNS.is_match(text)
 }
 
 /// Detects complexity avoidance patterns.
-pub(crate) fn is_avoiding_complexity(text: &str) -> bool {
+fn is_avoiding_complexity(text: &str) -> bool {
     COMPLEXITY_AVOIDANCE_PATTERNS.is_match(text)
 }
 
@@ -122,10 +122,10 @@ pub(crate) fn analyze_reasoning(text: &str) -> ReasoningAnalysis {
 /// Result of reasoning analysis with concern flags.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ReasoningAnalysis {
-    pub(crate) is_giving_up: bool,
-    pub(crate) is_rushing: bool,
-    pub(crate) has_uncertainty: bool,
-    pub(crate) is_avoiding_complexity: bool,
+    is_giving_up: bool,
+    is_rushing: bool,
+    has_uncertainty: bool,
+    is_avoiding_complexity: bool,
 }
 
 impl ReasoningAnalysis {

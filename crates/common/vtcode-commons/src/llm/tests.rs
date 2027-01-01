@@ -315,10 +315,6 @@ fn cache_helpers_fall_back_to_cached_prompt_tokens() {
 
     assert_eq!(usage.cache_read_tokens_or_fallback(), 600);
     assert_eq!(usage.cache_creation_tokens_or_zero(), 150);
-    assert_eq!(usage.total_cache_tokens(), 750);
-    assert_eq!(usage.is_cache_hit(), Some(true));
-    assert_eq!(usage.is_cache_miss(), Some(false));
-    assert_eq!(usage.cache_savings_ratio(), Some(0.6));
     assert_eq!(usage.cache_hit_rate(), Some(80.0));
 }
 
@@ -334,10 +330,6 @@ fn cache_helpers_preserve_unknown_without_metrics() {
         iterations: None,
     };
 
-    assert_eq!(usage.total_cache_tokens(), 0);
-    assert_eq!(usage.is_cache_hit(), None);
-    assert_eq!(usage.is_cache_miss(), None);
-    assert_eq!(usage.cache_savings_ratio(), None);
     assert_eq!(usage.cache_hit_rate(), None);
 }
 

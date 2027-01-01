@@ -42,8 +42,8 @@ fn providers_sorted_by_name<V: Clone>(providers: &FxHashMap<String, V>) -> Vec<V
 }
 
 pub struct McpClient {
-    pub(super) config: McpClientConfig,
-    pub(super) state: RwLock<McpClientState>,
+    config: McpClientConfig,
+    state: RwLock<McpClientState>,
     elicitation_handler: Option<Arc<dyn McpElicitationHandler>>,
     sandbox_context: Option<McpSandboxContext>,
 }
@@ -146,7 +146,7 @@ impl McpClient {
     }
 
     /// Validate tool arguments based on security configuration
-    fn validate_tool_arguments(&self, _tool_name: &str, args: &Value) -> Result<()> {
+    fn validate_tool_arguments(&self, args: &Value) -> Result<()> {
         // Check argument size
         if self.config.security.validation.max_argument_size > 0 {
             let args_size = serde_json::to_string(args).map_or(0, |s| u32::try_from(s.len()).unwrap_or(u32::MAX));
@@ -185,7 +185,7 @@ impl McpClient {
             return Err(anyhow!("MCP support is disabled in the current configuration"));
         }
 
-        self.validate_tool_arguments(tool_name, args)?;
+        self.validate_tool_arguments(args)?;
 
         let provider = self.resolve_provider_for_tool(tool_name).await?;
         let allowlist_snapshot = self.state.read().allowlist.clone();
@@ -229,7 +229,7 @@ impl McpClient {
     }
 
     /// Return the provider responsible for the given resource URI if known.
-    pub fn provider_for_resource(&self, uri: &str) -> Option<String> {
+    fn provider_for_resource(&self, uri: &str) -> Option<String> {
         self.state.read().resource_provider_index.get(uri).cloned()
     }
 
@@ -253,7 +253,7 @@ impl McpClient {
 
     /// List all resources exposed by connected MCP providers.
     pub async fn list_resources(&self) -> Result<Vec<McpResourceInfo>> {
-        self.collect_resources(false).await
+        self.collect_resources().await
     }
 
     /// Read a single resource from its originating provider.
@@ -340,7 +340,7 @@ impl McpClient {
         Ok(all_tools)
     }
 
-    async fn collect_resources(&self, force_refresh: bool) -> Result<Vec<McpResourceInfo>> {
+    async fn collect_resources(&self) -> Result<Vec<McpResourceInfo>> {
         // Collect provider references in one pass
         let (providers, allowlist) = {
             let state = self.state.read();
@@ -356,11 +356,7 @@ impl McpClient {
         let mut all_resources = Vec::with_capacity(64);
 
         for provider in providers {
-            let resources = if force_refresh {
-                provider.refresh_resources(&allowlist, timeout).await
-            } else {
-                provider.list_resources(&allowlist, timeout).await
-            };
+            let resources = provider.list_resources(&allowlist, timeout).await;
 
             match resources {
                 Ok(resources) => {
@@ -493,7 +489,7 @@ impl McpClient {
         Err(anyhow!("Resource '{uri}' not found on any MCP provider"))
     }
 
-    pub(super) fn record_tool_provider(&self, provider: &str, tools: &[McpToolInfo]) {
+    fn record_tool_provider(&self, provider: &str, tools: &[McpToolInfo]) {
         let mut state = self.state.write();
         let index = &mut state.tool_provider_index;
         for tool in tools {

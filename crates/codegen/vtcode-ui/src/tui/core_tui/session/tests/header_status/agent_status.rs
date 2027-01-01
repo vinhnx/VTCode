@@ -3,23 +3,16 @@ use super::*;
 #[test]
 fn permission_overlay_surfaces_action_required_status() {
     let mut session = fresh_session();
-    session.show_overlay(OverlayRequest::List(ListOverlayRequest {
+    session.show_transient(TransientRequest::List(ListOverlayRequest {
         title: "Tool Permission Required".to_string(),
         lines: vec!["Need approval".to_string()],
-        footer_hint: None,
         items: vec![InlineListItem {
             title: "Approve Once".to_string(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::ToolApproval(true)),
-            search_value: None,
             ..Default::default()
         }],
         selected: Some(InlineListSelection::ToolApproval(true)),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
+        ..Default::default()
     }));
 
     let rendered = session

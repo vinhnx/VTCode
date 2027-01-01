@@ -19,11 +19,11 @@ pub enum MatchType {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileMatch {
-    pub score: u32,
+    pub(crate) score: u32,
     pub path: String,
     pub match_type: MatchType,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub indices: Option<Vec<u32>>,
+    pub(crate) indices: Option<Vec<u32>>,
 }
 
 /// Complete search results with total match count.

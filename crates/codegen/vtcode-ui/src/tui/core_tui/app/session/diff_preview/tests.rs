@@ -19,7 +19,6 @@ fn conflict_controls_show_proceed_reload_abort_copy() {
         "src/main.rs".to_string(),
         "before".to_string(),
         "after".to_string(),
-        Vec::new(),
         DiffPreviewMode::FileConflict,
     );
 
@@ -35,13 +34,8 @@ fn conflict_controls_show_proceed_reload_abort_copy() {
 fn remaining_inline_rows_reports_hidden_wrapped_content() {
     let before = (0..40).map(|index| format!("old-{index}\n")).collect::<String>();
     let after = (0..40).map(|index| format!("new-{index}\n")).collect::<String>();
-    let preview = DiffPreviewState::new_with_mode(
-        "src/main.rs".to_string(),
-        before,
-        after,
-        Vec::new(),
-        DiffPreviewMode::ReadonlyReview,
-    );
+    let preview =
+        DiffPreviewState::new_with_mode("src/main.rs".to_string(), before, after, DiffPreviewMode::ReadonlyReview);
     let content = ratatui::layout::Rect::new(0, 0, 80, 8);
 
     assert!(remaining_inline_rows_for_test(&preview, content) > 0);
@@ -53,7 +47,6 @@ fn readonly_review_controls_show_back_navigation() {
         "src/main.rs".to_string(),
         "before".to_string(),
         "after".to_string(),
-        Vec::new(),
         DiffPreviewMode::ReadonlyReview,
     );
 
@@ -78,7 +71,6 @@ fn side_by_side_scroll_keeps_replacement_rows_paired() {
         "src/main.rs".to_string(),
         "old-1\nold-2\n".to_string(),
         "new-1\nnew-2\n".to_string(),
-        Vec::new(),
         DiffPreviewMode::ReadonlyReview,
     );
     preview.scroll_by(3);
@@ -201,7 +193,6 @@ fn preview_caches_syntax_for_unchanged_and_added_lines() {
         "src/main.rs".to_owned(),
         "fn main() {\n    let old = 1;\n}\n".to_owned(),
         "fn main() {\n    let new = 2;\n}\n".to_owned(),
-        Vec::new(),
         DiffPreviewMode::ReadonlyReview,
     );
     let cached: Vec<bool> = (0..preview.display_lines.len())

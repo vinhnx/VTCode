@@ -282,7 +282,7 @@ async fn run_eval_task(
             }
         }
     }
-    runner.set_quiet(true);
+    runner.set_quiet();
     // Outcome grading is external (probes + process expectations); waive the
     // completion-verification freshness gate so repository auto-verifiers
     // never run inside attempt worktrees (see vt_cfg override above).

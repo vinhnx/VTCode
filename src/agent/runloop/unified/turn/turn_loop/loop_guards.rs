@@ -12,7 +12,7 @@ use super::responses::{
     STALE_APPROVED_PLAN_PAUSE_BLOCK_REASON,
 };
 use crate::agent::runloop::unified::turn::context::{
-    TurnHandlerOutcome, TurnLoopResult, TurnProcessingContext, TurnProcessingResult,
+    TurnContext, TurnHandlerOutcome, TurnLoopResult, TurnProcessingResult,
 };
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::LoopTracker;
 use crate::agent::runloop::unified::turn::turn_loop_helpers::is_stale_approved_plan_pause_response;
@@ -25,7 +25,7 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 /// with a bounded recovery directive or end Blocked. Returns `None` when
 /// no stale pause is present and the caller should proceed.
 pub(super) async fn handle_stale_approved_plan_pause(
-    turn_processing_ctx: &mut TurnProcessingContext<'_>,
+    turn_processing_ctx: &mut TurnContext<'_>,
     repeated_tool_attempts: &mut LoopTracker,
     turn_modified_files: &mut BTreeSet<PathBuf>,
     processing_result: &TurnProcessingResult,
@@ -48,11 +48,9 @@ pub(super) async fn handle_stale_approved_plan_pause(
     {
         // The stale text was discarded (never committed), so no content
         // is available for completion-claim detection; pass empty text.
-        match turn_processing_ctx.handle_pending_verification_text_response(
-            &mut *repeated_tool_attempts,
-            "",
-            turn_modified_files,
-        )? {
+        match turn_processing_ctx
+            .handle_pending_verification_text_response(&mut *repeated_tool_attempts, turn_modified_files)?
+        {
             PendingVerificationTextOutcome::Block { reason } => {
                 return Ok(Some(ControlFlow::Break(TurnLoopResult::Blocked { reason: Some(reason) })));
             }

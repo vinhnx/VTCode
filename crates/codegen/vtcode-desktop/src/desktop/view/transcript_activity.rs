@@ -386,10 +386,7 @@ impl DesktopView {
         }
     }
 
-    pub(in super::super) fn tool_row_title_color(
-        _state: ActivityState,
-        colors: gpui_kit::component::theme::ThemeColor,
-    ) -> gpui_kit::Hsla {
+    pub(in super::super) fn tool_row_title_color(colors: gpui_kit::component::theme::ThemeColor) -> gpui_kit::Hsla {
         themes::muted_text(&colors)
     }
 

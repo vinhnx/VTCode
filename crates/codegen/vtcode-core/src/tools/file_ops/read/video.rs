@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Extensions treated as video files by `read_file`.
-pub(super) const VIDEO_EXTENSIONS: &[&str] = &["mp4", "mov", "webm", "mkv", "m4v"];
+const VIDEO_EXTENSIONS: &[&str] = &["mp4", "mov", "webm", "mkv", "m4v"];
 
 const DEFAULT_FPS: f64 = 1.0;
 const MIN_FPS: f64 = 0.1;
@@ -42,7 +42,7 @@ pub(super) fn is_video_path(path: &Path) -> bool {
     VIDEO_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str())
 }
 
-pub(super) fn video_mime_type(path: &Path) -> &'static str {
+fn video_mime_type(path: &Path) -> &'static str {
     let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
     match extension.to_ascii_lowercase().as_str() {
         "mov" => "video/quicktime",
@@ -57,11 +57,11 @@ pub(super) fn video_mime_type(path: &Path) -> &'static str {
 /// (negative start, `end <= start`, non-finite values) is an error.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct SegmentRequest {
-    pub(super) start_seconds: f64,
-    pub(super) end_seconds: Option<f64>,
-    pub(super) fps: f64,
-    pub(super) max_frames: usize,
-    pub(super) width: u32,
+    start_seconds: f64,
+    end_seconds: Option<f64>,
+    fps: f64,
+    max_frames: usize,
+    width: u32,
 }
 
 impl SegmentRequest {
@@ -100,11 +100,11 @@ impl SegmentRequest {
 /// Facts `ffprobe` reports about one video file.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct VideoProbe {
-    pub(super) duration_seconds: f64,
-    pub(super) width: u32,
-    pub(super) height: u32,
-    pub(super) source_fps: f64,
-    pub(super) has_audio: bool,
+    duration_seconds: f64,
+    width: u32,
+    height: u32,
+    source_fps: f64,
+    has_audio: bool,
 }
 
 fn parse_rational_fps(raw: &str) -> f64 {
@@ -119,7 +119,7 @@ fn parse_rational_fps(raw: &str) -> f64 {
 
 /// Parse `ffprobe -show_entries stream=...,format=duration -of json` output.
 /// Pure so probe handling is testable without ffmpeg.
-pub(super) fn parse_probe_json(value: &Value) -> Result<VideoProbe> {
+fn parse_probe_json(value: &Value) -> Result<VideoProbe> {
     let streams = value
         .get("streams")
         .and_then(Value::as_array)
@@ -157,7 +157,7 @@ pub(super) fn parse_probe_json(value: &Value) -> Result<VideoProbe> {
 /// Frame timestamps for a segment: `start + k/fps` while strictly before the
 /// effective end (`end_seconds`, clamped to the duration; the end is
 /// exclusive). Pure so sampling bounds are testable without ffmpeg.
-pub(super) fn plan_frame_timestamps(probe: &VideoProbe, request: &SegmentRequest) -> Vec<f64> {
+fn plan_frame_timestamps(probe: &VideoProbe, request: &SegmentRequest) -> Vec<f64> {
     let effective_end = request
         .end_seconds
         .map_or(probe.duration_seconds, |end| end.min(probe.duration_seconds));

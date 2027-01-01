@@ -22,13 +22,13 @@ fn more_restrictive_policy(left: ToolPolicy, right: ToolPolicy) -> ToolPolicy {
 impl ToolRegistry {
     /// Effective Code Mode flag resolved in [`Self::apply_config_policies`].
     #[must_use]
-    pub fn is_code_mode_enabled(&self) -> bool {
+    pub(crate) fn is_code_mode_enabled(&self) -> bool {
         *self.code_mode_enabled.read().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Whether Code Mode audit persistence was explicitly enabled.
     #[must_use]
-    pub fn is_code_mode_audit_enabled(&self) -> bool {
+    pub(crate) fn is_code_mode_audit_enabled(&self) -> bool {
         *self
             .code_mode_audit_enabled
             .read()
@@ -130,22 +130,6 @@ impl ToolRegistry {
             .await;
     }
 
-    pub async fn disable_full_auto_permission(&self) {
-        #[cfg(test)]
-        let test_hooks = {
-            let policy_gateway = self.policy_gateway.clone();
-            policy_gateway.full_auto_catalogue_test_hooks()
-        };
-        #[cfg(test)]
-        test_hooks.pause_before_disable_lifecycle().await;
-        let lifecycle = {
-            let policy_gateway = self.policy_gateway.clone();
-            policy_gateway.full_auto_catalogue_lifecycle()
-        };
-        let _lifecycle_guard = lifecycle.lock().await;
-        self.policy_gateway.disable_full_auto_permission().await;
-    }
-
     pub async fn set_enforce_safe_mode_prompts(&self, enabled: bool) {
         self.policy_gateway.set_enforce_safe_mode_prompts(enabled);
     }
@@ -159,7 +143,7 @@ impl ToolRegistry {
     ///
     /// A child runs on its own registry without this one's inspection gate, so
     /// an inspection-only session never passes command tools on.
-    pub async fn delegation_tool_ceiling(&self) -> Option<Vec<String>> {
+    pub(crate) async fn delegation_tool_ceiling(&self) -> Option<Vec<String>> {
         let ceiling = self.policy_gateway.delegation_tool_ceiling().await;
         if !self.is_inspection_only() {
             return ceiling;
@@ -175,13 +159,13 @@ impl ToolRegistry {
             .await
     }
 
-    pub async fn is_denied_in_full_auto(&self, tool_name: &str) -> bool {
+    pub(crate) async fn is_denied_in_full_auto(&self, tool_name: &str) -> bool {
         self.policy_gateway
             .is_denied_in_full_auto(&self.resolve_runtime_policy_name(tool_name))
             .await
     }
 
-    pub async fn set_policy_manager(&self, manager: ToolPolicyManager) {
+    pub(crate) async fn set_policy_manager(&self, manager: ToolPolicyManager) {
         self.policy_gateway.set_policy_manager(manager).await;
         self.sync_policy_catalog().await;
     }
@@ -298,7 +282,7 @@ impl ToolRegistry {
         Ok(())
     }
 
-    pub async fn apply_config_policies(&self, tools_config: &ToolsConfig) -> Result<()> {
+    pub(crate) async fn apply_config_policies(&self, tools_config: &ToolsConfig) -> Result<()> {
         let normalized_tools_config = self.normalize_tools_config_policies(tools_config);
         {
             let mut active_tool_profile = self
@@ -349,21 +333,6 @@ impl ToolRegistry {
         Ok(())
     }
 
-    /// Prompt for permission before starting long-running tool executions to avoid spinner conflicts
-    pub async fn preflight_tool_permission(&self, name: &str) -> Result<bool> {
-        match self.evaluate_tool_policy(name).await? {
-            ToolPermissionDecision::Allow => {
-                // `evaluate_tool_policy` is side-effect free. This legacy
-                // preflight API explicitly reserves one execution approval for
-                // callers that will execute immediately after the check.
-                self.mark_tool_preapproved(name).await;
-                Ok(true)
-            }
-            ToolPermissionDecision::Deny => Ok(false),
-            ToolPermissionDecision::Prompt => Ok(true),
-        }
-    }
-
     pub async fn evaluate_tool_policy(&self, name: &str) -> Result<ToolPermissionDecision> {
         if let Some(tool_name) = legacy_mcp_tool_name(name) {
             return self.evaluate_mcp_tool_policy(name, tool_name).await;
@@ -387,9 +356,8 @@ impl ToolRegistry {
             .get_registration(&resolved_name)
             .map(|registration| {
                 (
-                    registration.metadata().default_permission().unwrap_or(ToolPolicy::Prompt),
+                    registration.default_permission().unwrap_or(ToolPolicy::Prompt),
                     registration
-                        .metadata()
                         .behavior()
                         .map(|behavior| behavior.safe_mode_prompt)
                         .unwrap_or(false),
@@ -482,6 +450,38 @@ impl ToolRegistry {
         };
 
         self.policy_gateway.persist_mcp_tool_policy(&provider, &tool_name, policy).await
+    }
+
+    /// Prompt for permission before starting long-running tool executions to avoid spinner conflicts
+    pub async fn preflight_tool_permission(&self, name: &str) -> Result<bool> {
+        match self.evaluate_tool_policy(name).await? {
+            ToolPermissionDecision::Allow => {
+                // `evaluate_tool_policy` is side-effect free. This legacy
+                // preflight API explicitly reserves one execution approval for
+                // callers that will execute immediately after the check.
+                self.mark_tool_preapproved(name).await;
+                Ok(true)
+            }
+            ToolPermissionDecision::Deny => Ok(false),
+            ToolPermissionDecision::Prompt => Ok(true),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn disable_full_auto_permission(&self) {
+        #[cfg(test)]
+        let test_hooks = {
+            let policy_gateway = self.policy_gateway.clone();
+            policy_gateway.full_auto_catalogue_test_hooks()
+        };
+        #[cfg(test)]
+        test_hooks.pause_before_disable_lifecycle().await;
+        let lifecycle = {
+            let policy_gateway = self.policy_gateway.clone();
+            policy_gateway.full_auto_catalogue_lifecycle()
+        };
+        let _lifecycle_guard = lifecycle.lock().await;
+        self.policy_gateway.disable_full_auto_permission().await;
     }
 }
 

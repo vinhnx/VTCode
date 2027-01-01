@@ -13,20 +13,20 @@ use vtcode_core::config::types::{AgentConfig, ReasoningEffortLevel};
 use vtcode_core::llm::provider::LLMProvider;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 
 pub(crate) async fn handle_toggle_persistent_mode(
-    ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     enable: Option<bool>,
 ) -> Result<SlashCommandControl> {
-    let result = crate::main_helpers::load_workspace_config(&ctx.config.workspace)
-        .and_then(|mut manager| apply_persistent_mode(ctx.config, ctx.vt_cfg, &mut manager, enable));
+    let result = crate::main_helpers::load_workspace_config(&s.config.workspace)
+        .and_then(|mut manager| apply_persistent_mode(s.config, s.vt_cfg, &mut manager, enable));
     match result {
         Ok(effort) => {
-            ctx.header_context.reasoning = persistent_header_label(ctx.provider_client.as_ref(), effort);
-            ctx.handle.set_header_context(ctx.header_context.clone());
+            s.header_context.reasoning = persistent_header_label(s.provider_client.as_ref(), effort);
+            s.handle.set_header_context(s.header_context.clone());
             let message = if effort.is_persistent() {
-                let deadline_note = match ctx.provider_client.persistent_deadline() {
+                let deadline_note = match s.provider_client.persistent_deadline() {
                     Some(deadline) => {
                         format!(" Current window ends in {}.", deadline.remaining_label(chrono::Utc::now().timestamp()))
                     }
@@ -35,17 +35,17 @@ pub(crate) async fn handle_toggle_persistent_mode(
                 format!(
                     "Persistent mode on for {}: the model manages its own time toward a 24h deadline instead of a fixed reasoning effort. \
                      Persistent runs can use substantially more tokens. Saved for subsequent requests and sessions.{deadline_note}",
-                    ctx.config.model
+                    s.config.model
                 )
             } else {
                 format!(
                     "Persistent mode off: reasoning effort is `{effort}` for {}. Saved for subsequent requests and sessions.",
-                    ctx.config.model
+                    s.config.model
                 )
             };
-            ctx.renderer.line(MessageStyle::Info, &message)?;
+            s.renderer.line(MessageStyle::Info, &message)?;
         }
-        Err(err) => ctx
+        Err(err) => s
             .renderer
             .line(MessageStyle::Error, &format!("Could not change persistent mode: {err:#}"))?,
     }
@@ -101,13 +101,14 @@ fn apply_persistent_mode(
     Ok(new_effort)
 }
 
-/// The model preset's default effort, used when persistent mode turns off.
+/// The effort an OpenAI model starts with, restored when persistent mode turns off.
 fn default_effort_for_model(model: &str) -> ReasoningEffortLevel {
-    vtcode_core::models_manager::builtin_model_presets()
-        .into_iter()
-        .find(|preset| preset.model == model)
-        .map(|preset| preset.default_reasoning_effort)
-        .unwrap_or(ReasoningEffortLevel::High)
+    match model {
+        "gpt-5.6" => ReasoningEffortLevel::None,
+        "gpt-5.1-mini" | "gpt-6-luna" | "gpt-6-sol" | "gpt-6.1-sol" | "gpt-6.1-terra" | "gpt-6.2-sol"
+        | "gpt-oss-120b" | "gpt-oss-20b" => ReasoningEffortLevel::Medium,
+        _ => ReasoningEffortLevel::High,
+    }
 }
 
 #[cfg(test)]

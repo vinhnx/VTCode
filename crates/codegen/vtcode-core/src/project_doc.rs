@@ -13,12 +13,11 @@ use crate::persistent_memory::{
     MEMORY_FILENAME, MEMORY_SUMMARY_FILENAME, PersistentMemoryExcerpt, extract_latest_memory_highlights,
     read_persistent_memory_excerpt,
 };
-use crate::skills::model::SkillMetadata;
 use crate::utils::file_utils::canonicalize_with_context;
 use vtcode_config::core::AgentConfig;
 
-pub const PROJECT_DOC_SEPARATOR: &str = "\n\n--- project-doc ---\n\n";
-pub const PERSISTENT_MEMORY_SEPARATOR: &str = "\n\n--- persistent-memory ---\n\n";
+pub(crate) const PROJECT_DOC_SEPARATOR: &str = "\n\n--- project-doc ---\n\n";
+pub(crate) const PERSISTENT_MEMORY_SEPARATOR: &str = "\n\n--- persistent-memory ---\n\n";
 const PROJECT_DOC_SUMMARY_TITLE: &str = "PROJECT DOCUMENTATION";
 const PROJECT_DOC_TRUNCATION_NOTE: &str = "Some instruction files exceeded the configured prompt budget (agent.instruction_max_bytes) and were truncated; raise the budget to inline them in full.";
 const PERSISTENT_MEMORY_TRUNCATION_NOTE: &str =
@@ -27,8 +26,8 @@ const PERSISTENT_MEMORY_HIGHLIGHT_LIMIT: usize = 3;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectDocBundle {
-    pub contents: String,
-    pub sources: Vec<PathBuf>,
+    pub(crate) contents: String,
+    pub(crate) sources: Vec<PathBuf>,
     pub segments: Vec<InstructionSegment>,
     pub truncated: bool,
     pub bytes_read: usize,
@@ -54,9 +53,9 @@ pub struct ProjectDocOptions<'a> {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct InstructionAppendixBundle {
-    pub contents: String,
+    pub(crate) contents: String,
     pub project_doc: Option<ProjectDocBundle>,
-    pub persistent_memory: Option<PersistentMemoryExcerpt>,
+    pub(crate) persistent_memory: Option<PersistentMemoryExcerpt>,
     pub project_root: PathBuf,
     pub home_dir: Option<PathBuf>,
 }
@@ -86,37 +85,7 @@ pub async fn read_project_doc_with_options(options: &ProjectDocOptions<'_>) -> R
     }
 }
 
-pub async fn read_project_doc(cwd: &Path, max_bytes: usize) -> Result<Option<ProjectDocBundle>> {
-    if max_bytes == 0 {
-        return Ok(None);
-    }
-
-    let project_root = resolve_project_root(cwd).await.unwrap_or_else(|_| cwd.to_path_buf());
-    let home_dir = dirs::home_dir();
-
-    read_project_doc_with_options(&ProjectDocOptions {
-        current_dir: cwd,
-        project_root: &project_root,
-        home_dir: home_dir.as_deref(),
-        extra_instruction_files: &[],
-        fallback_filenames: &[],
-        exclude_patterns: &[],
-        match_paths: &[],
-        import_max_depth: 5,
-        max_bytes,
-    })
-    .await
-}
-
-pub fn get_user_instructions<'a>(
-    config: &'a AgentConfig,
-    active_dir: &'a Path,
-    _skills: Option<&'a [SkillMetadata]>,
-) -> impl Future<Output = Option<String>> + 'a {
-    build_instruction_appendix(config, active_dir)
-}
-
-pub fn build_instruction_appendix<'a>(
+pub(crate) fn build_instruction_appendix<'a>(
     config: &'a AgentConfig,
     active_dir: &'a Path,
 ) -> impl Future<Output = Option<String>> + 'a {
@@ -178,7 +147,7 @@ pub async fn load_instruction_appendix(
     })
 }
 
-pub fn render_instruction_appendix(
+pub(crate) fn render_instruction_appendix(
     user_instructions: Option<&str>,
     bundle: Option<&ProjectDocBundle>,
     persistent_memory: Option<&PersistentMemoryExcerpt>,
@@ -301,40 +270,6 @@ mod tests {
     fn write_doc(dir: &Path, content: &str) -> Result<()> {
         std::fs::write(dir.join("AGENTS.md"), content).context("write AGENTS.md")?;
         Ok(())
-    }
-
-    #[tokio::test]
-    async fn returns_none_when_no_docs_present() {
-        let tmp = tempdir().expect("failed to unwrap");
-        let result = read_project_doc(tmp.path(), 4096).await.expect("failed to unwrap");
-        assert!(result.is_none());
-    }
-
-    #[tokio::test]
-    async fn reads_doc_within_limit() {
-        let tmp = tempdir().expect("failed to unwrap");
-        write_doc(tmp.path(), "hello world").expect("write doc");
-
-        let result = read_project_doc(tmp.path(), 4096)
-            .await
-            .expect("failed to unwrap")
-            .expect("failed to unwrap");
-        assert_eq!(result.contents, "hello world");
-        assert_eq!(result.bytes_read, "hello world".len());
-    }
-
-    #[tokio::test]
-    async fn truncates_when_limit_exceeded() {
-        let tmp = tempdir().expect("failed to unwrap");
-        let content = "A".repeat(64);
-        write_doc(tmp.path(), &content).expect("write doc");
-
-        let result = read_project_doc(tmp.path(), 16)
-            .await
-            .expect("failed to unwrap")
-            .expect("failed to unwrap");
-        assert!(result.truncated);
-        assert_eq!(result.contents.len(), 16);
     }
 
     #[tokio::test]
@@ -480,31 +415,6 @@ mod tests {
         };
         let highlights = bundle.highlights(1);
         assert_eq!(highlights, vec!["First".to_owned()]);
-    }
-
-    #[tokio::test]
-    async fn renders_instruction_appendix_inlining_full_content() {
-        let repo = tempdir().expect("failed to unwrap");
-        std::fs::write(repo.path().join(".git"), "gitdir: /tmp/git").expect("failed to unwrap");
-        write_doc(repo.path(), "- Root summary\n\nFollow the repository-level guidance first.\n").expect("write doc");
-
-        let nested = repo.path().join("nested/sub");
-        std::fs::create_dir_all(&nested).expect("failed to unwrap");
-        write_doc(&nested, "- Nested summary\n\nFollow the nested guidance last.\n").expect("write doc");
-
-        let instructions = get_user_instructions(&AgentConfig::default(), &nested, None)
-            .await
-            .expect("expected instructions");
-
-        assert!(instructions.contains("### Instruction map"));
-        assert!(instructions.contains("AGENTS.md (workspace AGENTS)"));
-        assert!(instructions.contains("nested/sub/AGENTS.md (workspace AGENTS)"));
-        // Full bodies are inlined; a Key points echo would just reprint them.
-        assert!(!instructions.contains("### Key points"));
-        assert!(instructions.contains("Root summary"));
-        assert!(instructions.contains("Nested summary"));
-        assert!(instructions.contains("Follow the repository-level guidance first."));
-        assert!(instructions.contains("Follow the nested guidance last."));
     }
 
     #[tokio::test]

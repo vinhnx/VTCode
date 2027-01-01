@@ -1,4 +1,4 @@
-use super::help::{help_rows, render_help};
+use super::help::render_help;
 use super::*;
 use crate::tui::config::constants::ui;
 use crate::tui::core_tui::session::list_panel::input_styles_from_theme;
@@ -6,19 +6,11 @@ use crate::tui::core_tui::session::transcript_links::decorate_detected_link_line
 use crate::tui::core_tui::style::ratatui_color_from_ansi;
 use crate::tui::core_tui::types::InlineMessageKind;
 use crate::tui::ui::tui::session::modal::{
-    ModalBodyContext, ModalListState, ModalRenderStyles, PaintedHint, render_modal_body, render_wizard_modal_body,
+    ModalBodyContext, ModalRenderStyles, PaintedHint, render_modal_body, render_wizard_modal_body,
 };
 use anstyle::{Ansi256Color, Color as AnsiColorEnum};
 use ratatui::widgets::{Block, Clear, Fill, Paragraph, Wrap};
 use tracing::warn;
-
-const MAX_INLINE_MODAL_HEIGHT: u16 = 20;
-const MAX_INLINE_MODAL_HEIGHT_MULTILINE: u16 = 32;
-/// Instruction viewport rows shared with `render_modal_body`: the plan
-/// approval header (prompt + full-text summary + steps + overflow) budgets
-/// up to eight wrapped visual rows so wrapped summaries stay visible.
-const MAX_INLINE_INSTRUCTION_ROWS: usize = 8;
-const MODAL_TITLE_CHROME_ROWS: usize = 2;
 
 fn modal_base_style(session: &Session) -> Style {
     session.styles.default_style()
@@ -30,105 +22,12 @@ fn modal_heading_style(session: &Session) -> Style {
         .add_modifier(Modifier::BOLD)
 }
 
-/// Estimate wrapped instruction rows with the same greedy word-wrap the
-/// modal body uses, so the claimed modal height hugs the painted content
-/// instead of leaving a blank gap (raw line count) or clipping wrapped
-/// summaries (under-count). `## ` section headers reserve their blank
-/// separator row, matching `modal_instruction_lines`.
-fn estimated_modal_instruction_rows(lines: &[String], content_width: usize) -> usize {
-    if lines.iter().all(|line| line.trim().is_empty()) {
-        return 1;
-    }
-    let width = content_width.max(1);
-    let mut rows = 0usize;
-    let mut first_content_seen = false;
-    for line in lines {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            rows = rows.saturating_add(1);
-            continue;
-        }
-        if trimmed.strip_prefix("## ").is_some() {
-            if first_content_seen {
-                rows = rows.saturating_add(1);
-            }
-            first_content_seen = true;
-            rows = rows.saturating_add(1);
-            continue;
-        }
-        first_content_seen = true;
-        let mut current_width = 0usize;
-        let mut line_rows = 1usize;
-        for word in trimmed.split_whitespace() {
-            let word_width = text_utils::display_width(word);
-            if current_width == 0 {
-                current_width = word_width;
-            } else if current_width.saturating_add(1).saturating_add(word_width) > width {
-                line_rows = line_rows.saturating_add(1);
-                current_width = word_width;
-            } else {
-                current_width = current_width.saturating_add(1).saturating_add(word_width);
-            }
-        }
-        rows = rows.saturating_add(line_rows);
-    }
-    rows.clamp(1, MAX_INLINE_INSTRUCTION_ROWS)
-}
-
-fn list_has_multiline_items(list: &ModalListState) -> bool {
-    list.visible_indices.iter().any(|&index| {
-        list.items
-            .get(index)
-            .is_some_and(|item| item.subtitle.as_ref().is_some_and(|subtitle| !subtitle.trim().is_empty()))
-    })
-}
-
-fn list_row_cap(list: &ModalListState) -> usize {
-    if list_has_multiline_items(list) {
-        ui::INLINE_LIST_MAX_ROWS_MULTILINE
-    } else {
-        ui::INLINE_LIST_MAX_ROWS
-    }
-}
-
-fn list_desired_rows(list: &ModalListState) -> usize {
-    // Count rendered rows, not items: each title costs one row, each subtitle
-    // costs a second row, headers reserve a blank separator above, and every
-    // selectable row reserves a trailing blank. Capped so large
-    // pickers still scroll instead of claiming the full viewport.
-    let mut rows = 0usize;
-    for (visible_index, &item_index) in list.visible_indices.iter().enumerate() {
-        let Some(item) = list.items.get(item_index) else {
-            continue;
-        };
-        if item.is_divider {
-            rows = rows.saturating_add(1);
-            continue;
-        }
-        if item.is_header() && visible_index > 0 {
-            rows = rows.saturating_add(1);
-        }
-        rows = rows.saturating_add(1);
-        if item.subtitle.as_ref().is_some_and(|subtitle| !subtitle.trim().is_empty()) {
-            rows = rows.saturating_add(1);
-        }
-        if item.selection.is_some() {
-            rows = rows.saturating_add(1);
-        }
-    }
-    rows.clamp(1, list_row_cap(list))
-}
-
 fn modal_title_text(session: &Session) -> &str {
     session
         .wizard_overlay()
         .map(|wizard| wizard.title.as_str())
         .or_else(|| session.modal_state().map(|modal| modal.title.as_str()))
         .unwrap_or("")
-}
-
-fn modal_has_title(session: &Session) -> bool {
-    !modal_title_text(session).trim().is_empty()
 }
 
 fn resolve_modal_chrome_ansi_color(session: &Session) -> AnsiColorEnum {
@@ -159,127 +58,6 @@ fn render_modal_divider(frame: &mut Frame<'_>, area: Rect, style: Style) {
     }
 
     frame.render_widget(Fill::new(ui::INLINE_BLOCK_HORIZONTAL).style(style), area);
-}
-
-fn wizard_step_has_inline_custom_editor(wizard: &crate::tui::ui::tui::session::modal::WizardModalState) -> bool {
-    // Single predicate shared with render and hit-testing: the editor is
-    // visible exactly when the selected item is an unanswered custom-note
-    // answer. See `modal::inline_editor_for_step`.
-    let Some(step) = wizard.steps.get(wizard.current_step) else {
-        return false;
-    };
-    crate::tui::core_tui::session::modal::inline_editor_for_step(step).is_some()
-}
-
-pub fn split_inline_modal_area(session: &Session, area: Rect) -> (Rect, Option<Rect>) {
-    if area.width == 0 || area.height == 0 {
-        return (area, None);
-    }
-
-    let title_chrome_rows = if modal_has_title(session) {
-        MODAL_TITLE_CHROME_ROWS as u16
-    } else {
-        0
-    };
-    let multiline_list_present = if let Some(wizard) = session.wizard_overlay() {
-        wizard
-            .steps
-            .get(wizard.current_step)
-            .is_some_and(|step| list_has_multiline_items(&step.list))
-    } else if let Some(modal) = session.modal_state() {
-        modal.list.as_ref().is_some_and(list_has_multiline_items)
-    } else {
-        false
-    };
-
-    let desired_lines = if let Some(wizard) = session.wizard_overlay() {
-        let mut lines = 0usize;
-        lines = lines.saturating_add(1); // tabs/header
-        if wizard.search.is_some() {
-            lines = lines.saturating_add(1);
-        }
-        lines = lines.saturating_add(2); // question and spacing
-        if wizard.search.is_some() {
-            lines = lines.saturating_add(1); // divider before list
-        }
-        let (list_rows, summary_rows) = wizard
-            .steps
-            .get(wizard.current_step)
-            .map(|step| (list_desired_rows(&step.list), step.list.summary_line_rows(None, false)))
-            .unwrap_or((1, 0));
-        lines = lines.saturating_add(list_rows);
-        lines = lines.saturating_add(summary_rows);
-        if wizard
-            .steps
-            .get(wizard.current_step)
-            .is_some_and(|step| step.notes_active || !step.notes.is_empty())
-            && !wizard_step_has_inline_custom_editor(wizard)
-        {
-            lines = lines.saturating_add(1);
-        }
-        lines = lines.saturating_add(wizard.instruction_lines().len().min(MAX_INLINE_INSTRUCTION_ROWS));
-        if title_chrome_rows > 0 {
-            lines = lines.saturating_add(1 + usize::from(title_chrome_rows)); // title row + dividers
-        }
-        lines
-    } else if let Some(modal) = session.modal_state() {
-        // Size instructions by wrapped visual rows (not raw line count) so
-        // the modal hugs the painted header: no blank gap when lines are
-        // short, no clipped summary when they wrap. Matches the clamping in
-        // `render_modal_body`.
-        let content_width = area.width.saturating_sub(2) as usize;
-        let mut lines = estimated_modal_instruction_rows(&modal.lines, content_width);
-        if let Some(search) = modal.search.as_ref() {
-            // Match `render_modal_body`: prompt-only search costs 1 row, a
-            // titled search field costs 2.
-            lines = lines.saturating_add(if search.label.is_empty() { 1 } else { 2 });
-        }
-        if modal.secure_prompt.is_some() {
-            lines = lines.saturating_add(2);
-        }
-        if modal.list.is_some() {
-            // Match `render_modal_body`: a divider separates the list from any
-            // instructions or search field above it.
-            lines = lines.saturating_add(1); // divider before list
-        }
-        if let Some(list) = modal.list.as_ref() {
-            lines = lines.saturating_add(list_desired_rows(list));
-            lines = lines.saturating_add(list.summary_line_rows(modal.footer_hint.as_deref(), modal.status.is_some()));
-        } else if modal.is_help_modal {
-            lines = help_rows(area.width);
-        } else {
-            lines = lines.saturating_add(1);
-        }
-        if title_chrome_rows > 0 {
-            lines = lines.saturating_add(1 + usize::from(title_chrome_rows)); // title row + dividers
-        }
-        lines
-    } else {
-        return (area, None);
-    };
-
-    let max_panel_height = area.height.saturating_sub(1);
-    if max_panel_height == 0 {
-        return (area, None);
-    }
-
-    let min_height = ui::MODAL_MIN_HEIGHT.min(max_panel_height).max(1);
-    let modal_height_cap = if multiline_list_present {
-        MAX_INLINE_MODAL_HEIGHT_MULTILINE
-    } else {
-        MAX_INLINE_MODAL_HEIGHT
-    }
-    .saturating_add(title_chrome_rows);
-    let capped_max = modal_height_cap.min(max_panel_height).max(min_height);
-    let desired_height = (desired_lines.min(u16::MAX as usize) as u16).max(min_height).min(capped_max);
-
-    let [transcript_area, modal_area] = area
-        .try_layout(&Layout::vertical([Constraint::Min(1), Constraint::Length(desired_height)]))
-        // Unreachable: `desired_height <= max_panel_height = height - 1`, so
-        // `Min(1) + Length(desired)` always fits. Fail closed (empty modal)
-        // instead of double-claiming `area` for both halves.
-        .unwrap_or([area, Rect::ZERO]);
-    (transcript_area, Some(modal_area))
 }
 
 pub(crate) fn floating_modal_area(area: Rect) -> Rect {

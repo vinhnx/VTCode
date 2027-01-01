@@ -630,13 +630,10 @@ fn failed_working_tree_refresh_keeps_the_last_successful_snapshot(cx: &mut TestA
         view.update(cx, |view, cx| {
             view.accept_workspace_review(
                 vtcode_desktop_protocol::WorkspaceReviewResult {
-                    include_untracked: false,
-                    scope: String::new(),
                     request_id: params["requestId"].as_str().unwrap().to_owned(),
                     workspace: "/workspace".into(),
                     captured_at: "first capture".into(),
                     patch: Some(patch.into()),
-                    truncated: false,
                     note: "Tracked changes against HEAD".into(),
                     ..Default::default()
                 },

@@ -167,12 +167,12 @@ async fn mcp_policy_paths_resolve_model_visible_aliases() -> Result<()> {
     let public_name = crate::tools::mcp::model_visible_mcp_tool_name("context7", "search");
     registry
         .register_tool(
-            ToolRegistration::new("mcp::context7::search", CapabilityLevel::Basic, false, noop_executor)
+            ToolRegistration::new("mcp::context7::search", CapabilityLevel::Basic, noop_executor)
                 .with_description("Fake MCP search tool")
                 .with_parameter_schema(json!({"type": "object"}))
                 .with_permission(ToolPolicy::Prompt)
                 .with_aliases([public_name.clone()])
-                .with_llm_visibility(false),
+                .hidden_from_llm(),
         )
         .await?;
 

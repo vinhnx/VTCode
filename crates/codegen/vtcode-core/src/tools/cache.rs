@@ -87,7 +87,7 @@ impl FileCache {
     }
 
     /// Get cached file content as Arc for zero-copy access
-    pub async fn get_file_arc(&self, key: &str) -> Option<Arc<Value>> {
+    pub(crate) async fn get_file_arc(&self, key: &str) -> Option<Arc<Value>> {
         let mut stats = self.stats.lock();
 
         if let Some(entry) = self.file_cache.get(key) {
@@ -154,7 +154,7 @@ impl FileCache {
     }
 
     /// Cache file content with pre-wrapped Arc for zero-copy insertion
-    pub async fn put_file_arc(&self, key: String, value: Arc<Value>) {
+    pub(crate) async fn put_file_arc(&self, key: String, value: Arc<Value>) {
         let size_bytes = Self::estimate_value_size(&value);
         let entry = EnhancedCacheEntry::new(value, size_bytes);
 
@@ -171,7 +171,7 @@ impl FileCache {
     }
 
     /// Get cached directory listing as Arc for zero-copy access
-    pub async fn get_directory_arc(&self, key: &str) -> Option<Arc<Value>> {
+    pub(crate) async fn get_directory_arc(&self, key: &str) -> Option<Arc<Value>> {
         let mut stats = self.stats.lock();
 
         if let Some(entry) = self.directory_cache.get(key) {
@@ -199,7 +199,7 @@ impl FileCache {
     }
 
     /// Cache directory listing with pre-wrapped Arc
-    pub async fn put_directory_arc(&self, key: String, value: Arc<Value>) {
+    pub(crate) async fn put_directory_arc(&self, key: String, value: Arc<Value>) {
         let size_bytes = Self::estimate_value_size(&value);
         let entry = EnhancedCacheEntry::new(value, size_bytes);
 
@@ -279,15 +279,16 @@ impl FileCache {
         }
     }
 
-    /// Set explicit memory limit in bytes
-    pub fn set_capacity_limit(&self, max_bytes: usize) {
-        self.max_size_bytes.store(max_bytes, Ordering::Relaxed);
-    }
-
     /// Update cache policy from configuration
-    pub fn apply_read_cache_config(&self, config: &FileReadCacheConfig) {
+    pub(crate) fn apply_read_cache_config(&self, config: &FileReadCacheConfig) {
         self.max_size_bytes.store(config.max_size_bytes, Ordering::Relaxed);
         self.ttl_millis.store(config.ttl_secs.saturating_mul(1000), Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    /// Set explicit memory limit in bytes
+    pub(crate) fn set_capacity_limit(&self, max_bytes: usize) {
+        self.max_size_bytes.store(max_bytes, Ordering::Relaxed);
     }
 }
 
@@ -298,7 +299,7 @@ pub fn configure_file_cache(config: &FileReadCacheConfig) {
 }
 
 /// Get a clone of the current file read cache config
-pub fn file_read_cache_config() -> FileReadCacheConfig {
+pub(crate) fn file_read_cache_config() -> FileReadCacheConfig {
     FILE_READ_CACHE_CONFIG.read().clone()
 }
 

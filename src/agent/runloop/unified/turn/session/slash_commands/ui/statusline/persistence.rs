@@ -7,8 +7,8 @@ use vtcode_core::config::StatusLineConfig;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use crate::agent::runloop::slash_commands::StatuslineTargetMode;
-use crate::agent::runloop::unified::palettes::refresh_runtime_config_from_manager;
-use crate::agent::runloop::unified::turn::session::slash_commands::SlashCommandContext;
+use crate::agent::runloop::unified::palettes::refresh_runtime_config;
+use crate::agent::runloop::unified::turn::session::slash_commands::Session;
 
 use super::super::super::config_toml::{edit_toml_value, ensure_child_table};
 use super::config::statusline_mode_id;
@@ -52,28 +52,19 @@ pub(super) enum ScriptScaffoldResult {
 }
 
 pub(super) async fn persist_statusline_config(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     config_path: &Path,
     draft: StatusLineConfig,
     target: StatuslineTargetMode,
     script_path: &Path,
 ) -> Result<()> {
     write_statusline_config(config_path, &draft)?;
-    refresh_runtime_config_from_manager(
-        ctx.renderer,
-        ctx.handle,
-        ctx.config,
-        ctx.vt_cfg,
-        ctx.provider_client.as_ref(),
-        ctx.session_bootstrap,
-        ctx.full_auto,
-    )
-    .await?;
+    refresh_runtime_config(s).await?;
 
     if target == StatuslineTargetMode::Workspace {
         let command = draft.command.as_deref().map(str::trim).unwrap_or_default().to_string();
         if command == default_script_command(target, script_path) && !statusline_script_exists(script_path) {
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Warning,
                 "Saved command path points to a missing script. Use \"Create script template\" to scaffold it.",
             )?;

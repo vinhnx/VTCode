@@ -242,10 +242,7 @@ mod tests {
                     editable: true,
                 })
                 .collect(),
-            target_versions: Vec::new(),
-            omitted_sensitive: 0,
-            omitted_large: 0,
-            omitted_limit: 0,
+            ..Default::default()
         }
     }
 

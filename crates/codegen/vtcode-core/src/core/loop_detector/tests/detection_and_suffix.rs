@@ -73,7 +73,6 @@ fn test_detects_repeated_calls() {
         }
     }
     assert!(saw_warning);
-    assert_eq!(detector.get_call_count(tool_name), MAX_READONLY_TOOL_CALLS);
 }
 #[test]
 fn test_hard_limit_enforcement() {
@@ -142,47 +141,6 @@ fn test_normalize_args_removes_pagination() {
     assert_eq!(normalized.get("path").and_then(|v| v.as_str()), Some("src"));
 }
 #[test]
-fn test_reset_tool_clears_specific_tool() {
-    let mut detector = LoopDetector::with_max_repeated_calls(100);
-    let args = json!({"path": "src"});
-
-    // Record calls for multiple tools
-    detector.record_call(LEGACY_LIST_FILES, &args);
-    detector.record_call(LEGACY_LIST_FILES, &args);
-    detector.record_call(LEGACY_GREP_FILE, &json!({"pattern": "test"}));
-
-    assert_eq!(detector.get_call_count(LEGACY_LIST_FILES), 2);
-    assert_eq!(detector.get_call_count(LEGACY_GREP_FILE), 1);
-
-    // Reset only list_files
-    detector.reset_tool(LEGACY_LIST_FILES);
-
-    assert_eq!(detector.get_call_count(LEGACY_LIST_FILES), 0);
-    assert_eq!(detector.get_call_count(LEGACY_GREP_FILE), 1);
-}
-#[test]
-fn test_suggest_alternative_for_list_files() {
-    let detector = LoopDetector::new();
-    let suggestion = detector.suggest_alternative(LEGACY_LIST_FILES);
-
-    assert!(suggestion.is_some());
-    let msg = suggestion.unwrap();
-    assert!(msg.contains("code_search"));
-    assert!(msg.contains("file_types"));
-    assert!(msg.contains("subdirectories"));
-}
-#[test]
-fn test_suggest_alternative_for_grep_file() {
-    let detector = LoopDetector::new();
-    let suggestion = detector.suggest_alternative(LEGACY_GREP_FILE);
-
-    assert!(suggestion.is_some());
-    let msg = suggestion.unwrap();
-    assert!(msg.contains("exec_command.cmd"));
-    assert!(msg.contains("definition or usage"));
-    assert!(msg.contains("pattern"));
-}
-#[test]
 fn code_search_loop_fingerprint_uses_only_normalised_search_identity() {
     let first = json!({
         "query": " Widget ",
@@ -212,15 +170,6 @@ fn code_search_loop_fingerprint_uses_only_normalised_search_identity() {
             hash_normalized_args(tools::CODE_SEARCH, &changed)
         );
     }
-}
-#[test]
-fn test_suggest_alternative_for_unknown_tool() {
-    let detector = LoopDetector::new();
-    let suggestion = detector.suggest_alternative("unknown_tool");
-
-    assert!(suggestion.is_some());
-    let msg = suggestion.unwrap();
-    assert!(msg.contains("root cause analysis"));
 }
 #[test]
 fn test_faster_detection_with_lower_limit() {

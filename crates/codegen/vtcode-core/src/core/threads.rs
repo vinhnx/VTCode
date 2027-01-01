@@ -26,9 +26,8 @@ pub struct ThreadEventRecord {
 
 #[derive(Debug, Clone)]
 pub struct ThreadSnapshot {
-    pub thread_id: ThreadId,
     pub metadata: Option<SessionArchiveMetadata>,
-    pub archive_listing: Option<SessionListing>,
+    pub(crate) archive_listing: Option<SessionListing>,
     pub messages: Vec<Message>,
     pub loaded_skills: Vec<String>,
     pub turn_in_flight: bool,
@@ -39,7 +38,7 @@ pub struct ThreadBootstrap {
     pub metadata: Option<SessionArchiveMetadata>,
     pub archive_listing: Option<SessionListing>,
     pub messages: Vec<Message>,
-    pub loaded_skills: Vec<String>,
+    pub(crate) loaded_skills: Vec<String>,
 }
 
 impl ThreadBootstrap {
@@ -75,7 +74,8 @@ impl ThreadBootstrap {
         self
     }
 
-    pub fn with_loaded_skills(mut self, loaded_skills: Vec<String>) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with_loaded_skills(mut self, loaded_skills: Vec<String>) -> Self {
         self.loaded_skills = loaded_skills;
         self
     }
@@ -98,8 +98,6 @@ pub enum ArchivedSessionIntent {
 
 #[derive(Debug, Clone)]
 pub struct PreparedArchivedSession {
-    pub source: SessionListing,
-    pub workspace: PathBuf,
     pub bootstrap: ThreadBootstrap,
     pub thread_id: String,
     pub archive: SessionArchive,
@@ -158,7 +156,6 @@ struct ThreadSessionState {
 impl ThreadSessionState {
     fn snapshot(&self) -> ThreadSnapshot {
         ThreadSnapshot {
-            thread_id: self.thread_id.clone(),
             metadata: self.metadata.clone(),
             archive_listing: self.archive_listing.clone(),
             messages: self.messages.clone(),
@@ -221,12 +218,12 @@ impl ThreadRuntimeHandle {
     /// The current revision with the messages, or `None` when the messages
     /// have not changed since `revision`. Both come from one lock, so the
     /// returned revision always describes the returned messages.
-    pub fn messages_since(&self, revision: u64) -> Option<(u64, Vec<Message>)> {
+    pub(crate) fn messages_since(&self, revision: u64) -> Option<(u64, Vec<Message>)> {
         let session = self.inner.session.lock();
         (session.messages_revision != revision).then(|| (session.messages_revision, session.messages.clone()))
     }
 
-    pub fn messages_revision(&self) -> u64 {
+    pub(crate) fn messages_revision(&self) -> u64 {
         self.inner.session.lock().messages_revision
     }
 
@@ -242,7 +239,7 @@ impl ThreadRuntimeHandle {
         session.messages_revision = session.messages_revision.wrapping_add(1);
     }
 
-    pub fn begin_turn(&self) -> Result<SubmissionId> {
+    pub(crate) fn begin_turn(&self) -> Result<SubmissionId> {
         let mut session = self.inner.session.lock();
         if session.turn_in_flight {
             return Err(anyhow!("thread '{}' already has an in-flight turn", session.thread_id));
@@ -252,11 +249,16 @@ impl ThreadRuntimeHandle {
         Ok(SubmissionId::generate())
     }
 
-    pub fn finish_turn(&self) {
+    pub(crate) fn finish_turn(&self) {
         self.inner.session.lock().turn_in_flight = false;
     }
 
-    pub fn record_event(&self, submission_id: Option<SubmissionId>, turn_id: Option<String>, event: ThreadEvent) {
+    pub(crate) fn record_event(
+        &self,
+        submission_id: Option<SubmissionId>,
+        turn_id: Option<String>,
+        event: ThreadEvent,
+    ) {
         let thread_id = self.thread_id();
         self.inner.event_store.lock().push(&thread_id, submission_id, turn_id, event);
     }
@@ -265,7 +267,7 @@ impl ThreadRuntimeHandle {
         self.inner.event_store.lock().snapshot()
     }
 
-    pub fn recent_events(&self) -> Vec<ThreadEvent> {
+    pub(crate) fn recent_events(&self) -> Vec<ThreadEvent> {
         self.replay_recent().into_iter().map(|record| record.event).collect()
     }
 }
@@ -288,18 +290,19 @@ impl ThreadManager {
         }
     }
 
-    pub fn with_event_buffer_capacity(event_buffer_capacity: usize) -> Self {
-        Self {
-            event_buffer_capacity: event_buffer_capacity.max(1),
-        }
-    }
-
     pub fn start_thread_with_identifier(
         &self,
         identifier: impl Into<String>,
         bootstrap: ThreadBootstrap,
     ) -> ThreadRuntimeHandle {
         ThreadRuntimeHandle::new(ThreadId::new(identifier.into()), bootstrap, self.event_buffer_capacity)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_event_buffer_capacity(event_buffer_capacity: usize) -> Self {
+        Self {
+            event_buffer_capacity: event_buffer_capacity.max(1),
+        }
     }
 }
 
@@ -328,7 +331,7 @@ pub async fn list_recent_sessions_in_scope(limit: usize, scope: &SessionQuerySco
 
 pub async fn prepare_archived_session(
     source: SessionListing,
-    workspace: PathBuf,
+
     metadata: SessionArchiveMetadata,
     intent: ArchivedSessionIntent,
     reserved_identifier: Option<String>,
@@ -371,7 +374,7 @@ pub async fn prepare_archived_session(
         }
     };
 
-    Ok(PreparedArchivedSession { source, workspace, bootstrap, thread_id, archive })
+    Ok(PreparedArchivedSession { bootstrap, thread_id, archive })
 }
 
 /// Fork a live thread into a standalone archive another process can own.
@@ -385,12 +388,11 @@ pub async fn prepare_archived_session(
 /// Returns the fork's session id and the archive it was written to.
 pub async fn fork_thread_for_handoff(
     listing: &SessionListing,
-    workspace: PathBuf,
+
     metadata: SessionArchiveMetadata,
 ) -> Result<(String, SessionArchive)> {
     let prepared = prepare_archived_session(
         listing.clone(),
-        workspace,
         metadata,
         ArchivedSessionIntent::ForkNewArchive { custom_suffix: None, summarize: false },
         None,

@@ -13,7 +13,7 @@ async fn invalid_and_no_match_required_grep_bound_repeated_completion_summaries(
         cfg.agent.harness.verification.in_turn_attempts = 0;
         backing.set_vt_cfg_for_test(cfg);
         {
-            let ctx = backing.turn_processing_context();
+            let ctx = backing.turn_context();
             std::fs::write(ctx.tool_registry.workspace_root().join("fixture.txt"), "present\n").unwrap();
             ctx.tool_registry.allow_all_tools().await.unwrap();
             ctx.tool_registry
@@ -32,7 +32,7 @@ async fn invalid_and_no_match_required_grep_bound_repeated_completion_summaries(
         let mut blocked = false;
         for step in 1..=4 {
             let outcome = {
-                let mut ctx = backing.turn_processing_context();
+                let mut ctx = backing.turn_context();
                 handle_turn_processing_result(HandleTurnProcessingResultParams {
                     ctx: &mut ctx,
                     processing_result: TurnProcessingResult::TextResponse {
@@ -60,7 +60,7 @@ async fn invalid_and_no_match_required_grep_bound_repeated_completion_summaries(
             }
         }
         assert!(blocked, "{command} must terminate within the configured recovery limit");
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(ctx.tool_registry.completion_verification_pending());
         let failure = ctx.session_stats.last_verification_failure().unwrap();
         assert_eq!(failure.command, command);
@@ -81,7 +81,7 @@ async fn passing_local_check_accepts_external_limitation_without_another_recover
     tracker.mark_verification_pending();
     let mut modified = BTreeSet::new();
     let outcome = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.tool_registry.allow_all_tools().await.unwrap();
         let result = ctx
             .tool_registry
@@ -110,7 +110,7 @@ async fn passing_local_check_accepts_external_limitation_without_another_recover
     };
     assert!(matches!(outcome, TurnHandlerOutcome::Break(TurnLoopResult::Completed { .. })));
     assert!(!tracker.verification_is_pending());
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     assert!(!ctx.working_history.iter().any(|message| {
         message.tool_calls.as_ref().is_some_and(|calls| {
             calls
@@ -133,7 +133,7 @@ async fn failed_optional_check_without_mutations_cannot_create_completion_obliga
     )
     .await;
     assert!(!tracker.verification_is_pending(), "optional diagnostics cannot create registry debt");
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     assert!(!ctx.tool_registry.completion_verification_pending(), "no code edits or mandatory checks");
     let outcome = handle_turn_processing_result(HandleTurnProcessingResultParams {
         ctx: &mut ctx,
@@ -160,7 +160,7 @@ async fn retained_draft_is_discarded_for_new_steering_without_launching_checks()
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         ctx.tool_registry.restore_completion_verification_debt();
         ctx.runtime_steering
             .try_queue_follow_up_input("Change the scope first.".into())
@@ -168,7 +168,7 @@ async fn retained_draft_is_discarded_for_new_steering_without_launching_checks()
     }
     let outcome = drive_pending_texts(&mut backing, &mut tracker, &mut modified, 1).await;
     assert!(matches!(outcome, TurnHandlerOutcome::Continue));
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     assert!(ctx.tool_registry.completion_verification_pending());
     assert!(!ctx.working_history.iter().any(|m| m.role == uni::MessageRole::Assistant));
     assert!(!ctx.working_history.iter().any(|m| m.tool_calls.is_some()));
@@ -178,7 +178,7 @@ async fn retained_draft_is_discarded_for_new_steering_without_launching_checks()
 async fn retained_draft_freshness_rejects_mutation_or_applied_user_input() {
     for mutation in [false, true] {
         let mut backing = TestTurnProcessingBacking::new().await;
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         let draft = super::super::CompletionDraft {
             text: "Original answer".into(),
             reasoning: vec![],
@@ -204,7 +204,7 @@ async fn retained_draft_cancellation_publishes_no_answer_or_verifier() {
         let mut backing = TestTurnProcessingBacking::new().await;
         backing.set_verification_override_for_test("rustc --version");
         {
-            let ctx = backing.turn_processing_context();
+            let ctx = backing.turn_context();
             ctx.tool_registry.restore_completion_verification_debt();
             if exit {
                 ctx.ctrl_c_state.request_exit();
@@ -219,7 +219,7 @@ async fn retained_draft_cancellation_publishes_no_answer_or_verifier() {
         if !exit {
             assert!(matches!(outcome, TurnHandlerOutcome::Break(TurnLoopResult::Cancelled)));
         }
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(!ctx.working_history.iter().any(|m| m.role == uni::MessageRole::Assistant));
         assert!(ctx.tool_registry.completion_verification_pending());
         assert!(!backing.rendered_inline_output().contains("Still working."));
@@ -237,7 +237,7 @@ async fn retained_draft_pause_remains_interruptible_by_cancel_and_exit() {
         backing.set_steering_receiver(receiver);
         sender.send(SteeringMessage::Pause).unwrap();
         let (state, notify) = {
-            let ctx = backing.turn_processing_context();
+            let ctx = backing.turn_context();
             ctx.tool_registry.restore_completion_verification_debt();
             (ctx.ctrl_c_state.clone(), ctx.ctrl_c_notify.clone())
         };
@@ -259,7 +259,7 @@ async fn retained_draft_pause_remains_interruptible_by_cancel_and_exit() {
         if !exit {
             assert!(matches!(outcome, TurnHandlerOutcome::Break(TurnLoopResult::Cancelled)));
         }
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(!ctx.working_history.iter().any(|m| m.role == uni::MessageRole::Assistant));
         assert!(ctx.tool_registry.completion_verification_pending());
         assert!(!backing.rendered_inline_output().contains("Still working."));
@@ -273,7 +273,7 @@ async fn yielded_verifier_announces_once_while_preserving_real_waits_and_one_fin
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_verification_override_for_test("./rustc --version");
     let registry = {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         let script = ctx.tool_registry.workspace_root().join("rustc");
         std::fs::write(&script, "#!/bin/sh\nsleep 3\nprintf 'terminal evidence\\n'\n").unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -301,7 +301,7 @@ async fn yielded_verifier_announces_once_while_preserving_real_waits_and_one_fin
     }
     assert!(matches!(outcome, TurnHandlerOutcome::Break(TurnLoopResult::Completed { .. })));
     assert!(registry.completion_verifier_passed("./rustc --version"));
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     let announcements = ctx
         .working_history
         .iter()
@@ -337,7 +337,7 @@ async fn retained_draft_yielded_verifier_obeys_execution_limit_and_cleans_up() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_verification_override_for_test("./rustc --version");
     let registry = {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         let script = ctx.tool_registry.workspace_root().join("rustc");
         std::fs::write(&script, "#!/bin/sh\nprintf 'launched\\n' >> launches\nsleep 30\n").unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -380,7 +380,7 @@ async fn retained_draft_yielded_verifier_obeys_execution_limit_and_cleans_up() {
     assert!(registry.completion_verification_pending());
     assert!(!registry.completion_verifier_passed("./rustc --version"));
     assert_eq!(std::fs::read_to_string(registry.workspace_root().join("launches")).unwrap(), "launched\n");
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     assert_eq!(ctx.session_stats.verification_consecutive_failures(), 0, "an execution stop is not a failed check");
     assert!(
         !ctx.working_history
@@ -396,7 +396,7 @@ async fn retained_draft_denied_owned_wait_blocks_without_repeating_admission() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_verification_override_for_test("./rustc --version");
     let registry = {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         let script = ctx.tool_registry.workspace_root().join("rustc");
         std::fs::write(&script, "#!/bin/sh\nsleep 30\n").unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -431,7 +431,7 @@ async fn retained_draft_denied_owned_wait_blocks_without_repeating_admission() {
         Some(session_id.as_str()),
         "a denied wait does not transfer session ownership"
     );
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     let waits = ctx
         .working_history
         .iter()

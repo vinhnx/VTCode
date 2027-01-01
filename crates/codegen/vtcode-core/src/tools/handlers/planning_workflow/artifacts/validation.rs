@@ -30,18 +30,18 @@ pub const PLANNING_VERIFY_INVALID_EXAMPLES: &str =
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PlanValidationReport {
-    pub missing_sections: Vec<String>,
-    pub placeholder_tokens: Vec<String>,
-    pub open_decisions: Vec<String>,
-    pub invalid_implementation_steps: Vec<String>,
+    pub(crate) missing_sections: Vec<String>,
+    pub(crate) placeholder_tokens: Vec<String>,
+    pub(crate) open_decisions: Vec<String>,
+    pub(crate) invalid_implementation_steps: Vec<String>,
     pub implementation_step_count: usize,
     /// Explicit workspace-scope checks; these do not establish content correctness.
-    pub scope_review_step_count: usize,
+    pub(crate) scope_review_step_count: usize,
     /// Non-scope steps whose verification must establish their own content outcome.
-    pub content_verification_step_count: usize,
-    pub validation_item_count: usize,
-    pub assumption_count: usize,
-    pub summary_present: bool,
+    pub(crate) content_verification_step_count: usize,
+    pub(crate) validation_item_count: usize,
+    pub(crate) assumption_count: usize,
+    pub(crate) summary_present: bool,
 }
 
 impl PlanValidationReport {

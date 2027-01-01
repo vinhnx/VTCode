@@ -13,7 +13,7 @@ use anyhow::Result;
 use tokio::fs;
 
 /// Handler for plugin agents.
-pub struct AgentsHandler;
+pub(crate) struct AgentsHandler;
 
 impl AgentsHandler {
     /// Process plugin agents from the plugin directory.
@@ -21,7 +21,10 @@ impl AgentsHandler {
     /// Manifest entries must stay inside the plugin root: absolute paths and
     /// parent-directory escapes are skipped, and symlinks are never followed,
     /// so a crafted manifest cannot smuggle outside files into agent specs.
-    pub async fn process_agents(plugin_path: &Path, manifest_agents: Option<Vec<String>>) -> Result<Vec<PathBuf>> {
+    pub(crate) async fn process_agents(
+        plugin_path: &Path,
+        manifest_agents: Option<Vec<String>>,
+    ) -> Result<Vec<PathBuf>> {
         let mut agent_files = Vec::new();
 
         // Add agents from manifest paths

@@ -325,11 +325,11 @@ impl ConfigManager {
         Ok(())
     }
 
-    pub(super) fn toml_value_at<'a>(root: &'a toml::Value, path: &str) -> Option<&'a toml::Value> {
+    fn toml_value_at<'a>(root: &'a toml::Value, path: &str) -> Option<&'a toml::Value> {
         path.split('.').try_fold(root, |value, part| value.get(part))
     }
 
-    pub(super) fn toml_bool_at(root: &toml::Value, path: &str) -> Option<bool> {
+    fn toml_bool_at(root: &toml::Value, path: &str) -> Option<bool> {
         Self::toml_value_at(root, path).and_then(toml::Value::as_bool)
     }
 }

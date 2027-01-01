@@ -27,10 +27,7 @@ impl ListingFixture {
                 std::fs::write(path, "fixture\n").expect("listing file");
             }
         }
-        let tool = FileOpsTool::new(
-            workspace.path().to_path_buf(),
-            Arc::new(GrepSearchManager::new(workspace.path().to_path_buf())),
-        );
+        let tool = FileOpsTool::new(workspace.path().to_path_buf(), Arc::new(GrepSearchManager::default()));
         Self {
             _workspace: workspace,
             tool,

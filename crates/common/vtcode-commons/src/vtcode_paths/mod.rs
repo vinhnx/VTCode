@@ -14,9 +14,8 @@ use crate::paths::validate_no_escaping_symlink_ancestors;
 
 #[path = "../vtcode_paths_migration.rs"]
 mod migration;
-pub use migration::{
-    LegacyMigrator, MigrationEntry, MigrationFailure, MigrationReport, MigrationSkip, MigrationSkipReason,
-};
+pub(crate) use migration::LegacyMigrator;
+pub use migration::{MigrationEntry, MigrationFailure, MigrationReport, MigrationSkip, MigrationSkipReason};
 
 const APP: &str = "vtcode";
 const MARKER: &str = "legacy-v1.complete";
@@ -102,7 +101,7 @@ pub struct VtCodePaths {
 
 impl VtCodePaths {
     /// Resolves paths from the process environment.
-    pub fn from_env() -> Result<Self> {
+    fn from_env() -> Result<Self> {
         Self::from_environment_os(&std::env::vars_os().collect())
     }
 
@@ -291,24 +290,11 @@ impl VtCodePaths {
         self.state_dir.join("migration").join("legacy-v1.json")
     }
 
-    /// Creates the runtime directory with private permissions.
-    pub fn ensure_runtime_dir(&self) -> Result<&Path> {
-        ensure_private_dir(&self.runtime_dir).context("could not create VT Code runtime directory")?;
-        Ok(&self.runtime_dir)
-    }
-
     /// Creates the canonical user configuration directory when needed.
     /// Existing directories retain their permissions.
     pub fn ensure_config_dir(&self) -> Result<&Path> {
         ensure_user_dir(&self.config_dir).context("could not create VT Code configuration directory")?;
         Ok(&self.config_dir)
-    }
-
-    /// Creates the canonical user data directory when needed.
-    /// Existing directories retain their permissions.
-    pub fn ensure_data_dir(&self) -> Result<&Path> {
-        ensure_user_dir(&self.data_dir).context("could not create VT Code data directory")?;
-        Ok(&self.data_dir)
     }
 
     /// Creates the canonical user state directory when needed.
@@ -323,13 +309,6 @@ impl VtCodePaths {
     pub fn ensure_cache_dir(&self) -> Result<&Path> {
         ensure_user_dir(&self.cache_dir).context("could not create VT Code cache directory")?;
         Ok(&self.cache_dir)
-    }
-
-    /// Creates the managed executable directory when needed.
-    /// Existing directories retain their permissions.
-    pub fn ensure_executable_dir(&self) -> Result<&Path> {
-        ensure_user_dir(&self.executable_dir).context("could not create VT Code executable directory")?;
-        Ok(&self.executable_dir)
     }
 
     /// Creates an arbitrary user-owned directory without following symlinks.
@@ -456,13 +435,6 @@ impl VtCodePaths {
         operation()
     }
 
-    /// Creates a user state child directory after validating its path.
-    pub fn ensure_state_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
-        let path = self.state_path(relative)?;
-        ensure_user_dir(&path).context("could not create VT Code state child directory")?;
-        Ok(path)
-    }
-
     /// Creates a user cache child directory after validating its path.
     pub fn ensure_cache_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
         let path = self.cache_path(relative)?;
@@ -474,18 +446,6 @@ impl VtCodePaths {
     pub fn ensure_auth_dir(&self) -> Result<PathBuf> {
         let path = self.auth_dir();
         ensure_private_dir(&path).context("could not create VT Code authentication directory")?;
-        Ok(path)
-    }
-
-    /// Creates an empty, private auth file. The name must not contain a path.
-    pub fn create_auth_file(&self, name: impl AsRef<str>) -> Result<PathBuf> {
-        let name = name.as_ref();
-        if !is_safe_file_name(name) {
-            bail!("authentication file name '{name}' must be one normal path component");
-        }
-        let path = self.ensure_auth_dir()?.join(name);
-        let _file = create_private_new_file(&path)
-            .with_context(|| format!("could not create authentication file {}", path.display()))?;
         Ok(path)
     }
 
@@ -583,10 +543,6 @@ const fn is_xdg_platform() -> bool {
         target_os = "openbsd",
         target_os = "dragonfly"
     ))
-}
-fn is_safe_file_name(name: &str) -> bool {
-    let mut parts = Path::new(name).components();
-    matches!(parts.next(), Some(Component::Normal(_))) && parts.next().is_none()
 }
 fn ensure_private_dir(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {

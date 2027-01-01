@@ -310,7 +310,7 @@ pub(crate) async fn handle_pipeline_output(
     Ok((modified, stdout))
 }
 
-pub(crate) async fn handle_pipeline_output_full(
+async fn handle_pipeline_output_full(
     ctx: &mut RunLoopContext<'_>,
     name: &str,
     args_val: &serde_json::Value,
@@ -337,15 +337,15 @@ pub(crate) async fn handle_pipeline_output_full(
     Ok(state.into_full_tuple())
 }
 
-// Adapter for TurnLoopContext (to avoid duplication when handling tool output in the turn loop)
+/// Render a tool outcome and keep the prompt context in step with what it touched.
 pub(crate) async fn handle_pipeline_output_from_turn_ctx(
-    ctx: &mut crate::agent::runloop::unified::turn::TurnLoopContext<'_>,
+    ctx: &mut crate::agent::runloop::unified::turn::context::TurnContext<'_>,
     name: &str,
     args_val: &serde_json::Value,
     outcome: &ToolPipelineOutcome,
-    vt_config: Option<&VTCodeConfig>,
 ) -> Result<(Vec<PathBuf>, Option<String>)> {
     let mut run_ctx = ctx.as_run_loop_context();
+    let vt_config = run_ctx.auto_permission.as_ref().and_then(|auto| auto.vt_cfg);
     // `handle_pipeline_output_full` already records touched files into
     // `session_stats` via `handle_success_common` (same underlying stats
     // object); do not record a second time here. Modified files remain the

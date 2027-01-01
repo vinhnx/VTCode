@@ -2,7 +2,8 @@
 //! action extraction for unified tool surfaces.
 
 mod mutation;
-pub use mutation::{is_docs_only_write, is_plan_artifact_write, tmp_plans_dir};
+pub(crate) use mutation::tmp_plans_dir;
+pub use mutation::{is_docs_only_write, is_plan_artifact_write};
 
 pub mod actions;
 pub mod activity;
@@ -11,29 +12,30 @@ pub mod inspection;
 pub mod readonly;
 pub mod types;
 
+pub(crate) use actions::command_session_action_in;
+pub(crate) use actions::file_operation_action_in;
 pub use actions::{
-    action_qualified_policy_name, command_session_action, command_session_action_in, command_session_action_is,
-    file_operation_action, file_operation_action_in, file_operation_action_is, is_pure_git_diff_command, mcp_action,
-    mcp_action_is,
+    action_qualified_policy_name, command_session_action, command_session_action_is, file_operation_action,
+    file_operation_action_is, is_pure_git_diff_command,
 };
 pub use activity::{
     GENERIC_VERIFIER_DESCRIPTION, ShellActivity, VERIFIER_SHELL_FORM_NOTE, classify_shell_activity,
-    default_verifier_for_workspace, exec_mutation_should_incur_debt, rewrite_truncation_only_verifier,
-    shell_args_as_executed, shell_command_contains_verifier, shell_command_is_admitted_verification_attempt,
-    shell_command_is_output_search, shell_command_is_standalone_grep_search, verification_recovery_directive,
-    verifier_reference,
+    default_verifier_for_workspace, exec_mutation_should_incur_debt, shell_args_as_executed,
+    shell_command_contains_verifier, shell_command_is_admitted_verification_attempt, shell_command_is_output_search,
+    shell_command_is_standalone_grep_search, verification_recovery_directive, verifier_reference,
 };
+pub(crate) use classify::builtin_tool_behavior;
+pub(crate) use classify::is_parallel_safe_call_with_intent;
+pub(crate) use classify::planning_allowed_actions;
 pub use classify::{
-    builtin_tool_behavior, canonical_command_session_tool_name, classify_tool_intent, is_command_run_tool,
-    is_command_run_tool_call, is_command_session_tool, is_command_tool, is_edited_file_conflict_guarded_call,
-    is_exec_session_cleanup_call, is_parallel_safe_call, is_parallel_safe_call_with_intent, planning_allowed_actions,
-    remap_file_operation_command_args_to_command_session, should_use_spool_reference_only,
+    canonical_command_session_tool_name, classify_tool_intent, is_command_run_tool, is_command_run_tool_call,
+    is_command_session_tool, is_command_tool, is_edited_file_conflict_guarded_call, is_exec_session_cleanup_call,
+    is_parallel_safe_call, remap_file_operation_command_args_to_command_session, should_use_spool_reference_only,
 };
-pub use inspection::inspection_command_rejection;
-pub use readonly::{
-    is_readonly_base_command, is_readonly_command_session_command, is_spool_file_read_command,
-    planning_rejected_shell_detail,
-};
+pub(crate) use inspection::inspection_command_rejection;
+pub(crate) use readonly::is_spool_file_read_command;
+pub(crate) use readonly::planning_rejected_shell_detail;
+pub use readonly::{is_readonly_base_command, is_readonly_command_session_command};
 pub use types::{ToolBehavior, ToolIntent, ToolIntentClassifier, ToolMutationModel, ToolSurfaceKind};
 
 #[cfg(test)]

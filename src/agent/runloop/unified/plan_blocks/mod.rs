@@ -251,7 +251,7 @@ impl ProposedPlanStreamParser {
         }
     }
 
-    pub(crate) fn has_unclosed_plan_block(&self) -> bool {
+    fn has_unclosed_plan_block(&self) -> bool {
         matches!(self.mode, Some(ParseMode::InPlan { .. })) || has_partial_open_tag(&self.pending)
     }
 

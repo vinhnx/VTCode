@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn test_notification_manager_creation() {
     let manager = NotificationManager::new();
-    let config = manager.get_config().await;
+    let config = manager.get_config_sync();
 
     assert!(!config.command_failure_notifications);
     assert!(!config.tool_failure_notifications);
@@ -213,7 +213,7 @@ async fn test_tool_failure_notification() {
 async fn test_terminal_notifications_toggle() {
     // Test with notifications enabled (default)
     let manager = NotificationManager::new();
-    let config = manager.get_config().await;
+    let config = manager.get_config_sync();
     assert!(config.terminal_notifications_enabled);
 
     // Test with notifications disabled
@@ -233,7 +233,7 @@ async fn test_terminal_notifications_toggle() {
     result.unwrap(); // Should not error, but notification won't be sent
 
     // Verify the setting worked by checking the config
-    let current_config = manager.get_config().await;
+    let current_config = manager.get_config_sync();
     assert!(!current_config.terminal_notifications_enabled);
 }
 

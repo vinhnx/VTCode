@@ -225,10 +225,9 @@ async fn approve_tool_permission(
 pub(super) async fn approve_tool_permission_no_cache(
     tool_registry: &ToolRegistry,
     tool_name: &str,
-    updated_args: Option<Value>,
 ) -> ToolPermissionFlow {
     tool_registry.mark_tool_preapproved(tool_name).await;
-    ToolPermissionFlow::Approved { updated_args }
+    ToolPermissionFlow::Approved { updated_args: None }
 }
 
 pub(super) fn map_permission_decision(
@@ -290,7 +289,6 @@ pub(super) async fn reuse_saved_approval(
     tool_permission_cache: Option<&Arc<RwLock<ToolPermissionCache>>>,
     approval_learning_target: &shell_approval::ApprovalLearningTarget,
     exact_shell_approval_target: Option<&shell_approval::ApprovalLearningTarget>,
-    hook_rewritten_args: Option<Value>,
 ) -> Option<ToolPermissionFlow> {
     if let Some(approval_key) = persisted_segment_approval_hit_key(tool_registry, normalized_tool_name, tool_args).await
     {
@@ -305,7 +303,7 @@ pub(super) async fn reuse_saved_approval(
                 &[cache_key],
                 tool_permission_cache,
                 Some(PermissionGrant::Permanent),
-                hook_rewritten_args.clone(),
+                None,
             )
             .await,
         );
@@ -325,7 +323,7 @@ pub(super) async fn reuse_saved_approval(
                 &[cache_key],
                 tool_permission_cache,
                 Some(PermissionGrant::Permanent),
-                hook_rewritten_args,
+                None,
             )
             .await,
         );
@@ -340,7 +338,7 @@ pub(super) async fn reuse_saved_approval(
     {
         tracing::debug!("Using cached ACP permission for tool invocation: {}", cache_key);
         drop(permission_cache);
-        return Some(approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args).await);
+        return Some(approve_tool_permission_no_cache(tool_registry, tool_name).await);
     }
 
     None

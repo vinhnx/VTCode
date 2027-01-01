@@ -3,7 +3,6 @@ use vtcode_core::exec::events::PermissionDecision;
 use vtcode_core::tool_policy::ToolPolicy;
 use vtcode_core::tools::registry::ToolRegistry;
 use vtcode_tui_runtime::interfaces::ui::UiSession;
-use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 use vtcode_ui::tui::app::InlineHandle;
 
 use super::{
@@ -22,7 +21,6 @@ pub(super) async fn handle_policy_denied<S: UiSession + ?Sized>(
     tool_name: &str,
     tool_args: Option<&serde_json::Value>,
     tool_permission_cache: Option<&std::sync::Arc<tokio::sync::RwLock<vtcode_core::acp::ToolPermissionCache>>>,
-    renderer: &mut AnsiRenderer,
     handle: &InlineHandle,
     ctrl_c_state: &std::sync::Arc<CtrlCState>,
     ctrl_c_notify: &std::sync::Arc<tokio::sync::Notify>,
@@ -38,25 +36,23 @@ pub(super) async fn handle_policy_denied<S: UiSession + ?Sized>(
     let diagnostic = tool_denial_diagnostic(tool_name);
     let permission_start = std::time::Instant::now();
     emit_permission_requested(harness_emitter, tool_name, tool_call_id);
-    let decision = match prompt_policy_denied_tool(
-        tool_name,
-        tool_args,
-        diagnostic,
-        renderer,
-        handle,
-        ctrl_c_state,
-        ctrl_c_notify,
-        session,
-    )
-    .await
-    {
-        Ok(d) => d,
-        Err(e) => {
-            let wait_ms = permission_start.elapsed().as_millis() as u64;
-            emit_permission_resolved(harness_emitter, tool_name, tool_call_id, PermissionDecision::Cancelled, wait_ms);
-            return Err(e);
-        }
-    };
+    let decision =
+        match prompt_policy_denied_tool(tool_name, tool_args, diagnostic, handle, ctrl_c_state, ctrl_c_notify, session)
+            .await
+        {
+            Ok(d) => d,
+            Err(e) => {
+                let wait_ms = permission_start.elapsed().as_millis() as u64;
+                emit_permission_resolved(
+                    harness_emitter,
+                    tool_name,
+                    tool_call_id,
+                    PermissionDecision::Cancelled,
+                    wait_ms,
+                );
+                return Err(e);
+            }
+        };
     let wait_ms = permission_start.elapsed().as_millis() as u64;
     emit_permission_resolved(
         harness_emitter,

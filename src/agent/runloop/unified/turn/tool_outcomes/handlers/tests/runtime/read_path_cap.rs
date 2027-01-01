@@ -5,7 +5,7 @@ use crate::agent::runloop::unified::turn::tool_outcomes::handlers::record_spool_
 async fn path_cap_shares_counter_across_spellings_and_resets_on_write() {
     let mut backing = TestContextBacking::new().await;
     let sample_path = backing.sample_file.to_string_lossy().to_string();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     // Alternate absolute and workspace-relative spellings of the same file
     // with overlapping slices (so the identical-slice family guard stays
@@ -62,7 +62,7 @@ async fn path_cap_shares_counter_across_spellings_and_resets_on_write() {
 async fn spool_copy_of_capped_path_is_blocked_and_charges_its_sources() {
     let mut backing = TestContextBacking::new().await;
     let workspace = backing.sample_file.parent().expect("sample file has a parent").to_path_buf();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let spool = ".vtcode/context/tool_outputs/write_stdin_run-b7d9e0b9.txt";
     let source_command = "sed -n '474,635p' sample.txt | cat\necho \"===LOCALES===\"\nsed -n '1,40p' other.txt";
     record_spool_provenance(
@@ -126,7 +126,7 @@ async fn spool_copy_of_capped_path_is_blocked_and_charges_its_sources() {
 async fn spool_without_recorded_sources_keeps_its_own_path_count_only() {
     let mut backing = TestContextBacking::new().await;
     let workspace = backing.sample_file.parent().expect("sample file has a parent").to_path_buf();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let spool = ".vtcode/context/tool_outputs/write_stdin_run-cafe.txt";
     // `cargo check` output is not a copy of any workspace file.
     record_spool_provenance(

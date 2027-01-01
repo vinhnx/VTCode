@@ -10,74 +10,74 @@ use serde::{Deserialize, Serialize};
 /// Author information for plugin manifests
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PluginAuthor {
-    pub name: String,
+    pub(crate) name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub email: Option<String>,
+    pub(crate) email: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub url: Option<String>,
+    pub(crate) url: Option<String>,
 }
 
 /// VT Code plugin manifest
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PluginManifest {
     /// Required: Unique identifier (kebab-case, no spaces)
-    pub name: String,
+    pub(crate) name: String,
 
     /// Semantic version
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
+    pub(crate) version: Option<String>,
 
     /// Brief description of plugin purpose
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    pub(crate) description: Option<String>,
 
     /// Author information
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub author: Option<PluginAuthor>,
+    pub(crate) author: Option<PluginAuthor>,
 
     /// Documentation URL
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub homepage: Option<String>,
+    pub(crate) homepage: Option<String>,
 
     /// Source code URL
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub repository: Option<String>,
+    pub(crate) repository: Option<String>,
 
     /// License identifier
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub license: Option<String>,
+    pub(crate) license: Option<String>,
 
     /// Discovery tags
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub keywords: Option<Vec<String>>,
+    pub(crate) keywords: Option<Vec<String>>,
 
     /// Additional command files/directories
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub commands: Option<Vec<String>>,
+    pub(crate) commands: Option<Vec<String>>,
 
     /// Additional agent files
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub agents: Option<Vec<String>>,
+    pub(crate) agents: Option<Vec<String>>,
 
     /// Additional skill directories
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub skills: Option<Vec<String>>,
+    pub(crate) skills: Option<Vec<String>>,
 
     /// Hook config path or inline config
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub hooks: Option<HookConfig>,
+    pub(crate) hooks: Option<HookConfig>,
 
     /// MCP config path or inline config
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub mcp_servers: Option<McpServerConfig>,
+    pub(crate) mcp_servers: Option<McpServerConfig>,
 
     /// Output style files/directories
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub output_styles: Option<Vec<String>>,
+    pub(crate) output_styles: Option<Vec<String>>,
 
     /// LSP server configuration
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub lsp_servers: Option<LspServerConfig>,
+    pub(crate) lsp_servers: Option<LspServerConfig>,
 }
 
 /// Hook configuration for event handling
@@ -113,15 +113,15 @@ pub enum LspServerConfig {
 /// Hook configuration structure
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct HookConfiguration {
-    pub hooks: HashMap<String, Vec<HookDefinition>>,
+    pub(crate) hooks: HashMap<String, Vec<HookDefinition>>,
 }
 
 /// Individual hook definition
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct HookDefinition {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub matcher: Option<String>,
-    pub hooks: Vec<HookAction>,
+    pub(crate) matcher: Option<String>,
+    pub(crate) hooks: Vec<HookAction>,
 }
 
 /// Hook action types
@@ -139,49 +139,49 @@ pub enum HookAction {
 /// MCP server definition
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct McpServerDefinition {
-    pub command: String,
+    pub(crate) command: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub args: Option<Vec<String>>,
+    pub(crate) args: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub env: Option<HashMap<String, String>>,
+    pub(crate) env: Option<HashMap<String, String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<String>,
+    pub(crate) cwd: Option<String>,
 }
 
 /// LSP server definition
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct LspServerDefinition {
-    pub command: String,
+    pub(crate) command: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub args: Option<Vec<String>>,
+    pub(crate) args: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub env: Option<HashMap<String, String>>,
-    pub extension_to_language: HashMap<String, String>,
+    pub(crate) env: Option<HashMap<String, String>>,
+    pub(crate) extension_to_language: HashMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub transport: Option<String>,
+    pub(crate) transport: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub initialization_options: Option<serde_json::Value>,
+    pub(crate) initialization_options: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub settings: Option<serde_json::Value>,
+    pub(crate) settings: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub workspace_folder: Option<String>,
+    pub(crate) workspace_folder: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub startup_timeout: Option<u64>,
+    pub(crate) startup_timeout: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub shutdown_timeout: Option<u64>,
+    pub(crate) shutdown_timeout: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub restart_on_crash: Option<bool>,
+    pub(crate) restart_on_crash: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub max_restarts: Option<u32>,
+    pub(crate) max_restarts: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub logging_config: Option<LspLoggingConfig>,
+    pub(crate) logging_config: Option<LspLoggingConfig>,
 }
 
 /// LSP logging configuration
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct LspLoggingConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub args: Option<Vec<String>>,
+    pub(crate) args: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub env: Option<HashMap<String, String>>,
+    pub(crate) env: Option<HashMap<String, String>>,
 }

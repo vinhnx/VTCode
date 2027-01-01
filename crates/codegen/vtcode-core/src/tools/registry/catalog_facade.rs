@@ -3,7 +3,6 @@
 use crate::config::ToolDocumentationMode;
 use crate::config::types::CapabilityLevel;
 use crate::llm::provider::ToolDefinition;
-use crate::llm::providers::gemini::wire::FunctionDeclaration;
 use crate::subagents::is_subagent_tool;
 use crate::tools::handlers::{
     SessionSurface, SessionToolsConfig, ToolCallError, ToolModelCapabilities, ToolSchemaEntry,
@@ -78,19 +77,6 @@ impl ToolRegistry {
         entries
     }
 
-    pub async fn function_declarations(&self, config: SessionToolsConfig) -> Vec<FunctionDeclaration> {
-        let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let mut declarations = assembly.catalog().function_declarations(self.session_catalog_config(config));
-        if !self.has_subagent_controller() {
-            declarations.retain(|entry| !is_subagent_tool(entry.name.as_str()));
-        }
-        if !self.has_matrix_access() {
-            declarations.retain(|entry| entry.name != "matrix");
-        }
-        declarations.retain(|entry| self.enforce_matrix_role(&entry.name).is_ok());
-        declarations
-    }
-
     pub async fn model_tools(&self, config: SessionToolsConfig) -> Vec<ToolDefinition> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut tools = assembly.catalog().model_tools(self.session_catalog_config(config));
@@ -124,20 +110,6 @@ impl ToolRegistry {
         definitions
     }
 
-    pub async fn schema_for_public_name(&self, name: &str, config: SessionToolsConfig) -> Option<ToolSchemaEntry> {
-        let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if name == "matrix" && !self.has_matrix_access() {
-            return None;
-        }
-        if !self.has_subagent_controller() && is_subagent_tool(name) {
-            return None;
-        }
-        if self.enforce_matrix_role(name).is_err() {
-            return None;
-        }
-        assembly.catalog().schema_for_name(name, self.session_catalog_config(config))
-    }
-
     pub(crate) fn resolve_public_tool_name_sync(&self, name: &str) -> Result<String, ToolCallError> {
         let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
         assembly
@@ -153,7 +125,8 @@ impl ToolRegistry {
         assembly.resolve_public_tool(name)
     }
 
-    pub(crate) fn resolve_public_tool_name(&self, name: &str) -> Result<String, ToolCallError> {
+    /// Canonical registration name for a model-visible tool name or alias.
+    pub fn resolve_public_tool_name(&self, name: &str) -> Result<String, ToolCallError> {
         self.resolve_public_tool_name_sync(name)
     }
 

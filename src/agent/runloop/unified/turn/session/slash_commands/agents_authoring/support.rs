@@ -20,8 +20,8 @@ pub(super) fn tool_catalog(initial_tools: &[String], selected: &BTreeSet<String>
     catalog
 }
 
-pub(super) async fn select_native_agent_name(ctx: &mut SlashCommandContext<'_>) -> Result<Option<String>> {
-    let controller = ctx
+pub(super) async fn select_native_agent_name(s: &mut Session<'_>) -> Result<Option<String>> {
+    let controller = s
         .tool_registry
         .subagent_controller()
         .ok_or_else(|| anyhow!("Subagent controller is not active in this session"))?;
@@ -32,7 +32,7 @@ pub(super) async fn select_native_agent_name(ctx: &mut SlashCommandContext<'_>) 
         .filter(is_native_vtcode_spec)
         .collect::<Vec<_>>();
     if specs.is_empty() {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, "No native `.vtcode` agent definitions are currently loaded.")?;
         return Ok(None);
     }
@@ -51,19 +51,18 @@ pub(super) async fn select_native_agent_name(ctx: &mut SlashCommandContext<'_>) 
         })
         .collect::<Vec<_>>();
     let selected = items.first().and_then(|item| item.selection.clone());
-    ctx.handle.show_list_modal(
+    s.handle.show_list_modal(
         "Edit native VT Code agent".to_string(),
         vec!["Select a native `.vtcode` agent definition to edit interactively.".to_string()],
         items,
         selected,
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some("name, description, source".to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
 
-    let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+    let Some(selection) = wait_for_list_modal_selection(s).await else {
         return Ok(None);
     };
     let InlineListSelection::ConfigAction(action) = selection else {
@@ -72,8 +71,8 @@ pub(super) async fn select_native_agent_name(ctx: &mut SlashCommandContext<'_>) 
     Ok(action.strip_prefix(AUTHOR_ACTION_PREFIX).map(ToString::to_string))
 }
 
-pub(super) async fn resolve_named_custom_agent(ctx: &SlashCommandContext<'_>, name: &str) -> Result<SubagentSpec> {
-    let controller = ctx
+pub(super) async fn resolve_named_custom_agent(s: &mut Session<'_>, name: &str) -> Result<SubagentSpec> {
+    let controller = s
         .tool_registry
         .subagent_controller()
         .ok_or_else(|| anyhow!("Subagent controller is not active in this session"))?;
@@ -280,7 +279,6 @@ pub(super) fn author_action_item(title: &str, subtitle: &str, badge: Option<&str
         title: title.to_string(),
         subtitle: Some(subtitle.to_string()),
         badge: badge.map(ToString::to_string),
-        indent: 0,
         selection: Some(InlineListSelection::ConfigAction(format!("{AUTHOR_ACTION_PREFIX}{action}"))),
         search_value: Some(format!("{title} {subtitle}")),
         ..Default::default()

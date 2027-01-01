@@ -112,15 +112,6 @@ impl ProgramResume {
         self.reported = self.desired().cloned();
         Ok(())
     }
-
-    /// Re-emit the current target even when unchanged.
-    ///
-    /// Used when the program gets the terminal back after a suspend (SIGTSTP):
-    /// another program may have overwritten the record while this one slept.
-    pub(crate) fn reannounce(&mut self) {
-        self.reported = None;
-        self.flush();
-    }
 }
 
 #[cfg(test)]
@@ -194,7 +185,7 @@ mod tests {
     }
 
     #[test]
-    fn pending_wire_rereports_on_target_change_and_reannounce() {
+    fn pending_wire_rereports_on_target_change() {
         let mut resume = configured();
         let set = target();
         resume.apply(ProgramResumeUpdate::SetTarget { argv: set.argv.clone(), cwd: set.cwd.clone() });
@@ -213,12 +204,6 @@ mod tests {
             .expect("changed target must encode");
         assert!(wire.contains("argv="), "{wire:?}");
         assert!(!wire.contains(":cwd="), "{wire:?}");
-
-        // Reannounce forces a re-emit of the unchanged target.
-        resume.reported = resume.desired().cloned();
-        assert!(resume.pending_wire(4242, 1_800_000_001, TEST_TOKEN).is_none());
-        resume.reported = None;
-        assert!(resume.pending_wire(4242, 1_800_000_002, TEST_TOKEN).is_some());
     }
 
     #[test]

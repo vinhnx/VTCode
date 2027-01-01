@@ -9,7 +9,7 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{AgentPaletteItem, InlineListItem, InlineListSearchConfig, InlineListSelection};
 
 use super::ui::{ensure_selection_ui_available, wait_for_list_modal_selection};
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use crate::agent::runloop::slash_commands::{AgentDefinitionScope, AgentManagerAction, SubprocessManagerAction};
 
 #[path = "agents/actions.rs"]
@@ -65,87 +65,79 @@ const DEFAULT_AGENT_TOOL_IDS: [&str; 3] = [tools::EXEC_COMMAND, tools::APPLY_PAT
 const SUBAGENT_CONTROLLER_INACTIVE_MESSAGE: &str = "Subagent controller is not active in this session.";
 
 pub(crate) async fn handle_manage_agents(
-    mut ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     action: AgentManagerAction,
 ) -> Result<SlashCommandControl> {
     match action {
         AgentManagerAction::List => {
-            if ctx.renderer.supports_inline_ui() {
-                let mut ctx = ctx;
-                if !ensure_selection_ui_available(&mut ctx, "opening subagent manager")? {
+            if s.renderer.supports_inline_ui() {
+                if !ensure_selection_ui_available(s, "opening subagent manager")? {
                     return Ok(SlashCommandControl::Continue);
                 }
-                show_agents_manager(ctx).await
+                show_agents_manager(s).await
             } else {
-                let mut ctx = ctx;
-                handle_list_agents_text(&mut ctx).await
+                handle_list_agents_text(s).await
             }
         }
         AgentManagerAction::Threads => {
-            if ctx.renderer.supports_inline_ui() {
-                let mut ctx = ctx;
-                if !ensure_selection_ui_available(&mut ctx, "browsing subagent threads")? {
+            if s.renderer.supports_inline_ui() {
+                if !ensure_selection_ui_available(s, "browsing subagent threads")? {
                     return Ok(SlashCommandControl::Continue);
                 }
-                show_threads_modal(ctx).await
+                show_threads_modal(s).await
             } else {
-                let mut ctx = ctx;
-                handle_list_threads_text(&mut ctx).await
+                handle_list_threads_text(s).await
             }
         }
-        AgentManagerAction::Create { scope, name } => authoring::handle_create_agent(ctx, scope, name.as_deref()).await,
+        AgentManagerAction::Create { scope, name } => authoring::handle_create_agent(s, scope, name.as_deref()).await,
         AgentManagerAction::Inspect { id } => {
-            let Some(controller) = ctx.tool_registry.subagent_controller() else {
-                return render_missing_subagent_controller(&mut ctx);
+            let Some(controller) = s.tool_registry.subagent_controller() else {
+                return render_missing_subagent_controller(s);
             };
             let entry = controller.status_for(&id).await?;
-            if ctx.renderer.supports_inline_ui() {
-                let mut ctx = ctx;
-                show_active_agent_inspector(&mut ctx, entry).await
+            if s.renderer.supports_inline_ui() {
+                show_active_agent_inspector(s, entry).await
             } else {
                 let snapshot = controller.snapshot_for_thread(&id).await?;
-                render_active_agent_status_text(&mut ctx, &entry, &snapshot)?;
+                render_active_agent_status_text(s, &entry, &snapshot)?;
                 Ok(SlashCommandControl::Continue)
             }
         }
         AgentManagerAction::Close { id } => {
-            close_agent(ctx.renderer, ctx.handle, ctx.tool_registry, &id).await?;
+            close_agent(&mut s.renderer, &s.handle, &s.tool_registry, &id).await?;
             Ok(SlashCommandControl::Continue)
         }
-        AgentManagerAction::Edit { name } => authoring::handle_edit_agent(ctx, name.as_deref()).await,
-        AgentManagerAction::Delete { name } => {
-            let mut ctx = ctx;
-            handle_delete_agent(&mut ctx, &name).await
-        }
+        AgentManagerAction::Edit { name } => authoring::handle_edit_agent(s, name.as_deref()).await,
+        AgentManagerAction::Delete { name } => handle_delete_agent(s, &name).await,
     }
 }
 
 pub(crate) async fn handle_manage_subprocesses(
-    mut ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     action: SubprocessManagerAction,
 ) -> Result<SlashCommandControl> {
-    let inline_ui = ctx.renderer.supports_inline_ui();
+    let inline_ui = s.renderer.supports_inline_ui();
     match action {
-        SubprocessManagerAction::List if !inline_ui => handle_list_subprocesses_text(&mut ctx).await,
+        SubprocessManagerAction::List if !inline_ui => handle_list_subprocesses_text(s).await,
         SubprocessManagerAction::ToggleDefault
             if !inline_ui
-                && ctx.tool_registry.subagent_controller().is_some_and(|controller| {
+                && s.tool_registry.subagent_controller().is_some_and(|controller| {
                     !controller.background_subagents_enabled()
                         || controller.configured_default_background_agent().is_none()
                 }) =>
         {
-            render_background_setup_guidance(&mut ctx)?;
+            render_background_setup_guidance(s)?;
             Ok(SlashCommandControl::Continue)
         }
         SubprocessManagerAction::Inspect { id } if inline_ui => {
-            let Some(controller) = ctx.tool_registry.subagent_controller() else {
-                return render_missing_subagent_controller(&mut ctx);
+            let Some(controller) = s.tool_registry.subagent_controller() else {
+                return render_missing_subagent_controller(s);
             };
             let snapshot = controller.background_snapshot(&id).await?;
-            show_background_subprocess_inspector(&mut ctx, snapshot.entry).await
+            show_background_subprocess_inspector(s, snapshot.entry).await
         }
         action => {
-            let stopped = run_subprocess_action(ctx.renderer, ctx.handle, ctx.tool_registry, action).await?;
+            let stopped = run_subprocess_action(&mut s.renderer, &s.handle, &s.tool_registry, action).await?;
             Ok(stopped.map_or(SlashCommandControl::Continue, |completion_identity| {
                 SlashCommandControl::BackgroundCompletionHandled { completion_identity }
             }))
@@ -153,13 +145,13 @@ pub(crate) async fn handle_manage_subprocesses(
     }
 }
 
-fn render_missing_subagent_controller(ctx: &mut SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    ctx.renderer.line(MessageStyle::Info, SUBAGENT_CONTROLLER_INACTIVE_MESSAGE)?;
+fn render_missing_subagent_controller(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    s.renderer.line(MessageStyle::Info, SUBAGENT_CONTROLLER_INACTIVE_MESSAGE)?;
     Ok(SlashCommandControl::Continue)
 }
 
-async fn show_agents_manager(mut ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    ctx.handle.show_list_modal(
+async fn show_agents_manager(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    s.handle.show_list_modal(
         "Agents".to_string(),
         vec!["Manage agent definitions, subagent runs, and custom definitions.".to_string()],
         vec![
@@ -208,13 +200,12 @@ async fn show_agents_manager(mut ctx: SlashCommandContext<'_>) -> Result<SlashCo
         ],
         Some(InlineListSelection::ConfigAction(format!("{AGENT_ACTION_PREFIX}browse"))),
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some("browse, create, edit, thread".to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
 
-    let Some(selection) = wait_for_list_modal_selection(&mut ctx).await else {
+    let Some(selection) = wait_for_list_modal_selection(s).await else {
         return Ok(SlashCommandControl::Continue);
     };
     let InlineListSelection::ConfigAction(action) = selection else {
@@ -222,21 +213,21 @@ async fn show_agents_manager(mut ctx: SlashCommandContext<'_>) -> Result<SlashCo
     };
 
     match action.as_str() {
-        value if value == format!("{AGENT_ACTION_PREFIX}browse") => show_agent_catalog(ctx).await,
-        value if value == format!("{AGENT_ACTION_PREFIX}threads") => show_threads_modal(ctx).await,
+        value if value == format!("{AGENT_ACTION_PREFIX}browse") => show_agent_catalog(s).await,
+        value if value == format!("{AGENT_ACTION_PREFIX}threads") => show_threads_modal(s).await,
         value if value == format!("{AGENT_ACTION_PREFIX}create-project") => {
-            authoring::handle_create_agent(ctx, Some(AgentDefinitionScope::Project), None).await
+            authoring::handle_create_agent(s, Some(AgentDefinitionScope::Project), None).await
         }
         value if value == format!("{AGENT_ACTION_PREFIX}create-user") => {
-            authoring::handle_create_agent(ctx, Some(AgentDefinitionScope::User), None).await
+            authoring::handle_create_agent(s, Some(AgentDefinitionScope::User), None).await
         }
-        value if value == format!("{AGENT_ACTION_PREFIX}edit") => authoring::handle_edit_agent(ctx, None).await,
+        value if value == format!("{AGENT_ACTION_PREFIX}edit") => authoring::handle_edit_agent(s, None).await,
         value if value == format!("{AGENT_ACTION_PREFIX}delete") => {
-            let Some(name) = select_custom_agent_name(&mut ctx, "Delete custom agent").await? else {
+            let Some(name) = select_custom_agent_name(s, "Delete custom agent").await? else {
                 return Ok(SlashCommandControl::Continue);
             };
-            if confirm_delete_agent(&mut ctx, &name).await? {
-                handle_delete_agent(&mut ctx, &name).await
+            if confirm_delete_agent(s, &name).await? {
+                handle_delete_agent(s, &name).await
             } else {
                 Ok(SlashCommandControl::Continue)
             }
@@ -245,15 +236,15 @@ async fn show_agents_manager(mut ctx: SlashCommandContext<'_>) -> Result<SlashCo
     }
 }
 
-async fn show_agent_catalog(mut ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let Some(controller) = ctx.tool_registry.subagent_controller() else {
-        return render_missing_subagent_controller(&mut ctx);
+async fn show_agent_catalog(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    let Some(controller) = s.tool_registry.subagent_controller() else {
+        return render_missing_subagent_controller(s);
     };
 
     let specs = controller.effective_specs().await;
     let shadowed = controller.shadowed_specs().await;
     if specs.is_empty() && shadowed.is_empty() {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, "No subagent definitions are currently loaded.")?;
         return Ok(SlashCommandControl::Continue);
     }
@@ -276,15 +267,13 @@ async fn show_agent_catalog(mut ctx: SlashCommandContext<'_>) -> Result<SlashCom
             title: format!("{} (shadowed)", spec.name),
             subtitle: Some(agent_subtitle(spec, true)),
             badge: Some("Shadowed".to_string()),
-            indent: 0,
-            selection: None,
             search_value: Some(format!("{} shadowed {} {}", spec.name, spec.description, spec.source.label())),
             ..Default::default()
         });
     }
 
     let selected = items.iter().find_map(|item| item.selection.clone());
-    ctx.handle.show_list_modal(
+    s.handle.show_list_modal(
         "Loaded agents".to_string(),
         vec![format!(
             "{} effective definition(s), {} shadowed definition(s).",
@@ -294,13 +283,12 @@ async fn show_agent_catalog(mut ctx: SlashCommandContext<'_>) -> Result<SlashCom
         items,
         selected,
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some("name, source, description".to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
 
-    let Some(selection) = wait_for_list_modal_selection(&mut ctx).await else {
+    let Some(selection) = wait_for_list_modal_selection(s).await else {
         return Ok(SlashCommandControl::Continue);
     };
     let InlineListSelection::ConfigAction(action) = selection else {
@@ -313,13 +301,13 @@ async fn show_agent_catalog(mut ctx: SlashCommandContext<'_>) -> Result<SlashCom
         .into_iter()
         .find(|spec| spec.name == name)
         .ok_or_else(|| anyhow!("Unknown agent {name}"))?;
-    render_agent_details(&mut ctx, &spec, shadowed.iter().filter(|entry| entry.name == name).count())?;
+    render_agent_details(s, &spec, shadowed.iter().filter(|entry| entry.name == name).count())?;
     Ok(SlashCommandControl::Continue)
 }
 
-async fn handle_list_agents_text(ctx: &mut SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let Some(controller) = ctx.tool_registry.subagent_controller() else {
-        ctx.renderer
+async fn handle_list_agents_text(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    let Some(controller) = s.tool_registry.subagent_controller() else {
+        s.renderer
             .line(MessageStyle::Info, "Subagent controller is not active in this session.")?;
         return Ok(SlashCommandControl::Continue);
     };
@@ -328,22 +316,22 @@ async fn handle_list_agents_text(ctx: &mut SlashCommandContext<'_>) -> Result<Sl
     let shadowed = controller.shadowed_specs().await;
     let threads = controller.status_entries().await;
 
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!("Loaded {} effective agent definitions ({} shadowed definitions).", specs.len(), shadowed.len()),
     )?;
     for spec in specs {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Output, &format!("{} {}", spec.name, agent_subtitle(&spec, false)))?;
     }
 
     if threads.is_empty() {
-        ctx.renderer.line(MessageStyle::Info, "No subagent threads yet.")?;
+        s.renderer.line(MessageStyle::Info, "No subagent threads yet.")?;
     } else {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, &format!("{} subagent thread(s):", threads.len()))?;
         for entry in threads {
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Output,
                 &format!("{} {} {}", entry.id, entry.agent_name, status_label(entry.status)),
             )?;
@@ -354,13 +342,13 @@ async fn handle_list_agents_text(ctx: &mut SlashCommandContext<'_>) -> Result<Sl
 }
 
 async fn legacy_create_agent_scaffold(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     scope: AgentDefinitionScope,
     name: &str,
 ) -> Result<SlashCommandControl> {
     validate_agent_name(name)?;
     let path = match scope {
-        AgentDefinitionScope::Project => ctx.config.workspace.join(".vtcode/agents").join(format!("{name}.md")),
+        AgentDefinitionScope::Project => s.config.workspace.join(".vtcode/agents").join(format!("{name}.md")),
         AgentDefinitionScope::User => VtCodePaths::resolve()
             .and_then(|paths| paths.config_path(format!("agents/{name}.md")))
             .map_err(|error| anyhow!("Cannot resolve user-scope agent path: {error}"))?,
@@ -389,37 +377,37 @@ async fn legacy_create_agent_scaffold(
         tokio::fs::write(&path, contents).await?;
     }
 
-    if let Some(controller) = ctx.tool_registry.subagent_controller() {
+    if let Some(controller) = s.tool_registry.subagent_controller() {
         let _ = controller.reload().await;
-        refresh_agent_palette(ctx.handle, controller.as_ref()).await;
+        refresh_agent_palette(&s.handle, controller.as_ref()).await;
     }
 
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!("Created agent scaffold at {} with VT Code-native subagent frontmatter.", path.display()),
     )?;
     Ok(SlashCommandControl::Continue)
 }
 
-async fn legacy_open_agent_editor(ctx: SlashCommandContext<'_>, name: &str) -> Result<SlashCommandControl> {
-    let path = resolve_custom_agent_path(&ctx, name).await?;
-    super::apps::handle_launch_editor(ctx, Some(path.display().to_string())).await
+async fn legacy_open_agent_editor(s: &mut Session<'_>, name: &str) -> Result<SlashCommandControl> {
+    let path = resolve_custom_agent_path(s, name).await?;
+    super::apps::handle_launch_editor(s, Some(path.display().to_string())).await
 }
 
-async fn handle_delete_agent(ctx: &mut SlashCommandContext<'_>, name: &str) -> Result<SlashCommandControl> {
-    let path = resolve_custom_agent_path(ctx, name).await?;
+async fn handle_delete_agent(s: &mut Session<'_>, name: &str) -> Result<SlashCommandControl> {
+    let path = resolve_custom_agent_path(s, name).await?;
     tokio::fs::remove_file(&path).await?;
-    if let Some(controller) = ctx.tool_registry.subagent_controller() {
+    if let Some(controller) = s.tool_registry.subagent_controller() {
         let _ = controller.reload().await;
-        refresh_agent_palette(ctx.handle, controller.as_ref()).await;
+        refresh_agent_palette(&s.handle, controller.as_ref()).await;
     }
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Info, &format!("Deleted agent definition {}.", path.display()))?;
     Ok(SlashCommandControl::Continue)
 }
 
-async fn select_custom_agent_name(ctx: &mut SlashCommandContext<'_>, title: &str) -> Result<Option<String>> {
-    let controller = ctx
+async fn select_custom_agent_name(s: &mut Session<'_>, title: &str) -> Result<Option<String>> {
+    let controller = s
         .tool_registry
         .subagent_controller()
         .ok_or_else(|| anyhow!("Subagent controller is not active in this session"))?;
@@ -430,7 +418,7 @@ async fn select_custom_agent_name(ctx: &mut SlashCommandContext<'_>, title: &str
         .filter(|spec| spec.file_path.is_some())
         .collect::<Vec<_>>();
     if specs.is_empty() {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, "No editable custom agents are currently loaded.")?;
         return Ok(None);
     }
@@ -449,19 +437,18 @@ async fn select_custom_agent_name(ctx: &mut SlashCommandContext<'_>, title: &str
         })
         .collect::<Vec<_>>();
     let selected = items.first().and_then(|item| item.selection.clone());
-    ctx.handle.show_list_modal(
+    s.handle.show_list_modal(
         title.to_string(),
         vec!["Select a project or user-scope agent definition.".to_string()],
         items,
         selected,
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some("name, description, source".to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
 
-    let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+    let Some(selection) = wait_for_list_modal_selection(s).await else {
         return Ok(None);
     };
     let InlineListSelection::ConfigAction(action) = selection else {
@@ -470,8 +457,8 @@ async fn select_custom_agent_name(ctx: &mut SlashCommandContext<'_>, title: &str
     Ok(action.strip_prefix(AGENT_INSPECT_PREFIX).map(ToString::to_string))
 }
 
-async fn confirm_delete_agent(ctx: &mut SlashCommandContext<'_>, name: &str) -> Result<bool> {
-    ctx.handle.show_list_modal(
+async fn confirm_delete_agent(s: &mut Session<'_>, name: &str) -> Result<bool> {
+    s.handle.show_list_modal(
         "Delete custom agent".to_string(),
         vec![format!(
             "Delete `{name}` from disk? This cannot be undone automatically."
@@ -497,7 +484,7 @@ async fn confirm_delete_agent(ctx: &mut SlashCommandContext<'_>, name: &str) -> 
         Some(InlineListSelection::ConfigAction("agents:cancel-delete".to_string())),
         None,
     );
-    let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+    let Some(selection) = wait_for_list_modal_selection(s).await else {
         return Ok(false);
     };
     Ok(matches!(
@@ -506,8 +493,8 @@ async fn confirm_delete_agent(ctx: &mut SlashCommandContext<'_>, name: &str) -> 
     ))
 }
 
-async fn resolve_custom_agent_path(ctx: &SlashCommandContext<'_>, name: &str) -> Result<PathBuf> {
-    let controller = ctx
+async fn resolve_custom_agent_path(s: &mut Session<'_>, name: &str) -> Result<PathBuf> {
+    let controller = s
         .tool_registry
         .subagent_controller()
         .ok_or_else(|| anyhow!("Subagent controller is not active in this session"))?;
@@ -523,16 +510,12 @@ async fn resolve_custom_agent_path(ctx: &SlashCommandContext<'_>, name: &str) ->
     Ok(path)
 }
 
-fn render_agent_details(
-    ctx: &mut SlashCommandContext<'_>,
-    spec: &vtcode_config::SubagentSpec,
-    shadowed_count: usize,
-) -> Result<()> {
-    ctx.renderer
+fn render_agent_details(s: &mut Session<'_>, spec: &vtcode_config::SubagentSpec, shadowed_count: usize) -> Result<()> {
+    s.renderer
         .line(MessageStyle::Info, &format!("{} [{}]", spec.name, spec.source.label()))?;
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Output, &format!("Description: {}", spec.description))?;
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Output,
         &format!(
             "Mode: {}",
@@ -544,14 +527,14 @@ fn render_agent_details(
         ),
     )?;
     if let Some(path) = spec.file_path.as_ref() {
-        ctx.renderer.line(MessageStyle::Output, &format!("File: {}", path.display()))?;
+        s.renderer.line(MessageStyle::Output, &format!("File: {}", path.display()))?;
     }
     if shadowed_count > 0 {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, &format!("{shadowed_count} lower-priority definition(s) are shadowed."))?;
     }
     for warning in &spec.warnings {
-        ctx.renderer.line(MessageStyle::Warning, &format!("Warning: {warning}"))?;
+        s.renderer.line(MessageStyle::Warning, &format!("Warning: {warning}"))?;
     }
     Ok(())
 }
@@ -586,7 +569,6 @@ fn action_item(title: &str, subtitle: &str, badge: Option<&str>, search_value: &
         title: title.to_string(),
         subtitle: Some(subtitle.to_string()),
         badge: badge.map(ToString::to_string),
-        indent: 0,
         selection: Some(InlineListSelection::ConfigAction(format!("{AGENT_ACTION_PREFIX}{action}"))),
         search_value: Some(search_value.to_string()),
         ..Default::default()

@@ -587,7 +587,7 @@ fn plan_code_rows_stay_preformatted_and_prose_does_not() {
     let (command_tx, mut command_rx) = mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(command_tx);
     let plan = "Run the check.\n\n```\ncargo check\n```\n";
-    assert!(super::append_markdown_message(&handle, InlineMessageKind::Agent, plan));
+    assert!(super::append_markdown_message(&handle, plan));
 
     let mut flags = Vec::new();
     while let Ok(command) = command_rx.try_recv() {

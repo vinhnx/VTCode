@@ -38,63 +38,6 @@ fn finalize_preserves_provider_supplied_id() {
 }
 
 #[test]
-fn append_text_with_reasoning_tracks_segments() {
-    let telemetry = NoopStreamTelemetry;
-    let mut aggregated = String::new();
-    let mut reasoning = ReasoningBuffer::default();
-    let mut delta = StreamDelta::default();
-    append_text_with_reasoning("Hello", &mut aggregated, &mut reasoning, &mut delta, &telemetry);
-    assert_eq!(aggregated, "Hello");
-    assert_eq!(delta.into_fragments(), vec![StreamFragment::Content("Hello".into())]);
-}
-
-#[test]
-fn apply_tool_call_delta_updates_builder() {
-    let telemetry = NoopStreamTelemetry;
-    let mut builders = Vec::new();
-    let container = json!({
-        "index": 0,
-        "function": {"name": "foo", "arguments": "{}"}
-    })
-    .as_object()
-    .cloned()
-    .unwrap();
-    apply_tool_call_delta_from_content(&mut builders, &container, &telemetry);
-    let calls = finalize_tool_calls(builders).expect("call expected");
-    let func = calls[0].function.as_ref().expect("function call should be present");
-    assert_eq!(func.name, "foo");
-}
-
-#[test]
-fn apply_tool_call_delta_uses_outer_index_for_nested_delta() {
-    let telemetry = NoopStreamTelemetry;
-    let mut builders = Vec::new();
-    let container = json!({
-        "delta": {
-            "tool_call": {
-                "function": {
-                    "name": "foo",
-                    "arguments": "{\"value\":1}"
-                }
-            }
-        },
-        "index": 1,
-        "id": "call-1"
-    })
-    .as_object()
-    .cloned()
-    .unwrap();
-
-    apply_tool_call_delta_from_content(&mut builders, &container, &telemetry);
-
-    let calls = finalize_tool_calls(builders).expect("call expected");
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].id, "call-1");
-    let func = calls[0].function.as_ref().expect("function call should be present");
-    assert_eq!(func.arguments, "{\"value\":1}");
-}
-
-#[test]
 fn update_tool_calls_respects_explicit_index() {
     let mut builders = Vec::new();
     let deltas = vec![json!({

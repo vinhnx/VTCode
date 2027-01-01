@@ -24,9 +24,9 @@ Trusted (but still validate): CLI flags from the invoking user, OS-level sandbox
 In priority order:
 
 1. **Exec / sandbox boundary** — `crates/codegen/vtcode-bash-runner`, `crates/codegen/vtcode-safety`,
-   `crates/codegen/vtcode-core/src/execpolicy/`, sandbox-aware launch paths.
+   `crates/codegen/vtcode-core/src/tools/command_policy.rs`, sandbox-aware launch paths.
    Bugs here = arbitrary command execution, sandbox escape, network exfil.
-2. **Command safety + execution policy** — allowlist, per-command arg validation,
+2. **Command safety + execution policy** — allow and deny rules, dangerous-command detection,
    path normalization, symlink escape, env leakage, fail-closed behavior.
    See `docs/development/command_security_model.md`, `docs/development/execution_policy.md`.
 3. **Tool dispatch** — `exec_command` / `write_stdin` / `apply_patch` / `code_search`,

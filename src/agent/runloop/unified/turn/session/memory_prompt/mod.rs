@@ -1,4 +1,4 @@
-use crate::agent::runloop::ui_list::{self, Tone};
+use crate::agent::runloop::unified::turn::session::ask::TextQuestion;
 use anyhow::{Context, Result};
 use vtcode_core::llm::provider as uni;
 use vtcode_core::persistent_memory::{
@@ -9,29 +9,19 @@ use vtcode_core::persistent_memory::{
 };
 use vtcode_core::session::SessionId;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
-use vtcode_ui::tui::app::{InlineListSelection, WizardModalMode, WizardStep};
 
 use crate::agent::runloop::slash_commands::SlashCommandOutcome;
 use crate::agent::runloop::unified::display::{display_user_message, reset_inline_input};
-use crate::agent::runloop::unified::turn::session::interaction_loop::{
-    InteractionLoopContext, InteractionOutcome, InteractionState,
-};
-use crate::agent::runloop::unified::turn::session::slash_commands::{
-    SlashCommandContext, SlashCommandControl, handle_outcome,
-};
+use crate::agent::runloop::unified::turn::Session;
+use crate::agent::runloop::unified::turn::session::interaction_loop::InteractionOutcome;
+use crate::agent::runloop::unified::turn::session::slash_commands::{SlashCommandControl, handle_outcome};
 use crate::agent::runloop::unified::ui_interaction::start_loading_status;
-use crate::agent::runloop::unified::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
 
-const MEMORY_MISSING_QUESTION_ID: &str = "memory.missing";
-const MEMORY_CONFIRM_ACCEPT: &str = "memory.confirm.accept";
-const MEMORY_CONFIRM_CANCEL: &str = "memory.confirm.cancel";
-const MEMORY_CLEANUP_ACCEPT: &str = "memory.cleanup.accept";
-const MEMORY_CLEANUP_CANCEL: &str = "memory.cleanup.cancel";
 const MEMORY_MATCH_PREVIEW_LIMIT: usize = 5;
 const MEMORY_DISABLED_HINT: &str = "Persistent memory is disabled. Use `/config memory` to enable it.";
 
-fn persistent_memory_enabled(ctx: &InteractionLoopContext<'_>) -> bool {
-    ctx.vt_cfg
+fn persistent_memory_enabled(s: &Session<'_>) -> bool {
+    s.vt_cfg
         .as_ref()
         .map(vtcode_core::config::loader::VTCodeConfig::persistent_memory_enabled)
         .unwrap_or(true)
@@ -59,11 +49,10 @@ fn memory_operation_notice(intent: &MemoryPromptIntent) -> &'static str {
 }
 
 fn start_memory_loading(
-    ctx: &InteractionLoopContext<'_>,
-    state: &InteractionState<'_>,
+    s: &mut Session<'_>,
     message: impl Into<String>,
 ) -> crate::agent::runloop::unified::ui_interaction::PlaceholderSpinner {
-    start_loading_status(ctx.handle, state.input_status_state, message)
+    start_loading_status(&s.handle, &s.input_status_state, message)
 }
 
 fn cleanup_fingerprint(status: &vtcode_core::persistent_memory::PersistentMemoryStatus) -> (usize, usize) {
@@ -77,38 +66,32 @@ fn should_suppress_cleanup_confirmation(
     dismissed_fingerprint == Some(cleanup_fingerprint(status))
 }
 
-pub(crate) async fn handle_memory_prompt(
-    input: &str,
-    ctx: &mut InteractionLoopContext<'_>,
-    state: &mut InteractionState<'_>,
-) -> Result<Option<InteractionOutcome>> {
+pub(crate) async fn handle_memory_prompt(input: &str, s: &mut Session<'_>) -> Result<Option<InteractionOutcome>> {
     let Some(intent) = detect_memory_prompt_intent(input) else {
         return Ok(None);
     };
 
-    ctx.renderer.line(MessageStyle::Info, memory_operation_notice(&intent))?;
+    s.renderer.line(MessageStyle::Info, memory_operation_notice(&intent))?;
 
     match intent {
-        MemoryPromptIntent::Show => handle_show_memory_intent(ctx, state).await,
+        MemoryPromptIntent::Show => handle_show_memory_intent(s).await,
         MemoryPromptIntent::Remember { request } => {
-            let prior_assistant_reply = prior_assistant_reply_for_memory_request(&request, ctx.conversation_history);
-            if !persistent_memory_enabled(ctx) {
-                respond_to_memory_prompt(ctx, input, MEMORY_DISABLED_HINT)?;
+            let prior_assistant_reply = prior_assistant_reply_for_memory_request(&request, &s.runtime.state.messages);
+            if !persistent_memory_enabled(s) {
+                respond_to_memory_prompt(s, input, MEMORY_DISABLED_HINT)?;
                 return Ok(Some(InteractionOutcome::DirectToolHandled));
             }
 
-            if !maybe_cleanup_before_memory_mutation(ctx, state, input).await? {
+            if !maybe_cleanup_before_memory_mutation(s, input).await? {
                 return Ok(Some(InteractionOutcome::DirectToolHandled));
             }
 
-            let Some(plan) =
-                resolve_remember_plan(ctx, state, input, &request, prior_assistant_reply.as_deref()).await?
-            else {
+            let Some(plan) = resolve_remember_plan(s, input, &request, prior_assistant_reply.as_deref()).await? else {
                 return Ok(Some(InteractionOutcome::DirectToolHandled));
             };
             if plan.kind == MemoryOpKind::Noop {
                 respond_to_memory_prompt(
-                    ctx,
+                    s,
                     input,
                     plan.message
                         .as_deref()
@@ -117,15 +100,15 @@ pub(crate) async fn handle_memory_prompt(
                 return Ok(Some(InteractionOutcome::DirectToolHandled));
             }
 
-            match confirm_memory_plan(ctx, state, "Save Memory Note", "save", &describe_memory_plan(&plan)).await? {
+            match confirm_memory_plan(s, "Save Memory Note", "save", &describe_memory_plan(&plan)).await? {
                 MemoryPromptConfirmation::Confirmed => {}
                 MemoryPromptConfirmation::Cancelled => {
-                    respond_to_memory_prompt(ctx, input, "Cancelled memory save.")?;
+                    respond_to_memory_prompt(s, input, "Cancelled memory save.")?;
                     return Ok(Some(InteractionOutcome::DirectToolHandled));
                 }
                 MemoryPromptConfirmation::Unavailable => {
                     respond_to_memory_prompt(
-                        ctx,
+                        s,
                         input,
                         "Memory updates require the inline confirmation UI. Open `/config memory` in inline UI to continue.",
                     )?;
@@ -133,9 +116,9 @@ pub(crate) async fn handle_memory_prompt(
                 }
             }
 
-            let save_spinner = start_memory_loading(ctx, state, "Saving memory note...");
-            let reply = match persist_remembered_memory_plan(ctx.config, ctx.vt_cfg.as_ref(), &plan).await {
-                Ok(Some(report)) if report.added_facts > 0 => match verify_saved_memory_plan(ctx, &plan).await {
+            let save_spinner = start_memory_loading(s, "Saving memory note...");
+            let reply = match persist_remembered_memory_plan(s.config, s.vt_cfg.as_ref(), &plan).await {
+                Ok(Some(report)) if report.added_facts > 0 => match verify_saved_memory_plan(s, &plan).await {
                     Ok(true) => format!(
                         "Saved and verified {} normalized memory note(s) under {}.",
                         report.added_facts,
@@ -162,38 +145,37 @@ pub(crate) async fn handle_memory_prompt(
                 }
             };
             drop(save_spinner);
-            respond_to_memory_prompt(ctx, input, &reply)?;
+            respond_to_memory_prompt(s, input, &reply)?;
             Ok(Some(InteractionOutcome::DirectToolHandled))
         }
         MemoryPromptIntent::Forget { request } => {
-            if !persistent_memory_enabled(ctx) {
-                respond_to_memory_prompt(ctx, input, MEMORY_DISABLED_HINT)?;
+            if !persistent_memory_enabled(s) {
+                respond_to_memory_prompt(s, input, MEMORY_DISABLED_HINT)?;
                 return Ok(Some(InteractionOutcome::DirectToolHandled));
             }
 
-            if !maybe_cleanup_before_memory_mutation(ctx, state, input).await? {
+            if !maybe_cleanup_before_memory_mutation(s, input).await? {
                 return Ok(Some(InteractionOutcome::DirectToolHandled));
             }
 
-            let candidates = load_memory_candidates(ctx).await?;
+            let candidates = load_memory_candidates(s).await?;
             if candidates.is_empty() {
-                respond_to_memory_prompt(ctx, input, "No persistent memory notes are available to forget.")?;
+                respond_to_memory_prompt(s, input, "No persistent memory notes are available to forget.")?;
                 return Ok(Some(InteractionOutcome::DirectToolHandled));
             }
 
-            let plan_spinner = start_memory_loading(ctx, state, "Planning memory removal...");
-            let plan = match plan_forget_persistent_memory(ctx.config, ctx.vt_cfg.as_ref(), &request, &candidates).await
-            {
+            let plan_spinner = start_memory_loading(s, "Planning memory removal...");
+            let plan = match plan_forget_persistent_memory(s.config, s.vt_cfg.as_ref(), &request, &candidates).await {
                 Ok(Some(plan)) => plan,
                 Ok(None) => {
                     drop(plan_spinner);
-                    respond_to_memory_prompt(ctx, input, "Persistent memory is disabled.")?;
+                    respond_to_memory_prompt(s, input, "Persistent memory is disabled.")?;
                     return Ok(Some(InteractionOutcome::DirectToolHandled));
                 }
                 Err(err) => {
                     drop(plan_spinner);
                     respond_to_memory_prompt(
-                        ctx,
+                        s,
                         input,
                         &format!(
                             "Couldn't remove memory. VT Code blocks memory writes unless the LLM planner succeeds: {err}"
@@ -205,7 +187,7 @@ pub(crate) async fn handle_memory_prompt(
             drop(plan_spinner);
             if plan.kind == MemoryOpKind::Noop || plan.selected_ids.is_empty() {
                 respond_to_memory_prompt(
-                    ctx,
+                    s,
                     input,
                     plan.message
                         .as_deref()
@@ -214,23 +196,17 @@ pub(crate) async fn handle_memory_prompt(
                 return Ok(Some(InteractionOutcome::DirectToolHandled));
             }
 
-            match confirm_memory_plan(
-                ctx,
-                state,
-                "Forget Memory Note",
-                "forget",
-                &describe_forget_selection(&candidates, &plan),
-            )
-            .await?
+            match confirm_memory_plan(s, "Forget Memory Note", "forget", &describe_forget_selection(&candidates, &plan))
+                .await?
             {
                 MemoryPromptConfirmation::Confirmed => {}
                 MemoryPromptConfirmation::Cancelled => {
-                    respond_to_memory_prompt(ctx, input, "Cancelled memory removal.")?;
+                    respond_to_memory_prompt(s, input, "Cancelled memory removal.")?;
                     return Ok(Some(InteractionOutcome::DirectToolHandled));
                 }
                 MemoryPromptConfirmation::Unavailable => {
                     respond_to_memory_prompt(
-                        ctx,
+                        s,
                         input,
                         "Memory removals require the inline confirmation UI. Open `/config memory` in inline UI to continue.",
                     )?;
@@ -238,11 +214,9 @@ pub(crate) async fn handle_memory_prompt(
                 }
             }
 
-            let remove_spinner = start_memory_loading(ctx, state, "Removing memory note...");
+            let remove_spinner = start_memory_loading(s, "Removing memory note...");
             let reply =
-                match forget_planned_persistent_memory_matches(ctx.config, ctx.vt_cfg.as_ref(), &candidates, &plan)
-                    .await
-                {
+                match forget_planned_persistent_memory_matches(s.config, s.vt_cfg.as_ref(), &candidates, &plan).await {
                     Ok(Some(report)) if report.removed_facts > 0 => format!(
                         "Removed {} matching memory note(s) from {}.",
                         report.removed_facts,
@@ -254,59 +228,14 @@ pub(crate) async fn handle_memory_prompt(
                     ),
                 };
             drop(remove_spinner);
-            respond_to_memory_prompt(ctx, input, &reply)?;
+            respond_to_memory_prompt(s, input, &reply)?;
             Ok(Some(InteractionOutcome::DirectToolHandled))
         }
     }
 }
 
-async fn handle_show_memory_intent(
-    ctx: &mut InteractionLoopContext<'_>,
-    state: &mut InteractionState<'_>,
-) -> Result<Option<InteractionOutcome>> {
-    let control = handle_outcome(
-        SlashCommandOutcome::ShowMemoryConfig,
-        SlashCommandContext {
-            thread_id: ctx.thread_id,
-            active_thread_label: ctx.active_thread_label,
-            thread_handle: ctx.thread_handle,
-            renderer: ctx.renderer,
-            handle: ctx.handle,
-            session: ctx.session,
-            header_context: ctx.header_context,
-            config: ctx.config,
-            vt_cfg: ctx.vt_cfg,
-            provider_client: ctx.provider_client,
-            session_bootstrap: ctx.session_bootstrap,
-            model_picker_state: state.model_picker_state,
-            palette_state: state.palette_state,
-            tool_registry: ctx.tool_registry,
-            approval_recorder: ctx.approval_recorder,
-            conversation_history: ctx.conversation_history,
-            decision_ledger: ctx.decision_ledger,
-            context_manager: ctx.context_manager,
-            active_primary_agent: ctx.active_primary_agent,
-            session_stats: ctx.session_stats,
-            plan_session: ctx.plan_session,
-            goal_tracker: &ctx.goal_tracker,
-            input_status_state: state.input_status_state,
-            tools: ctx.tools,
-            tool_catalog: ctx.tool_catalog,
-            async_mcp_manager: ctx.async_mcp_manager.as_ref(),
-            mcp_panel_state: ctx.mcp_panel_state,
-            linked_directories: ctx.linked_directories,
-            ctrl_c_state: ctx.ctrl_c_state,
-            ctrl_c_notify: ctx.ctrl_c_notify,
-            full_auto: ctx.full_auto,
-            webmcp_prompt_sender: ctx.webmcp_prompt_sender,
-            webmcp_bridge: ctx.webmcp_bridge,
-            loaded_skills: ctx.loaded_skills,
-            checkpoint_manager: ctx.checkpoint_manager,
-            lifecycle_hooks: ctx.lifecycle_hooks.as_ref(),
-            harness_emitter: ctx.harness_emitter,
-        },
-    )
-    .await?;
+async fn handle_show_memory_intent(s: &mut Session<'_>) -> Result<Option<InteractionOutcome>> {
+    let control = handle_outcome(SlashCommandOutcome::ShowMemoryConfig, s).await?;
 
     match control {
         SlashCommandControl::Continue => Ok(Some(InteractionOutcome::DirectToolHandled)),
@@ -319,59 +248,55 @@ async fn handle_show_memory_intent(
             turn_id: SessionId::generate().into_inner(),
         })),
         SlashCommandControl::ReplaceInput(content) => {
-            ctx.handle.set_input(content);
+            s.handle.set_input(content);
             Ok(Some(InteractionOutcome::DirectToolHandled))
         }
         SlashCommandControl::BreakWithReason(reason) => Ok(Some(InteractionOutcome::Exit { reason })),
         SlashCommandControl::SelectAgent(name) => {
-            super::interaction_loop_runner::handle_select_primary_agent(ctx, state, Some(name)).await?;
+            crate::agent::runloop::unified::turn::primary_agent_switch::select_primary_agent(s, Some(&name)).await?;
             Ok(Some(InteractionOutcome::DirectToolHandled))
         }
     }
 }
 
-async fn maybe_cleanup_before_memory_mutation(
-    ctx: &mut InteractionLoopContext<'_>,
-    state: &mut InteractionState<'_>,
-    input: &str,
-) -> Result<bool> {
-    let memory_config = ctx
+async fn maybe_cleanup_before_memory_mutation(s: &mut Session<'_>, input: &str) -> Result<bool> {
+    let memory_config = s
         .vt_cfg
         .as_ref()
         .map(|cfg| cfg.agent.persistent_memory.clone())
         .unwrap_or_default();
     let cfg = memory_config.clone();
-    let ws = ctx.config.workspace.clone();
+    let ws = s.config.workspace.clone();
     let status = tokio::task::spawn_blocking(move || persistent_memory_status(&cfg, &ws))
         .await
         .context("Persistent memory status task panicked")??;
     if !status.cleanup_status.needed {
-        *state.dismissed_memory_cleanup_fingerprint = None;
+        s.dismissed_memory_cleanup_fingerprint = None;
         return Ok(true);
     }
 
     let fingerprint = cleanup_fingerprint(&status);
-    if should_suppress_cleanup_confirmation(*state.dismissed_memory_cleanup_fingerprint, &status) {
+    if should_suppress_cleanup_confirmation(s.dismissed_memory_cleanup_fingerprint, &status) {
         respond_to_memory_prompt(
-            ctx,
+            s,
             input,
             "Persistent memory still needs one-time cleanup before VT Code can change it. Use `/config memory` to run cleanup when you're ready.",
         )?;
         return Ok(false);
     }
 
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         "Persistent memory needs one-time cleanup. VT Code is asking for confirmation before continuing.",
     )?;
-    match confirm_memory_cleanup(ctx, state, &status).await? {
+    match confirm_memory_cleanup(s, &status).await? {
         MemoryPromptConfirmation::Confirmed => {
-            *state.dismissed_memory_cleanup_fingerprint = None;
+            s.dismissed_memory_cleanup_fingerprint = None;
         }
         MemoryPromptConfirmation::Cancelled => {
-            *state.dismissed_memory_cleanup_fingerprint = Some(fingerprint);
+            s.dismissed_memory_cleanup_fingerprint = Some(fingerprint);
             respond_to_memory_prompt(
-                ctx,
+                s,
                 input,
                 "Persistent memory needs one-time cleanup before VT Code can change it. Use `/config memory` to run cleanup when you're ready.",
             )?;
@@ -379,7 +304,7 @@ async fn maybe_cleanup_before_memory_mutation(
         }
         MemoryPromptConfirmation::Unavailable => {
             respond_to_memory_prompt(
-                ctx,
+                s,
                 input,
                 "Persistent memory needs one-time cleanup. Open `/config memory` in inline UI to confirm cleanup before changing memory.",
             )?;
@@ -387,11 +312,11 @@ async fn maybe_cleanup_before_memory_mutation(
         }
     }
 
-    let cleanup_spinner = start_memory_loading(ctx, state, "Cleaning persistent memory...");
-    match cleanup_persistent_memory(ctx.config, ctx.vt_cfg.as_ref(), true).await {
+    let cleanup_spinner = start_memory_loading(s, "Cleaning persistent memory...");
+    match cleanup_persistent_memory(s.config, s.vt_cfg.as_ref()).await {
         Ok(Some(report)) => {
             drop(cleanup_spinner);
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 &format!(
                     "Cleaned persistent memory under {} and rebuilt the normalized files.",
@@ -405,10 +330,10 @@ async fn maybe_cleanup_before_memory_mutation(
             Ok(true)
         }
         Err(err) => {
-            *state.dismissed_memory_cleanup_fingerprint = Some(fingerprint);
+            s.dismissed_memory_cleanup_fingerprint = Some(fingerprint);
             drop(cleanup_spinner);
             respond_to_memory_prompt(
-                ctx,
+                s,
                 input,
                 &format!("Persistent memory cleanup failed, so VT Code did not change memory: {err}"),
             )?;
@@ -454,8 +379,7 @@ fn latest_non_empty_assistant_reply(history: &[uni::Message]) -> Option<String> 
 }
 
 async fn resolve_remember_plan(
-    ctx: &mut InteractionLoopContext<'_>,
-    state: &mut InteractionState<'_>,
+    s: &mut Session<'_>,
     input: &str,
     request: &str,
     prior_assistant_reply: Option<&str>,
@@ -463,10 +387,10 @@ async fn resolve_remember_plan(
     let mut supplemental: Option<String> = None;
     let mut final_missing = None;
     for _ in 0..2 {
-        let plan_spinner = start_memory_loading(ctx, state, "Planning memory save...");
+        let plan_spinner = start_memory_loading(s, "Planning memory save...");
         let plan = match plan_remember_persistent_memory(
-            ctx.config,
-            ctx.vt_cfg.as_ref(),
+            s.config,
+            s.vt_cfg.as_ref(),
             request,
             supplemental.as_deref(),
             prior_assistant_reply,
@@ -481,7 +405,7 @@ async fn resolve_remember_plan(
             Err(err) => {
                 drop(plan_spinner);
                 respond_to_memory_prompt(
-                    ctx,
+                    s,
                     input,
                     &format!(
                         "Couldn't save memory. VT Code blocks memory writes unless the LLM planner succeeds: {err}"
@@ -498,19 +422,19 @@ async fn resolve_remember_plan(
 
         let Some(missing) = plan.missing.clone() else {
             respond_to_memory_prompt(
-                ctx,
+                s,
                 input,
                 "Couldn't save memory because the LLM planner did not return the missing information prompt.",
             )?;
             return Ok(None);
         };
         final_missing = Some(missing.clone());
-        let Some(answer) = prompt_missing_memory_value(ctx, state, &missing.field, &missing.prompt).await? else {
-            respond_to_memory_prompt(ctx, input, "Cancelled memory save.")?;
+        let Some(answer) = prompt_missing_memory_value(s, &missing.field, &missing.prompt).await? else {
+            respond_to_memory_prompt(s, input, "Cancelled memory save.")?;
             return Ok(None);
         };
         if is_empty_memory_answer(&answer) {
-            respond_to_memory_prompt(ctx, input, "Cancelled memory save.")?;
+            respond_to_memory_prompt(s, input, "Cancelled memory save.")?;
             return Ok(None);
         }
         supplemental = Some(format_supplemental_for_missing(supplemental.take(), &missing.field, &answer));
@@ -518,18 +442,18 @@ async fn resolve_remember_plan(
 
     let Some(missing) = final_missing else {
         respond_to_memory_prompt(
-            ctx,
+            s,
             input,
             "Couldn't save memory because the LLM planner did not return the missing information prompt.",
         )?;
         return Ok(None);
     };
-    respond_to_memory_prompt(ctx, input, &exhausted_missing_details_message(&missing))?;
+    respond_to_memory_prompt(s, input, &exhausted_missing_details_message(&missing))?;
     Ok(None)
 }
 
-async fn verify_saved_memory_plan(ctx: &InteractionLoopContext<'_>, plan: &MemoryOpPlan) -> Result<bool> {
-    let candidates = load_memory_candidates(ctx).await?;
+async fn verify_saved_memory_plan(s: &Session<'_>, plan: &MemoryOpPlan) -> Result<bool> {
+    let candidates = load_memory_candidates(s).await?;
     Ok(memory_plan_facts_are_present(plan, &candidates))
 }
 
@@ -563,13 +487,13 @@ fn format_supplemental_for_missing(previous: Option<String>, field: &str, answer
     }
 }
 
-async fn load_memory_candidates(ctx: &InteractionLoopContext<'_>) -> Result<Vec<MemoryOpCandidate>> {
-    let memory_config = ctx
+async fn load_memory_candidates(s: &Session<'_>) -> Result<Vec<MemoryOpCandidate>> {
+    let memory_config = s
         .vt_cfg
         .as_ref()
         .map(|cfg| cfg.agent.persistent_memory.clone())
         .unwrap_or_default();
-    let matches = list_persistent_memory_candidates(&memory_config, &ctx.config.workspace)
+    let matches = list_persistent_memory_candidates(&memory_config, &s.config.workspace)
         .await?
         .unwrap_or_default();
     Ok(matches
@@ -608,235 +532,94 @@ fn describe_forget_selection(candidates: &[MemoryOpCandidate], plan: &MemoryOpPl
     }
 }
 
-async fn confirm_memory_plan(
-    ctx: &mut InteractionLoopContext<'_>,
-    state: &mut InteractionState<'_>,
-    title: &str,
-    action_label: &str,
-    body: &str,
-) -> Result<MemoryPromptConfirmation> {
-    if !ctx.renderer.supports_inline_ui() {
-        return Ok(MemoryPromptConfirmation::Unavailable);
+/// Memory questions need the inline UI with no other picker open.
+fn can_ask_about_memory(s: &mut Session<'_>, purpose: &str) -> Result<bool> {
+    if !s.renderer.supports_inline_ui() {
+        return Ok(false);
     }
-    if state.model_picker_state.is_some() || state.palette_state.is_some() {
-        ctx.renderer
-            .line(MessageStyle::Info, "Close the active picker before confirming a memory action.")?;
-        return Ok(MemoryPromptConfirmation::Unavailable);
+    if s.model_picker_state.is_some() || s.palette_state.is_some() {
+        s.renderer
+            .line(MessageStyle::Info, &format!("Close the active picker before {purpose}."))?;
+        return Ok(false);
     }
-
-    let confirm_step = WizardStep {
-        multi_select: false,
-        title: "Confirm".to_string(),
-        question: format!("Review the normalized memory action below, then confirm.\n\n{body}"),
-        items: vec![
-            ui_list::action(
-                format!("Confirm {action_label}"),
-                "Apply the memory change now.".to_string(),
-                Some("Confirm".to_string()),
-                Tone::Accent,
-                Some(InlineListSelection::ConfigAction(MEMORY_CONFIRM_ACCEPT.to_string())),
-            )
-            .with_search_value("confirm accept yes".to_string()),
-            ui_list::action(
-                "Cancel",
-                "Dismiss without changing memory.".to_string(),
-                None,
-                Tone::Neutral,
-                Some(InlineListSelection::ConfigAction(MEMORY_CONFIRM_CANCEL.to_string())),
-            )
-            .with_search_value("cancel no dismiss".to_string()),
-        ],
-        completed: false,
-        answer: None,
-        allow_freeform: false,
-        freeform_label: None,
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
-    };
-
-    let outcome = show_wizard_modal_and_wait(
-        ctx.handle,
-        ctx.session,
-        title.to_string(),
-        vec![confirm_step],
-        0,
-        None,
-        WizardModalMode::MultiStep,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
-    )
-    .await?;
-
-    let WizardModalOutcome::Submitted(selections) = outcome else {
-        return Ok(MemoryPromptConfirmation::Cancelled);
-    };
-
-    let confirmed = selections.iter().any(|selection| {
-        matches!(
-            selection,
-            InlineListSelection::ConfigAction(action) if action == MEMORY_CONFIRM_ACCEPT
-        )
-    });
-
-    if !confirmed {
-        return Ok(MemoryPromptConfirmation::Cancelled);
-    }
-
-    Ok(MemoryPromptConfirmation::Confirmed)
+    Ok(true)
 }
 
-async fn confirm_memory_cleanup(
-    ctx: &mut InteractionLoopContext<'_>,
-    state: &mut InteractionState<'_>,
-    status: &vtcode_core::persistent_memory::PersistentMemoryStatus,
+async fn confirm_memory_action(
+    s: &mut Session<'_>,
+    title: &str,
+    question: String,
+    accept: &str,
+    accept_detail: &str,
 ) -> Result<MemoryPromptConfirmation> {
-    if !ctx.renderer.supports_inline_ui() {
+    if !can_ask_about_memory(s, "confirming a memory action")? {
         return Ok(MemoryPromptConfirmation::Unavailable);
     }
-    if state.model_picker_state.is_some() || state.palette_state.is_some() {
-        ctx.renderer
-            .line(MessageStyle::Info, "Close the active picker before confirming a memory action.")?;
-        return Ok(MemoryPromptConfirmation::Unavailable);
-    }
-
-    let step = WizardStep {
-        multi_select: false,
-        title: "Cleanup".to_string(),
-        question: format!(
-            "Persistent memory contains legacy raw prompts or serialized payloads.\n\n- Suspicious facts: {}\n- Suspicious summary lines: {}\n\nRun the one-time cleanup now?",
-            status.cleanup_status.suspicious_facts, status.cleanup_status.suspicious_summary_lines
-        ),
-        items: vec![
-            ui_list::action(
-                "Run cleanup now",
-                "Rewrite durable memory through the LLM-assisted normalization path.".to_string(),
-                Some("Confirm".to_string()),
-                Tone::Accent,
-                Some(InlineListSelection::ConfigAction(MEMORY_CLEANUP_ACCEPT.to_string())),
-            )
-            .with_search_value("cleanup memory now".to_string()),
-            ui_list::action(
-                "Cancel",
-                "Leave memory unchanged and stop this mutation.".to_string(),
-                None,
-                Tone::Neutral,
-                Some(InlineListSelection::ConfigAction(MEMORY_CLEANUP_CANCEL.to_string())),
-            )
-            .with_search_value("cancel cleanup".to_string()),
-        ],
-        completed: false,
-        answer: None,
-        allow_freeform: false,
-        freeform_label: None,
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
-    };
-
-    let outcome = show_wizard_modal_and_wait(
-        ctx.handle,
-        ctx.session,
-        "Cleanup Persistent Memory".to_string(),
-        vec![step],
-        0,
-        None,
-        WizardModalMode::MultiStep,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
-    )
-    .await?;
-
-    let WizardModalOutcome::Submitted(selections) = outcome else {
-        return Ok(MemoryPromptConfirmation::Cancelled);
-    };
-    let confirmed = selections.iter().any(|selection| {
-        matches!(
-            selection,
-            InlineListSelection::ConfigAction(action) if action == MEMORY_CLEANUP_ACCEPT
-        )
-    });
-    Ok(if confirmed {
+    Ok(if s.confirm(title, question, accept, accept_detail).await? {
         MemoryPromptConfirmation::Confirmed
     } else {
         MemoryPromptConfirmation::Cancelled
     })
 }
 
-async fn prompt_missing_memory_value(
-    ctx: &mut InteractionLoopContext<'_>,
-    state: &mut InteractionState<'_>,
-    field: &str,
-    prompt: &str,
-) -> Result<Option<String>> {
-    if !ctx.renderer.supports_inline_ui() {
-        return Ok(None);
-    }
-    if state.model_picker_state.is_some() || state.palette_state.is_some() {
-        ctx.renderer
-            .line(MessageStyle::Info, "Close the active picker before entering missing memory details.")?;
-        return Ok(None);
-    }
-
-    ctx.renderer
-        .line(MessageStyle::Info, "VT Code needs one more detail before it can save this memory.")?;
-    let step = WizardStep {
-        multi_select: false,
-        title: "Missing Detail".to_string(),
-        question: prompt.to_string(),
-        items: vec![
-            ui_list::choice(
-                "Submit",
-                Some("Press Tab to type the missing detail, then Enter to submit.".to_string()),
-                Some(InlineListSelection::RequestUserInputAnswer {
-                    question_id: MEMORY_MISSING_QUESTION_ID.to_string(),
-                    selected: vec![],
-                    other: Some(String::new()),
-                }),
-            )
-            .with_search_value("submit memory detail".to_string()),
-        ],
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some(field.to_string()),
-        freeform_placeholder: Some(String::new()),
-        mask_input: false,
-        freeform_default: None,
-    };
-    let outcome = show_wizard_modal_and_wait(
-        ctx.handle,
-        ctx.session,
-        "Complete Memory Detail".to_string(),
-        vec![step],
-        0,
-        None,
-        WizardModalMode::MultiStep,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
+async fn confirm_memory_plan(
+    s: &mut Session<'_>,
+    title: &str,
+    action_label: &str,
+    body: &str,
+) -> Result<MemoryPromptConfirmation> {
+    confirm_memory_action(
+        s,
+        title,
+        format!("Review the normalized memory action below, then confirm.\n\n{body}"),
+        &format!("Confirm {action_label}"),
+        "Apply the memory change now.",
     )
-    .await?;
-
-    let WizardModalOutcome::Submitted(selections) = outcome else {
-        return Ok(None);
-    };
-    Ok(selections.into_iter().find_map(|selection| match selection {
-        InlineListSelection::RequestUserInputAnswer { question_id, other, selected }
-            if question_id == MEMORY_MISSING_QUESTION_ID =>
-        {
-            other.or_else(|| selected.first().cloned())
-        }
-        _ => None,
-    }))
+    .await
 }
 
-fn respond_to_memory_prompt(ctx: &mut InteractionLoopContext<'_>, input: &str, reply: &str) -> Result<()> {
-    display_user_message(ctx.renderer, input)?;
-    ctx.conversation_history.push(uni::Message::user(input.to_string()));
-    ctx.renderer.line(MessageStyle::Response, reply)?;
-    ctx.conversation_history
+async fn confirm_memory_cleanup(
+    s: &mut Session<'_>,
+    status: &vtcode_core::persistent_memory::PersistentMemoryStatus,
+) -> Result<MemoryPromptConfirmation> {
+    confirm_memory_action(
+        s,
+        "Cleanup Persistent Memory",
+        format!(
+            "Persistent memory contains legacy raw prompts or serialized payloads.\n\n- Suspicious facts: {}\n- Suspicious summary lines: {}\n\nRun the one-time cleanup now?",
+            status.cleanup_status.suspicious_facts, status.cleanup_status.suspicious_summary_lines
+        ),
+        "Run cleanup now",
+        "Rewrite durable memory through the LLM-assisted normalization path.",
+    )
+    .await
+}
+
+async fn prompt_missing_memory_value(s: &mut Session<'_>, field: &str, prompt: &str) -> Result<Option<String>> {
+    if !can_ask_about_memory(s, "entering missing memory details")? {
+        return Ok(None);
+    }
+    s.renderer
+        .line(MessageStyle::Info, "VT Code needs one more detail before it can save this memory.")?;
+    s.ask_text(TextQuestion {
+        title: "Complete Memory Detail",
+        question: prompt,
+        label: field,
+        placeholder: "",
+        default: None,
+    })
+    .await
+}
+
+fn respond_to_memory_prompt(s: &mut Session<'_>, input: &str, reply: &str) -> Result<()> {
+    display_user_message(&mut s.renderer, input)?;
+    s.runtime.state.messages_mut().push(uni::Message::user(input.to_string()));
+    s.renderer.line(MessageStyle::Response, reply)?;
+    s.runtime
+        .state
+        .messages_mut()
         .push(uni::Message::assistant(reply.to_string()).with_phase(Some(uni::AssistantPhase::FinalAnswer)));
-    reset_inline_input(ctx.handle, ctx.default_placeholder.clone());
+    reset_inline_input(&s.handle, s.default_placeholder.clone());
     Ok(())
 }
 

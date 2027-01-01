@@ -65,7 +65,7 @@ pub(super) async fn execute(
             Some(cfg.clone()),
         ))
         .await?;
-        runner.set_quiet(true);
+        runner.set_quiet();
         runner.set_subagent_mode(true);
         if spec.is_read_only() {
             runner.set_read_only_child();

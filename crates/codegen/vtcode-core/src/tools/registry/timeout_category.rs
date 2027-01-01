@@ -5,18 +5,14 @@ use crate::config::constants::tools;
 use crate::tools::mcp::legacy_mcp_tool_name;
 
 impl ToolRegistry {
-    pub async fn timeout_category_for(&self, name: &str) -> ToolTimeoutCategory {
+    pub(crate) async fn timeout_category_for(&self, name: &str) -> ToolTimeoutCategory {
         // Resolve alias through registration lookup
         let registration_opt = self.inventory.registration_for(name);
         if let Some(registration) = registration_opt {
             if registration.name().starts_with("mcp::") {
                 return ToolTimeoutCategory::Mcp;
             }
-            return if registration.uses_pty() {
-                ToolTimeoutCategory::Pty
-            } else {
-                ToolTimeoutCategory::Default
-            };
+            return ToolTimeoutCategory::Default;
         }
 
         if let Some(stripped) = legacy_mcp_tool_name(name) {

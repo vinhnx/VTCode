@@ -7,38 +7,35 @@ use vtcode_core::config::types::AgentConfig;
 use vtcode_core::llm::provider::{ContextWindowProvider, LLMProvider};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use crate::agent::runloop::unified::fast_mode::{
     effective_speed_label, fast_mode_selected, set_fast_mode_preference, supports_fast_mode,
 };
 use crate::agent::runloop::unified::session_setup::create_provider_client;
 
-pub(crate) async fn handle_toggle_fast_mode(
-    ctx: SlashCommandContext<'_>,
-    enable: Option<bool>,
-) -> Result<SlashCommandControl> {
-    let result = crate::main_helpers::load_workspace_config(&ctx.config.workspace)
-        .and_then(|mut manager| apply_fast_mode(ctx.config, ctx.vt_cfg, ctx.provider_client, &mut manager, enable));
+pub(crate) async fn handle_toggle_fast_mode(s: &mut Session<'_>, enable: Option<bool>) -> Result<SlashCommandControl> {
+    let result = crate::main_helpers::load_workspace_config(&s.config.workspace)
+        .and_then(|mut manager| apply_fast_mode(s.config, s.vt_cfg, &mut s.provider_client, &mut manager, enable));
     match result {
         Ok(tier) => {
-            ctx.session_stats.dismiss_fast_mode_suggestion();
-            ctx.header_context.service_tier = ctx
+            s.session_stats.dismiss_fast_mode_suggestion();
+            s.header_context.service_tier = s
                 .vt_cfg
                 .as_ref()
-                .and_then(|cfg| effective_speed_label(ctx.config, cfg))
+                .and_then(|cfg| effective_speed_label(s.config, cfg))
                 .map(|label| format!("{}{}", vtcode_config::constants::ui::HEADER_SERVICE_TIER_PREFIX, label));
-            ctx.handle.set_header_context(ctx.header_context.clone());
+            s.handle.set_header_context(s.header_context.clone());
             let message = if let Some(label) = tier {
                 format!(
                     "{label} enabled for {} at higher cost (premium pricing). Saved for subsequent requests and sessions; the server reports the speed actually served. Switching Claude speeds affects prompt-cache reuse.",
-                    ctx.config.model
+                    s.config.model
                 )
             } else {
                 "Fast mode off: provider default speed. Saved for subsequent requests and sessions. Switching Claude speeds affects prompt-cache reuse.".to_string()
             };
-            ctx.renderer.line(MessageStyle::Info, &message)?;
+            s.renderer.line(MessageStyle::Info, &message)?;
         }
-        Err(err) => ctx
+        Err(err) => s
             .renderer
             .line(MessageStyle::Error, &format!("Could not change fast mode: {err:#}"))?,
     }

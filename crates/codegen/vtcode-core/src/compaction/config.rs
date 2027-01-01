@@ -2,7 +2,6 @@
 
 use super::*;
 
-const DEFAULT_COMPACTION_TARGET_THRESHOLD: f64 = 0.50;
 const DEFAULT_COMPACTION_KEEP_LAST_MESSAGES: usize = 10;
 const DEFAULT_RETAINED_USER_MESSAGE_TOKENS: usize = 20_000;
 const DEFAULT_RETAINED_USER_MESSAGES: usize = 6;
@@ -27,18 +26,14 @@ const DEFAULT_SUMMARY_PROMPT: &str = "Summarize the conversation so far using th
 /// Compaction configuration for context window management.
 #[derive(Debug, Clone)]
 pub struct CompactionConfig {
-    /// Threshold (0.0-1.0) at which to trigger compaction.
-    pub trigger_threshold: f64,
-    /// Target usage ratio (0.0-1.0) after compaction.
-    pub target_threshold: f64,
     /// Prompt for summarization.
-    pub summary_prompt: String,
+    pub(crate) summary_prompt: String,
     /// Legacy short-circuit used to skip local compaction for tiny histories.
     pub keep_last_messages: usize,
     /// Total token budget reserved for retaining real user messages verbatim.
-    pub retained_user_message_tokens: usize,
+    pub(crate) retained_user_message_tokens: usize,
     /// Maximum number of recent user messages to retain verbatim.
-    pub retained_user_messages: usize,
+    pub(crate) retained_user_messages: usize,
     /// Force local summarization even for short histories and providers with native compaction.
     pub always_summarize: bool,
     /// Enable hierarchical summarization (multi-level pyramid).
@@ -49,25 +44,18 @@ pub struct CompactionConfig {
     /// - **Verbatim**: most recent turns kept as-is
     ///
     /// When `false` (default), all old turns become a single flat summary.
-    pub hierarchical: bool,
-    /// Auto-compaction suppression state. `SUPPRESS_NONE` (0) means compaction
-    /// is allowed; any other value gates automatic compaction until the
-    /// appropriate clearing event (success, model switch, etc.).
-    pub auto_compact_suppressed: u8,
+    pub(crate) hierarchical: bool,
 }
 
 impl Default for CompactionConfig {
     fn default() -> Self {
         Self {
-            trigger_threshold: DEFAULT_COMPACTION_TRIGGER_RATIO,
-            target_threshold: DEFAULT_COMPACTION_TARGET_THRESHOLD,
             summary_prompt: DEFAULT_SUMMARY_PROMPT.to_string(),
             keep_last_messages: DEFAULT_COMPACTION_KEEP_LAST_MESSAGES,
             retained_user_message_tokens: DEFAULT_RETAINED_USER_MESSAGE_TOKENS,
             retained_user_messages: DEFAULT_RETAINED_USER_MESSAGES,
             always_summarize: false,
             hierarchical: false,
-            auto_compact_suppressed: SUPPRESS_NONE,
         }
     }
 }
@@ -84,11 +72,11 @@ impl Default for CompactionConfig {
 pub struct CompactionRoutePolicy {
     /// Trigger ceiling as a fraction of the route window. `1.0` preserves the
     /// absolute-tokens trigger unchanged.
-    pub threshold_ratio: f64,
+    pub(crate) threshold_ratio: f64,
     /// Verbatim-tail share of the route window.
-    pub retain_ratio: f64,
+    pub(crate) retain_ratio: f64,
     /// Extra attempts after a context-capacity rejection (progressive halving).
-    pub max_overflow_retries: u32,
+    pub(crate) max_overflow_retries: u32,
 }
 
 /// Floor keeping the continuity anchor meaningful on tiny windows.
@@ -113,7 +101,7 @@ impl CompactionRoutePolicy {
     /// Resolve the policy for a provider/model route (first table hit wins,
     /// otherwise the default).
     #[must_use]
-    pub fn resolve(provider_name: &str, model: &str) -> Self {
+    pub(crate) fn resolve(provider_name: &str, model: &str) -> Self {
         ROUTE_POLICIES
             .iter()
             .find(|(provider, model_match, _)| provider_name.contains(provider) && model.contains(model_match))
@@ -129,7 +117,7 @@ impl CompactionRoutePolicy {
         reason = "The ratio is clamped to [0.0, 1.0] and the window is non-negative, so the product cannot be negative."
     )]
     #[must_use]
-    pub fn tail_target_tokens(&self, window_tokens: usize) -> usize {
+    pub(crate) fn tail_target_tokens(&self, window_tokens: usize) -> usize {
         if window_tokens == 0 {
             return CONTINUITY_TAIL_TARGET_TOKENS;
         }
@@ -145,7 +133,7 @@ impl CompactionRoutePolicy {
         reason = "The ratio is clamped to [0.0, 1.0] and the window is non-negative, so the product cannot be negative."
     )]
     #[must_use]
-    pub fn apply_threshold_cap(&self, threshold_tokens: usize, window_tokens: usize) -> usize {
+    pub(crate) fn apply_threshold_cap(&self, threshold_tokens: usize, window_tokens: usize) -> usize {
         if self.threshold_ratio < 1.0 && window_tokens > 0 {
             threshold_tokens.min((window_tokens as f64 * self.threshold_ratio.clamp(0.0, 1.0)) as usize)
         } else {
@@ -187,7 +175,8 @@ pub struct CompactionParentContext {
 
 impl CompactionParentContext {
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
         self.system_prompt.is_none() && self.tools.is_none()
     }
 }
@@ -197,7 +186,7 @@ impl CompactionParentContext {
 /// From the provider's perspective this looks nearly identical to the
 /// parent's last request, so the cached prefix is reused.
 #[must_use]
-pub fn build_cache_safe_compaction_history(history: &[Message], compaction_prompt: &str) -> Vec<Message> {
+pub(crate) fn build_cache_safe_compaction_history(history: &[Message], compaction_prompt: &str) -> Vec<Message> {
     let mut forked = Vec::with_capacity(history.len().saturating_add(1));
     forked.extend(history.iter().cloned());
     forked.push(Message::user(compaction_prompt.to_string()));

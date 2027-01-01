@@ -9,22 +9,6 @@
 //! - **ThemeSet**: Process-global singleton loaded once
 //! - **Highlighting**: Guardrails skip large inputs (>512KB or >10K lines)
 //!
-//! # Usage
-//!
-//! ```rust
-//! use vtcode_ui::tui::ui::syntax_highlight::{
-//!     get_active_syntax_theme, highlight_code_to_segments,
-//! };
-//!
-//! // Auto-resolve syntax theme from current UI theme
-//! let syntax_theme = get_active_syntax_theme();
-//!
-//! // Highlight code with proper theme
-//! let code = "fn main() { println!(\"hi\"); }";
-//! let segments = highlight_code_to_segments(code, Some("rust"), syntax_theme);
-//! assert!(!segments.is_empty());
-//! ```
-//!
 //! # Performance
 //!
 //! - Single SyntaxSet load (~1MB, ~50ms)
@@ -40,7 +24,6 @@ use syntect::highlighting::{FontStyle, Highlighter, Theme, ThemeSet};
 use syntect::parsing::{Scope, SyntaxReference, SyntaxSet};
 use syntect::util::LinesWithEndings;
 use tracing::warn;
-use vtcode_commons::ansi_codes::RESET;
 use vtcode_config::constants::ui;
 
 use crate::theme::{active_styles, readable_on, relative_luminance};
@@ -358,10 +341,9 @@ pub fn highlight_code_to_anstyle_line_segments(
     code: &str,
     language: Option<&str>,
     theme_name: &str,
-    strip_background: bool,
 ) -> Vec<Vec<(AnstyleStyle, String)>> {
     let theme = load_theme(theme_name, true);
-    highlight_code_to_anstyle_line_segments_with_theme(code, language, &theme, strip_background)
+    highlight_code_to_anstyle_line_segments_with_theme(code, language, &theme, true)
 }
 
 /// Highlight one line and convert to `anstyle` segments with optional bg stripping.
@@ -369,35 +351,10 @@ pub fn highlight_line_to_anstyle_segments(
     line: &str,
     language: Option<&str>,
     theme_name: &str,
-    strip_background: bool,
 ) -> Option<Vec<(AnstyleStyle, String)>> {
-    highlight_code_to_anstyle_line_segments(line, language, theme_name, strip_background)
+    highlight_code_to_anstyle_line_segments(line, language, theme_name)
         .into_iter()
         .next()
-}
-
-/// Highlight code and return styled segments
-///
-/// # Arguments
-/// * `code` - Source code to highlight
-/// * `language` - Optional language hint (auto-detected if None)
-/// * `theme_name` - Syntax theme name (use `get_active_syntax_theme()` for UI theme sync)
-///
-/// # Returns
-/// Vector of (Style, String) tuples for rendering
-///
-/// # Performance
-/// - Returns None early if input exceeds guardrails
-/// - Uses cached theme when available
-pub fn highlight_code_to_segments(
-    code: &str,
-    language: Option<&str>,
-    theme_name: &str,
-) -> Vec<(syntect::highlighting::Style, String)> {
-    highlight_code_to_line_segments(code, language, theme_name)
-        .into_iter()
-        .flatten()
-        .collect()
 }
 
 /// Highlight a single line (for diff rendering)
@@ -409,20 +366,6 @@ pub fn highlight_line_for_diff(
     theme_name: &str,
 ) -> Option<Vec<(syntect::highlighting::Style, String)>> {
     highlight_code_to_line_segments(line, language, theme_name).into_iter().next()
-}
-
-/// Convert code to ANSI escape sequences
-pub fn highlight_code_to_ansi(code: &str, language: Option<&str>, theme_name: &str) -> String {
-    let segments = highlight_code_to_anstyle_line_segments(code, language, theme_name, false);
-    let mut output = String::with_capacity(code.len() + segments.len() * 10);
-
-    for (ansi_style, text) in segments.into_iter().flatten() {
-        output.push_str(&ansi_style.to_string());
-        output.push_str(&text);
-        output.push_str(RESET);
-    }
-
-    output
 }
 
 #[cfg(test)]
@@ -477,8 +420,7 @@ mod tests {
             };
             for theme in code_themes().iter().filter(|theme| theme.light == is_light_theme(ui_theme)) {
                 let code = "fn main() { let palette = 42; } // theme preview";
-                for (style, text) in
-                    highlight_line_to_anstyle_segments(code, Some("rust"), theme.id, true).expect("one line")
+                for (style, text) in highlight_line_to_anstyle_segments(code, Some("rust"), theme.id).expect("one line")
                 {
                     let Some(anstyle::Color::Rgb(color)) = style.get_fg_color() else {
                         panic!("{text:?} has no color");
@@ -505,12 +447,6 @@ mod tests {
             let name = get_syntax_theme_for_ui_theme(id);
             assert_eq!(bundled_theme(name), Some((name, is_light_theme(id))), "{id}");
         }
-    }
-
-    #[test]
-    fn test_highlight_code_to_segments() {
-        let segments = highlight_code_to_segments("fn main() {}", Some("rust"), "base16-ocean.dark");
-        assert!(!segments.is_empty());
     }
 
     #[test]
@@ -627,7 +563,7 @@ mod tests {
         };
 
         let rgbs = diff_scope_background_rgbs_for_theme(&theme);
-        assert_eq!(rgbs, DiffScopeBackgroundRgbs { inserted: None, deleted: None });
+        assert_eq!(rgbs, DiffScopeBackgroundRgbs::default());
     }
 
     #[test]

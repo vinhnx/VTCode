@@ -347,12 +347,12 @@ impl ToolRegistry {
     /// grade outcomes externally (the eval executor). Interactive and
     /// headless-planning runs must not call this: the freshness invariant
     /// (terminal exit zero after the latest mutation) stays mandatory there.
-    pub fn waive_completion_verification(&self) {
+    pub(crate) fn waive_completion_verification(&self) {
         self.harness_context.completion_verification.lock().waived = true;
     }
 
     /// Whether completion verification was waived by an embedder (eval).
-    pub fn completion_verification_waived(&self) -> bool {
+    pub(crate) fn completion_verification_waived(&self) -> bool {
         self.harness_context.completion_verification.lock().waived
     }
 

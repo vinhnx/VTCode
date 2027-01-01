@@ -61,7 +61,7 @@ fn program_status_layer_precedence_can_enable_and_disable() {
             )
         };
         let stack = ConfigLayerStack::new(vec![layer(lower), layer(higher)]);
-        let merged: crate::loader::VTCodeConfig = stack.effective_config_without_origins().try_into().unwrap();
+        let merged: crate::loader::VTCodeConfig = stack.effective_config_with_origins().0.try_into().unwrap();
         assert_eq!(merged.ui.program_status.enabled, higher);
     }
 }

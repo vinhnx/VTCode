@@ -59,7 +59,7 @@ pub(super) fn cache_key_for_identity(
 }
 
 /// Digest configuration fields that affect prompt text or budget behavior.
-pub(super) fn prompt_config_digest(vtcode_config: Option<&crate::config::VTCodeConfig>) -> u64 {
+fn prompt_config_digest(vtcode_config: Option<&crate::config::VTCodeConfig>) -> u64 {
     let Some(cfg) = vtcode_config else {
         return crate::core::agent::hash_utils::hash_value(&"default-config");
     };

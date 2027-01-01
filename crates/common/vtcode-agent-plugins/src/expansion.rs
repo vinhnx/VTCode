@@ -208,7 +208,7 @@ pub(crate) fn canonicalize_allow_missing(path: &Path) -> std::io::Result<PathBuf
     }
 }
 
-pub(crate) fn ensure_within(canonical_root: &Path, candidate: &Path) -> Result<PathBuf, String> {
+fn ensure_within(canonical_root: &Path, candidate: &Path) -> Result<PathBuf, String> {
     let resolved = canonicalize_allow_missing(candidate).map_err(|e| format!("{} ({e})", candidate.display()))?;
     // A surviving `..` means the tail could not be normalized; fail closed
     // since lexical `starts_with` cannot be trusted in that state.

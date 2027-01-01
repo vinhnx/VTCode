@@ -1,7 +1,7 @@
 use super::ZedAgent;
 use crate::acp;
 use crate::acp::Error as SdkError;
-use crate::permissions::PermissionToolContext;
+use crate::permissions::request_tool_permission;
 use crate::reports::ToolExecutionReport;
 use crate::tooling::{SupportedTool, ToolDescriptor};
 use crate::zed::connection::ConnectionHandle;
@@ -95,19 +95,10 @@ impl ZedAgent {
 
         let cancel_active = session.cancel.is_cancelled();
         let mut permission_granted = false;
-        let permission_override = if let (false, Some(descriptor), Ok(args_value)) =
-            (cancel_active, tool_descriptor, args_value_result.as_ref())
-        {
+        let permission_override = if !cancel_active && tool_descriptor.is_some() && args_value_result.is_ok() {
             let answer = session
                 .cancel
-                .race(self.request_tool_permission(
-                    client,
-                    session_id,
-                    &initial_call,
-                    descriptor,
-                    PermissionToolContext::new(&func_ref.name, kind, initial_call.title.as_str()),
-                    args_value,
-                ))
+                .race(request_tool_permission(client, session_id, &initial_call, &func_ref.name))
                 .await;
             let outcome = match answer {
                 Some(outcome) => outcome?,
@@ -272,29 +263,6 @@ impl ZedAgent {
                     Some(report) => report,
                     None => ToolExecutionReport::cancelled(tool_name),
                 }
-            }
-        }
-    }
-
-    async fn request_tool_permission(
-        &self,
-        client: &ConnectionHandle,
-        session_id: &acp::SessionId,
-        call: &acp::ToolCall,
-        descriptor: ToolDescriptor,
-        tool: PermissionToolContext<'_>,
-        args: &Value,
-    ) -> Result<Option<ToolExecutionReport>, SdkError> {
-        match descriptor {
-            ToolDescriptor::Acp(tool) => {
-                self.permission_prompter
-                    .request_tool_permission(client, session_id, call, tool, args)
-                    .await
-            }
-            ToolDescriptor::Local => {
-                self.permission_prompter
-                    .request_named_tool_permission(client, session_id, call, tool, args)
-                    .await
             }
         }
     }

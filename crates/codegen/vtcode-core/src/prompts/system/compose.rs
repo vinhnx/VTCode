@@ -328,7 +328,7 @@ pub(super) fn apply_token_budget(
 }
 
 /// Hash only the explicitly stable prompt sections.
-pub(super) fn stable_prompt_sections_digest(sections: &[PromptSection]) -> u64 {
+fn stable_prompt_sections_digest(sections: &[PromptSection]) -> u64 {
     let stable_sections = sections
         .iter()
         .filter(|section| section.kind.is_cache_stable())
@@ -381,7 +381,7 @@ pub fn apply_coordinator_role_guidance(prompt: &mut String, coordinator_active: 
 
 /// Structured reasoning tags are opt-in (`agent.include_structured_reasoning_tags`)
 /// in every prompt mode; without a config there is nothing to opt in.
-pub(super) fn should_include_structured_reasoning(vtcode_config: Option<&crate::config::VTCodeConfig>) -> bool {
+fn should_include_structured_reasoning(vtcode_config: Option<&crate::config::VTCodeConfig>) -> bool {
     vtcode_config.is_some_and(|cfg| cfg.agent.should_include_structured_reasoning_tags())
 }
 
@@ -407,7 +407,7 @@ pub async fn generate_system_instruction_with_config_and_report(
     project_root: &Path,
     vtcode_config: Option<&crate::config::VTCodeConfig>,
 ) -> (Content, SystemPromptReport) {
-    generate_system_instruction_with_context_and_report(_config, project_root, vtcode_config, None).await
+    generate_system_instruction_with_context_and_report(project_root, vtcode_config).await
 }
 
 /// Generate a system instruction using a context-aware cache identity.
@@ -416,20 +416,13 @@ pub async fn generate_system_instruction_with_config_and_report(
 /// keys. This prevents a prompt assembled with workspace tools or skill
 /// metadata from being returned to a caller that requested the static prompt.
 pub async fn generate_system_instruction_with_context_and_report(
-    _config: &SystemPromptConfig,
     project_root: &Path,
     vtcode_config: Option<&crate::config::VTCodeConfig>,
-    prompt_context: Option<&PromptContext>,
 ) -> (Content, SystemPromptReport) {
     let (built_instruction, built_report, instruction_digest) =
-        compose_system_instruction_with_identity(project_root, vtcode_config, prompt_context).await;
-    let cache_key = cache_key_for_identity(
-        project_root,
-        vtcode_config,
-        instruction_digest,
-        prompt_context_digest(prompt_context),
-        0,
-    );
+        compose_system_instruction_with_identity(project_root, vtcode_config, None).await;
+    let cache_key =
+        cache_key_for_identity(project_root, vtcode_config, instruction_digest, prompt_context_digest(None), 0);
     let (instruction, report) = match PROMPT_CACHE.get(&cache_key) {
         Some(cached) => cached,
         None => {
@@ -452,7 +445,7 @@ pub async fn apply_output_style(
 ) -> String {
     if let Some(config) = vtcode_config {
         let output_style_applier = OutputStyleApplier::new();
-        if let Err(e) = output_style_applier.load_styles_from_config(config, project_root).await {
+        if let Err(e) = output_style_applier.load_styles_from_config(project_root).await {
             tracing::warn!("Failed to load output styles: {}", e);
             instruction // Return original if loading fails
         } else {

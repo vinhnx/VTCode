@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn header_suggestions_include_subagent_shortcuts() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.local_agents = vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)];
 
     let line = session.header_suggestions_line().expect("header suggestions line");
@@ -13,7 +13,7 @@ fn header_suggestions_include_subagent_shortcuts() {
 }
 #[test]
 fn header_suggestions_hide_subagent_shortcuts_without_agents() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let line = session.header_suggestions_line().expect("header suggestions line");
     let rendered = line.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
@@ -23,7 +23,7 @@ fn header_suggestions_hide_subagent_shortcuts_without_agents() {
 }
 #[test]
 fn header_suggestions_hide_subagent_shortcuts_with_background_only() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.local_agents = vec![sample_local_agent_entry(app_types::LocalAgentKind::Background)];
 
     let line = session.header_suggestions_line().expect("header suggestions line");
@@ -34,7 +34,7 @@ fn header_suggestions_hide_subagent_shortcuts_with_background_only() {
 }
 #[test]
 fn header_suggestions_show_background_shortcut_when_foreground_pty_active() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
 
     let line = session.header_suggestions_line().expect("header suggestions line");
@@ -46,7 +46,7 @@ fn header_suggestions_show_background_shortcut_when_foreground_pty_active() {
 }
 #[test]
 fn foreground_pty_hint_leaves_bottom_line_for_header_while_running() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("cargo check".to_string());
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
 
@@ -65,7 +65,7 @@ fn foreground_pty_hint_leaves_bottom_line_for_header_while_running() {
 }
 #[test]
 fn foreground_pty_hint_surfaces_once_in_header_while_running() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.local_agents = vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)];
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
 
@@ -87,7 +87,7 @@ fn foreground_pty_hint_surfaces_once_in_header_while_running() {
 }
 #[test]
 fn empty_input_status_shows_subagent_shortcuts() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.local_agents = vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)];
 
     let line = session.render_input_status_line(VIEW_WIDTH).expect("input status line");
@@ -98,7 +98,7 @@ fn empty_input_status_shows_subagent_shortcuts() {
 }
 #[test]
 fn turn_busy_hides_drawer_hint_until_idle_restores_it() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.local_agents = vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)];
 
     // Idle: drawer discovery visible.
@@ -138,7 +138,7 @@ fn turn_busy_hides_drawer_hint_until_idle_restores_it() {
 }
 #[test]
 fn empty_input_status_hides_subagent_shortcuts_without_agents() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let rendered = session
         .render_input_status_line(VIEW_WIDTH)
@@ -150,7 +150,7 @@ fn empty_input_status_hides_subagent_shortcuts_without_agents() {
 }
 #[test]
 fn empty_input_status_hides_subagent_shortcuts_with_background_only() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.local_agents = vec![sample_local_agent_entry(app_types::LocalAgentKind::Background)];
 
     let rendered = session
@@ -163,7 +163,7 @@ fn empty_input_status_hides_subagent_shortcuts_with_background_only() {
 }
 #[test]
 fn active_subagent_input_border_adds_extra_height() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.header_context.subagent_badges = vec![InlineHeaderBadge {
         text: "rust-engineer".to_string(),
         style: InlineTextStyle {

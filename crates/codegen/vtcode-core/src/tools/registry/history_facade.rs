@@ -3,14 +3,9 @@
 use serde_json::Value;
 use std::time::Duration;
 
-use super::{ToolExecutionRecord, ToolRegistry};
+use super::ToolRegistry;
 
 impl ToolRegistry {
-    /// Get recent tool executions (successes and failures).
-    pub fn get_recent_tool_records(&self, count: usize) -> Vec<ToolExecutionRecord> {
-        self.execution_history.get_recent_records(count)
-    }
-
     /// Whether the tool's own registered schema declares `output_fields`
     /// (host projection must stay off; the handler owns the semantics).
     /// Serve paths outside staging consult this so replay projection
@@ -85,5 +80,11 @@ impl ToolRegistry {
     /// Get the current number of stored execution records.
     pub fn execution_history_len(&self) -> usize {
         self.execution_history.len()
+    }
+
+    #[cfg(test)]
+    /// Get recent tool executions (successes and failures).
+    pub(crate) fn get_recent_tool_records(&self, count: usize) -> Vec<super::execution_history::ToolExecutionRecord> {
+        self.execution_history.get_recent_records(count)
     }
 }

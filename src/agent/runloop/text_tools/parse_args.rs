@@ -91,7 +91,7 @@ pub(super) fn parse_textual_arguments(raw: &str) -> Option<Value> {
     parse_key_value_arguments(trimmed)
 }
 
-pub(super) fn try_parse_json_value(input: &str) -> Option<Value> {
+fn try_parse_json_value(input: &str) -> Option<Value> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
         return Some(Value::Object(Map::new()));

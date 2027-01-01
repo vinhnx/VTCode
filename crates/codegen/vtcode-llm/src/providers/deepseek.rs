@@ -55,7 +55,6 @@ impl OpenAiCompatSpec for DeepSeekSpec {
             if effort == vtcode_config::types::ReasoningEffortLevel::None {
                 payload.insert("thinking".to_owned(), serde_json::json!({"type": "disabled"}));
             } else {
-                use crate::rig_adapter::RigProviderCapabilities;
                 use vtcode_config::models::Provider;
                 let supported = crate::provider::catalog_or_explicit_reasoning_efforts(
                     Self::KEY,
@@ -65,13 +64,10 @@ impl OpenAiCompatSpec for DeepSeekSpec {
                         .and_then(|behavior| behavior.model_supports_reasoning_effort)
                         .unwrap_or(false),
                 );
-                if let Some(params) = RigProviderCapabilities::new(Provider::DeepSeek, &request.model)
-                    .reasoning_parameters_for_supported_efforts(effort, supported)?
-                    && let Some(obj) = params.as_object()
+                if let Some(Value::Object(params)) =
+                    crate::rig_adapter::reasoning_parameters(Provider::DeepSeek, &request.model, effort, supported)?
                 {
-                    for (k, v) in obj {
-                        payload.insert(k.clone(), v.clone());
-                    }
+                    payload.extend(params);
                 }
             }
         }
@@ -322,15 +318,21 @@ mod tests {
         assert!(arr[1]["image_url"].get("detail").is_none());
     }
 
+    fn image_part(data: &str, url: Option<&str>, detail: ImageDetail) -> crate::provider::ContentPart {
+        crate::provider::ContentPart::Image {
+            data: data.to_string(),
+            mime_type: "image/png".to_string(),
+            content_type: "image".to_string(),
+            detail: Some(detail),
+            image_url: url.map(str::to_string),
+        }
+    }
+
     #[test]
     fn golden_payload_vision_detail_and_external_url() {
         let provider = DeepSeekProvider::new("test-key".to_string());
         // detail low for base64
-        let msg_low = Message::user_with_parts(vec![crate::provider::ContentPart::image_with_detail(
-            "b64".to_string(),
-            "image/png".to_string(),
-            ImageDetail::Low,
-        )]);
+        let msg_low = Message::user_with_parts(vec![image_part("b64", None, ImageDetail::Low)]);
         let payload_low = provider
             .core
             .convert_request(&LLMRequest {
@@ -342,13 +344,8 @@ mod tests {
         assert_eq!(payload_low["messages"][0]["content"][0]["image_url"]["detail"], "low");
 
         // external URL with high detail
-        let msg_url = Message::user_with_parts(vec![
-            crate::provider::ContentPart::image_from_url(
-                "https://example.com/image.jpg".to_string(),
-                Some(ImageDetail::High),
-            )
-            .unwrap(),
-        ]);
+        let msg_url =
+            Message::user_with_parts(vec![image_part("", Some("https://example.com/image.jpg"), ImageDetail::High)]);
         let payload_url = provider
             .core
             .convert_request(&LLMRequest {
@@ -362,10 +359,7 @@ mod tests {
 
         // original and auto also accepted
         for (detail, expected) in [(ImageDetail::Original, "original"), (ImageDetail::Auto, "auto")] {
-            let m = Message::user_with_parts(vec![
-                crate::provider::ContentPart::image_from_url("https://example.com/a.png".to_string(), Some(detail))
-                    .unwrap(),
-            ]);
+            let m = Message::user_with_parts(vec![image_part("", Some("https://example.com/a.png"), detail)]);
             let p = provider
                 .core
                 .convert_request(&LLMRequest {

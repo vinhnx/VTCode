@@ -272,11 +272,9 @@ impl StepFunProvider {
             usage,
             finish_reason,
             reasoning: (!reasoning.is_empty()).then_some(reasoning),
-            reasoning_details: None,
             tool_references,
             request_id: response_json.get("id").and_then(Value::as_str).map(ToOwned::to_owned),
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 }

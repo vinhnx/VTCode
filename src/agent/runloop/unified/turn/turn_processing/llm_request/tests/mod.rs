@@ -3,7 +3,6 @@ pub(super) use crate::agent::runloop::unified::turn::turn_processing::test_suppo
 pub(super) use std::collections::VecDeque;
 pub(super) use std::sync::{Arc, Mutex};
 pub(super) use tempfile::TempDir;
-pub(super) use vtcode_core::config::map_prompt_cache_key_for_provider;
 
 struct ScriptedProvider {
     provider_name: &'static str,
@@ -101,15 +100,9 @@ impl uni::LLMProvider for ScriptedProvider {
             ScriptedProviderOutcome::Success { content, request_id } => Ok(uni::LLMResponse {
                 content: content.map(str::to_string),
                 model: "noop-model".to_string(),
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
                 request_id: request_id.map(str::to_string),
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             }),
             ScriptedProviderOutcome::Error(error) => Err(error),
         }

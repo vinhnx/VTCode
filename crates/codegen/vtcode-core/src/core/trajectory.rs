@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::telemetry::perf::PerfSpan;
 use crate::utils::async_line_writer::AsyncLineWriter;
 
 const TRAJECTORY_PREFIX: &str = "trajectory-";
@@ -54,7 +53,7 @@ impl TrajectoryLogger {
     }
 
     /// Create a trajectory logger with a custom retention policy.
-    pub fn with_retention(workspace: &Path, retention: TrajectoryRetention) -> Self {
+    pub(crate) fn with_retention(workspace: &Path, retention: TrajectoryRetention) -> Self {
         let dir = workspace.join(".vtcode").join("logs");
         rotate_current_trajectory(&dir);
         prune_trajectory_logs_best_effort(&dir, retention);
@@ -94,8 +93,6 @@ impl TrajectoryLogger {
         if !self.enabled {
             return;
         }
-        let mut perf = PerfSpan::new("vtcode.perf.trajectory_log_ms");
-        perf.tag("mode", "async");
         if let Ok(line) = serde_json::to_string(record)
             && let Some(writer) = self.writer.as_ref()
         {
@@ -104,32 +101,10 @@ impl TrajectoryLogger {
     }
 
     #[cfg(test)]
-    pub async fn flush(&self) {
+    pub(crate) async fn flush(&self) {
         if let Some(writer) = self.writer.as_ref() {
-            writer.flush().await;
+            writer.flush_result().await.expect("flush trajectory");
         }
-    }
-
-    /// Log a model routing decision for a given turn.
-    pub fn log_route(&self, turn: usize, selected_model: &str, class: &str, input_preview: &str) {
-        #[derive(Serialize)]
-        struct RouteRec<'a> {
-            kind: &'static str,
-            turn: usize,
-            selected_model: &'a str,
-            class: &'a str,
-            input_preview: String,
-            ts: i64,
-        }
-        let rec = RouteRec {
-            kind: "route",
-            turn,
-            selected_model,
-            class,
-            input_preview: vtcode_commons::sanitizer::redact_secrets(input_preview.to_string()),
-            ts: chrono::Utc::now().timestamp(),
-        };
-        self.log(&rec);
     }
 
     /// Log a tool call with its arguments, success status, and agent context.
@@ -324,42 +299,6 @@ mod tests {
     use tempfile::TempDir;
 
     #[tokio::test]
-    async fn test_trajectory_logger_log_route_integration() {
-        let temp_dir = TempDir::new().unwrap();
-        let logger = TrajectoryLogger::new(temp_dir.path());
-
-        logger.log_route(1, "gemini-3-flash-preview", "standard", "test user input for logging");
-        logger.flush().await;
-
-        let log_path = temp_dir.path().join(".vtcode/logs/trajectory.jsonl");
-        assert!(log_path.exists());
-
-        let content = fs::read_to_string(log_path).unwrap();
-        let lines: Vec<&str> = content.lines().collect();
-        assert_eq!(lines.len(), 1);
-
-        let record: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
-        assert_eq!(record["kind"], "route");
-        assert_eq!(record["turn"], 1);
-        assert_eq!(record["selected_model"], "gemini-3-flash-preview");
-        assert_eq!(record["class"], "standard");
-        assert_eq!(record["input_preview"], "test user input for logging");
-        assert!(record["ts"].is_number());
-    }
-
-    #[tokio::test]
-    async fn test_async_trajectory_logger_log_route_integration() {
-        let temp_dir = TempDir::new().unwrap();
-        let logger = TrajectoryLogger::new_async(temp_dir.path()).await;
-
-        logger.log_route(1, "test-model", "standard", "async setup");
-        logger.flush().await;
-
-        let log_path = temp_dir.path().join(".vtcode/logs/trajectory.jsonl");
-        assert_eq!(fs::read_to_string(log_path).unwrap().lines().count(), 1);
-    }
-
-    #[tokio::test]
     async fn test_rotation_renames_existing_log() {
         let temp_dir = TempDir::new().unwrap();
         let logs_dir = temp_dir.path().join(".vtcode").join("logs");
@@ -476,7 +415,6 @@ mod tests {
         let logger = TrajectoryLogger::new(temp_dir.path());
         let secret = format!("{}-{}", "sk-test1234567890abcdef", "trajectory");
 
-        logger.log_route(1, "test-model", "standard", &format!("use key {secret} now"));
         logger.log_tool_call(
             1,
             "exec",
@@ -500,7 +438,7 @@ mod tests {
 
         let temp_dir = TempDir::new().unwrap();
         let logger = TrajectoryLogger::new(temp_dir.path());
-        logger.log_route(1, "test-model", "standard", "perms probe");
+        logger.log(&serde_json::json!({"kind": "perms probe"}));
         logger.flush().await;
 
         let log_path = temp_dir.path().join(".vtcode/logs/trajectory.jsonl");

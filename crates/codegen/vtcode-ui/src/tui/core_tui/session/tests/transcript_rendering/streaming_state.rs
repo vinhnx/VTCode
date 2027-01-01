@@ -2,12 +2,12 @@ use super::*;
 
 #[test]
 fn streaming_state_starts_false() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(!session.is_streaming_final_answer);
 }
 #[test]
 fn streaming_state_set_on_agent_append_line() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(!session.is_streaming_final_answer);
 
     session.handle_command(agent_append_line_command("Hello"));
@@ -16,7 +16,7 @@ fn streaming_state_set_on_agent_append_line() {
 }
 #[test]
 fn streaming_state_set_on_agent_inline() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(!session.is_streaming_final_answer);
 
     session.handle_command(InlineCommand::Inline {
@@ -31,7 +31,7 @@ fn streaming_state_set_on_agent_inline() {
 }
 #[test]
 fn streaming_state_cleared_on_turn_completion() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.handle_command(agent_append_line_command("Hello"));
     assert!(session.is_streaming_final_answer);
@@ -42,7 +42,7 @@ fn streaming_state_cleared_on_turn_completion() {
 }
 #[test]
 fn streaming_state_not_cleared_on_status_update_with_content() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.handle_command(agent_append_line_command("Hello"));
     assert!(session.is_streaming_final_answer);
@@ -53,7 +53,7 @@ fn streaming_state_not_cleared_on_status_update_with_content() {
 }
 #[test]
 fn non_agent_messages_dont_trigger_streaming_state() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.handle_command(InlineCommand::AppendLine {
         kind: InlineMessageKind::User,
@@ -67,7 +67,7 @@ fn non_agent_messages_dont_trigger_streaming_state() {
 }
 #[test]
 fn empty_agent_segments_dont_trigger_streaming_state() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.handle_command(InlineCommand::AppendLine { kind: InlineMessageKind::Agent, segments: vec![] });
 
@@ -80,7 +80,7 @@ fn empty_agent_segments_dont_trigger_streaming_state() {
 /// the screenshot (header → details and detail → detail should be tight).
 #[test]
 fn tool_summary_details_are_tightly_grouped() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Info, vec![make_segment("• Search code for core agent loop")]);
     session.push_line(InlineMessageKind::Info, vec![make_segment("  └ File types: rs")]);
     session.push_line(InlineMessageKind::Info, vec![make_segment("  └ Max results: 25")]);
@@ -107,7 +107,7 @@ fn tool_summary_details_are_tightly_grouped() {
 /// agent suppresses its trailing gap and the tool block owns the top gap).
 #[test]
 fn agent_to_tool_has_single_blank() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(
         InlineMessageKind::Agent,
         vec![make_segment(

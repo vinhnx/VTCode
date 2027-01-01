@@ -20,7 +20,7 @@ pub const DEFAULT_COMPACTION_TRIGGER_RATIO: f64 = 0.75;
 
 /// Default thinking budget for production use (64K output models: Opus 4.5, Sonnet 4.5, Haiku 4.5)
 /// Extended thinking is now auto-enabled by default as of January 2026
-pub const DEFAULT_THINKING_BUDGET: u32 = 31_999;
+pub(crate) const DEFAULT_THINKING_BUDGET: u32 = 31_999;
 
 // =========================================================================
 // Beta Headers

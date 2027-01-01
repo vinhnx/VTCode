@@ -194,20 +194,7 @@ fn readonly_budget_warning_never_replaces_global_hard_stop() {
     assert!(msg.starts_with(HARD_STOP_PREFIX), "{msg}");
     assert!(msg.contains("global read-only budget is exhausted"), "{msg}");
 }
-#[test]
-fn global_readonly_budget_resets_on_reset() {
-    let mut detector = LoopDetector::with_max_repeated_calls(100);
 
-    // Make some readonly calls
-    for i in 0..10 {
-        let args = json!({"query": format!("p_{i}"), "path": "src/"});
-        detector.record_call(tools::CODE_SEARCH, &args);
-    }
-    assert_eq!(detector.total_readonly_calls(), 10);
-
-    detector.reset();
-    assert_eq!(detector.total_readonly_calls(), 0);
-}
 #[test]
 fn global_readonly_budget_not_incremented_by_mutating_tools() {
     let mut detector = LoopDetector::with_max_repeated_calls(100);

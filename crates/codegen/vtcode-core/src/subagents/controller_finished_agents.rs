@@ -196,14 +196,14 @@ impl SubagentController {
     }
 
     /// The parent has the latest result of `target`.
-    pub fn acknowledge_finished_agent(&self, target: &str) {
+    pub(crate) fn acknowledge_finished_agent(&self, target: &str) {
         let mut finished = self.finished_agents.lock();
         let _ = finished.unread.remove(target);
         let _ = finished.read.insert(target.to_string());
     }
 
     /// The parent knows how this run of a managed subprocess ended.
-    pub fn acknowledge_subprocess_end(&self, entry: &BackgroundSubprocessEntry) {
+    pub(crate) fn acknowledge_subprocess_end(&self, entry: &BackgroundSubprocessEntry) {
         let run = subprocess_run(entry);
         let mut finished = self.finished_agents.lock();
         if finished.read_subprocess_runs.insert(run.clone()) {
@@ -219,7 +219,7 @@ impl SubagentController {
 
     /// The `targets` whose latest result the parent has not read, in order:
     /// everything still running, and everything finished but unread.
-    pub async fn unread_targets(&self, targets: &[String]) -> Vec<String> {
+    pub(crate) async fn unread_targets(&self, targets: &[String]) -> Vec<String> {
         let state = self.state.read().await;
         let finished = self.finished_agents.lock();
         let was_read = |id: &String| {
@@ -239,7 +239,7 @@ impl SubagentController {
     }
 
     /// Whether `target` names a managed subprocess.
-    pub async fn is_managed_subprocess(&self, target: &str) -> bool {
+    pub(crate) async fn is_managed_subprocess(&self, target: &str) -> bool {
         self.state.read().await.background_children.contains_key(target)
     }
 
@@ -282,7 +282,7 @@ impl SubagentController {
     }
 
     /// Split `targets` into ids this controller owns and ids it does not know.
-    pub async fn partition_known_targets(&self, targets: Vec<String>) -> (Vec<String>, Vec<String>) {
+    pub(crate) async fn partition_known_targets(&self, targets: Vec<String>) -> (Vec<String>, Vec<String>) {
         let state = self.state.read().await;
         targets
             .into_iter()
@@ -290,7 +290,7 @@ impl SubagentController {
     }
 
     /// Ids that `wait` accepts, sorted.
-    pub async fn known_target_ids(&self) -> Vec<String> {
+    pub(crate) async fn known_target_ids(&self) -> Vec<String> {
         let state = self.state.read().await;
         state
             .children

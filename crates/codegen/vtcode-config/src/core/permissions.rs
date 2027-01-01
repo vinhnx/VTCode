@@ -90,7 +90,7 @@ impl AgentPermissionsConfig {
     ///
     /// Returns an error when the allow list names the computer-use tool:
     /// its approval stays per-turn by design.
-    pub fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         reject_computer_use_allow(&self.allow, "agent allow rules")
     }
 }
@@ -328,7 +328,7 @@ impl PermissionsConfig {
     ///
     /// Returns an error when the allow list names the computer-use tool:
     /// its approval stays per-turn by design.
-    pub fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         reject_computer_use_allow(&self.allow, "permissions.allow")
     }
 }

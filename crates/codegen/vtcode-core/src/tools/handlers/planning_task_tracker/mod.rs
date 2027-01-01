@@ -48,7 +48,7 @@ struct PlanTaskDocument {
 
 /// Planning-mode arguments share the `task_tracker` wire contract exactly;
 /// the alias keeps the published `PlanningTaskTrackerArgs` path compiling.
-pub type PlanningTaskTrackerArgs = super::task_tracker::TaskTrackerArgs;
+pub(crate) type PlanningTaskTrackerArgs = super::task_tracker::TaskTrackerArgs;
 
 #[derive(Debug, Clone)]
 struct FlatTaskLine {
@@ -448,7 +448,7 @@ pub(crate) fn planning_task_tracker_parameter_schema() -> Value {
 }
 
 impl PlanningTaskTrackerTool {
-    pub fn new(state: PlanningWorkflowState) -> Self {
+    pub(crate) fn new(state: PlanningWorkflowState) -> Self {
         Self { state }
     }
 
@@ -778,10 +778,6 @@ impl Tool for PlanningTaskTrackerTool {
     }
 
     fn is_mutating(&self) -> bool {
-        false
-    }
-
-    fn is_parallel_safe(&self) -> bool {
         false
     }
 }

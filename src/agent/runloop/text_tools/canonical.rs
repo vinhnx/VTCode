@@ -42,7 +42,7 @@ pub(crate) fn canonicalize_shell_tool_alias(raw: &str) -> Option<String> {
 #[derive(Clone, Copy)]
 pub(super) struct ExecCommandDefaults {
     pub(super) action: &'static str,
-    pub(super) force_tty: Option<bool>,
+    force_tty: Option<bool>,
 }
 
 /// Map an already-normalized name to its canonical dispatch name.
@@ -83,7 +83,7 @@ pub(super) fn canonicalize_tool_result(name: String, mut args: Value, validate: 
     Some((canonical, args))
 }
 
-pub(crate) fn is_known_textual_tool(name: &str) -> bool {
+fn is_known_textual_tool(name: &str) -> bool {
     matches!(
         name,
         tools::WRITE_FILE

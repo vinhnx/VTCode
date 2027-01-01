@@ -282,7 +282,7 @@ async fn empty_model_response_after_recovery_is_visible_and_blocked() {
     backing.activate_tool_free_recovery_for_test("post-tool follow-up failure");
     let mut history = vec![uni::Message::user("summarize the tool outputs".to_string())];
 
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("recovery should produce a visible fallback");
 
@@ -309,7 +309,7 @@ async fn exhausted_budget_survives_empty_recovery_and_final_publication() {
         let harness_path = backing.enable_harness_emitter();
         backing.activate_tool_free_recovery_for_test(&directive);
         let mut history = vec![uni::Message::user("continue the pending change".to_string())];
-        let outcome = run_turn_loop(&mut history, backing.turn_loop_context()).await.unwrap();
+        let outcome = run_turn_loop( backing.turn_context_with(&mut history)).await.unwrap();
         let TurnLoopResult::Blocked { reason: Some(reason) } = outcome.result else { panic!("expected budget handoff") };
         assert!(reason.starts_with(cause), "{reason}");
         assert!(outcome.final_response_was_fallback);
@@ -331,7 +331,7 @@ async fn planning_budget_survives_failed_synthesis_on_all_final_surfaces() {
     let cause = "Tool loop budget exhausted before a final response (7/7)";
     backing.activate_tool_free_recovery_for_test(&format!("{cause}. Tools are disabled for synthesis."));
     let mut history = vec![uni::Message::user("plan the pending change".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context()).await.unwrap();
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history)).await.unwrap();
     let TurnLoopResult::Blocked { reason: Some(reason) } = outcome.result else {
         panic!("expected resumable planning handoff");
     };
@@ -340,7 +340,7 @@ async fn planning_budget_survives_failed_synthesis_on_all_final_surfaces() {
     assert!(final_answer_text(&history).contains("Planning needs your input"));
     let saved = fs::read_to_string(path).unwrap();
     assert!(saved.contains(cause), "canonical checkpoint must retain the guard cause");
-    let ctx = backing.turn_loop_context();
+    let ctx = backing.turn_context_with(&mut history);
     assert_eq!(ctx.plan_session.recovery.requests_used, 3);
     assert_eq!(
         ctx.plan_session.recovery.outcome,
@@ -364,12 +364,12 @@ async fn budget_fallback_keeps_salvage_and_planning_state_without_duplicate_fina
             uni::Message::assistant("Parser updated; validation remains pending.".to_string())
                 .with_phase(Some(uni::AssistantPhase::FinalAnswer)),
         ];
-        let mut ctx = backing.turn_loop_context();
+        let mut ctx = backing.turn_context_with(&mut history);
         ctx.harness_state.mark_final_response_fallback();
-        assert!(ensure_completed_turn_response(&mut ctx, &mut history, 1).unwrap());
-        assert!(ensure_completed_turn_response(&mut ctx, &mut history, 1).unwrap());
-        assert_eq!(history.len(), 2);
-        let text = history[1].content.as_text();
+        assert!(ensure_completed_turn_response(&mut ctx, 1).unwrap());
+        assert!(ensure_completed_turn_response(&mut ctx, 1).unwrap());
+        assert_eq!(ctx.working_history.len(), 2);
+        let text = ctx.working_history[1].content.as_text();
         assert_eq!(text.matches("wall-clock budget exhausted").count(), 1);
         assert!(text.contains("Parser updated; validation remains pending."));
         assert_eq!(text.contains("planning remains active"), planning);
@@ -388,10 +388,10 @@ async fn genuine_synthesis_after_budget_recovery_is_not_rewritten() {
     let answer = "The requested analysis is complete; no edits were needed.";
     let mut history =
         vec![uni::Message::assistant(answer.to_string()).with_phase(Some(uni::AssistantPhase::FinalAnswer))];
-    let mut ctx = backing.turn_loop_context();
-    assert!(!ensure_completed_turn_response(&mut ctx, &mut history, 0).unwrap());
-    assert_eq!(history.len(), 1);
-    assert_eq!(history[0].content.as_text(), answer);
+    let mut ctx = backing.turn_context_with(&mut history);
+    assert!(!ensure_completed_turn_response(&mut ctx, 0).unwrap());
+    assert_eq!(ctx.working_history.len(), 1);
+    assert_eq!(ctx.working_history[0].content.as_text(), answer);
     assert!(!ctx.harness_state.final_response_was_fallback());
 }
 
@@ -548,15 +548,8 @@ async fn tool_free_recovery_retries_on_contract_violation_then_salvages() {
             Ok(uni::LLMResponse {
                 content: Some(self.content.clone()),
                 model: request.model.clone(),
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
         fn supported_models(&self) -> Vec<String> {
@@ -584,7 +577,7 @@ async fn tool_free_recovery_retries_on_contract_violation_then_salvages() {
     }));
 
     let mut history = vec![uni::Message::user("summarize the tool outputs".to_string())];
-    run_turn_loop(&mut history, backing.turn_loop_context())
+    run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("turn loop should complete after recovery retries");
 
@@ -670,21 +663,14 @@ async fn tool_free_recovery_retries_on_native_tool_calls_then_falls_back() {
         async fn generate(&self, request: uni::LLMRequest) -> Result<uni::LLMResponse, uni::LLMError> {
             *self.requests.lock().expect("requests lock") += 1;
             Ok(uni::LLMResponse {
-                content: None,
                 model: request.model.clone(),
                 tool_calls: Some(vec![uni::ToolCall::function(
                     "call_recovery_1".to_string(),
                     "read_file".to_string(),
                     "{}".to_string(),
                 )]),
-                usage: None,
                 finish_reason: uni::FinishReason::ToolCalls,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
         fn supported_models(&self) -> Vec<String> {
@@ -701,7 +687,7 @@ async fn tool_free_recovery_retries_on_native_tool_calls_then_falls_back() {
     backing.set_provider(Box::new(NativeToolCallsProvider { requests: requests.clone() }));
 
     let mut history = vec![uni::Message::user("summarize the tool outputs".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("turn loop should conclude after recovery retries");
 
@@ -742,7 +728,7 @@ async fn navigation_blocked_internal_turn_cannot_reopen_execution() {
     use crate::agent::runloop::unified::turn::turn_processing::test_support::TestTurnProcessingBacking;
     let mut backing = TestTurnProcessingBacking::new().await;
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         ctx.session_stats.navigation_recovery.arm();
         assert!(ctx.session_stats.navigation_recovery.consume());
         ctx.session_stats.navigation_recovery.arm();
@@ -752,11 +738,11 @@ async fn navigation_blocked_internal_turn_cannot_reopen_execution() {
     let mut history = vec![uni::Message::user(
         "Preflight corrective turn: continue the task".into(),
     )];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context()).await.unwrap();
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history)).await.unwrap();
     assert!(
         matches!(outcome.result, TurnLoopResult::Blocked { reason: Some(ref reason) } if reason == NAVIGATION_RECOVERY_BLOCK_REASON)
     );
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     assert_eq!(ctx.harness_state.tool_calls, 0);
     assert!(!ctx.is_recovery_active());
 }

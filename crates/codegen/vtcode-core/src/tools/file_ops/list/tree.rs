@@ -1,7 +1,6 @@
 use super::FileOpsTool;
 use super::walk_entry::walk_entries;
 use crate::tools::file_ops::path_policy::PathSuggestionKind;
-use crate::tools::traits::FileTool;
 use crate::tools::types::ListInput;
 use anyhow::{Result, anyhow};
 use hashbrown::HashMap;
@@ -197,7 +196,7 @@ mod tests {
 
     fn test_tool() -> FileOpsTool {
         let root = PathBuf::from("/workspace");
-        FileOpsTool::new(root, Arc::new(GrepSearchManager::new(PathBuf::from("/workspace"))))
+        FileOpsTool::new(root, Arc::new(GrepSearchManager::default()))
     }
 
     fn flat_dir_entries(count: usize) -> HashMap<String, Vec<TreeChild>> {
@@ -218,10 +217,7 @@ mod tests {
         std::fs::write(workspace.path().join("src/lib.rs"), "x").unwrap();
         std::fs::write(workspace.path().join("src/nested/deep.rs"), "x").unwrap();
 
-        let tool = FileOpsTool::new(
-            workspace.path().to_path_buf(),
-            Arc::new(GrepSearchManager::new(workspace.path().to_path_buf())),
-        );
+        let tool = FileOpsTool::new(workspace.path().to_path_buf(), Arc::new(GrepSearchManager::default()));
         let tree = execute_tree_view(
             &tool,
             &ListInput {

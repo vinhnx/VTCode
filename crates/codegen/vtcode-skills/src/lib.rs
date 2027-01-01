@@ -16,22 +16,19 @@
 //! validation, bundling, and native plugin support.
 
 pub mod authoring;
-pub mod bundle;
 pub mod command_skills;
 pub mod command_slash;
 pub mod container_validation;
 pub mod content_digest;
 pub mod enhanced_validator;
 pub mod file_references;
-pub mod limits;
+pub(crate) mod limits;
 pub mod locations;
 pub mod manifest;
 pub mod model;
-pub mod native_plugin;
 pub mod prompt_integration;
 pub mod render;
 pub mod system;
 pub mod trust;
 pub mod types;
 pub mod validation_report;
-pub mod versioning;

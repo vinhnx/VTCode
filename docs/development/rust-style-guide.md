@@ -161,7 +161,7 @@ their actual container identity or ownership is part of the operation. Structura
 to caller-owned optional slots: `effective_vt_cfg` reborrows an optional mutable configuration reference, while
 `TurnLoopContext` forwards the owned optional placeholder slot into UI contexts and clones it for input restoration.
 Teardown contexts likewise borrow optional owned resources and snapshots. These context layouts are not templates for
-standalone immutable input helpers. Existing getter/CGP trait return types such as `Option<&PathBuf>` remain compatible;
+standalone immutable input helpers. Existing getter trait return types such as `Option<&PathBuf>` remain compatible;
 this parameter audit does not change the ownership contracts of those return values.
 
 The live binary spool hint formatter already accepts `&str`; it now has `must_use`.

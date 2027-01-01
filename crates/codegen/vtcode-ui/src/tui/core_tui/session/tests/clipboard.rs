@@ -72,7 +72,7 @@ fn progress_only_transcript_never_copies_transient_text() {
 
     let _guard = CLIPBOARD_TEST_LOCK.lock().expect("clipboard test lock should not be poisoned");
     let _clipboard = FailingClipboardGuard::install();
-    let mut session = Session::new(InlineTheme::default(), None, 12);
+    let mut session = AppSession::new(InlineTheme::default(), None, 12);
     session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {
         operation: ProgressOperation::start(),
         phase: ProgressPhase::WaitingForModel,
@@ -127,7 +127,7 @@ fn manual_copy_mode_skips_transcript_auto_copy_but_ctrl_c_still_copies() {
     let _guard = CLIPBOARD_TEST_LOCK.lock().expect("clipboard test lock should not be poisoned");
     let _clipboard = FailingClipboardGuard::install();
 
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.fullscreen.interaction.copy_on_select = false;
     session.push_line(InlineMessageKind::Agent, vec![make_segment("hello world")]);
 
@@ -198,7 +198,7 @@ fn double_click_selects_transcript_word_and_copies_it() {
     let _path_guard = ClipboardCommandGuard(clipboard_command_override());
     set_clipboard_command_override(Some(clipboard_file.parent().expect("clipboard fixture parent").join(script_name)));
 
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("hello world")]);
 
     let (transcript_area, rendered) = rendered_transcript_lines(&mut session, VIEW_ROWS * 2);
@@ -344,7 +344,7 @@ fn transcript_copy_failure_surfaces_copy_failed_status() {
     set_clipboard_command_override(Some(PathBuf::from("/vtcode-test/missing-clipboard-helper")));
     set_osc52_write_override(Some(false));
 
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.copy_text_to_clipboard("hello");
 
     let rendered_status = session

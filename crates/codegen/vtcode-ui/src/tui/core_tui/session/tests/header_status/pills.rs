@@ -184,7 +184,7 @@ fn ultrafast_header_badge_is_padded_premium_gold_in_both_layouts() {
                 background: Some(AnsiColor::Rgb(background)),
                 ..Default::default()
             };
-            let mut session = Session::new(theme, None, VIEW_ROWS);
+            let mut session = AppSession::new(theme, None, VIEW_ROWS);
             session.appearance.hide_header = hidden;
             session.apply_transcript_width(VIEW_WIDTH);
             session.header_context.provider = format!("{}openai", ui::HEADER_PROVIDER_PREFIX);

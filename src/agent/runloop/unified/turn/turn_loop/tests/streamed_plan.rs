@@ -39,13 +39,13 @@ async fn explicit_plan_request_requires_approval(already_active: bool) {
         calls: calls.clone(),
     }));
     let mut history = vec![uni::Message::user("use plan mode, refine @README.md".into())];
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut history);
     ctx.handle = &handle;
     ctx.session = &mut session;
     ctx.renderer = &mut renderer;
     ctx.full_auto = true;
 
-    let outcome = run_turn_loop(&mut history, ctx).await.expect("explicit planning turn");
+    let outcome = run_turn_loop(ctx).await.expect("explicit planning turn");
     assert!(!outcome.plan_approved_execution_pending);
     assert!(outcome.turn_modified_files.is_empty());
     assert_eq!(calls.load(Ordering::SeqCst), 1);
@@ -79,7 +79,7 @@ async fn streamed_invalid_plan_uses_one_bounded_repair_without_approval_artifact
     }));
 
     let mut history = vec![uni::Message::user("make a plan for the streamed handoff".to_string())];
-    run_turn_loop(&mut history, backing.turn_loop_context())
+    run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("invalid streamed plan should finish after bounded repair");
 
@@ -129,7 +129,7 @@ async fn streamed_invalid_plan_repairs_to_valid_plan_and_persists_it() {
     }));
 
     let mut history = vec![uni::Message::user("investigate the streamed handoff".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("a valid repair should reach the approval handoff");
 
@@ -194,7 +194,7 @@ async fn streamed_invalid_plan_repair_is_admitted_after_prior_plain_response() {
     }));
 
     let mut history = vec![uni::Message::user("investigate the interview fallback".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("a repair after an earlier plain response should reach the approval handoff");
 
@@ -231,7 +231,7 @@ async fn streamed_invalid_plan_gets_a_second_repair_before_terminal_fallback() {
     }));
 
     let mut history = vec![uni::Message::user("make a plan for the streamed handoff".to_string())];
-    run_turn_loop(&mut history, backing.turn_loop_context())
+    run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("the bounded second repair should finish the turn");
 
@@ -263,7 +263,7 @@ async fn streamed_third_invalid_plan_is_terminal_and_retains_each_rejected_draft
     }));
 
     let mut history = vec![uni::Message::user("make a plan for the streamed handoff".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("the third invalid draft should terminate the bounded repair loop");
 
@@ -307,7 +307,7 @@ async fn streamed_valid_plan_is_persisted_and_publishes_approval_ready_events() 
     }));
 
     let mut history = vec![uni::Message::user("investigate the streamed handoff".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("valid streamed plan should reach the approval handoff");
 

@@ -1,6 +1,6 @@
 //! Core MCP data types for tool, resource, and prompt information.
 
-use rmcp::model::{ElicitationAction, PromptArgument, PromptMessage, ResourceContents};
+use rmcp::model::{ElicitationAction, ResourceContents};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -62,25 +62,6 @@ pub struct McpResourceData {
     pub meta: Map<String, Value>,
 }
 
-/// Summary of an MCP prompt exposed by a provider.
-#[derive(Debug, Clone)]
-pub struct McpPromptInfo {
-    pub provider: String,
-    pub name: String,
-    pub description: Option<String>,
-    pub arguments: Vec<PromptArgument>,
-}
-
-/// Fully rendered MCP prompt ready for use.
-#[derive(Debug, Clone)]
-pub struct McpPromptDetail {
-    pub provider: String,
-    pub name: String,
-    pub description: Option<String>,
-    pub messages: Vec<PromptMessage>,
-    pub meta: Map<String, Value>,
-}
-
 /// Snapshot describing the MCP client at runtime.
 #[derive(Debug, Clone)]
 pub struct McpClientStatus {
@@ -95,7 +76,6 @@ pub struct McpClientStatus {
 pub struct McpElicitationRequest {
     pub message: String,
     pub requested_schema: Value,
-    pub meta: Option<Value>,
 }
 
 /// Result returned by an elicitation handler after interacting with the user.
@@ -107,22 +87,6 @@ pub struct McpElicitationResponse {
 }
 
 // === File Upload Types (PR #15197) ===
-
-/// Masked schema entry for a file parameter in a tool's input schema.
-///
-/// When a tool declares `_meta["openai/fileParams"]` in its input schema,
-/// we mask the raw file payload object and instead instruct the model to
-/// provide an absolute local file path. The client then handles the upload
-/// and argument rewriting transparently.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FileParamSchemaEntry {
-    /// The original property name in the tool's input schema
-    property_name: String,
-    /// Description shown to the model for this file parameter
-    description: String,
-    /// Whether this file parameter is required
-    required: bool,
-}
 
 /// Tool-result key carrying per-URI app disclosure (`{uri: McpAppDisclosure}`).
 ///

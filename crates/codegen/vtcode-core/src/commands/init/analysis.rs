@@ -20,7 +20,6 @@ pub(super) fn analyze_project(workspace: &Path) -> Result<ProjectAnalysis> {
         config_files: Vec::new(),
         documentation_files: Vec::new(),
         commit_patterns: Vec::new(),
-        has_git_history: false,
         is_library: false,
         is_application: false,
         has_ci_cd: false,
@@ -265,7 +264,6 @@ fn analyze_git_history(workspace: &Path, analysis: &mut ProjectAnalysis) {
         return;
     }
 
-    analysis.has_git_history = true;
     let output = Command::new("git")
         .arg("-C")
         .arg(workspace)

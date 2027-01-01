@@ -6,13 +6,15 @@ mod parsing;
 mod streaming;
 
 impl MergeGatewayProvider {
-    pub fn with_model(api_key: String, model: String) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with_model(api_key: String, model: String) -> Self {
         let timeouts = TimeoutsConfig::default();
         let http_client = HttpClientFactory::for_llm(&timeouts);
         Self::from_runtime_parts(api_key, model, http_client, urls::MERGE_GATEWAY_NATIVE_API_BASE.to_string())
     }
 
-    pub fn new_with_client(
+    #[cfg(test)]
+    pub(crate) fn new_with_client(
         api_key: String,
         model: String,
         http_client: HttpClient,
@@ -64,6 +66,7 @@ impl MergeGatewayProvider {
         }
     }
 
+    #[cfg(test)]
     fn from_runtime_parts(api_key: String, model: String, http_client: HttpClient, base_url: String) -> Self {
         let legacy_core = if is_legacy_openai_base_url(&base_url) {
             Some(OpenAiCompatCore::from_parts(api_key.clone(), model.clone(), http_client.clone(), base_url.clone()))

@@ -476,9 +476,6 @@ mod tests {
                 registry.enable_planning();
             }
             for index in 0..40 {
-                if index == 20 {
-                    registry.begin_turn_preview_window();
-                }
                 let body = format!("evidence-{index} {}", "x".repeat(8_000));
                 let result = registry
                     .process_tool_output("grep_file", json!({"success": true, "output": body}), false, 100_000)

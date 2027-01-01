@@ -19,7 +19,7 @@ fn list_modal_cancel_emits_event() {
     let result = modal.handle_list_key_event(&key, ModalKeyModifiers::default());
 
     match result {
-        ModalListKeyResult::Cancel(InlineEvent::Overlay(OverlayEvent::Cancelled)) => {}
+        ModalListKeyResult::Cancel(InlineEvent::Transient(TransientEvent::Cancelled)) => {}
         other => panic!("expected cancel event, got {other:?}"),
     }
 }
@@ -31,9 +31,9 @@ fn list_modal_tab_moves_forward() {
 
     assert!(matches!(
         result,
-        ModalListKeyResult::Emit(InlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(
-            InlineListSelection::Model(1)
-        ))))
+        ModalListKeyResult::Emit(InlineEvent::Transient(TransientEvent::SelectionChanged(
+            TransientSelectionChange::List(InlineListSelection::Model(1))
+        )))
     ));
     let selection = modal.list.as_ref().and_then(|list| list.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(1)));
@@ -49,9 +49,9 @@ fn list_modal_backtab_moves_backward() {
 
     assert!(matches!(
         result,
-        ModalListKeyResult::Emit(InlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(
-            InlineListSelection::Model(0)
-        ))))
+        ModalListKeyResult::Emit(InlineEvent::Transient(TransientEvent::SelectionChanged(
+            TransientSelectionChange::List(InlineListSelection::Model(0))
+        )))
     ));
     let selection = modal.list.as_ref().and_then(|list| list.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(0)));
@@ -65,9 +65,9 @@ fn digit_key_selects_nth_option_without_submitting() {
     // Two-step: highlight moves (Emit), Enter still confirms.
     assert!(matches!(
         result,
-        ModalListKeyResult::Emit(InlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(
-            InlineListSelection::Model(1)
-        ))))
+        ModalListKeyResult::Emit(InlineEvent::Transient(TransientEvent::SelectionChanged(
+            TransientSelectionChange::List(InlineListSelection::Model(1))
+        )))
     ));
     let selection = modal.list.as_ref().and_then(|list| list.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(1)));
@@ -81,9 +81,9 @@ fn digit_key_skips_separator_row() {
     // The separator carries no number: 3 lands on Deny, not the gap.
     assert!(matches!(
         result,
-        ModalListKeyResult::Emit(InlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(
-            InlineListSelection::Model(2)
-        ))))
+        ModalListKeyResult::Emit(InlineEvent::Transient(TransientEvent::SelectionChanged(
+            TransientSelectionChange::List(InlineListSelection::Model(2))
+        )))
     ));
     let selection = modal.list.as_ref().and_then(|list| list.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(2)));
@@ -139,11 +139,7 @@ fn numbered_shortcuts_gate_covers_empty_and_crowded_lists() {
     let nine: Vec<InlineListItem> = (0..9)
         .map(|index| InlineListItem {
             title: format!("Option {index}"),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::Model(index)),
-            search_value: None,
             ..Default::default()
         })
         .collect();
@@ -154,23 +150,11 @@ fn numbered_shortcuts_gate_covers_empty_and_crowded_lists() {
     let mut ten = (0..10)
         .map(|index| InlineListItem {
             title: format!("Option {index}"),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::Model(index)),
-            search_value: None,
             ..Default::default()
         })
         .collect::<Vec<_>>();
-    ten.push(InlineListItem {
-        title: String::new(),
-        subtitle: None,
-        badge: None,
-        indent: 0,
-        selection: None,
-        search_value: None,
-        ..Default::default()
-    });
+    ten.push(InlineListItem::default());
     let ten = ModalListState::new(ten, None);
     assert!(!ten.numbered_shortcuts(), "crowded lists offer no digits");
 }

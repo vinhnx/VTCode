@@ -106,11 +106,11 @@ pub(super) fn call_key(name: &str, args: &Value) -> String {
 }
 
 impl SourceInspection {
-    pub fn set_mode(&self, mode: InspectionMode) {
+    pub(crate) fn set_mode(&self, mode: InspectionMode) {
         self.0.lock().mode = mode;
     }
 
-    pub fn mode(&self) -> InspectionMode {
+    pub(crate) fn mode(&self) -> InspectionMode {
         self.0.lock().mode
     }
 

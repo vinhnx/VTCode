@@ -63,11 +63,6 @@ impl SystemPromptMode {
             None
         }
     }
-
-    /// Allowed configuration values for validation
-    pub fn allowed_values() -> &'static [&'static str] {
-        &["minimal", "lightweight", "default", "specialized"]
-    }
 }
 
 impl fmt::Display for SystemPromptMode {
@@ -136,11 +131,6 @@ impl ToolDocumentationMode {
             None
         }
     }
-
-    /// Allowed configuration values for validation
-    pub fn allowed_values() -> &'static [&'static str] {
-        &["minimal", "progressive", "full"]
-    }
 }
 
 impl fmt::Display for ToolDocumentationMode {
@@ -164,7 +154,7 @@ impl<'de> Deserialize<'de> for ToolDocumentationMode {
 }
 
 mod shell_profile;
-pub use shell_profile::{ResolvedShellPromptProfile, ShellProfilePlatform, ShellPromptProfile};
+pub use shell_profile::{ResolvedShellPromptProfile, ShellPromptProfile};
 
 /// Verbosity level for model output (GPT-5.4-family and compatible models)
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -200,11 +190,6 @@ impl VerbosityLevel {
         } else {
             None
         }
-    }
-
-    /// Enumerate the allowed configuration values
-    pub fn allowed_values() -> &'static [&'static str] {
-        &["low", "medium", "high"]
     }
 }
 
@@ -262,11 +247,6 @@ impl UiSurfacePreference {
         } else {
             None
         }
-    }
-
-    /// Enumerate the accepted configuration values for validation messaging
-    pub fn allowed_values() -> &'static [&'static str] {
-        &["auto", "alternate", "inline"]
     }
 }
 
@@ -409,38 +389,6 @@ pub enum CapabilityLevel {
     CodeSearch,
 }
 
-/// Session information
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SessionInfo {
-    pub session_id: String,
-    pub start_time: u64,
-    pub total_turns: usize,
-    pub total_decisions: usize,
-    pub error_count: usize,
-}
-
-/// Error information for tracking
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ErrorInfo {
-    error_type: String,
-    message: String,
-    turn_number: usize,
-    recoverable: bool,
-    timestamp: u64,
-}
-
-/// Performance metrics
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct PerformanceMetrics {
-    pub session_duration_seconds: u64,
-    pub total_api_calls: usize,
-    pub total_tokens_used: Option<usize>,
-    pub average_response_time_ms: f64,
-    pub tool_execution_count: usize,
-    pub error_count: usize,
-    pub recovery_success_rate: f64,
-}
-
 /// Analysis depth for workspace analysis
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum AnalysisDepth {
@@ -460,6 +408,7 @@ pub enum OutputFormat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::shell_profile::ShellProfilePlatform;
 
     #[test]
     fn test_reasoning_effort_parse_and_allowed_values_include_max() {
@@ -620,21 +569,6 @@ mod tests {
         // The shared `allowed_values()` lists are the model-facing validation
         // surface; pin them against `parse()` so a rename cannot silently drop
         // a value from the accepted set.
-        for value in SystemPromptMode::allowed_values() {
-            assert!(SystemPromptMode::parse(value).is_some(), "allowed value {value:?} must parse");
-        }
-        for value in ToolDocumentationMode::allowed_values() {
-            assert!(ToolDocumentationMode::parse(value).is_some(), "allowed value {value:?} must parse");
-        }
-        for value in ShellPromptProfile::allowed_values() {
-            assert!(ShellPromptProfile::parse(value).is_some(), "allowed value {value:?} must parse");
-        }
-        for value in VerbosityLevel::allowed_values() {
-            assert!(VerbosityLevel::parse(value).is_some(), "allowed value {value:?} must parse");
-        }
-        for value in UiSurfacePreference::allowed_values() {
-            assert!(UiSurfacePreference::parse(value).is_some(), "allowed value {value:?} must parse");
-        }
     }
 
     /// `ResolvedShellPromptProfile` has no `parse()`, so it is not covered by

@@ -1,5 +1,4 @@
 use crate::acp;
-use crate::permissions::{AcpPermissionPrompter, DefaultPermissionPrompter};
 use crate::tooling::AcpToolRegistry;
 use crate::zed::connection::ConnectionHandle;
 use hashbrown::HashMap;
@@ -43,7 +42,6 @@ pub(crate) struct ZedAgent {
     sessions: Arc<Mutex<HashMap<acp::SessionId, SessionHandle>>>,
     next_session_id: AtomicU64,
     acp_tool_registry: Arc<AcpToolRegistry>,
-    permission_prompter: Arc<dyn AcpPermissionPrompter + Send + Sync>,
     local_tool_registry: CoreToolRegistry,
     file_ops_tool: Option<FileOpsTool>,
     thread_manager: ThreadManager,
@@ -68,8 +66,7 @@ impl ZedAgent {
         let workspace_root = config.workspace.clone();
         let tool_call_delay = tools_config.tool_call_delay();
         let file_ops_tool = if zed_config.tools.list_files {
-            let search_root = workspace_root.clone();
-            Some(FileOpsTool::new(workspace_root.clone(), Arc::new(GrepSearchManager::new(search_root))))
+            Some(FileOpsTool::new(workspace_root.clone(), Arc::new(GrepSearchManager::default())))
         } else {
             None
         };
@@ -101,8 +98,6 @@ impl ZedAgent {
             list_files_enabled,
             local_definitions,
         ));
-        let permission_prompter: Arc<dyn AcpPermissionPrompter + Send + Sync> =
-            Arc::new(DefaultPermissionPrompter::new(Arc::clone(&acp_tool_registry) as Arc<_>));
 
         Self {
             config,
@@ -111,7 +106,6 @@ impl ZedAgent {
             sessions: Arc::new(Mutex::new(HashMap::with_capacity(10))),
             next_session_id: AtomicU64::new(0),
             acp_tool_registry,
-            permission_prompter,
             local_tool_registry: core_tool_registry,
             file_ops_tool,
             thread_manager: ThreadManager::new(),

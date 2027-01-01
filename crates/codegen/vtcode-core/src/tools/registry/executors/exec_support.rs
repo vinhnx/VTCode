@@ -36,7 +36,7 @@ pub(super) const EXEC_INSPECT_SPOOL_MAX_BYTES: usize = 8 * 1024 * 1024;
 /// of expiring the run at 30s and charging a second full-context turn to
 /// continue waiting (Freehand, arXiv:2612.02442 Sec. 5.4). Peek paths keep
 /// [`MAX_EXEC_YIELD_MS`].
-pub(super) const MAX_RUN_YIELD_MS: u64 = vtcode_utility_tool_specs::MAX_EXEC_RUN_YIELD_MS;
+const MAX_RUN_YIELD_MS: u64 = vtcode_utility_tool_specs::MAX_EXEC_RUN_YIELD_MS;
 /// `wait_timeout_seconds` pre-filled into `next_wait_args` for still-running
 /// commands. Generous enough that a typical build completes in one wait call,
 /// while a deadline-expired in-progress session can simply be waited on again.

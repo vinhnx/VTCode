@@ -1,25 +1,6 @@
 use super::*;
 
 #[test]
-fn test_skill_execution_context() {
-    let manifest = SkillManifest {
-        name: "test-skill".to_string(),
-        description: "Test skill".to_string(),
-        vtcode_native: Some(true),
-        ..Default::default()
-    };
-
-    let skill =
-        Skill::new(manifest, PathBuf::from("/tmp"), "Instructions".to_string()).expect("failed to create skill");
-
-    let tools = vec!["file_ops".to_string(), "shell".to_string()];
-    let input = serde_json::json!({"test": "input"});
-
-    let ctx = SkillExecutionContext::new(&skill, input, tools);
-    assert_eq!(ctx.skill_name, "test-skill");
-    assert_eq!(ctx.available_tools.len(), 2);
-}
-#[test]
 fn skill_command_permissions_inject_additional_permissions() {
     let skill = test_skill_with_permissions(Some(SkillPermissionProfile {
         file_system: Some(

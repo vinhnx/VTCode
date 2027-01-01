@@ -23,7 +23,7 @@ use futures::stream;
 use futures::{Sink, Stream, StreamExt};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{ClientJsonRpcMessage, Implementation, ServerCapabilities, ServerConfig, ServerJsonRpcMessage, Tool};
+use rmcp::model::{ClientJsonRpcMessage, Implementation, ServerCapabilities, ServerConfig, ServerJsonRpcMessage};
 use rmcp::transport::sink_stream::SinkStreamTransport;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
@@ -57,7 +57,11 @@ const PROTECTED_RESOURCE_METADATA_PATH: &str = "/.well-known/oauth-protected-res
 
 mod types;
 
-pub use types::{FetchInput, FetchOutput, SearchInput, SearchOutput, SearchResult};
+pub(crate) use types::FetchInput;
+pub(crate) use types::FetchOutput;
+pub(crate) use types::SearchInput;
+pub(crate) use types::SearchOutput;
+pub(crate) use types::SearchResult;
 
 /// Runtime configuration for the remote MCP transport.
 ///
@@ -68,7 +72,7 @@ pub struct RemoteMcpServerConfig {
     /// Canonical external HTTPS URL, normally the legacy `/sse/` endpoint.
     pub public_url: Url,
     /// External authorization server URL advertised in protected-resource metadata.
-    pub authorization_server: Url,
+    pub(crate) authorization_server: Url,
     proxy_bearer_token: Arc<str>,
     /// Optional URL prefix for escaped file citations.
     pub citation_url_prefix: Option<Url>,
@@ -188,22 +192,21 @@ impl RemoteMcpServerConfig {
         Ok(())
     }
 
-    /// Set the citation prefix after parsing it as a URL.
-    pub fn with_citation_url_prefix(mut self, prefix: Option<Url>) -> WebmcpResult<Self> {
-        self.citation_url_prefix = prefix;
-        self.validate()?;
-        Ok(self)
+    fn proxy_bearer_token(&self) -> &str {
+        &self.proxy_bearer_token
     }
 
-    /// Set the separate MCP Origin allowlist.
-    pub fn with_allowed_origins(mut self, origins: Vec<String>) -> WebmcpResult<Self> {
-        self.allowed_origins = origins;
-        self.validate()?;
-        Ok(self)
+    fn metadata_url(&self) -> Url {
+        let mut metadata_url = self.public_url.clone();
+        metadata_url.set_path(PROTECTED_RESOURCE_METADATA_PATH);
+        metadata_url.set_query(None);
+        metadata_url.set_fragment(None);
+        metadata_url
     }
 
+    #[cfg(test)]
     /// Set the search and legacy transport bounds.
-    pub fn with_limits(
+    pub(crate) fn with_limits(
         mut self,
         max_results: usize,
         max_scan_files: usize,
@@ -220,16 +223,12 @@ impl RemoteMcpServerConfig {
         Ok(self)
     }
 
-    fn proxy_bearer_token(&self) -> &str {
-        &self.proxy_bearer_token
-    }
-
-    fn metadata_url(&self) -> Url {
-        let mut metadata_url = self.public_url.clone();
-        metadata_url.set_path(PROTECTED_RESOURCE_METADATA_PATH);
-        metadata_url.set_query(None);
-        metadata_url.set_fragment(None);
-        metadata_url
+    #[cfg(test)]
+    /// Set the citation prefix after parsing it as a URL.
+    pub(crate) fn with_citation_url_prefix(mut self, prefix: Option<Url>) -> WebmcpResult<Self> {
+        self.citation_url_prefix = prefix;
+        self.validate()?;
+        Ok(self)
     }
 }
 
@@ -276,7 +275,7 @@ impl std::fmt::Debug for RemoteMcpHandler {
 #[tool_router]
 impl RemoteMcpHandler {
     /// Create a handler around the shared read-only runtime boundary.
-    pub fn new(adapter: Arc<dyn RuntimeAdapter>, config: Arc<RemoteMcpServerConfig>) -> Self {
+    pub(crate) fn new(adapter: Arc<dyn RuntimeAdapter>, config: Arc<RemoteMcpServerConfig>) -> Self {
         let mut handler = Self::local(adapter, config.companion.clone());
         handler.max_results = config.max_results;
         handler.max_scan_files = config.max_scan_files;
@@ -322,7 +321,8 @@ impl RemoteMcpHandler {
     }
 
     /// Return the exact tool definitions advertised by this handler.
-    pub fn tool_definitions(&self) -> Vec<Tool> {
+    #[cfg(test)]
+    pub(crate) fn tool_definitions(&self) -> Vec<rmcp::model::Tool> {
         self.tool_router.list_all()
     }
 
@@ -550,7 +550,7 @@ impl std::fmt::Debug for RemoteMcpEndpoint {
 
 impl RemoteMcpEndpoint {
     /// Construct the modern Streamable HTTP and legacy HTTP+SSE services.
-    pub fn new(adapter: Arc<dyn RuntimeAdapter>, config: RemoteMcpServerConfig) -> WebmcpResult<Self> {
+    pub(crate) fn new(adapter: Arc<dyn RuntimeAdapter>, config: RemoteMcpServerConfig) -> WebmcpResult<Self> {
         config.validate()?;
         let config = Arc::new(config);
         let service_config = StreamableHttpServerConfig::default()
@@ -576,7 +576,7 @@ impl RemoteMcpEndpoint {
     }
 
     /// Build routes before the containing WebMCP server supplies its state.
-    pub fn routes(self: &Arc<Self>) -> Router<Arc<Self>> {
+    pub(crate) fn routes(self: &Arc<Self>) -> Router<Arc<Self>> {
         Router::new()
             .nest_service("/mcp", self.streamable.clone())
             .route("/sse/", get(legacy_sse_handler))

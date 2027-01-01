@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use anyhow::Result;
 use vtcode_config::OpenAIServiceTier;
 use vtcode_core::config::models::Provider;
@@ -166,11 +164,7 @@ fn reasoning_level_input(level: ReasoningEffortLevel) -> &'static str {
     }
 }
 
-pub(crate) fn prompt_api_key_plain(
-    renderer: &mut AnsiRenderer,
-    selection: &SelectionDetail,
-    _workspace: Option<&Path>,
-) -> Result<()> {
+pub(crate) fn prompt_api_key_plain(renderer: &mut AnsiRenderer, selection: &SelectionDetail) -> Result<()> {
     if matches!(selection.provider_enum, Some(Provider::OpenAI)) {
         renderer.line(
             MessageStyle::Info,
@@ -280,11 +274,7 @@ pub(crate) fn prompt_service_tier_plain(
     Ok(())
 }
 
-pub(crate) fn show_secure_api_modal(
-    renderer: &mut AnsiRenderer,
-    selection: &SelectionDetail,
-    _workspace: Option<&Path>,
-) {
+pub(crate) fn show_secure_api_modal(renderer: &mut AnsiRenderer, selection: &SelectionDetail) {
     let lines = vec![
         "## Provider".to_string(),
         format!("Bring your own key (BYOK) for {}.", selection.provider_label),

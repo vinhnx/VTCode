@@ -4,8 +4,7 @@ use std::str::FromStr;
 use vtcode_config::api_keys::api_key_env_var;
 use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_config::models::{
-    ModelCatalogEntry, ModelId, ModelPricing, Provider, ProviderModelSupport, catalog_provider_keys,
-    model_catalog_entry,
+    ModelCatalogEntry, ModelId, ModelPricing, Provider, ProviderModelSupport, model_catalog_entry,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,17 +107,13 @@ impl ResolvedModel {
         Cow::Borrowed(self.model_id.as_str())
     }
 
-    pub fn pricing(&self) -> Option<ModelPricing> {
+    pub(crate) fn pricing(&self) -> Option<ModelPricing> {
         self.catalog.map(|entry| entry.pricing).filter(|pricing| {
             pricing.input.is_some()
                 || pricing.output.is_some()
                 || pricing.cache_read.is_some()
                 || pricing.cache_write.is_some()
         })
-    }
-
-    pub fn env_key(&self) -> String {
-        self.api_key_env.clone()
     }
 }
 
@@ -251,7 +246,7 @@ impl ModelResolver {
     }
 
     /// Determine model availability using an explicit credential backend.
-    pub fn availability_with_mode(
+    fn availability_with_mode(
         provider: Provider,
         model: &str,
         storage_mode: AuthCredentialsStoreMode,
@@ -260,7 +255,7 @@ impl ModelResolver {
     }
 
     /// Determine availability using a provider-specific credential key name.
-    pub fn availability_with_key(
+    fn availability_with_key(
         provider: Provider,
         model: &str,
         api_key_env: Option<&str>,
@@ -378,15 +373,9 @@ fn parse_provider_override(value: &str) -> Option<Provider> {
 }
 
 fn find_catalog_provider(model: &str) -> Option<(Provider, ModelCatalogEntry)> {
-    let mut matches: Vec<(Provider, ModelCatalogEntry)> = catalog_provider_keys()
-        .iter()
-        .filter_map(|provider_key| {
-            let provider = Provider::from_str(provider_key).ok()?;
-            model_catalog_entry(provider_key, model).map(|entry| (provider, entry))
-        })
-        .collect();
-    matches.sort_by_key(|(provider, _)| provider_precedence(*provider));
-    matches.into_iter().next()
+    PROVIDER_PRECEDENCE
+        .into_iter()
+        .find_map(|provider| Some((provider, model_catalog_entry(provider.name(), model)?)))
 }
 
 fn find_dynamic_provider(model: &str, dynamic_models: &[DynamicModelRef<'_>]) -> Option<Provider> {
@@ -408,33 +397,32 @@ fn has_dynamic_model(provider: Provider, model: &str, dynamic_models: &[DynamicM
         .any(|candidate| candidate.provider == provider && candidate.model_id.eq_ignore_ascii_case(model))
 }
 
-fn provider_precedence(provider: Provider) -> usize {
-    match provider {
-        Provider::OpenAI => 0,
-        Provider::Anthropic => 1,
-        Provider::Gemini => 2,
-        Provider::DeepSeek => 3,
-        Provider::ZAI => 4,
-        Provider::Minimax => 5,
-        Provider::Mistral => 6,
-        Provider::Moonshot => 7,
-        Provider::Meta => 8,
-        Provider::OpenRouter => 9,
-        Provider::HuggingFace => 10,
-        Provider::Copilot => 11,
-        Provider::Ollama => 12,
-        Provider::OllamaCloud => 13,
-        Provider::LmStudio => 14,
-        Provider::LlamaCpp => 15,
-        Provider::MiMo => 18,
-        Provider::Qwen => 19,
-        Provider::StepFun => 20,
-        Provider::XAI => 23,
-        Provider::NVIDIA => 24,
-        Provider::MergeGateway => 25,
-        Provider::Vercel => 26,
-    }
-}
+/// Who wins when several providers list the same model id.
+const PROVIDER_PRECEDENCE: [Provider; 23] = [
+    Provider::OpenAI,
+    Provider::Anthropic,
+    Provider::Gemini,
+    Provider::DeepSeek,
+    Provider::ZAI,
+    Provider::Minimax,
+    Provider::Mistral,
+    Provider::Moonshot,
+    Provider::Meta,
+    Provider::OpenRouter,
+    Provider::HuggingFace,
+    Provider::Copilot,
+    Provider::Ollama,
+    Provider::OllamaCloud,
+    Provider::LmStudio,
+    Provider::LlamaCpp,
+    Provider::MiMo,
+    Provider::Qwen,
+    Provider::StepFun,
+    Provider::XAI,
+    Provider::NVIDIA,
+    Provider::MergeGateway,
+    Provider::Vercel,
+];
 
 fn local_model_requires_remote_auth(provider: Provider, model: &str) -> bool {
     provider == Provider::OllamaCloud
@@ -449,7 +437,7 @@ fn resolved_api_key_env(provider: Provider, api_key_env: Option<&str>) -> String
         .unwrap_or_else(|| api_key_env_var(provider.as_ref()))
 }
 
-pub fn heuristic_provider_from_model(model: &str) -> Option<Provider> {
+fn heuristic_provider_from_model(model: &str) -> Option<Provider> {
     let trimmed = model.trim();
     if trimmed.is_empty() {
         return None;
@@ -654,6 +642,5 @@ mod tests {
         .expect("model");
 
         assert_eq!(resolved.api_key_env, "CORPORATE_OPENAI_KEY");
-        assert_eq!(resolved.env_key(), "CORPORATE_OPENAI_KEY");
     }
 }

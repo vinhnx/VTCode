@@ -10,24 +10,16 @@ fn inject_latest_memory_envelope_rehydrates_resume_history() {
         session_id: "resume-session".to_string(),
         schema_version: Some(SESSION_MEMORY_ENVELOPE_SCHEMA_VERSION),
         summary: "Persisted summary".to_string(),
-        objective: None,
         task_summary: Some("Tracker: - [ ] Follow up".to_string()),
-        spec_summary: None,
-        evaluation_summary: None,
         verification_summary: Some("- [ ] Run cargo nextest".to_string()),
-        constraints: Vec::new(),
         grounded_facts: vec![GroundedFactRecord {
             fact: "Cargo.toml declares vtcode-core".to_string(),
             source: "tool:read_file".to_string(),
         }],
         touched_files: vec!["Cargo.toml".to_string()],
-        open_questions: Vec::new(),
-        verification_todo: Vec::new(),
-        delegation_notes: Vec::new(),
-        pending_intents: Vec::new(),
-        applied_intent_ids: Vec::new(),
         history_artifact_path: Some(".vtcode/history/resume-session_001.jsonl".to_string()),
         generated_at: "2026-03-14T00:00:00Z".to_string(),
+        ..Default::default()
     };
     fs::write(&envelope_path, serde_json::to_string_pretty(&envelope).expect("serialize envelope"))
         .expect("write envelope");
@@ -51,21 +43,8 @@ fn inject_latest_memory_envelope_is_session_scoped() {
             session_id: session_id.to_string(),
             schema_version: Some(SESSION_MEMORY_ENVELOPE_SCHEMA_VERSION),
             summary: summary.to_string(),
-            objective: None,
-            task_summary: None,
-            spec_summary: None,
-            evaluation_summary: None,
-            verification_summary: None,
-            constraints: Vec::new(),
-            grounded_facts: Vec::new(),
-            touched_files: Vec::new(),
-            open_questions: Vec::new(),
-            verification_todo: Vec::new(),
-            delegation_notes: Vec::new(),
-            pending_intents: Vec::new(),
-            applied_intent_ids: Vec::new(),
-            history_artifact_path: None,
             generated_at: "2026-03-14T00:00:00Z".to_string(),
+            ..Default::default()
         };
         fs::write(envelope_path, serde_json::to_string_pretty(&envelope).expect("serialize envelope"))
             .expect("write envelope");
@@ -91,21 +70,8 @@ fn inject_latest_memory_envelope_requires_exact_session_prefix_match() {
             session_id: "session-a".to_string(),
             schema_version: Some(SESSION_MEMORY_ENVELOPE_SCHEMA_VERSION),
             summary: summary.to_string(),
-            objective: None,
-            task_summary: None,
-            spec_summary: None,
-            evaluation_summary: None,
-            verification_summary: None,
-            constraints: Vec::new(),
-            grounded_facts: Vec::new(),
-            touched_files: Vec::new(),
-            open_questions: Vec::new(),
-            verification_todo: Vec::new(),
-            delegation_notes: Vec::new(),
-            pending_intents: Vec::new(),
-            applied_intent_ids: Vec::new(),
-            history_artifact_path: None,
             generated_at: "2026-03-14T00:00:00Z".to_string(),
+            ..Default::default()
         };
         fs::write(history_dir.join(file_name), serde_json::to_string_pretty(&envelope).expect("serialize envelope"))
             .expect("write envelope");
@@ -193,21 +159,8 @@ fn inject_latest_memory_envelope_uses_exact_session_id_when_prefixes_collide() {
             session_id: session_id.to_string(),
             schema_version: Some(SESSION_MEMORY_ENVELOPE_SCHEMA_VERSION),
             summary: summary.to_string(),
-            objective: None,
-            task_summary: None,
-            spec_summary: None,
-            evaluation_summary: None,
-            verification_summary: None,
-            constraints: Vec::new(),
-            grounded_facts: Vec::new(),
-            touched_files: Vec::new(),
-            open_questions: Vec::new(),
-            verification_todo: Vec::new(),
-            delegation_notes: Vec::new(),
-            pending_intents: Vec::new(),
-            applied_intent_ids: Vec::new(),
-            history_artifact_path: None,
             generated_at: "2026-03-14T00:00:00Z".to_string(),
+            ..Default::default()
         };
         let file_name = format!("{}_{suffix}.memory.json", &session_id[..32]);
         fs::write(history_dir.join(file_name), serde_json::to_string_pretty(&envelope).expect("serialize envelope"))

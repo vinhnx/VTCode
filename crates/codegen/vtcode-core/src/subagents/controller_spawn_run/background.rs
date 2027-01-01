@@ -147,9 +147,7 @@ impl SubagentController {
                         pixel_height: 0,
                     },
                     hashbrown::HashMap::new(),
-                    None,
                     hashbrown::HashMap::new(),
-                    false,
                 )
                 .await
         } else {

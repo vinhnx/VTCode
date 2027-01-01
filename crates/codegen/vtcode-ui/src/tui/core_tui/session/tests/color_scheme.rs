@@ -12,7 +12,7 @@ use super::helpers::*;
 fn color_scheme_report_ignored_when_auto_disabled() {
     set_color_scheme_override(Some(ColorScheme::Dark));
     crate::theme::set_active_theme("ciapre").expect("ciapre is a built-in theme");
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.apply_terminal_color_scheme_report(false);
 
@@ -23,7 +23,7 @@ fn color_scheme_report_ignored_when_auto_disabled() {
 fn color_scheme_report_switches_to_matching_theme_when_auto_enabled() {
     set_color_scheme_override(Some(ColorScheme::Dark));
     crate::theme::set_active_theme("ciapre").expect("ciapre is a built-in theme");
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetColorSchemeAuto { enabled: true });
 
     session.apply_terminal_color_scheme_report(false);
@@ -39,7 +39,7 @@ fn color_scheme_report_switches_to_matching_theme_when_auto_enabled() {
 fn color_scheme_report_matching_scheme_is_noop() {
     set_color_scheme_override(Some(ColorScheme::Dark));
     crate::theme::set_active_theme("ciapre").expect("ciapre is a built-in theme");
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetColorSchemeAuto { enabled: true });
 
     session.apply_terminal_color_scheme_report(true);
@@ -62,7 +62,7 @@ fn changing_the_diff_palette_repaints_printed_diffs_and_changing_back_restores_t
         text: text.to_owned(),
         style: Arc::new(InlineTextStyle { color, bg_color, ..InlineTextStyle::default() }),
     };
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.handle_command(InlineCommand::AppendLine {
         kind: InlineMessageKind::Tool,
         segments: vec![
@@ -121,7 +121,7 @@ fn command_output_in_a_marker_color_keeps_it_through_theme_and_palette_changes()
         Color::Rgb(RgbColor(85, 255, 85)),
     ];
     set_diff_palette(DiffPalette::Default);
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     let segment = |text: &str, color| InlineSegment {
         text: text.to_owned(),
         style: Arc::new(InlineTextStyle { color: Some(color), ..InlineTextStyle::default() }),
@@ -161,7 +161,7 @@ fn repainting_the_same_theme_keeps_printed_accents() {
 
     let color = |red| Some(Color::Rgb(RgbColor(red, 20, 30)));
     let theme = |red| InlineTheme { primary: color(red), ..InlineTheme::default() };
-    let mut session = Session::new(theme(10), None, VIEW_ROWS);
+    let mut session = AppSession::new(theme(10), None, VIEW_ROWS);
     session.handle_command(InlineCommand::AppendLine {
         kind: InlineMessageKind::Agent,
         segments: vec![InlineSegment {

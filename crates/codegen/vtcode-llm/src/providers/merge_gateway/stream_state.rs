@@ -9,14 +9,14 @@ pub(crate) fn merge_session_identity(request: &LLMRequest) -> Option<String> {
 #[derive(Default)]
 pub(crate) struct MergeStreamState {
     pub(crate) model: String,
-    pub(crate) content: String,
+    content: String,
     pub(crate) usage: Option<Usage>,
     pub(crate) request_id: Option<String>,
     pub(crate) final_response: Option<LLMResponse>,
-    pub(crate) tool_call_order: Vec<String>,
-    pub(crate) seen_tool_calls: HashSet<String>,
-    pub(crate) tool_call_names: HashMap<String, String>,
-    pub(crate) tool_call_args: HashMap<String, String>,
+    tool_call_order: Vec<String>,
+    seen_tool_calls: HashSet<String>,
+    tool_call_names: HashMap<String, String>,
+    tool_call_args: HashMap<String, String>,
     /// Keep the latest cumulative snapshot as a rollback buffer until the
     /// stream proves that subsequent snapshots extend it.
     pub(crate) native_snapshot: Option<LLMResponse>,
@@ -266,12 +266,8 @@ impl MergeStreamState {
             } else {
                 FinishReason::ToolCalls
             },
-            reasoning: None,
-            reasoning_details: None,
-            tool_references: Vec::new(),
             request_id: self.request_id.clone(),
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         }
     }
 

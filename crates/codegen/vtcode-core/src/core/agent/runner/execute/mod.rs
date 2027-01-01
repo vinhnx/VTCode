@@ -47,14 +47,14 @@ impl Drop for MatrixExecutionCleanup {
 }
 
 /// How the loop proceeds after one turn stage.
-pub(super) enum TurnFlow {
+enum TurnFlow {
     Continue,
     Break,
 }
 
 impl AgentRunner {
     /// Execute a task with this agent
-    pub async fn execute_task(&mut self, task: &Task, contexts: &[ContextItem]) -> Result<TaskResults> {
+    pub(crate) async fn execute_task(&mut self, task: &Task, contexts: &[ContextItem]) -> Result<TaskResults> {
         let _matrix_cleanup = MatrixExecutionCleanup(self.tool_registry.subagent_controller());
         self.tool_registry.begin_tracker_request(false);
         self.tool_registry.begin_patch_recovery_turn();
@@ -159,7 +159,6 @@ impl AgentRunner {
                 let reasoning = match self
                     .resolve_turn_reasoning(turn_reasoning::ResolveReasoning {
                         runtime: &mut runtime,
-                        prompt_bundle: &prompt_bundle,
                         event_recorder: &mut event_recorder,
                         turn_model: &turn_model,
                         turn_reasoning,
@@ -172,12 +171,6 @@ impl AgentRunner {
                     turn_reasoning::ReasoningOutcome::Break => break,
                     turn_reasoning::ReasoningOutcome::Proceed(selection) => selection,
                 };
-                let reasoning_effort = reasoning.reasoning_effort;
-                let capability_prefix_hash = reasoning.capability_prefix_hash;
-                let temperature = reasoning.temperature;
-                let top_p_override = reasoning.top_p_override;
-                let top_k_override = reasoning.top_k_override;
-                let drop_sampling_params = reasoning.drop_sampling_params;
 
                 let assembled = self
                     .assemble_turn_request(turn_request::AssembleRequest {
@@ -190,12 +183,7 @@ impl AgentRunner {
                         estimated,
                         prompt_overhead_tokens,
                         turn,
-                        reasoning_effort,
-                        capability_prefix_hash,
-                        temperature,
-                        top_p_override,
-                        top_k_override,
-                        drop_sampling_params,
+                        reasoning,
                         parallel_tool_config,
                     })
                     .await?;

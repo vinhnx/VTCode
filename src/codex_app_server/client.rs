@@ -92,7 +92,7 @@ impl CodexAppServerClient {
         initialize_connection(&transport, &sidecar_cfg).await?;
 
         let client = Self { transport, events: event_tx, refresh_handler };
-        client.set_refresh_handler(None);
+        client.set_refresh_handler();
         Ok(client)
     }
 
@@ -100,9 +100,9 @@ impl CodexAppServerClient {
         self.events.subscribe()
     }
 
-    pub(crate) fn set_refresh_handler(&self, handler: Option<RefreshHandler>) {
+    fn set_refresh_handler(&self) {
         if let Ok(mut refresh_handler) = self.refresh_handler.lock() {
-            *refresh_handler = handler;
+            *refresh_handler = None;
         }
     }
 
@@ -145,9 +145,8 @@ impl CodexAppServerClient {
         &self,
         thread_id: &str,
         params: CodexThreadRequest,
-        ephemeral: bool,
     ) -> impl Future<Output = Result<CodexThreadEnvelope>> + '_ {
-        let mut request = params.thread_start_params(ephemeral);
+        let mut request = params.thread_start_params(false);
         if let Some(object) = request.as_object_mut() {
             object.insert("threadId".to_string(), Value::String(thread_id.to_string()));
         }
@@ -690,7 +689,7 @@ pub(crate) struct CodexTurn {
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct CodexTurnSteerResponse {
     #[serde(rename = "turnId")]
-    pub(crate) turn_id: String,
+    turn_id: String,
 }
 
 #[expect(
@@ -700,7 +699,7 @@ pub(crate) struct CodexTurnSteerResponse {
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct CodexReviewStartResponse {
     #[serde(rename = "reviewThreadId")]
-    pub(crate) review_thread_id: String,
+    review_thread_id: String,
     pub(crate) turn: CodexTurn,
 }
 
@@ -746,18 +745,18 @@ pub(crate) struct CodexEmptyResponse {}
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct ChatGptAuthTokensRefreshParams {
     #[serde(rename = "previousAccountId", default)]
-    pub(crate) previous_account_id: Option<String>,
-    pub(crate) reason: String,
+    previous_account_id: Option<String>,
+    reason: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub(crate) struct ChatGptAuthTokens {
     #[serde(rename = "accessToken")]
-    pub(crate) access_token: String,
+    access_token: String,
     #[serde(rename = "chatgptAccountId")]
-    pub(crate) chatgpt_account_id: String,
+    chatgpt_account_id: String,
     #[serde(rename = "chatgptPlanType", default)]
-    pub(crate) chatgpt_plan_type: Option<String>,
+    chatgpt_plan_type: Option<String>,
 }
 
 #[cfg(test)]

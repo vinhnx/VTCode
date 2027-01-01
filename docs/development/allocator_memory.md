@@ -108,8 +108,7 @@ Lessons from [Memory-bounded systems and backpressure in Rust](https://totodore.
   that jemalloc does not report as resident: RSS climbs and never falls after a burst, and no allocator metric
   correlates. The jemalloc build therefore exports `thp:never` in its `malloc_conf` (Linux only — jemalloc rejects the
   option where `MADV_HUGEPAGE`/`memcntl` are unavailable). `MALLOC_CONF` still overrides the compiled-in string.
-- **What is counted.** VT Code builds jemalloc with prefixed symbols, so allocations from C dependencies (e.g. bundled
-  SQLite when the optional `sqlite` feature is on) bypass jemalloc. Enabling
+- **What is counted.** VT Code builds jemalloc with prefixed symbols, so allocations from C dependencies bypass jemalloc. Enabling
   `unprefixed_malloc_on_supported_platforms` would cover them, but it also interposes unprefixed `malloc` for the whole
   process and changes the exported config symbol name, so it is not enabled here. Revisit if memory accounting starts
   driving admission decisions.

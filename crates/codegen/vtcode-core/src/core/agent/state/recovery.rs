@@ -1,7 +1,7 @@
 use super::*;
 
 /// Ensure all tool calls have corresponding outputs in the message list.
-pub fn ensure_call_outputs_present(messages: &mut Vec<Message>) {
+pub(crate) fn ensure_call_outputs_present(messages: &mut Vec<Message>) {
     let report = validate_history_invariants(messages);
 
     // Create synthetic outputs for missing calls in reverse order to avoid index shifting
@@ -35,7 +35,7 @@ pub fn ensure_call_outputs_present(messages: &mut Vec<Message>) {
 }
 
 /// Remove outputs without corresponding calls (orphaned outputs) from the message list.
-pub fn remove_orphan_outputs(messages: &mut Vec<Message>) {
+pub(crate) fn remove_orphan_outputs(messages: &mut Vec<Message>) {
     let report = validate_history_invariants(messages);
 
     if report.orphan_outputs.is_empty() {
@@ -65,7 +65,7 @@ pub fn remove_orphan_outputs(messages: &mut Vec<Message>) {
 }
 
 /// Normalize history to enforce call/output pairing invariants.
-pub fn normalize_history(messages: &mut Vec<Message>) {
+pub(crate) fn normalize_history(messages: &mut Vec<Message>) {
     ensure_call_outputs_present(messages);
     remove_orphan_outputs(messages);
 

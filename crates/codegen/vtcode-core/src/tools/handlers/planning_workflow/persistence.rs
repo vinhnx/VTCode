@@ -22,7 +22,6 @@ use crate::utils::file_utils::{ensure_dir_exists, write_file_with_context};
 #[derive(Debug, Clone)]
 pub struct PersistedPlanDraft {
     pub plan_file: PathBuf,
-    pub tracker_file: Option<PathBuf>,
     pub validation: PlanValidationReport,
 }
 
@@ -135,11 +134,7 @@ pub async fn persist_plan_draft(state: &PlanningWorkflowState, plan_markdown: &s
     artifacts.push(TrackerArtifact::new(plan_file.clone(), canonical_plan, "plan file").await?);
     persist_tracker_artifacts(artifacts).await?;
 
-    Ok(PersistedPlanDraft {
-        plan_file,
-        tracker_file: Some(tracker_file_path.clone()),
-        validation,
-    })
+    Ok(PersistedPlanDraft { plan_file, validation })
 }
 
 pub(super) fn resolve_plan_path(workspace_root: &Path, raw_path: &str) -> PathBuf {

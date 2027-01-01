@@ -140,16 +140,17 @@ pub enum SessionProgressPersistenceStatus {
 impl SessionProgressPersistenceStatus {
     /// Return the archive path associated with this checkpoint attempt.
     #[must_use]
-    pub fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         match self {
             Self::Persisted(path) | Self::Throttled(path) | Self::Disabled(path) => path,
         }
     }
 
+    #[cfg(test)]
     /// Return whether this outcome guarantees that the current snapshot was
     /// written to the archive.
     #[must_use]
-    pub fn is_persisted(&self) -> bool {
+    pub(crate) fn is_persisted(&self) -> bool {
         matches!(self, Self::Persisted(_))
     }
 }

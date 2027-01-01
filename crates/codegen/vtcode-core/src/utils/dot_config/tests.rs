@@ -35,7 +35,7 @@ async fn test_dot_manager_initialization() {
     manager.initialize().await.unwrap();
     assert!(config_dir.exists());
     assert!(config_dir.join("cache").exists());
-    assert!(manager.logs_dir().exists());
+    assert!(manager.state_dir.join("logs").exists());
 }
 
 #[tokio::test]
@@ -144,7 +144,12 @@ async fn revoke_workspace_trust_uses_the_canonical_key() {
         .await
         .unwrap();
 
-    assert!(manager.revoke_workspace_trust(&workspace).await.unwrap());
+    assert!(
+        manager
+            .revoke_workspace_trust_key(&workspace_trust_key(&workspace))
+            .await
+            .unwrap()
+    );
     assert_eq!(manager.workspace_trust_level(&workspace).await.unwrap(), None);
     assert!(manager.workspace_trust_entries().await.unwrap().is_empty());
 }

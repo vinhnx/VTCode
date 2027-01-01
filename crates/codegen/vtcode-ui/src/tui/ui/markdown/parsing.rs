@@ -9,7 +9,7 @@ use crate::tui::utils::transcript::{
     has_explicit_path_syntax, quoted_path_ranges, token_ranges, trim_transcript_token_bounds,
 };
 use anstyle::Style;
-use pulldown_cmark::{CodeBlockKind, HeadingLevel, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Tag, TagEnd};
 use std::cmp::max;
 use vtcode_commons::parse_editor_target;
 
@@ -121,8 +121,8 @@ impl MarkdownContext<'_> {
 pub(crate) fn handle_start_tag(tag: &Tag<'_>, ctx: &mut MarkdownContext<'_>) {
     match tag {
         Tag::Paragraph => {}
-        Tag::Heading { level, .. } => {
-            let style = heading_style(*level, ctx.theme_styles, ctx.base_style);
+        Tag::Heading { .. } => {
+            let style = heading_style(ctx.theme_styles, ctx.base_style);
             ctx.style_stack.push(style);
             ctx.ensure_prefix();
         }
@@ -624,7 +624,7 @@ fn ensure_prefix(
     }
 }
 
-fn heading_style(_level: HeadingLevel, theme_styles: &ThemeStyles, base_style: Style) -> Style {
+fn heading_style(theme_styles: &ThemeStyles, base_style: Style) -> Style {
     markdown_bold_accent_style(base_style.bold(), theme_styles, base_style)
 }
 

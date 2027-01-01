@@ -108,84 +108,9 @@ fn builtin_subagents_inner() -> Vec<SubagentSpec> {
         builtin_primary_coordinator_agent(),
         builtin_primary_duck_agent(),
         builtin_plan_agent(),
-        SubagentSpec {
-            name: "default".to_string(),
-            description: "Default inheriting subagent for general delegated work.".to_string(),
-            prompt: BUILTIN_DEFAULT_AGENT.to_string(),
-            tools: None,
-            disallowed_tools: Vec::new(),
-            model: Some("inherit".to_string()),
-            color: Some("blue".to_string()),
-            reasoning_effort: None,
-            permissions: mutating_agent_permissions(),
-            skills: Vec::new(),
-            mcp_servers: Vec::new(),
-            hooks: None,
-            background: false,
-            mode: AgentMode::Subagent,
-            max_turns: None,
-            nickname_candidates: vec!["default".to_string()],
-            initial_prompt: None,
-            memory: None,
-            isolation: None,
-            aliases: Vec::new(),
-            source: SubagentSource::Builtin,
-            file_path: None,
-            warnings: Vec::new(),
-            tool_policy_overrides: BTreeMap::new(),
-        },
-        SubagentSpec {
-            name: "explorer".to_string(),
-            description: "Read-only exploration specialist. Use proactively for code search, file discovery, and repository understanding.".to_string(),
-            prompt: BUILTIN_EXPLORER_AGENT.to_string(),
-            tools: Some(builtin_readonly_tool_ids()),
-            disallowed_tools: builtin_readonly_disallowed_tool_ids(),
-            model: Some("small".to_string()),
-            color: Some("cyan".to_string()),
-            reasoning_effort: Some(ReasoningEffortLevel::Low),
-            permissions: readonly_agent_permissions(),
-            skills: Vec::new(),
-            mcp_servers: Vec::new(),
-            hooks: None,
-            background: false,
-            mode: AgentMode::Subagent,
-            max_turns: None,
-            nickname_candidates: vec!["explorer".to_string(), "explore".to_string(), "search".to_string()],
-            initial_prompt: None,
-            memory: None,
-            isolation: None,
-            aliases: vec!["explore".to_string()],
-            source: SubagentSource::Builtin,
-            file_path: None,
-            warnings: Vec::new(),
-            tool_policy_overrides: BTreeMap::new(),
-        },
-        SubagentSpec {
-            name: "worker".to_string(),
-            description: "Write-capable execution subagent for bounded implementation or multi-step action.".to_string(),
-            prompt: BUILTIN_WORKER_AGENT.to_string(),
-            tools: None,
-            disallowed_tools: Vec::new(),
-            model: Some("inherit".to_string()),
-            color: Some("magenta".to_string()),
-            reasoning_effort: None,
-            permissions: mutating_agent_permissions(),
-            skills: Vec::new(),
-            mcp_servers: Vec::new(),
-            hooks: None,
-            background: false,
-            mode: AgentMode::Subagent,
-            max_turns: None,
-            nickname_candidates: vec!["worker".to_string(), "general".to_string()],
-            initial_prompt: None,
-            memory: None,
-            isolation: None,
-            aliases: vec!["general".to_string(), "general-purpose".to_string()],
-            source: SubagentSource::Builtin,
-            file_path: None,
-            warnings: Vec::new(),
-            tool_policy_overrides: BTreeMap::new(),
-        },
+        SubagentSpec { name: "default".to_string(), description: "Default inheriting subagent for general delegated work.".to_string(), prompt: BUILTIN_DEFAULT_AGENT.to_string(), model: Some("inherit".to_string()), color: Some("blue".to_string()), permissions: mutating_agent_permissions(), mode: AgentMode::Subagent, nickname_candidates: vec!["default".to_string()], source: SubagentSource::Builtin, ..Default::default() },
+        SubagentSpec { name: "explorer".to_string(), description: "Read-only exploration specialist. Use proactively for code search, file discovery, and repository understanding.".to_string(), prompt: BUILTIN_EXPLORER_AGENT.to_string(), tools: Some(builtin_readonly_tool_ids()), disallowed_tools: builtin_readonly_disallowed_tool_ids(), model: Some("small".to_string()), color: Some("cyan".to_string()), reasoning_effort: Some(ReasoningEffortLevel::Low), permissions: readonly_agent_permissions(), mode: AgentMode::Subagent, nickname_candidates: vec!["explorer".to_string(), "explore".to_string(), "search".to_string()], aliases: vec!["explore".to_string()], source: SubagentSource::Builtin, ..Default::default() },
+        SubagentSpec { name: "worker".to_string(), description: "Write-capable execution subagent for bounded implementation or multi-step action.".to_string(), prompt: BUILTIN_WORKER_AGENT.to_string(), model: Some("inherit".to_string()), color: Some("magenta".to_string()), permissions: mutating_agent_permissions(), mode: AgentMode::Subagent, nickname_candidates: vec!["worker".to_string(), "general".to_string()], aliases: vec!["general".to_string(), "general-purpose".to_string()], source: SubagentSource::Builtin, ..Default::default() },
     ]
 }
 
@@ -194,65 +119,28 @@ pub fn builtin_primary_build_agent() -> SubagentSpec {
         name: "build".to_string(),
         description: "Implement changes using configured permissions.".to_string(),
         prompt: BUILTIN_BUILD_PRIMARY_AGENT.to_string(),
-        tools: None,
-        disallowed_tools: Vec::new(),
         model: Some("inherit".to_string()),
         color: Some(ui::AGENT_COLOR_BUILD.to_string()),
-        reasoning_effort: None,
         permissions: mutating_agent_permissions(),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: AgentMode::Primary,
-        max_turns: None,
         nickname_candidates: vec!["build".to_string(), "builder".to_string()],
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
         aliases: vec!["builder".to_string()],
         source: SubagentSource::Builtin,
-        file_path: None,
-        warnings: Vec::new(),
         tool_policy_overrides: {
             let mut m = BTreeMap::new();
             m.insert(tools::EXEC_COMMAND.to_string(), ToolPolicy::Allow);
             m
         },
+        ..Default::default()
     }
 }
 
 pub fn builtin_primary_auto_agent() -> SubagentSpec {
-    SubagentSpec {
-        name: "auto".to_string(),
-        description: "Implement and verify autonomously. Uses automatic agent permissions; sandbox and explicit denies still apply.".to_string(),
-        prompt: BUILTIN_AUTO_PRIMARY_AGENT.to_string(),
-        tools: None,
-        disallowed_tools: Vec::new(),
-        model: Some("inherit".to_string()),
-        color: Some(ui::AGENT_COLOR_AUTO.to_string()),
-        reasoning_effort: None,
-        permissions: auto_agent_permissions(),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
-        mode: AgentMode::Primary,
-        max_turns: None,
-        nickname_candidates: vec!["auto".to_string()],
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
-        aliases: vec!["autonomous".to_string()],
-        source: SubagentSource::Builtin,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: {
+    SubagentSpec { name: "auto".to_string(), description: "Implement and verify autonomously. Uses automatic agent permissions; sandbox and explicit denies still apply.".to_string(), prompt: BUILTIN_AUTO_PRIMARY_AGENT.to_string(), model: Some("inherit".to_string()), color: Some(ui::AGENT_COLOR_AUTO.to_string()), permissions: auto_agent_permissions(), mode: AgentMode::Primary, nickname_candidates: vec!["auto".to_string()], aliases: vec!["autonomous".to_string()], source: SubagentSource::Builtin, tool_policy_overrides: {
             let mut m = BTreeMap::new();
             m.insert(tools::EXEC_COMMAND.to_string(), ToolPolicy::Allow);
             m
-        },
-    }
+        }, ..Default::default() }
 }
 
 /// Opt-in orchestration role; worker permissions remain inherited from the session.
@@ -289,23 +177,12 @@ pub fn builtin_plan_agent() -> SubagentSpec {
         disallowed_tools: builtin_readonly_disallowed_tool_ids(),
         model: Some("inherit".to_string()),
         color: Some(ui::AGENT_COLOR_PLAN.to_string()),
-        reasoning_effort: None,
         permissions: plan_agent_permissions(),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: AgentMode::Primary,
-        max_turns: None,
         nickname_candidates: vec!["plan".to_string(), "planner".to_string()],
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
         aliases: vec!["planner".to_string()],
         source: SubagentSource::Builtin,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: BTreeMap::new(),
+        ..Default::default()
     }
 }
 
@@ -318,23 +195,12 @@ pub fn builtin_primary_duck_agent() -> SubagentSpec {
         disallowed_tools: builtin_readonly_disallowed_tool_ids(),
         model: Some("inherit".to_string()),
         color: Some(ui::AGENT_COLOR_DUCK.to_string()),
-        reasoning_effort: None,
         permissions: readonly_interview_agent_permissions(),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: AgentMode::Primary,
-        max_turns: None,
         nickname_candidates: vec!["duck".to_string()],
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
         aliases: vec!["ask".to_string()],
         source: SubagentSource::Builtin,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: BTreeMap::new(),
+        ..Default::default()
     }
 }
 
@@ -382,7 +248,7 @@ fn builtin_readonly_disallowed_tool_ids() -> Vec<String> {
     Vec::new()
 }
 
-pub(super) fn mutating_agent_permissions() -> AgentPermissionsConfig {
+fn mutating_agent_permissions() -> AgentPermissionsConfig {
     AgentPermissionsConfig::new(PermissionDefault::Ask)
 }
 

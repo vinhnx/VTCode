@@ -168,16 +168,13 @@ static CURATED_GROUPS: &[CuratedSettingsGroup] = &[
             "agent.harness.max_tool_retries",
             "agent.harness.max_parallel_tool_calls",
             "agent.harness.auto_compaction_enabled",
-            "optimization.command_cache.enabled",
             "optimization.file_read_cache.enabled",
-            "optimization.llm_client.enable_response_caching",
             "timeouts.default_ceiling_seconds",
             "timeouts.long_running_command_ceiling_seconds",
             "timeouts.http_request_seconds",
             "telemetry.trajectory_enabled",
             "telemetry.atif_enabled",
             "ui.show_diagnostics_in_transcript",
-            "optimization.profiling.enabled",
         ],
     },
 ];
@@ -321,7 +318,7 @@ pub(super) fn build_settings_items(state: &SettingsPaletteState, draft: &TomlVal
 
 fn append_curated_root_items(items: &mut Vec<InlineListItem>, draft: &TomlValue) {
     for group in curated_groups() {
-        let count = curated_group_items(group, draft, None).len();
+        let count = curated_group_items(group, draft).len();
         let count_label = if count == 1 {
             "editable setting"
         } else {
@@ -356,15 +353,11 @@ fn append_curated_root_items(items: &mut Vec<InlineListItem>, draft: &TomlValue)
     ));
 }
 
-fn curated_group_items(
-    group: &CuratedSettingsGroup,
-    draft: &TomlValue,
-    open_prefix: Option<&str>,
-) -> Vec<InlineListItem> {
+fn curated_group_items(group: &CuratedSettingsGroup, draft: &TomlValue) -> Vec<InlineListItem> {
     group
         .paths
         .iter()
-        .filter_map(|path| curated_setting_item(path, draft, open_prefix))
+        .filter_map(|path| curated_setting_item(path, draft, None))
         .filter(|item| item.selection.is_some())
         .collect()
 }

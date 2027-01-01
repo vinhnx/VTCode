@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::core_tui::app::session::AppSession;
 
 fn row(detail: &str) -> GoalTrackerRow {
     GoalTrackerRow {
@@ -10,7 +11,7 @@ fn row(detail: &str) -> GoalTrackerRow {
     }
 }
 
-fn rendered_rows(session: &mut Session, width: u16, height: u16) -> Vec<String> {
+fn rendered_rows(session: &mut AppSession, width: u16, height: u16) -> Vec<String> {
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| session.render(frame)).unwrap();
     let buffer = terminal.backend().buffer().clone();
@@ -27,7 +28,7 @@ fn rendered_rows(session: &mut Session, width: u16, height: u16) -> Vec<String> 
 
 #[test]
 fn row_renders_directly_above_the_input_and_hides_when_cleared() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     let input_height_without = {
         let _ = rendered_rows(&mut session, 100, 20);
         session.input_area().map(|area| area.height)
@@ -49,7 +50,7 @@ fn row_renders_directly_above_the_input_and_hides_when_cleared() {
 
 #[test]
 fn blank_row_separates_goal_tracker_from_transcript_content() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     for index in 1..=30 {
         session.push_line(
             InlineMessageKind::Agent,
@@ -115,7 +116,7 @@ fn tiny_viewports_keep_the_input_instead_of_the_row() {
     // Both sides of the minimum-viewport boundary, including the top
     // padding row in the tightest showing case.
     for (rows_count, shown) in [(8, false), (11, false), (12, true)] {
-        let mut session = Session::new(InlineTheme::default(), None, rows_count);
+        let mut session = AppSession::new(InlineTheme::default(), None, rows_count);
         session.handle_command(InlineCommand::SetGoalTracker(Some(row("Ship it"))));
         let rows = rendered_rows(&mut session, 80, rows_count);
         assert_eq!(rows.iter().any(|line| line.contains("Goal Pursuing")), shown, "height {rows_count}: {rows:#?}");
@@ -125,7 +126,7 @@ fn tiny_viewports_keep_the_input_instead_of_the_row() {
 
 #[test]
 fn identical_rows_do_not_request_a_redraw() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session.set_goal_tracker(Some(row("Ship it")));
     let _ = rendered_rows(&mut session, 80, 20);
     session.render_state.take_redraw();

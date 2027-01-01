@@ -90,7 +90,7 @@ async fn a_goal_that_stops_also_stops_tracker_work() {
     ] {
         let (_dir, goal_tracker) = active_goal_tracker("Ship it").await;
         let mut stats = SessionStats::default();
-        let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+        let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
         Arc::make_mut(&mut runtime.state.messages).push(vtcode_core::llm::provider::Message::assistant(reply.into()));
         let mut renderer = AnsiRenderer::stdout();
         let goal_at_turn_end = settle_test_goal(&goal_tracker, &stats, &mut renderer, None, Some(reply)).await;

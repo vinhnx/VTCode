@@ -41,7 +41,7 @@ pub(super) fn collect_instruction_activity_paths(
     paths.into_iter().collect()
 }
 
-pub(super) fn collect_paths_from_value(
+fn collect_paths_from_value(
     workspace_root: &Path,
     canonical_workspace: &Path,
     key: Option<&str>,
@@ -74,7 +74,7 @@ pub(super) fn collect_paths_from_value(
     }
 }
 
-pub(super) fn path_like_key(key: &str) -> bool {
+fn path_like_key(key: &str) -> bool {
     matches!(
         key,
         "path"
@@ -92,12 +92,7 @@ pub(super) fn path_like_key(key: &str) -> bool {
     )
 }
 
-pub(super) fn push_activity_path(
-    workspace_root: &Path,
-    canonical_workspace: &Path,
-    raw: &str,
-    paths: &mut BTreeSet<PathBuf>,
-) {
+fn push_activity_path(workspace_root: &Path, canonical_workspace: &Path, raw: &str, paths: &mut BTreeSet<PathBuf>) {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.contains("://") || trimmed.starts_with("untitled:") {
         return;

@@ -23,9 +23,6 @@ pub use expansion::{
     default_plugin_data_dir, expand_placeholders, is_reserved_env_key, resolve_cwd, validate_command_token,
     validate_cwd_form, validate_plugin_relative,
 };
-pub use loader::{
-    FileSystemPluginInstaller, FileSystemPluginLoader, PluginInstaller, PluginLoader, plugin_roots_for,
-    user_plugin_root,
-};
+pub use loader::{install_plugin, plugin_roots_for, remove_plugin, user_plugin_root};
 pub use manifest::{PluginAuthor, PluginManifest};
 pub use mcp::{HttpServerConfig, McpConfig, ServerConfig, SseServerConfig, StdioServerConfig};

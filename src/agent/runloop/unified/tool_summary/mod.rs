@@ -559,10 +559,9 @@ pub(crate) fn render_command_segment(
 fn try_bash_grammar_ansi(command: &str, fallback_color: Color) -> Option<String> {
     let theme_name = syntax_highlight::get_active_syntax_theme();
     let mut segments = Vec::new();
-    for (index, line) in
-        syntax_highlight::highlight_code_to_anstyle_line_segments(command, Some("bash"), theme_name, true)
-            .into_iter()
-            .enumerate()
+    for (index, line) in syntax_highlight::highlight_code_to_anstyle_line_segments(command, Some("bash"), theme_name)
+        .into_iter()
+        .enumerate()
     {
         if index > 0 {
             segments.push((AnsiStyle::new(), "\n".to_owned()));

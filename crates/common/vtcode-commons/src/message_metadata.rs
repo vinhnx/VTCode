@@ -104,7 +104,7 @@ impl MessageMetadata {
     }
 
     /// Create metadata for a synthetic (e.g., recovery/injected) message.
-    pub fn synthetic(timestamp: u64, estimated_tokens: usize) -> Self {
+    fn synthetic(timestamp: u64, estimated_tokens: usize) -> Self {
         Self {
             timestamp,
             importance_score: 0.3,
@@ -164,50 +164,6 @@ impl MessageMetadata {
     pub fn event_item_id(&self) -> Option<&str> {
         self.event_item_id.as_deref()
     }
-
-    /// Mark this message as compressed, recording the original and new token counts.
-    pub fn mark_compressed(&mut self, original_tokens: usize, compressed_tokens: usize) {
-        self.compression_status = CompressionStatus::Compressed {
-            original_token_count: original_tokens,
-            summary_token_count: compressed_tokens,
-        };
-        self.estimated_tokens = compressed_tokens;
-    }
-
-    /// Mark this message as summarized.
-    pub fn mark_summarized(&mut self, original_tokens: usize, summary_tokens: usize) {
-        self.compression_status = CompressionStatus::Summarized {
-            original_token_count: original_tokens,
-            summary_token_count: summary_tokens,
-        };
-        self.estimated_tokens = summary_tokens;
-    }
-
-    /// Set the importance score (clamped to [0.0, 1.0]).
-    pub fn set_importance(&mut self, score: f64) {
-        self.importance_score = score.clamp(0.0, 1.0);
-    }
-
-    /// Returns the original (pre-compression) token count, or the current count
-    /// if the message was never compressed.
-    pub fn original_token_count(&self) -> usize {
-        match self.compression_status {
-            CompressionStatus::Uncompressed => self.estimated_tokens,
-            CompressionStatus::Compressed { original_token_count, .. }
-            | CompressionStatus::Summarized { original_token_count, .. } => original_token_count,
-            CompressionStatus::Dropped => 0,
-        }
-    }
-
-    /// Returns the effective (post-compression) token count.
-    pub fn effective_token_count(&self) -> usize {
-        match self.compression_status {
-            CompressionStatus::Uncompressed => self.estimated_tokens,
-            CompressionStatus::Compressed { summary_token_count, .. }
-            | CompressionStatus::Summarized { summary_token_count, .. } => summary_token_count,
-            CompressionStatus::Dropped => 0,
-        }
-    }
 }
 
 /// Tracks the compression state of a single message in conversation history.
@@ -260,32 +216,6 @@ mod tests {
     fn test_create_llm_response_metadata() {
         let meta = MessageMetadata::llm_response(2000, 150);
         assert!((meta.importance_score - 0.6).abs() < f64::EPSILON);
-    }
-
-    #[test]
-    fn test_mark_compressed() {
-        let mut meta = MessageMetadata::user_input(1000, 200);
-        meta.mark_compressed(200, 50);
-        assert_eq!(meta.estimated_tokens, 50);
-        assert_eq!(meta.effective_token_count(), 50);
-        assert_eq!(meta.original_token_count(), 200);
-    }
-
-    #[test]
-    fn test_mark_summarized() {
-        let mut meta = MessageMetadata::user_input(1000, 300);
-        meta.mark_summarized(300, 30);
-        assert_eq!(meta.effective_token_count(), 30);
-        assert_eq!(meta.original_token_count(), 300);
-    }
-
-    #[test]
-    fn test_set_importance_clamps() {
-        let mut meta = MessageMetadata::user_input(1000, 50);
-        meta.set_importance(1.5);
-        assert!((meta.importance_score - 1.0).abs() < f64::EPSILON);
-        meta.set_importance(-0.5);
-        assert!((meta.importance_score - 0.0).abs() < f64::EPSILON);
     }
 
     #[test]

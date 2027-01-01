@@ -212,7 +212,7 @@ fn parse_dsml_tool_call_raw(text: &str) -> Option<(String, Value)> {
 }
 
 /// Collects DSML invoke regions for stripping.
-pub(super) fn collect_dsml_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
+fn collect_dsml_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
     let mut search_start = 0;
     while let Some(invoke) = find_dsml_tag(text, search_start, "invoke", false) {
         let end = find_dsml_tag(text, invoke.end, "invoke", true).map_or(text.len(), |close| close.end);

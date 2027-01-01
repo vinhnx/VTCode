@@ -45,7 +45,7 @@ impl AppSession {
             Some(TransientSurface::FilePalette) => self.close_file_palette(),
             Some(TransientSurface::SlashPalette) => slash::clear_slash_suggestions(self),
             Some(TransientSurface::LocalAgents) => {
-                self.close_local_agents_drawer(true);
+                self.close_local_agents_drawer();
             }
             None => {}
         }
@@ -60,10 +60,8 @@ impl AppSession {
 
     /// Close the panel, and with it an open viewer. A caller that can emit
     /// events passes on the returned one, which stops the host's stream.
-    pub(crate) fn close_local_agents_drawer(&mut self, clear_auto_opened: bool) -> Option<InlineEvent> {
-        if clear_auto_opened {
-            self.local_agents_auto_opened = false;
-        }
+    pub(crate) fn close_local_agents_drawer(&mut self) -> Option<InlineEvent> {
+        self.local_agents_auto_opened = false;
         let stop_stream = self.close_background_viewer();
         self.local_agents_state.withdraw_stop_question();
         self.close_transient_surface(TransientSurface::LocalAgents);

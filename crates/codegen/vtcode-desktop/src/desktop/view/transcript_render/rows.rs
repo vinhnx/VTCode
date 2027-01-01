@@ -175,7 +175,7 @@ impl DesktopView {
                                 .child(Self::transcript_tool_title(
                                     &item.id,
                                     title.strip_suffix(suffix.as_str()).unwrap_or(&title),
-                                    Self::tool_row_title_color(state, colors),
+                                    Self::tool_row_title_color(colors),
                                     cx.theme().mono_font_family.clone(),
                                 )),
                         )
@@ -239,7 +239,7 @@ impl DesktopView {
                         .child(Self::transcript_tool_title(
                             &item.id,
                             &title,
-                            Self::tool_row_title_color(state, colors),
+                            Self::tool_row_title_color(colors),
                             cx.theme().mono_font_family.clone(),
                         ))
                         .children(status_label)

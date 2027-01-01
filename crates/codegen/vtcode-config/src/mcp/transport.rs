@@ -205,7 +205,7 @@ pub struct McpProviderConfig {
 
 impl McpProviderConfig {
     /// Validate transport destinations before any network connection is made.
-    pub fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         let McpTransportConfig::Http(http) = &self.transport else {
             return Ok(());
         };

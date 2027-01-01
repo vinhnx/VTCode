@@ -21,7 +21,7 @@ pub(in super::super) fn latest_assistant_result_text(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in super::super) enum ExecutionSummaryStatus {
+pub(crate) enum ExecutionSummaryStatus {
     Completed,
     Blocked,
     Failed,
@@ -125,7 +125,7 @@ pub(super) fn checklist_is_review_only(checklist: &serde_json::Value) -> bool {
     })
 }
 
-pub(super) fn pending_checklist_items(checklist: &serde_json::Value) -> Vec<String> {
+fn pending_checklist_items(checklist: &serde_json::Value) -> Vec<String> {
     checklist
         .get("items")
         .and_then(serde_json::Value::as_array)
@@ -138,7 +138,7 @@ pub(super) fn pending_checklist_items(checklist: &serde_json::Value) -> Vec<Stri
         .collect()
 }
 
-pub(super) fn execution_summary_blocker(
+fn execution_summary_blocker(
     result: &TurnLoopResult,
     final_response_was_fallback: bool,
     checklist: Option<&serde_json::Value>,

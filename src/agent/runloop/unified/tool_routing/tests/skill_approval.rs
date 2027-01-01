@@ -14,7 +14,7 @@ async fn check_skill_permission(registry: &ToolRegistry, skill_name: &str) -> To
     ensure_tool_permission(
         PermissionsContextBuilder::new(registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_safety_approval_justification(Some("Tool: load_skill\nRisk level: High".to_string()))
             .build(),
         tools::LOAD_SKILL,

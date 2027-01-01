@@ -41,7 +41,6 @@ pub(super) async fn prepare_session_thread(
         if history_enabled {
             let prepared = prepare_archived_session(
                 resume.listing().clone(),
-                config.workspace.clone(),
                 archive_metadata,
                 resume.intent().clone(),
                 if resume.is_fork() { reserved_archive_id } else { None },
@@ -156,47 +155,6 @@ pub(super) fn persist_primary_agent(
     if let Some(archive) = session_archive.as_mut() {
         archive.set_primary_agent(active_primary_agent.active().name());
     }
-}
-
-/// Persist the turn tail when approved-plan agent selection fails.
-///
-/// Selection failure must stay recoverable (no hard session abort). The
-/// iteration may already have produced history (plan-approval handoff after a
-/// finished turn), so metrics/checkpoint run before `continue` instead of being
-/// skipped until the next successful turn.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "turn-tail context is a flat bag of loop locals"
-)]
-pub(super) async fn record_plan_selection_failure_tail(
-    runtime: &mut AgentRuntime,
-    session_archive: &mut Option<session_archive::SessionArchive>,
-    session_stats: &SessionStats,
-    loaded_skills: &std::sync::Arc<tokio::sync::RwLock<hashbrown::HashMap<String, vtcode_core::skills::types::Skill>>>,
-    next_checkpoint_turn: usize,
-    workspace: &Path,
-    session_id: &str,
-    vt_cfg: Option<&VTCodeConfig>,
-    timeout_secs: u64,
-) {
-    complete_turn_persistence_tail(TurnPersistenceTail {
-        outcome: "aborted",
-        history_snapshot_bytes: 0,
-        timeout_secs,
-        elapsed_ms: 0,
-        blocked_turn: false,
-        attention: Some(session_archive::SessionAttention::Failed),
-        turn_diagnostics: None,
-        runtime,
-        session_archive,
-        next_checkpoint_turn,
-        session_stats,
-        loaded_skills,
-        workspace,
-        session_id,
-        vt_cfg,
-    })
-    .await;
 }
 
 /// Startup planning entry: select the plan primary agent and refresh the

@@ -130,7 +130,7 @@ impl GoalReply {
         self.used_tools || !(woken || session_stats.turn_completion_held)
     }
 
-    pub(super) fn text(&self) -> Option<&str> {
+    fn text(&self) -> Option<&str> {
         self.text.as_deref()
     }
 }
@@ -473,9 +473,7 @@ pub(super) struct PendingGoalAdmission<'a> {
     pub(super) session_stats: &'a mut SessionStats,
     pub(super) can_resume: bool,
     pub(super) pending_approved_plan_execution_input: bool,
-    pub(super) queued_inputs:
-        &'a std::collections::VecDeque<crate::agent::runloop::unified::inline_events::QueuedInput>,
-    pub(super) session: &'a vtcode_ui::tui::app::InlineSession,
+    pub(super) user_input_waits: bool,
     pub(super) tool_registry: &'a ToolRegistry,
     pub(super) goal_tracker: &'a SharedGoalTracker,
     pub(super) runtime: &'a mut AgentRuntime,
@@ -504,8 +502,7 @@ pub(super) async fn admit_pending_goal_continuation(ctx: PendingGoalAdmission<'_
     let id = ctx.pending.take().or(after_agents)?;
     if !ctx.can_resume
         || ctx.pending_approved_plan_execution_input
-        || !ctx.queued_inputs.is_empty()
-        || !ctx.session.events.is_empty()
+        || ctx.user_input_waits
         || ctx.tool_registry.is_planning_active()
     {
         return None;
@@ -517,7 +514,7 @@ pub(super) async fn admit_pending_goal_continuation(ctx: PendingGoalAdmission<'_
 
 /// Insert the reserved goal prompt for preparation. Final admission
 /// ([`admit_goal_turn`]) spends its allowance.
-pub(super) async fn prepare_goal_continuation(
+async fn prepare_goal_continuation(
     goal_tracker: &SharedGoalTracker,
     activation_id: uuid::Uuid,
     runtime: &mut AgentRuntime,

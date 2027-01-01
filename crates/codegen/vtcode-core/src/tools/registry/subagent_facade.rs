@@ -14,7 +14,7 @@ impl ToolRegistry {
         self.subagent_controller.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    pub fn has_subagent_controller(&self) -> bool {
+    pub(crate) fn has_subagent_controller(&self) -> bool {
         self.subagent_controller().is_some()
     }
 }

@@ -18,7 +18,6 @@ use std::sync::Mutex;
 
 enum MapOp<K, V> {
     Insert(K, V),
-    Clear,
 }
 
 impl<K: Eq + Hash + Clone, V: Clone> Absorb<MapOp<K, V>> for HashMap<K, V> {
@@ -27,7 +26,6 @@ impl<K: Eq + Hash + Clone, V: Clone> Absorb<MapOp<K, V>> for HashMap<K, V> {
             MapOp::Insert(k, v) => {
                 self.insert(k.clone(), v.clone());
             }
-            MapOp::Clear => self.clear(),
         }
     }
 
@@ -52,7 +50,7 @@ where
     K: Eq + Hash + Clone + Send + Sync,
     V: Clone + Send + Sync,
 {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let (writer, reader) = left_right::new_from_empty(HashMap::new());
         let factory = reader.factory();
         Self {
@@ -62,7 +60,7 @@ where
     }
 
     /// Lock-free lookup returning a clone of the value.
-    pub fn get<Q>(&self, key: &Q) -> Option<V>
+    pub(crate) fn get<Q>(&self, key: &Q) -> Option<V>
     where
         K: std::borrow::Borrow<Q>,
         Q: Hash + Eq + ?Sized,
@@ -71,7 +69,7 @@ where
         reader.enter().and_then(|map| map.get(key).cloned())
     }
 
-    pub fn insert(&self, key: K, value: V) {
+    pub(crate) fn insert(&self, key: K, value: V) {
         match self.writer.lock() {
             Ok(mut w) => {
                 w.append(MapOp::Insert(key, value));
@@ -81,27 +79,6 @@ where
                 tracing::warn!("LrMap::insert failed due to poisoned mutex: {e}. Write dropped.");
             }
         }
-    }
-
-    pub fn clear(&self) {
-        match self.writer.lock() {
-            Ok(mut w) => {
-                w.append(MapOp::Clear);
-                w.publish();
-            }
-            Err(e) => {
-                tracing::warn!("LrMap::clear failed due to poisoned mutex: {e}. Operation dropped.");
-            }
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        let reader = self.reader_factory.handle();
-        reader.enter().map(|m| m.len()).unwrap_or(0)
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
     }
 }
 
@@ -134,15 +111,6 @@ mod tests {
         map.insert("a".into(), 1);
         map.insert("a".into(), 2);
         assert_eq!(map.get("a"), Some(2));
-    }
-
-    #[test]
-    fn clear_removes_all() {
-        let map: LrMap<String, i32> = LrMap::new();
-        map.insert("a".into(), 1);
-        map.insert("b".into(), 2);
-        map.clear();
-        assert!(map.is_empty());
     }
 
     #[test]

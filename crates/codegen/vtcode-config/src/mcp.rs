@@ -540,19 +540,19 @@ pub struct McpServerConfig {
 
     /// Server transport type
     #[serde(default = "default_mcp_server_transport")]
-    pub transport: McpServerTransport,
+    transport: McpServerTransport,
 
     /// Server identifier
     #[serde(default = "default_mcp_server_name")]
-    pub name: String,
+    name: String,
 
     /// Server version
     #[serde(default = "default_mcp_server_version")]
-    pub version: String,
+    version: String,
 
     /// Tools exposed by the vtcode MCP server
     #[serde(default)]
-    pub exposed_tools: Vec<String>,
+    exposed_tools: Vec<String>,
 }
 
 impl Default for McpServerConfig {

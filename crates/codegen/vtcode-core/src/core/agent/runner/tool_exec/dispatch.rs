@@ -7,8 +7,8 @@ use super::super::tool_rejection::{emit_failed_tool_outputs_for_completed_invoca
 use super::super::tool_types::{PreparedRunnerToolCall, RunnerCallAdmission};
 use super::admission::align_prepared_batches;
 use super::outcome::{
-    apply_tool_failure_halt_policy, apply_tool_success, complete_tool_invocation, record_circuit_transition,
-    record_tool_execution_observation, resolve_tool_call_item, snapshot_circuit_diagnostics,
+    apply_tool_failure_halt_policy, apply_tool_success, complete_tool_invocation, record_tool_execution_observation,
+    resolve_tool_call_item,
 };
 use crate::core::agent::events::ExecEventRecorder;
 use crate::core::agent::harness_kernel::{FallbackRecommendation, PreparedToolBatchKind};
@@ -97,7 +97,6 @@ impl AgentRunner {
             let args = prepared.effective_args.clone();
             let tool_call_item = resolve_tool_call_item(runtime, event_recorder, &name, &args, &tool_call_id);
             let runner = self;
-            let circuit_before = snapshot_circuit_diagnostics(runner, &name);
             let sem = semaphore.clone();
             futures.push(async move {
                 // Acquire a concurrency slot when the cap is in force.  The permit
@@ -121,7 +120,6 @@ impl AgentRunner {
                                     total_duration: Duration::ZERO,
                                     last_error_category: Some(ErrorCategory::ExecutionError),
                                 },
-                                circuit_before,
                             );
                         }
                     }
@@ -130,15 +128,14 @@ impl AgentRunner {
                 };
                 runner.throttle_repeated_tool(&name, &args).await;
                 let execution = runner.execute_prepared_tool_internal(&prepared).await;
-                (name, tool_call_id, args, tool_call_item, execution, circuit_before)
+                (name, tool_call_id, args, tool_call_item, execution)
             });
         }
 
         let results = join_all(futures).await;
         let mut halt = None;
-        for (name, call_id, args, tool_call_item, execution, circuit_before) in results {
+        for (name, call_id, args, tool_call_item, execution) in results {
             record_tool_execution_observation(&mut runtime.state, &name, &execution);
-            record_circuit_transition(self, &runtime.state.error_recovery, &name, circuit_before);
             match execution.result {
                 Ok(result) => {
                     event_recorder.tool_output_started(&tool_call_item.call_item_id, Some(&call_id));
@@ -189,7 +186,6 @@ impl AgentRunner {
                             &args,
                             &tool_call_item,
                             ToolCallStatus::Failed,
-                            None,
                         );
                         let mut failure_ctx = super::super::tool_dispatch_common::build_tool_failure_context(
                             agent_prefix,
@@ -228,7 +224,6 @@ impl AgentRunner {
 
         let tool_call_item = resolve_tool_call_item(runtime, event_recorder, &name, &args, &call.tool_call_id);
         event_recorder.tool_output_started(&tool_call_item.call_item_id, Some(&call.tool_call_id));
-        let circuit_before = snapshot_circuit_diagnostics(self, &name);
 
         self.throttle_repeated_tool(&name, &args).await;
 
@@ -238,7 +233,6 @@ impl AgentRunner {
         match tool_execution.result {
             Ok(result) => {
                 guard.mark_completed();
-                record_circuit_transition(self, &runtime.state.error_recovery, &name, circuit_before);
                 apply_tool_success(
                     self,
                     runtime,
@@ -263,7 +257,6 @@ impl AgentRunner {
 
                 if let Some((res, f_name, f_args)) = fallback_outcome {
                     guard.mark_completed();
-                    record_circuit_transition(self, &runtime.state.error_recovery, &f_name, circuit_before);
                     self.apply_fallback_success(
                         runtime,
                         event_recorder,
@@ -279,7 +272,6 @@ impl AgentRunner {
                 } else {
                     // Main failure and fallback failed / not present
                     guard.mark_completed();
-                    record_circuit_transition(self, &runtime.state.error_recovery, &name, circuit_before);
                     let category = e.category;
                     let should_halt = apply_tool_failure_halt_policy(&mut runtime.state, category);
 
@@ -291,7 +283,6 @@ impl AgentRunner {
                         &args,
                         &tool_call_item,
                         ToolCallStatus::Failed,
-                        None,
                     );
                     let mut failure_ctx = super::super::tool_dispatch_common::build_tool_failure_context(
                         agent_prefix,
@@ -355,7 +346,7 @@ impl AgentRunner {
             BatchEnd::LoopStopped(reason) => self.stop_for_loop(reason, &mut runtime.state),
             BatchEnd::Interrupted => {
                 // Close items the model opened without completing a call.
-                runtime.complete_open_tool_calls(ToolCallStatus::Failed);
+                runtime.complete_open_tool_calls();
                 let lifecycle_events = runtime.take_emitted_events();
                 event_recorder.record_thread_events(lifecycle_events.clone());
                 emit_failed_tool_outputs_for_completed_invocations(

@@ -13,13 +13,10 @@ async fn tool_free_recovery_texts_bypass_verification_accounting() {
     repeated_tool_attempts.consecutive_mutations =
         crate::agent::runloop::unified::turn::tool_outcomes::helpers::BLIND_EDITING_THRESHOLD;
     repeated_tool_attempts.mark_verification_pending();
-    backing
-        .turn_processing_context()
-        .tool_registry
-        .restore_completion_verification_debt();
+    backing.turn_context().tool_registry.restore_completion_verification_debt();
     let mut turn_modified_files = BTreeSet::new();
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("post-tool follow-up failure");
     assert!(ctx.consume_recovery_pass());
     assert!(ctx.in_tool_free_recovery_synthesis());
@@ -53,7 +50,7 @@ async fn refusal_blocks_turn_with_reason_even_during_recovery() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let reason = "The model declined this request (category: cyber).".to_string();
     let blocked_with_reason = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.activate_recovery("loop detector");
         assert!(ctx.consume_recovery_pass());
 
@@ -84,7 +81,7 @@ async fn refusal_blocks_turn_with_reason_even_during_recovery() {
 #[tokio::test]
 async fn recovery_empty_response_emits_fallback_and_completes_turn() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("loop detector");
     assert!(ctx.consume_recovery_pass());
 
@@ -114,7 +111,7 @@ async fn recovery_empty_response_emits_fallback_and_completes_turn() {
 #[tokio::test]
 async fn recovery_empty_response_fallback_stays_concise_without_evidence_dump() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history.push(uni::Message::user("tell me more".to_string()));
     ctx.working_history
         .push(uni::Message::tool_response("call_1".to_string(), "first tool output".to_string()));
@@ -154,7 +151,7 @@ async fn recovery_empty_response_fallback_stays_concise_without_evidence_dump() 
 #[tokio::test]
 async fn recovery_empty_response_fallback_omits_spool_excerpt() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     ctx.working_history
         .push(uni::Message::user("summarize the failed read".to_string()));
@@ -198,7 +195,7 @@ async fn recovery_empty_response_fallback_omits_spool_excerpt() {
 #[tokio::test]
 async fn recovery_retry_empty_response_emits_fallback_and_completes_turn() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.push_system_message("prior context");
     ctx.activate_recovery_with_mode("empty response", RecoveryMode::ToolEnabledRetry);
     assert!(ctx.consume_recovery_pass());
@@ -230,7 +227,7 @@ async fn recovery_retry_empty_response_emits_fallback_and_completes_turn() {
 #[tokio::test]
 async fn recovery_textual_tool_markup_breaks_turn_as_blocked() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("loop detector");
     assert!(ctx.consume_recovery_pass());
 
@@ -275,7 +272,7 @@ async fn empty_response_schedules_tool_enabled_retry_without_prior_tool_activity
     let mut turn_modified_files = BTreeSet::new();
 
     let outcome = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         handle_turn_processing_result(HandleTurnProcessingResultParams {
             ctx: &mut ctx,
             processing_result: TurnProcessingResult::Empty { facts: NoOutputFacts::default() },
@@ -300,7 +297,7 @@ async fn empty_response_after_tool_activity_schedules_tool_free_recovery() {
     let mut turn_modified_files = BTreeSet::new();
 
     let outcome = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history
             .push(uni::Message::assistant("Running cargo fmt now.".to_string()).with_tool_calls(vec![
                 uni::ToolCall::function(
@@ -356,6 +353,6 @@ async fn planning_two_empty_responses_allow_one_synthesis_and_two_corrections() 
             );
         }
     }
-    assert_eq!(backing.turn_processing_context().plan_session.recovery.requests_used, 3);
+    assert_eq!(backing.turn_context().plan_session.recovery.requests_used, 3);
     assert!(backing.last_history_message_contains("Planning needs your input. Saved progress is available."));
 }

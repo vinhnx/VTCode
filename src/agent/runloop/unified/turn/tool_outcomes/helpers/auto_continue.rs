@@ -59,7 +59,7 @@ pub(crate) fn tracker_continue_directive(label: &str, incomplete: &[String]) -> 
 
 /// Recoverable blocked-reason shapes for tracker continuation. Planning uses
 /// its persisted typed outcome and request allowance instead of diagnostics.
-pub(crate) const RECOVERABLE_BLOCK_ALLOW_TOKENS: &[&str] = &[
+const RECOVERABLE_BLOCK_ALLOW_TOKENS: &[&str] = &[
     "recovery fallback",
     "recovery could not confirm",
     "recovery exhausted",
@@ -136,7 +136,7 @@ const TRACKER_AUTO_CONTINUE_EXTRA_DENY_TOKENS: &[&str] = &[
 /// wall-clock or loop budget exhaustion (fresh turn gets fresh execution
 /// budget, so a verifier can run). Other verification blocks (failing
 /// verifier, safety, permission) stay terminal.
-pub(crate) fn is_budget_exhausted_verification_block(lower: &str) -> bool {
+fn is_budget_exhausted_verification_block(lower: &str) -> bool {
     lower.contains("verification is still pending")
         && (lower.contains("wall-clock budget")
             || lower.contains("tool loop budget")

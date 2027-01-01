@@ -192,12 +192,6 @@ impl MessageSendParams {
         }
     }
 
-    /// Set the task ID
-    pub fn with_task_id(mut self, task_id: impl Into<String>) -> Self {
-        self.task_id = Some(task_id.into());
-        self
-    }
-
     /// Set the context ID
     pub fn with_context_id(mut self, context_id: impl Into<String>) -> Self {
         self.context_id = Some(context_id.into());

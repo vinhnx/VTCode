@@ -159,7 +159,7 @@ impl ZedAgent {
     }
 
     /// Branch `parent_id` into a new independent session with copied history.
-    pub(crate) async fn fork_session(&self, parent_id: &SessionId) -> Result<SessionId, SdkError> {
+    async fn fork_session(&self, parent_id: &SessionId) -> Result<SessionId, SdkError> {
         let parent = self
             .session_handle(parent_id)
             .ok_or_else(|| SdkError::invalid_params().data(json!({ "reason": "unknown_session" })))?;
@@ -182,7 +182,7 @@ impl ZedAgent {
     }
 
     /// Drop trailing user turns from a session, keeping `keep_last_turns`.
-    pub(crate) fn rollback_session(&self, session_id: &SessionId, keep_last_turns: u32) -> Result<usize, SdkError> {
+    fn rollback_session(&self, session_id: &SessionId, keep_last_turns: u32) -> Result<usize, SdkError> {
         let session = self
             .session_handle(session_id)
             .ok_or_else(|| SdkError::invalid_params().data(json!({ "reason": "unknown_session" })))?;
@@ -197,7 +197,7 @@ impl ZedAgent {
     }
 
     /// Summarize a session's history in place via the configured model.
-    pub(crate) async fn compact_session(&self, session_id: &SessionId) -> Result<(usize, usize), SdkError> {
+    async fn compact_session(&self, session_id: &SessionId) -> Result<(usize, usize), SdkError> {
         let session = self
             .session_handle(session_id)
             .ok_or_else(|| SdkError::invalid_params().data(json!({ "reason": "unknown_session" })))?;

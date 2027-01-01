@@ -328,7 +328,7 @@ Persist a concrete draft and seed tracker state.
     .await
     .unwrap();
 
-    let tracker_file = persisted.tracker_file.expect("tracker file should exist");
+    let tracker_file = tracker_file_for_plan_file(&persisted.plan_file).expect("tracker file path");
     let plan_content = std::fs::read_to_string(&persisted.plan_file).unwrap();
     let tracker_content = std::fs::read_to_string(&tracker_file).unwrap();
     let global_task =

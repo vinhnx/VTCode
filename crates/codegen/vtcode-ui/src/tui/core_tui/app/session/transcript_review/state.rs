@@ -195,7 +195,7 @@ impl ToolOutputViewerState {
 
     /// Newly measured blocks sit above everything known so far. Shift stored
     /// rows with them so the text on screen does not move.
-    pub(crate) fn rows_added_above(&mut self, added: usize) {
+    fn rows_added_above(&mut self, added: usize) {
         if added == 0 {
             return;
         }
@@ -208,7 +208,7 @@ impl ToolOutputViewerState {
         }
     }
 
-    pub(crate) fn focus_pending_target(&mut self, session: &Session, height: u16) -> bool {
+    fn focus_pending_target(&mut self, session: &Session, height: u16) -> bool {
         let Some(entry) = self
             .focus_target
             .and_then(|target| self.index.position(ReviewBlockKey::Tool(target)))

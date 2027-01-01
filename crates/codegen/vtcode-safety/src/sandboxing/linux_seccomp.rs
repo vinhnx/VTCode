@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn every_default_blocked_syscall_maps_to_a_number() {
-        for name in super::super::policy::BLOCKED_SYSCALLS {
+        for name in super::super::policy::seccomp::BLOCKED_SYSCALLS {
             // iopl/ioperm legitimately do not exist on non-x86_64.
             let x86_only = matches!(*name, "iopl" | "ioperm");
             if x86_only && !cfg!(target_arch = "x86_64") {
@@ -324,7 +324,7 @@ mod tests {
     fn blocked_syscalls_have_no_duplicates() {
         use std::collections::HashSet;
         let mut seen = HashSet::new();
-        for name in super::super::policy::BLOCKED_SYSCALLS {
+        for name in super::super::policy::seccomp::BLOCKED_SYSCALLS {
             assert!(seen.insert(*name), "duplicate BLOCKED_SYSCALLS entry {name:?}");
         }
     }
@@ -362,7 +362,7 @@ mod tests {
     fn primary_rules_block_everything_requested() {
         let profile = SeccompProfile::strict();
         let rules = primary_rules(&profile).unwrap();
-        for name in super::super::policy::BLOCKED_SYSCALLS {
+        for name in super::super::policy::seccomp::BLOCKED_SYSCALLS {
             let Some(nr) = syscall_number(name) else { continue };
             assert!(rules.contains_key(&nr), "syscall {name} missing from primary rules");
         }
@@ -388,7 +388,7 @@ mod tests {
     fn primary_rules_cover_x32_aliased_numbers() {
         let profile = SeccompProfile::strict();
         let rules = primary_rules(&profile).unwrap();
-        for name in super::super::policy::BLOCKED_SYSCALLS {
+        for name in super::super::policy::seccomp::BLOCKED_SYSCALLS {
             let Some(nr) = syscall_number(name) else { continue };
             assert!(
                 rules.contains_key(&(nr | X32_SYSCALL_BIT)),

@@ -387,7 +387,7 @@ fn render_diff_preview_entries(
     Ok(())
 }
 
-pub(crate) fn render_list_dir_output(renderer: &mut AnsiRenderer, val: &Value, _ls_styles: &LsStyles) -> Result<()> {
+pub(crate) fn render_list_dir_output(renderer: &mut AnsiRenderer, val: &Value) -> Result<()> {
     // Get pagination info first
     let count = get_u64(val, "count").unwrap_or(0);
     let total = get_u64(val, "total").unwrap_or(0);
@@ -654,7 +654,7 @@ fn render_diff_content(
     )
 }
 
-pub(super) fn colorize_diff_summary_line(line: &str, _supports_color: bool) -> Option<String> {
+pub(super) fn colorize_diff_summary_line(line: &str) -> Option<String> {
     let trimmed = line.trim_start();
     let is_summary = trimmed.contains(" file changed")
         || trimmed.contains(" files changed")

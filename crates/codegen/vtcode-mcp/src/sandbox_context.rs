@@ -6,8 +6,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use vtcode_config::mcp::McpSandboxOverrideConfig;
-use vtcode_safety::mcp_sandbox::{McpSandboxOverrides, derive_mcp_sandbox_policy};
-use vtcode_safety::sandboxing::{CommandSpec, LinuxSandboxLauncher, SandboxManager, SandboxPolicy};
+use vtcode_safety::mcp_sandbox::derive_mcp_sandbox_policy;
+use vtcode_safety::sandboxing::{CommandSpec, LinuxSandboxLauncher, ResourceLimits, SandboxManager, SandboxPolicy};
 
 /// Sandbox policy and launch context inherited by MCP stdio providers.
 #[derive(Debug, Clone)]
@@ -30,7 +30,8 @@ impl McpSandboxContext {
 
     /// Return the policy carried by this context.
     #[must_use]
-    pub fn policy(&self) -> &SandboxPolicy {
+    #[cfg(test)]
+    fn policy(&self) -> &SandboxPolicy {
         &self.policy
     }
 
@@ -43,22 +44,19 @@ impl McpSandboxContext {
     /// # Errors
     ///
     /// Returns an error when the overrides cannot narrow the parent safely.
-    pub fn narrowed(&self, overrides: &McpSandboxOverrideConfig) -> Result<Self> {
+    fn narrowed(&self, overrides: &McpSandboxOverrideConfig) -> Result<Self> {
         let has_limits = overrides.max_memory_mb.is_some()
             || overrides.max_pids.is_some()
             || overrides.cpu_time_secs.is_some()
             || overrides.timeout_secs.is_some();
-        let defaults = McpSandboxOverrides::default();
-        let narrowed = McpSandboxOverrides {
-            enforce_conservative_limits: has_limits,
-            max_memory_mb: overrides.max_memory_mb.unwrap_or(defaults.max_memory_mb),
-            max_pids: overrides.max_pids.unwrap_or(defaults.max_pids),
-            cpu_time_secs: overrides.cpu_time_secs.unwrap_or(defaults.cpu_time_secs),
-            timeout_secs: overrides.timeout_secs.unwrap_or(defaults.timeout_secs),
-            writable_root: overrides.writable_root.clone(),
-            allowed_endpoints: Vec::new(),
-        };
-        let policy = derive_mcp_sandbox_policy(&self.policy, &narrowed)?;
+        let limits = has_limits.then(|| ResourceLimits {
+            max_memory_mb: overrides.max_memory_mb.unwrap_or(512),
+            max_pids: u32::try_from(overrides.max_pids.unwrap_or(64)).unwrap_or(u32::MAX),
+            max_disk_mb: 1024,
+            cpu_time_secs: overrides.cpu_time_secs.unwrap_or(60),
+            timeout_secs: overrides.timeout_secs.unwrap_or(120),
+        });
+        let policy = derive_mcp_sandbox_policy(&self.policy, overrides.writable_root.as_deref(), limits.as_ref())?;
         Ok(Self {
             policy,
             sandbox_cwd: self.sandbox_cwd.clone(),

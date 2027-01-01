@@ -23,13 +23,13 @@ const RUNTIME_METRICS_ENV: &str = "VTCODE_RUNTIME_METRICS";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct RuntimeSnapshot {
     /// Worker threads configured on the runtime.
-    pub workers_len: usize,
+    workers_len: usize,
     /// Currently alive tasks.
-    pub alive_tasks_len: usize,
+    alive_tasks_len: usize,
     /// Tasks pending in the global (injection) queue.
-    pub global_queue_depth_len: usize,
+    global_queue_depth_len: usize,
     /// Sum of per-worker busy time since runtime creation.
-    pub total_busy: Duration,
+    total_busy: Duration,
 }
 
 /// Returns true when runtime diagnostics logging is enabled.
@@ -38,7 +38,7 @@ pub struct RuntimeSnapshot {
 /// tracing is on (`VTCODE_STARTUP_TRACE`, same canonical set — startup trace
 /// already implies diagnostics).
 #[must_use]
-pub fn runtime_diagnostics_enabled() -> bool {
+fn runtime_diagnostics_enabled() -> bool {
     crate::utils::env_flag_enabled(RUNTIME_METRICS_ENV) || crate::startup_trace::startup_trace_enabled()
 }
 
@@ -62,7 +62,7 @@ pub fn configured_worker_threads() -> Option<usize> {
 
 /// Capture stable counters from a runtime handle.
 #[must_use]
-pub fn snapshot(handle: &Handle) -> RuntimeSnapshot {
+fn snapshot(handle: &Handle) -> RuntimeSnapshot {
     let metrics = handle.metrics();
     RuntimeSnapshot {
         workers_len: metrics.num_workers(),

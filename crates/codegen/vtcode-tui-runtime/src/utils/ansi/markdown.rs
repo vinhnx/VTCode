@@ -159,12 +159,7 @@ impl AnsiRenderer {
         Ok(())
     }
 
-    pub(super) fn write_markdown_line(
-        &mut self,
-        style: MessageStyle,
-        indent: &str,
-        mut line: MarkdownLine,
-    ) -> Result<()> {
+    fn write_markdown_line(&mut self, style: MessageStyle, indent: &str, mut line: MarkdownLine) -> Result<()> {
         if self.silent {
             return Ok(());
         }

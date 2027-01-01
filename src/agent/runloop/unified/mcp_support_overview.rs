@@ -316,6 +316,7 @@ mod tests {
         group_mcp_tools_by_provider_preserving_order,
     };
     use crate::agent::runloop::mcp_events::McpPanelState;
+    use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
     use crate::agent::runloop::welcome::SessionBootstrap;
     use serde_json::json;
     use std::sync::Arc;
@@ -323,7 +324,6 @@ mod tests {
     use vtcode_core::config::mcp::{
         McpClientConfig, McpHttpServerConfig, McpProviderConfig, McpStdioServerConfig, McpTransportConfig,
     };
-    use vtcode_core::exec_policy::AskForApproval;
     use vtcode_core::mcp::McpToolInfo;
     use vtcode_core::tools::registry::ToolRegistry;
     use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
@@ -374,8 +374,7 @@ mod tests {
             name: name.to_string(),
             transport: McpTransportConfig::Stdio(McpStdioServerConfig {
                 command: "vtcode-test-command-that-does-not-exist".to_string(),
-                args: Vec::new(),
-                working_directory: None,
+                ..Default::default()
             }),
             ..McpProviderConfig::default()
         };
@@ -384,7 +383,7 @@ mod tests {
             providers: vec![provider("first"), provider("second")],
             ..McpClientConfig::default()
         };
-        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, Arc::new(|_event| {}));
+        let manager = AsyncMcpManager::new(config, ApprovalPrompts::Ask, Arc::new(|_event| {}));
         manager.start_initialization().expect("start initialization");
         tokio::time::timeout(Duration::from_secs(20), async {
             while !matches!(manager.get_status().await, McpInitStatus::Ready { .. }) {

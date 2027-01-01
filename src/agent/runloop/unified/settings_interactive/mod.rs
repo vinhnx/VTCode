@@ -18,7 +18,8 @@ use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::{ConfigResetRequest, ConfigService, ConfigWriteTarget};
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 use vtcode_ui::tui::app::{
-    InlineListItem, InlineListSearchConfig, InlineListSelection, WizardModalMode, WizardOverlayRequest, WizardStep,
+    Freeform, InlineListItem, InlineListSearchConfig, InlineListSelection, WizardModalMode, WizardOverlayRequest,
+    WizardStep,
 };
 
 use docs::FIELD_DOCS;
@@ -59,11 +60,11 @@ pub(crate) const SETTINGS_MODEL_CONFIG_MAIN_PATH: &str = "model_config.main";
 pub(crate) const ACTION_PICK_MAIN_MODEL: &str = "settings:pick_main_model";
 pub(crate) const ACTION_CONFIGURE_EDITOR: &str = "settings:configure_editor";
 pub(crate) const SETTINGS_ADVANCED_VIEW_PATH: &str = "advanced";
-pub(crate) const SETTINGS_ADVANCED_NESTED_PREFIX: &str = "advanced:";
+const SETTINGS_ADVANCED_NESTED_PREFIX: &str = "advanced:";
 pub(crate) const SETTINGS_GROUP_PREFIX: &str = "group:";
 const RESET_CONFIRMATION_VIEW: &str = "__settings_reset_confirmation";
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub(crate) struct SettingsPaletteState {
     pub(crate) workspace: PathBuf,
     pub(crate) source_path: PathBuf,
@@ -254,13 +255,8 @@ pub(crate) fn create_settings_palette_state(
         source_path,
         source_label,
         draft,
-        view_path: None,
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
         secret_config: vt_snapshot.map(secrets::SecretPaletteConfig::from),
-        status: None,
+        ..Default::default()
     })
 }
 
@@ -278,7 +274,6 @@ pub(crate) fn string_editor_overlay(path: &str, current: String) -> WizardOverla
     WizardOverlayRequest {
         title: "Edit setting".to_string(),
         steps: vec![WizardStep {
-            multi_select: false,
             title: "Value".to_string(),
             question: format!("Enter a new value for `{path}`."),
             items: vec![
@@ -295,13 +290,14 @@ pub(crate) fn string_editor_overlay(path: &str, current: String) -> WizardOverla
                 )
                 .with_search_value("edit value custom response".to_string()),
             ],
-            completed: false,
-            answer: None,
-            allow_freeform: true,
-            freeform_label: Some("Value".to_string()),
-            freeform_placeholder: Some("Type a value".to_string()),
-            mask_input: false,
-            freeform_default: Some(current),
+
+            freeform: Some(Freeform {
+                label: Some("Value".to_string()),
+                placeholder: Some("Type a value".to_string()),
+                default: Some(current),
+                ..Freeform::default()
+            }),
+            ..WizardStep::default()
         }],
         current_step: 0,
         search: None,

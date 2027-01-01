@@ -66,7 +66,7 @@ pub(super) fn parse_codex_toml_subagent(content: &str, source: SubagentSource) -
     Ok(spec)
 }
 
-pub(super) fn subagent_spec_from_json_map(
+fn subagent_spec_from_json_map(
     object: &JsonMap<String, JsonValue>,
     prompt: String,
     source: SubagentSource,
@@ -159,9 +159,8 @@ pub(super) fn subagent_spec_from_json_map(
         isolation,
         aliases,
         source,
-        file_path: None,
         warnings,
-        tool_policy_overrides: BTreeMap::new(),
+        ..Default::default()
     })
 }
 
@@ -198,7 +197,7 @@ pub(super) fn parse_required_permissions(object: &JsonMap<String, JsonValue>) ->
     serde_json::from_value::<AgentPermissionsConfig>(value.clone()).context("failed to parse subagent permissions")
 }
 
-pub(super) fn is_legacy_permission_field(field: &str) -> bool {
+fn is_legacy_permission_field(field: &str) -> bool {
     field
         .strip_prefix("permission")
         .is_some_and(|suffix| matches!(suffix, "Mode" | "_mode"))
@@ -269,7 +268,7 @@ pub(super) fn optional_mcp_servers(value: Option<&JsonValue>) -> Result<Vec<Suba
     }
 }
 
-pub(super) fn parse_mcp_server_value(value: &JsonValue) -> Result<SubagentMcpServer> {
+fn parse_mcp_server_value(value: &JsonValue) -> Result<SubagentMcpServer> {
     match value {
         JsonValue::String(name) => Ok(SubagentMcpServer::Named(name.clone())),
         JsonValue::Object(map) => {
@@ -312,7 +311,7 @@ pub(super) fn optional_hooks(value: Option<&JsonValue>) -> Result<Option<HooksCo
     Ok(Some(config))
 }
 
-pub(super) fn parse_hook_groups(value: &JsonValue) -> Result<Vec<HookGroupConfig>> {
+fn parse_hook_groups(value: &JsonValue) -> Result<Vec<HookGroupConfig>> {
     let groups = value.as_array().ok_or_else(|| anyhow!("hook groups must be arrays"))?;
     let mut parsed = Vec::with_capacity(groups.len());
     for group in groups {
@@ -332,7 +331,7 @@ pub(super) fn parse_hook_groups(value: &JsonValue) -> Result<Vec<HookGroupConfig
     Ok(parsed)
 }
 
-pub(super) fn parse_hook_command(value: &JsonValue) -> Result<HookCommandConfig> {
+fn parse_hook_command(value: &JsonValue) -> Result<HookCommandConfig> {
     let Some(object) = value.as_object() else {
         bail!("hook command must be an object");
     };
@@ -375,9 +374,7 @@ pub(super) fn parse_isolation_mode(value: &str) -> Result<IsolationMode> {
     }
 }
 
-pub(super) fn toml_table_to_json_object(
-    table: &toml::map::Map<String, toml::Value>,
-) -> Result<JsonMap<String, JsonValue>> {
+fn toml_table_to_json_object(table: &toml::map::Map<String, toml::Value>) -> Result<JsonMap<String, JsonValue>> {
     let value = serde_json::to_value(table).context("failed to convert TOML table to JSON")?;
     value
         .as_object()

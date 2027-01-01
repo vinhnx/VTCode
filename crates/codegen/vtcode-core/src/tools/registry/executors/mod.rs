@@ -91,9 +91,7 @@ fn with_command_session_action_default(mut args: Value, action: &'static str) ->
     args
 }
 
-pub(super) fn normalize_write_stdin_args(
-    args: &Value,
-) -> Result<(Value, crate::tools::command_args::WriteStdinDispatch)> {
+fn normalize_write_stdin_args(args: &Value) -> Result<(Value, crate::tools::command_args::WriteStdinDispatch)> {
     let dispatch = crate::tools::command_args::write_stdin_dispatch(args).map_err(|error| anyhow!(error))?;
     let mut args = crate::tools::command_args::normalize_shell_args(args).map_err(|error| anyhow!(error))?;
     let payload = args
@@ -114,12 +112,9 @@ fn annotate_exec_run_response(response: &mut Value, is_git_diff: bool) {
 }
 
 fn acquire_executor_rate_limit(bucket: &str, multiplier: f64) -> Result<()> {
-    let mut guard = crate::tools::rate_limiter::PER_TOOL_RATE_LIMITER
-        .lock()
-        .map_err(|err| anyhow!("per-tool rate limiter poisoned: {err}"))?;
-    guard
-        .try_acquire_for_scaled(bucket, multiplier)
-        .map_err(|e| anyhow!("tool rate limit exceeded for {bucket}: {e}"))
+    crate::tools::rate_limiter::EXECUTOR_RATE_LIMITER
+        .try_acquire_scaled(bucket, multiplier)
+        .map_err(|wait| anyhow!("tool rate limit exceeded for {bucket}; retry in {}ms", wait.as_millis()))
 }
 
 fn parse_action<T>(action_str: &str) -> Result<T>
@@ -212,7 +207,7 @@ impl ToolRegistry {
                 });
             match action.as_str() {
                 "create" => self.cron_create_executor(args).await,
-                "list" => self.cron_list_executor(args).await,
+                "list" => self.cron_list_executor().await,
                 "delete" => self.cron_delete_executor(args).await,
                 other => bail!(
                     "cron: unknown action '{other}'. Use action='create' (schedule a prompt), 'list', or 'delete' (requires id)."
@@ -251,7 +246,7 @@ impl ToolRegistry {
         })
     }
 
-    fn cron_list_executor(&self, _args: Value) -> BoxFuture<'_, Result<Value>> {
+    fn cron_list_executor(&self) -> BoxFuture<'_, Result<Value>> {
         Box::pin(async move {
             Ok(json!({
                 "tasks": self.list_session_tasks(),

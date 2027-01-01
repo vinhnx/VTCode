@@ -1,6 +1,5 @@
 use super::FileOpsTool;
 use crate::tools::file_ops::path_policy::PathSuggestionKind;
-use crate::tools::traits::FileTool;
 use crate::tools::types::ListInput;
 use anyhow::{Result, anyhow};
 use hashbrown::HashSet;
@@ -220,10 +219,7 @@ mod tests {
     use tempfile::TempDir;
 
     fn make_tool(workspace: &TempDir) -> FileOpsTool {
-        FileOpsTool::new(
-            workspace.path().to_path_buf(),
-            Arc::new(GrepSearchManager::new(workspace.path().to_path_buf())),
-        )
+        FileOpsTool::new(workspace.path().to_path_buf(), Arc::new(GrepSearchManager::default()))
     }
 
     fn write_sized(dir: &Path, name: &str, size: usize) {

@@ -374,9 +374,9 @@ pub(crate) fn plan_rejection_history_feedback(error: &PlanArtifactError) -> Stri
 
 #[derive(Debug, Clone)]
 pub(crate) struct ValidatedPlanArtifact {
-    pub(crate) plan_file: PathBuf,
+    plan_file: PathBuf,
     pub(crate) text: String,
-    pub(crate) validation: PlanValidationReport,
+    validation: PlanValidationReport,
 }
 
 #[derive(Debug, Error)]
@@ -398,7 +398,7 @@ pub(crate) enum PlanArtifactError {
 }
 
 impl ValidatedPlanArtifact {
-    pub(crate) fn from_text(plan_file: PathBuf, text: String) -> Result<Self, PlanArtifactError> {
+    fn from_text(plan_file: PathBuf, text: String) -> Result<Self, PlanArtifactError> {
         let validation = validate_plan_content(&text);
         if !validation.is_ready() {
             return Err(PlanArtifactError::Invalid {
@@ -421,8 +421,8 @@ impl ValidatedPlanArtifact {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ApprovedPlanHandoff {
-    pub(crate) plan: ValidatedPlanArtifact,
-    pub(crate) tracker: TaskTrackerHandoff,
+    plan: ValidatedPlanArtifact,
+    tracker: TaskTrackerHandoff,
     pub(crate) target: PlanExecutionTarget,
 }
 

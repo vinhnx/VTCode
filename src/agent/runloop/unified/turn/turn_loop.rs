@@ -9,30 +9,20 @@
 use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::agent::runloop::unified::session_settings::SessionSettingsControl;
 use crate::agent::runloop::welcome::SessionBootstrap;
 use anyhow::Result;
-use tokio::sync::{RwLock, mpsc::UnboundedReceiver};
-use vtcode_core::acp::ToolPermissionCache;
-use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::core::agent::runtime::RuntimeSteering;
-use vtcode_core::core::decision_tracker::DecisionTracker;
-use vtcode_core::core::trajectory::TrajectoryLogger;
+use tokio::sync::mpsc::UnboundedReceiver;
 use vtcode_core::exec::events::Usage as HarnessUsage;
-use vtcode_core::hooks::LifecycleHookEngine;
 use vtcode_core::llm::provider as uni;
-use vtcode_core::tools::{ApprovalRecorder, ToolRegistry, ToolResultCache};
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
-use vtcode_ui::tui::app::{InlineHandle, InlineHeaderContext, InlineSession};
+use vtcode_tui_runtime::utils::ansi::MessageStyle;
+use vtcode_ui::tui::app::InlineHeaderContext;
 
-use crate::agent::runloop::unified::inline_events::harness::{HarnessEventEmitter, turn_started_event};
+use crate::agent::runloop::unified::inline_events::harness::turn_started_event;
 use crate::agent::runloop::unified::planning_workflow::maybe_handle_planning_exit_trigger;
-use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
-use crate::agent::runloop::unified::run_loop_context::{HarnessTurnState, RunLoopContext, TurnPhase};
-use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
+use crate::agent::runloop::unified::run_loop_context::{HarnessTurnState, TurnPhase};
 use crate::agent::runloop::unified::turn::context::TurnLoopResult;
 use crate::agent::runloop::unified::turn::turn_loop_helpers::{
     extract_turn_config, handle_steering_messages, maybe_handle_planning_enter_trigger,
@@ -48,7 +38,8 @@ mod error_arms;
 mod finalization;
 #[path = "turn_loop/loop_guards.rs"]
 mod loop_guards;
-pub(crate) use context::{ActiveSettingsContext, TurnLoopContext, TurnLoopOutcome, effective_vt_cfg};
+use crate::agent::runloop::unified::turn::context::TurnContext;
+pub(crate) use context::{ActiveSettingsContext, TurnLoopOutcome};
 use error_arms::{handle_llm_request_error, handle_response_parse_error, handle_result_handler_error};
 use finalization::{convert_fallback_completion, finalize_turn, normalize_recovery_break};
 use loop_guards::handle_stale_approved_plan_pause;
@@ -98,7 +89,6 @@ mod usage_accounting;
 
 // Using `tool_output_handler::handle_pipeline_output_from_turn_ctx` adapter where needed
 
-use crate::agent::runloop::mcp_events;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::{ANTI_BLIND_EDITING_DIRECTIVE, LoopTracker};
 #[cfg(test)]
 use post_tool_recovery::{
@@ -110,8 +100,6 @@ use recovery_compaction::current_turn_preserve_index;
 #[cfg(test)]
 use usage_accounting::{accumulate_turn_usage, has_turn_usage};
 use usage_accounting::{enforce_response_budget, record_response_usage};
-use vtcode_core::config::types::AgentConfig;
-use vtcode_core::primary_agent::ActivePrimaryAgentState;
 
 /// Max completion tokens for the tool-free recovery synthesis pass.
 ///
@@ -147,8 +135,6 @@ pub(super) const MAX_RECOVERY_RETRIES: u8 = 3;
 pub(super) const RECOVERY_CONTRACT_VIOLATION_REASON: &str =
     "Recovery mode requested a final tool-free synthesis pass, but the model attempted more tool calls.";
 
-// For `TurnLoopContext`, we will reuse the generic `handle_pipeline_output` via an adapter below.
-
 /// Mutable state threaded through every turn-loop iteration phase.
 struct TurnLoopState {
     result: TurnLoopResult,
@@ -164,10 +150,7 @@ struct TurnLoopState {
     repeated_tool_attempts: LoopTracker,
 }
 
-pub(crate) async fn run_turn_loop(
-    working_history: &mut Vec<uni::Message>,
-    mut ctx: TurnLoopContext<'_>,
-) -> Result<TurnLoopOutcome> {
+pub(crate) async fn run_turn_loop(mut ctx: TurnContext<'_>) -> Result<TurnLoopOutcome> {
     // Approval starts implementation with usable validation state, including
     // current-context handoffs. Keep the consumed continuation budgets intact.
     if ctx.harness_state.is_approved_plan_execution() {
@@ -180,11 +163,6 @@ pub(crate) async fn run_turn_loop(
     let stopped_at_text_cap = false;
     let result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let turn_modified_files = BTreeSet::new();
-    // Snapshot the bounded session touched window so the end-of-turn
-    // checkpoint records only files touched during this turn (plus every
-    // modified file below), not stale entries from previous turns.
-    let touched_at_turn_start: std::collections::HashSet<String> =
-        ctx.session_stats.recent_touched_files().into_iter().collect();
     let pending_primary_agent: Option<String> = None;
     let pending_plan_execution_target = None;
     *ctx.auto_finish_planning_attempted = ctx.plan_session.take_recovery_input_pending()
@@ -198,7 +176,7 @@ pub(crate) async fn run_turn_loop(
     ctx.renderer.begin_turn_message_timestamp();
     ctx.set_phase(TurnPhase::Preparing);
     super::turn_loop_helpers::restore_fresh_turn_tool_guidance(
-        working_history,
+        ctx.working_history,
         ctx.harness_state.is_recovery_active()
             || (ctx.is_planning_active() && ctx.plan_session.recovery.research_closed),
     );
@@ -207,11 +185,8 @@ pub(crate) async fn run_turn_loop(
     }
 
     // Optimization: Extract all frequently accessed config values once
-    let mut turn_config = extract_turn_config(
-        effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg),
-        ctx.is_planning_active(),
-        ctx.renderer.supports_inline_ui(),
-    );
+    let mut turn_config =
+        extract_turn_config(ctx.vt_cfg.as_ref(), ctx.is_planning_active(), ctx.renderer.supports_inline_ui());
     if ctx.is_planning_active() {
         ctx.plan_session.start_turn();
         // Planning work starts now: the user request exists, so promote to
@@ -227,7 +202,7 @@ pub(crate) async fn run_turn_loop(
     }
 
     let step_count = 0;
-    let turn_history_start_len = working_history.len();
+    let turn_history_start_len = ctx.working_history.len();
     // Bounded condense-retry counter for truncated planning syntheses (see
     // the re-prompt block after generation). Prevents an oversized plan from
     // looping the turn.
@@ -240,11 +215,12 @@ pub(crate) async fn run_turn_loop(
     }
     if repeated_tool_attempts.verification_is_pending() {
         repeated_tool_attempts.verification_warning_emitted = true;
-        let has_recent_verification_directive = working_history.iter().rev().take(8).any(|message| {
+        let has_recent_verification_directive = ctx.working_history.iter().rev().take(8).any(|message| {
             message.role == uni::MessageRole::System && message.content.as_text().contains(ANTI_BLIND_EDITING_DIRECTIVE)
         });
         if !has_recent_verification_directive {
-            working_history.push(uni::Message::system(ANTI_BLIND_EDITING_DIRECTIVE.to_string()));
+            ctx.working_history
+                .push(uni::Message::system(ANTI_BLIND_EDITING_DIRECTIVE.to_string()));
         }
     }
 
@@ -269,7 +245,7 @@ pub(crate) async fn run_turn_loop(
 
     loop {
         let (active_model, context_budget, provider_name) =
-            match admit_turn_iteration(&mut ctx, working_history, &mut state, &mut turn_config).await? {
+            match admit_turn_iteration(&mut ctx, &mut state, &mut turn_config).await? {
                 IterationAdmission::Proceed { active_model, context_budget, provider_name } => {
                     (active_model, context_budget, provider_name)
                 }
@@ -277,14 +253,13 @@ pub(crate) async fn run_turn_loop(
             };
 
         if matches!(
-            prepare_turn_request(&mut ctx, working_history, &mut state, &active_model, context_budget).await?,
+            prepare_turn_request(&mut ctx, &mut state, &active_model, context_budget).await?,
             PreRequestOutcome::Break
         ) {
             break;
         }
 
         let TurnRequestProceed {
-            mut turn_processing_ctx,
             processing_result,
             response_usage,
             response_streamed,
@@ -293,23 +268,14 @@ pub(crate) async fn run_turn_loop(
             restore_status_right,
             response_has_tool_calls,
             response_content,
-        } = match execute_turn_request(
-            &mut ctx,
-            working_history,
-            &mut state,
-            &turn_config,
-            &active_model,
-            &provider_name,
-        )
-        .await?
-        {
+        } = match execute_turn_request(&mut ctx, &mut state, &turn_config, &active_model, &provider_name).await? {
             TurnRequestPhase::Proceed(proceed) => *proceed,
             TurnRequestPhase::Retry => continue,
             TurnRequestPhase::Break => break,
         };
 
         let processing_result = match run_post_response_gates(
-            &mut turn_processing_ctx,
+            &mut ctx,
             processing_result,
             response_has_tool_calls,
             response_content.as_deref(),
@@ -326,25 +292,12 @@ pub(crate) async fn run_turn_loop(
             PostResponseGates::Break => break,
         };
 
-        let turn_outcome_result = dispatch_tool_result(
-            &mut turn_processing_ctx,
-            processing_result,
-            response_streamed,
-            &mut state,
-            &turn_config,
-        )
-        .await;
+        let turn_outcome_result =
+            dispatch_tool_result(&mut ctx, processing_result, response_streamed, &mut state, &turn_config).await;
         let turn_outcome = match turn_outcome_result {
             Ok(outcome) => outcome,
             Err(err) => {
-                match handle_result_handler_error(
-                    &mut ctx,
-                    working_history,
-                    err,
-                    state.step_count,
-                    state.turn_history_start_len,
-                )
-                .await?
+                match handle_result_handler_error(&mut ctx, err, state.step_count, state.turn_history_start_len).await?
                 {
                     ControlFlow::Continue(()) => continue,
                     ControlFlow::Break(r) => {
@@ -355,16 +308,7 @@ pub(crate) async fn run_turn_loop(
             }
         };
 
-        match apply_turn_outcome(
-            &mut ctx,
-            working_history,
-            turn_outcome,
-            &mut state,
-            tool_free_recovery,
-            &response_usage,
-        )
-        .await?
-        {
+        match apply_turn_outcome(&mut ctx, turn_outcome, &mut state, tool_free_recovery, &response_usage).await? {
             DispatchOutcome::Retry => continue,
             DispatchOutcome::Break => break,
         }
@@ -372,13 +316,11 @@ pub(crate) async fn run_turn_loop(
 
     finalize_turn_loop_outcome(
         &mut ctx,
-        working_history,
         state.result,
         &mut state.pending_primary_agent,
         &mut state.pending_plan_execution_target,
         &mut state.repeated_tool_attempts,
         state.turn_modified_files,
-        &touched_at_turn_start,
         state.turn_history_start_len,
         state.stopped_at_text_cap,
         &state.turn_usage,

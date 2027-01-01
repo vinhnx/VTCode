@@ -82,7 +82,7 @@ async fn active_goal_queues_continue_after_completed_turn() {
     let workspace = tempfile::tempdir().unwrap();
     let registry = ToolRegistry::new_for_schema(workspace.path().to_path_buf()).await;
     let mut stats = SessionStats::default();
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
     let mut renderer = AnsiRenderer::stdout();
     let plan = PlanningWorkflowSessionState::default();
     let outcome = RunLoopTurnLoopResult::Completed { plan_approved_execution_pending: false };
@@ -143,7 +143,7 @@ async fn goal_gate_queues(
     seed_pending: bool,
 ) -> (bool, bool) {
     let mut stats = SessionStats::default();
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
     if seed_pending {
         runtime
             .try_queue_synthetic_follow_up_input("already queued".to_string())
@@ -250,7 +250,7 @@ async fn goal_token_budget_limits_and_idles_without_queueing() {
     let workspace = tempfile::tempdir().unwrap();
     let registry = ToolRegistry::new_for_schema(workspace.path().to_path_buf()).await;
     let mut stats = SessionStats::default();
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
     let mut renderer = AnsiRenderer::stdout();
     let plan = PlanningWorkflowSessionState::default();
     let outcome = completed_turn();
@@ -302,7 +302,7 @@ async fn spent_goal_allowance_pauses_at_settlement_and_resume_restores_it() {
     assert_eq!(goal_tracker.lock().await.claim_auto_continue_turn(max_turns), None, "counter must cap at max");
 
     let mut stats = SessionStats::default();
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
     let mut renderer = AnsiRenderer::stdout();
     let plan = PlanningWorkflowSessionState::default();
     let outcome = completed_turn();
@@ -346,7 +346,7 @@ async fn spent_goal_allowance_pauses_at_settlement_and_resume_restores_it() {
 async fn rejected_goal_continuation_does_not_consume_a_turn() {
     let (_dir, tracker) = active_goal_tracker("Ship it").await;
     let id = tracker.lock().await.active_activation_id().unwrap();
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
     runtime.try_queue_follow_up_input("user input".into()).unwrap();
     let ctrl_c = Arc::new(CtrlCState::new());
     assert!(
@@ -370,7 +370,7 @@ async fn goal_reservation_cannot_survive_a_pause_and_resume_or_a_lowered_budget(
     use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 
     let (_dir, tracker) = active_goal_tracker("Ship it").await;
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
     let ctrl_c = Arc::new(CtrlCState::new());
     let initial = tracker.lock().await.active_activation_id().unwrap();
     let resumed = {
@@ -437,7 +437,7 @@ async fn replacement_goal_does_not_inherit_the_previous_turns_continuation() {
         assert_ne!(guard.active_activation_id(), prior_goal);
     }
 
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
     let flow = run_goal_gate_tail(GoalGateTail {
         session_stats: &mut stats,
         runtime: &mut runtime,
@@ -476,7 +476,7 @@ async fn goal_completion_claim_completes_and_idles_without_queueing() {
     let workspace = tempfile::tempdir().unwrap();
     let registry = ToolRegistry::new_for_schema(workspace.path().to_path_buf()).await;
     let mut stats = SessionStats::default();
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
     Arc::make_mut(&mut runtime.state.messages)
         .push(vtcode_core::llm::provider::Message::assistant("GOAL ACHIEVED: all widgets shipped".into()));
     let mut renderer = AnsiRenderer::stdout();
@@ -746,7 +746,7 @@ async fn admission_charges_every_automatic_turn_and_pauses_when_spent() {
 async fn continuation_prompt_routes_blockers_to_the_stop_markers() {
     let (_dir, tracker) = active_goal_tracker("Ship it").await;
     let id = tracker.lock().await.active_activation_id().unwrap();
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
     let prompt = prepare_goal_continuation(&tracker, id, &mut runtime, &Arc::new(CtrlCState::new()), 1)
         .await
         .unwrap();
@@ -829,40 +829,24 @@ fn a_stall_always_needs_a_repeat() {
     }
 }
 
-fn headless_session() -> vtcode_ui::tui::app::InlineSession {
-    let (command_tx, _command_rx) = tokio::sync::mpsc::unbounded_channel();
-    let (_event_tx, event_rx) = tokio::sync::mpsc::unbounded_channel();
-    vtcode_ui::tui::app::InlineSession {
-        handle: vtcode_ui::tui::app::InlineHandle::new_for_tests(command_tx),
-        events: event_rx,
-        worker: None,
-    }
-}
-
 #[tokio::test]
 async fn pending_goal_continuation_admits_only_on_an_owned_quiet_boundary() {
-    use crate::agent::runloop::unified::inline_events::QueuedInput;
-
     let workspace = tempfile::tempdir().unwrap();
     let registry = ToolRegistry::new_for_schema(workspace.path().to_path_buf()).await;
     let (_goal_dir, goal_tracker) = active_goal_tracker("Ship it").await;
     let activation = goal_tracker.lock().await.active_activation_id().expect("active goal");
     let ctrl_c = Arc::new(CtrlCState::new());
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
-    let mut queued = std::collections::VecDeque::new();
-    let session = headless_session();
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
 
     // A queued user input owns the boundary: the pending id is consumed
     // single-shot even though this turn cannot admit it.
     let mut pending = Some(activation);
-    queued.push_back(QueuedInput::new("user first".into(), None));
     let gated = admit_pending_goal_continuation(PendingGoalAdmission {
         pending: &mut pending,
         session_stats: &mut SessionStats::default(),
         can_resume: true,
         pending_approved_plan_execution_input: false,
-        queued_inputs: &queued,
-        session: &session,
+        user_input_waits: true,
         tool_registry: &registry,
         goal_tracker: &goal_tracker,
         runtime: &mut runtime,
@@ -872,7 +856,6 @@ async fn pending_goal_continuation_admits_only_on_an_owned_quiet_boundary() {
     .await;
     assert!(gated.is_none());
     assert!(pending.is_none(), "a gated continuation must still be consumed");
-    queued.pop_front();
 
     // Quiet boundary: the reserved prompt is prepared with its activation id.
     let mut pending = Some(activation);
@@ -881,8 +864,7 @@ async fn pending_goal_continuation_admits_only_on_an_owned_quiet_boundary() {
         session_stats: &mut SessionStats::default(),
         can_resume: true,
         pending_approved_plan_execution_input: false,
-        queued_inputs: &queued,
-        session: &session,
+        user_input_waits: false,
         tool_registry: &registry,
         goal_tracker: &goal_tracker,
         runtime: &mut runtime,
@@ -907,14 +889,14 @@ async fn follow_up_delivered_after_the_turn_attaches_the_image_it_names() {
     let image = backing.workspace_path().join("Screenshot 1.png");
     std::fs::write(&image, b"\x89PNG\r\n\x1a\nfixture").unwrap();
     let text = format!("check '{}' too", image.display());
-    let turn = backing.turn_loop_context();
+    let turn = backing.turn_context();
     let mut config = turn.config.clone();
     config.provider = "openai".into();
     config.model = vtcode_core::config::constants::models::openai::DEFAULT_MODEL.into();
     let images = SteeredImageInput::new(&config, turn.provider_client.as_ref(), turn.ctrl_c_state, turn.ctrl_c_notify);
 
     for synthetic in [false, true] {
-        let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+        let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
         if synthetic {
             runtime.try_queue_synthetic_follow_up_input(text.clone()).unwrap();
         } else {

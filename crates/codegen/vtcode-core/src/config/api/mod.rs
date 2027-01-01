@@ -105,16 +105,16 @@ pub struct ConfigWriteRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OverrideMetadata {
-    pub source: ConfigLayerSource,
-    pub metadata: ConfigLayerMetadata,
-    pub effective_value: TomlValue,
+    pub(crate) source: ConfigLayerSource,
+    pub(crate) metadata: ConfigLayerMetadata,
+    pub(crate) effective_value: TomlValue,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigWriteResponse {
-    pub merged_version: String,
+    pub(crate) merged_version: String,
     pub written_layer_version: String,
-    pub effective_value: Option<TomlValue>,
+    pub(crate) effective_value: Option<TomlValue>,
     pub overridden_metadata: Option<OverrideMetadata>,
 }
 
@@ -145,15 +145,15 @@ pub struct ConfigResetRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigResetResponse {
     /// Layer that was selected for reset.
-    pub target: ConfigWriteTarget,
+    pub(crate) target: ConfigWriteTarget,
     /// Resolved configuration file that was cleared.
     pub path: PathBuf,
     /// Whether the target file existed before the reset.
     pub had_file: bool,
     /// Version of the selected layer before it was cleared, when loaded.
-    pub previous_layer_version: Option<String>,
+    pub(crate) previous_layer_version: Option<String>,
     /// Fingerprint of the effective layer stack after the reset.
-    pub merged_version: String,
+    pub(crate) merged_version: String,
     /// Effective configuration after the reset.
     pub effective_config: serde_json::Value,
 }

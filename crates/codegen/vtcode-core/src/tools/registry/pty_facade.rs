@@ -1,7 +1,6 @@
 //! PTY-related ToolRegistry accessors.
 
 use std::collections::HashSet;
-use std::future::Future;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -26,30 +25,12 @@ impl ToolRegistry {
         self.pty_sessions.config()
     }
 
-    pub fn can_start_pty_session(&self) -> bool {
-        self.pty_sessions.can_start_session()
-    }
-
-    pub fn start_pty_session(&self) -> Result<pty::PtySessionGuard> {
+    pub(crate) fn start_pty_session(&self) -> Result<pty::PtySessionGuard> {
         self.pty_sessions.start_session()
     }
 
     pub fn active_pty_sessions(&self) -> usize {
         self.pty_sessions.active_sessions()
-    }
-
-    /// Inline-delegating wrapper over [`pty::PtySessionManager::terminate_all_async`].
-    /// Returns the inner future directly to avoid an extra coroutine state machine
-    /// (per the async-state-machine bloat audit, section 16).
-    pub fn terminate_all_pty_sessions_async(&self) -> impl Future<Output = Result<()>> + '_ {
-        self.pty_sessions.terminate_all_async()
-    }
-
-    /// Terminates every exec session, then retires verification bookkeeping
-    /// for the sessions that are actually gone (see
-    /// `Self::terminate_exec_sessions_and_observe_cleanup`).
-    pub async fn terminate_all_exec_sessions_async(&self) -> Result<()> {
-        self.terminate_exec_sessions_and_observe_cleanup(false, false).await
     }
 
     /// Exit-path variant: terminates every exec session with `Immediate` PTY
@@ -227,5 +208,12 @@ impl ToolRegistry {
             .ok()
             .and_then(|g| g.as_ref().map(|c| c.load(std::sync::atomic::Ordering::Relaxed)))
             .unwrap_or(0)
+    }
+
+    /// Terminates every exec session, then retires verification bookkeeping
+    /// for the sessions that are actually gone (see
+    /// `Self::terminate_exec_sessions_and_observe_cleanup`).
+    pub async fn terminate_all_exec_sessions_async(&self) -> Result<()> {
+        self.terminate_exec_sessions_and_observe_cleanup(false, false).await
     }
 }

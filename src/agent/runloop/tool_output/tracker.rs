@@ -65,16 +65,16 @@ impl TrackerLine {
 /// them so the current-task picker prefers actionable leaf rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TrackerRow {
-    pub(crate) text: String,
-    pub(crate) status: TaskItemStatus,
-    pub(crate) leaf: bool,
+    text: String,
+    status: TaskItemStatus,
+    leaf: bool,
 }
 
 /// Current-task marker shared by plan and todo tracker surfaces.
 ///
 /// `»` replaces the old geometric `▶` so the focused row stays readable
 /// on plain terminals while keeping a distinct single-glyph visual.
-pub(crate) const TRACKER_CURRENT_MARKER: &str = "»";
+const TRACKER_CURRENT_MARKER: &str = "»";
 /// Full current-task prefix (`marker + space`) for `strip_prefix`/`starts_with`.
 pub(crate) const TRACKER_CURRENT_PREFIX: &str = "» ";
 

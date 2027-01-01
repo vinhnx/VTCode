@@ -37,7 +37,11 @@ pub fn tracker_was_adopted(history: &[crate::llm::provider::Message]) -> bool {
 }
 
 /// Observe adoption before tool output or conversation history is compacted.
-pub fn tracker_adoption_succeeded(tool_name: &str, args: &serde_json::Value, output: &serde_json::Value) -> bool {
+pub(crate) fn tracker_adoption_succeeded(
+    tool_name: &str,
+    args: &serde_json::Value,
+    output: &serde_json::Value,
+) -> bool {
     use serde_json::Value;
     tool_name == crate::config::constants::tools::TASK_TRACKER
         && output.get("error").is_none()
@@ -287,7 +291,7 @@ fn sentence_defers_answer(sentence: &str) -> bool {
 /// question, unresolved work, a stuck report, a preamble announcing work, or a
 /// safety/policy handoff keeps the reply out, so the run ends
 /// `stopped_no_action` as before instead of reporting success.
-pub fn idle_reply_is_answer(response_text: &str) -> bool {
+pub(crate) fn idle_reply_is_answer(response_text: &str) -> bool {
     let prose = reply_prose(response_text);
     !response_text.trim().is_empty()
         && !prose.contains('?')
@@ -309,7 +313,7 @@ pub(crate) fn review_reply_is_answer(response_text: &str) -> bool {
 }
 
 /// Checks if the agent's response is a candidate for completion handling.
-pub fn check_completion_candidate(response_text: &str) -> bool {
+pub(crate) fn check_completion_candidate(response_text: &str) -> bool {
     // High-confidence terminal markers that strongly indicate intent to stop.
     const COMPLETION_SENTENCES: &[&str] = &[
         "the task is complete",
@@ -447,7 +451,7 @@ fn normalized_section_entry(line: &str) -> &str {
 /// Returns `true` when `response_text` repeats one of the two assistant
 /// replies before the latest one. Detection only; see
 /// [`check_for_response_loop`] for the recorded side effects.
-pub fn is_repeated_response(response_text: &str, session_state: &AgentSessionState) -> bool {
+pub(crate) fn is_repeated_response(response_text: &str, session_state: &AgentSessionState) -> bool {
     if response_text.len() < 10 {
         return false;
     }
@@ -466,7 +470,7 @@ pub fn is_repeated_response(response_text: &str, session_state: &AgentSessionSta
         })
 }
 
-pub fn check_for_response_loop(response_text: &str, session_state: &mut AgentSessionState) -> bool {
+pub(crate) fn check_for_response_loop(response_text: &str, session_state: &mut AgentSessionState) -> bool {
     if is_repeated_response(response_text, session_state) {
         let warning = "Repetitive assistant response detected. Breaking potential loop.".to_string();
         session_state.push_warning(warning);

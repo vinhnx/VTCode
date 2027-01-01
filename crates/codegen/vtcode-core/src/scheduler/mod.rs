@@ -4,9 +4,9 @@ use std::path::Path;
 use vtcode_commons::VtCodePaths;
 use vtcode_commons::utils::parse_bool_env_value;
 
-pub const MAX_SCHEDULED_TASKS: usize = 50;
-pub const SESSION_TASK_EXPIRY_HOURS: i64 = 72;
-pub const DISABLE_CRON_ENV: &str = "VTCODE_DISABLE_CRON";
+pub(crate) const MAX_SCHEDULED_TASKS: usize = 50;
+pub(crate) const SESSION_TASK_EXPIRY_HOURS: i64 = 72;
+pub(crate) const DISABLE_CRON_ENV: &str = "VTCODE_DISABLE_CRON";
 pub const DURABLE_SCHEDULER_RUNTIME_HINT: &str = "Durable tasks fire while VT Code is open, `vtcode schedule serve` is running, or the installed scheduler service is active.";
 
 const SERVICE_NAME: &str = "vtcode-scheduler";
@@ -40,15 +40,12 @@ mod spec;
 mod store;
 
 pub use self::daemon::SchedulerDaemon;
-pub use self::service::{
-    ServiceInstallPlan, ServiceManager, install_service_file, render_launchd_plist, render_service_install_plan,
-    render_systemd_unit, uninstall_service_file,
-};
+pub use self::service::{ServiceInstallPlan, ServiceManager, install_service_file, uninstall_service_file};
+pub(crate) use self::session::parse_local_datetime;
 #[cfg(test)]
 pub(crate) use self::session::resolve_scheduled_workspace_path_with_home;
 pub use self::session::{
-    ScheduleCreateInput, SessionLanguageCommand, SessionScheduler, parse_local_datetime, parse_schedule_create_args,
-    parse_schedule_create_tokens, parse_session_language_command,
+    ScheduleCreateInput, SessionLanguageCommand, SessionScheduler, parse_session_language_command,
 };
 pub use self::spec::{
     Cron5, DueSessionPrompt, FixedInterval, OneShot, ScheduleSpec, ScheduledTaskAction, ScheduledTaskDefinition,

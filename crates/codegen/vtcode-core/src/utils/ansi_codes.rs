@@ -5,8 +5,7 @@
 
 pub use vtcode_commons::ansi_codes::*;
 
-pub fn notify_attention_with_terminal_method(
-    default_enabled: bool,
+pub(crate) fn notify_attention_with_terminal_method(
     message: Option<&str>,
     method: vtcode_config::TerminalNotificationMethod,
 ) {
@@ -18,5 +17,5 @@ pub fn notify_attention_with_terminal_method(
         vtcode_config::TerminalNotificationMethod::Osc9 => NotifyMethodOverride::Osc9,
     };
 
-    notify_attention_with_mode(default_enabled, message, override_mode);
+    notify_attention_with_mode(message, override_mode);
 }

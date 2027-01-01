@@ -4,8 +4,7 @@ Skill types, discovery, loading, and validation for VT Code.
 
 ## Overview
 
-Provides the core skill system including skill manifests, validation, bundling, template rendering, native plugin
-support, and versioning. Integration-point modules remain in `vtcode-core`.
+Provides the core skill system including skill manifests, validation, and template rendering. Integration-point modules remain in `vtcode-core`.
 
 ## Key Modules
 
@@ -14,13 +13,10 @@ support, and versioning. Integration-point modules remain in `vtcode-core`.
 | `types.rs`                | Core types: `Skill`, `SkillManifest`, `SkillContext`, `SkillScope` |
 | `manifest.rs`             | SKILL.md parsing, `SkillYaml`, template generation                 |
 | `authoring.rs`            | Skill authoring, frontmatter parsing, validation                   |
-| `bundle.rs`               | Skill bundling, import/export, index management                    |
 | `container_validation.rs` | Container skills compatibility validation                          |
 | `validation.rs`           | Skill validation rules and reports                                 |
 | `enhanced_validator.rs`   | Comprehensive skill validator                                      |
-| `native_plugin.rs`        | Native plugin loading via `libloading`                             |
 | `system.rs`               | System skills embedding and installation                           |
-| `versioning.rs`           | Skill version resolution and lockfiles                             |
 | `locations.rs`            | Discovery depth, directory budget, and skip-list bounds            |
 | `prompt_integration.rs`   | Skills prompt rendering modes                                      |
 

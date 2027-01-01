@@ -47,7 +47,7 @@ impl FlushableWriter {
     }
 
     /// Flush the internal buffer to disk.
-    pub fn flush(&self) {
+    pub(crate) fn flush(&self) {
         let _ = self.flush_locked();
     }
 

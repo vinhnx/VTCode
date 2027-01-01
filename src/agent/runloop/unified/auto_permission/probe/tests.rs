@@ -107,12 +107,7 @@ impl uni::LLMProvider for ScriptedProvider {
             }),
             usage: self.usage.then(|| usage(311, 2)),
             finish_reason: self.generation_finish.clone(),
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         })
     }
     fn supported_models(&self) -> Vec<String> {

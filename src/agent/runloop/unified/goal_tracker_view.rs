@@ -96,7 +96,7 @@ async fn run_goal_tracker_view(
 /// objective, or once the goal is achieved. An achieved goal leaves the composer
 /// by itself; the tracker, the event log, and the transcript keep it.
 #[must_use]
-pub(crate) fn goal_tracker_row(tracker: &GoalTracker) -> Option<GoalTrackerRow> {
+fn goal_tracker_row(tracker: &GoalTracker) -> Option<GoalTrackerRow> {
     let status = tracker.status()?;
     let snapshot = tracker
         .goal_snapshot()

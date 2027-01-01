@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PodsState {
     /// Schema version for forward-compatible deserialization.
-    pub version: String,
+    pub(crate) version: String,
     /// The currently active pod, or `None` if no pod has been configured.
     #[serde(default)]
-    pub active_pod: Option<PodState>,
+    pub(crate) active_pod: Option<PodState>,
 }
 
 impl Default for PodsState {
@@ -24,23 +24,23 @@ impl Default for PodsState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PodState {
     /// Human-readable pod name.
-    pub name: String,
+    pub(crate) name: String,
     /// SSH connection string (e.g. `"ssh root@192.168.1.10"`).
-    pub ssh: String,
+    pub(crate) ssh: String,
     /// Optional path on the pod where model weights reside.
     #[serde(default)]
-    pub models_path: Option<String>,
+    pub(crate) models_path: Option<String>,
     /// GPU inventory for this pod.
     #[serde(default)]
-    pub gpus: Vec<PodGpu>,
+    pub(crate) gpus: Vec<PodGpu>,
     /// Currently running models keyed by their user-facing name.
     #[serde(default)]
-    pub models: BTreeMap<String, RunningModel>,
+    pub(crate) models: BTreeMap<String, RunningModel>,
 }
 
 impl PodState {
     /// Return the total number of GPUs available on this pod.
-    pub fn gpu_count(&self) -> usize {
+    pub(crate) fn gpu_count(&self) -> usize {
         self.gpus.len()
     }
 }
@@ -49,25 +49,25 @@ impl PodState {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct PodGpu {
     /// Device index as reported by `nvidia-smi`.
-    pub id: u32,
+    pub(crate) id: u32,
     /// GPU product name (e.g. `"NVIDIA A100-SXM4-80GB"`).
-    pub name: String,
+    pub(crate) name: String,
 }
 
 /// Running model metadata stored for later inspection and shutdown.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunningModel {
     /// Hugging Face model identifier.
-    pub model: String,
+    pub(crate) model: String,
     /// Port the vLLM server is listening on.
-    pub port: u16,
+    pub(crate) port: u16,
     /// IDs of GPUs allocated to this model.
     #[serde(default)]
-    pub gpu_ids: Vec<u32>,
+    pub(crate) gpu_ids: Vec<u32>,
     /// Remote process ID.
-    pub pid: u32,
+    pub(crate) pid: u32,
     /// Name of the catalog profile used to launch this model.
-    pub profile: String,
+    pub(crate) profile: String,
 }
 
 /// Pod runtime health classification.

@@ -162,9 +162,7 @@ fn render_diff_content_inline(
             display_buffer.push_str(&raw_line);
         }
 
-        if let Some(summary_line) =
-            colorize_diff_summary_line(&display_buffer, renderer.capabilities().supports_color())
-        {
+        if let Some(summary_line) = colorize_diff_summary_line(&display_buffer) {
             render_preview_line(
                 renderer,
                 &display_buffer,
@@ -300,9 +298,7 @@ fn render_diff_content_side_by_side(
             display_buffer.push_str(&raw_line);
         }
 
-        if let Some(summary_line) =
-            colorize_diff_summary_line(&display_buffer, renderer.capabilities().supports_color())
-        {
+        if let Some(summary_line) = colorize_diff_summary_line(&display_buffer) {
             render_preview_line(
                 renderer,
                 &display_buffer,

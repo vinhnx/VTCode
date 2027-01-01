@@ -17,7 +17,7 @@ use tokio::time::MissedTickBehavior;
 use vtcode_commons::stop_hints::with_stop_hint;
 
 use vtcode_commons::terminal_detection::TerminalType;
-use vtcode_core::config::api_keys::{ApiKeySources, get_api_key_with_mode};
+use vtcode_core::config::api_keys::get_api_key_with_mode;
 use vtcode_core::config::loader::layers::ConfigLayerSource;
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::config::mcp::McpTransportConfig;
@@ -110,7 +110,7 @@ async fn render_auth_usage_status(renderer: &mut AnsiRenderer, ctx: &SessionStat
     let copilot_auth_cfg = ctx.vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
     let copilot_status = probe_auth_status(&copilot_auth_cfg, Some(&ctx.config.workspace)).await;
     let storage_mode = ctx.vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
-    let openai_api_key = get_api_key_with_mode("openai", &ApiKeySources::default(), storage_mode).ok();
+    let openai_api_key = get_api_key_with_mode("openai", storage_mode).ok();
     render_status_heading(renderer, "Authentication info")?;
     renderer.line(
         MessageStyle::Info,
@@ -136,7 +136,7 @@ async fn render_auth_usage_status(renderer: &mut AnsiRenderer, ctx: &SessionStat
         renderer.line(MessageStyle::Info, &format!("  Usage status: {usage_status}"))?;
         renderer.line(MessageStyle::Info, &format!("  ChatGPT plan: {OPENAI_CHATGPT_PLAN_HINT}"))?;
     } else if ctx.config.provider.eq_ignore_ascii_case("openrouter") {
-        let api_key = get_api_key_with_mode("openrouter", &ApiKeySources::default(), storage_mode).ok();
+        let api_key = get_api_key_with_mode("openrouter", storage_mode).ok();
         let usage_status = match openrouter_status {
             vtcode_auth::AuthStatus::Authenticated { .. } => "using OpenRouter OAuth",
             vtcode_auth::AuthStatus::NotAuthenticated if api_key.is_some() => "using OPENROUTER_API_KEY",
@@ -351,38 +351,21 @@ async fn summarize_loaded_agents_sources(
     let agent_config = vt_cfg.map(|cfg| cfg.agent.clone()).unwrap_or_default();
     let appendix =
         load_instruction_appendix(&agent_config, active_instruction_directory, instruction_context_paths).await;
-    let (agents, _) = instruction_memory_map(appendix.as_ref());
-    format_status_path_list(&agents)
+    format_status_path_list(&loaded_agents_paths(appendix.as_ref()))
 }
 
-pub(crate) fn instruction_memory_map(
-    appendix: Option<&vtcode_core::project_doc::InstructionAppendixBundle>,
-) -> (Vec<String>, Vec<String>) {
-    let Some(bundle) = appendix else {
-        return (Vec::new(), Vec::new());
+fn loaded_agents_paths(appendix: Option<&vtcode_core::project_doc::InstructionAppendixBundle>) -> Vec<String> {
+    let Some((bundle, project_doc)) = appendix.and_then(|bundle| Some((bundle, bundle.project_doc.as_ref()?))) else {
+        return Vec::new();
     };
-    let Some(project_doc) = bundle.project_doc.as_ref() else {
-        return (Vec::new(), Vec::new());
-    };
-
-    let agents = project_doc
+    project_doc
         .segments
         .iter()
         .filter(|segment| matches!(segment.source.kind, InstructionSourceKind::Agents))
         .map(|segment| {
             format_instruction_path(&segment.source.path, bundle.project_root.as_path(), bundle.home_dir.as_deref())
         })
-        .collect::<Vec<_>>();
-    let matched_rules = project_doc
-        .segments
-        .iter()
-        .filter(|segment| matches!(segment.source.kind, InstructionSourceKind::Rule) && segment.source.matched)
-        .map(|segment| {
-            format_instruction_path(&segment.source.path, bundle.project_root.as_path(), bundle.home_dir.as_deref())
-        })
-        .collect::<Vec<_>>();
-
-    (agents, matched_rules)
+        .collect()
 }
 
 fn format_status_path_list(paths: &[String]) -> String {
@@ -594,8 +577,8 @@ impl PlaceholderSpinner {
         Self::with_progress(handle, restore_left, restore_right, message, None)
     }
 
-    pub(crate) fn set_defer_restore(&self, defer: bool) {
-        self.defer_restore.store(defer, Ordering::SeqCst);
+    pub(crate) fn set_defer_restore(&self) {
+        self.defer_restore.store(true, Ordering::SeqCst);
     }
 
     pub(crate) fn update_message(&self, message: impl Into<String>) {

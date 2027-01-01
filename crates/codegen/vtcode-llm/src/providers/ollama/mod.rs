@@ -49,8 +49,9 @@ mod response;
 mod stream;
 mod wire;
 
+pub use manage::fetch_ollama_models;
+pub(crate) use manage::fetch_ollama_models_with_auth;
 use manage::{OLLAMA_CONNECTION_ERROR, ensure_oss_ready, ollama_model_name_from_fields};
-pub use manage::{fetch_ollama_models, fetch_ollama_models_with_auth};
 use wire::{OllamaChatRequest, OllamaChatResponse, OllamaErrorResponse};
 mod payload;
 

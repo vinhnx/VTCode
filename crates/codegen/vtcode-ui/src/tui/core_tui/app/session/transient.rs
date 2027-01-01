@@ -148,9 +148,13 @@ impl TransientHost {
     }
 
     /// Queue `surface` directly below `above`, which has to close first.
-    pub(crate) fn show_beneath(&mut self, surface: TransientSurface, above: TransientSurface) {
+    pub(crate) fn show_beneath(&mut self, surface: TransientSurface) {
         self.stack.retain(|entry| entry.surface != surface);
-        let index = self.stack.iter().position(|entry| entry.surface == above).unwrap_or(0);
+        let index = self
+            .stack
+            .iter()
+            .position(|entry| entry.surface == TransientSurface::LocalAgents)
+            .unwrap_or(0);
         self.stack
             .insert(index, TransientEntry::new(surface, TransientStatus::Suspended));
     }

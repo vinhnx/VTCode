@@ -28,7 +28,7 @@ use preview::condense_content;
 #[cfg(test)]
 use preview::{CONDENSE_HEAD_BYTES, CONDENSE_TAIL_BYTES, inspection_preview_content, verification_preview_content};
 
-pub const DEFAULT_SPOOL_THRESHOLD_BYTES: usize = 8_192;
+pub(crate) const DEFAULT_SPOOL_THRESHOLD_BYTES: usize = 8_192;
 
 /// Which retention rules a cleanup pass applies.
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
@@ -50,23 +50,23 @@ impl SpoolCleanupScope {
 pub struct SpoolerConfig {
     /// Enable spooling large outputs to files
     #[serde(default = "default_enabled")]
-    pub enabled: bool,
+    pub(crate) enabled: bool,
 
     /// Threshold in bytes above which outputs are spooled to files
     #[serde(default = "default_threshold")]
-    pub threshold_bytes: usize,
+    pub(crate) threshold_bytes: usize,
 
     /// Maximum number of spooled files to keep
     #[serde(default = "default_max_files")]
-    pub max_files: usize,
+    pub(crate) max_files: usize,
 
     /// Maximum age in seconds before cleanup removes a spooled file
     #[serde(default = "default_max_age_secs")]
-    pub max_age_secs: u64,
+    pub(crate) max_age_secs: u64,
 
     /// Whether to include file reference in truncated output
     #[serde(default = "default_include_reference")]
-    pub include_file_reference: bool,
+    pub(crate) include_file_reference: bool,
 }
 
 fn default_enabled() -> bool {
@@ -105,17 +105,13 @@ impl Default for SpoolerConfig {
 #[derive(Debug, Clone)]
 pub struct SpoolResult {
     /// Path to the spooled file (relative to workspace)
-    pub file_path: PathBuf,
+    pub(crate) file_path: PathBuf,
     /// Original size in bytes
-    pub original_bytes: usize,
-    /// Exact number of bytes committed to the immutable spool.
-    pub byte_count: u64,
+    pub(crate) original_bytes: usize,
     /// SHA-256 digest of the committed bytes.
-    pub sha256: String,
-    /// Lifecycle state of this spool reference.
-    pub state: SpoolState,
+    pub(crate) sha256: String,
     /// Full content written to the spool file
-    pub content: String,
+    pub(crate) content: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,7 +177,7 @@ pub struct SpooledOutputReference<'a> {
 
 impl<'a> SpooledOutputReference<'a> {
     #[must_use]
-    pub fn recognizes_path(path: &Path) -> bool {
+    pub(crate) fn recognizes_path(path: &Path) -> bool {
         vtcode_commons::tool_intent::is_tool_output_spool_path(path, true)
     }
 
@@ -390,12 +386,13 @@ pub struct ToolOutputSpooler {
 
 impl ToolOutputSpooler {
     /// Create a new spooler for the given workspace
-    pub fn new(workspace_root: &Path) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(workspace_root: &Path) -> Self {
         Self::with_config(workspace_root, SpoolerConfig::default())
     }
 
     /// Create a new spooler with custom configuration
-    pub fn with_config(workspace_root: &Path, config: SpoolerConfig) -> Self {
+    pub(crate) fn with_config(workspace_root: &Path, config: SpoolerConfig) -> Self {
         let output_dir = workspace_root.join(TOOL_OUTPUT_DIR);
 
         let max_files = config.max_files;
@@ -410,7 +407,7 @@ impl ToolOutputSpooler {
     }
 
     /// Check if a value should be spooled based on size
-    pub fn should_spool(&self, value: &Value) -> bool {
+    pub(crate) fn should_spool(&self, value: &Value) -> bool {
         if !self.config.enabled {
             return false;
         }
@@ -437,7 +434,7 @@ impl ToolOutputSpooler {
     }
 
     /// Spool a tool output to a file and return a reference
-    pub async fn spool_output(&self, tool_name: &str, value: &Value, is_mcp: bool) -> Result<SpoolResult> {
+    pub(crate) async fn spool_output(&self, tool_name: &str, value: &Value, is_mcp: bool) -> Result<SpoolResult> {
         // Generate a collision-resistant filename. Creation below is
         // exclusive, so an existing immutable spool can never be truncated.
         let timestamp = std::time::SystemTime::now()
@@ -534,7 +531,6 @@ impl ToolOutputSpooler {
         // Sanitize content to redact any secrets before writing to disk
         let sanitized_content = vtcode_commons::sanitizer::redact_secrets(content);
         let original_bytes = sanitized_content.len();
-        let byte_count = original_bytes as u64;
         let sha256 = calculate_sha256(sanitized_content.as_bytes());
         let canonical_root = vtcode_commons::canonicalize(&self.workspace_root)
             .with_context(|| format!("canonicalize spool workspace {}", self.workspace_root.display()))?;
@@ -599,9 +595,7 @@ impl ToolOutputSpooler {
         Ok(SpoolResult {
             file_path: relative_path,
             original_bytes,
-            byte_count,
             sha256,
-            state: SpoolState::Completed,
             content: sanitized_content,
         })
     }
@@ -609,21 +603,9 @@ impl ToolOutputSpooler {
     /// Process a tool output, spooling if necessary: returns the original
     /// value below threshold, else a condensed head+tail `spool_path` payload.
     /// Triggers periodic age-based cleanup of old spooled files.
-    pub async fn process_output(&self, tool_name: &str, value: Value, is_mcp: bool) -> Result<Value> {
+    #[cfg(test)]
+    pub(crate) async fn process_output(&self, tool_name: &str, value: Value, is_mcp: bool) -> Result<Value> {
         self.process_output_with_options(tool_name, value, is_mcp, false, None).await
-    }
-
-    /// Process a tool output, optionally forcing spool behavior: `force_spool=true`
-    /// bypasses the size threshold but still respects explicit `no_spool=true`.
-    pub async fn process_output_with_force(
-        &self,
-        tool_name: &str,
-        value: Value,
-        is_mcp: bool,
-        force_spool: bool,
-    ) -> Result<Value> {
-        self.process_output_with_options(tool_name, value, is_mcp, force_spool, None)
-            .await
     }
 
     pub(crate) async fn process_output_with_preview_limit(
@@ -728,47 +710,8 @@ impl ToolOutputSpooler {
         Ok(response)
     }
 
-    /// Pin blocked-turn handoff spools so cleanup cannot delete them before resume.
-    pub async fn pin_spool_files(&self, paths: &[PathBuf]) {
-        if paths.is_empty() {
-            return;
-        }
-        let keys = self.pin_keys(paths).await;
-        let mut pinned = self.pinned_files.write().await;
-        pinned.extend(keys);
-    }
-
-    /// Release pins no longer needed (e.g. blocker resolved); missing entries ignored.
-    pub async fn unpin_spool_files(&self, paths: &[PathBuf]) {
-        if paths.is_empty() {
-            return;
-        }
-        let keys = self.pin_keys(paths).await;
-        let mut pinned = self.pinned_files.write().await;
-        for key in &keys {
-            pinned.remove(key);
-        }
-    }
-
-    /// Canonical pin keys (parent-based; computed before the lock).
-    async fn pin_keys(&self, paths: &[PathBuf]) -> Vec<PathBuf> {
-        let mut keys = Vec::with_capacity(paths.len());
-        for path in paths {
-            let joined = self.workspace_root.join(path); // join keeps absolute paths as-is
-            let key = match (joined.parent(), joined.file_name()) {
-                (Some(parent), Some(name)) => vtcode_commons::paths::canonicalize_allow_missing(parent)
-                    .await
-                    .map(|c| c.join(name))
-                    .unwrap_or_else(|_| joined.clone()),
-                _ => joined.clone(),
-            };
-            keys.push(key);
-        }
-        keys
-    }
-
     /// Clean up old spooled files and sync tracking; pinned outputs are never deleted; enforces max_files on-disk.
-    pub async fn cleanup_old_files(&self) -> Result<usize> {
+    pub(crate) async fn cleanup_old_files(&self) -> Result<usize> {
         self.cleanup_files(SpoolCleanupScope::AgeAndCount).await
     }
 
@@ -776,7 +719,7 @@ impl ToolOutputSpooler {
     /// `pinned_files` (another session cannot see this session's pins/active spools),
     /// so enforcing it here could delete young files still being read; age-expired
     /// files are safe anywhere (none produced within `max_age_secs`).
-    pub async fn cleanup_expired_files(&self) -> Result<usize> {
+    pub(crate) async fn cleanup_expired_files(&self) -> Result<usize> {
         self.cleanup_files(SpoolCleanupScope::AgeOnly).await
     }
 
@@ -843,13 +786,27 @@ impl ToolOutputSpooler {
     }
 
     /// Get current configuration
-    pub fn config(&self) -> &SpoolerConfig {
+    pub(crate) fn config(&self) -> &SpoolerConfig {
         &self.config
     }
 
     /// List currently spooled files
-    pub async fn list_spooled_files(&self) -> Vec<PathBuf> {
+    pub(crate) async fn list_spooled_files(&self) -> Vec<PathBuf> {
         self.spooled_files.read().await.clone()
+    }
+
+    #[cfg(test)]
+    /// Process a tool output, optionally forcing spool behavior: `force_spool=true`
+    /// bypasses the size threshold but still respects explicit `no_spool=true`.
+    pub(crate) async fn process_output_with_force(
+        &self,
+        tool_name: &str,
+        value: Value,
+        is_mcp: bool,
+        force_spool: bool,
+    ) -> Result<Value> {
+        self.process_output_with_options(tool_name, value, is_mcp, force_spool, None)
+            .await
     }
 }
 
@@ -858,25 +815,6 @@ fn sanitize_tool_name(name: &str) -> String {
     name.chars()
         .map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' })
         .collect()
-}
-
-/// Extension trait for integrating spooler with tool results
-pub trait SpoolableOutput {
-    /// Check if this output should be spooled
-    fn should_spool(&self, threshold_bytes: usize) -> bool;
-
-    /// Get the byte size of this output
-    fn byte_size(&self) -> usize;
-}
-
-impl SpoolableOutput for Value {
-    fn should_spool(&self, threshold_bytes: usize) -> bool {
-        self.to_string().len() > threshold_bytes
-    }
-
-    fn byte_size(&self) -> usize {
-        self.to_string().len()
-    }
 }
 
 #[cfg(test)]

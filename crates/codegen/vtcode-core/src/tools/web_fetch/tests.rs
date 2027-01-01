@@ -1,4 +1,5 @@
 use super::*;
+use crate::tools::web_fetch::classify_helpers::extract_http_status;
 use serde_json::{Value, json};
 
 async fn execute_json(tool: &WebFetchTool, args: Value) -> Value {

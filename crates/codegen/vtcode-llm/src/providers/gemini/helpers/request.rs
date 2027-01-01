@@ -194,11 +194,7 @@ impl GeminiProvider {
     /// prompt caching is on) merged with any history system directives.
     /// Both builders must emit byte-identical text, or switching APIs
     /// mid-session busts the implicit-cache prefix below it.
-    pub(crate) fn resolved_system_prompt(
-        &self,
-        request: &LLMRequest,
-        history_system_directives: &[String],
-    ) -> Option<String> {
+    fn resolved_system_prompt(&self, request: &LLMRequest, history_system_directives: &[String]) -> Option<String> {
         let owned_prompt;
         let base_system_prompt = if self.prompt_cache_enabled {
             owned_prompt = Some(default_system_prompt());
@@ -220,9 +216,9 @@ impl GeminiProvider {
 
 pub(crate) struct GeminiToolSpec {
     pub(crate) generate_tools: Option<Vec<Tool>>,
-    pub(crate) interaction_tools: Option<Vec<InteractionTool>>,
-    pub(crate) uses_server_side_tools: bool,
-    pub(crate) has_function_tools: bool,
+    interaction_tools: Option<Vec<InteractionTool>>,
+    uses_server_side_tools: bool,
+    has_function_tools: bool,
 }
 
 /// Split a multimodal tool result text into header text plus inline-data

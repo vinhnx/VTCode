@@ -6,7 +6,7 @@ use crate::ui::tui::InlineMessageKind;
 use crate::utils::transcript;
 use anyhow::Result;
 
-pub(super) const INLINE_JSON_COLLAPSE_BYTES: usize = 50_000;
+const INLINE_JSON_COLLAPSE_BYTES: usize = 50_000;
 pub(super) const INLINE_JSON_COLLAPSE_LINES: usize = 200;
 
 pub(super) struct LargeJsonPayload<'a> {

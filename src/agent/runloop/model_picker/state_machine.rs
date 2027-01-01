@@ -73,10 +73,10 @@ impl ModelPickerState {
         };
         if self.settings.inline_enabled {
             self.status_wait = renderer.program_status_wait(vtcode_commons::program_status::InteractionKind::Auth);
-            show_secure_api_modal(renderer, selection, self.settings.workspace.as_deref());
+            show_secure_api_modal(renderer, selection);
             return Ok(());
         }
-        prompt_api_key_plain(renderer, selection, self.settings.workspace.as_deref())
+        prompt_api_key_plain(renderer, selection)
     }
 
     fn prompt_service_tier_step(&mut self, renderer: &mut AnsiRenderer) -> Result<Option<ModelPickerProgress>> {
@@ -675,7 +675,7 @@ impl ModelPickerState {
                         selection.provider_label, selection.provider_key
                     ),
                 )?;
-                prompt_api_key_plain(renderer, &selection, self.settings.workspace.as_deref())?;
+                prompt_api_key_plain(renderer, &selection)?;
                 Ok(ModelPickerProgress::InProgress)
             }
         }

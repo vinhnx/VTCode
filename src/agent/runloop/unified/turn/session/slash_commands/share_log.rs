@@ -11,7 +11,7 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use crate::agent::runloop::slash_commands::SessionLogExportFormat;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 
 #[path = "share_log/timeline.rs"]
 mod timeline;
@@ -149,28 +149,28 @@ fn canonical_tool_name(name: &str) -> String {
 }
 
 pub(crate) async fn handle_share_log(
-    ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     format: SessionLogExportFormat,
 ) -> Result<SlashCommandControl> {
     use chrono::Local;
 
     let exported_at = Local::now().to_rfc3339();
     let timestamp = Local::now().format("%Y%m%d_%H%M%S");
-    let log_messages = build_session_log_messages(ctx.conversation_history);
+    let log_messages = build_session_log_messages(s.runtime.state.messages_mut());
     let redacted_log_messages: Vec<Value> = log_messages.iter().map(redact_json_value).collect();
-    let thread_events = ctx.thread_handle.replay_recent();
+    let thread_events = s.thread_handle.replay_recent();
     let redacted_session_log_export = json!({
         "exported_at": exported_at,
-        "provider": ctx.provider_client.name(),
-        "model": &ctx.config.model,
-        "workspace": redact_sensitive_text(&ctx.config.workspace.display().to_string()),
+        "provider": s.provider_client.name(),
+        "model": &s.config.model,
+        "workspace": redact_sensitive_text(&s.config.workspace.display().to_string()),
         "redaction_enabled": true,
         "total_messages": redacted_log_messages.len(),
         "messages": redacted_log_messages,
     });
-    let json_output_path = ctx.config.workspace.join(format!("vtcode-session-log-{timestamp}.json"));
-    let markdown_output_path = ctx.config.workspace.join(format!("vtcode-session-log-{timestamp}.md"));
-    let html_output_path = ctx.config.workspace.join(format!("vtcode-session-timeline-{timestamp}.html"));
+    let json_output_path = s.config.workspace.join(format!("vtcode-session-log-{timestamp}.json"));
+    let markdown_output_path = s.config.workspace.join(format!("vtcode-session-log-{timestamp}.md"));
+    let html_output_path = s.config.workspace.join(format!("vtcode-session-timeline-{timestamp}.html"));
 
     if matches!(format, SessionLogExportFormat::Both | SessionLogExportFormat::Json) {
         let json =
@@ -181,8 +181,8 @@ pub(crate) async fn handle_share_log(
     if matches!(format, SessionLogExportFormat::Markdown) {
         let markdown = render_session_log_markdown(
             &exported_at,
-            &ctx.config.model,
-            &ctx.config.workspace,
+            &s.config.model,
+            &s.config.workspace,
             redacted_session_log_export
                 .get("messages")
                 .and_then(Value::as_array)
@@ -195,13 +195,13 @@ pub(crate) async fn handle_share_log(
     if matches!(format, SessionLogExportFormat::Both | SessionLogExportFormat::Html) {
         let timeline_export = redact_timeline_export(&build_timeline_export(
             &exported_at,
-            ctx.provider_client.name(),
-            &ctx.config.model,
-            &ctx.config.workspace,
-            ctx.thread_id,
+            s.provider_client.name(),
+            &s.config.model,
+            &s.config.workspace,
+            &s.turn_run_id.0,
             &thread_events,
-            ctx.conversation_history,
-            Some(&ctx.session_stats.prompt_cache_diagnostics()),
+            s.runtime.state.messages_mut(),
+            Some(&s.session_stats.prompt_cache_diagnostics()),
         ));
         let html = render_session_timeline_html(&timeline_export, &redacted_session_log_export)?;
         write_file_with_context_sync(&html_output_path, &html, "session timeline")?;
@@ -209,7 +209,7 @@ pub(crate) async fn handle_share_log(
 
     match format {
         SessionLogExportFormat::Both => {
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 &format!(
                     "Share exports ready:\nJSON: {}\nHTML: {}\nHTML is self-contained for offline sharing; JSON is useful for debugging.",
@@ -219,7 +219,7 @@ pub(crate) async fn handle_share_log(
             )?;
         }
         SessionLogExportFormat::Html => {
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 &format!(
                     "Share HTML ready:\n{}\nThis HTML file is self-contained and can be shared offline.",
@@ -228,7 +228,7 @@ pub(crate) async fn handle_share_log(
             )?;
         }
         SessionLogExportFormat::Json => {
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 &format!(
                     "Share JSON ready:\n{}\nYou can share this file for debugging purposes.",
@@ -237,11 +237,11 @@ pub(crate) async fn handle_share_log(
             )?;
         }
         SessionLogExportFormat::Markdown => {
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 &format!("Session log exported to: {} ({})", markdown_output_path.display(), "Markdown"),
             )?;
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "You can share this file for debugging purposes.")?;
         }
     }

@@ -18,32 +18,42 @@ mod types;
 
 // ─── Re-exports ─────────────────────────────────────────────────────────────
 
-pub use background::{
-    background_record_id, build_background_subagent_command, extract_tail_lines, load_archive_preview,
-    subagent_display_label,
-};
+pub(crate) use background::background_record_id;
+pub(crate) use background::build_background_subagent_command;
+pub(crate) use background::extract_tail_lines;
+pub(crate) use background::load_archive_preview;
+pub(crate) use background::subagent_display_label;
+pub(crate) use config::ResolvedAgentRuntimeView;
+#[cfg(test)]
+pub(crate) use config::build_child_config;
+pub(crate) use config::compose_subagent_instructions;
+pub(crate) use config::filter_child_tools;
 pub(crate) use config::inline_mcp_provider;
-pub use config::{
-    ResolvedAgentRuntimeView, build_child_config, compose_subagent_instructions, filter_child_tools,
-    normalize_background_child_max_turns, normalize_child_max_turns, prepare_child_runtime_config,
-};
+pub(crate) use config::normalize_background_child_max_turns;
+pub(crate) use config::normalize_child_max_turns;
+pub(crate) use config::prepare_child_runtime_config;
 pub use controller_finished_agents::{AGENT_NOTE_RESULT_MAX_BYTES, bounded_note_field};
 pub use controller_live_work::LiveWork;
 pub use discovery::discover_controller_subagents;
 pub use messaging::{SendInputDelivery, SendInputRequest, SendInputResult, SendInputTargetResult};
-pub use model::{
-    agent_type_for_spec, load_memory_appendix, load_memory_appendix_async, load_primary_memory_appendix,
-    load_primary_memory_appendix_async,
-};
+pub(crate) use model::agent_type_for_spec;
+pub(crate) use model::load_memory_appendix_async;
+pub use model::load_primary_memory_appendix_async;
 pub use output_ids::subagent_ids_in_tool_output;
-pub use prompt::{
-    contains_explicit_delegation_request, contains_explicit_model_request, delegated_task_requires_clarification,
-    extract_explicit_agent_mentions, normalize_requested_model_override, request_prompt, sanitize_subagent_input_items,
-};
+pub(crate) use prompt::contains_explicit_delegation_request;
+pub(crate) use prompt::contains_explicit_model_request;
+pub use prompt::delegated_task_requires_clarification;
+pub(crate) use prompt::extract_explicit_agent_mentions;
+pub(crate) use prompt::normalize_requested_model_override;
+pub(crate) use prompt::request_prompt;
+pub(crate) use prompt::sanitize_subagent_input_items;
+pub(crate) use types::ChildRunResult;
+pub(crate) use types::PersistedBackgroundRecord;
+pub(crate) use types::PersistedBackgroundState;
+pub(crate) use types::SpawnBackgroundSubprocessRequest;
 pub use types::{
     BackgroundCompletionEvent, BackgroundRecord, BackgroundSubprocessEntry, BackgroundSubprocessSnapshot,
-    BackgroundSubprocessStatus, ChildRecord, ChildRunResult, ControllerState, PersistedBackgroundRecord,
-    PersistedBackgroundState, SpawnAgentRequest, SpawnBackgroundSubprocessRequest, SubagentInputItem, SubagentStatus,
+    BackgroundSubprocessStatus, ChildRecord, ControllerState, SpawnAgentRequest, SubagentInputItem, SubagentStatus,
     SubagentStatusEntry, SubagentThreadSnapshot, TurnDelegationHints,
 };
 
@@ -76,14 +86,7 @@ pub(super) struct PreparedDelegationContext {
 ///
 /// The caller inspects `approved` to decide whether to commit or retry the mutation.
 #[derive(Debug, Clone)]
-pub struct VerificationResult {
-    /// Whether the verifier approved the change.
-    pub approved: bool,
-    /// Concrete issues identified by the verifier (empty if approved).
-    pub issues: Vec<String>,
-    /// Free-text reasoning from the verifier.
-    pub reasoning: String,
-}
+pub struct VerificationResult {}
 
 // ─── Controller ─────────────────────────────────────────────────────────────
 
@@ -354,7 +357,7 @@ impl SubagentController {
     }
 
     /// Subscribes to terminal notifications for managed background subprocesses.
-    pub fn subscribe_background_completions(&self) -> broadcast::Receiver<BackgroundCompletionEvent> {
+    pub(crate) fn subscribe_background_completions(&self) -> broadcast::Receiver<BackgroundCompletionEvent> {
         self.background_completion_channel.lock().subscribe()
     }
 
@@ -388,7 +391,7 @@ impl SubagentController {
 
     /// Caps delegated children to the parent registry's live full-auto
     /// allow-list (`None` when the registry enforces no allow-list).
-    pub async fn set_runtime_tool_ceiling(&self, allowlist: Option<Vec<String>>) {
+    pub(crate) async fn set_runtime_tool_ceiling(&self, allowlist: Option<Vec<String>>) {
         self.state.write().await.parent_tool_ceiling.set_runtime(allowlist);
     }
 
@@ -398,7 +401,7 @@ impl SubagentController {
         self.state.write().await.parent_tool_ceiling.set_primary_agent(allowlist);
     }
 
-    pub(crate) async fn parent_tool_ceiling(&self) -> tool_ceiling::ParentToolCeiling {
+    async fn parent_tool_ceiling(&self) -> tool_ceiling::ParentToolCeiling {
         self.state.read().await.parent_tool_ceiling.clone()
     }
 

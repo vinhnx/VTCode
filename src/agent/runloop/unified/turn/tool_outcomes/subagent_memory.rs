@@ -3,7 +3,7 @@ use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::persistent_memory::GroundedFactRecord;
 
 use crate::agent::runloop::unified::turn::compaction::{SessionMemoryEnvelopeUpdate, refresh_session_memory_envelope};
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct ParsedSubagentSummary {
@@ -14,7 +14,7 @@ pub(super) struct ParsedSubagentSummary {
     pub(super) open_questions: Vec<String>,
 }
 
-pub(super) fn request_user_input_result_stats(output: &serde_json::Value) -> (usize, bool) {
+fn request_user_input_result_stats(output: &serde_json::Value) -> (usize, bool) {
     let cancelled = output.get("cancelled").and_then(serde_json::Value::as_bool).unwrap_or(false);
     if cancelled {
         return (0, true);
@@ -41,7 +41,7 @@ pub(super) fn request_user_input_result_stats(output: &serde_json::Value) -> (us
 }
 
 pub(super) fn record_request_user_input_interview_result(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     output: Option<&serde_json::Value>,
 ) {
@@ -219,7 +219,7 @@ pub(super) fn build_subagent_memory_update(output: &serde_json::Value) -> Option
 /// Refresh the local-agents panel right after a delegation call, so a new or
 /// changed child shows at once (TUI panel and the Desktop Subagents list, which
 /// mirrors the same command) instead of on the next background poll tick.
-pub(super) async fn refresh_local_agents_after_delegation(ctx: &TurnProcessingContext<'_>, tool_name: &str) {
+pub(super) async fn refresh_local_agents_after_delegation(ctx: &TurnContext<'_>, tool_name: &str) {
     if !vtcode_core::subagents::is_subagent_tool(tool_name) {
         return;
     }
@@ -235,8 +235,8 @@ pub(super) async fn refresh_local_agents_after_delegation(ctx: &TurnProcessingCo
     }
 }
 
-pub(super) fn merge_subagent_completion_into_memory(
-    ctx: &mut TurnProcessingContext<'_>,
+pub(super) async fn merge_subagent_completion_into_memory(
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     output: &serde_json::Value,
 ) -> Result<()> {
@@ -258,11 +258,12 @@ pub(super) fn merge_subagent_completion_into_memory(
     refresh_session_memory_envelope(
         ctx.config.workspace.as_path(),
         &session_id,
-        ctx.vt_cfg,
+        ctx.vt_cfg.as_ref(),
         ctx.working_history.as_slice(),
         ctx.session_stats,
         Some(&update),
-    )?;
+    )
+    .await?;
 
     Ok(())
 }

@@ -9,55 +9,51 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use crate::agent::runloop::slash_commands::CompactConversationCommand;
 use crate::agent::runloop::unified::model_switch_compaction::clear_cross_model_reasoning_items;
-use crate::agent::runloop::unified::palettes::refresh_runtime_config_from_manager;
+use crate::agent::runloop::unified::palettes::refresh_runtime_config;
 
 use super::config_toml::{edit_toml_value, ensure_child_table, preferred_workspace_config_path};
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use crate::agent::runloop::unified::external_editor::run_blocking_with_event_loop_suspended;
 
 pub(crate) async fn handle_compact_conversation(
-    mut ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     command: CompactConversationCommand,
 ) -> Result<SlashCommandControl> {
     match command {
         CompactConversationCommand::Run { options, native_only } => {
-            if native_only && !manual_compaction_available(&mut ctx)? {
+            if native_only && !manual_compaction_available(s)? {
                 return Ok(SlashCommandControl::Continue);
             }
-            execute_manual_compaction(&mut ctx, options, native_only).await
+            execute_manual_compaction(s, options, native_only).await
         }
         CompactConversationCommand::EditDefaultPrompt => {
-            edit_default_prompt(&mut ctx).await?;
+            edit_default_prompt(s).await?;
             Ok(SlashCommandControl::Continue)
         }
         CompactConversationCommand::ResetDefaultPrompt => {
-            reset_default_prompt(&mut ctx).await?;
+            reset_default_prompt(s).await?;
             Ok(SlashCommandControl::Continue)
         }
     }
 }
 
-async fn edit_default_prompt(ctx: &mut SlashCommandContext<'_>) -> Result<()> {
-    let editor_config = ctx
-        .vt_cfg
-        .as_ref()
-        .map(|config| config.tools.editor.clone())
-        .unwrap_or_default();
+async fn edit_default_prompt(s: &mut Session<'_>) -> Result<()> {
+    let editor_config = s.vt_cfg.as_ref().map(|config| config.tools.editor.clone()).unwrap_or_default();
     if !editor_config.enabled {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Warning, "External editor is disabled (`tools.editor.enabled = false`).")?;
         return Ok(());
     }
 
-    let initial_prompt = current_default_prompt(ctx).unwrap_or_default();
+    let initial_prompt = current_default_prompt(s).unwrap_or_default();
     let temp_file = TempFileBuilder::new()
         .prefix("vtcode-compact-prompt-")
         .suffix(".md")
-        .tempfile_in(&ctx.config.workspace)
+        .tempfile_in(&s.config.workspace)
         .context("Failed to create temporary prompt file")?;
     fs::write(temp_file.path(), initial_prompt).context("Failed to seed temporary prompt file")?;
 
-    let launcher = TerminalAppLauncher::new(ctx.config.workspace.clone());
+    let launcher = TerminalAppLauncher::new(s.config.workspace.clone());
     let launch_config = EditorLaunchConfig {
         preferred_editor: if editor_config.preferred_editor.trim().is_empty() {
             None
@@ -68,86 +64,79 @@ async fn edit_default_prompt(ctx: &mut SlashCommandContext<'_>) -> Result<()> {
     };
     let temp_path = temp_file.path().to_path_buf();
 
-    run_blocking_with_event_loop_suspended(ctx.handle, editor_config.suspend_tui, move || {
+    run_blocking_with_event_loop_suspended(&s.handle, editor_config.suspend_tui, move || {
         launcher.launch_editor_with_config(Some(temp_path.clone()), launch_config)
     })
     .await
     .context("Failed to launch editor")?;
 
     let edited = fs::read_to_string(temp_file.path()).context("Failed to read edited compaction prompt")?;
-    persist_default_prompt(ctx, trimmed_optional(edited)).await?;
-    ctx.renderer
+    persist_default_prompt(s, trimmed_optional(edited)).await?;
+    s.renderer
         .line(MessageStyle::Info, "Saved workspace default manual compaction prompt.")?;
     Ok(())
 }
 
-async fn reset_default_prompt(ctx: &mut SlashCommandContext<'_>) -> Result<()> {
-    persist_default_prompt(ctx, None).await?;
-    ctx.renderer
+async fn reset_default_prompt(s: &mut Session<'_>) -> Result<()> {
+    persist_default_prompt(s, None).await?;
+    s.renderer
         .line(MessageStyle::Info, "Reset workspace default manual compaction prompt.")?;
     Ok(())
 }
 
-async fn persist_default_prompt(ctx: &mut SlashCommandContext<'_>, value: Option<String>) -> Result<()> {
+async fn persist_default_prompt(s: &mut Session<'_>, value: Option<String>) -> Result<()> {
     let manager =
-        ConfigManager::load_from_workspace(&ctx.config.workspace).context("Failed to load VT Code configuration")?;
-    let workspace_config_path = preferred_workspace_config_path(&manager, &ctx.config.workspace);
+        ConfigManager::load_from_workspace(&s.config.workspace).context("Failed to load VT Code configuration")?;
+    let workspace_config_path = preferred_workspace_config_path(&manager, &s.config.workspace);
     edit_toml_value(&workspace_config_path, |root| {
         set_manual_compaction_prompt(root, value);
         Ok(())
     })?;
-    refresh_runtime_config_from_manager(
-        ctx.renderer,
-        ctx.handle,
-        ctx.config,
-        ctx.vt_cfg,
-        ctx.provider_client.as_ref(),
-        ctx.session_bootstrap,
-        ctx.full_auto,
-    )
-    .await
+    refresh_runtime_config(s).await
 }
 
 async fn execute_manual_compaction(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     options: vtcode_core::compaction::ManualCompactionOptions,
     native_only: bool,
 ) -> Result<SlashCommandControl> {
-    if ctx.conversation_history.is_empty() {
-        ctx.renderer.line(MessageStyle::Info, "No conversation history to compact.")?;
+    if s.runtime.state.messages.is_empty() {
+        s.renderer.line(MessageStyle::Info, "No conversation history to compact.")?;
         return Ok(SlashCommandControl::Continue);
     }
 
-    if ctx.session_stats.resumed_route_switch.is_some() {
+    if s.session_stats.resumed_route_switch.is_some() {
         // The history still carries reasoning items of the route it was saved
         // on, which this one rejects.
-        clear_cross_model_reasoning_items(ctx.conversation_history);
+        clear_cross_model_reasoning_items(s.runtime.state.messages_mut());
     }
-    let resolved_options = resolve_manual_compaction_options(ctx, options);
-    let harness_snapshot = ctx.tool_registry.harness_context_snapshot();
+    let resolved_options = resolve_manual_compaction_options(s, options);
+    let harness_snapshot = s.tool_registry.harness_context_snapshot();
     // Own the transcript progress row while the compaction engine is running.
     let progress = crate::agent::runloop::unified::turn::compaction::CompactionProgressGuard::start(
-        ctx.handle,
-        crate::agent::runloop::unified::turn::compaction::estimate_history_tokens(ctx.conversation_history),
+        &s.handle,
+        crate::agent::runloop::unified::turn::compaction::estimate_history_tokens(s.runtime.state.messages_mut()),
     );
-    let outcome = crate::agent::runloop::unified::turn::compaction::manual_compact_history_in_place(
+    let outcome = crate::agent::runloop::unified::turn::compaction::compact_history(
         crate::agent::runloop::unified::turn::compaction::CompactionContext::new(
-            ctx.provider_client.as_ref(),
-            &ctx.config.model,
+            s.provider_client.as_ref(),
+            &s.config.model,
             &harness_snapshot.session_id,
-            ctx.thread_id,
-            &ctx.config.workspace,
-            ctx.vt_cfg.as_ref(),
-            ctx.lifecycle_hooks,
-            ctx.harness_emitter,
+            &s.turn_run_id.0,
+            &s.config.workspace,
+            s.vt_cfg.as_ref(),
+            s.lifecycle_hooks.as_ref(),
+            s.harness_emitter.as_ref(),
         ),
         crate::agent::runloop::unified::turn::compaction::CompactionState::new(
-            ctx.conversation_history,
-            ctx.session_stats,
-            ctx.context_manager,
+            s.runtime.state.messages_mut(),
+            &mut s.session_stats,
+            &mut s.context_manager,
         ),
-        &resolved_options,
-        native_only,
+        crate::agent::runloop::unified::turn::compaction::CompactionRequest::Manual {
+            options: resolved_options,
+            native_only,
+        },
     )
     .await;
     let elapsed = progress.finish();
@@ -157,18 +146,18 @@ async fn execute_manual_compaction(
         Err(err) => {
             tracing::warn!(error = %crate::agent::runloop::unified::turn::compaction::format_compaction_error_details(&err), "Manual context compaction failed");
             let label = crate::agent::runloop::unified::turn::compaction::format_compaction_failed(elapsed, &err);
-            ctx.renderer.line(MessageStyle::Error, &label)?;
+            s.renderer.line(MessageStyle::Error, &label)?;
             return Ok(SlashCommandControl::Continue);
         }
     };
 
     let Some(outcome) = outcome else {
         let label = crate::agent::runloop::unified::turn::compaction::format_already_compact(elapsed);
-        ctx.renderer.line(MessageStyle::Info, &label)?;
+        s.renderer.line(MessageStyle::Info, &label)?;
         return Ok(SlashCommandControl::Continue);
     };
 
-    ctx.session_stats.auto_compact_suppressed = vtcode_core::compaction::SUPPRESS_NONE;
+    s.session_stats.auto_compact_suppressed = false;
 
     let label = crate::agent::runloop::unified::turn::compaction::format_compacted_summary(
         outcome.estimated_tokens_before,
@@ -176,15 +165,15 @@ async fn execute_manual_compaction(
         outcome.mode.as_str(),
         elapsed,
     );
-    ctx.renderer.line(MessageStyle::Info, &label)?;
+    s.renderer.line(MessageStyle::Info, &label)?;
     Ok(SlashCommandControl::Continue)
 }
 
 fn resolve_manual_compaction_options(
-    ctx: &SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     options: vtcode_core::compaction::ManualCompactionOptions,
 ) -> vtcode_core::compaction::ManualCompactionOptions {
-    let default_prompt = current_default_prompt(ctx);
+    let default_prompt = current_default_prompt(s);
     vtcode_core::compaction::ManualCompactionOptions {
         instructions: options.instructions.and_then(trimmed_optional).or(default_prompt),
         max_output_tokens: options.max_output_tokens,
@@ -194,22 +183,20 @@ fn resolve_manual_compaction_options(
     }
 }
 
-fn current_default_prompt(ctx: &SlashCommandContext<'_>) -> Option<String> {
-    ctx.vt_cfg
+fn current_default_prompt(s: &mut Session<'_>) -> Option<String> {
+    s.vt_cfg
         .as_ref()
         .and_then(|cfg| cfg.provider.openai.manual_compaction.instructions.clone())
         .and_then(trimmed_optional)
 }
 
-fn manual_compaction_available(ctx: &mut SlashCommandContext<'_>) -> Result<bool> {
-    if ctx.provider_client.supports_manual_openai_compaction(&ctx.config.model) {
+fn manual_compaction_available(s: &mut Session<'_>) -> Result<bool> {
+    if s.provider_client.supports_manual_openai_compaction(&s.config.model) {
         return Ok(true);
     }
 
-    let message = ctx
-        .provider_client
-        .manual_openai_compaction_unavailable_message(&ctx.config.model);
-    ctx.renderer.line(MessageStyle::Error, &message)?;
+    let message = s.provider_client.manual_openai_compaction_unavailable_message(&s.config.model);
+    s.renderer.line(MessageStyle::Error, &message)?;
     Ok(false)
 }
 

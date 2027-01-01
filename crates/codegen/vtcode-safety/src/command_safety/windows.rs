@@ -13,7 +13,7 @@
 //! ```
 
 /// Detects dangerous Windows/PowerShell commands
-pub fn is_dangerous_command_windows(command: &[String]) -> bool {
+pub(super) fn is_dangerous_command_windows(command: &[String]) -> bool {
     let Some(exe) = command.first() else {
         return false;
     };
@@ -43,7 +43,7 @@ fn is_dangerous_powershell_invocation(command: &[String]) -> bool {
     };
 
     // Simple heuristic checks
-    // Note: A full PowerShell parser (Phase 3) would provide more accurate detection.
+    // Note: A full PowerShell parser would provide more accurate detection.
     let script_lower = script.to_lowercase();
 
     // ──── Patterns that launch browsers/URLs ────

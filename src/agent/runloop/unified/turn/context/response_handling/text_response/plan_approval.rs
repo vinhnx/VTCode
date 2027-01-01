@@ -1,6 +1,6 @@
 use super::*;
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     /// Persist and route a completed plan through the approval handoff.
     /// Every branch returns a terminal outcome for the enclosing turn.
     pub(crate) async fn handle_plan_approval_handoff(
@@ -116,8 +116,12 @@ impl TurnProcessingContext<'_> {
 
         let explicit_approval_required = planning_active
             && (self.plan_session.recovery.research_closed || self.plan_session.requires_explicit_plan_approval());
-        let require_confirmation =
-            explicit_approval_required || self.vt_cfg.map(|cfg| cfg.agent.require_plan_confirmation).unwrap_or(true);
+        let require_confirmation = explicit_approval_required
+            || self
+                .vt_cfg
+                .as_ref()
+                .map(|cfg| cfg.agent.require_plan_confirmation)
+                .unwrap_or(true);
         let supports_inline = self.renderer.supports_inline_ui();
         tracing::info!(
             target: "vtcode.planning_workflow",
@@ -161,7 +165,7 @@ impl TurnProcessingContext<'_> {
             }
             // Resolve owned copies before the mutable `tool_registry`
             // borrow for the approval call begins.
-            let approval_editor = self.vt_cfg.map(|cfg| cfg.tools.editor.clone()).unwrap_or_default();
+            let approval_editor = self.vt_cfg.as_ref().map(|cfg| cfg.tools.editor.clone()).unwrap_or_default();
             let approval_workspace_root = self.tool_registry.workspace_root().clone();
             let outcome = execute_plan_approval(
                 self.tool_registry,
@@ -176,7 +180,7 @@ impl TurnProcessingContext<'_> {
                     full_auto: self.full_auto && !explicit_approval_required,
                     context_usage_percent: self.context_manager.context_usage_percent(
                         vtcode_core::compaction::effective_context_budget(
-                            self.vt_cfg,
+                            self.vt_cfg.as_ref(),
                             &**self.provider_client,
                             &resolve_effective_request_model(&self.config.model, self.active_primary_agent.active()),
                         ),

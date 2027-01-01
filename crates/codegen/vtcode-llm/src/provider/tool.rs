@@ -22,7 +22,7 @@ pub struct ToolNamespace {
 
 /// Universal tool definition that matches OpenAI/Anthropic/Gemini specifications
 /// Based on official API documentation from Context7
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ToolDefinition {
     /// The type of tool: "function", "apply_patch" (GPT-5.1), "shell" (GPT-5.1), or "custom" (GPT-5 freeform)
     /// Also supports provider-native and hosted tool types like:
@@ -197,12 +197,6 @@ impl ToolDefinition {
         tool
     }
 
-    /// Set whether the tool should be considered strict (Anthropic structured tool use)
-    pub fn with_strict(mut self, strict: bool) -> Self {
-        self.strict = Some(strict);
-        self
-    }
-
     /// Restrict which Anthropic callers can invoke this tool programmatically.
     #[cfg(test)]
     pub(crate) fn with_allowed_callers(mut self, allowed_callers: Vec<String>) -> Self {
@@ -218,8 +212,8 @@ impl ToolDefinition {
     }
 
     /// Set whether the tool should be deferred (Anthropic tool search)
-    pub fn with_defer_loading(mut self, defer: bool) -> Self {
-        self.defer_loading = Some(defer);
+    pub fn with_defer_loading(mut self) -> Self {
+        self.defer_loading = Some(true);
         self
     }
 
@@ -284,7 +278,8 @@ impl ToolDefinition {
 
     /// Create a new grammar tool definition for context-free grammar constraints (GPT-5 specific)
     /// Ensures model output matches predefined syntax
-    pub fn grammar(syntax: String, definition: String) -> Self {
+    #[cfg(test)]
+    pub(crate) fn grammar(syntax: String, definition: String) -> Self {
         let mut tool = Self::empty("grammar");
         tool.grammar = Some(GrammarDefinition { syntax, definition });
         tool
@@ -496,6 +491,12 @@ impl ToolDefinition {
             None if required => Err(format!("{} tool missing web_search configuration", self.tool_type)),
             None => Ok(None),
         }
+    }
+
+    /// Set whether the tool should be considered strict (Anthropic structured tool use)
+    pub fn with_strict(mut self, strict: bool) -> Self {
+        self.strict = Some(strict);
+        self
     }
 }
 

@@ -2,7 +2,7 @@ use hashbrown::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use std::process::{ExitStatus, Stdio};
@@ -12,7 +12,6 @@ use tokio::time::{Sleep, sleep, timeout};
 use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 
 use crate::sandboxing::should_filter_env_var;
-use crate::telemetry::perf;
 use crate::utils::gatekeeper;
 
 const DEFAULT_CAPTURE_LIMIT: usize = 256 * 1024; // 256 KiB
@@ -35,9 +34,9 @@ const POST_KILL_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 #[derive(Debug, Clone)]
 pub struct StreamCaptureConfig {
     /// Whether to capture this stream.
-    pub capture: bool,
+    pub(crate) capture: bool,
     /// Maximum number of bytes to capture before truncating.
-    pub max_bytes: usize,
+    pub(crate) max_bytes: usize,
 }
 
 impl Default for StreamCaptureConfig {
@@ -50,42 +49,36 @@ impl Default for StreamCaptureConfig {
 #[derive(Debug, Clone, Default)]
 pub struct ProcessOptions {
     /// The program to execute.
-    pub program: String,
+    pub(crate) program: String,
     /// Arguments to pass to the program.
-    pub args: Vec<String>,
+    pub(crate) args: Vec<String>,
     /// Environment variables for the process.
-    pub env: HashMap<OsString, OsString>,
+    pub(crate) env: HashMap<OsString, OsString>,
     /// Working directory for the process.
-    pub current_dir: Option<PathBuf>,
+    pub(crate) current_dir: Option<PathBuf>,
     /// Maximum time the process is allowed to run before being killed.
-    pub timeout: Option<Duration>,
+    pub(crate) timeout: Option<Duration>,
     /// Token to externally cancel the process.
-    pub cancellation_token: Option<CancellationToken>,
+    pub(crate) cancellation_token: Option<CancellationToken>,
     /// Configuration for stdout capture.
-    pub stdout: StreamCaptureConfig,
+    pub(crate) stdout: StreamCaptureConfig,
     /// Configuration for stderr capture.
-    pub stderr: StreamCaptureConfig,
+    pub(crate) stderr: StreamCaptureConfig,
 }
 
 /// Output from a completed asynchronous process.
 #[derive(Debug)]
 pub struct ProcessOutput {
     /// The exit status of the process.
-    pub exit_status: ExitStatus,
+    pub(crate) exit_status: ExitStatus,
     /// Captured stdout bytes.
-    pub stdout: Vec<u8>,
+    pub(crate) stdout: Vec<u8>,
     /// Captured stderr bytes.
-    pub stderr: Vec<u8>,
-    /// Whether the process was killed due to a timeout.
-    pub timed_out: bool,
-    /// Whether the process was cancelled via its cancellation token.
-    pub cancelled: bool,
-    /// Wall-clock duration from spawn to completion.
-    pub duration: Duration,
+    pub(crate) stderr: Vec<u8>,
 }
 
 /// Runs a child process asynchronously with timeout and cancellation support.
-pub struct AsyncProcessRunner;
+pub(crate) struct AsyncProcessRunner;
 
 impl AsyncProcessRunner {
     /// Spawn and await a child process with the given options.
@@ -95,19 +88,13 @@ impl AsyncProcessRunner {
     /// inherited the group (see `kill_child_process_group`). The post-kill
     /// stream drain and process reap stay bounded by `POST_KILL_DRAIN_TIMEOUT`
     /// so this function can never hang.
-    pub async fn run(options: ProcessOptions) -> Result<ProcessOutput> {
+    pub(crate) async fn run(options: ProcessOptions) -> Result<ProcessOutput> {
         if options.program.is_empty() {
             return Err(anyhow!("program cannot be empty"));
         }
 
-        let mut tags = HashMap::new();
-        tags.insert("subsystem".to_string(), "async_command".to_string());
-        tags.insert("program".to_string(), options.program.clone());
-        perf::record_value("vtcode.perf.spawn_count", 1.0, tags);
-
         gatekeeper::check_quarantine_for_program(&options.program);
 
-        let start = Instant::now();
         let mut command = Command::new(&options.program);
         command.args(&options.args);
         if let Some(dir) = &options.current_dir {
@@ -217,14 +204,11 @@ impl AsyncProcessRunner {
             drop(owned_group.take());
         }
 
-        let (timed_out, cancelled, status) = match completion {
-            Completion::Finished => {
-                let status = match exit_status {
-                    Some(status) => status,
-                    None => child.wait().await?,
-                };
-                (false, false, status)
-            }
+        let status = match completion {
+            Completion::Finished => match exit_status {
+                Some(status) => status,
+                None => child.wait().await?,
+            },
             Completion::TimedOut => {
                 // Skip the kill entirely when the child already exited: the
                 // PID may have been reaped (or even reused), so signaling it
@@ -234,7 +218,8 @@ impl AsyncProcessRunner {
                         .await
                         .with_context(|| format!("failed to kill timed-out process '{}'", options.program))?;
                 }
-                let status = match exit_status {
+
+                match exit_status {
                     Some(status) => status,
                     None => match timeout(POST_KILL_DRAIN_TIMEOUT, child.wait()).await {
                         Ok(res) => res?,
@@ -244,8 +229,7 @@ impl AsyncProcessRunner {
                             ));
                         }
                     },
-                };
-                (true, false, status)
+                }
             }
             Completion::Cancelled => {
                 // Same skip rationale as the timeout path above.
@@ -254,7 +238,8 @@ impl AsyncProcessRunner {
                         .await
                         .with_context(|| format!("failed to kill cancelled process '{}'", options.program))?;
                 }
-                let status = match exit_status {
+
+                match exit_status {
                     Some(status) => status,
                     None => match timeout(POST_KILL_DRAIN_TIMEOUT, child.wait()).await {
                         Ok(res) => res?,
@@ -264,8 +249,7 @@ impl AsyncProcessRunner {
                             ));
                         }
                     },
-                };
-                (false, true, status)
+                }
             }
         };
 
@@ -292,14 +276,7 @@ impl AsyncProcessRunner {
             None => stderr_future.await?,
         };
 
-        Ok(ProcessOutput {
-            exit_status: status,
-            stdout,
-            stderr,
-            timed_out,
-            cancelled,
-            duration: start.elapsed(),
-        })
+        Ok(ProcessOutput { exit_status: status, stdout, stderr })
     }
 }
 
@@ -363,7 +340,7 @@ async fn kill_child_process_group(child_pid: Option<u32>, child: &mut Child) -> 
 mod tests {
     use super::*;
 
-    /// A timed-out run must return promptly with `timed_out == true` instead
+    /// A timed-out run must return promptly instead
     /// of hanging on the post-kill stream drain. The whole call is wrapped in
     /// a generous outer `tokio::time::timeout` so a regression to the old,
     /// unbounded-drain behavior fails the test instead of hanging the suite.
@@ -381,13 +358,12 @@ mod tests {
             .expect("run() must return well within the outer bound instead of hanging")
             .expect("timed-out run should still yield a ProcessOutput, not an error");
 
-        assert!(outcome.timed_out, "expected timed_out to be true");
-        assert!(!outcome.cancelled, "cancelled must remain false on timeout");
+        assert!(!outcome.exit_status.success(), "a killed process must not report success");
     }
 
     /// Same guarantee as above, but for the cancellation path: a caller
     /// cancelling a long-running process must get a prompt return with
-    /// `cancelled == true` rather than an indefinite hang.
+    /// a failed exit status rather than an indefinite hang.
     #[tokio::test]
     async fn run_returns_promptly_after_cancellation_kill() {
         let token = CancellationToken::new();
@@ -409,8 +385,7 @@ mod tests {
             .expect("run() must return well within the outer bound instead of hanging")
             .expect("cancelled run should still yield a ProcessOutput, not an error");
 
-        assert!(outcome.cancelled, "expected cancelled to be true");
-        assert!(!outcome.timed_out, "timed_out must remain false on cancellation");
+        assert!(!outcome.exit_status.success(), "a killed process must not report success");
     }
 
     #[tokio::test]
@@ -448,7 +423,7 @@ mod tests {
     /// the group kill now terminates the grandchild itself, so the drain
     /// completes normally; on platforms without process groups the bounded
     /// drain lets the call return with a partial capture. Either way the call
-    /// must return promptly with `timed_out == true`.
+    /// must return promptly.
     #[tokio::test]
     async fn run_bounds_drain_when_grandchild_holds_pipe_open() {
         let options = ProcessOptions {
@@ -464,11 +439,9 @@ mod tests {
             ..Default::default()
         };
 
-        let outcome = timeout(Duration::from_secs(10), AsyncProcessRunner::run(options))
+        timeout(Duration::from_secs(10), AsyncProcessRunner::run(options))
             .await
             .expect("run() must return well within the outer bound instead of hanging")
             .expect("run should still yield a ProcessOutput even with a surviving grandchild");
-
-        assert!(outcome.timed_out, "expected timed_out to be true");
     }
 }

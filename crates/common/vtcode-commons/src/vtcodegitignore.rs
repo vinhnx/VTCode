@@ -39,7 +39,7 @@ impl VTCodeGitignore {
     }
 
     /// Create a VTCodeGitignore instance from a specific directory
-    pub async fn from_directory(root_dir: &Path) -> Result<Self> {
+    async fn from_directory(root_dir: &Path) -> Result<Self> {
         let gitignore_path = root_dir.join(".vtcodegitignore");
 
         let mut loaded = false;
@@ -96,7 +96,7 @@ impl VTCodeGitignore {
     }
 
     /// Check if a file path should be excluded based on the .vtcodegitignore patterns
-    pub fn should_exclude(&self, file_path: &Path) -> bool {
+    fn should_exclude(&self, file_path: &Path) -> bool {
         self.should_exclude_with_is_dir(file_path, file_path.is_dir())
     }
 
@@ -122,7 +122,7 @@ impl VTCodeGitignore {
     /// The caller must have resolved the flag from the target, not from a
     /// symlink's own type; prefer [`Self::should_exclude_with_file_type`],
     /// which applies that rule.
-    pub fn should_exclude_with_is_dir(&self, file_path: &Path, is_dir: bool) -> bool {
+    fn should_exclude_with_is_dir(&self, file_path: &Path, is_dir: bool) -> bool {
         if !self.loaded {
             return false;
         }
@@ -191,13 +191,6 @@ impl Default for VTCodeGitignore {
 /// guidance) while preserving atomic whole-value replacement.
 static VTCODE_GITIGNORE: std::sync::LazyLock<arc_swap::ArcSwap<VTCodeGitignore>> =
     std::sync::LazyLock::new(|| arc_swap::ArcSwap::from_pointee(VTCodeGitignore::default()));
-
-/// Initialize the global .vtcodegitignore instance
-pub async fn initialize_vtcode_gitignore() -> Result<()> {
-    let gitignore = VTCodeGitignore::new().await?;
-    VTCODE_GITIGNORE.store(Arc::new(gitignore));
-    Ok(())
-}
 
 /// Snapshot the global .vtcodegitignore instance.
 pub async fn snapshot_global_vtcode_gitignore() -> Arc<VTCodeGitignore> {

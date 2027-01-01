@@ -72,6 +72,11 @@ impl ToolRegistry {
         self.planning_workflow_state.is_active()
     }
 
+    /// Skill activations and runs recorded in this session.
+    pub fn skill_usage(&self) -> std::sync::Arc<crate::skills::usage::SkillUsageLog> {
+        self.skill_usage.clone()
+    }
+
     /// Get the shared Planning workflow state (used by planning workflow tools and pipeline transitions).
     #[inline]
     pub fn planning_workflow_state(&self) -> PlanningWorkflowState {

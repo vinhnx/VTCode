@@ -117,26 +117,18 @@ fn build_update_prompt_request(notice: &StartupUpdateNotice) -> TransientRequest
                 title: "Update and restart".to_string(),
                 subtitle: Some("Run the documented install command and relaunch VT Code.".to_string()),
                 badge: Some("Recommended".to_string()),
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction(UPDATE_AND_RESTART_ACTION.to_string())),
-                search_value: None,
                 ..Default::default()
             },
             InlineListItem {
                 title: "Stay on current version".to_string(),
                 subtitle: Some("Dismiss for now. Run `vtcode update` when ready.".to_string()),
-                badge: None,
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction(STAY_CURRENT_ACTION.to_string())),
-                search_value: None,
                 ..Default::default()
             },
         ],
         selected: Some(InlineListSelection::ConfigAction(UPDATE_AND_RESTART_ACTION.to_string())),
-        search: None,
-        status: None,
-        plan_markdown: None,
-        hotkeys: Vec::new(),
+        ..Default::default()
     })
 }
 

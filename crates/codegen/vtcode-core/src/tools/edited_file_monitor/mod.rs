@@ -22,22 +22,22 @@ pub const FILE_CONFLICT_PATH_FIELD: &str = "conflict_path";
 
 #[derive(Clone, Debug)]
 pub struct FileConflict {
-    pub path: PathBuf,
-    pub read_snapshot: Option<FileSnapshot>,
-    pub disk_snapshot: Option<FileSnapshot>,
-    pub intended_content: Option<String>,
-    pub emit_hitl_notification: bool,
+    pub(crate) path: PathBuf,
+    pub(crate) read_snapshot: Option<FileSnapshot>,
+    pub(crate) disk_snapshot: Option<FileSnapshot>,
+    pub(crate) intended_content: Option<String>,
+    pub(crate) emit_hitl_notification: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrackedPathFreshness {
-    pub path: PathBuf,
-    pub is_stale: bool,
-    pub fingerprint: Option<String>,
+    pub(crate) path: PathBuf,
+    pub(crate) is_stale: bool,
+    pub(crate) fingerprint: Option<String>,
 }
 
 impl FileConflict {
-    pub fn to_tool_output(&self, workspace_root: &Path) -> Value {
+    pub(crate) fn to_tool_output(&self, workspace_root: &Path) -> Value {
         let display_path = workspace_relative_display(workspace_root, &self.path);
         let disk_content = self.disk_snapshot.as_ref().and_then(|snapshot| snapshot.text_content.clone());
         let diff_preview = match (&disk_content, &self.intended_content) {
@@ -162,7 +162,8 @@ impl Drop for PendingMutationGuard {
 }
 
 impl MutationLease {
-    pub fn path(&self) -> &Path {
+    #[cfg(test)]
+    pub(crate) fn path(&self) -> &Path {
         &self.path
     }
 }
@@ -189,11 +190,11 @@ impl Drop for MutationLease {
 }
 
 impl EditedFileMonitor {
-    pub fn source_inspection(&self) -> &crate::tools::source_inspection::SourceInspection {
+    pub(crate) fn source_inspection(&self) -> &crate::tools::source_inspection::SourceInspection {
         &self.inner.inspection
     }
 
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let (event_tx, event_rx) = mpsc::channel::<PathBuf>();
         let watcher = RecommendedWatcher::new(
             move |event: notify::Result<notify::Event>| {
@@ -227,7 +228,7 @@ impl EditedFileMonitor {
         monitor
     }
 
-    pub fn apply_permissions_config(&self, permissions: &PermissionsConfig) {
+    pub(crate) fn apply_permissions_config(&self, permissions: &PermissionsConfig) {
         let mut audit_log = self.inner.audit_log.lock();
         if !permissions.audit_enabled {
             *audit_log = None;
@@ -244,14 +245,10 @@ impl EditedFileMonitor {
         }
     }
 
-    pub async fn track_read(&self, path: &Path) -> Result<()> {
+    pub(crate) async fn track_read(&self, path: &Path) -> Result<()> {
         let path = normalize_event_path(path);
         let snapshot = snapshot_path_async(path.clone()).await?;
         self.record_read_snapshot(&path, snapshot)
-    }
-
-    pub async fn accept_disk_version(&self, path: &Path) -> Result<()> {
-        self.accept_disk_version_snapshot(path).await.map(|_| ())
     }
 
     /// Accept and return the same snapshot so callers expose exactly the accepted bytes.
@@ -262,7 +259,7 @@ impl EditedFileMonitor {
         Ok(snapshot)
     }
 
-    pub fn record_read_snapshot(&self, path: &Path, snapshot: FileSnapshot) -> Result<()> {
+    pub(crate) fn record_read_snapshot(&self, path: &Path, snapshot: FileSnapshot) -> Result<()> {
         let path = normalize_event_path(path);
         {
             let mut state = self.inner.state.lock();
@@ -276,11 +273,11 @@ impl EditedFileMonitor {
         Ok(())
     }
 
-    pub fn record_read_text(&self, path: &Path, content: &str) -> Result<()> {
+    pub(crate) fn record_read_text(&self, path: &Path, content: &str) -> Result<()> {
         self.record_read_snapshot(path, FileSnapshot::from_text_content(content))
     }
 
-    pub fn record_agent_write_snapshot(&self, path: &Path, snapshot: FileSnapshot) -> Result<()> {
+    pub(crate) fn record_agent_write_snapshot(&self, path: &Path, snapshot: FileSnapshot) -> Result<()> {
         let path = normalize_event_path(path);
         {
             let mut state = self.inner.state.lock();
@@ -295,51 +292,15 @@ impl EditedFileMonitor {
         Ok(())
     }
 
-    pub(crate) async fn record_agent_write(&self, path: &Path) -> Result<()> {
-        let root = normalize_event_path(path);
-        let mut paths = self
-            .tracked_paths()
-            .into_iter()
-            .filter(|path| path.starts_with(&root))
-            .collect::<Vec<_>>();
-        paths.push(root);
-        self.record_agent_paths(paths).await
-    }
-
-    pub(crate) async fn record_agent_move(&self, source: &Path, destination: &Path) -> Result<()> {
-        let source = normalize_event_path(source);
-        let destination = normalize_event_path(destination);
-        let mut paths = vec![source.clone(), destination.clone()];
-        for path in self.tracked_paths() {
-            if let Ok(relative) = path.strip_prefix(&source) {
-                paths.push(destination.join(relative));
-                paths.push(path);
-            } else if path.starts_with(&destination) {
-                paths.push(path);
-            }
-        }
-        self.record_agent_paths(paths).await
-    }
-
-    async fn record_agent_paths(&self, mut paths: Vec<PathBuf>) -> Result<()> {
-        paths.sort();
-        paths.dedup();
-        for path in paths {
-            let snapshot = snapshot_path_async(path.clone()).await?;
-            self.record_agent_write_snapshot(&path, snapshot)?;
-        }
-        Ok(())
-    }
-
-    pub fn record_agent_write_text(&self, path: &Path, content: &str) -> Result<()> {
+    pub(crate) fn record_agent_write_text(&self, path: &Path, content: &str) -> Result<()> {
         self.record_agent_write_snapshot(path, FileSnapshot::from_text_content(content))
     }
 
-    pub fn record_agent_removal(&self, path: &Path) -> Result<()> {
+    pub(crate) fn record_agent_removal(&self, path: &Path) -> Result<()> {
         self.record_agent_write_snapshot(path, FileSnapshot::missing())
     }
 
-    pub async fn tracked_read_text(&self, path: &Path) -> Option<String> {
+    pub(crate) async fn tracked_read_text(&self, path: &Path) -> Option<String> {
         let path = normalize_event_path(path);
         let state = self.inner.state.lock();
         state
@@ -349,13 +310,6 @@ impl EditedFileMonitor {
             .and_then(|snapshot| snapshot.text_content.clone())
     }
 
-    pub fn tracked_paths(&self) -> Vec<PathBuf> {
-        let state = self.inner.state.lock();
-        let mut paths = state.tracked_files.keys().cloned().collect::<Vec<_>>();
-        paths.sort();
-        paths
-    }
-
     pub fn stale_tracked_paths(&self) -> Vec<PathBuf> {
         self.tracked_path_freshness()
             .into_iter()
@@ -363,7 +317,7 @@ impl EditedFileMonitor {
             .collect()
     }
 
-    pub fn tracked_path_freshness(&self) -> Vec<TrackedPathFreshness> {
+    pub(crate) fn tracked_path_freshness(&self) -> Vec<TrackedPathFreshness> {
         let state = self.inner.state.lock();
         let mut entries = state
             .tracked_files
@@ -385,17 +339,7 @@ impl EditedFileMonitor {
         entries
     }
 
-    pub fn tracked_path_fingerprint(&self, path: &Path) -> Option<String> {
-        let path = normalize_event_path(path);
-        let state = self.inner.state.lock();
-        state
-            .tracked_files
-            .get(&path)
-            .and_then(|entry| entry.last_known_disk_snapshot.as_ref())
-            .map(FileSnapshot::fingerprint)
-    }
-
-    pub async fn acquire_mutation(&self, path: &Path) -> MutationLease {
+    pub(crate) async fn acquire_mutation(&self, path: &Path) -> MutationLease {
         let path = normalize_event_path(path);
         let mutation_id = self.inner.next_mutation_id.fetch_add(1, Ordering::SeqCst);
         let mut pending_guard = PendingMutationGuard::new(Arc::clone(&self.inner), path.clone(), mutation_id);
@@ -450,7 +394,7 @@ impl EditedFileMonitor {
         }
     }
 
-    pub async fn detect_conflict(
+    pub(crate) async fn detect_conflict(
         &self,
         path: &Path,
         intended_content: Option<String>,
@@ -523,7 +467,7 @@ impl EditedFileMonitor {
     }
 
     #[cfg(test)]
-    pub async fn debug_process_path_change(&self, path: &Path) -> Result<()> {
+    pub(crate) async fn debug_process_path_change(&self, path: &Path) -> Result<()> {
         self.process_path_change(path.to_path_buf())
     }
 
@@ -644,6 +588,10 @@ impl EditedFileMonitor {
 
         Ok(())
     }
+
+    pub async fn accept_disk_version(&self, path: &Path) -> Result<()> {
+        self.accept_disk_version_snapshot(path).await.map(|_| ())
+    }
 }
 
 impl Default for EditedFileMonitor {
@@ -706,7 +654,8 @@ mod command_writes;
 mod snapshot;
 
 pub(crate) use command_writes::CommandWriteBaseline;
-pub use snapshot::{FileSnapshot, conflict_override_snapshot};
+pub use snapshot::FileSnapshot;
+pub(crate) use snapshot::conflict_override_snapshot;
 use snapshot::{snapshot_path_async, snapshot_path_sync};
 
 #[cfg(test)]

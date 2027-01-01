@@ -298,7 +298,7 @@ async fn pipe_peek_preserves_same_length_and_reset_snapshots() -> anyhow::Result
         .next_exec_session_output("run-peek", false, &mut previous)
         .await
         .unwrap_err();
-    let error = crate::tools::registry::ToolExecutionError::from_anyhow("write_stdin", &missing, 0, false, false, None);
+    let error = crate::tools::registry::ToolExecutionError::from_anyhow("write_stdin", &missing, 0, false, None);
     assert!(error.is_exec_session_not_found());
     Ok(())
 }

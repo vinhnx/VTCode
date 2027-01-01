@@ -5,7 +5,7 @@ use vtcode_exec_events::VersionedThreadEvent;
 /// Current browser/server protocol version.
 pub const PROTOCOL_VERSION: &str = "1";
 
-pub(crate) const MAX_REQUEST_ID_BYTES: usize = 256;
+const MAX_REQUEST_ID_BYTES: usize = 256;
 
 pub(crate) fn is_valid_request_id(request_id: &str) -> bool {
     !request_id.is_empty() && request_id.len() <= MAX_REQUEST_ID_BYTES
@@ -182,7 +182,7 @@ pub enum BridgeRequest {
 
 impl BridgeRequest {
     /// Returns the request correlation identifier.
-    pub fn request_id(&self) -> &str {
+    pub(crate) fn request_id(&self) -> &str {
         match self {
             Self::ExplanationGet { request_id, .. }
             | Self::ExplanationEvidence { request_id, .. }
@@ -201,7 +201,7 @@ impl BridgeRequest {
     }
 
     /// Returns the session token for authenticated requests.
-    pub fn token(&self) -> Option<&str> {
+    pub(crate) fn token(&self) -> Option<&str> {
         match self {
             Self::ExplanationGet { token, .. }
             | Self::ExplanationEvidence { token, .. }
@@ -225,31 +225,31 @@ impl BridgeRequest {
 pub struct BridgeResponse {
     /// Response discriminator.
     #[serde(rename = "type")]
-    pub kind: &'static str,
+    pub(crate) kind: &'static str,
     /// Request correlation identifier.
-    pub request_id: String,
+    pub(crate) request_id: String,
     /// Whether the operation succeeded.
-    pub ok: bool,
+    pub(crate) ok: bool,
     /// Successful operation payload.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub payload: Option<Value>,
+    pub(crate) payload: Option<Value>,
     /// Structured error payload.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<BridgeErrorPayload>,
+    pub(crate) error: Option<BridgeErrorPayload>,
 }
 
 /// Error information returned without exposing secrets.
 #[derive(Debug, Clone, Serialize)]
 pub struct BridgeErrorPayload {
     /// Stable error code.
-    pub code: &'static str,
+    pub(crate) code: &'static str,
     /// User-safe message.
-    pub message: String,
+    pub(crate) message: String,
 }
 
 impl BridgeResponse {
     /// Construct a successful response.
-    pub fn success(request_id: impl Into<String>, payload: impl Serialize) -> Self {
+    pub(crate) fn success(request_id: impl Into<String>, payload: impl Serialize) -> Self {
         Self {
             kind: "response",
             request_id: request_id.into(),
@@ -260,7 +260,7 @@ impl BridgeResponse {
     }
 
     /// Construct a failed response.
-    pub fn failure(request_id: impl Into<String>, code: &'static str, message: impl Into<String>) -> Self {
+    pub(crate) fn failure(request_id: impl Into<String>, code: &'static str, message: impl Into<String>) -> Self {
         Self {
             kind: "response",
             request_id: request_id.into(),
@@ -324,11 +324,11 @@ mod tests {
 #[derive(Debug, Clone, Serialize)]
 pub struct PairPayload {
     /// In-memory token used on subsequent messages.
-    pub token: String,
+    pub(crate) token: String,
     /// Protocol version negotiated by the server.
-    pub protocol_version: &'static str,
+    pub(crate) protocol_version: &'static str,
     /// Seconds until the session inactivity lease expires.
-    pub expires_in_secs: u64,
+    pub(crate) expires_in_secs: u64,
 }
 
 /// Non-secret bridge settings returned to an authenticated browser.
@@ -340,34 +340,34 @@ pub struct PairPayload {
 #[derive(Debug, Clone, Serialize)]
 pub struct BridgeSettings {
     /// Literal address configured for the listener.
-    pub host: String,
+    pub(crate) host: String,
     /// Configured listener port; zero means that the operating system chooses one.
-    pub port: u16,
+    pub(crate) port: u16,
     /// Pairing-code lifetime and authenticated-session inactivity lease.
-    pub pairing_ttl_secs: u64,
+    pub(crate) pairing_ttl_secs: u64,
     /// Maximum accepted WebSocket frame size.
-    pub max_frame_bytes: usize,
+    pub(crate) max_frame_bytes: usize,
     /// Maximum concurrent bridge operations.
-    pub max_in_flight_requests: usize,
+    pub(crate) max_in_flight_requests: usize,
     /// Whether the server was configured for a TLS-terminating remote proxy.
-    pub remote_enabled: bool,
+    pub(crate) remote_enabled: bool,
 }
 
 /// Status response payload.
 #[derive(Debug, Clone, Serialize)]
 pub struct StatusPayload {
     /// Protocol version.
-    pub protocol_version: &'static str,
+    pub(crate) protocol_version: &'static str,
     /// Whether this process has a connected runtime adapter.
-    pub connected: bool,
+    pub(crate) connected: bool,
     /// Runtime status.
-    pub runtime: crate::runtime::RuntimeStatus,
+    pub(crate) runtime: crate::runtime::RuntimeStatus,
     /// Origin authenticated for this browser session.
-    pub authenticated_origin: String,
+    pub(crate) authenticated_origin: String,
     /// Terminal-owned, non-secret bridge configuration.
-    pub settings: BridgeSettings,
+    pub(crate) settings: BridgeSettings,
     /// Latest bridge event sequence.
-    pub latest_sequence: u64,
+    pub(crate) latest_sequence: u64,
 }
 
 /// Event envelope sent after a browser pairs or reconnects.
@@ -375,9 +375,9 @@ pub struct StatusPayload {
 pub struct BridgeEventMessage {
     /// Event discriminator.
     #[serde(rename = "type")]
-    pub kind: &'static str,
+    pub(crate) kind: &'static str,
     /// Monotonic bridge sequence.
-    pub sequence: u64,
+    pub(crate) sequence: u64,
     /// Canonical VT Code runtime event.
-    pub event: VersionedThreadEvent,
+    pub(crate) event: VersionedThreadEvent,
 }

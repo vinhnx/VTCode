@@ -354,13 +354,7 @@ pub(super) async fn stop_llamacpp() -> Result<String> {
 
 pub(super) fn caps_ollama() -> LocalServerCapabilities {
     let (found, path) = find_binary("ollama");
-    LocalServerCapabilities {
-        can_start: found,
-        can_stop: is_managed_running(LocalProvider::Ollama),
-        binary_found: found,
-        binary_name: "ollama",
-        binary_path: path,
-    }
+    LocalServerCapabilities { binary_found: found, binary_path: path }
 }
 
 pub(super) fn caps_lmstudio() -> LocalServerCapabilities {
@@ -371,13 +365,7 @@ pub(super) fn caps_lmstudio() -> LocalServerCapabilities {
     } else {
         (found, path)
     };
-    LocalServerCapabilities {
-        can_start: found,
-        can_stop: found,
-        binary_found: found,
-        binary_name: "lms",
-        binary_path: path,
-    }
+    LocalServerCapabilities { binary_found: found, binary_path: path }
 }
 
 pub(super) fn caps_llamacpp() -> LocalServerCapabilities {
@@ -392,15 +380,5 @@ pub(super) fn caps_llamacpp() -> LocalServerCapabilities {
         find_binary("llama-server")
     };
 
-    LocalServerCapabilities {
-        can_start: found
-            && std::env::var(env_vars::LLAMACPP_MODEL_PATH)
-                .ok()
-                .filter(|v| !v.trim().is_empty())
-                .is_some(),
-        can_stop: is_managed_running(LocalProvider::LlamaCpp),
-        binary_found: found,
-        binary_name: "llama-server",
-        binary_path: path,
-    }
+    LocalServerCapabilities { binary_found: found, binary_path: path }
 }

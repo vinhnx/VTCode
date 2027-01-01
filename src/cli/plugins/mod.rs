@@ -2,11 +2,9 @@ use std::path::PathBuf;
 
 use vtcode_core::cli::args::PluginsSubcommand;
 
-use crate::startup::StartupContext;
-
 use vtcode_agent_plugins::plugin_roots_for;
 
-pub(super) async fn dispatch_plugins_command(_startup: &StartupContext, cmd: PluginsSubcommand) -> anyhow::Result<()> {
+pub(super) async fn dispatch_plugins_command(cmd: PluginsSubcommand) -> anyhow::Result<()> {
     match cmd {
         PluginsSubcommand::List => list::handle_list().await,
         PluginsSubcommand::Info { name } => info::handle_info(&name).await,

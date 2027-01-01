@@ -11,7 +11,6 @@ pub(super) use vtcode_core::acp::PermissionGrant;
 pub(super) use vtcode_core::acp::permission_cache::ToolPermissionCache;
 pub(super) use vtcode_core::config::constants::tools;
 pub(super) use vtcode_core::config::loader::VTCodeConfig;
-pub(super) use vtcode_core::core::decision_tracker::DecisionTracker;
 pub(super) use vtcode_core::core::trajectory::TrajectoryLogger;
 pub(super) use vtcode_core::tools::result_cache::ToolResultCache;
 

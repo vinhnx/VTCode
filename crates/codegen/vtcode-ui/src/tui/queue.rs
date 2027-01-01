@@ -254,4 +254,19 @@ mod tests {
         assert_eq!(snapshot[0].1.id, queue.front().expect("one entry").entry_id());
         assert!(snapshot[0].0 <= snapshot[1].0);
     }
+
+    #[test]
+    fn retag_pending_primary_agent_moves_only_previous_agent_tags() {
+        let mut queue = VecDeque::from([
+            QueuedInput::new("first".into(), Some("Plan".to_string())),
+            QueuedInput::new("second".into(), Some("plan".to_string())),
+            QueuedInput::new("duck".into(), Some("Duck".to_string())),
+            QueuedInput::new("untagged".into(), None),
+        ]);
+
+        assert!(retag_pending_primary_agent(&mut queue, "Plan", " Build "));
+        let tags: Vec<_> = queue.iter().map(|entry| entry.primary_agent.as_deref()).collect();
+        assert_eq!(tags, vec![Some("Build"), Some("Build"), Some("Duck"), None]);
+        assert!(!retag_pending_primary_agent(&mut queue, "Plan", "Build"), "nothing is left to retag");
+    }
 }

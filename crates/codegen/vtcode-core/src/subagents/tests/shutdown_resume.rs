@@ -68,10 +68,9 @@ async fn close_retains_child_handle_after_timeout() {
     let error = controller
         .send_input(SendInputRequest {
             target: Some("child".into()),
-            targets: vec![],
             message: Some("new work".into()),
-            items: vec![],
             interrupt: true,
+            ..Default::default()
         })
         .await
         .unwrap_err();

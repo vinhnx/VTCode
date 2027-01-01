@@ -10,8 +10,8 @@ use super::helpers::*;
 
 const STEP_BACKDATE: Duration = Duration::from_millis(200);
 
-fn content_session() -> Session {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+fn content_session() -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for i in 0..80 {
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("line {i}"))]);
     }

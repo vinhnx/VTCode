@@ -2,7 +2,6 @@ use super::walk_entry::{walk_entries, walk_first_matching};
 use super::{FileOpsTool, ListNameMatcher, compile_list_glob, list_entry_matches};
 use crate::tools::file_ops::path_policy::PathSuggestionKind;
 use crate::tools::grep_file::GrepSearchInput;
-use crate::tools::traits::FileTool;
 use crate::tools::types::ListInput;
 use crate::types::CompactStr;
 use anyhow::{Context, Result, anyhow};

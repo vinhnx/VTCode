@@ -5,31 +5,27 @@ use super::types::{
 use crate::agent::runloop::ResumeSession;
 use crate::agent::runloop::mcp_events;
 use crate::agent::runloop::telemetry::build_trajectory_logger;
-use crate::agent::runloop::unified::async_mcp_manager::{
-    AsyncMcpManager, McpInitStatus, approval_policy_from_human_in_the_loop,
-};
+use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
+use crate::agent::runloop::unified::async_mcp_manager::{AsyncMcpManager, McpInitStatus};
 use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::prompts::{
     SubagentRoster, SubagentRosterEntry, fallback_base_system_prompt, read_system_prompt,
 };
 use crate::agent::runloop::unified::state::should_enforce_safe_mode_prompts;
-use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
 use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;
+use crate::agent::runloop::unified::tool_pipeline::validation::unpaced;
 use crate::agent::runloop::welcome::{SessionBootstrapMode, prepare_session_bootstrap_with_mode};
 use anyhow::{Context, Result};
-use hashbrown::HashMap;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
 use tokio::sync::RwLock;
-use tokio::time::Duration;
 use tracing::{debug, error, info, warn};
 use vtcode_core::acp::ToolPermissionCache;
 use vtcode_core::config::WorkspaceTrustLevel;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::core::agent::state::recover_history_from_crash;
-use vtcode_core::core::decision_tracker::DecisionTracker;
 use vtcode_core::llm::factory::{ProviderConfig, create_provider_with_config, infer_provider};
 use vtcode_core::llm::provider as uni;
 use vtcode_core::mcp::plugin_providers::discover_trusted_plugin_mcp_providers;
@@ -59,31 +55,12 @@ use super::session_mode::active_primary_agent_from_specs_for_mode;
 mod runtime_hydration;
 pub(crate) use runtime_hydration::hydrate_session_runtime;
 
-fn vtcode_config_circuit_breaker_to_core(
-    vt_cfg: Option<&VTCodeConfig>,
-    _agent_config: &CoreAgentConfig,
-) -> vtcode_core::tools::circuit_breaker::CircuitBreakerConfig {
-    let default_cfg = vtcode_config::core::agent::CircuitBreakerConfig::default();
-    let cfg = vt_cfg.map(|c| &c.agent.circuit_breaker).unwrap_or(&default_cfg);
-
-    if !cfg.enabled {
-        return vtcode_core::tools::circuit_breaker::CircuitBreakerConfig {
-            failure_threshold: u32::MAX,
-            reset_timeout: Duration::from_secs(1),
-            min_backoff: Duration::from_millis(100),
-            max_backoff: Duration::from_secs(1),
-            backoff_factor: 1.0,
-            half_open_probe_count: 1,
-        };
-    }
-
+fn circuit_breaker_config(vt_cfg: Option<&VTCodeConfig>) -> vtcode_core::tools::circuit_breaker::CircuitBreakerConfig {
+    let cfg = vt_cfg.map(|c| c.agent.circuit_breaker.clone()).unwrap_or_default();
     vtcode_core::tools::circuit_breaker::CircuitBreakerConfig {
-        failure_threshold: cfg.failure_threshold,
-        reset_timeout: Duration::from_secs(cfg.recovery_cooldown.max(1)),
-        min_backoff: Duration::from_secs(5),
-        max_backoff: Duration::from_secs(120),
-        backoff_factor: 2.0,
-        half_open_probe_count: 1,
+        // A disabled breaker never reaches its threshold.
+        failure_threshold: if cfg.enabled { cfg.failure_threshold } else { u32::MAX },
+        ..Default::default()
     }
 }
 
@@ -124,7 +101,7 @@ pub(crate) fn resolve_provider_label(config: &CoreAgentConfig, vt_cfg: Option<&V
 /// [`initialize_session_critical`] + [`hydrate_session_runtime`]. Tests that
 /// need a fully hydrated session without a TUI call both helpers in order.
 #[cfg(test)]
-pub(crate) async fn initialize_session(
+async fn initialize_session(
     config: &CoreAgentConfig,
     vt_cfg: Option<&VTCodeConfig>,
     full_auto: bool,
@@ -133,16 +110,7 @@ pub(crate) async fn initialize_session(
     parent_session_id: &str,
     session_primary_agent_override: Option<&str>,
 ) -> Result<SessionState> {
-    let mut session_state = initialize_session_critical(
-        config,
-        vt_cfg,
-        full_auto,
-        primary_agent_explicitly_configured,
-        resume,
-        parent_session_id,
-        session_primary_agent_override,
-    )
-    .await?;
+    let mut session_state = initialize_session_critical(config, vt_cfg, resume).await?;
     complete_session_registry(
         &mut session_state,
         config,
@@ -186,11 +154,7 @@ pub(crate) async fn initialize_session(
 pub(crate) async fn initialize_session_critical(
     config: &CoreAgentConfig,
     vt_cfg: Option<&VTCodeConfig>,
-    _full_auto: bool,
-    _primary_agent_explicitly_configured: bool,
     resume: Option<&ResumeSession>,
-    _parent_session_id: &str,
-    _session_primary_agent_override: Option<&str>,
 ) -> Result<SessionState> {
     if let Some(cfg) = vt_cfg {
         if let Err(err) = apply_global_notification_config_from_vtcode(cfg) {
@@ -232,7 +196,6 @@ pub(crate) async fn initialize_session_critical(
     let skill_setup = discover_skills(config, resume).await;
     let mut conversation_history = conversation_history;
     recover_history_from_crash(&mut conversation_history);
-    let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
     let mcp_panel_state = if let Some(cfg) = vt_cfg {
         mcp_events::McpPanelState::new(cfg.mcp.ui.max_events, cfg.mcp.enabled)
     } else {
@@ -265,10 +228,6 @@ pub(crate) async fn initialize_session_critical(
     ];
     let approval_recorder = Arc::new(ApprovalRecorder::new_deferred(cache_dir, legacy_cache_dirs));
     let permissions_state = Arc::new(RwLock::new(vt_cfg.map(|cfg| cfg.permissions.clone()).unwrap_or_default()));
-    let circuit_breaker = Arc::new(vtcode_core::tools::circuit_breaker::CircuitBreaker::new(
-        vtcode_config_circuit_breaker_to_core(vt_cfg, config),
-    ));
-    let shared_safety_gateway = Arc::new(vtcode_core::tools::safety_gateway::SafetyGateway::new());
 
     // Seed prompt only; full composition runs after first paint.
     let base_system_prompt = fallback_base_system_prompt(vt_cfg).to_string();
@@ -286,25 +245,14 @@ pub(crate) async fn initialize_session_critical(
             tool_permission_cache,
             permissions_state,
             approval_recorder,
-            safety_validator: Arc::new(ToolCallSafetyValidator::with_gateway(shared_safety_gateway)),
-            circuit_breaker: circuit_breaker.clone(),
+            safety_validator: Arc::default(),
+            // Replaced once the configuration is applied to the registry.
+            circuit_breaker: Arc::default(),
             tool_health_tracker: Arc::new(vtcode_core::tools::health::ToolHealthTracker::new(50)),
-            rate_limiter: Arc::new(vtcode_core::tools::adaptive_rate_limiter::AdaptiveRateLimiter::default()),
-            validation_cache: Arc::new(vtcode_core::tools::validation_cache::ValidationCache::default()),
-            autonomous_executor: {
-                let executor = vtcode_core::tools::autonomous_executor::AutonomousExecutor::new();
-                if let Some(cfg) = vt_cfg {
-                    let loop_limits: HashMap<_, _> =
-                        cfg.tools.loop_thresholds.iter().map(|(k, v)| (k.clone(), *v)).collect();
-                    executor.configure_loop_limits(&loop_limits);
-                }
-                Arc::new(executor)
-            },
+            rate_limiter: Arc::new(vtcode_core::tools::rate_limiter::RateLimiter::default()),
         },
         metadata: SessionMetadataContext {
-            decision_ledger,
             trajectory: vtcode_core::core::trajectory::TrajectoryLogger::disabled(),
-            telemetry: Arc::new(vtcode_core::core::telemetry::TelemetryManager::new()),
             error_recovery: Arc::new(RwLock::new(vtcode_core::core::agent::error_recovery::ErrorRecoveryState::new())),
         },
         base_system_prompt,
@@ -367,15 +315,11 @@ pub(crate) async fn complete_session_registry(
 
     let tools = session_state.tools.clone();
     tool_registry.attach_session_model_tools(tools.clone());
-    // Rebuild the shared breaker with registry metrics now that it exists.
-    let circuit_breaker = Arc::new(vtcode_core::tools::circuit_breaker::CircuitBreaker::with_metrics(
-        vtcode_config_circuit_breaker_to_core(vt_cfg, config),
-        tool_registry.metrics_collector(),
-    ));
+    let circuit_breaker =
+        Arc::new(vtcode_core::tools::circuit_breaker::CircuitBreaker::new(circuit_breaker_config(vt_cfg)));
     tool_registry.set_shared_circuit_breaker(circuit_breaker.clone());
     session_state.execution.circuit_breaker = circuit_breaker;
-    session_state.execution.safety_validator =
-        Arc::new(ToolCallSafetyValidator::with_gateway(tool_registry.safety_gateway()));
+    session_state.execution.safety_validator = unpaced(tool_registry.safety_gateway());
     session_state.tool_catalog = tool_registry.tool_catalog_state();
     session_state.tool_registry = Some(tool_registry);
     session_state.active_primary_agent = active_primary_agent;
@@ -452,7 +396,6 @@ fn create_async_mcp_manager_inner(
     let mcp_config = session_mcp_config(vt_cfg, active_primary_agent, workspace_root);
 
     info!("Setting up async MCP client with {} providers", mcp_config.providers.len());
-    let approval_policy = approval_policy_from_human_in_the_loop(cfg.security.human_in_the_loop);
     let sandbox_context = if cfg.sandbox.enabled
         && !matches!(cfg.sandbox.default_policy, vtcode_config::SandboxPolicy::DangerFullAccess)
     {
@@ -471,7 +414,7 @@ fn create_async_mcp_manager_inner(
 
     let manager = AsyncMcpManager::new_with_sandbox(
         mcp_config,
-        approval_policy,
+        ApprovalPrompts::from_config(Some(cfg)),
         Arc::new(|_event: mcp_events::McpEvent| {}),
         sandbox_context,
     );
@@ -568,7 +511,7 @@ pub(crate) fn active_deferred_tool_policy(
     )
 }
 
-pub(crate) fn active_anthropic_native_memory(
+fn active_anthropic_native_memory(
     config: &CoreAgentConfig,
     vt_cfg: Option<&VTCodeConfig>,
     provider_client: &dyn uni::LLMProvider,

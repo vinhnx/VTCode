@@ -9,7 +9,9 @@ pub const DEFAULT_MAX_AGE_DAYS: u64 = 30;
 /// Older entries are dropped on thread completion so their snapshots become
 /// prune-eligible instead of sitting protected for the full age window.
 pub const REWIND_ACTIVE_KEEP: usize = 5;
-pub(super) const SNAPSHOT_SCHEMA_VERSION: SchemaVersion = SchemaVersion(3);
+/// Format version written to new snapshots. Every older format still parses, so
+/// loading needs no conversion step.
+pub(super) const SNAPSHOT_SCHEMA_VERSION: u32 = 3;
 
 /// Collect turn numbers from a navigation value: either a bare array of turns
 /// (`active`) or a recovery object with an `active` array (`redo`/`pending`).
@@ -204,12 +206,13 @@ impl SnapshotTurnDiagnostics {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg(test)]
 pub struct SnapshotTurnContext {
-    pub session_id: Option<CompactStr>,
-    pub runtime_turn_id: Option<CompactStr>,
-    pub session_turn_number: Option<usize>,
-    pub turn_diagnostics: Option<SnapshotTurnDiagnostics>,
-    pub touched_files: Vec<String>,
+    pub(crate) session_id: Option<CompactStr>,
+    pub(crate) runtime_turn_id: Option<CompactStr>,
+    pub(crate) session_turn_number: Option<usize>,
+    pub(crate) turn_diagnostics: Option<SnapshotTurnDiagnostics>,
+    pub(crate) touched_files: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -223,93 +226,22 @@ pub enum FileEncoding {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FileSnapshot {
-    pub path: String,
-    pub deleted: bool,
+    pub(crate) path: String,
+    pub(crate) deleted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub encoding: Option<FileEncoding>,
+    pub(crate) encoding: Option<FileEncoding>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<String>,
+    pub(crate) data: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StoredSnapshot {
     pub metadata: SnapshotMetadata,
-    pub conversation: Vec<SessionMessage>,
-    pub files: Vec<FileSnapshot>,
-    /// Schema version for forward/backward migration. `None` means legacy (v0).
+    pub(crate) conversation: Vec<SessionMessage>,
+    pub(crate) files: Vec<FileSnapshot>,
+    /// Format version of the file. `None` means it predates explicit versions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub schema_version: Option<SchemaVersion>,
-}
-
-impl VersionedState for StoredSnapshot {
-    fn schema_version(&self) -> SchemaVersion {
-        self.schema_version.unwrap_or(SchemaVersion::V0)
-    }
-
-    fn migrate_one_step(self, from: SchemaVersion, to: SchemaVersion) -> Result<Self> {
-        match (from, to) {
-            (SchemaVersion::V0, SchemaVersion::V1) => {
-                // v0 -> v1: set the explicit schema version; no structural changes yet.
-                // Future versions add per-message metadata here.
-                Ok(Self { schema_version: Some(SchemaVersion::V1), ..self })
-            }
-            (SchemaVersion::V1, SchemaVersion::V2) => Ok(Self { schema_version: Some(SchemaVersion::V2), ..self }),
-            (SchemaVersion::V2, SNAPSHOT_SCHEMA_VERSION) => Ok(Self {
-                schema_version: Some(SNAPSHOT_SCHEMA_VERSION),
-                ..self
-            }),
-            _ => anyhow::bail!("unsupported snapshot migration: {from:?} -> {to:?}"),
-        }
-    }
-
-    fn next_version(current: SchemaVersion) -> Option<SchemaVersion> {
-        match current {
-            SchemaVersion::V0 => Some(SchemaVersion::V1),
-            SchemaVersion::V1 => Some(SchemaVersion::V2),
-            SchemaVersion::V2 => Some(SNAPSHOT_SCHEMA_VERSION),
-            SNAPSHOT_SCHEMA_VERSION => None,
-            _ => None,
-        }
-    }
-}
-
-/// A snapshot of the agent state taken before executing a single action (tool call).
-///
-/// Unlike turn-level snapshots that capture the full conversation and file state,
-/// action snapshots are lightweight records capturing only the state delta before
-/// a specific tool call. This enables incremental undo of the last N actions.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ActionSnapshot {
-    /// Matches the tool_call_id for this action.
-    pub action_id: String,
-    /// Sequential counter — strictly increasing per session.
-    pub action_number: usize,
-    /// Unix timestamp (seconds) when the snapshot was created.
-    pub created_at: u64,
-    /// Name of the tool being invoked.
-    pub tool_name: String,
-    /// JSON arguments passed to the tool.
-    pub arguments: serde_json::Value,
-    /// The number of messages in the conversation *before* this action was executed.
-    /// Used to truncate the messages vector on rollback.
-    pub pre_action_message_count: usize,
-    /// Files we know were touched by this action (from modified_files).
-    pub touched_files: Vec<String>,
-    /// Expected outcome category, used to determine rollback strategy.
-    pub expected_outcome: ExpectedOutcome,
-}
-
-/// Result of a rollback operation — describes what was undone.
-#[derive(Debug, Clone)]
-pub struct RollbackResult {
-    /// The action_id of the action that was rolled back.
-    pub rollback_action_id: String,
-    /// Number of messages removed from the conversation.
-    pub messages_removed: usize,
-    /// Number of files restored to their pre-action state.
-    pub files_restored: usize,
-    /// The action_number after which this rollback takes effect.
-    pub next_action_number: usize,
+    pub(crate) schema_version: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -331,7 +263,7 @@ impl RevertScope {
 
 pub struct SnapshotConfig {
     pub enabled: bool,
-    pub workspace: PathBuf,
+    pub(crate) workspace: PathBuf,
     pub storage_dir: Option<PathBuf>,
     pub max_snapshots: usize,
     pub max_age_days: Option<u64>,

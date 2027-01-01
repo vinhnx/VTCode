@@ -6,19 +6,10 @@ fn len_tracks_records_and_clear() {
     assert_eq!(history.len(), 0);
     assert!(history.is_empty());
 
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         "read_file".to_string(),
-        "read_file".to_string(),
-        false,
-        None,
         json!({"path": "README.md"}),
-        json!({"success": true}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"success": true})),
     ));
 
     assert_eq!(history.len(), 1);
@@ -31,33 +22,15 @@ fn len_tracks_records_and_clear() {
 #[test]
 fn invalidate_all_reads_drops_read_records_only() {
     let history = ToolExecutionHistory::new(10);
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         "read_file".to_string(),
-        "read_file".to_string(),
-        false,
-        None,
         json!({"path": "src/main.rs"}),
-        json!({"success": true}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"success": true})),
     ));
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         "code_search".to_string(),
-        "code_search".to_string(),
-        false,
-        None,
         json!({"query": "fn main"}),
-        json!({"success": true}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"success": true})),
     ));
 
     history.invalidate_all_reads();
@@ -78,20 +51,7 @@ fn finds_recent_read_file_spool_progress() {
         }
     });
 
-    history.add_record(ToolExecutionRecord::success(
-        "read_file".to_string(),
-        "read_file".to_string(),
-        false,
-        None,
-        args,
-        result,
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
-    ));
+    history.add_record(ToolExecutionRecord::new("read_file".to_string(), args, Ok(result)));
 
     let found = history.find_recent_read_file_spool_progress(
         ".vtcode/context/tool_outputs/command_session_123.txt",
@@ -117,20 +77,7 @@ fn finds_recent_file_operation_read_spool_progress() {
         }
     });
 
-    history.add_record(ToolExecutionRecord::success(
-        tools::UNIFIED_FILE.to_string(),
-        tools::UNIFIED_FILE.to_string(),
-        false,
-        None,
-        args,
-        result,
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
-    ));
+    history.add_record(ToolExecutionRecord::new(tools::UNIFIED_FILE.to_string(), args, Ok(result)));
 
     let found = history.find_recent_read_file_spool_progress(
         ".vtcode/context/tool_outputs/command_session_456.txt",
@@ -159,20 +106,7 @@ fn matches_read_file_alias_name_and_abs_relative_spool_path() {
         }
     });
 
-    history.add_record(ToolExecutionRecord::success(
-        "Read file".to_string(),
-        "Read file".to_string(),
-        false,
-        None,
-        args,
-        result,
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
-    ));
+    history.add_record(ToolExecutionRecord::new("Read file".to_string(), args, Ok(result)));
 
     let found = history.find_recent_read_file_spool_progress(rel_path, Duration::from_secs(60));
     assert_eq!(found, Some((41, 40)));
@@ -193,20 +127,7 @@ fn matches_prefixed_read_file_tool_name() {
         }
     });
 
-    history.add_record(ToolExecutionRecord::success(
-        "repo_browser.read_file".to_string(),
-        "repo_browser.read_file".to_string(),
-        false,
-        None,
-        args,
-        result,
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
-    ));
+    history.add_record(ToolExecutionRecord::new("repo_browser.read_file".to_string(), args, Ok(result)));
 
     let found = history.find_recent_read_file_spool_progress(path, Duration::from_secs(60));
     assert_eq!(found, Some((121, 40)));
@@ -224,20 +145,7 @@ fn ignores_read_file_spool_progress_without_canonical_args() {
         "chunk_limit": 32
     });
 
-    history.add_record(ToolExecutionRecord::success(
-        "read_file".to_string(),
-        "read_file".to_string(),
-        false,
-        None,
-        args,
-        result,
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
-    ));
+    history.add_record(ToolExecutionRecord::new("read_file".to_string(), args, Ok(result)));
 
     let found = history.find_recent_read_file_spool_progress(path, Duration::from_secs(60));
     assert_eq!(found, None);
@@ -296,7 +204,6 @@ fn tracker_loop_detection_does_not_reset_after_failed_calls() {
     }
     for tool_name in [tools::TASK_TRACKER, tools::EXEC_COMMAND] {
         let mut failure = loop_test_record(tool_name, json!({"action":"update", "index":2, "status":"completed"}));
-        failure.success = false;
         failure.result = Err("denied by policy".to_string());
         history.add_record(failure);
         let result = history.detect_loop(tools::TASK_TRACKER, &args);
@@ -366,7 +273,7 @@ fn only_successful_file_edits_reset_the_streak() {
     history.set_loop_detection_limits(8, 2);
     let test_run = json!({"cmd": "cargo nextest run -p demo"});
     let mut failed_patch = loop_test_record(tools::APPLY_PATCH, json!({"input": "bad"}));
-    failed_patch.success = false;
+    failed_patch.result = Err("patch did not apply".to_string());
     for between in [
         failed_patch,
         loop_test_record(tools::UNIFIED_FILE, json!({"action": "read", "path": "a.rs"})),

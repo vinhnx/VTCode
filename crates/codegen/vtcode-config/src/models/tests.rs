@@ -1,3 +1,4 @@
+use super::model_id::{OPENROUTER_VARIANTS, openrouter_rows};
 use super::*;
 use crate::constants::{model_helpers, models};
 use std::str::FromStr;
@@ -25,7 +26,7 @@ fn test_model_string_conversion() {
     // xAI models
     assert_eq!(ModelId::XaiGrok46.as_str(), models::xai::GROK_4_6);
     assert_eq!(ModelId::XaiGrok46.as_str(), models::xai::GROK_4_6);
-    for entry in openrouter_generated::ENTRIES {
+    for entry in openrouter_rows() {
         assert_eq!(entry.variant.as_str(), entry.id);
     }
 }
@@ -58,7 +59,7 @@ fn test_model_from_string() {
     );
     assert_eq!(models::xai::GROK_4_6.parse::<ModelId>().unwrap(), ModelId::XaiGrok46);
     assert_eq!(models::xai::GROK_4_6.parse::<ModelId>().unwrap(), ModelId::XaiGrok46);
-    for entry in openrouter_generated::ENTRIES {
+    for entry in openrouter_rows() {
         assert_eq!(entry.id.parse::<ModelId>().unwrap(), entry.variant);
     }
     // Invalid model
@@ -109,92 +110,40 @@ fn test_model_providers() {
     assert_eq!(ModelId::OllamaGptOss120bCloud.provider(), Provider::OllamaCloud);
     assert_eq!(ModelId::OpenRouterAnthropicClaudeSonnet5.provider(), Provider::OpenRouter);
 
-    for entry in openrouter_generated::ENTRIES {
+    for entry in openrouter_rows() {
         assert_eq!(entry.variant.provider(), Provider::OpenRouter);
     }
 }
 
 #[test]
 fn test_provider_defaults() {
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Gemini), ModelId::Gemini38Flash);
+    assert_eq!(ModelId::default_single_for_provider(Provider::Gemini), ModelId::Gemini38Flash);
     assert_eq!(model_helpers::default_for("google"), Some(models::google::DEFAULT_MODEL));
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenAI), ModelId::GPT56Sol);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Anthropic), ModelId::ClaudeOpus56);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Meta), ModelId::MetaMuseSpark13);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::NVIDIA), ModelId::NvidiaNemotron3Ultra550bA55b);
+    assert_eq!(ModelId::default_single_for_provider(Provider::OpenAI), ModelId::GPT56Sol);
+    assert_eq!(ModelId::default_single_for_provider(Provider::Anthropic), ModelId::ClaudeSonnet5);
+    assert_eq!(ModelId::default_single_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
+    assert_eq!(ModelId::default_single_for_provider(Provider::Meta), ModelId::MetaMuseSpark13);
+    assert_eq!(ModelId::default_single_for_provider(Provider::NVIDIA), ModelId::NvidiaNemotron3Ultra550bA55b);
+    assert_eq!(ModelId::default_single_for_provider(Provider::OpenRouter), ModelId::OpenRouterXiaomiMimoV26Pro);
+    assert_eq!(ModelId::default_single_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
+    assert_eq!(ModelId::default_single_for_provider(Provider::OllamaCloud), ModelId::OllamaInkling2SmallCloud);
+    assert_eq!(ModelId::default_single_for_provider(Provider::LlamaCpp), ModelId::LlamaCppInkling2Mini);
     assert_eq!(
-        ModelId::default_orchestrator_for_provider(Provider::OpenRouter),
-        ModelId::OpenRouterXiaomiMimoV26Pro
-    );
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OllamaCloud), ModelId::OllamaInkling2SmallCloud);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::LlamaCpp), ModelId::LlamaCppInkling2Mini);
-    assert_eq!(
-        ModelId::default_orchestrator_for_provider(Provider::LmStudio),
+        ModelId::default_single_for_provider(Provider::LmStudio),
         ModelId::Custom("lmstudio".to_string(), models::lmstudio::DEFAULT_MODEL.to_string())
     );
     assert_eq!(
-        ModelId::default_orchestrator_for_provider(Provider::Qwen),
+        ModelId::default_single_for_provider(Provider::Qwen),
         ModelId::Custom("qwen".to_string(), models::qwen::DEFAULT_MODEL.to_string())
     );
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::XAI), ModelId::XaiGrok47);
+    assert_eq!(ModelId::default_single_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
     assert_eq!(ModelId::default_single_for_provider(Provider::XAI), ModelId::XaiGrok47);
-    assert_eq!(
-        ModelId::default_orchestrator_for_provider(Provider::MergeGateway),
-        ModelId::MergeGatewayDefaultRouting
-    );
     assert_eq!(ModelId::default_single_for_provider(Provider::MergeGateway), ModelId::MergeGatewayDefaultRouting);
 }
 
 #[test]
 fn test_model_defaults() {
     assert_eq!(ModelId::default(), ModelId::ClaudeSonnet5);
-    assert_eq!(ModelId::default_orchestrator(), ModelId::ClaudeSonnet56);
-}
-
-#[test]
-fn test_model_variants() {
-    // Flash variants
-    assert!(ModelId::Gemini38Flash.is_flash_variant());
-    assert!(!ModelId::GPT56Sol.is_flash_variant());
-
-    // Pro variants
-    assert!(ModelId::GPT56Sol.is_pro_variant());
-    assert!(ModelId::GPT56Sol.is_pro_variant());
-    assert!(ModelId::ClaudeOpus5.is_pro_variant());
-    assert!(ModelId::ClaudeSonnet5.is_pro_variant());
-    assert!(ModelId::MetaMuseSpark13.is_pro_variant());
-    assert!(ModelId::MetaMuseWonder10.is_pro_variant());
-    assert!(ModelId::MetaMuseWonderFull10.is_pro_variant());
-    assert!(ModelId::XaiGrok46.is_pro_variant());
-    assert!(!ModelId::Gemini38Flash.is_pro_variant());
-
-    // Efficient variants
-    assert!(ModelId::Gemini38Flash.is_efficient_variant());
-    assert!(ModelId::GPT56Luna.is_efficient_variant());
-    assert!(!ModelId::GPT56Sol.is_efficient_variant());
-
-    for entry in openrouter_generated::ENTRIES {
-        assert_eq!(entry.variant.is_efficient_variant(), entry.efficient);
-    }
-
-    // Top tier models
-    assert!(ModelId::GPT56Sol.is_top_tier());
-    assert!(ModelId::ClaudeOpus5.is_top_tier());
-    assert!(ModelId::ClaudeSonnet5.is_top_tier());
-    assert!(ModelId::MetaMuseSpark13.is_top_tier());
-    assert!(ModelId::MetaMuseWonder10.is_top_tier());
-    assert!(ModelId::MetaMuseWonderFull10.is_top_tier());
-    assert!(ModelId::ZaiGlm53.is_top_tier());
-    assert!(ModelId::Gemini38Flash.is_top_tier());
-    assert!(ModelId::XaiGrok46.is_top_tier());
-    assert!(!ModelId::OpenAIGptOss20b.is_top_tier());
-
-    for entry in openrouter_generated::ENTRIES {
-        assert_eq!(entry.variant.is_top_tier(), entry.top_tier);
-    }
 }
 
 #[test]
@@ -236,7 +185,7 @@ fn test_model_generation() {
     // xAI generations
     assert_eq!(ModelId::XaiGrok46.generation(), "4.6");
 
-    for entry in openrouter_generated::ENTRIES {
+    for entry in openrouter_rows() {
         assert_eq!(entry.variant.generation(), entry.generation);
     }
 }
@@ -311,7 +260,7 @@ fn test_models_for_provider() {
 
     let openrouter_models = ModelId::models_for_provider(Provider::OpenRouter);
     assert!(openrouter_models.contains(&ModelId::OpenRouterMetaMuseGlimmer30b));
-    for entry in openrouter_generated::ENTRIES {
+    for entry in openrouter_rows() {
         assert!(openrouter_models.contains(&entry.variant));
     }
 
@@ -376,7 +325,6 @@ fn test_ollama_cloud_models() {
             model_id,
             ModelId::OllamaGlm53FlashCloud | ModelId::OllamaDeepSeekV41FlashCloud | ModelId::OllamaMinimaxM31FlashCloud
         ) {
-            assert!(model_id.is_flash_variant());
             assert!(model_id.is_efficient_variant());
         }
 
@@ -425,7 +373,7 @@ fn test_core_capability_helpers() {
     assert_eq!(ModelId::XaiGrok46.non_reasoning_variant(), None);
     assert!(!ModelId::GPT56Sol.supports_apply_patch_tool());
     assert!(Provider::XAI.supports_reasoning_effort(models::xai::GROK_4_6));
-    assert!(ModelId::XaiGrok46.is_reasoning_variant());
+    assert!(ModelId::XaiGrok46.supports_reasoning());
 }
 
 #[test]
@@ -463,7 +411,6 @@ fn test_generated_model_capability_lookup() {
     assert!(!nano_banana.tool_call);
     assert_eq!(nano_banana.input_modalities, &["text", "image", "video", "pdf"]);
     assert_eq!(nano_banana.reasoning_efforts, &["minimal", "medium", "high"]);
-    assert!(models::google::IMAGE_GENERATION_MODELS.contains(&models::google::GEMINI_NANO_BANANA_2_1));
     assert!(model_catalog_entry("google", "gemini-3-pro-image-preview").is_none());
 
     let nvidia_catalog = model_catalog_entry("nvidia", models::nvidia::DEFAULT_MODEL).expect("NVIDIA metadata");
@@ -613,13 +560,11 @@ fn test_minimax_m31_flash_routes_and_reasoning_metadata() {
     let merge_route = models::merge_gateway::MINIMAX_M3_1_FLASH;
     assert_eq!(ModelId::from_str(merge_route), Ok(ModelId::MergeGatewayMinimaxM31Flash));
     assert!(models::merge_gateway::route_uses_thinking_budget(merge_route));
-    assert!(models::merge_gateway::REASONING_MODELS.contains(&merge_route));
     assert!(Provider::MergeGateway.supports_reasoning_effort(merge_route));
 
     let openrouter = ModelId::from_str("minimax/minimax-m3.1-flash:free").expect("OpenRouter free listing");
     assert_eq!(openrouter, ModelId::OpenRouterMinimaxM31FlashFree);
     assert_eq!(openrouter.provider(), Provider::OpenRouter);
-    assert!(openrouter.is_flash_variant());
     assert!(openrouter.is_efficient_variant());
     assert_eq!(
         Provider::OpenRouter.supported_reasoning_efforts(openrouter.as_str().as_ref()),
@@ -636,15 +581,12 @@ fn test_minimax_m31_flash_routes_and_reasoning_metadata() {
     assert_eq!(ollama_cloud.provider(), Provider::OllamaCloud);
     assert!(models::ollama::REASONING_MODELS.contains(&ollama_cloud.as_str().as_ref()));
     assert!(!Provider::OllamaCloud.supports_reasoning_effort(ollama_cloud.as_str().as_ref()));
-    assert!(ollama_cloud.is_flash_variant());
     assert!(ollama_cloud.is_efficient_variant());
 }
 
 #[test]
 fn test_moonshot_reasoning_efforts_match_native_scale() {
-    assert!(ModelId::MoonshotKimiK32Flash.is_flash_variant());
     assert!(ModelId::MoonshotKimiK32Flash.is_efficient_variant());
-    assert!(!ModelId::MoonshotKimiK3.is_flash_variant());
     assert_eq!(
         Provider::Moonshot.supported_reasoning_efforts(models::moonshot::KIMI_K3_2_FLASH),
         ["low", "medium", "high", "xhigh", "max"]
@@ -669,8 +611,6 @@ fn test_merge_gateway_haiku_55_stays_out_of_reasoning() {
     let route = models::merge_gateway::ANTHROPIC_CLAUDE_HAIKU_5_5;
     assert!(!models::merge_gateway::route_uses_thinking_budget(route));
     assert!(!models::merge_gateway::route_supports_reasoning(route));
-    assert!(!models::merge_gateway::REASONING_MODELS.contains(&route));
-    assert!(!models::merge_gateway::THINKING_BUDGET_ROUTES.contains(&route));
     assert!(!Provider::MergeGateway.supports_reasoning(route));
     assert!(!Provider::MergeGateway.supports_reasoning_effort(route));
     assert!(Provider::MergeGateway.supported_reasoning_efforts(route).is_empty());
@@ -701,8 +641,6 @@ fn test_gpt_61_sol_openai_and_merge_gateway() {
     );
     assert_eq!(ModelId::MergeGatewayOpenAIGpt61Sol.as_str(), models::merge_gateway::OPENAI_GPT_6_1_SOL);
     assert!(models::merge_gateway::SUPPORTED_MODELS.contains(&models::merge_gateway::OPENAI_GPT_6_1_SOL));
-    assert!(models::merge_gateway::REASONING_MODELS.contains(&models::merge_gateway::OPENAI_GPT_6_1_SOL));
-    assert!(models::merge_gateway::REASONING_EFFORT_ROUTES.contains(&models::merge_gateway::OPENAI_GPT_6_1_SOL));
     assert_eq!(ModelId::MergeGatewayOpenAIGpt61Sol.generation(), "6.1");
     assert!(ModelId::MergeGatewayOpenAIGpt61Sol.is_top_tier());
 }
@@ -731,8 +669,6 @@ fn test_gpt_61_terra_openai_and_merge_gateway() {
     );
     assert_eq!(ModelId::MergeGatewayOpenAIGpt61Terra.as_str(), models::merge_gateway::OPENAI_GPT_6_1_TERRA);
     assert!(models::merge_gateway::SUPPORTED_MODELS.contains(&models::merge_gateway::OPENAI_GPT_6_1_TERRA));
-    assert!(models::merge_gateway::REASONING_MODELS.contains(&models::merge_gateway::OPENAI_GPT_6_1_TERRA));
-    assert!(models::merge_gateway::REASONING_EFFORT_ROUTES.contains(&models::merge_gateway::OPENAI_GPT_6_1_TERRA));
     assert_eq!(ModelId::MergeGatewayOpenAIGpt61Terra.generation(), "6.1");
     assert!(ModelId::MergeGatewayOpenAIGpt61Terra.is_top_tier());
     assert_eq!(
@@ -798,47 +734,13 @@ fn test_model_helpers_include_curated_models() {
 }
 
 #[test]
-fn test_enum_variants_match_all_models_collection() {
-    let src = include_str!("model_id.rs");
-    let mut in_enum = false;
-    let mut enum_variants = std::collections::BTreeSet::new();
-
-    for raw in src.lines() {
-        let line = raw.trim();
-        if line.starts_with("pub enum ModelId") {
-            in_enum = true;
-            continue;
-        }
-        if in_enum && line.starts_with('}') {
-            break;
-        }
-        if !in_enum || line.is_empty() || line.starts_with("//") || line.starts_with("///") || line.starts_with("#[") {
-            continue;
-        }
-        if let Some((name, _)) = line.split_once(',') {
-            let variant_name = name.trim().to_string();
-            // Custom is a runtime-only variant not included in all_models()
-            if !variant_name.starts_with("Custom") {
-                enum_variants.insert(variant_name);
-            }
-        }
+fn every_openrouter_variant_has_a_generated_row() {
+    for variant in OPENROUTER_VARIANTS {
+        assert!(
+            openrouter_rows().iter().any(|row| row.variant == *variant),
+            "{variant:?} is not in docs/models.json"
+        );
     }
-
-    let all_models_vec = ModelId::all_models();
-    let all_models: std::collections::BTreeSet<String> =
-        all_models_vec.iter().map(|model| format!("{model:?}")).collect();
-
-    assert_eq!(all_models_vec.len(), all_models.len(), "all_models should not contain duplicate variants");
-    let only_in_all: Vec<_> = all_models.difference(&enum_variants).cloned().collect();
-    let only_in_enum: Vec<_> = enum_variants.difference(&all_models).cloned().collect();
-    assert!(
-        all_models == enum_variants,
-        "all_models and enum_variants should match. only_in_all={:?} only_in_enum={:?} all_models={:?} enum_variants={:?}",
-        only_in_all,
-        only_in_enum,
-        all_models,
-        enum_variants
-    );
 }
 
 #[test]
@@ -923,8 +825,7 @@ fn from_config_accepts_provider_override_model() {
         "openai".to_string(),
         crate::core::ProviderOverrideConfig {
             models: vec!["my-fine-tuned-gpt".to_string()],
-            base_url: None,
-            api_key_env: None,
+            ..Default::default()
         },
     );
 
@@ -978,7 +879,6 @@ fn missing_catalog_routes_have_no_speculative_fallback_or_tier() {
         ModelId::MoonshotKimiK31Pro,
         ModelId::MoonshotKimiK3,
     ] {
-        assert!(!model.is_pro_variant(), "{model}");
         assert!(model.preferred_lightweight_variant().is_none(), "{model}");
     }
 }

@@ -12,10 +12,7 @@ fn curated_snapshot() -> vtcode_desktop_protocol::ConfigSettingsSnapshot {
             config_page_setting("ui.communication_style", json!("balanced"), "Interface & Terminal"),
             config_page_setting("agent.default_model", json!("model-a"), "Model & Provider"),
         ],
-        target_versions: Vec::new(),
-        omitted_sensitive: 0,
-        omitted_large: 0,
-        omitted_limit: 0,
+        ..Default::default()
     }
 }
 
@@ -379,10 +376,7 @@ fn missing_curated_paths_render_unavailable_rows(cx: &mut TestAppContext) {
                         json!("model-a"),
                         "Model & Provider",
                     )],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.config_page.config_page_open = true;
             view.open_settings(window, cx);

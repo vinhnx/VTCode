@@ -7,13 +7,13 @@ use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::InlineListSelection;
 
-use crate::agent::runloop::slash_commands::SecretCommandAction;
+use crate::agent::runloop::slash_commands::{SecretCommandAction, TerminalSetupAction};
 use crate::agent::runloop::unified::diagnostics::{CheckupOptions, count_configured_hooks, run_checkup_diagnostics};
-use crate::agent::runloop::unified::palettes::refresh_runtime_config_from_manager;
+use crate::agent::runloop::unified::palettes::refresh_runtime_config;
 use crate::agent::runloop::unified::setup_repairs as repairs;
 use crate::agent::runloop::unified::ui_interaction::display_session_status;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 
 #[path = "diagnostics/memory.rs"]
 pub(super) mod memory;
@@ -118,119 +118,119 @@ fn apply_checkup_remediation_to_config(id: &str, cfg: &mut VTCodeConfig) -> Resu
     }
 }
 
-pub(crate) async fn handle_show_status(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let tool_count = ctx.tools.read().await.len();
-    let permission_mode = if ctx.vt_cfg.as_ref().is_some_and(|config| config.sandbox.is_full_access()) {
+pub(crate) async fn handle_show_status(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    let tool_count = s.tools.read().await.len();
+    let permission_mode = if s.vt_cfg.as_ref().is_some_and(|config| config.sandbox.is_full_access()) {
         "Full access (session only)"
     } else {
         "Configured"
     };
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Info, &format!("Permission mode: {permission_mode}"))?;
-    let active_instruction_directory = ctx
+    let active_instruction_directory = s
         .context_manager
         .active_instruction_directory_snapshot()
-        .unwrap_or_else(|| ctx.config.workspace.clone());
-    let instruction_context_paths = ctx.context_manager.instruction_context_paths_snapshot();
+        .unwrap_or_else(|| s.config.workspace.clone());
+    let instruction_context_paths = s.context_manager.instruction_context_paths_snapshot();
     display_session_status(
-        ctx.renderer,
+        &mut s.renderer,
         crate::agent::runloop::unified::ui_interaction::SessionStatusContext {
-            config: ctx.config,
-            vt_cfg: ctx.vt_cfg.as_ref(),
+            config: s.config,
+            vt_cfg: s.vt_cfg.as_ref(),
             active_instruction_directory: &active_instruction_directory,
             instruction_context_paths: &instruction_context_paths,
-            message_count: ctx.conversation_history.len(),
-            stats: ctx.session_stats,
+            message_count: s.runtime.state.messages.len(),
+            stats: &mut s.session_stats,
             available_tools: tool_count,
-            async_mcp_manager: ctx.async_mcp_manager.map(|manager| manager.as_ref()),
-            loaded_skills: ctx.loaded_skills,
+            async_mcp_manager: s.async_mcp_manager.as_ref().map(|manager| manager.as_ref()),
+            loaded_skills: &s.loaded_skills,
         },
     )
     .await?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_show_splash(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let tool_count = ctx.tools.read().await.len();
-    ctx.renderer.line(MessageStyle::Info, "VT Code connection wiring")?;
-    ctx.renderer.line(MessageStyle::Info, "CLI runtime: ready")?;
-    ctx.renderer
-        .line(MessageStyle::Info, &format!("Workspace: {}", ctx.config.workspace.display()))?;
-    ctx.renderer
-        .line(MessageStyle::Info, &format!("Session: {}", ctx.active_thread_label))?;
-    ctx.renderer
+pub(crate) async fn handle_show_splash(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    let tool_count = s.tools.read().await.len();
+    s.renderer.line(MessageStyle::Info, "VT Code connection wiring")?;
+    s.renderer.line(MessageStyle::Info, "CLI runtime: ready")?;
+    s.renderer
+        .line(MessageStyle::Info, &format!("Workspace: {}", s.config.workspace.display()))?;
+    s.renderer
+        .line(MessageStyle::Info, &format!("Session: {}", s.active_thread_label))?;
+    s.renderer
         .line(MessageStyle::Info, &format!("Registered tools: {tool_count}"))?;
-    if let Some(bridge) = ctx.webmcp_bridge.as_ref() {
+    if let Some(bridge) = s.webmcp_bridge.as_ref() {
         if bridge.is_running() {
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 &format!("WebMCP bridge: listening at {} for {}", bridge.endpoint(), bridge.pairing_origin()),
             )?;
         } else {
-            ctx.renderer.line(MessageStyle::Warning, "WebMCP bridge: listener stopped")?;
+            s.renderer.line(MessageStyle::Warning, "WebMCP bridge: listener stopped")?;
         }
     } else {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, "WebMCP bridge: not started in this CLI session")?;
     }
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         "Desktop handshake: inspect VT Code Desktop → Settings → Connections; a CLI session cannot observe a separate desktop client.",
     )?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_show_memory_config(mut ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        memory::render_memory_config_lines(&mut ctx).await?;
-        ctx.renderer
+pub(crate) async fn handle_show_memory_config(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    if !s.renderer.supports_inline_ui() {
+        memory::render_memory_config_lines(s).await?;
+        s.renderer
             .line(MessageStyle::Info, "Run vtcode in a terminal for memory quick actions.")?;
         return Ok(SlashCommandControl::Continue);
     }
 
-    if !super::ui::ensure_selection_ui_available(&mut ctx, "opening memory settings")? {
+    if !super::ui::ensure_selection_ui_available(s, "opening memory settings")? {
         return Ok(SlashCommandControl::Continue);
     }
 
-    memory::run_memory_modal(&mut ctx, true).await
+    memory::run_memory_modal(s).await
 }
 
-pub(crate) async fn handle_run_checkup(mut ctx: SlashCommandContext<'_>, quick: bool) -> Result<SlashCommandControl> {
-    run_checkup(&mut ctx, quick).await?;
+pub(crate) async fn handle_run_checkup(s: &mut Session<'_>, quick: bool) -> Result<SlashCommandControl> {
+    run_checkup(s, quick).await?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_run_instruction_audit(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let active_instruction_directory = ctx
+pub(crate) async fn handle_run_instruction_audit(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    let active_instruction_directory = s
         .context_manager
         .active_instruction_directory_snapshot()
-        .unwrap_or_else(|| ctx.config.workspace.clone());
-    let instruction_context_paths = ctx.context_manager.instruction_context_paths_snapshot();
+        .unwrap_or_else(|| s.config.workspace.clone());
+    let instruction_context_paths = s.context_manager.instruction_context_paths_snapshot();
 
     crate::agent::runloop::unified::instruction_audit::run_instruction_audit(
-        ctx.renderer,
-        ctx.vt_cfg.as_ref(),
+        &mut s.renderer,
+        s.vt_cfg.as_ref(),
         &active_instruction_directory,
         &instruction_context_paths,
-        ctx.loaded_skills,
+        &s.loaded_skills,
     )
     .await?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_start_checkup_interactive(mut ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        run_checkup(&mut ctx, false).await?;
+pub(crate) async fn handle_start_checkup_interactive(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    if !s.renderer.supports_inline_ui() {
+        run_checkup(s, false).await?;
         return Ok(SlashCommandControl::Continue);
     }
 
-    if !super::ui::ensure_selection_ui_available(&mut ctx, "opening checkup")? {
+    if !super::ui::ensure_selection_ui_available(s, "opening checkup")? {
         return Ok(SlashCommandControl::Continue);
     }
 
-    show_checkup_actions_modal(&mut ctx);
-    let Some(selection) = super::ui::wait_for_list_modal_selection(&mut ctx).await else {
+    show_checkup_actions_modal(s);
+    let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {
         return Ok(SlashCommandControl::Continue);
     };
 
@@ -243,95 +243,77 @@ pub(crate) async fn handle_start_checkup_interactive(mut ctx: SlashCommandContex
     }
 
     if let Some(opt_id) = action.strip_prefix(CHECKUP_ACTION_OPTIMIZE_PREFIX) {
-        return handle_apply_checkup_optimization(ctx, opt_id.to_string()).await;
+        return handle_apply_checkup_optimization(s, opt_id.to_string()).await;
     }
 
     if let Some(repair_id) = action.strip_prefix(CHECKUP_ACTION_REPAIR_PREFIX) {
-        return handle_apply_setup_repair(ctx, repair_id.to_string()).await;
+        return handle_apply_setup_repair(s, repair_id.to_string()).await;
     }
 
     let Some(action_key) = action.strip_prefix(CHECKUP_ACTION_PREFIX) else {
         return Ok(SlashCommandControl::Continue);
     };
     match action_key {
-        "quick" => run_checkup(&mut ctx, true).await?,
-        "full" => run_checkup(&mut ctx, false).await?,
+        "quick" => run_checkup(s, true).await?,
+        "full" => run_checkup(s, false).await?,
         _ => {}
     }
 
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_apply_checkup_optimization(
-    mut ctx: SlashCommandContext<'_>,
-    id: String,
-) -> Result<SlashCommandControl> {
-    let mut manager = ConfigManager::load_from_workspace(&ctx.config.workspace)
+async fn handle_apply_checkup_optimization(s: &mut Session<'_>, id: String) -> Result<SlashCommandControl> {
+    let mut manager = ConfigManager::load_from_workspace(&s.config.workspace)
         .context("Failed to load the workspace config manager")?;
-    let mut cfg = ctx.vt_cfg.clone().context("No active VT Code configuration to optimize")?;
+    let mut cfg = s.vt_cfg.clone().context("No active VT Code configuration to optimize")?;
 
     let description = apply_checkup_remediation_to_config(&id, &mut cfg)?;
     manager.save_config(&cfg)?;
-    *ctx.vt_cfg = Some(cfg);
+    *s.vt_cfg = Some(cfg);
 
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Status, &format!("[OK] {description} Configuration saved."))?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
 
     // Re-run the checkup so the updated state is visible immediately.
-    run_checkup(&mut ctx, false).await?;
+    run_checkup(s, false).await?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_apply_setup_repair(
-    mut ctx: SlashCommandContext<'_>,
-    id: String,
-) -> Result<SlashCommandControl> {
-    let repair = repairs::compute_setup_repairs(&ctx.config.workspace)
+async fn handle_apply_setup_repair(s: &mut Session<'_>, id: String) -> Result<SlashCommandControl> {
+    let repair = repairs::compute_setup_repairs(&s.config.workspace)
         .into_iter()
         .find(|repair| repair.id == id);
     let Some(repair) = repair else {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, "That repair no longer applies; the setup changed.")?;
         return Ok(SlashCommandControl::Continue);
     };
 
     match repair.kind {
         repairs::SetupRepairKind::OpenModelPicker => {
-            return super::ui::handle_start_model_selection(ctx).await;
+            return super::ui::handle_start_model_selection(s).await;
         }
         repairs::SetupRepairKind::GuidedSecret { provider, .. } => {
-            return super::super::secrets::handle_manage_secrets(
-                ctx,
-                SecretCommandAction::Add { provider, key_name: None },
-            )
-            .await;
+            return super::secrets::handle_manage_secrets(s, SecretCommandAction::Add { provider, key_name: None })
+                .await;
         }
         repairs::SetupRepairKind::SetConfig { .. }
         | repairs::SetupRepairKind::ScaffoldWorkspaceConfig
         | repairs::SetupRepairKind::ResetWorkspaceConfigWithBackup => {}
     }
 
-    if !confirm_repair_with_preview(&mut ctx, &repair).await? {
+    if !confirm_repair_with_preview(s, &repair).await? {
         return Ok(SlashCommandControl::Continue);
     }
 
-    let description = repairs::apply_setup_repair(&ctx.config.workspace, &repair)?;
-    refresh_runtime_config_from_manager(
-        ctx.renderer,
-        ctx.handle,
-        ctx.config,
-        ctx.vt_cfg,
-        ctx.provider_client.as_ref(),
-        ctx.session_bootstrap,
-        ctx.full_auto,
-    )
-    .await?;
-    ctx.renderer.line(MessageStyle::Status, &format!("[OK] {description}"))?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    let description = repairs::apply_setup_repair(&s.config.workspace, &repair)?;
+    refresh_runtime_config(s).await?;
+    s.renderer.line(MessageStyle::Status, &format!("[OK] {description}"))?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
 
     // Re-run the checkup so the updated state is visible immediately.
-    run_checkup(&mut ctx, false).await?;
+    run_checkup(s, false).await?;
     Ok(SlashCommandControl::Continue)
 }
 
@@ -339,7 +321,7 @@ pub(crate) async fn handle_apply_setup_repair(
 /// would change (target file, old → new values, created files, backups) and
 /// applies only on an explicit Apply. Destructive repairs render danger
 /// styling and preselect Back instead of Apply.
-async fn confirm_repair_with_preview(ctx: &mut SlashCommandContext<'_>, repair: &repairs::SetupRepair) -> Result<bool> {
+async fn confirm_repair_with_preview(s: &mut Session<'_>, repair: &repairs::SetupRepair) -> Result<bool> {
     let mut lines = Vec::from([format!("{} — {}", repair.title, repair.subtitle)]);
     lines.extend(repairs::preview_lines(repair));
     let (apply_tone, apply_badge) = if repair.destructive {
@@ -349,7 +331,7 @@ async fn confirm_repair_with_preview(ctx: &mut SlashCommandContext<'_>, repair: 
     };
     let back = || InlineListSelection::ConfigAction(CHECKUP_ACTION_BACK.to_string());
     let apply = || InlineListSelection::ConfigAction(CHECKUP_ACTION_REPAIR_APPLY.to_string());
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         "Preview repair",
         lines,
         Vec::from([
@@ -367,37 +349,52 @@ async fn confirm_repair_with_preview(ctx: &mut SlashCommandContext<'_>, repair: 
         Some(if repair.destructive { back() } else { apply() }),
         None,
     );
-    let Some(selection) = super::ui::wait_for_list_modal_selection(ctx).await else {
+    let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {
         return Ok(false);
     };
     Ok(matches!(selection, InlineListSelection::ConfigAction(action) if action == CHECKUP_ACTION_REPAIR_APPLY))
 }
 
-async fn run_checkup(ctx: &mut SlashCommandContext<'_>, quick: bool) -> Result<()> {
-    let provider_runtime = ctx.provider_client.name().to_string();
+async fn run_checkup(s: &mut Session<'_>, quick: bool) -> Result<()> {
+    let provider_runtime = s.provider_client.name().to_string();
     run_checkup_diagnostics(
-        ctx.renderer,
-        ctx.config,
-        ctx.vt_cfg.as_ref(),
+        &mut s.renderer,
+        s.config,
+        s.vt_cfg.as_ref(),
         &provider_runtime,
-        ctx.async_mcp_manager.map(|m| m.as_ref()),
-        ctx.linked_directories,
-        Some(ctx.loaded_skills),
+        s.async_mcp_manager.as_ref().map(|m| m.as_ref()),
+        &s.linked_directories,
+        Some(&s.loaded_skills),
         CheckupOptions { quick },
     )
     .await?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(())
 }
 
-pub(crate) async fn handle_start_terminal_setup(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let vt_cfg = ctx.vt_cfg.as_ref().context("VT Code configuration not available")?;
-    vtcode_tui_runtime::terminal_setup::run_terminal_setup_wizard(ctx.renderer, vt_cfg).await?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+pub(crate) async fn handle_terminal_setup(
+    s: &mut Session<'_>,
+    action: TerminalSetupAction,
+) -> Result<SlashCommandControl> {
+    use vtcode_tui_runtime::terminal_setup::{self, TerminalIconCommand};
+
+    let renderer = &mut s.renderer;
+    match action {
+        TerminalSetupAction::Wizard => {
+            terminal_setup::run_terminal_setup_wizard(renderer).await?;
+            renderer.line_if_not_empty(MessageStyle::Output)?;
+        }
+        TerminalSetupAction::InstallIcon => terminal_setup::run_profile_icon_install(renderer)?,
+        TerminalSetupAction::ResetIcon => terminal_setup::run_profile_icon_reset(renderer)?,
+        TerminalSetupAction::Icon(TerminalIconCommand::Show) => terminal_setup::run_terminal_icon_show(renderer)?,
+        TerminalSetupAction::Icon(TerminalIconCommand::Switch(icon)) => {
+            terminal_setup::run_terminal_icon_switch(renderer, icon)?;
+        }
+    }
     Ok(SlashCommandControl::Continue)
 }
 
-fn show_checkup_actions_modal(ctx: &mut SlashCommandContext<'_>) {
+fn show_checkup_actions_modal(s: &mut Session<'_>) {
     let mut items = vec![
         ui_list::action(
             "Run full checkup",
@@ -425,7 +422,7 @@ fn show_checkup_actions_modal(ctx: &mut SlashCommandContext<'_>) {
         .with_search_value("back close cancel".to_string()),
     ];
 
-    for remediation in compute_checkup_remediations(ctx.vt_cfg.as_ref()) {
+    for remediation in compute_checkup_remediations(s.vt_cfg.as_ref()) {
         items.push(
             ui_list::action(
                 remediation.title,
@@ -438,7 +435,7 @@ fn show_checkup_actions_modal(ctx: &mut SlashCommandContext<'_>) {
         );
     }
 
-    for repair in repairs::compute_setup_repairs(&ctx.config.workspace) {
+    for repair in repairs::compute_setup_repairs(&s.config.workspace) {
         let tone = if repair.destructive { Tone::Danger } else { Tone::Accent };
         items.push(
             ui_list::action(
@@ -452,7 +449,7 @@ fn show_checkup_actions_modal(ctx: &mut SlashCommandContext<'_>) {
         );
     }
 
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         "Checkup",
         vec!["Choose how to run the VT Code checkup.".to_string()],
         items,

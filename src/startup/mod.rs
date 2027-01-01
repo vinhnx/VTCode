@@ -15,7 +15,7 @@ pub(crate) mod validation;
 
 /// Shared recovery hint for setup-related messages. `/init` scaffolds a
 /// workspace; it does not rerun the setup wizard, so never suggest it here.
-pub(crate) const SETUP_RERUN_HINT: &str = "Run `vtcode setup` to reconfigure, or `/doctor` to diagnose and fix setup.";
+const SETUP_RERUN_HINT: &str = "Run `vtcode setup` to reconfigure, or `/doctor` to diagnose and fix setup.";
 #[cfg(test)]
 use provider_selection::missing_api_key_message;
 pub(crate) use provider_selection::resolve_runtime_provider_auth;
@@ -134,7 +134,7 @@ pub(crate) struct StartupPolicy {
 impl StartupPolicy {
     /// Classify parsed arguments before any command-specific startup side effects run.
     #[must_use]
-    pub(crate) fn for_args(args: &Cli) -> Self {
+    fn for_args(args: &Cli) -> Self {
         // `--print` is global, but it must not downgrade a tool-capable
         // subcommand to the tool-free Ask path. Doing so would skip the
         // runtime security initialization required by exec/review.
@@ -221,7 +221,7 @@ impl StartupPolicy {
 
     /// Whether startup should resolve provider credentials and perform auth preflight.
     #[must_use]
-    pub(crate) const fn resolve_provider_auth(self) -> bool {
+    const fn resolve_provider_auth(self) -> bool {
         matches!(
             self.kind,
             StartupCommandKind::Ask
@@ -233,13 +233,13 @@ impl StartupPolicy {
 
     /// Whether a missing credential may be handed to the command to resolve later.
     #[must_use]
-    pub(crate) const fn allow_missing_provider_auth(self) -> bool {
+    const fn allow_missing_provider_auth(self) -> bool {
         self.allow_missing_provider_auth
     }
 
     /// Whether the selected provider must be known before dispatch.
     #[must_use]
-    pub(crate) const fn validate_provider(self) -> bool {
+    const fn validate_provider(self) -> bool {
         matches!(
             self.kind,
             StartupCommandKind::Ask | StartupCommandKind::Interactive | StartupCommandKind::ToolCapable
@@ -248,31 +248,31 @@ impl StartupPolicy {
 
     /// Whether provider/model startup diagnostics should run for this command.
     #[must_use]
-    pub(crate) const fn validate_startup_configuration(self) -> bool {
+    const fn validate_startup_configuration(self) -> bool {
         !matches!(self.kind, StartupCommandKind::Metadata)
     }
 
     /// Whether the agent-tool runtime (guardian, gatekeeper, caches, and archive settings) is required.
     #[must_use]
-    pub(crate) const fn initialize_runtime(self) -> bool {
+    const fn initialize_runtime(self) -> bool {
         !matches!(self.kind, StartupCommandKind::Metadata | StartupCommandKind::Ask | StartupCommandKind::CommandOwned)
     }
 
     /// Whether the process-wide user dot-folder should be initialized.
     #[must_use]
-    pub(crate) const fn initialize_dot_folder(self) -> bool {
+    const fn initialize_dot_folder(self) -> bool {
         !matches!(self.kind, StartupCommandKind::Metadata)
     }
 
     /// Whether the user's persisted theme preference may be read.
     #[must_use]
-    pub(crate) const fn read_theme_preference(self) -> bool {
+    const fn read_theme_preference(self) -> bool {
         matches!(self.kind, StartupCommandKind::Interactive)
     }
 
     /// Whether the selected theme may be persisted after activation.
     #[must_use]
-    pub(crate) const fn persist_theme_preference(self) -> bool {
+    const fn persist_theme_preference(self) -> bool {
         self.read_theme_preference()
     }
 
@@ -306,7 +306,7 @@ pub(crate) fn command_startup_policy(args: &Cli) -> StartupPolicy {
 /// Reset must remain usable when the layer being cleared is malformed, so it
 /// cannot depend on the normal provider/auth startup path successfully
 /// deserializing the current effective configuration first.
-pub(crate) fn is_config_reset_command(args: &Cli) -> bool {
+fn is_config_reset_command(args: &Cli) -> bool {
     matches!(
         args.command,
         Some(Commands::Config {
@@ -447,10 +447,7 @@ impl StartupContext {
             }
             vtcode_core::utils::session_archive::apply_session_history_config_from_vtcode(&config);
             vtcode_tui_runtime::utils::ansi::apply_file_opener_config(config.file_opener);
-            vtcode_core::telemetry::perf::initialize_perf_telemetry(&config.telemetry);
             vtcode_core::tools::cache::configure_file_cache(&config.optimization.file_read_cache);
-            vtcode_core::tools::read_limits::configure_read_limits(&config.optimization.file_read_cache);
-            vtcode_core::tools::command_cache::configure_command_cache(&config.optimization.command_cache);
             vtcode_core::utils::gatekeeper::initialize_gatekeeper(&config.security.gatekeeper, Some(&loaded.workspace));
         };
         let auth_fut = async {

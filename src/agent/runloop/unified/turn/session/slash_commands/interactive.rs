@@ -4,51 +4,51 @@ use vtcode_core::tools::types::{VTCodeExecSession, VTCodeSessionLifecycleState};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use super::ui::ensure_selection_ui_available;
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 
-pub(crate) async fn handle_toggle_tasks_panel(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let visible = !ctx.session_stats.task_panel_visible;
-    ctx.session_stats.task_panel_visible = visible;
+pub(crate) async fn handle_toggle_tasks_panel(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    let visible = !s.session_stats.task_panel_visible;
+    s.session_stats.task_panel_visible = visible;
     if visible {
-        ctx.handle.show_task_panel();
+        s.handle.show_task_panel();
     } else {
-        ctx.handle.hide_task_panel();
+        s.handle.hide_task_panel();
     }
     let message = if visible {
         "TODO panel enabled."
     } else {
         "TODO panel hidden."
     };
-    ctx.renderer.line(MessageStyle::Info, message)?;
+    s.renderer.line(MessageStyle::Info, message)?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_show_jobs_panel(mut ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if !ensure_selection_ui_available(&mut ctx, "opening jobs")? {
+pub(crate) async fn handle_show_jobs_panel(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    if !ensure_selection_ui_available(s, "opening jobs")? {
         return Ok(SlashCommandControl::Continue);
     }
 
-    if !ctx.renderer.supports_inline_ui() {
-        return render_jobs_text(&mut ctx).await;
+    if !s.renderer.supports_inline_ui() {
+        return render_jobs_text(s).await;
     }
 
-    super::agents::show_agents_drawer(ctx.handle, ctx.tool_registry).await;
+    super::agents::show_agents_drawer(&s.handle, &s.tool_registry).await;
     Ok(SlashCommandControl::Continue)
 }
 
-async fn render_jobs_text(ctx: &mut SlashCommandContext<'_>) -> Result<SlashCommandControl> {
+async fn render_jobs_text(s: &mut Session<'_>) -> Result<SlashCommandControl> {
     let mut rendered = false;
 
-    if let Some(controller) = ctx.tool_registry.subagent_controller() {
+    if let Some(controller) = s.tool_registry.subagent_controller() {
         for entry in controller.status_entries().await {
             if matches!(entry.status, SubagentStatus::Completed | SubagentStatus::Closed) {
                 continue;
             }
             rendered = true;
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, &format!("{} {} (delegated)", entry.display_label, entry.status.as_str()))?;
             if let Some(summary) = entry.summary.as_deref().or(entry.error.as_deref()) {
-                ctx.renderer.line(MessageStyle::Output, &format!("Summary: {summary}"))?;
+                s.renderer.line(MessageStyle::Output, &format!("Summary: {summary}"))?;
             }
         }
 
@@ -66,7 +66,7 @@ async fn render_jobs_text(ctx: &mut SlashCommandContext<'_>) -> Result<SlashComm
                 continue;
             }
             rendered = true;
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 &format!(
                     "{} {} pid {} (managed)",
@@ -76,19 +76,19 @@ async fn render_jobs_text(ctx: &mut SlashCommandContext<'_>) -> Result<SlashComm
                 ),
             )?;
             if let Some(summary) = entry.summary.as_deref().or(entry.error.as_deref()) {
-                ctx.renderer.line(MessageStyle::Output, &format!("Summary: {summary}"))?;
+                s.renderer.line(MessageStyle::Output, &format!("Summary: {summary}"))?;
             }
         }
     }
 
-    for snapshot in ctx.tool_registry.exec_session_manager().background_session_snapshots().await {
+    for snapshot in s.tool_registry.exec_session_manager().background_session_snapshots().await {
         rendered = true;
         let metadata = &snapshot.metadata;
-        ctx.renderer.line(
+        s.renderer.line(
             MessageStyle::Info,
             &format!("{} {} (exec-session)", exec_session_label(metadata), exec_session_status(metadata)),
         )?;
-        ctx.renderer.line(
+        s.renderer.line(
             MessageStyle::Output,
             &format!(
                 "Summary: cwd {} · pid {}",
@@ -99,7 +99,7 @@ async fn render_jobs_text(ctx: &mut SlashCommandContext<'_>) -> Result<SlashComm
     }
 
     if !rendered {
-        ctx.renderer.line(MessageStyle::Info, "No active background jobs.")?;
+        s.renderer.line(MessageStyle::Info, "No active background jobs.")?;
     }
     Ok(SlashCommandControl::Continue)
 }

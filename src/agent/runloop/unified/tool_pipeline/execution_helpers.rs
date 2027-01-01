@@ -77,14 +77,7 @@ pub(crate) fn process_llm_tool_output(output: Value) -> ToolExecutionStatus {
             "Unknown tool execution error".to_string()
         };
         return ToolExecutionStatus::Failure {
-            error: ToolExecutionError::from_anyhow(
-                "tool",
-                &anyhow!(error_msg),
-                0,
-                false,
-                false,
-                Some("unified_runloop"),
-            ),
+            error: ToolExecutionError::from_anyhow("tool", &anyhow!(error_msg), 0, false, Some("unified_runloop")),
         };
     }
 
@@ -153,7 +146,7 @@ mod tests {
         };
 
         let generated =
-            vtcode_core::tools::error_messages::agent_execution::loop_detection_block_message("exec_command", 4, None);
+            vtcode_core::tools::error_messages::agent_execution::loop_detection_block_message("exec_command", 4);
         assert!(is_loop_detection_status(&failure(generated)));
 
         let stderr = "command failed: warning: loop detection skipped; Loop detection: see docs".to_string();

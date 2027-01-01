@@ -12,121 +12,124 @@ use crate::agent::runloop::unified::mcp_support::{
 };
 use crate::agent::runloop::unified::session_setup::{active_deferred_tool_policy, refresh_tool_snapshot};
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 
 const MCP_ACTION_PREFIX: &str = "mcp.action.";
 const MCP_ACTION_BACK: &str = "mcp.action.back";
 
-pub(crate) async fn handle_manage_mcp(
-    mut ctx: SlashCommandContext<'_>,
-    action: McpCommandAction,
-) -> Result<SlashCommandControl> {
+pub(crate) async fn handle_manage_mcp(s: &mut Session<'_>, action: McpCommandAction) -> Result<SlashCommandControl> {
     if matches!(action, McpCommandAction::Interactive) {
-        run_interactive_mcp_manager(&mut ctx).await?;
-        ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+        run_interactive_mcp_manager(s).await?;
+        s.renderer.line_if_not_empty(MessageStyle::Output)?;
         return Ok(SlashCommandControl::Continue);
     }
 
-    execute_mcp_action(&mut ctx, action).await?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    execute_mcp_action(s, action).await?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(SlashCommandControl::Continue)
 }
 
-async fn execute_mcp_action(ctx: &mut SlashCommandContext<'_>, action: McpCommandAction) -> Result<()> {
+async fn execute_mcp_action(s: &mut Session<'_>, action: McpCommandAction) -> Result<()> {
     let requires_live_tools =
         matches!(action, McpCommandAction::ListTools | McpCommandAction::RefreshTools | McpCommandAction::Repair);
 
     if !matches!(action, McpCommandAction::EditConfig | McpCommandAction::Login(_) | McpCommandAction::Logout(_)) {
-        super::activation::ensure_mcp_activated(ctx).await?;
-        if !super::activation::try_attach_ready_mcp(ctx).await? && requires_live_tools {
-            ctx.renderer
+        super::activation::ensure_mcp_activated(s).await?;
+        if !super::activation::try_attach_ready_mcp(s).await? && requires_live_tools {
+            s.renderer
                 .line(MessageStyle::Info, "MCP is initializing asynchronously. Run the command again in a moment.")?;
             return Ok(());
         }
     }
 
-    let manager = ctx.async_mcp_manager.map(|m| m.as_ref());
+    let manager = s.async_mcp_manager.as_ref().map(|m| m.as_ref());
     match action {
         McpCommandAction::Interactive => {}
         McpCommandAction::Overview => {
-            display_mcp_status(ctx.renderer, ctx.session_bootstrap, ctx.tool_registry, manager, ctx.mcp_panel_state)
-                .await?;
+            display_mcp_status(
+                &mut s.renderer,
+                &s.session_bootstrap,
+                &mut s.tool_registry,
+                manager,
+                &s.mcp_panel_state,
+            )
+            .await?;
         }
         McpCommandAction::ListProviders => {
-            display_mcp_providers(ctx.renderer, ctx.session_bootstrap, manager).await?;
+            display_mcp_providers(&mut s.renderer, &s.session_bootstrap, manager).await?;
         }
         McpCommandAction::ListTools => {
-            display_mcp_tools(ctx.renderer, ctx.tool_registry).await?;
+            display_mcp_tools(&mut s.renderer, &mut s.tool_registry).await?;
         }
         McpCommandAction::RefreshTools => {
-            if refresh_mcp_tools(ctx.renderer, ctx.tool_registry).await? {
-                apply_manual_mcp_refresh(ctx, "mcp_manual_refresh").await;
+            if refresh_mcp_tools(&mut s.renderer, &mut s.tool_registry).await? {
+                apply_manual_mcp_refresh(s, "mcp_manual_refresh").await;
             }
-            sync_mcp_context_files_if_ready(ctx).await?;
+            sync_mcp_context_files_if_ready(s).await?;
         }
         McpCommandAction::ShowConfig => {
-            display_mcp_config_summary(ctx.renderer, ctx.vt_cfg.as_ref(), ctx.session_bootstrap, manager).await?;
+            display_mcp_config_summary(&mut s.renderer, s.vt_cfg.as_ref(), &s.session_bootstrap, manager).await?;
         }
         McpCommandAction::EditConfig => {
-            render_mcp_config_edit_guidance(ctx.renderer, ctx.config.workspace.as_path()).await?;
+            render_mcp_config_edit_guidance(&mut s.renderer, s.config.workspace.as_path()).await?;
         }
         McpCommandAction::Repair => {
-            if repair_mcp_runtime(ctx.renderer, manager, ctx.tool_registry, ctx.vt_cfg.as_ref()).await? {
-                apply_manual_mcp_refresh(ctx, "mcp_repair_refresh").await;
+            if repair_mcp_runtime(&mut s.renderer, manager, &mut s.tool_registry, s.vt_cfg.as_ref()).await? {
+                apply_manual_mcp_refresh(s, "mcp_repair_refresh").await;
             }
-            sync_mcp_context_files_if_ready(ctx).await?;
+            sync_mcp_context_files_if_ready(s).await?;
         }
         McpCommandAction::Diagnose => {
             diagnose_mcp(
-                ctx.renderer,
-                ctx.vt_cfg.as_ref(),
-                ctx.session_bootstrap,
+                &mut s.renderer,
+                s.vt_cfg.as_ref(),
+                &s.session_bootstrap,
                 manager,
-                ctx.tool_registry,
-                ctx.mcp_panel_state,
+                &mut s.tool_registry,
+                &s.mcp_panel_state,
             )
             .await?;
         }
         McpCommandAction::Login(name) => {
-            render_mcp_login_guidance(ctx.renderer, name, true)?;
+            render_mcp_login_guidance(&mut s.renderer, name, true)?;
         }
         McpCommandAction::Logout(name) => {
-            render_mcp_login_guidance(ctx.renderer, name, false)?;
+            render_mcp_login_guidance(&mut s.renderer, name, false)?;
         }
     }
     Ok(())
 }
 
-pub(super) async fn apply_manual_mcp_refresh(ctx: &mut SlashCommandContext<'_>, reason: &'static str) {
-    let tool_documentation_mode = ctx
+pub(super) async fn apply_manual_mcp_refresh(s: &mut Session<'_>, reason: &'static str) {
+    let tool_documentation_mode = s
         .vt_cfg
         .as_ref()
         .as_ref()
         .map(|cfg| cfg.agent.tool_documentation_mode)
         .unwrap_or_default();
-    let deferred_tool_policy = active_deferred_tool_policy(ctx.config, ctx.vt_cfg.as_ref(), &**ctx.provider_client);
+    let deferred_tool_policy = active_deferred_tool_policy(s.config, s.vt_cfg.as_ref(), &*s.provider_client);
     refresh_tool_snapshot(
-        ctx.tool_registry,
-        ctx.tools,
-        ctx.tool_catalog,
-        ctx.config,
-        ctx.vt_cfg.as_ref(),
+        &s.tool_registry,
+        &s.tools,
+        &s.tool_catalog,
+        s.config,
+        s.vt_cfg.as_ref(),
         tool_documentation_mode,
         &deferred_tool_policy,
     )
     .await;
-    ctx.tool_catalog.note_explicit_refresh(reason);
+    s.tool_catalog.note_explicit_refresh(reason);
 }
 
-async fn run_interactive_mcp_manager(ctx: &mut SlashCommandContext<'_>) -> Result<()> {
-    if !ctx.renderer.supports_inline_ui() {
-        execute_mcp_action(ctx, McpCommandAction::Overview).await?;
+async fn run_interactive_mcp_manager(s: &mut Session<'_>) -> Result<()> {
+    if !s.renderer.supports_inline_ui() {
+        execute_mcp_action(s, McpCommandAction::Overview).await?;
         return Ok(());
     }
 
     loop {
-        show_mcp_actions_modal(ctx);
-        let Some(selection) = super::ui::wait_for_list_modal_selection(ctx).await else {
+        show_mcp_actions_modal(s);
+        let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {
             return Ok(());
         };
 
@@ -151,11 +154,11 @@ async fn run_interactive_mcp_manager(ctx: &mut SlashCommandContext<'_>) -> Resul
             "diagnose" => McpCommandAction::Diagnose,
             _ => continue,
         };
-        execute_mcp_action(ctx, mapped).await?;
+        execute_mcp_action(s, mapped).await?;
     }
 }
 
-fn show_mcp_actions_modal(ctx: &mut SlashCommandContext<'_>) {
+fn show_mcp_actions_modal(s: &mut Session<'_>) {
     let items = vec![
         ui_list::action(
             "Status overview",
@@ -231,7 +234,7 @@ fn show_mcp_actions_modal(ctx: &mut SlashCommandContext<'_>) {
         .with_search_value("back close".to_string()),
     ];
 
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         "MCP",
         vec!["Manage MCP providers and tools interactively.".to_string()],
         items,
@@ -240,12 +243,12 @@ fn show_mcp_actions_modal(ctx: &mut SlashCommandContext<'_>) {
     );
 }
 
-async fn sync_mcp_context_files_if_ready(ctx: &SlashCommandContext<'_>) -> Result<()> {
-    let Some(manager) = ctx.async_mcp_manager else {
+async fn sync_mcp_context_files_if_ready(s: &mut Session<'_>) -> Result<()> {
+    let Some(manager) = s.async_mcp_manager.as_ref() else {
         return Ok(());
     };
     if let McpInitStatus::Ready { client } = manager.get_status().await {
-        super::activation::sync_mcp_context_files(ctx, &client).await?;
+        super::activation::sync_mcp_context_files(s, &client).await?;
     }
     Ok(())
 }

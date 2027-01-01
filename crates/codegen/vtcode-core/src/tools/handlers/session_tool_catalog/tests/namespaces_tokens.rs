@@ -4,7 +4,7 @@ use super::*;
 fn mcp_tool_registration_derives_namespace_from_server_name() {
     let mcp_tool = registration("mcp::context7::search")
         .with_catalog_source(ToolCatalogSource::Mcp)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("search docs")
         .with_parameter_schema(empty_object_schema())
         .with_aliases(["mcp__context7__search"]);
@@ -45,7 +45,7 @@ fn model_tools_attach_namespace_only_to_deferred_mcp_tools() {
         .with_parameter_schema(empty_object_schema());
     let mcp_tool = registration("mcp::context7::search")
         .with_catalog_source(ToolCatalogSource::Mcp)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("search docs")
         .with_parameter_schema(empty_object_schema())
         .with_aliases(["mcp__context7__search"]);
@@ -57,7 +57,7 @@ fn model_tools_attach_namespace_only_to_deferred_mcp_tools() {
         registrations.push(
             registration(name)
                 .with_catalog_source(ToolCatalogSource::Mcp)
-                .with_llm_visibility(false)
+                .hidden_from_llm()
                 .with_description(format!("resolve docs {index}"))
                 .with_parameter_schema(empty_object_schema())
                 .with_aliases([alias]),
@@ -101,7 +101,7 @@ fn small_mcp_catalog_is_deferred_despite_low_tool_count() {
         .with_parameter_schema(empty_object_schema());
     let mcp_tool = registration("mcp::context7::search")
         .with_catalog_source(ToolCatalogSource::Mcp)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("search docs")
         .with_parameter_schema(empty_object_schema())
         .with_aliases(["mcp__context7__search"]);
@@ -138,7 +138,7 @@ fn client_local_policy_deferred_for_small_mcp_catalog() {
         .with_parameter_schema(empty_object_schema());
     let mcp_tool = registration("mcp::context7::search")
         .with_catalog_source(ToolCatalogSource::Mcp)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("search docs")
         .with_parameter_schema(empty_object_schema())
         .with_aliases(["mcp__context7__search"]);

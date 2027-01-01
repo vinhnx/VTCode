@@ -12,14 +12,7 @@ fn patch(path: &str, bytes: usize) -> String {
 fn edit(id: &str, turn: &str, patch: String) -> TranscriptItem {
     let mut row = TranscriptItem::new(id.into(), "diff".into(), "Edit".into(), String::new());
     row.turn_id = Some(turn.to_owned().into());
-    row.diff = Some(DiffCard {
-        files: Vec::new(),
-        additions: None,
-        deletions: None,
-        incomplete: false,
-        failed: false,
-        patch,
-    });
+    row.diff = Some(DiffCard { patch, ..Default::default() });
     row
 }
 

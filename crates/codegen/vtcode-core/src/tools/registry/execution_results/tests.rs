@@ -187,19 +187,10 @@ fn seed_history(registry: &ToolRegistry) {
             args: json!({"query": "unrelated", "path": "src/source.rs"}),
         },
     ] {
-        registry.execution_history.add_record(ToolExecutionRecord::success(
+        registry.execution_history.add_record(ToolExecutionRecord::new(
             seed.tool_name.to_string(),
-            seed.tool_name.to_string(),
-            false,
-            None,
             seed.args,
-            json!({"success": true}),
-            registry.harness_context_snapshot(),
-            None,
-            None,
-            None,
-            None,
-            false,
+            Ok(json!({"success": true})),
         ));
     }
 }
@@ -257,7 +248,7 @@ async fn public_structured_failure_invalidates_target_before_recording_failed_ex
     let workspace = TempDir::new()?;
     let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
     registry
-        .register_tool(ToolRegistration::new("result_probe", CapabilityLevel::CodeSearch, false, failed_mutation))
+        .register_tool(ToolRegistration::new("result_probe", CapabilityLevel::CodeSearch, failed_mutation))
         .await?;
     registry.set_tool_policy("result_probe", ToolPolicy::Allow).await?;
     seed_history(&registry);
@@ -273,7 +264,7 @@ async fn public_structured_failure_invalidates_target_before_recording_failed_ex
     );
     assert!(records.iter().any(|record| record.args["path"] == "src/unrelated.rs"));
     let failed = records.iter().find(|record| record.tool_name == "result_probe").unwrap();
-    assert!(!failed.success);
+    assert!(!failed.is_success());
     assert_eq!(failed.args, args);
     assert_eq!(failed.result.as_ref().unwrap_err(), "partial mutation failed");
     Ok(())

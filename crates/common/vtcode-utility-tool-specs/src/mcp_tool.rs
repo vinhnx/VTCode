@@ -22,9 +22,7 @@ const UI_PERMISSION_KEYS: [&str; 4] = ["camera", "microphone", "geolocation", "c
 /// The only constructor site is [`parse_mcp_tool`], which enforces this fail-closed:
 /// any missing, mistyped, or non-`ui://` value yields `None` instead of a link.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct McpUiToolMeta {
-    pub resource_uri: String,
-}
+pub struct McpUiToolMeta {}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParsedMcpTool {
@@ -43,7 +41,7 @@ pub struct ParsedMcpTool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct McpToolVisibility {
     pub model: bool,
-    pub app: bool,
+    app: bool,
 }
 
 impl Default for McpToolVisibility {
@@ -166,7 +164,7 @@ fn parse_ui_meta(meta: Option<&serde_json::Map<String, Value>>) -> Option<McpUiT
     let deprecated = meta.get(DEPRECATED_UI_RESOURCE_URI_KEY).and_then(Value::as_str);
     let uri = canonical.or(deprecated)?;
     if uri.len() > MCP_UI_RESOURCE_SCHEME.len() && uri.starts_with(MCP_UI_RESOURCE_SCHEME) {
-        Some(McpUiToolMeta { resource_uri: uri.to_owned() })
+        Some(McpUiToolMeta {})
     } else {
         None
     }
@@ -267,12 +265,7 @@ mod tests {
         let tool = tool_with_meta(json!({"ui": {"resourceUri": "ui://get-time/mcp-app.html"}}));
 
         let parsed = parse_mcp_tool(&tool);
-        assert_eq!(
-            parsed.ui,
-            Some(McpUiToolMeta {
-                resource_uri: "ui://get-time/mcp-app.html".to_string(),
-            })
-        );
+        assert_eq!(parsed.ui, Some(McpUiToolMeta {}));
     }
 
     #[test]
@@ -280,7 +273,7 @@ mod tests {
         let tool = tool_with_meta(json!({"ui/resourceUri": "ui://legacy/app.html"}));
 
         let parsed = parse_mcp_tool(&tool);
-        assert_eq!(parsed.ui, Some(McpUiToolMeta { resource_uri: "ui://legacy/app.html".to_string() }));
+        assert_eq!(parsed.ui, Some(McpUiToolMeta {}));
     }
 
     #[test]
@@ -291,12 +284,7 @@ mod tests {
         }));
 
         let parsed = parse_mcp_tool(&tool);
-        assert_eq!(
-            parsed.ui,
-            Some(McpUiToolMeta {
-                resource_uri: "ui://canonical/app.html".to_string(),
-            })
-        );
+        assert_eq!(parsed.ui, Some(McpUiToolMeta {}));
     }
 
     #[test]

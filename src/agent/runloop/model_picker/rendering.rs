@@ -5,7 +5,6 @@ use vtcode_commons::modal_hints::MODEL_PICKER_NAVIGATE_FILTER;
 use vtcode_commons::provider::ExternalAcpPresetId;
 use vtcode_core::config::constants::ui;
 use vtcode_core::config::models::{ModelId, Provider};
-use vtcode_core::config::types::ReasoningEffortLevel;
 use vtcode_core::config::validation::effective_model_context_window;
 use vtcode_tui_runtime::ui::{InlineListItem, InlineListSearchConfig, InlineListSelection};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
@@ -330,7 +329,6 @@ pub(super) struct StepOneLists<'a> {
 pub(super) fn render_step_one_inline(
     renderer: &mut AnsiRenderer,
     lists: StepOneLists<'_>,
-    _current_reasoning: ReasoningEffortLevel,
     selected: Option<InlineListSelection>,
     current_provider: &str,
     current_model: &str,
@@ -504,9 +502,8 @@ pub(super) fn render_step_one_inline(
     let lines = step_one_header_lines(current_provider, current_model);
 
     let search = InlineListSearchConfig {
-        label: String::new(),
         placeholder: Some("provider, name, id, or capability".to_string()),
-        fuzzy: false,
+        ..Default::default()
     };
     renderer.show_list_modal_with_status(
         STEP_ONE_TITLE,

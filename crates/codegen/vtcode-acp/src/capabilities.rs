@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Supported protocol versions (newest first)
-pub(crate) const SUPPORTED_VERSIONS: &[&str] = &["2025-01-01", "2024-11-01"];
+const SUPPORTED_VERSIONS: &[&str] = &["2025-01-01", "2024-11-01"];
 
 // ============================================================================
 // Initialize Request/Response
@@ -28,13 +28,13 @@ pub(crate) const SUPPORTED_VERSIONS: &[&str] = &["2025-01-01", "2024-11-01"];
 #[serde(rename_all = "camelCase")]
 pub struct InitializeParams {
     /// Protocol versions the client supports (newest first)
-    pub(crate) protocol_versions: Vec<String>,
+    protocol_versions: Vec<String>,
 
     /// Client capabilities
-    pub(crate) capabilities: ClientCapabilities,
+    capabilities: ClientCapabilities,
 
     /// Client information
-    pub(crate) client_info: ClientInfo,
+    client_info: ClientInfo,
 }
 
 impl Default for InitializeParams {
@@ -52,13 +52,13 @@ impl Default for InitializeParams {
 #[serde(rename_all = "camelCase")]
 pub struct InitializeResult {
     /// Negotiated protocol version
-    pub(crate) protocol_version: String,
+    protocol_version: String,
 
     /// Agent capabilities
-    pub(crate) capabilities: AgentCapabilities,
+    capabilities: AgentCapabilities,
 
     /// Agent information
-    pub(crate) agent_info: AgentInfo,
+    agent_info: AgentInfo,
 
     /// Authentication requirements (if any)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -298,7 +298,7 @@ impl Default for ClientInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentInfo {
     /// Agent name
-    pub(crate) name: String,
+    name: String,
 
     /// Agent version
     version: String,
@@ -412,51 +412,6 @@ pub enum AuthMethod {
     Custom(String),
 }
 
-/// Parameters for authenticate method
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuthenticateParams {
-    /// Authentication method being used
-    method: AuthMethod,
-
-    /// Authentication credentials
-    credentials: AuthCredentials,
-}
-
-/// Authentication credentials
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum AuthCredentials {
-    /// API key
-    ApiKey { key: String },
-
-    /// Bearer token
-    Bearer { token: String },
-
-    /// OAuth2 token
-    OAuth2 {
-        access_token: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        refresh_token: Option<String>,
-    },
-}
-
-/// Result of authenticate method
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuthenticateResult {
-    /// Whether authentication succeeded
-    pub(crate) authenticated: bool,
-
-    /// Session token (if applicable)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) session_token: Option<String>,
-
-    /// Token expiration (ISO 8601)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    expires_at: Option<String>,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -492,14 +447,6 @@ mod tests {
         let json = serde_json::to_value(&caps).unwrap();
         assert_eq!(json["filesystem"]["read"], true);
         assert_eq!(json["terminal"]["pty"], true);
-    }
-
-    #[test]
-    fn test_auth_credentials() {
-        let creds = AuthCredentials::ApiKey { key: "sk-test123".to_string() };
-        let json = serde_json::to_value(&creds).unwrap();
-        assert_eq!(json["type"], "api_key");
-        assert_eq!(json["key"], "sk-test123");
     }
 
     #[test]

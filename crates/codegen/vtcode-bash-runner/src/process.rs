@@ -167,18 +167,6 @@ impl ProcessHandle {
         self.exit_state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Returns a channel sender for writing raw bytes to the child stdin.
-    ///
-    /// # Example
-    /// ```ignore
-    /// let writer = handle.writer_sender();
-    /// writer.send(b"input\n".to_vec()).await?;
-    /// ```
-    #[inline]
-    pub fn writer_sender(&self) -> mpsc::Sender<Vec<u8>> {
-        self.writer_tx.clone()
-    }
-
     /// True when the wait task finished, including when waiting failed.
     /// Use [`Self::has_observed_exit`] when successful wait evidence matters.
     #[inline]
@@ -296,6 +284,18 @@ impl ProcessHandle {
     #[inline]
     pub fn is_writer_closed(&self) -> bool {
         self.writer_tx.is_closed()
+    }
+
+    /// Returns a channel sender for writing raw bytes to the child stdin.
+    ///
+    /// # Example
+    /// ```ignore
+    /// let writer = handle.writer_sender();
+    /// writer.send(b"input\n".to_vec()).await?;
+    /// ```
+    #[inline]
+    pub fn writer_sender(&self) -> mpsc::Sender<Vec<u8>> {
+        self.writer_tx.clone()
     }
 }
 

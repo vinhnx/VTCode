@@ -13,10 +13,8 @@ use crate::tui::core_tui::app::types::{
     InlineMessageKind, InlineSegment, LocalAgentsTransientRequest, SlashCommandItem, TaskPanelMetadata,
     TaskPanelTransientRequest, ToolOutputId, TransientActivitySignal, TransientRequest,
 };
-use crate::tui::core_tui::runner::TuiSessionDriver;
 use crate::tui::core_tui::session::Session as CoreSessionState;
 use crate::tui::core_tui::session::action::BindingStore;
-use crate::tui::core_tui::types::EventCallbackRef;
 use vtcode_commons::ui_protocol::TaskItemStatus;
 
 mod agent_palette;
@@ -57,35 +55,34 @@ use self::slash_palette::SlashPalette;
 use self::tool_output_viewer::{ReviewIndex, ToolOutputViewerState};
 use self::transient::{TransientFocusPolicy, TransientHost, TransientSurface, TransientVisibilityChange};
 use crate::tui::core_tui::style::theme_from_styles;
-use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::ui::theme;
 use agent_palette::AgentPalette;
-use std::sync::{Arc, atomic::AtomicUsize};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct ToolOutputBlock {
     /// Session-local identifier used to keep a completed capture tied to its
     /// corresponding transcript entry while the overlay is refreshed.
-    pub(crate) id: u64,
+    id: u64,
     /// Index of the summary line when the capture was recorded. The review
     /// layer uses this identity anchor without reverse-matching command text,
     /// which is ambiguous when the same command runs more than once.
-    pub(crate) anchor_line: Option<usize>,
+    anchor_line: Option<usize>,
     /// Number of core transcript lines present when this capture was queued.
     /// PTY previews may use this boundary to find their already-rendered
     /// header without searching through earlier calls.
-    pub(crate) anchor_search_start: usize,
+    anchor_search_start: usize,
     /// Original transcript position for a capture that has no identity anchor.
     /// `None` is retained for blocks constructed by older callers/tests, which
     /// are appended as genuine orphan content.
-    pub(crate) recorded_at_line: Option<usize>,
+    recorded_at_line: Option<usize>,
     pub(crate) lines: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct CompactActivityEntry {
-    pub(crate) line_index: usize,
-    pub(crate) metadata: CompactActivityMetadata,
+    line_index: usize,
+    metadata: CompactActivityMetadata,
 }
 
 /// Whether `segments` spell `text`, ignoring space around them.
@@ -115,9 +112,9 @@ pub struct AppSession {
     queue_panel: QueuePanelState,
     pub(crate) show_task_panel: bool,
     pub(crate) task_panel_lines: Vec<String>,
-    pub(crate) task_panel_statuses: Vec<TaskItemStatus>,
-    pub(crate) task_panel_current: Option<usize>,
-    pub(crate) task_panel_metadata: Option<TaskPanelMetadata>,
+    task_panel_statuses: Vec<TaskItemStatus>,
+    task_panel_current: Option<usize>,
+    task_panel_metadata: Option<TaskPanelMetadata>,
     diff_preview_state: Option<DiffPreviewState>,
     tool_output_viewer_state: Option<ToolOutputViewerState>,
     /// Block heights of the last closed review, reused by the next open.
@@ -126,11 +123,11 @@ pub struct AppSession {
     review_viewport: Rect,
     background_viewer: Option<BackgroundViewerState>,
     pub(crate) tool_output_blocks: Vec<ToolOutputBlock>,
-    pub(crate) tool_output_revision: u64,
-    pub(crate) compact_activity_entries: Vec<CompactActivityEntry>,
+    tool_output_revision: u64,
+    compact_activity_entries: Vec<CompactActivityEntry>,
     /// Session id owning the trailing live PTY block, when it is a poll run.
     pty_live_owner: Option<String>,
-    pub(crate) diff_review_anchors: Vec<vtcode_commons::ui_protocol::DiffReviewAnchor>,
+    diff_review_anchors: Vec<vtcode_commons::ui_protocol::DiffReviewAnchor>,
     diff_overlay_queue: VecDeque<DiffOverlayRequest>,
     transient_host: TransientHost,
     transient_active_signal: Option<Arc<TransientActivitySignal>>,
@@ -139,11 +136,8 @@ pub struct AppSession {
 
 pub(super) type Session = AppSession;
 
-mod commands;
 mod overlays;
 mod tool_output;
-
-use commands::to_core_command;
 
 impl AppSession {
     /// Create a new session with explicit log visibility, theme, and slash commands.
@@ -281,7 +275,7 @@ impl AppSession {
 
     /// Asked for every visible row on every frame, so it must stay cheap: it
     /// borrows the stored diff and builds no text.
-    pub(super) fn has_diff_review_at_line(&self, line_index: usize) -> bool {
+    fn has_diff_review_at_line(&self, line_index: usize) -> bool {
         self.diff_review_at_line(line_index).is_some()
     }
 
@@ -327,7 +321,7 @@ impl AppSession {
         self.mark_dirty();
     }
 
-    pub(super) fn sync_transient_activity_signal(&self) {
+    fn sync_transient_activity_signal(&self) {
         let Some(signal) = self.transient_active_signal.as_ref() else {
             return;
         };
@@ -337,7 +331,7 @@ impl AppSession {
         signal.set_active(active);
     }
 
-    pub(super) fn apply_transient_visibility_change(&mut self, change: TransientVisibilityChange) {
+    fn apply_transient_visibility_change(&mut self, change: TransientVisibilityChange) {
         if matches!(change.previous_visible, Some(TransientSurface::FilePalette | TransientSurface::AgentPalette))
             || matches!(change.current_visible, Some(TransientSurface::FilePalette | TransientSurface::AgentPalette))
         {
@@ -388,7 +382,7 @@ impl AppSession {
                 } else if update.has_new_delegated_entries {
                     self.local_agents_auto_open_pending = true;
                 } else if self.local_agents_auto_opened && !has_live_delegated {
-                    self.close_local_agents_drawer(true);
+                    self.close_local_agents_drawer();
                 } else if !self.local_agents_visible() && !has_delegated_entries {
                     self.local_agents_auto_opened = false;
                 }
@@ -431,36 +425,33 @@ impl AppSession {
                 self.core.mark_dirty();
             }
             InlineCommand::SetInput(value) => {
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::SetInput(value));
+                self.handle_core_command(InlineCommand::SetInput(value));
                 self.update_input_triggers();
             }
             InlineCommand::ApplyEditedDraft { draft, edited } => {
                 if edited != draft {
-                    let input = commands::keep_later_typing(self.core.input_manager.content(), &draft, edited);
+                    let input = keep_later_typing(self.core.input_manager.content(), &draft, edited);
                     self.handle_command(InlineCommand::SetInput(input));
                 }
             }
             InlineCommand::RestoreInputDraft(input) => {
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::RestoreInputDraft(input));
+                self.handle_core_command(InlineCommand::RestoreInputDraft(input));
                 self.update_input_triggers();
             }
             InlineCommand::ApplySuggestedPrompt(value) => {
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ApplySuggestedPrompt(value));
+                self.handle_core_command(InlineCommand::ApplySuggestedPrompt(value));
                 self.update_input_triggers();
             }
             InlineCommand::SetInlinePromptSuggestion { suggestion, llm_generated } => {
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::SetInlinePromptSuggestion {
-                    suggestion,
-                    llm_generated,
-                });
+                self.handle_core_command(InlineCommand::SetInlinePromptSuggestion { suggestion, llm_generated });
                 self.update_input_triggers();
             }
             InlineCommand::ClearInlinePromptSuggestion => {
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ClearInlinePromptSuggestion);
+                self.handle_core_command(InlineCommand::ClearInlinePromptSuggestion);
                 self.update_input_triggers();
             }
             InlineCommand::ClearInput => {
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ClearInput);
+                self.handle_core_command(InlineCommand::ClearInput);
                 self.update_input_triggers();
             }
             InlineCommand::RecordToolOutput { id, lines } => {
@@ -489,17 +480,12 @@ impl AppSession {
                         viewer.set_render_mode(session, tool_output_viewer::TranscriptRenderMode::Raw);
                     });
                 }
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::SetAppearance { appearance });
+                self.handle_core_command(InlineCommand::SetAppearance { appearance });
                 self.refresh_compact_activity_presentations();
-            }
-            InlineCommand::SetFullscreenInteraction { interaction } => {
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::SetFullscreenInteraction {
-                    interaction,
-                });
             }
             InlineCommand::AppendAside { lines } => {
                 let count = lines.len();
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::AppendLines { lines });
+                self.handle_core_command(InlineCommand::AppendLines { lines });
                 for line in self.core.lines.iter_mut().rev().take(count) {
                     line.aside = true;
                 }
@@ -511,12 +497,7 @@ impl AppSession {
                 let tail = self.core.notices_below_live_block(count);
                 let first_removed = self.core.lines.len().saturating_sub(tail + count);
                 self.compact_activity_entries.retain(|entry| entry.line_index < first_removed);
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ReplaceLast {
-                    count,
-                    kind,
-                    lines,
-                    link_ranges,
-                });
+                self.handle_core_command(InlineCommand::ReplaceLast { count, kind, lines, link_ranges });
             }
             InlineCommand::ReplaceTrailingPty { owner, lines, link_ranges } => {
                 // Only a poll of the same session may replace the trailing
@@ -531,7 +512,7 @@ impl AppSession {
                 let tail = self.core.notices_below_live_block(count);
                 let first_removed = self.core.lines.len().saturating_sub(tail + count);
                 self.compact_activity_entries.retain(|entry| entry.line_index < first_removed);
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ReplaceLast {
+                self.handle_core_command(InlineCommand::ReplaceLast {
                     count,
                     kind: InlineMessageKind::Pty,
                     lines,
@@ -544,7 +525,7 @@ impl AppSession {
                 self.compact_activity_entries.clear();
                 self.diff_review_anchors.clear();
                 self.tool_output_revision = self.tool_output_revision.wrapping_add(1);
-                self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ClearScreen);
+                self.handle_core_command(InlineCommand::ClearScreen);
             }
             InlineCommand::CloseTransient => self.close_transient(),
             InlineCommand::ShowTransient { request } => self.show_transient(*request),
@@ -566,9 +547,7 @@ impl AppSession {
                 if matches!(command, InlineCommand::SetTurnActive(true)) {
                     self.dismiss_finished_agents();
                 }
-                if let Some(core_cmd) = to_core_command(&command) {
-                    self.handle_core_command(core_cmd);
-                }
+                self.handle_core_command(command);
                 self.sync_queue_panel();
             }
         }
@@ -592,24 +571,8 @@ impl std::ops::DerefMut for AppSession {
     }
 }
 
-impl TuiSessionDriver for AppSession {
-    type Command = InlineCommand;
-    type Event = InlineEvent;
-
-    fn handle_command(&mut self, command: Self::Command) {
-        AppSession::handle_command(self, command);
-    }
-
-    fn handle_event(
-        &mut self,
-        event: CrosstermEvent,
-        events: &UnboundedSender<Self::Event>,
-        callback: Option<EventCallbackRef<'_, Self::Event>>,
-    ) {
-        AppSession::handle_event(self, event, events, callback);
-    }
-
-    fn handle_tick(&mut self) {
+impl AppSession {
+    pub(crate) fn handle_tick(&mut self) {
         // Background work (managed subagents, background subprocesses, retained
         // exec sessions) animates the same shimmer phase: `core.handle_tick`
         // already ORs `background_status_shimmer_active` into its single update
@@ -626,7 +589,7 @@ impl TuiSessionDriver for AppSession {
         }
     }
 
-    fn needs_animation_tick(&self) -> bool {
+    pub(crate) fn needs_animation_tick(&self) -> bool {
         // Hidden terminal view: no frame can be observed, so never extend
         // active-rate ticking (mirrors the core gate; AppSession's own
         // drawer/viewer terms must not bypass it).
@@ -642,130 +605,26 @@ impl TuiSessionDriver for AppSession {
             || self.tool_output_viewer_state.as_ref().is_some_and(|viewer| viewer.needs_tick())
     }
 
-    fn render(&mut self, frame: &mut Frame<'_>) {
-        AppSession::render(self, frame);
-    }
-
-    fn take_redraw(&mut self) -> bool {
-        self.core.take_redraw()
-    }
-
-    fn is_terminal_visible(&self) -> bool {
-        self.core.is_terminal_visible()
-    }
-
-    fn use_steady_cursor(&self) -> bool {
-        self.core.use_steady_cursor()
-    }
-
-    fn is_hovering_link(&self) -> bool {
-        self.core.is_hovering_link()
-    }
-
-    fn is_selecting_text(&self) -> bool {
-        self.core.is_selecting_text()
-    }
-
-    fn should_exit(&self) -> bool {
-        self.core.should_exit()
-    }
-
-    fn request_exit(&mut self) {
-        self.core.request_exit();
-    }
-
-    fn mark_dirty(&mut self) {
-        self.core.mark_dirty();
-    }
-
-    fn update_terminal_title(&mut self) {
-        self.core.update_terminal_title();
-    }
-
-    fn attach_program_status_terminal(&mut self) {
-        self.core.program_status.attach_terminal();
-    }
-
-    fn flush_program_status(&mut self) {
-        self.core.program_status.flush();
-    }
-
-    fn shutdown_program_status(&mut self) {
-        self.core.program_status.shutdown();
-    }
-
-    fn attach_program_resume_terminal(&mut self) {
-        self.core.program_resume.attach_terminal();
-    }
-
-    fn flush_program_resume(&mut self) {
-        self.core.program_resume.flush();
-    }
-
-    fn reannounce_program_resume(&mut self) {
-        self.core.program_resume.reannounce();
-    }
-
-    fn forget_terminal_title(&mut self) {
-        self.core.forget_terminal_title();
-    }
-
-    fn clear_terminal_title(&mut self) {
-        self.core.clear_terminal_title();
-    }
-
-    fn is_running_activity(&self) -> bool {
-        // Turn-scoped only. Background tasks and drawer previews are
-        // asynchronous, so they must not lock mode switches, block slash
-        // commands, or convert plain submissions into queued input.
-        self.core.is_running_activity()
-    }
-
-    fn has_status_spinner(&self) -> bool {
-        // Drives the animation tick rate and the drawer row shimmer, so it
-        // includes background activity even when the drawer is closed.
-        self.core.has_status_spinner() || self.background_activity_active()
-    }
-
-    fn thinking_spinner_active(&self) -> bool {
-        self.core.thinking_spinner.is_active
-    }
-
-    fn has_active_navigation_ui(&self) -> bool {
+    pub(crate) fn has_active_navigation_ui(&self) -> bool {
         self.transient_host.has_active_navigation_surface()
     }
 
-    fn apply_coalesced_scroll(&mut self, line_delta: i32) {
-        self.core.apply_coalesced_scroll(line_delta);
-    }
-
-    fn set_show_logs(&mut self, show: bool) {
-        self.core.show_logs = show;
-    }
-
-    fn set_active_pty_sessions(&mut self, sessions: Option<Arc<AtomicUsize>>) {
-        self.core.active_pty_sessions = sessions;
-    }
-
-    fn set_workspace_root(&mut self, root: Option<std::path::PathBuf>) {
-        self.core.set_workspace_root(root);
-    }
-
-    fn set_log_receiver(&mut self, receiver: tokio::sync::mpsc::Receiver<crate::tui::core_tui::log::LogEntry>) {
-        self.core.set_log_receiver(receiver);
-    }
-
-    fn set_fullscreen_active(&mut self, active: bool) {
-        self.core.set_fullscreen_active(active);
-    }
-
-    fn set_fullscreen_interaction(&mut self, config: FullscreenInteractionSettings) {
-        self.core.set_fullscreen_interaction(config);
-    }
-
-    fn set_preview_callback(&mut self, callback: Option<crate::tui::core_tui::types::PreviewCallback>) {
+    pub(crate) fn set_preview_callback(&mut self, callback: Option<crate::tui::core_tui::types::PreviewCallback>) {
         self.preview_callback = callback;
     }
+}
+
+/// `edited` on top of whatever `composer` gained since it held `draft`.
+fn keep_later_typing(composer: &str, draft: &str, edited: String) -> String {
+    let later = composer.strip_prefix(draft).unwrap_or(composer);
+    let mut input = edited;
+    if !later.is_empty() {
+        if !input.is_empty() && !input.ends_with('\n') {
+            input.push('\n');
+        }
+        input.push_str(later);
+    }
+    input
 }
 
 /// How many trailing PTY rows a live update may replace. Only another poll of

@@ -9,7 +9,6 @@ use std::sync::RwLock;
 use parking_lot::Mutex;
 
 use crate::config::{PersistentMemoryConfig, PtyConfig};
-use crate::core::memory_pool::MemoryPool;
 use crate::tool_policy::ToolPolicyManager;
 use crate::tools::handlers::PlanningWorkflowState;
 use crate::tools::output_spooler::{SpoolerConfig, ToolOutputSpooler};
@@ -19,12 +18,11 @@ use vtcode_config::loader::ConfigManager;
 
 use super::ToolRegistry;
 use super::assembly::ToolAssembly;
-use super::circuit_breaker;
-use super::distributed::ToolConfigSnapshot;
+use super::builtin_tools::ToolConfigSnapshot;
+use super::builtin_tools::register_builtin_tools;
 use super::execution_history::ToolExecutionHistory;
 use super::harness::HarnessContext;
 use super::inventory::ToolInventory;
-use super::pack::register_builtin_packs;
 use super::policy::ToolPolicyGateway;
 use super::pty;
 use super::resiliency::ResiliencyContext;
@@ -96,21 +94,6 @@ impl ToolRegistry {
         Self::build(workspace_root, PtyConfig::default())
     }
 
-    /// Build a registry reusing an already-loaded session config snapshot.
-    ///
-    /// Interactive startup already owns the merged `VTCodeConfig`; passing it
-    /// here avoids a second `ConfigManager::load_from_workspace` file read +
-    /// TOML parse on the first-paint path. Falls back to defaults for any
-    /// field the snapshot does not carry, matching `load_workspace_tool_config`
-    /// behavior on parse failure.
-    pub fn new_with_loaded_config(
-        workspace_root: PathBuf,
-        config: &vtcode_config::loader::VTCodeConfig,
-    ) -> impl Future<Output = Self> {
-        let snapshot = workspace_tool_config_from_loaded(config);
-        Self::build_with_snapshot(workspace_root, PtyConfig::default(), None, true, snapshot)
-    }
-
     /// Build a first-paint registry: reuses the loaded session config snapshot
     /// and skips workspace policy file I/O.
     ///
@@ -128,21 +111,6 @@ impl ToolRegistry {
     /// Build a registry for offline metadata without creating a workspace policy file.
     pub fn new_for_schema(workspace_root: PathBuf) -> impl Future<Output = Self> {
         Self::build_with_policy(workspace_root, PtyConfig::default(), None, false)
-    }
-
-    pub fn new_with_custom_policy(
-        workspace_root: PathBuf,
-        policy_manager: ToolPolicyManager,
-    ) -> impl Future<Output = Self> {
-        Self::build_with_policy(workspace_root, PtyConfig::default(), Some(policy_manager), true)
-    }
-
-    pub fn new_with_custom_policy_and_config(
-        workspace_root: PathBuf,
-        pty_config: PtyConfig,
-        policy_manager: ToolPolicyManager,
-    ) -> impl Future<Output = Self> {
-        Self::build_with_policy(workspace_root, pty_config, Some(policy_manager), true)
     }
 
     async fn build(workspace_root: PathBuf, pty_config: PtyConfig) -> Self {
@@ -191,7 +159,7 @@ impl ToolRegistry {
         let inventory = ToolInventory::new(workspace_root.clone(), Arc::clone(&edited_file_monitor));
         let planning_workflow_state = PlanningWorkflowState::new(workspace_root.clone());
 
-        register_builtin_packs(&inventory, &planning_workflow_state, &tool_config).await;
+        register_builtin_tools(&inventory, &planning_workflow_state, &tool_config);
 
         let pty_sessions = pty::PtySessionManager::new(workspace_root.clone(), pty_config);
         let exec_sessions =
@@ -203,10 +171,6 @@ impl ToolRegistry {
             (None, false) => ToolPolicyGateway::without_persistence(),
         };
 
-        let optimization_config = vtcode_config::OptimizationConfig::default();
-        let metrics = Arc::new(crate::metrics::MetricsCollector::new());
-        let hot_cache_size = std::num::NonZeroUsize::new(optimization_config.tool_registry.hot_cache_size)
-            .unwrap_or(std::num::NonZeroUsize::MIN);
         let output_spooler = Arc::new(ToolOutputSpooler::with_config(&workspace_root, spooler_config));
         // Age-expired leftovers from prior sessions are pruned immediately;
         // periodic cleanup only fires every N spools inside one session, so
@@ -241,13 +205,13 @@ impl ToolRegistry {
             harness_context: HarnessContext::default(),
             skill_approval_pin: Arc::new(Mutex::new(None)),
             resiliency: Arc::new(Mutex::new(ResiliencyContext::default())),
-            mcp_circuit_breaker: Arc::new(circuit_breaker::McpCircuitBreaker::with_metrics(metrics.clone())),
+            mcp_circuit_breaker: Arc::new(crate::tools::circuit_breaker::CircuitBreaker::new(
+                super::mcp_facade::MCP_CIRCUIT_CONFIG,
+            )),
             shared_circuit_breaker: Arc::new(RwLock::new(None)),
             initialized: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            tool_call_counter: Arc::new(std::sync::atomic::AtomicU64::new(0)),
-            pty_poll_counter: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             canonical_plans_dir: Arc::new(std::sync::OnceLock::new()),
-            metrics,
+            skill_usage: Arc::default(),
             shell_policy: Arc::new(RwLock::new(ShellPolicyChecker::new())),
             runtime_sandbox_config: Arc::new(RwLock::new(super::sandbox_facade::runtime_sandbox_config_default())),
             agent_type: Arc::new(RwLock::new("unknown".to_owned())),
@@ -258,17 +222,11 @@ impl ToolRegistry {
             progress_callback: Arc::new(RwLock::new(None)),
             active_pty_sessions: Arc::new(RwLock::new(None)),
 
-            memory_pool: Arc::new(MemoryPool::from_config(&optimization_config.memory_pool)),
-            hot_tool_cache: Arc::new(parking_lot::RwLock::new(lru::LruCache::new(hot_cache_size))),
-            optimization_config,
-            middleware: crate::tools::tool_middleware::MiddlewareChain::new(),
-
             output_spooler,
 
             planning_workflow_state,
             planning_mode_policy_overrides: Arc::new(parking_lot::RwLock::new(None)),
             safety_gateway: Arc::new(SafetyGateway::default()),
-            cgp_runtime_mode: Arc::new(RwLock::new(None)),
             tool_assembly: Arc::new(RwLock::new(ToolAssembly::empty())),
             tool_catalog_state: Arc::new(super::tool_catalog_facade::SessionToolCatalogState::new()),
             subagent_controller: Arc::new(RwLock::new(None)),
@@ -285,6 +243,30 @@ impl ToolRegistry {
         registry.sync_policy_catalog().await;
         registry.initialize_resiliency_trackers();
         registry
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_with_custom_policy(
+        workspace_root: PathBuf,
+        policy_manager: ToolPolicyManager,
+    ) -> impl Future<Output = Self> {
+        Self::build_with_policy(workspace_root, PtyConfig::default(), Some(policy_manager), true)
+    }
+
+    #[cfg(test)]
+    /// Build a registry reusing an already-loaded session config snapshot.
+    ///
+    /// Interactive startup already owns the merged `VTCodeConfig`; passing it
+    /// here avoids a second `ConfigManager::load_from_workspace` file read +
+    /// TOML parse on the first-paint path. Falls back to defaults for any
+    /// field the snapshot does not carry, matching `load_workspace_tool_config`
+    /// behavior on parse failure.
+    pub(crate) fn new_with_loaded_config(
+        workspace_root: PathBuf,
+        config: &vtcode_config::loader::VTCodeConfig,
+    ) -> impl Future<Output = Self> {
+        let snapshot = workspace_tool_config_from_loaded(config);
+        Self::build_with_snapshot(workspace_root, PtyConfig::default(), None, true, snapshot)
     }
 }
 
@@ -329,18 +311,6 @@ allowed_domains = ["only.example.com"]
                     format!("provider = \"{}\"", vtcode_config::WebSearchProvider::Auto.backend_id());
                 assert!(error.to_string().contains(&expected_provider));
             }
-            let registration = registry.inventory.get_registration("web_fetch").unwrap();
-            let factory = registration.native_cgp_factory().unwrap();
-            let native =
-                factory(&registration, temp.path().to_path_buf(), super::super::cgp_facade::CgpRuntimeMode::Ci);
-            let result = native
-                .execute(serde_json::json!({"url":"http://127.0.0.1:1", "prompt":"read"}))
-                .await;
-            let message = match result {
-                Ok(output) => output.to_string(),
-                Err(error) => format!("{error:#}"),
-            };
-            assert!(message.contains("workspace configuration could not be loaded"), "{message}");
             let output = registry
                 .execute_tool(
                     "fetch_url",

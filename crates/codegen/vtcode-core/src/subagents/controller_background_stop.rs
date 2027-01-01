@@ -72,7 +72,7 @@ impl SubagentController {
         if record.status.is_active() {
             if let Some(session) = ended {
                 record.exit_code = session.exit_code;
-                Self::mark_background_record_stopped_or_error(record, session, &self.config);
+                Self::mark_background_record_stopped_or_error(record, session);
             } else {
                 record.status = BackgroundSubprocessStatus::Error;
                 record.summary = None;

@@ -1,4 +1,4 @@
-use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnProcessingContext};
+use crate::agent::runloop::unified::turn::context::{TurnContext, TurnHandlerOutcome};
 
 /// Result of a tool call validation phase.
 pub(crate) enum ValidationResult {
@@ -19,7 +19,7 @@ pub(crate) type PreparedToolCall = vtcode_core::core::agent::harness_kernel::Pre
 
 /// Consolidated state for tool outcomes to reduce signature bloat and keep handlers DRY.
 pub(crate) struct ToolOutcomeContext<'a, 'b> {
-    pub ctx: &'b mut TurnProcessingContext<'a>,
+    pub ctx: &'b mut TurnContext<'a>,
     pub repeated_tool_attempts: &'b mut super::super::helpers::LoopTracker,
     pub turn_modified_files: &'b mut std::collections::BTreeSet<std::path::PathBuf>,
 }

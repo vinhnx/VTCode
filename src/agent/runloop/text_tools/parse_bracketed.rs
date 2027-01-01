@@ -7,7 +7,7 @@ use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, Tex
 const MAX_BRACKETED_NESTING_DEPTH: usize = 256;
 
 /// Collects bracketed tool-call regions for stripping.
-pub(super) fn collect_bracketed_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
+fn collect_bracketed_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
     let mut search_start = 0usize;
     while let Some(relative_start) = text[search_start..].find("[tool: ") {
         let start = search_start + relative_start;

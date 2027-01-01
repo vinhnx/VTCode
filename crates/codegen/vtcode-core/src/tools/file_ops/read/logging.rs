@@ -6,13 +6,8 @@ use tracing::info;
 
 impl FileOpsTool {
     /// Log chunking operations for debugging
-    pub(super) async fn log_chunking_operation(
-        &self,
-        file_path: &Path,
-        truncated: bool,
-        total_lines: Option<usize>,
-    ) -> Result<()> {
-        if truncated {
+    pub(super) async fn log_chunking_operation(&self, file_path: &Path, total_lines: Option<usize>) -> Result<()> {
+        {
             let log_entry = json!({
                 "operation": "read_file_chunked",
                 "file_path": file_path.to_string_lossy(),

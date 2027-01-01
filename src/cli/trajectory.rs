@@ -7,7 +7,6 @@ use std::cmp::Reverse;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::utils::colors::style;
 
 #[derive(Debug, Deserialize)]
@@ -202,7 +201,7 @@ fn summarize_trajectory<R: BufRead>(reader: R) -> Result<TrajectorySummary> {
     Ok(summary)
 }
 
-pub async fn handle_trajectory_command(_cfg: &CoreAgentConfig, file: Option<PathBuf>, top: usize) -> Result<()> {
+pub async fn handle_trajectory_command(file: Option<PathBuf>, top: usize) -> Result<()> {
     let workspace = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let log_path = file.unwrap_or_else(|| workspace.join(".vtcode/logs/trajectory.jsonl"));
 
@@ -435,13 +434,10 @@ mod tests {
         assert_eq!(
             summary.prompt_cache_churn.get("gpt-5"),
             Some(&PromptCacheChurnStats {
-                model_changes: 0,
-                unchanged: 0,
                 stable_prefix_changes: 1,
                 tool_catalog_changes: 1,
                 combined_changes: 1,
-                tools_omitted: 0,
-                recovery_reason_changes: 0,
+                ..Default::default()
             })
         );
     }

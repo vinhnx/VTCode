@@ -1,25 +1,6 @@
 use super::*;
 
 #[tokio::test]
-async fn turn_loop_preserves_legacy_loop_detector_state() {
-    let mut backing = TestTurnProcessingBacking::new().await;
-    backing.set_loop_limit(tool_names::READ_FILE, 2);
-    let seeded_args = json!({"path":"sample.txt"});
-    assert!(backing.record_tool_call(tool_names::READ_FILE, &seeded_args).is_none());
-    let _ = backing.record_tool_call(tool_names::READ_FILE, &seeded_args);
-    let warning = backing.record_tool_call(tool_names::READ_FILE, &seeded_args);
-    assert!(warning.is_some());
-    assert!(backing.is_hard_limit_exceeded(tool_names::READ_FILE));
-
-    let mut history = vec![uni::Message::user("continue".to_string())];
-    run_turn_loop(&mut history, backing.turn_loop_context())
-        .await
-        .expect("turn loop should complete");
-
-    assert!(backing.is_hard_limit_exceeded(tool_names::READ_FILE));
-}
-
-#[tokio::test]
 async fn resumed_turn_cannot_complete_while_verification_is_pending() {
     #[derive(Clone)]
     struct TextOnlyProvider {
@@ -41,15 +22,8 @@ async fn resumed_turn_cannot_complete_while_verification_is_pending() {
             Ok(uni::LLMResponse {
                 content: Some("The requested work is complete.".to_string()),
                 model: request.model.clone(),
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -70,9 +44,9 @@ async fn resumed_turn_cannot_complete_while_verification_is_pending() {
         uni::Message::assistant("GOAL ACHIEVED: another goal was completed".to_string()),
         uni::Message::user("continue the implementation".to_string()),
     ];
-    let turn_context = backing.turn_loop_context();
+    let turn_context = backing.turn_context_with(&mut history);
     turn_context.session_stats.set_verification_snapshot((true, 0));
-    let outcome = run_turn_loop(&mut history, turn_context)
+    let outcome = run_turn_loop(turn_context)
         .await
         .expect("a resumed unverified turn should produce a blocked handoff");
 
@@ -128,15 +102,8 @@ async fn harness_auto_verification_completes_text_only_turn_without_manual_conti
             Ok(uni::LLMResponse {
                 content: Some("The requested work is complete.".to_string()),
                 model: request.model.clone(),
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -156,9 +123,9 @@ async fn harness_auto_verification_completes_text_only_turn_without_manual_conti
     backing.set_verification_override_for_test("rustc --version");
 
     let mut history = vec![uni::Message::user("continue the implementation".to_string())];
-    let turn_context = backing.turn_loop_context();
+    let turn_context = backing.turn_context_with(&mut history);
     turn_context.session_stats.set_verification_snapshot((true, 0));
-    let outcome = run_turn_loop(&mut history, turn_context)
+    let outcome = run_turn_loop(turn_context)
         .await
         .expect("harness auto-verification should complete the turn");
 
@@ -215,21 +182,14 @@ async fn anti_blind_guard_stops_outer_loop_after_bounded_pending_stale_plan_paus
                 let patch =
                     format!("*** Begin Patch\n*** Add File: {path}\n+mutation {request_number}\n*** End Patch\n");
                 uni::LLMResponse {
-                    content: None,
                     model: request.model.clone(),
                     tool_calls: Some(vec![uni::ToolCall::function(
                         format!("mutation-{request_number}"),
                         tool_names::APPLY_PATCH.to_string(),
                         json!({"patch": patch}).to_string(),
                     )]),
-                    usage: None,
                     finish_reason: uni::FinishReason::Stop,
-                    reasoning: None,
-                    reasoning_details: None,
-                    organization_id: None,
-                    request_id: None,
-                    tool_references: Vec::new(),
-                    compaction: None,
+                    ..Default::default()
                 }
             } else {
                 self.text_responses.fetch_add(1, Ordering::SeqCst);
@@ -238,15 +198,8 @@ async fn anti_blind_guard_stops_outer_loop_after_bounded_pending_stale_plan_paus
                         "Implementation is paused because tool use is disabled. Wait for the next turn.".to_string(),
                     ),
                     model: request.model.clone(),
-                    tool_calls: None,
-                    usage: None,
                     finish_reason: uni::FinishReason::Stop,
-                    reasoning: None,
-                    reasoning_details: None,
-                    organization_id: None,
-                    request_id: None,
-                    tool_references: Vec::new(),
-                    compaction: None,
+                    ..Default::default()
                 }
             };
             Ok(response)
@@ -270,9 +223,9 @@ async fn anti_blind_guard_stops_outer_loop_after_bounded_pending_stale_plan_paus
     }));
 
     let mut history = vec![uni::Message::user("apply and verify the requested change".to_string())];
-    let turn_context = backing.turn_loop_context();
+    let turn_context = backing.turn_context_with(&mut history);
     turn_context.harness_state.set_approved_plan_execution(true);
-    let outcome = run_turn_loop(&mut history, turn_context)
+    let outcome = run_turn_loop(turn_context)
         .await
         .expect("turn loop should stop at the pending-verification response cap");
 
@@ -333,42 +286,23 @@ async fn blocked_anti_blind_recovery_publishes_one_actionable_handoff() {
                 .as_deref()
                 .is_some_and(|prompt| prompt.contains("failure-diagnosis checkpoint"))
             {
-                return Ok(uni::LLMResponse {
-                    content: Some(
+                return Ok(uni::LLMResponse { content: Some(
                         r#"{"observed":"the scripted tool call failed","likely_cause":"intentional test failure","next_action":"inspect the tool output and retry with corrected arguments"}"#
                             .to_string(),
-                    ),
-                    model: request.model.clone(),
-                    tool_calls: None,
-                    usage: None,
-                    finish_reason: uni::FinishReason::Stop,
-                    reasoning: None,
-                    reasoning_details: None,
-                    organization_id: None,
-                    request_id: None,
-                    tool_references: Vec::new(),
-                    compaction: None,
-                });
+                    ), model: request.model.clone(), finish_reason: uni::FinishReason::Stop, ..Default::default() });
             }
             let request_number = self.requests.fetch_add(1, Ordering::SeqCst);
             let tool_call = |label: &str, tool_name: &str, args: serde_json::Value| {
                 self.steps.lock().expect("step trace lock").push(label.to_string());
                 uni::LLMResponse {
-                    content: None,
                     model: request.model.clone(),
                     tool_calls: Some(vec![uni::ToolCall::function(
                         format!("verification-{request_number}"),
                         tool_name.to_string(),
                         args.to_string(),
                     )]),
-                    usage: None,
                     finish_reason: uni::FinishReason::Stop,
-                    reasoning: None,
-                    reasoning_details: None,
-                    organization_id: None,
-                    request_id: None,
-                    tool_references: Vec::new(),
-                    compaction: None,
+                    ..Default::default()
                 }
             };
 
@@ -410,15 +344,8 @@ async fn blocked_anti_blind_recovery_publishes_one_actionable_handoff() {
                     uni::LLMResponse {
                         content: Some("The edits are complete, but verification was not run.".to_string()),
                         model: request.model.clone(),
-                        tool_calls: None,
-                        usage: None,
                         finish_reason: uni::FinishReason::Stop,
-                        reasoning: None,
-                        reasoning_details: None,
-                        organization_id: None,
-                        request_id: None,
-                        tool_references: Vec::new(),
-                        compaction: None,
+                        ..Default::default()
                     }
                 }
             };
@@ -441,7 +368,7 @@ async fn blocked_anti_blind_recovery_publishes_one_actionable_handoff() {
     backing.set_provider(Box::new(VerificationRecoveryProvider { requests: requests.clone(), steps: steps.clone() }));
 
     let mut history = vec![uni::Message::user("apply the change and verify it".to_string())];
-    let turn_context = backing.turn_loop_context();
+    let turn_context = backing.turn_context_with(&mut history);
     turn_context.harness_state.set_approved_plan_execution(true);
     turn_context.session_stats.preflight_recovery.reject(
         tool_names::TASK_TRACKER,
@@ -456,10 +383,10 @@ async fn blocked_anti_blind_recovery_publishes_one_actionable_handoff() {
     assert!(turn_context.session_stats.preflight_recovery.exhausted());
     turn_context.session_stats.record_tracker_continuation_turn_with_limit(3);
     turn_context.session_stats.record_plan_continuation_turn_with_limit(3);
-    let outcome = run_turn_loop(&mut history, turn_context)
+    let outcome = run_turn_loop(turn_context)
         .await
         .expect("anti-blind recovery should return a blocked outcome");
-    let execution_state = backing.turn_loop_context();
+    let execution_state = backing.turn_context();
     assert!(execution_state.session_stats.preflight_recovery.is_clear());
     assert_eq!(execution_state.session_stats.tracker_continuation_turns(), 1);
     assert_eq!(execution_state.session_stats.plan_continuation_turns(), 1);
@@ -522,7 +449,7 @@ async fn recovery_sequence_keeps_one_draft_and_one_physical_checker() {
         vtcode_core::prompts::FEW_SHOT_SECTION_HEADER,
     )));
     {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         registry = ctx.tool_registry.clone();
         registry.allow_all_tools().await.unwrap();
         let root = registry.workspace_root();
@@ -593,7 +520,7 @@ async fn recovery_sequence_keeps_one_draft_and_one_physical_checker() {
             .unwrap()
     };
     assert_eq!(terminal["exit_code"], 0);
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context()).await.unwrap();
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history)).await.unwrap();
     assert!(matches!(outcome.result, TurnLoopResult::Completed { .. }));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     assert_eq!(fs::read_to_string(registry.workspace_root().join("checker-runs")).unwrap(), "check\n");
@@ -661,15 +588,8 @@ impl uni::LLMProvider for RetainedCompletionProvider {
         Ok(uni::LLMResponse {
             content: Some("WebMCP inspection is complete.".into()),
             model: request.model,
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         })
     }
     async fn stream(&self, request: uni::LLMRequest) -> Result<uni::LLMStream, uni::LLMError> {
@@ -700,7 +620,7 @@ async fn retained_completion_runs_missing_checks_and_publishes_once_without_mode
         }));
         let harness_path = backing.enable_harness_emitter();
         {
-            let ctx = backing.turn_processing_context();
+            let ctx = backing.turn_context();
             ctx.tool_registry.allow_all_tools().await.unwrap();
             ctx.tool_registry
                 .execute_tool(
@@ -715,7 +635,7 @@ async fn retained_completion_runs_missing_checks_and_publishes_once_without_mode
             ctx.tool_registry.restore_completion_verification_debt();
         }
         let mut history = vec![uni::Message::user("Explain WebMCP.".into())];
-        run_turn_loop(&mut history, backing.turn_loop_context()).await.unwrap();
+        run_turn_loop(backing.turn_context_with(&mut history)).await.unwrap();
         assert_eq!(calls.load(Ordering::SeqCst), 1, "verification must not resample the answer");
         let expected = "WebMCP inspection is complete.\n\nHarness verification (run after this answer was drafted): `rustc --version` exited 0; `rustc --help` exited 0.";
         let finals: Vec<_> = history

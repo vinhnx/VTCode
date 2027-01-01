@@ -6,7 +6,7 @@
 //! - Sending tasks to other agents
 //! - Managing A2A agent connections
 
-use clap::{Parser, Subcommand};
+use clap::Subcommand;
 
 /// A2A Protocol commands
 #[derive(Debug, Subcommand, Clone)]
@@ -127,26 +127,6 @@ pub enum A2aCommands {
         /// Task ID to cancel
         task_id: String,
     },
-}
-
-/// A2A CLI configuration options
-#[derive(Debug, Parser)]
-pub struct A2aServeConfig {
-    /// Host to bind the server to
-    #[arg(long, default_value = "127.0.0.1")]
-    host: String,
-
-    /// Port to listen on
-    #[arg(long, default_value_t = 8080)]
-    port: u16,
-
-    /// Base URL for the agent (used in agent card)
-    #[arg(long)]
-    base_url: Option<String>,
-
-    /// Enable push notifications via webhooks
-    #[arg(long)]
-    enable_push: bool,
 }
 
 #[cfg(test)]

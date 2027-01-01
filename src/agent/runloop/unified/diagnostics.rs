@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use vtcode_core::config::LifecycleHooksConfig;
 use vtcode_core::config::ToolPolicy;
-use vtcode_core::config::api_keys::{ApiKeySources, get_api_key_with_mode};
+use vtcode_core::config::api_keys::get_api_key_with_mode;
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
@@ -297,7 +297,7 @@ pub(crate) async fn run_checkup_diagnostics(
         DoctorCheckOutcome::Pass(guidance)
     } else if provider_requires_api_key(provider_for_api_check) {
         let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
-        match get_api_key_with_mode(provider_for_api_check, &ApiKeySources::default(), storage_mode) {
+        match get_api_key_with_mode(provider_for_api_check, storage_mode) {
             Ok(_) => DoctorCheckOutcome::Pass(format!("API key configured for '{provider_for_api_check}'")),
             Err(err) => {
                 let detail = err.to_string();
@@ -409,7 +409,7 @@ pub(crate) async fn run_checkup_diagnostics(
     renderer.line(MessageStyle::Info, "")?;
     renderer.line(MessageStyle::Status, "═══════════════════════════════════════════════════════════════")?;
 
-    render_checkup_optimizations(renderer, vt_cfg, config)?;
+    render_checkup_optimizations(renderer, vt_cfg)?;
 
     renderer.line(MessageStyle::Info, "")?;
     renderer.line(MessageStyle::Status, "[Summary]")?;
@@ -466,11 +466,7 @@ pub(crate) async fn run_checkup_diagnostics(
 /// pre-approved read-only commands, keeping skills/MCPs and AGENTS.md lean).
 /// They are surfaced as tips rather than pass/fail checks because `/doctor`
 /// confirms with the user before making any change.
-fn render_checkup_optimizations(
-    renderer: &mut AnsiRenderer,
-    vt_cfg: Option<&VTCodeConfig>,
-    _config: &CoreAgentConfig,
-) -> Result<()> {
+fn render_checkup_optimizations(renderer: &mut AnsiRenderer, vt_cfg: Option<&VTCodeConfig>) -> Result<()> {
     renderer.line(MessageStyle::Status, "[Optimization Suggestions]")?;
 
     if let Some(cfg) = vt_cfg {

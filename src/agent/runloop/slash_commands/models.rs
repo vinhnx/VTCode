@@ -1,9 +1,7 @@
-use crate::agent::runloop::unified::palettes::code_theme::CodeThemeChoice;
+use vtcode_core::llm::providers::local_server::LocalProvider;
+use vtcode_tui_runtime::terminal_setup::TerminalIconCommand;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ThemePaletteMode {
-    Select,
-}
+use crate::agent::runloop::unified::palettes::code_theme::CodeThemeChoice;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SessionPaletteMode {
@@ -18,10 +16,9 @@ pub(crate) enum StatuslineTargetMode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum OAuthProviderAction {
+pub(crate) enum OAuthAction {
     Login,
     Logout,
-    Refresh,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,31 +88,44 @@ pub(crate) enum LiveSlashCommand {
     CloseAgent { id: String },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Without a provider an action covers every local server.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LocalServerAction {
     Interactive,
-    Status {
-        provider: Option<String>,
-    },
-    Start {
-        provider: Option<String>,
-    },
-    Stop {
-        provider: Option<String>,
-    },
-    Configure {
-        provider: Option<String>,
-    },
+    /// Open the actions of one provider.
+    Provider(LocalProvider),
+    Status(Option<LocalProvider>),
+    Start(LocalProvider),
+    Stop(LocalProvider),
+    Configure(Option<LocalProvider>),
     /// Check local config, explain the setup, and ask which surface to use.
-    Guide {
-        provider: Option<String>,
-    },
-    Troubleshoot {
-        provider: Option<String>,
-    },
-    Provider {
-        name: String,
-    },
+    Guide(Option<LocalProvider>),
+    Troubleshoot(Option<LocalProvider>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PlanAction {
+    Toggle,
+    Start { prompt: Option<String> },
+    Stop,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UpdateAction {
+    /// Only report a newer release.
+    Check,
+    /// Offer to install a newer release.
+    Offer,
+    /// Like `Offer`, but install the current release again if it is the latest.
+    Reinstall,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TerminalSetupAction {
+    Wizard,
+    InstallIcon,
+    ResetIcon,
+    Icon(TerminalIconCommand),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,9 +138,12 @@ pub(crate) enum CompactConversationCommand {
     ResetDefaultPrompt,
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) enum SlashCommandOutcome {
     Handled,
-    ThemeChanged(String),
+    SelectTheme {
+        id: String,
+    },
     CodeThemeChanged(CodeThemeChoice),
     ShowTranscriptStats,
     Explain {
@@ -167,9 +180,7 @@ pub(crate) enum SlashCommandOutcome {
         name: String,
     },
     StartCodeThemePalette,
-    StartThemePalette {
-        mode: ThemePaletteMode,
-    },
+    StartThemePalette,
     StartSessionPalette {
         mode: SessionPaletteMode,
         limit: usize,
@@ -179,9 +190,7 @@ pub(crate) enum SlashCommandOutcome {
     StartFileBrowser {
         initial_filter: Option<String>,
     },
-    StartStatuslineSetup {
-        instructions: Option<String>,
-    },
+    StartStatuslineSetup,
     StartTerminalTitleSetup,
     ClearScreen,
     ClearConversation,
@@ -191,6 +200,9 @@ pub(crate) enum SlashCommandOutcome {
     CopyLatestAssistantReply,
     ToggleTasksPanel,
     ShowJobsPanel,
+    ShowHelp {
+        command: Option<String>,
+    },
     ShowStatus,
     ShowSplash,
     ShowWebmcpStatus,
@@ -215,11 +227,7 @@ pub(crate) enum SlashCommandOutcome {
         quick: bool,
     },
     AuditInstructions,
-    Update {
-        check_only: bool,
-        install: bool,
-        force: bool,
-    },
+    Update(UpdateAction),
     ManageLocalServer {
         action: LocalServerAction,
     },
@@ -241,7 +249,7 @@ pub(crate) enum SlashCommandOutcome {
     SubmitPrompt {
         prompt: String,
     },
-    StartTerminalSetup,
+    TerminalSetup(TerminalSetupAction),
     OpenRewindPicker,
     Redo,
     RewindToTurn {
@@ -251,21 +259,11 @@ pub(crate) enum SlashCommandOutcome {
     RewindLatest {
         scope: vtcode_core::core::agent::snapshots::RevertScope,
     },
-    TogglePlanningWorkflow {
-        enable: Option<bool>,
-        prompt: Option<String>,
-    },
-    OAuthLogin {
-        provider: String,
-    },
-    StartOAuthProviderPicker {
-        action: OAuthProviderAction,
-    },
-    OAuthLogout {
-        provider: String,
-    },
-    RefreshOAuth {
-        provider: String,
+    Plan(PlanAction),
+    /// Without a provider a picker asks for one.
+    OAuth {
+        action: OAuthAction,
+        provider: Option<String>,
     },
     ShowAuthStatus {
         provider: Option<String>,
@@ -330,7 +328,7 @@ pub(crate) enum SecretCommandAction {
     Migrate { provider: Option<String> },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum McpCommandAction {
     Interactive,
     Overview,

@@ -15,13 +15,13 @@ use sha2::{Digest, Sha256};
 pub const RESUME_TOKEN_ENV: &str = "OSC7577_TOKEN";
 
 /// OSC number for the Program Resume Protocol.
-pub const OSC_PROGRAM_RESUME: u16 = 7577;
+const OSC_PROGRAM_RESUME: u16 = 7577;
 
 /// Maximum report length we emit; terminals must accept at least this much.
-pub const MAX_REPORT_LEN: usize = 2048;
+const MAX_REPORT_LEN: usize = 2048;
 
 /// Maximum `argv` elements we emit; terminals must accept at least this many.
-pub const MAX_ARGV_ELEMENTS: usize = 64;
+const MAX_ARGV_ELEMENTS: usize = 64;
 
 /// Maximum token bytes we hash. The spec fixes 22-64 characters; anything
 /// beyond this bound is non-conformant and is ignored outright so a hostile

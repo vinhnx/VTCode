@@ -307,7 +307,6 @@ fn select_provider_with_ratatui(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vtcode_config::api_keys::discover_available_providers;
 
     fn base_config() -> VTCodeConfig {
         VTCodeConfig::default()
@@ -428,7 +427,11 @@ mod tests {
         let mut config = base_config();
         config.agent.provider = "anthropic".to_string();
 
-        let discovered = discover_available_providers();
+        let discovered = [DiscoveredProvider {
+            provider: Provider::OpenAI,
+            source: CredentialSource::Env,
+            env_var: Some("OPENAI_API_KEY"),
+        }];
 
         assert_eq!(resolve_initial_provider(&config, &discovered), Provider::Anthropic);
     }

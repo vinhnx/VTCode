@@ -30,7 +30,7 @@ impl Drop for TrustedCommandExemption {
 impl SourceInspection {
     /// Only trusted user-command entrypoints may call this. Tool approval and
     /// model-supplied flags must never create an inspection exemption.
-    pub fn exempt_user_command(&self, args: &Value, cwd: &Path) {
+    pub(crate) fn exempt_user_command(&self, args: &Value, cwd: &Path) {
         let mut ledger = self.0.lock();
         if ledger.exemptions.len() >= MAX_SUPPORTS {
             ledger.exemptions.clear();

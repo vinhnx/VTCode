@@ -596,9 +596,6 @@ where
         finish_reason,
         reasoning,
         reasoning_details,
-        tool_references: Vec::new(),
-        request_id: None,
-        organization_id: None,
-        compaction: None,
+        ..Default::default()
     })
 }

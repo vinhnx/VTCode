@@ -19,7 +19,7 @@
 
 ## Adding a Model
 
-OpenRouter: edit `ModelId`, the `Provider::OpenRouter` match, and `docs/models.json` (build script does the rest); others are manual, see the `adding-llm-providers` skill.
+One row in `src/models/model_id/table.rs` plus `docs/models.json`; see [Adding Models](../../../docs/development/adding_models.md).
 
 ## Adding a Setting
 

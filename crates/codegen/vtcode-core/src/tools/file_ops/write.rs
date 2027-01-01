@@ -1,13 +1,11 @@
 use super::FileOpsTool;
 use super::diff_preview::{build_diff_preview, diff_preview_error_skip, diff_preview_size_skip};
 mod chunked;
-mod fs_ops;
 use crate::config::constants::diff;
 use crate::config::constants::tools;
 use crate::tools::builder::ToolResponseBuilder;
 use crate::tools::edited_file_monitor::conflict_override_snapshot;
 use crate::tools::error_helpers::deserialize_tool_args;
-use crate::tools::traits::FileTool;
 use crate::tools::types::WriteInput;
 use crate::utils::file_utils::{ensure_dir_exists, read_file_with_context};
 use anyhow::{Context, Result, anyhow};
@@ -47,7 +45,7 @@ impl FileOpsTool {
     /// Write file with various modes and chunking support for large content.
     /// Inline-delegating wrapper that returns the inner future directly to
     /// avoid an extra coroutine state machine (audit section 16).
-    pub fn write_file(&self, args: Value) -> impl Future<Output = Result<Value>> + '_ {
+    pub(crate) fn write_file(&self, args: Value) -> impl Future<Output = Result<Value>> + '_ {
         self.write_file_internal(args, true)
     }
 
@@ -107,8 +105,7 @@ impl FileOpsTool {
         };
 
         if effective_mode == "skip_if_exists" && file_exists {
-            return Ok(ToolResponseBuilder::new(tools::WRITE_FILE)
-                .success()
+            return Ok(ToolResponseBuilder::default()
                 .message("File already exists")
                 .field("skipped", json!(true))
                 .field("reason", json!("File already exists"))
@@ -186,8 +183,7 @@ impl FileOpsTool {
             "skip_if_exists" => {
                 if let Err(err) = create_text_file(&file_path, &input.content).await {
                     if err.kind() == ErrorKind::AlreadyExists {
-                        return Ok(ToolResponseBuilder::new(tools::WRITE_FILE)
-                            .success()
+                        return Ok(ToolResponseBuilder::default()
                             .message("File already exists")
                             .field("skipped", json!(true))
                             .field("reason", json!("File already exists"))
@@ -249,7 +245,7 @@ impl FileOpsTool {
         }
 
         // Log write operation
-        self.log_write_operation(&file_path, content_size, false).await?;
+        self.log_write_operation(&file_path, content_size).await?;
         if let Err(err) = self
             .edited_file_monitor
             .record_agent_write_text(&file_path, &final_written_content)
@@ -293,8 +289,7 @@ impl FileOpsTool {
             }
         }
 
-        let mut builder = ToolResponseBuilder::new(tools::WRITE_FILE)
-            .success()
+        let mut builder = ToolResponseBuilder::default()
             .message(format!("Successfully wrote file {}", self.workspace_relative_display(&file_path)))
             .field("path", json!(self.workspace_relative_display(&file_path)))
             .field("mode", json!(effective_mode))

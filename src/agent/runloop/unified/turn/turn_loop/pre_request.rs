@@ -16,8 +16,7 @@ pub(super) enum PreRequestOutcome {
     reason = "pre-request joins loop context, history, state, and request identity"
 )]
 pub(super) async fn prepare_turn_request(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
+    ctx: &mut TurnContext<'_>,
     state: &mut TurnLoopState,
     active_model: &str,
     context_budget: usize,
@@ -27,13 +26,13 @@ pub(super) async fn prepare_turn_request(
         ctx.tool_registry,
         ctx.plan_session,
         ctx.handle,
-        working_history,
+        ctx.working_history,
         ctx.auto_finish_planning_attempted,
         crate::agent::runloop::unified::planning_workflow::PlanningExitContext {
             session: ctx.session,
             ctrl_c_state: ctx.ctrl_c_state,
             ctrl_c_notify: ctx.ctrl_c_notify,
-            vt_cfg: effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg),
+            vt_cfg: ctx.vt_cfg.as_ref(),
             skip_confirmations: ctx.skip_confirmations,
             full_auto: ctx.full_auto,
             context_usage_percent: ctx.context_manager.context_usage_percent(context_budget),
@@ -60,7 +59,7 @@ pub(super) async fn prepare_turn_request(
 
     // Shared config view for the budget check and compaction decisions
     // below; the borrow ends before the request context is constructed.
-    let vt_cfg = effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg);
+    let vt_cfg = ctx.vt_cfg.as_ref();
     // A configured monetary budget is an enforcement contract. Validate
     // pricing before any compaction path because native compaction can
     // itself dispatch a provider request.
@@ -76,7 +75,6 @@ pub(super) async fn prepare_turn_request(
     }
     if let Some(blocked) = compaction::compact_before_request(
         ctx,
-        working_history,
         &mut state.turn_history_start_len,
         &mut state.repeated_tool_attempts,
         active_model,
@@ -90,7 +88,7 @@ pub(super) async fn prepare_turn_request(
 
     // Anti-runaway guard: cap consecutive text-only responses without
     // admitted tool progress (see `text_cap` for the observed failure mode).
-    if let Some(capped) = enforce_text_response_cap(ctx, &mut *working_history, state.turn_history_start_len) {
+    if let Some(capped) = enforce_text_response_cap(ctx, state.turn_history_start_len) {
         state.stopped_at_text_cap = true;
         state.result = capped;
         return Ok(PreRequestOutcome::Break);

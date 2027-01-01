@@ -1,8 +1,8 @@
 use super::*;
 
-pub(super) fn copilot_modal_subtitle(action: OAuthProviderAction, status: &CopilotAuthStatus) -> String {
+pub(super) fn copilot_modal_subtitle(action: OAuthAction, status: &CopilotAuthStatus) -> String {
     match action {
-        OAuthProviderAction::Login => match status.kind {
+        OAuthAction::Login => match status.kind {
             CopilotAuthStatusKind::Authenticated => {
                 "Managed auth is connected; rerun the Copilot CLI login to replace the active session.".to_string()
             }
@@ -18,19 +18,14 @@ pub(super) fn copilot_modal_subtitle(action: OAuthProviderAction, status: &Copil
                 "Authentication needs attention; rerun the Copilot CLI login flow.".to_string()
             }
         },
-        OAuthProviderAction::Logout => match status.kind {
+        OAuthAction::Logout => match status.kind {
             CopilotAuthStatusKind::Authenticated => "Remove the active GitHub Copilot CLI session.".to_string(),
             _ => "No stored GitHub Copilot session to remove.".to_string(),
         },
-        OAuthProviderAction::Refresh => "GitHub Copilot requires a new login instead of token refresh.".to_string(),
     }
 }
 
-pub(super) fn copilot_modal_badge(action: OAuthProviderAction, status: &CopilotAuthStatus) -> String {
-    if matches!(action, OAuthProviderAction::Refresh) {
-        return "Info".to_string();
-    }
-
+pub(super) fn copilot_modal_badge(status: &CopilotAuthStatus) -> String {
     match status.kind {
         CopilotAuthStatusKind::Authenticated => "Connected".to_string(),
         CopilotAuthStatusKind::ServerUnavailable => "Unavailable".to_string(),
@@ -39,53 +34,43 @@ pub(super) fn copilot_modal_badge(action: OAuthProviderAction, status: &CopilotA
     }
 }
 
-pub(super) fn openai_modal_subtitle(action: OAuthProviderAction, legacy_session_present: bool) -> String {
+pub(super) fn openai_modal_subtitle(action: OAuthAction, legacy_session_present: bool) -> String {
     match action {
-        OAuthProviderAction::Login => {
+        OAuthAction::Login => {
             "ChatGPT plans sign in through the official Codex sidecar with `vtcode login openai`.".to_string()
         }
-        OAuthProviderAction::Logout if legacy_session_present => {
+        OAuthAction::Logout if legacy_session_present => {
             "Remove the ChatGPT session left by an older VT Code release.".to_string()
         }
-        OAuthProviderAction::Logout => "No stored ChatGPT session to remove.".to_string(),
-        OAuthProviderAction::Refresh => {
-            "Nothing to refresh; ChatGPT plans sign in through the Codex sidecar.".to_string()
-        }
+        OAuthAction::Logout => "No stored ChatGPT session to remove.".to_string(),
     }
 }
 
-pub(super) fn openai_modal_badge(action: OAuthProviderAction, legacy_session_present: bool) -> String {
+pub(super) fn openai_modal_badge(action: OAuthAction, legacy_session_present: bool) -> String {
     match action {
-        OAuthProviderAction::Login => "Codex".to_string(),
-        OAuthProviderAction::Logout if legacy_session_present => "Legacy".to_string(),
-        OAuthProviderAction::Logout => "None".to_string(),
-        OAuthProviderAction::Refresh => "Info".to_string(),
+        OAuthAction::Login => "Codex".to_string(),
+        OAuthAction::Logout if legacy_session_present => "Legacy".to_string(),
+        OAuthAction::Logout => "None".to_string(),
     }
 }
 
-pub(super) fn openrouter_modal_subtitle(action: OAuthProviderAction, status: &AuthStatus) -> String {
+pub(super) fn openrouter_modal_subtitle(action: OAuthAction, status: &AuthStatus) -> String {
     match action {
-        OAuthProviderAction::Login => match status {
+        OAuthAction::Login => match status {
             AuthStatus::Authenticated { label, .. } => format!(
                 "Connected{}; re-authenticate to replace the stored OpenRouter token.",
                 label.as_deref().map(|value| format!(" as {value}")).unwrap_or_default()
             ),
             AuthStatus::NotAuthenticated => "Sign in with OpenRouter OAuth.".to_string(),
         },
-        OAuthProviderAction::Logout => match status {
+        OAuthAction::Logout => match status {
             AuthStatus::Authenticated { .. } => "Remove the stored OpenRouter OAuth token.".to_string(),
             AuthStatus::NotAuthenticated => "No stored OpenRouter OAuth token to remove.".to_string(),
         },
-        OAuthProviderAction::Refresh => {
-            "OpenRouter does not expose a refresh-token flow; reconnect with /login openrouter.".to_string()
-        }
     }
 }
 
-pub(super) fn openrouter_modal_badge(action: OAuthProviderAction, status: &AuthStatus) -> String {
-    if matches!(action, OAuthProviderAction::Refresh) {
-        return "Info".to_string();
-    }
+pub(super) fn openrouter_modal_badge(status: &AuthStatus) -> String {
     match status {
         AuthStatus::Authenticated { .. } => "Connected".to_string(),
         AuthStatus::NotAuthenticated => "OAuth".to_string(),
@@ -123,13 +108,7 @@ pub(super) fn render_openrouter_auth_status(
             }
         }
         AuthStatus::NotAuthenticated => {
-            if vtcode_core::config::api_keys::get_api_key_with_mode(
-                OPENROUTER_PROVIDER,
-                &ApiKeySources::default(),
-                storage_mode,
-            )
-            .is_ok()
-            {
+            if vtcode_core::config::api_keys::get_api_key_with_mode(OPENROUTER_PROVIDER, storage_mode).is_ok() {
                 renderer.line(MessageStyle::Info, "OpenRouter: using configured API key")?;
             } else {
                 renderer.line(MessageStyle::Info, "OpenRouter: not authenticated")?;
@@ -144,9 +123,7 @@ pub(super) fn render_openai_auth_status(
     storage_mode: AuthCredentialsStoreMode,
     current_provider_is_openai: bool,
 ) -> Result<()> {
-    let api_key_available =
-        vtcode_core::config::api_keys::get_api_key_with_mode(OPENAI_PROVIDER, &ApiKeySources::default(), storage_mode)
-            .is_ok();
+    let api_key_available = vtcode_core::config::api_keys::get_api_key_with_mode(OPENAI_PROVIDER, storage_mode).is_ok();
     if api_key_available {
         renderer.line(MessageStyle::Info, "OpenAI: using configured API key")?;
     } else {
@@ -206,8 +183,8 @@ pub(super) fn render_copilot_auth_status(renderer: &mut AnsiRenderer, status: Co
     Ok(())
 }
 
-pub(super) async fn sync_copilot_runtime_if_active(ctx: &mut SlashCommandContext<'_>) -> Result<()> {
-    if !ctx.config.provider.eq_ignore_ascii_case(COPILOT_PROVIDER) {
+pub(super) async fn sync_copilot_runtime_if_active(s: &mut Session<'_>) -> Result<()> {
+    if !s.config.provider.eq_ignore_ascii_case(COPILOT_PROVIDER) {
         return Ok(());
     }
 
@@ -215,29 +192,29 @@ pub(super) async fn sync_copilot_runtime_if_active(ctx: &mut SlashCommandContext
         COPILOT_PROVIDER,
         ProviderConfig {
             api_key: Some(String::new()),
-            model: Some(ctx.config.model.clone()),
-            prompt_cache: Some(ctx.config.prompt_cache.clone()),
-            model_behavior: ctx.config.model_behavior.clone(),
-            workspace_root: Some(ctx.config.workspace.clone()),
+            model: Some(s.config.model.clone()),
+            prompt_cache: Some(s.config.prompt_cache.clone()),
+            model_behavior: s.config.model_behavior.clone(),
+            workspace_root: Some(s.config.workspace.clone()),
             ..Default::default()
         }
-        .with_optional_settings(COPILOT_PROVIDER, ctx.vt_cfg.as_ref()),
+        .with_optional_settings(COPILOT_PROVIDER, s.vt_cfg.as_ref()),
     )?;
-    *ctx.provider_client = provider;
-    ctx.config.api_key.clear();
+    s.provider_client = provider;
+    s.config.api_key.clear();
 
     let next_header_context = build_inline_header_context(
-        ctx.config,
-        ctx.vt_cfg.as_ref(),
-        ctx.session_bootstrap,
+        s.config,
+        s.vt_cfg.as_ref(),
+        &s.session_bootstrap,
         "GitHub Copilot".to_string(),
-        ctx.config.model.clone(),
-        ctx.provider_client.effective_context_size(&ctx.config.model),
-        ctx.config.reasoning_effort.as_str().to_string(),
+        s.config.model.clone(),
+        s.provider_client.effective_context_size(&s.config.model),
+        s.config.reasoning_effort.as_str().to_string(),
     )
     .await?;
-    ctx.header_context.clone_from(&next_header_context);
-    ctx.handle.set_header_context(next_header_context);
+    s.header_context.clone_from(&next_header_context);
+    s.handle.set_header_context(next_header_context);
 
     Ok(())
 }
@@ -272,7 +249,7 @@ pub(super) fn render_copilot_auth_event(renderer: &mut AnsiRenderer, event: Copi
                 .fg_color(Some(Color::Ansi(AnsiColor::BrightYellow)))
                 .effects(Effects::BOLD);
             renderer.line_with_style(device_code_style, &user_code)?;
-            notify_attention(true, Some(&format!("GitHub device code: {user_code}")));
+            notify_attention(Some(&format!("GitHub device code: {user_code}")));
             renderer.line(MessageStyle::Info, "Opening browser to:")?;
             renderer.hyperlink_line(MessageStyle::Info, &url)?;
             renderer.line(MessageStyle::Info, "Enter the code above when prompted.")?;

@@ -256,7 +256,7 @@ fn handle_pin_version(version_str: String) -> Result<()> {
     let current_version = env!("CARGO_PKG_VERSION");
     let mut updater = Updater::new(current_version)?;
 
-    updater.pin_version(version.clone(), None, false)?;
+    updater.pin_version(version.clone())?;
 
     println!("{} Pinned to v{}", "✓".green(), version);
     println!("{} Auto-updates disabled until unpinned", "→".cyan());

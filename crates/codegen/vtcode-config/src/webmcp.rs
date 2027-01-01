@@ -91,7 +91,7 @@ impl Default for RemoteMcpConfig {
 
 impl RemoteMcpConfig {
     /// Validate remote MCP URLs, limits, and the proxy-token environment name.
-    pub fn validate(&self) -> Result<()> {
+    fn validate(&self) -> Result<()> {
         if self.proxy_token_env.trim().is_empty() || !is_valid_env_name(&self.proxy_token_env) {
             bail!("webmcp.remote_mcp.proxy_token_env must be a valid environment variable name");
         }
@@ -159,7 +159,7 @@ impl Default for WebmcpConfig {
 
 impl WebmcpConfig {
     /// Validate limits and origin syntax without touching the filesystem.
-    pub fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         if self.host.trim().is_empty() {
             bail!("webmcp.host must not be empty");
         }

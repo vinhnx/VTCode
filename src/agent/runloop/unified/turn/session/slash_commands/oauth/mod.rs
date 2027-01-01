@@ -3,7 +3,6 @@ use crate::agent::runloop::ui_list::Tone;
 use anstyle::{AnsiColor, Color, Effects, Style as AnsiStyle};
 use anyhow::Result;
 use vtcode_auth::{AuthCredentialsStoreMode, AuthStatus};
-use vtcode_core::config::api_keys::ApiKeySources;
 use vtcode_core::copilot::{
     COPILOT_AUTH_DOC_PATH, CopilotAuthEvent, CopilotAuthStatus, CopilotAuthStatusKind, login_with_events,
     logout_with_events, probe_auth_status,
@@ -14,8 +13,8 @@ use vtcode_core::utils::ansi_codes::notify_attention;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::InlineListSelection;
 
-use super::{SlashCommandContext, SlashCommandControl, ui};
-use crate::agent::runloop::slash_commands::OAuthProviderAction;
+use super::{Session, SlashCommandControl, ui};
+use crate::agent::runloop::slash_commands::OAuthAction;
 use crate::agent::runloop::ui::build_inline_header_context;
 use crate::agent::runloop::unified::external_url_guard::{
     ExternalUrlGuardContext, ExternalUrlOpenOutcome, request_external_url_open,
@@ -30,119 +29,117 @@ use crate::cli::auth::{
 const OAUTH_PROVIDER_PREFIX: &str = "oauth-provider:";
 const OAUTH_PROVIDER_BACK: &str = "oauth-provider:back";
 
-fn credential_storage_mode(ctx: &SlashCommandContext<'_>) -> AuthCredentialsStoreMode {
-    ctx.vt_cfg
+fn credential_storage_mode(s: &Session<'_>) -> AuthCredentialsStoreMode {
+    s.vt_cfg
         .as_ref()
         .map(|cfg| cfg.agent.credential_storage_mode)
         .unwrap_or_default()
 }
 
-pub(crate) async fn handle_start_oauth_provider_picker(
-    mut ctx: SlashCommandContext<'_>,
-    action: OAuthProviderAction,
+pub(super) async fn handle_oauth(
+    s: &mut Session<'_>,
+    action: OAuthAction,
+    provider: Option<String>,
 ) -> Result<SlashCommandControl> {
-    let activity = match action {
-        OAuthProviderAction::Login => "opening authentication login",
-        OAuthProviderAction::Logout => "opening authentication logout",
-        OAuthProviderAction::Refresh => "opening authentication refresh",
-    };
-    if !ui::ensure_selection_ui_available(&mut ctx, activity)? {
-        return Ok(SlashCommandControl::Continue);
-    }
-
-    show_oauth_provider_modal(&mut ctx, action).await?;
-    let Some(selection) = ui::wait_for_list_modal_selection(&mut ctx).await else {
+    let Some(provider) = (match provider {
+        Some(provider) => Some(provider),
+        None => pick_oauth_provider(s, action).await?,
+    }) else {
         return Ok(SlashCommandControl::Continue);
     };
-
-    let InlineListSelection::ConfigAction(action_key) = selection else {
-        return Ok(SlashCommandControl::Continue);
-    };
-    if action_key == OAUTH_PROVIDER_BACK {
-        return Ok(SlashCommandControl::Continue);
-    }
-    let Some(provider) = action_key.strip_prefix(OAUTH_PROVIDER_PREFIX) else {
-        return Ok(SlashCommandControl::Continue);
-    };
-
     match action {
-        OAuthProviderAction::Login => handle_oauth_login(ctx, provider.to_string()).await,
-        OAuthProviderAction::Logout => handle_oauth_logout(ctx, provider.to_string()).await,
-        OAuthProviderAction::Refresh => handle_refresh_oauth(ctx, provider.to_string()).await,
+        OAuthAction::Login => handle_oauth_login(s, &provider).await,
+        OAuthAction::Logout => handle_oauth_logout(s, &provider).await,
     }
 }
 
-pub(crate) async fn handle_oauth_login(
-    mut ctx: SlashCommandContext<'_>,
-    provider: String,
-) -> Result<SlashCommandControl> {
-    let provider = provider.trim().to_ascii_lowercase();
-    if !ensure_supported_provider(ctx.renderer, &provider, "login")? {
-        return Ok(SlashCommandControl::Continue);
+async fn pick_oauth_provider(s: &mut Session<'_>, action: OAuthAction) -> Result<Option<String>> {
+    let verb = match action {
+        OAuthAction::Login => "login",
+        OAuthAction::Logout => "logout",
+    };
+    if !s.renderer.supports_inline_ui() {
+        let usage = format!("Usage: /{verb} <{OPENAI_PROVIDER}|{OPENROUTER_PROVIDER}|{COPILOT_PROVIDER}>");
+        s.renderer.line(MessageStyle::Info, &usage)?;
+        return Ok(None);
     }
+    if !ui::ensure_selection_ui_available(s, &format!("opening authentication {verb}"))? {
+        return Ok(None);
+    }
+
+    show_oauth_provider_modal(s, action).await?;
+    Ok(match ui::wait_for_list_modal_selection(s).await {
+        Some(InlineListSelection::ConfigAction(key)) if key != OAUTH_PROVIDER_BACK => {
+            key.strip_prefix(OAUTH_PROVIDER_PREFIX).map(str::to_string)
+        }
+        _ => None,
+    })
+}
+
+pub(crate) async fn handle_oauth_login(s: &mut Session<'_>, provider: &str) -> Result<SlashCommandControl> {
     // ChatGPT plans sign in through the Codex sidecar, which runs from the
     // terminal (`vtcode login openai`); VT Code has no in-session ChatGPT login.
     if provider == OPENAI_PROVIDER {
-        ctx.renderer.line(MessageStyle::Info, OPENAI_LOGIN_TUI_HINT)?;
+        s.renderer.line(MessageStyle::Info, OPENAI_LOGIN_TUI_HINT)?;
         return Ok(SlashCommandControl::Continue);
     }
     // The OpenRouter browser flow needs a round-trip plus modal input, neither
     // of which exists without inline UI. Copilot stays available: it shells
     // out to the `copilot` CLI with text-driven events.
-    if !ctx.renderer.supports_inline_ui() && provider.as_str() != COPILOT_PROVIDER {
-        ctx.renderer.line(
+    if !s.renderer.supports_inline_ui() && provider != COPILOT_PROVIDER {
+        s.renderer.line(
             MessageStyle::Info,
             &format!("OAuth login for {provider} needs a browser flow. Run `vtcode login {provider}` in a terminal."),
         )?;
         return Ok(SlashCommandControl::Continue);
     }
-    let vt_cfg = ctx.vt_cfg.as_ref();
+    let vt_cfg = s.vt_cfg.as_ref();
 
-    match provider.as_str() {
+    match provider {
         COPILOT_PROVIDER => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "Starting GitHub Copilot authentication via the official `copilot` CLI...")?;
-            render_copilot_auth_intro(ctx.renderer, CopilotAuthAction::Login)?;
-            let workspace = ctx.config.workspace.clone();
-            let auth_cfg = ctx.vt_cfg.as_ref().map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
-            login_with_events(&auth_cfg, &workspace, |event| render_copilot_auth_event(ctx.renderer, event)).await?;
-            sync_copilot_runtime_if_active(&mut ctx).await?;
-            ctx.renderer
+            render_copilot_auth_intro(&mut s.renderer, CopilotAuthAction::Login)?;
+            let workspace = s.config.workspace.clone();
+            let auth_cfg = s.vt_cfg.as_ref().map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
+            login_with_events(&auth_cfg, &workspace, |event| render_copilot_auth_event(&mut s.renderer, event)).await?;
+            sync_copilot_runtime_if_active(s).await?;
+            s.renderer
                 .line(MessageStyle::Info, "Successfully authenticated with GitHub Copilot.")?;
-            if ctx.config.provider.eq_ignore_ascii_case(COPILOT_PROVIDER) {
-                ctx.renderer
+            if s.config.provider.eq_ignore_ascii_case(COPILOT_PROVIDER) {
+                s.renderer
                     .line(MessageStyle::Output, "Switched the current session to GitHub Copilot.")?;
             }
         }
         OPENROUTER_PROVIDER => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "Starting OpenRouter OAuth authentication...")?;
             let prepared = prepare_openrouter_login(vt_cfg)?;
             let auth_url = prepared.auth_url.clone();
-            if let Some(control) = open_browser_with_guidance(&mut ctx, &auth_url).await? {
+            if let Some(control) = open_browser_with_guidance(s, &auth_url).await? {
                 return Ok(control);
             }
             let started = begin_openrouter_login(prepared).await?;
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "Waiting for OpenRouter OAuth callback...")?;
             let api_key =
-                match complete_openrouter_login_with_tui_cancel(started, ctx.ctrl_c_state, ctx.ctrl_c_notify).await {
+                match complete_openrouter_login_with_tui_cancel(started, &s.ctrl_c_state, &s.ctrl_c_notify).await {
                     Ok(api_key) => api_key,
                     Err(err) if is_oauth_flow_cancelled(&err) => {
-                        if ctx.ctrl_c_state.is_exit_requested() {
+                        if s.ctrl_c_state.is_exit_requested() {
                             return Ok(SlashCommandControl::BreakWithReason(SessionEndReason::Exit));
                         }
-                        ctx.renderer
+                        s.renderer
                             .line(MessageStyle::Info, "OpenRouter OAuth authentication cancelled.")?;
                         return Ok(SlashCommandControl::Continue);
                     }
                     Err(err) => return Err(err),
                 };
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "Successfully authenticated with OpenRouter.")?;
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Output, "Stored the OAuth token using your configured credential storage mode.")?;
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Output,
                 &format!(
                     "Key preview: {}",
@@ -156,31 +153,24 @@ pub(crate) async fn handle_oauth_login(
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_oauth_logout(
-    mut ctx: SlashCommandContext<'_>,
-    provider: String,
-) -> Result<SlashCommandControl> {
-    let provider = provider.trim().to_ascii_lowercase();
-    if !ensure_supported_provider(ctx.renderer, &provider, "logout")? {
-        return Ok(SlashCommandControl::Continue);
-    }
-    let vt_cfg = ctx.vt_cfg.as_ref();
+async fn handle_oauth_logout(s: &mut Session<'_>, provider: &str) -> Result<SlashCommandControl> {
+    let vt_cfg = s.vt_cfg.as_ref();
 
-    match provider.as_str() {
+    match provider {
         COPILOT_PROVIDER => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "Starting GitHub Copilot logout via the official `copilot` CLI...")?;
-            render_copilot_auth_intro(ctx.renderer, CopilotAuthAction::Logout)?;
+            render_copilot_auth_intro(&mut s.renderer, CopilotAuthAction::Logout)?;
             let auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
-            logout_with_events(&auth_cfg, &ctx.config.workspace, |event| {
-                render_copilot_auth_event(ctx.renderer, event)
+            logout_with_events(&auth_cfg, &s.config.workspace, |event| {
+                render_copilot_auth_event(&mut s.renderer, event)
             })
             .await?;
-            sync_copilot_runtime_if_active(&mut ctx).await?;
-            ctx.renderer
+            sync_copilot_runtime_if_active(s).await?;
+            s.renderer
                 .line(MessageStyle::Info, "GitHub Copilot authentication cleared successfully.")?;
-            if ctx.config.provider.eq_ignore_ascii_case(COPILOT_PROVIDER) {
-                ctx.renderer.line(
+            if s.config.provider.eq_ignore_ascii_case(COPILOT_PROVIDER) {
+                s.renderer.line(
                     MessageStyle::Output,
                     "The current GitHub Copilot session no longer has active credentials.",
                 )?;
@@ -188,25 +178,21 @@ pub(crate) async fn handle_oauth_logout(
         }
         OPENROUTER_PROVIDER => {
             if matches!(openrouter_auth_status(vt_cfg)?, AuthStatus::NotAuthenticated) {
-                if vtcode_core::config::api_keys::get_api_key_with_mode(
-                    OPENROUTER_PROVIDER,
-                    &ApiKeySources::default(),
-                    credential_storage_mode(&ctx),
-                )
-                .is_ok()
+                if vtcode_core::config::api_keys::get_api_key_with_mode(OPENROUTER_PROVIDER, credential_storage_mode(s))
+                    .is_ok()
                 {
-                    ctx.renderer.line(
+                    s.renderer.line(
                         MessageStyle::Info,
                         "OpenRouter OAuth token already cleared; using OPENROUTER_API_KEY.",
                     )?;
                 } else {
-                    ctx.renderer
+                    s.renderer
                         .line(MessageStyle::Info, "No stored OpenRouter OAuth token to clear.")?;
                 }
                 return Ok(SlashCommandControl::Continue);
             }
             clear_openrouter_login(vt_cfg)?;
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "OpenRouter OAuth token cleared successfully.")?;
         }
         OPENAI_PROVIDER => {
@@ -219,42 +205,7 @@ pub(crate) async fn handle_oauth_logout(
             } else {
                 "No stored ChatGPT session to remove. OpenAI API keys are managed with /secret."
             };
-            ctx.renderer.line(MessageStyle::Info, message)?;
-        }
-        _ => {}
-    }
-
-    Ok(SlashCommandControl::Continue)
-}
-
-pub(crate) async fn handle_refresh_oauth(
-    ctx: SlashCommandContext<'_>,
-    provider: String,
-) -> Result<SlashCommandControl> {
-    let provider = provider.trim().to_ascii_lowercase();
-    if !ensure_supported_provider(ctx.renderer, &provider, "refresh")? {
-        return Ok(SlashCommandControl::Continue);
-    }
-
-    match provider.as_str() {
-        COPILOT_PROVIDER => {
-            ctx.renderer.line(
-                MessageStyle::Info,
-                "GitHub Copilot does not expose a refresh-token flow. Use /login copilot to reconnect if needed.",
-            )?;
-        }
-        OPENAI_PROVIDER => {
-            ctx.renderer.line(
-                MessageStyle::Info,
-                "VT Code does not store a ChatGPT session to refresh. ChatGPT plans run through the Codex sidecar; \
-                 run `vtcode login openai` in a terminal.",
-            )?;
-        }
-        OPENROUTER_PROVIDER => {
-            ctx.renderer.line(
-                MessageStyle::Info,
-                "OpenRouter OAuth does not expose a refresh-token flow. Use /login openrouter to reconnect if needed.",
-            )?;
+            s.renderer.line(MessageStyle::Info, message)?;
         }
         _ => {}
     }
@@ -263,14 +214,14 @@ pub(crate) async fn handle_refresh_oauth(
 }
 
 pub(crate) async fn handle_show_auth_status(
-    ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     provider: Option<String>,
 ) -> Result<SlashCommandControl> {
     let provider = provider.map(|value| value.trim().to_ascii_lowercase());
     if let Some(provider_name) = provider.as_deref()
         && !supports_auth_provider(provider_name)
     {
-        ctx.renderer.line(
+        s.renderer.line(
             MessageStyle::Error,
             &format!(
                 "Authentication status not supported for provider: {provider_name}. Supported providers: openai, openrouter, copilot"
@@ -279,110 +230,92 @@ pub(crate) async fn handle_show_auth_status(
         return Ok(SlashCommandControl::Continue);
     }
 
-    ctx.renderer.line(MessageStyle::Info, "Authentication Status")?;
-    ctx.renderer.line(MessageStyle::Output, "")?;
-    let vt_cfg = ctx.vt_cfg.as_ref();
-    let storage_mode = credential_storage_mode(&ctx);
+    s.renderer.line(MessageStyle::Info, "Authentication Status")?;
+    s.renderer.line(MessageStyle::Output, "")?;
+    let vt_cfg = s.vt_cfg.as_ref();
+    let storage_mode = credential_storage_mode(s);
 
     if provider.is_none() || provider.as_deref() == Some(OPENROUTER_PROVIDER) {
-        render_openrouter_auth_status(ctx.renderer, openrouter_auth_status(vt_cfg)?, storage_mode)?;
+        render_openrouter_auth_status(&mut s.renderer, openrouter_auth_status(vt_cfg)?, storage_mode)?;
     }
 
     if provider.is_none() {
-        ctx.renderer.line(MessageStyle::Output, "")?;
+        s.renderer.line(MessageStyle::Output, "")?;
     }
 
     if provider.is_none() || provider.as_deref() == Some(OPENAI_PROVIDER) {
         render_openai_auth_status(
-            ctx.renderer,
+            &mut s.renderer,
             storage_mode,
-            ctx.config.provider.eq_ignore_ascii_case(OPENAI_PROVIDER),
+            s.config.provider.eq_ignore_ascii_case(OPENAI_PROVIDER),
         )?;
     }
 
     if provider.is_none() {
-        ctx.renderer.line(MessageStyle::Output, "")?;
+        s.renderer.line(MessageStyle::Output, "")?;
     }
 
     if provider.is_none() || provider.as_deref() == Some(COPILOT_PROVIDER) {
         let auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
-        let status = probe_auth_status(&auth_cfg, Some(&ctx.config.workspace)).await;
-        render_copilot_auth_status(ctx.renderer, status)?;
+        let status = probe_auth_status(&auth_cfg, Some(&s.config.workspace)).await;
+        render_copilot_auth_status(&mut s.renderer, status)?;
     }
 
     if provider.is_none() {
-        ctx.renderer.line(MessageStyle::Output, "")?;
-        ctx.renderer
-            .line(MessageStyle::Output, "Use /login, /logout, or /refresh-oauth to manage stored authentication.")?;
+        s.renderer.line(MessageStyle::Output, "")?;
+        s.renderer
+            .line(MessageStyle::Output, "Use /login or /logout to manage stored authentication.")?;
     }
 
     Ok(SlashCommandControl::Continue)
 }
 
-fn ensure_supported_provider(renderer: &mut AnsiRenderer, provider: &str, action: &str) -> Result<bool> {
-    if supports_auth_provider(provider) {
-        return Ok(true);
-    }
-
-    renderer.line(
-        MessageStyle::Error,
-        &format!(
-            "Authentication {action} not supported for provider: {provider}. Supported providers: openai, openrouter, copilot"
-        ),
-    )?;
-    Ok(false)
-}
-
-async fn open_browser_with_guidance(
-    ctx: &mut SlashCommandContext<'_>,
-    auth_url: &str,
-) -> Result<Option<SlashCommandControl>> {
+async fn open_browser_with_guidance(s: &mut Session<'_>, auth_url: &str) -> Result<Option<SlashCommandControl>> {
     match request_external_url_open(
-        ExternalUrlGuardContext::new(ctx.handle, ctx.session, ctx.ctrl_c_state, ctx.ctrl_c_notify),
+        ExternalUrlGuardContext::new(&s.handle, &mut s.session, &s.ctrl_c_state, &s.ctrl_c_notify),
         auth_url,
     )
     .await?
     {
         ExternalUrlOpenOutcome::Opened => {
-            ctx.renderer.line(MessageStyle::Info, "Opening browser for authentication...")?;
-            ctx.renderer.hyperlink_line(MessageStyle::Response, auth_url)?;
+            s.renderer.line(MessageStyle::Info, "Opening browser for authentication...")?;
+            s.renderer.hyperlink_line(MessageStyle::Response, auth_url)?;
             Ok(None)
         }
         ExternalUrlOpenOutcome::OpenFailed(err) => {
-            ctx.renderer.line(MessageStyle::Info, "Opening browser for authentication...")?;
-            ctx.renderer.hyperlink_line(MessageStyle::Response, auth_url)?;
-            ctx.renderer
+            s.renderer.line(MessageStyle::Info, "Opening browser for authentication...")?;
+            s.renderer.hyperlink_line(MessageStyle::Response, auth_url)?;
+            s.renderer
                 .line(MessageStyle::Error, &format!("Failed to open browser automatically: {err}"))?;
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "Please open the URL manually in your browser.")?;
             Ok(None)
         }
         ExternalUrlOpenOutcome::Cancelled => {
-            ctx.renderer
-                .line(MessageStyle::Info, "Cancelled opening authentication link.")?;
+            s.renderer.line(MessageStyle::Info, "Cancelled opening authentication link.")?;
             Ok(Some(SlashCommandControl::Continue))
         }
         ExternalUrlOpenOutcome::Exit => Ok(Some(SlashCommandControl::BreakWithReason(SessionEndReason::Exit))),
         ExternalUrlOpenOutcome::Unsupported => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, "Blocked unsupported authentication link target.")?;
             Ok(Some(SlashCommandControl::Continue))
         }
     }
 }
 
-async fn show_oauth_provider_modal(ctx: &mut SlashCommandContext<'_>, action: OAuthProviderAction) -> Result<()> {
-    let vt_cfg = ctx.vt_cfg.as_ref();
+async fn show_oauth_provider_modal(s: &mut Session<'_>, action: OAuthAction) -> Result<()> {
+    let vt_cfg = s.vt_cfg.as_ref();
     let openrouter_status = openrouter_auth_status(vt_cfg)?;
     let openai_legacy_session = vtcode_auth::legacy_openai_chatgpt_session_present();
     let copilot_auth_cfg = vt_cfg.map(|cfg| cfg.auth.copilot.clone()).unwrap_or_default();
-    let copilot_status = probe_auth_status(&copilot_auth_cfg, Some(&ctx.config.workspace)).await;
+    let copilot_status = probe_auth_status(&copilot_auth_cfg, Some(&s.config.workspace)).await;
 
-    let mut items = vec![
+    let items = vec![
         ui_list::action(
             "GitHub Copilot",
             copilot_modal_subtitle(action, &copilot_status),
-            Some(copilot_modal_badge(action, &copilot_status)),
+            Some(copilot_modal_badge(&copilot_status)),
             Tone::Accent,
             Some(InlineListSelection::ConfigAction(format!("{OAUTH_PROVIDER_PREFIX}{COPILOT_PROVIDER}"))),
         )
@@ -398,7 +331,7 @@ async fn show_oauth_provider_modal(ctx: &mut SlashCommandContext<'_>, action: OA
         ui_list::action(
             "OpenRouter",
             openrouter_modal_subtitle(action, &openrouter_status),
-            Some(openrouter_modal_badge(action, &openrouter_status)),
+            Some(openrouter_modal_badge(&openrouter_status)),
             Tone::Accent,
             Some(InlineListSelection::ConfigAction(format!("{OAUTH_PROVIDER_PREFIX}{OPENROUTER_PROVIDER}"))),
         )
@@ -413,13 +346,7 @@ async fn show_oauth_provider_modal(ctx: &mut SlashCommandContext<'_>, action: OA
         .with_search_value("back close cancel".to_string()),
     ];
 
-    if matches!(action, OAuthProviderAction::Refresh) {
-        items[0].badge = Some("Info".to_string());
-        items[1].badge = Some("Info".to_string());
-        items[2].badge = Some("Info".to_string());
-    }
-
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         oauth_modal_title(action),
         oauth_modal_lines(action),
         items,
@@ -429,27 +356,22 @@ async fn show_oauth_provider_modal(ctx: &mut SlashCommandContext<'_>, action: OA
     Ok(())
 }
 
-fn oauth_modal_title(action: OAuthProviderAction) -> &'static str {
+fn oauth_modal_title(action: OAuthAction) -> &'static str {
     match action {
-        OAuthProviderAction::Login => "Authentication login",
-        OAuthProviderAction::Logout => "Authentication logout",
-        OAuthProviderAction::Refresh => "Refresh authentication",
+        OAuthAction::Login => "Authentication login",
+        OAuthAction::Logout => "Authentication logout",
     }
 }
 
-fn oauth_modal_lines(action: OAuthProviderAction) -> Vec<String> {
+fn oauth_modal_lines(action: OAuthAction) -> Vec<String> {
     match action {
-        OAuthProviderAction::Login => vec![
+        OAuthAction::Login => vec![
             "Choose a provider to connect.".to_string(),
             "Credentials stay in secure storage; GitHub Copilot uses the official CLI.".to_string(),
         ],
-        OAuthProviderAction::Logout => vec![
+        OAuthAction::Logout => vec![
             "Choose a provider to disconnect.".to_string(),
             "This removes the stored authentication session for the selected provider.".to_string(),
-        ],
-        OAuthProviderAction::Refresh => vec![
-            "Choose a provider to refresh.".to_string(),
-            "No provider here exposes a token refresh; sign in again to reconnect.".to_string(),
         ],
     }
 }

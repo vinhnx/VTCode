@@ -10,7 +10,7 @@ pub struct RuntimeStatus {
     /// Whether deterministic explanation queries are supported by this adapter.
     pub explanations_available: bool,
     /// Displayed workspace root, never a secret.
-    pub workspace_root: String,
+    pub(crate) workspace_root: String,
     /// Whether the bridge has a connected runtime adapter.
     pub connected: bool,
     /// Whether the adapter can submit prompts to an agent runtime.
@@ -18,7 +18,7 @@ pub struct RuntimeStatus {
     /// Whether mutation requests can be authorized by the runtime.
     pub mutations_allowed: bool,
     /// Whether check requests can be authorized by the runtime.
-    pub checks_allowed: bool,
+    pub(crate) checks_allowed: bool,
     /// Human-readable approval authority.
     pub approval_authority: Cow<'static, str>,
 }
@@ -27,20 +27,20 @@ pub struct RuntimeStatus {
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkspaceFile {
     /// Workspace-relative path.
-    pub path: String,
+    pub(crate) path: String,
     /// File size in bytes.
-    pub size_bytes: u64,
+    pub(crate) size_bytes: u64,
     /// SHA-256 digest prefixed with `sha256:`.
-    pub digest: String,
+    pub(crate) digest: String,
 }
 
 /// File content plus its authoritative digest.
 #[derive(Debug, Clone, Serialize)]
 pub struct FileSnapshot {
     /// Workspace-relative path.
-    pub path: String,
+    pub(crate) path: String,
     /// UTF-8 file content.
-    pub content: String,
+    pub(crate) content: String,
     /// SHA-256 digest of `content`.
     pub digest: String,
 }
@@ -60,22 +60,22 @@ pub struct PatchProposal {
 #[derive(Debug, Clone, Serialize)]
 pub struct AppliedChange {
     /// Opaque identity required for revert.
-    pub change_id: String,
+    pub(crate) change_id: String,
     /// Paths changed by the proposal.
-    pub paths: Vec<String>,
+    pub(crate) paths: Vec<String>,
 }
 
 /// Result of a check command.
 #[derive(Debug, Clone, Serialize)]
 pub struct CheckResult {
     /// Parsed command text.
-    pub command: String,
+    pub(crate) command: String,
     /// Process exit code, if the process started.
-    pub exit_code: Option<i32>,
+    pub(crate) exit_code: Option<i32>,
     /// Captured standard output.
-    pub stdout: String,
+    pub(crate) stdout: String,
     /// Captured standard error.
-    pub stderr: String,
+    pub(crate) stderr: String,
 }
 
 /// Result of a submitted agent turn.

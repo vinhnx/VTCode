@@ -6,7 +6,7 @@
 //! parsers and the skill sub-LLM textual fallback.
 
 /// Maximum accepted tool-name length for content-derived calls.
-pub const MAX_CLEAN_TOOL_NAME_LEN: usize = 64;
+const MAX_CLEAN_TOOL_NAME_LEN: usize = 64;
 
 /// Classify a line as a fenced-code-block delimiter.
 ///
@@ -14,7 +14,7 @@ pub const MAX_CLEAN_TOOL_NAME_LEN: usize = 64;
 /// fence: an opener is 3+ backticks/tildes (info string allowed), a closer is
 /// 3+ of the same fence character with nothing but whitespace after. A line
 /// with an info string while a fence is open is body text (`None`).
-pub fn fence_delimiter_line(line: &str, open_char: Option<char>) -> Option<(char, bool)> {
+fn fence_delimiter_line(line: &str, open_char: Option<char>) -> Option<(char, bool)> {
     let trimmed = line.trim();
     let mut chars = trimmed.chars();
     let first = chars.next()?;
@@ -49,7 +49,7 @@ pub fn fence_delimiter_line(line: &str, open_char: Option<char>) -> Option<(char
 /// Byte ranges of `text` outside fenced code blocks.
 ///
 /// Markup inside a fence is quoted documentation, not an executable call.
-pub fn unfenced_byte_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
+fn unfenced_byte_ranges(text: &str) -> Vec<std::ops::Range<usize>> {
     let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
     let mut open_char: Option<char> = None;
     let mut segment_start = 0usize;

@@ -10,7 +10,7 @@ use tokio::time;
 use super::HookCommandResult;
 #[cfg(unix)]
 use super::process_guard::HookProcessGroupGuard;
-use crate::hooks::lifecycle::interpret::HookCaptureFailure;
+use crate::hooks::lifecycle::reply::HookCaptureFailure;
 
 // Descendants can keep a pipe open after the direct hook exits.
 const HOOK_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
@@ -145,18 +145,6 @@ mod tests {
         assert_eq!(result.stdout, "early");
         assert_eq!(result.stderr, "diagnostic");
         assert!(matches!(result.capture_failure, Some(HookCaptureFailure::StdoutTimeout)));
-        let mut outcome = crate::hooks::lifecycle::types::PreToolHookOutcome::default();
-        crate::hooks::lifecycle::interpret::interpret_pre_tool(
-            &crate::config::HookCommandConfig {
-                kind: Default::default(),
-                command: "fixture".into(),
-                timeout_seconds: None,
-            },
-            &result,
-            &mut outcome,
-            false,
-        );
-        assert!(matches!(outcome.decision, crate::hooks::lifecycle::types::PreToolHookDecision::Deny));
     }
 
     #[tokio::test]

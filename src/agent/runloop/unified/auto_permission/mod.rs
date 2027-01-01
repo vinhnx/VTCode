@@ -500,7 +500,6 @@ async fn raw_completion(
         model: model.to_string(),
         max_tokens,
         temperature: Some(0.0),
-        stream: false,
         ..Default::default()
     };
     if let Some(limit) = max_tokens {
@@ -683,15 +682,8 @@ mod tests {
             Ok(LLMResponse {
                 content: Some(self.response.clone()),
                 model: "test-model".to_string(),
-                tool_calls: None,
-                usage: None,
                 finish_reason: FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 

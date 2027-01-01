@@ -49,7 +49,7 @@ enum TrustOutcome {
 
 /// Non-interactive check: does this workspace already have full-auto trust
 /// (either persisted or via env-var override)?  Never prompts.
-pub(crate) async fn is_workspace_trusted(workspace: &Path) -> bool {
+async fn is_workspace_trusted(workspace: &Path) -> bool {
     if let Ok(Some(WorkspaceTrustLevel::FullAuto)) = load_workspace_trust_level(workspace).await {
         return true;
     }
@@ -265,7 +265,7 @@ fn render_prompt(workspace: &Path, require_full_auto_upgrade: bool) {
 
 fn read_user_selection() -> Result<TrustSelection> {
     loop {
-        print_prompt(CHOICE_PROMPT, PromptTone::Heading)?;
+        print_prompt(CHOICE_PROMPT)?;
         let mut input = String::new();
         io::stdin()
             .read_line(&mut input)
@@ -294,8 +294,8 @@ enum PromptTone {
     Body,
 }
 
-fn print_prompt(message: &str, tone: PromptTone) -> Result<()> {
-    print!("{}", styled_prompt_message(message, tone));
+fn print_prompt(message: &str) -> Result<()> {
+    print!("{}", styled_prompt_message(message, PromptTone::Heading));
     io::stdout().flush().context("Failed to flush workspace trust prompt")
 }
 

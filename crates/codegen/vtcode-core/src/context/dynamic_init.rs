@@ -9,27 +9,27 @@ use tokio::fs;
 use tracing::{debug, trace, warn};
 use vtcode_commons::fs::bound_file;
 
-use crate::exec::skill_manager::SKILLS_INDEX_READ_DIRECTIVE;
+use crate::exec::skills_index::SKILLS_INDEX_READ_DIRECTIVE;
 
 /// Directory structure for dynamic context discovery
 pub struct DynamicContextDirs {
     /// Root .vtcode directory
-    pub vtcode_dir: std::path::PathBuf,
+    pub(crate) vtcode_dir: std::path::PathBuf,
     /// Tool output spool directory
-    pub tool_outputs: std::path::PathBuf,
+    pub(crate) tool_outputs: std::path::PathBuf,
     /// Conversation history directory
-    pub history: std::path::PathBuf,
+    pub(crate) history: std::path::PathBuf,
     /// MCP tools directory
-    pub mcp_tools: std::path::PathBuf,
+    pub(crate) mcp_tools: std::path::PathBuf,
     /// Terminal sessions directory
-    pub terminals: std::path::PathBuf,
+    pub(crate) terminals: std::path::PathBuf,
     /// Skills directory
-    pub skills: std::path::PathBuf,
+    pub(crate) skills: std::path::PathBuf,
 }
 
 impl DynamicContextDirs {
     /// Create directory structure from workspace root
-    pub fn from_workspace(workspace: &Path) -> Self {
+    pub(crate) fn from_workspace(workspace: &Path) -> Self {
         let vtcode_dir = workspace.join(".vtcode");
         Self {
             tool_outputs: vtcode_dir.join("context").join("tool_outputs"),
@@ -42,7 +42,7 @@ impl DynamicContextDirs {
     }
 
     /// Get directories that should exist at startup.
-    pub fn startup_dirs(&self) -> Vec<&std::path::PathBuf> {
+    pub(crate) fn startup_dirs(&self) -> Vec<&std::path::PathBuf> {
         vec![&self.tool_outputs, &self.history, &self.terminals]
     }
 }

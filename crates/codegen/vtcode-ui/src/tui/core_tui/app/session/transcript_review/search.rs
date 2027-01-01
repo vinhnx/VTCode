@@ -84,7 +84,7 @@ impl ToolOutputViewerState {
             .current_match
             .and_then(|index| self.search.matches.get(index).copied())
     }
-    pub(crate) fn jump_to_current_match(&mut self, height: u16) {
+    fn jump_to_current_match(&mut self, height: u16) {
         let Some(line) = self.current_match_line() else {
             return;
         };

@@ -219,15 +219,8 @@ pub(crate) async fn handle_codex_ask_command(
         let response = LLMResponse {
             content: Some(output.clone()),
             model: config.model.clone(),
-            tool_calls: None,
-            usage: None,
             finish_reason: FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
+            ..Default::default()
         };
         let payload = json!({
             "response": response,
@@ -474,7 +467,7 @@ async fn prepare_session_state(
         .clone()
         .ok_or_else(|| anyhow!("archived session is missing its Codex thread id"))?;
     let thread = if resume.is_fork() {
-        client.thread_fork(&upstream_thread_id, thread_request, false).await?
+        client.thread_fork(&upstream_thread_id, thread_request).await?
     } else {
         client.thread_resume(&upstream_thread_id).await?
     };

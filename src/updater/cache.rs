@@ -29,8 +29,8 @@ pub(super) struct UpdateCacheSnapshot {
 /// Version plus body of the release an updater just installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct InstalledRelease {
-    pub(super) version: Version,
-    pub(super) notes: String,
+    version: Version,
+    notes: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -116,33 +116,11 @@ fn read_snapshot_file(path: &Path) -> Result<Option<(UpdateCacheSnapshot, bool)>
 
     let trimmed = content.trim();
     if trimmed.is_empty() {
-        return Ok(Some((
-            UpdateCacheSnapshot {
-                last_checked: modified,
-                latest_version: None,
-                latest_was_newer: false,
-                last_seen_version: None,
-                dismissed_version: None,
-                release_notes: None,
-                installed_release: None,
-            },
-            false,
-        )));
+        return Ok(Some((UpdateCacheSnapshot { last_checked: modified, ..Default::default() }, false)));
     }
 
     let Ok(payload) = serde_json::from_str::<UpdateCachePayload>(trimmed) else {
-        return Ok(Some((
-            UpdateCacheSnapshot {
-                last_checked: modified,
-                latest_version: None,
-                latest_was_newer: false,
-                last_seen_version: None,
-                dismissed_version: None,
-                release_notes: None,
-                installed_release: None,
-            },
-            false,
-        )));
+        return Ok(Some((UpdateCacheSnapshot { last_checked: modified, ..Default::default() }, false)));
     };
 
     Ok(Some((

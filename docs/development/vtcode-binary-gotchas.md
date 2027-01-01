@@ -191,7 +191,7 @@ Interactive launches split session bootstrap so first paint does not wait on the
    `SetSlashCommands`. Hook approval prompts may run here; session-start hooks do not.
 3. `hydrate_session_runtime` — deferred update-cache + release-notes reads (merged into header highlights),
    approval-cache dir ensure + pattern reload, workspace policy manager attach, tool registry async init + policy +
-   CGP + model-tool projection + skill tools, system-prompt composition into `ContextManager`, subagent controller via
+   model-tool projection + skill tools, system-prompt composition into `ContextManager`, subagent controller via
    `new_with_discovered` (no second scan), trajectory, dynamic context, MCP reconfigure/restart (first MCP init starts
    here).
 4. `apply_post_hydration_ui` + `run_session_start_hooks` — re-drive agent palette/refresh/header/full-auto banner/budget

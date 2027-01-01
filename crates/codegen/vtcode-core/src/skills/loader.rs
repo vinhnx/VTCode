@@ -6,20 +6,27 @@ use std::path::{Path, PathBuf};
 // Config for loader
 #[derive(Debug, Clone)]
 pub struct SkillLoaderConfig {
-    pub codex_home: PathBuf,
-    pub cwd: PathBuf,
-    pub project_root: Option<PathBuf>,
-    pub include_bundled_system_skills: bool,
+    pub(crate) codex_home: PathBuf,
+    pub(crate) cwd: PathBuf,
+    pub(crate) project_root: Option<PathBuf>,
+    pub(crate) include_bundled_system_skills: bool,
 }
 
 pub struct SkillRoot {
-    pub path: PathBuf,
-    pub scope: SkillScope,
-    pub is_tool_root: bool,
-    pub is_plugin_root: bool,
+    pub(crate) path: PathBuf,
+    pub(crate) scope: SkillScope,
+    pub(crate) kind: SkillRootKind,
 }
 
-mod cache;
+/// What a discovery root holds, and so how its subdirectories are read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkillRootKind {
+    Skills,
+    Tools,
+    Plugins,
+}
+
+pub(super) mod cache;
 mod codex;
 mod discovery;
 mod enhanced;
@@ -30,21 +37,15 @@ pub use self::enhanced::{EnhancedSkill, EnhancedSkillLoader, ResolvedSkill, Reso
 
 pub(crate) use self::discovery::find_git_root;
 use self::discovery::tool_config_to_metadata;
-use self::discovery::{discover_metadata_under_root, discover_skills_under_root, skill_roots_with_home_dir};
+use self::discovery::{discover_metadata_under_root, skill_roots_with_home_dir};
 #[cfg(test)]
 pub(crate) use self::enhanced::{discovery_config_for_codex_home, select_traditional_skill_ctx};
 
 use self::codex::filter_disabled_skills;
 
-pub use self::mentions::{SkillMentionDetectionOptions, detect_skill_mentions, detect_skill_mentions_with_options};
+pub use self::mentions::{SkillMentionDetectionOptions, detect_skill_mentions_with_options};
 
-pub(crate) use self::cache::clear_lightweight_skill_metadata_cache;
 use self::cache::{LightweightSkillCacheKey, cache_lightweight_skill_outcome, get_cached_lightweight_skill_outcome};
-
-pub fn load_skills(config: &SkillLoaderConfig) -> SkillLoadOutcome {
-    let home_dir = dirs::home_dir();
-    load_skills_with_home_dir(config, home_dir.as_deref())
-}
 
 /// Lightweight metadata discovery that avoids parsing SKILL.md files.
 /// Returns skill stubs with only name, description, and path (no manifest parsing).
@@ -52,22 +53,6 @@ pub fn load_skills(config: &SkillLoaderConfig) -> SkillLoadOutcome {
 pub fn discover_skill_metadata_lightweight(config: &SkillLoaderConfig) -> SkillLoadOutcome {
     let home_dir = dirs::home_dir();
     discover_skill_metadata_lightweight_with_home_dir(config, home_dir.as_deref())
-}
-
-/// Internal helper that allows specifying an explicit home directory.
-/// This is useful for testing to avoid picking up real user skills from ~/.agents/skills.
-pub(crate) fn load_skills_with_home_dir(config: &SkillLoaderConfig, home_dir: Option<&Path>) -> SkillLoadOutcome {
-    let mut outcome = SkillLoadOutcome::default();
-    let roots = skill_roots_with_home_dir(config, home_dir);
-
-    for root in roots {
-        discover_skills_under_root(&root, &mut outcome);
-    }
-
-    add_system_cli_tools(&mut outcome);
-    dedup_and_sort(&mut outcome);
-    filter_disabled_skills(&mut outcome, home_dir);
-    outcome
 }
 
 /// Internal helper for lightweight discovery with explicit home directory.
@@ -146,13 +131,13 @@ fn dedup_and_sort(outcome: &mut SkillLoadOutcome) {
 /// Test helper for hermetic skill loading that does not pick up user skills.
 /// Use this in tests to avoid failures when ~/.agents/skills contains skills.
 #[cfg(test)]
-pub fn load_skills_hermetic(config: &SkillLoaderConfig) -> SkillLoadOutcome {
-    load_skills_with_home_dir(config, None)
+pub(crate) fn load_skills_hermetic(config: &SkillLoaderConfig) -> SkillLoadOutcome {
+    discover_skill_metadata_lightweight_uncached(config, None)
 }
 
 /// Test helper for hermetic lightweight skill discovery.
 #[cfg(test)]
-pub fn discover_skill_metadata_lightweight_hermetic(config: &SkillLoaderConfig) -> SkillLoadOutcome {
+pub(crate) fn discover_skill_metadata_lightweight_hermetic(config: &SkillLoaderConfig) -> SkillLoadOutcome {
     discover_skill_metadata_lightweight_with_home_dir(config, None)
 }
 

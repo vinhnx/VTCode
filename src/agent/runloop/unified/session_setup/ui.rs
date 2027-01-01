@@ -400,20 +400,13 @@ pub(crate) async fn run_session_start_hooks(
     lifecycle_hooks: Option<&LifecycleHookEngine>,
     renderer: &mut AnsiRenderer,
     session_state: &mut SessionState,
-) -> Result<()> {
+) {
     let Some(hooks) = lifecycle_hooks else {
-        return Ok(());
+        return;
     };
-    match hooks.run_session_start().await {
-        Ok(outcome) => {
-            render_hook_messages(renderer, &outcome.messages)?;
-            append_additional_context(&mut session_state.conversation_history, outcome.additional_context);
-        }
-        Err(err) => {
-            renderer.line(MessageStyle::Error, &format!("Failed to run session start hooks: {err}"))?;
-        }
-    }
-    Ok(())
+    let outcome = hooks.run_session_start().await;
+    render_hook_messages(renderer, &outcome.messages);
+    append_additional_context(&mut session_state.conversation_history, outcome.additional_context);
 }
 
 /// Re-drive UI surfaces that depend on fields completed in deferred session

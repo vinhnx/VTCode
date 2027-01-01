@@ -9,14 +9,14 @@ use std::time::Instant;
 /// Enhanced cache entry with performance tracking
 #[derive(Debug, Clone)]
 pub struct EnhancedCacheEntry<T> {
-    pub data: T,
-    pub timestamp: Instant,
-    pub size_bytes: usize,
+    pub(crate) data: T,
+    pub(crate) timestamp: Instant,
+    pub(crate) size_bytes: usize,
 }
 
 impl<T> EnhancedCacheEntry<T> {
     #[inline]
-    pub fn new(data: T, size_bytes: usize) -> Self {
+    pub(crate) fn new(data: T, size_bytes: usize) -> Self {
         Self { data, timestamp: Instant::now(), size_bytes }
     }
 }
@@ -27,83 +27,62 @@ pub struct EnhancedCacheStats {
     pub hits: usize,
     pub misses: usize,
     pub entries: usize,
-    pub file_entries: usize,
-    pub directory_entries: usize,
+    pub(crate) file_entries: usize,
+    pub(crate) directory_entries: usize,
     pub total_size_bytes: usize,
-    pub file_size_bytes: usize,
-    pub directory_size_bytes: usize,
-    pub evictions: usize,
-    pub memory_evictions: usize,
-    pub expired_evictions: usize,
-    pub total_memory_saved: usize,
-}
-
-/// Operation statistics for performance monitoring
-#[derive(Debug, Clone, Default)]
-pub struct OperationStats {
-    pub total_calls: usize,
-    pub total_duration_ms: u64,
-    pub avg_duration_ms: f64,
-    pub success_count: usize,
-    pub error_count: usize,
-    pub last_called: Option<Instant>,
+    pub(crate) file_size_bytes: usize,
+    pub(crate) directory_size_bytes: usize,
+    pub(crate) memory_evictions: usize,
+    pub(crate) expired_evictions: usize,
 }
 
 /// Input structures for various tools
 #[derive(Debug, Deserialize)]
 pub struct Input {
-    #[serde(
-        alias = "file_path",
-        alias = "filepath",
-        alias = "target_path",
-        alias = "file",
-        alias = "p"
-    )]
-    pub path: String,
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub max_bytes: Option<usize>,
+    pub(crate) max_bytes: Option<usize>,
     #[serde(default)]
-    pub encoding: Option<String>,
+    pub(crate) encoding: Option<String>,
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub chunk_lines: Option<usize>,
+    pub(crate) chunk_lines: Option<usize>,
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub max_lines: Option<usize>,
+    pub(crate) max_lines: Option<usize>,
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub max_tokens: Option<usize>,
+    pub(crate) max_tokens: Option<usize>,
     #[serde(
         default,
         alias = "offset",
         alias = "byte_offset",
         deserialize_with = "deserialize_opt_maybe_quoted"
     )]
-    pub offset_bytes: Option<u64>,
+    pub(crate) offset_bytes: Option<u64>,
     #[serde(default, alias = "line_offset", deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub offset_lines: Option<usize>,
+    pub(crate) offset_lines: Option<usize>,
     #[serde(
         default,
         alias = "page_size",
         alias = "byte_page_size",
         deserialize_with = "deserialize_opt_maybe_quoted"
     )]
-    pub page_size_bytes: Option<usize>,
+    pub(crate) page_size_bytes: Option<usize>,
     #[serde(default, alias = "line_page_size", deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub page_size_lines: Option<usize>,
+    pub(crate) page_size_lines: Option<usize>,
     /// Video files only: segment start in seconds. Any supplied segment
     /// parameter switches a video read from metadata-only to frame sampling.
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub start_seconds: Option<f64>,
+    pub(crate) start_seconds: Option<f64>,
     /// Video files only: segment end in seconds (exclusive).
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub end_seconds: Option<f64>,
+    pub(crate) end_seconds: Option<f64>,
     /// Video files only: frames sampled per second within the segment.
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub fps: Option<f64>,
+    pub(crate) fps: Option<f64>,
     /// Video files only: maximum frames returned for one segment.
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub max_frames: Option<usize>,
+    pub(crate) max_frames: Option<usize>,
     /// Video files only: frame width in pixels (never upscaled past source).
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub width: Option<u32>,
+    pub(crate) width: Option<u32>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -113,9 +92,7 @@ pub struct WriteInput {
     #[serde(alias = "contents", alias = "text", alias = "data")]
     pub content: String,
     #[serde(default)]
-    pub overwrite: bool,
-    #[serde(default)]
-    pub encoding: Option<String>,
+    pub(crate) overwrite: bool,
     #[serde(default = "default_write_mode", alias = "write_mode")]
     pub mode: String,
 }
@@ -141,22 +118,10 @@ pub struct DeleteInput {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct MoveInput {
-    #[serde(alias = "file_path", alias = "filepath", alias = "target_path", alias = "file")]
-    pub path: String,
-    pub destination: String,
-    #[serde(default)]
-    pub force: bool,
-}
+pub struct MoveInput {}
 
 #[derive(Debug, Deserialize)]
-pub struct CopyInput {
-    #[serde(alias = "file_path", alias = "filepath", alias = "target_path", alias = "file")]
-    pub path: String,
-    pub destination: String,
-    #[serde(default)]
-    pub recursive: bool,
-}
+pub struct CopyInput {}
 
 #[derive(Debug, Deserialize)]
 pub struct PathArgs {
@@ -167,7 +132,7 @@ pub struct PathArgs {
         alias = "file",
         alias = "p"
     )]
-    pub path: String,
+    pub(crate) path: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -178,66 +143,64 @@ pub struct EditInput {
     pub old_str: String,
     #[serde(alias = "new_text", alias = "replacement", alias = "to")]
     pub new_str: String,
-    #[serde(default)]
-    pub encoding: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct ListInput {
     #[serde(default = "default_list_path")]
-    pub path: String,
+    pub(crate) path: String,
     #[serde(default = "default_max_items", deserialize_with = "deserialize_maybe_quoted")]
-    pub max_items: usize,
+    pub(crate) max_items: usize,
     /// Optional page number for pagination (1-based)
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub page: Option<usize>,
+    pub(crate) page: Option<usize>,
     /// Optional page size for pagination
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub per_page: Option<usize>,
+    pub(crate) per_page: Option<usize>,
     /// Controls verbosity of tool output: "concise" (default) or "detailed"
     #[serde(default)]
-    pub response_format: Option<String>,
+    pub(crate) response_format: Option<String>,
     #[serde(default)]
-    pub include_hidden: bool,
+    pub(crate) include_hidden: bool,
     #[serde(default, alias = "pattern", alias = "query")]
-    pub glob_pattern: Option<String>,
+    pub(crate) glob_pattern: Option<String>,
     // Enhanced file discovery parameters
     #[serde(default)]
-    pub mode: Option<String>, // "list", "recursive", "find_name", "find_content", "largest"
+    pub(crate) mode: Option<String>, // "list", "recursive", "find_name", "find_content", "largest"
     #[serde(default)]
-    pub name_pattern: Option<String>, // For recursive and find_name modes
+    pub(crate) name_pattern: Option<String>, // For recursive and find_name modes
     #[serde(default)]
-    pub content_pattern: Option<String>, // For find_content mode
+    pub(crate) content_pattern: Option<String>, // For find_content mode
     #[serde(default)]
-    pub file_extensions: Option<Vec<String>>, // Filter by extensions
+    pub(crate) file_extensions: Option<Vec<String>>, // Filter by extensions
     #[serde(default)]
-    pub case_sensitive: Option<bool>, // For pattern matching
+    pub(crate) case_sensitive: Option<bool>, // For pattern matching
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct EnhancedTerminalInput {
-    pub command: Vec<String>,
+    pub(crate) command: Vec<String>,
     #[serde(default)]
-    pub working_dir: Option<String>,
+    pub(crate) working_dir: Option<String>,
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub timeout_secs: Option<u64>,
+    pub(crate) timeout_secs: Option<u64>,
     #[serde(default)]
-    pub mode: Option<String>, // "terminal", "pty"
+    pub(crate) mode: Option<String>, // "terminal", "pty"
     /// Controls verbosity of tool output: "concise" (default) or "detailed"
     #[serde(default)]
-    pub response_format: Option<String>,
+    pub(crate) response_format: Option<String>,
     #[serde(default)]
-    pub raw_command: Option<String>,
+    pub(crate) raw_command: Option<String>,
     #[serde(default)]
-    pub shell: Option<String>,
+    pub(crate) shell: Option<String>,
     #[serde(default)]
-    pub login: Option<bool>,
+    pub(crate) login: Option<bool>,
     /// Explicit confirmation to run potentially destructive operations
     #[serde(default)]
-    pub confirm: Option<bool>,
+    pub(crate) confirm: Option<bool>,
     /// Maximum number of tokens to return in the output
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub max_tokens: Option<usize>,
+    pub(crate) max_tokens: Option<usize>,
 }
 
 /// PTY Session structure for managing interactive terminal sessions
@@ -252,23 +215,23 @@ pub enum VTCodeSessionLifecycleState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VTCodePtySession {
     pub id: String,
-    pub command: String,
-    pub args: Vec<String>,
-    pub working_dir: Option<String>,
-    pub rows: u16,
-    pub cols: u16,
+    pub(crate) command: String,
+    pub(crate) args: Vec<String>,
+    pub(crate) working_dir: Option<String>,
+    pub(crate) rows: u16,
+    pub(crate) cols: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub child_pid: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started_at: Option<DateTime<Utc>>,
+    pub(crate) started_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lifecycle_state: Option<VTCodeSessionLifecycleState>,
+    pub(crate) lifecycle_state: Option<VTCodeSessionLifecycleState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exit_code: Option<i32>,
+    pub(crate) exit_code: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screen_contents: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scrollback: Option<String>,
+    pub(crate) scrollback: Option<String>,
 }
 
 /// Backend-neutral exec session metadata used by `command_session`.
@@ -330,7 +293,8 @@ impl VTCodeExecSession {
     /// Single owner for `running` / `exited (code)` / `unknown` display so the
     /// drawer, inspect modal, and transcript agree.
     #[must_use]
-    pub fn status_label(&self) -> String {
+    #[cfg(test)]
+    pub(crate) fn status_label(&self) -> String {
         match self.lifecycle_state {
             Some(VTCodeSessionLifecycleState::Running) => "running".to_string(),
             Some(VTCodeSessionLifecycleState::Exited) => self

@@ -38,14 +38,14 @@ impl FileTally {
 /// Calls that have not finished.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LiveActivity {
-    pub editing: FileTally,
-    pub commands: usize,
+    editing: FileTally,
+    commands: usize,
     /// Commands that outlived their call.
-    pub background_commands: usize,
-    pub reading: FileTally,
-    pub searches: usize,
-    pub other_tools: usize,
-    pub awaiting_approval: usize,
+    background_commands: usize,
+    reading: FileTally,
+    searches: usize,
+    other_tools: usize,
+    awaiting_approval: usize,
 }
 
 /// What a run of tool calls did. A call that failed counts as failed only,
@@ -158,7 +158,7 @@ impl LiveActivity {
 }
 
 /// `a file`, `4 files`.
-pub(crate) fn counted(count: usize, noun: &str) -> String {
+fn counted(count: usize, noun: &str) -> String {
     if count == 1 {
         format!("a {noun}")
     } else {

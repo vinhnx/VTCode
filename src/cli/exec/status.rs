@@ -15,13 +15,7 @@ use vtcode_commons::program_status::{ProgramState, encode_clear, encode_report, 
 /// Reports go to stderr only, so only stderr needs to be a terminal (unlike
 /// the TUI, which requires all three standard streams). JSON and quiet runs
 /// stay silent to keep machine output and suppressed output byte-clean.
-pub(super) fn should_emit_program_status(
-    enabled: bool,
-    quiet: bool,
-    json: bool,
-    stderr_terminal: bool,
-    vte_ok: bool,
-) -> bool {
+fn should_emit_program_status(enabled: bool, quiet: bool, json: bool, stderr_terminal: bool, vte_ok: bool) -> bool {
     enabled && !quiet && !json && stderr_terminal && vte_ok
 }
 

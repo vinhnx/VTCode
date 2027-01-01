@@ -36,15 +36,8 @@ impl uni::LLMProvider for CountingProvider {
         Ok(uni::LLMResponse {
             content: Some("SAFE".into()),
             model: "fixture-model".into(),
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         })
     }
     fn supported_models(&self) -> Vec<String> {
@@ -64,7 +57,7 @@ async fn decisions_full_auto_keeps_generation_when_disabled_or_unsupported() {
         let mut config = vtcode_core::config::loader::VTCodeConfig::default();
         config.permissions.auto_permission.use_decisions_probe = enabled;
         backing.set_vt_cfg_for_test(config);
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.full_auto = true;
         assert!(
             auto_permission_probe_warning(&mut ctx, "read_file", "output", None)
@@ -87,7 +80,7 @@ async fn decisions_tui_probe_enabled_preserves_explicit_tool_denial_before_execu
     let mut config = vtcode_core::config::loader::VTCodeConfig::default();
     config.permissions.auto_permission.use_decisions_probe = true;
     backing.set_vt_cfg_for_test(config);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.skip_confirmations = false;
     ctx.tool_registry.set_tool_policy("read_file", ToolPolicy::Deny).await.unwrap();
     let mut attempts = LoopTracker::new();
@@ -123,7 +116,7 @@ async fn decisions_probe_admission_preserves_empty_planning_and_three_dispatch_b
     config.permissions.auto_permission.use_decisions_probe = true;
     backing.set_vt_cfg_for_test(config);
     {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         assert!(!ctx.full_auto);
         assert!(ctx.renderer.supports_inline_ui());
         assert!(
@@ -157,7 +150,7 @@ async fn decisions_probe_admission_preserves_empty_planning_and_three_dispatch_b
         assert_eq!(ctx.working_history.len(), 1);
     }
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.full_auto = true;
     assert!(
         auto_permission_probe_warning(&mut ctx, "read_file", "output", None)
@@ -175,7 +168,7 @@ async fn decisions_probe_cancelled_admission_makes_zero_requests() {
     let mut config = vtcode_core::config::loader::VTCodeConfig::default();
     config.permissions.auto_permission.use_decisions_probe = true;
     backing.set_vt_cfg_for_test(config);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.ctrl_c_state.request_local_cancel();
     assert!(
         auto_permission_probe_warning(&mut ctx, "read_file", "output", None)
@@ -203,7 +196,7 @@ async fn decisions_tui_probe_reevaluates_provider_and_settings_without_spending_
         config.permissions.auto_permission.use_decisions_probe = enabled;
         backing.set_vt_cfg_for_test(config.clone());
         backing.set_provider(Box::new(CountingProvider { calls: calls.clone(), eligible }));
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         assert!(!ctx.full_auto);
         let before = calls.load(Ordering::SeqCst);
         assert_eq!(
@@ -214,7 +207,7 @@ async fn decisions_tui_probe_reevaluates_provider_and_settings_without_spending_
         );
         assert_eq!(calls.load(Ordering::SeqCst), before + usize::from(admitted));
     }
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     assert!(!ctx.harness_state.can_spend_auto_permission_probe_model_call());
     assert!(
         auto_permission_probe_warning(&mut ctx, "read_file", "fourth", None)
@@ -238,7 +231,7 @@ async fn decisions_tui_probe_headless_planning_and_stopped_paths_do_not_consume_
         if boundary == "planning" {
             backing.enable_planning();
         }
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         match boundary {
             "headless" => *ctx.renderer = vtcode_tui_runtime::utils::ansi::AnsiRenderer::stdout(),
             "cancelled" => ctx.ctrl_c_state.request_local_cancel(),

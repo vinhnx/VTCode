@@ -19,25 +19,10 @@ fn test_primary_agent_spec(name: &str, prompt: &str) -> SubagentSpec {
         prompt: prompt.to_string(),
         tools: Some(vec!["code_search".to_string()]),
         disallowed_tools: vec!["shell".to_string()],
-        model: None,
-        color: None,
-        reasoning_effort: None,
         permissions: AgentPermissionsConfig::new(PermissionDefault::Deny),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: vtcode_config::AgentMode::Primary,
-        max_turns: None,
-        nickname_candidates: Vec::new(),
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
-        aliases: Vec::new(),
         source: SubagentSource::ProjectVtcode,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: std::collections::BTreeMap::new(),
+        ..Default::default()
     }
 }
 
@@ -90,7 +75,7 @@ fn is_few_shot_block(message: &uni::Message) -> bool {
         .starts_with(vtcode_core::prompts::FEW_SHOT_SECTION_HEADER)
 }
 
-fn exec_round(ctx: &mut crate::agent::runloop::unified::turn::context::TurnProcessingContext<'_>, id: &str) {
+fn exec_round(ctx: &mut crate::agent::runloop::unified::turn::context::TurnContext<'_>, id: &str) {
     ctx.working_history.push(uni::Message::assistant_with_tools(
         String::new(),
         vec![uni::ToolCall::function(

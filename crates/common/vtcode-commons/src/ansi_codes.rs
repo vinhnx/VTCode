@@ -82,13 +82,13 @@ fn emit_bell() {
 }
 
 #[inline]
-pub fn notify_attention(default_enabled: bool, message: Option<&str>) {
-    notify_attention_with_mode(default_enabled, message, NotifyMethodOverride::Auto);
+pub fn notify_attention(message: Option<&str>) {
+    notify_attention_with_mode(message, NotifyMethodOverride::Auto);
 }
 
 #[inline]
-pub fn notify_attention_with_mode(default_enabled: bool, message: Option<&str>, method: NotifyMethodOverride) {
-    if !is_bell_enabled(default_enabled) {
+pub fn notify_attention_with_mode(message: Option<&str>, method: NotifyMethodOverride) {
+    if !is_bell_enabled(true) {
         return;
     }
 
@@ -96,7 +96,7 @@ pub fn notify_attention_with_mode(default_enabled: bool, message: Option<&str>, 
         return;
     }
 
-    let mode = hitl_notify_mode(default_enabled);
+    let mode = hitl_notify_mode(true);
     if matches!(mode, HitlNotifyMode::Off) {
         return;
     }
@@ -267,7 +267,7 @@ mod redraw_tests {
 }
 
 // === Reset ===
-pub const RESET: &str = "\x1b[0m";
+pub(crate) const RESET: &str = "\x1b[0m";
 
 // === Device Status / Attributes ===
 /// Primary Device Attributes (DA1) — request
@@ -284,10 +284,6 @@ pub const COLOR_SCHEME_REPORT_PREFIX: &str = "\x1b[?997;";
 pub const COLOR_SCHEME_REPORTS_ENABLE: &str = "\x1b[?2031h";
 /// Contour VT extension — disable unsolicited color-scheme reports (`CSI ? 2031 l`).
 pub const COLOR_SCHEME_REPORTS_DISABLE: &str = "\x1b[?2031l";
-/// Terminal visibility report (`CSI ? 999 ; Ps n`), where `Ps` 1 means the
-/// view may be observed and `Ps` 2 means it is not visible. Consumers treat
-/// every other value as visible (fail-visible).
-pub const VISIBILITY_REPORT_PREFIX: &str = "\x1b[?999;";
 /// Terminal visibility reports — enable unsolicited visibility reports
 /// (`CSI ? 2033 h`); the terminal then emits [`VISIBILITY_REPORT_PREFIX`]
 /// DSRs whenever the effective visibility state changes.
@@ -297,72 +293,17 @@ pub const VISIBILITY_REPORTS_DISABLE: &str = "\x1b[?2033l";
 
 // === OSC Sequences (Operating System Commands) ===
 /// Set window title — OSC 2 ; Pt BEL
-pub const OSC_SET_TITLE_PREFIX: &str = "\x1b]2;";
+const OSC_SET_TITLE_PREFIX: &str = "\x1b]2;";
 /// Set icon name — OSC 1 ; Pt BEL
-pub const OSC_SET_ICON_PREFIX: &str = "\x1b]1;";
+const OSC_SET_ICON_PREFIX: &str = "\x1b]1;";
 /// Hyperlink — OSC 8
 const OSC_HYPERLINK_PREFIX: &str = "\x1b]8;";
 
 // === Helper Functions ===
 
-/// Build a portable in-place redraw prefix (`CR` + `EL2`).
-///
-/// This is the common CLI pattern for one-line progress updates.
-pub const REDRAW_LINE_PREFIX: &str = "\r\x1b[2K";
-
-#[inline]
-pub fn redraw_line_prefix() -> &'static str {
-    REDRAW_LINE_PREFIX
-}
-
-/// Format a one-line in-place update payload.
-///
-/// Equivalent to: `\\r\\x1b[2K{content}`.
-#[inline]
-pub fn format_redraw_line(content: &str) -> String {
-    format!("{}{}", redraw_line_prefix(), content)
-}
-
-#[inline]
-#[must_use]
-pub fn starts_with_ansi(text: &str) -> bool {
-    text.starts_with(ESC_CHAR)
-}
-
-#[inline]
-#[must_use]
-pub fn display_width(text: &str) -> usize {
-    crate::preview::display_width(&crate::ansi::strip_ansi(text))
-}
-
-pub fn truncate_to_width(text: &str, max_width: usize, ellipsis: &str) -> String {
-    let stripped = crate::ansi::strip_ansi(text);
-    if crate::preview::display_width(&stripped) <= max_width {
-        return text.to_string();
-    }
-
-    let truncated_plain = crate::preview::truncate_with_ellipsis(&stripped, max_width, ellipsis);
-
-    if starts_with_ansi(text) {
-        let mut ansi_prefix = String::new();
-        for ch in text.chars() {
-            ansi_prefix.push(ch);
-            if ch == '\x1b' {
-                continue;
-            }
-            if ch.is_alphabetic() && ansi_prefix.contains('\x1b') {
-                break;
-            }
-        }
-        format!("{ansi_prefix}{truncated_plain}{RESET}")
-    } else {
-        truncated_plain
-    }
-}
-
 /// Build an OSC sequence to set the terminal window title
 #[inline]
-pub fn set_window_title(title: &str) -> String {
+fn set_window_title(title: &str) -> String {
     format!("{OSC_SET_TITLE_PREFIX}{title}{BEL}")
 }
 
@@ -373,7 +314,7 @@ pub fn set_window_title(title: &str) -> String {
 /// WezTerm). It pairs with [`set_window_title`]: emulators that keep icon
 /// and title separate honor `OSC 1`, while `OSC 0` aliases both.
 #[inline]
-pub fn set_icon_name(name: &str) -> String {
+fn set_icon_name(name: &str) -> String {
     format!("{OSC_SET_ICON_PREFIX}{name}{BEL}")
 }
 
@@ -416,16 +357,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn redraw_prefix_matches_cli_pattern() {
-        assert_eq!(redraw_line_prefix(), "\r\x1b[2K");
-    }
-
-    #[test]
-    fn redraw_line_formats_expected_sequence() {
-        assert_eq!(format_redraw_line("Done"), "\r\x1b[2KDone");
-    }
-
-    #[test]
     fn icon_and_title_payloads_use_distinct_osc_codes() {
         assert_eq!(set_icon_name("VT"), "\x1b]1;VT\x07");
         assert_eq!(set_window_title("Code"), "\x1b]2;Code\x07");
@@ -444,15 +375,6 @@ mod tests {
     fn iterm2_profile_switch_uses_proprietary_sequence() {
         assert_eq!(set_iterm2_profile("VT Code"), "\x1b]1337;SetProfile=VT Code\x07");
         assert_eq!(set_iterm2_profile("Default"), "\x1b]1337;SetProfile=Default\x07");
-    }
-
-    #[test]
-    fn width_helpers_measure_cells_not_bytes_and_ignore_ansi() {
-        assert_eq!(display_width("\x1b[1m日本\x1b[0m"), 4);
-        // Two chars (4 bytes) fit a 3-cell budget; bytes would have truncated them.
-        assert_eq!(truncate_to_width("éé", 3, "…"), "éé");
-        assert_eq!(truncate_to_width("日本語", 5, "…"), "日本…");
-        assert_eq!(truncate_to_width("\x1b[1mabcdef\x1b[0m", 4, "…"), format!("\x1b[1mabc…{RESET}"));
     }
 
     #[test]

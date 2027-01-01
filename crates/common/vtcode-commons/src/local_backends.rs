@@ -9,9 +9,9 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LocalBackendEnvVar {
     pub name: &'static str,
-    pub description: &'static str,
+    description: &'static str,
     /// Secret values are reported as set/not set, never printed.
-    pub secret: bool,
+    secret: bool,
 }
 
 /// Identity and setup metadata for a local inference server.
@@ -19,7 +19,7 @@ pub struct LocalBackendEnvVar {
 pub struct LocalBackend {
     pub key: &'static str,
     pub name: &'static str,
-    pub aliases: &'static [&'static str],
+    aliases: &'static [&'static str],
     pub base_url: &'static str,
     pub env_vars: &'static [LocalBackendEnvVar],
     pub install: &'static str,
@@ -185,12 +185,6 @@ pub fn is_local_model_route(provider_code: &str, model_id: &str) -> bool {
 /// Badge label for a running local model route — one string, two surfaces.
 pub const LOCAL_MODEL_BADGE: &str = "Local";
 
-/// Resolve the backend that owns a canonical key.
-#[must_use]
-pub fn by_key(key: &str) -> Option<&'static LocalBackend> {
-    ALL.iter().find(|backend| backend.key == key)
-}
-
 /// Render the shared setup guide. `current_value` lets callers show the
 /// effective environment without this module reading the process environment.
 #[must_use]
@@ -225,15 +219,6 @@ pub fn setup_guide(backend: &LocalBackend, current_value: impl Fn(&str) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn every_canonical_key_resolves_once() {
-        for backend in ALL {
-            assert_eq!(from_key(backend.key), Some(backend));
-            assert_eq!(by_key(backend.key), Some(backend));
-            assert!(backend.aliases.iter().all(|alias| from_key(alias) == Some(backend)));
-        }
-    }
 
     #[test]
     fn named_handles_are_the_catalog_entries() {

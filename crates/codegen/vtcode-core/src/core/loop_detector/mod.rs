@@ -50,7 +50,7 @@ const SLIDING_WINDOW_MAX_REPEATS: usize = 3;
 /// Legacy-path only: the unified runloop uses churn-based recovery instead of
 /// feeding this detector, so `prompts::harness_limits` does not advertise this
 /// budget (a too-small advertised cap makes capable models stop early).
-pub(crate) const MAX_TOTAL_READONLY_CALLS: usize = 30;
+const MAX_TOTAL_READONLY_CALLS: usize = 30;
 
 /// Subagent-specific read-only budget. Subagents should do focused work and
 /// need less exploration headroom than the main agent.
@@ -76,7 +76,7 @@ pub const HARD_STOP_PREFIX: &str = "Loop limit reached:";
 /// Prefix of the one-time near-limit read-budget warning. Distinct from
 /// [`HARD_STOP_PREFIX`] so callers keying on hard stops never mistake the
 /// warning for a stop (and vice versa).
-pub const READONLY_BUDGET_WARNING_PREFIX: &str = "Read-only call budget:";
+pub(crate) const READONLY_BUDGET_WARNING_PREFIX: &str = "Read-only call budget:";
 
 /// Usable read-only calls remaining after the warning fires. The call that
 /// brings the total to the budget is itself blocked, so at fire time the
@@ -94,14 +94,13 @@ fn is_read_tool_name(base_name: &str) -> bool {
 
 #[derive(Debug, Clone)]
 pub struct ToolCallRecord {
-    pub tool_name: String,
-    pub args_hash: u64,
-    pub read_target: Option<String>,
+    pub(crate) tool_name: String,
+    pub(crate) args_hash: u64,
+    pub(crate) read_target: Option<String>,
     /// Canonical read-only/verification classification of the command, shared
     /// by the navigation streak and the same-target streak so the two
     /// detectors cannot disagree about what resets them.
-    pub is_verification: bool,
-    pub timestamp: Instant,
+    pub(crate) is_verification: bool,
     exact_hash: u64,
     /// The call was an edit that changed files in a new way.
     made_progress: bool,
@@ -147,7 +146,7 @@ pub struct LoopDetector {
 
 impl LoopDetector {
     /// Create a new detector with the default repeated-call limit.
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::with_max_repeated_calls(defaults::DEFAULT_MAX_REPEATED_TOOL_CALLS)
     }
 
@@ -176,7 +175,7 @@ impl LoopDetector {
 
     /// Configure this detector for subagent use with tighter read-only budgets
     /// and earlier navigation streak intervention.
-    pub fn set_subagent_mode(&mut self, is_subagent: bool) {
+    pub(crate) fn set_subagent_mode(&mut self, is_subagent: bool) {
         self.is_subagent = is_subagent;
     }
 
@@ -195,7 +194,7 @@ impl LoopDetector {
     /// such an agent the streak would be a second, much smaller total budget.
     /// The read-only budget, identical-call, same-file, and per-tool limits
     /// still bound it.
-    pub fn set_read_only_agent(&mut self) {
+    pub(crate) fn set_read_only_agent(&mut self) {
         self.is_read_only_agent = true;
     }
 
@@ -209,12 +208,6 @@ impl LoopDetector {
         } else {
             Some((NAVIGATION_WARNING_STREAK, NAVIGATION_HARD_STOP_STREAK))
         }
-    }
-
-    /// Set a custom limit for a specific tool.
-    /// This overrides the default category-based limits.
-    pub fn set_tool_limit(&mut self, tool_name: &str, limit: usize) {
-        self.custom_limits.insert(tool_name.to_string(), limit);
     }
 
     /// Record a tool call and return a warning or hard-stop message if a loop is detected.
@@ -309,7 +302,6 @@ impl LoopDetector {
             args_hash,
             read_target,
             is_verification: is_verification_cmd,
-            timestamp: Instant::now(),
             exact_hash: raw_key,
             made_progress: false,
         };
@@ -556,13 +548,8 @@ impl LoopDetector {
     }
 
     /// Check if hard limit is exceeded (should halt execution)
-    pub fn is_hard_limit_exceeded(&self, tool_name: &str) -> bool {
+    pub(crate) fn is_hard_limit_exceeded(&self, tool_name: &str) -> bool {
         self.hard_stopped_tools.contains(tool_name)
-    }
-
-    /// Get current call count for a tool
-    pub fn get_call_count(&self, tool_name: &str) -> usize {
-        self.tool_counts.get(tool_name).copied().unwrap_or(0)
     }
 
     /// How many recorded calls in the window match this one's tool and
@@ -576,78 +563,9 @@ impl LoopDetector {
     }
 
     /// Get cumulative read-only call count since last reset.
-    pub fn total_readonly_calls(&self) -> usize {
+    #[cfg(test)]
+    pub(crate) fn total_readonly_calls(&self) -> usize {
         self.total_readonly_calls
-    }
-
-    /// Reset tracking for specific tool (use after successful progress)
-    pub fn reset_tool(&mut self, tool_name: &str) {
-        self.tool_counts.remove(tool_name);
-        self.hard_stopped_tools.remove(tool_name);
-        self.recent_calls.retain(|r| r.tool_name != tool_name);
-    }
-
-    /// Suggest alternative approaches for common loop patterns
-    /// Only called after loop detection, so `#[cold]`.
-    #[cold]
-    pub fn suggest_alternative(&self, tool_name: &str) -> Option<String> {
-        match tool_name {
-            LEGACY_LIST_FILES => Some(
-                "Instead of listing files repeatedly:\n\
-                 • Use code_search with a specific query and narrow file_types for code patterns\n\
-                 • Use exec_command.cmd with rg for raw text, docs, or logs\n\
-                 • Target specific subdirectories (e.g., 'src/', 'tests/')\n\
-                 • Use exec_command.cmd with sed or cat if you know the exact file path"
-                    .to_string(),
-            ),
-            LEGACY_GREP_FILE => Some(
-                "Instead of grepping repeatedly:\n\
-                 • If syntax matters, switch to code_search and request definition or usage results\n\
-                 • Refine your text pattern or narrow the path when grep is the right tool\n\
-                 • Use exec_command.cmd with sed or cat to examine specific files\n\
-                 • Consider a small script through exec_command.cmd for complex filtering"
-                    .to_string(),
-            ),
-            tools::READ_FILE => Some(
-                "Instead of reading files repeatedly:\n\
-                 • Use code_search with a specific query, path, and result_types for code lookups\n\
-                 • Use exec_command.cmd with rg to find specific content first\n\
-                 • Read specific line ranges with sed through exec_command.cmd\n\
-                 • Consider if you already have the information needed"
-                    .to_string(),
-            ),
-            LEGACY_SEARCH_TOOLS => Some(
-                "Instead of searching tools repeatedly:\n\
-                 • Review the tools you've already discovered\n\
-                 • Use the dedicated MCP or deferred discovery affordance when available\n\
-                 • Check if you need a different approach to the task"
-                    .to_string(),
-            ),
-            _ => Some(
-                "Shift focus to root cause analysis rather than patching symptoms. Re-evaluate planning assumptions specifically regarding environmental constraints. Consider:\n\
-                 • Verifying environment state (`env`, `ls -la`, `which <cmd>`) before more code edits\n\
-                 • Breaking down the problem into smaller, verifiable sub-tasks\n\
-                 • Checking if a recent change introduced a regression (run existing tests)\n\
-                 • Asking for user guidance if strategic direction is ambiguous"
-                    .to_string(),
-            ),
-        }
-    }
-
-    /// Reset all tracking state.
-    pub fn reset(&mut self) {
-        self.recent_calls.clear();
-        self.tool_counts.clear();
-        self.hard_stopped_tools.clear();
-        self.last_warning = None;
-        self.norm_cache.clear();
-        self.norm_cache_order.clear();
-        self.action_hash_window.clear();
-        self.readonly_streak = 0;
-        self.total_readonly_calls = 0;
-        self.readonly_budget_warned = false;
-        self.landed_edits.clear();
-        self.read_pause.lift();
     }
 
     /// Get limit for a specific tool.
@@ -768,6 +686,13 @@ impl LoopDetector {
         }
 
         None
+    }
+
+    #[cfg(test)]
+    /// Set a custom limit for a specific tool.
+    /// This overrides the default category-based limits.
+    pub(crate) fn set_tool_limit(&mut self, tool_name: &str, limit: usize) {
+        self.custom_limits.insert(tool_name.to_string(), limit);
     }
 }
 

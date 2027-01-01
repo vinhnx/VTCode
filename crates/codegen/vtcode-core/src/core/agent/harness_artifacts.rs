@@ -14,9 +14,9 @@ const CURRENT_FEATURE_LIST_FILE: &str = "current_feature_list.md";
 
 /// Workspace-relative path of the human-readable progress checkpoint. It lives
 /// with the other harness artifacts so a run adds nothing to the user's project.
-pub const PROGRESS_SUMMARY_PATH: &str = ".vtcode/tasks/progress.md";
+pub(crate) const PROGRESS_SUMMARY_PATH: &str = ".vtcode/tasks/progress.md";
 /// Workspace-relative path of the detailed summary written after compaction.
-pub const COMPACTION_SUMMARY_PATH: &str = ".vtcode/tasks/compaction_summary.md";
+pub(crate) const COMPACTION_SUMMARY_PATH: &str = ".vtcode/tasks/compaction_summary.md";
 
 const SUMMARY_PREVIEW_CHARS: usize = 280;
 
@@ -47,7 +47,7 @@ fn provenance_key(workspace_root: &Path, tracker_file: &Path) -> String {
 /// another session wrote, and newest-mtime selection adopted the other
 /// session's plan (session 20261126T151315Z ran 151102Z's steps).
 #[must_use]
-pub fn with_plan_tracker_provenance(markdown: &str, workspace_root: &Path, tracker_file: &Path) -> String {
+pub(crate) fn with_plan_tracker_provenance(markdown: &str, workspace_root: &Path, tracker_file: &Path) -> String {
     format!(
         "{PLAN_TRACKER_PROVENANCE_PREFIX}{}{PLAN_TRACKER_PROVENANCE_SUFFIX}\n{markdown}",
         provenance_key(workspace_root, tracker_file)
@@ -57,7 +57,7 @@ pub fn with_plan_tracker_provenance(markdown: &str, workspace_root: &Path, track
 /// Whether a `current_task.md` body is the mirror of `tracker_file`.
 /// Unmarked bodies (plain trackers, hand edits, older releases) are not.
 #[must_use]
-pub fn mirrors_plan_tracker(content: &str, workspace_root: &Path, tracker_file: &Path) -> bool {
+pub(crate) fn mirrors_plan_tracker(content: &str, workspace_root: &Path, tracker_file: &Path) -> bool {
     content
         .lines()
         .next()
@@ -67,17 +67,17 @@ pub fn mirrors_plan_tracker(content: &str, workspace_root: &Path, tracker_file: 
 }
 
 /// Return the path to the current spec artifact file.
-pub fn current_spec_path(workspace_root: &Path) -> PathBuf {
+pub(crate) fn current_spec_path(workspace_root: &Path) -> PathBuf {
     workspace_root.join(TASKS_DIR).join(CURRENT_SPEC_FILE)
 }
 
 /// Return the path to the current contract artifact file.
-pub fn current_contract_path(workspace_root: &Path) -> PathBuf {
+pub(crate) fn current_contract_path(workspace_root: &Path) -> PathBuf {
     workspace_root.join(TASKS_DIR).join(CURRENT_CONTRACT_FILE)
 }
 
 /// Return the path to the current evaluation artifact file.
-pub fn current_evaluation_path(workspace_root: &Path) -> PathBuf {
+pub(crate) fn current_evaluation_path(workspace_root: &Path) -> PathBuf {
     workspace_root.join(TASKS_DIR).join(CURRENT_EVALUATION_FILE)
 }
 
@@ -87,7 +87,7 @@ pub fn current_evaluation_path(workspace_root: &Path) -> PathBuf {
 /// and evaluator agree on scope, acceptance criteria, and out-of-scope items
 /// before implementation begins. This follows the long-running harness pattern
 /// where "vague user stories become testable contracts."
-pub fn current_sprint_contract_path(workspace_root: &Path) -> PathBuf {
+pub(crate) fn current_sprint_contract_path(workspace_root: &Path) -> PathBuf {
     workspace_root.join(TASKS_DIR).join(CURRENT_SPRINT_CONTRACT_FILE)
 }
 
@@ -97,7 +97,7 @@ pub fn current_sprint_contract_path(workspace_root: &Path) -> PathBuf {
 /// actual output was, and whether tests/build passed. This enforces "evaluate
 /// outcomes, not claims" -- the agent cannot declare success without showing
 /// actual verification output.
-pub fn current_outcome_verification_path(workspace_root: &Path) -> PathBuf {
+pub(crate) fn current_outcome_verification_path(workspace_root: &Path) -> PathBuf {
     workspace_root.join(TASKS_DIR).join(CURRENT_OUTCOME_VERIFICATION_FILE)
 }
 
@@ -116,35 +116,20 @@ pub fn existing_harness_artifact_paths(workspace_root: &Path) -> Vec<PathBuf> {
     .collect()
 }
 
-/// Read a short summary of the current spec artifact, or `None` if unavailable.
-pub fn read_spec_summary(workspace_root: &Path) -> Option<String> {
-    read_markdown_summary(&current_spec_path(workspace_root), "Spec")
-}
-
 /// Like [`read_spec_summary`], but drop the file when it predates `not_before`.
-pub fn read_spec_summary_fresh(workspace_root: &Path, not_before: Option<SystemTime>) -> Option<String> {
+pub(crate) fn read_spec_summary_fresh(workspace_root: &Path, not_before: Option<SystemTime>) -> Option<String> {
     read_markdown_summary_fresh(&current_spec_path(workspace_root), "Spec", not_before)
 }
 
-/// Read a short summary of the current contract artifact, or `None` if unavailable.
-pub fn read_contract_summary(workspace_root: &Path) -> Option<String> {
-    read_markdown_summary(&current_contract_path(workspace_root), "Contract")
-}
-
-/// Read a short summary of the current evaluation artifact, or `None` if unavailable.
-pub fn read_evaluation_summary(workspace_root: &Path) -> Option<String> {
-    read_markdown_summary(&current_evaluation_path(workspace_root), "Evaluation")
-}
-
 /// Like [`read_evaluation_summary`], but drop the file when it predates `not_before`.
-pub fn read_evaluation_summary_fresh(workspace_root: &Path, not_before: Option<SystemTime>) -> Option<String> {
+pub(crate) fn read_evaluation_summary_fresh(workspace_root: &Path, not_before: Option<SystemTime>) -> Option<String> {
     read_markdown_summary_fresh(&current_evaluation_path(workspace_root), "Evaluation", not_before)
 }
 
 /// Best-effort start time of `session_id`, used to reject leftover workspace
 /// task artifacts that predate the session. Returns `None` when the session
 /// directory is missing so callers can fall back to unfiltered reads.
-pub fn session_artifact_cutoff(workspace_root: &Path, session_id: &str) -> Option<SystemTime> {
+pub(crate) fn session_artifact_cutoff(workspace_root: &Path, session_id: &str) -> Option<SystemTime> {
     // Canonical store path (full-length sanitize_id), plus the raw id as a
     // fallback for callers that never opened the store.
     let candidates = [
@@ -225,44 +210,24 @@ fn filename_safe_id(id: &str, max_chars: usize) -> String {
 }
 
 /// Write the spec artifact content to disk and return the path.
-pub async fn write_spec(workspace_root: &Path, content: &str) -> Result<PathBuf> {
+pub(crate) async fn write_spec(workspace_root: &Path, content: &str) -> Result<PathBuf> {
     let path = current_spec_path(workspace_root);
     write_artifact(path.as_path(), content, "current spec").await?;
     Ok(path)
 }
 
 /// Write the evaluation artifact content to disk and return the path.
-pub async fn write_evaluation(workspace_root: &Path, content: &str) -> Result<PathBuf> {
+pub(crate) async fn write_evaluation(workspace_root: &Path, content: &str) -> Result<PathBuf> {
     let path = current_evaluation_path(workspace_root);
     write_artifact(path.as_path(), content, "current evaluation").await?;
     Ok(path)
 }
 
 /// Write the contract artifact content to disk and return the path.
-pub async fn write_contract(workspace_root: &Path, content: &str) -> Result<PathBuf> {
+pub(crate) async fn write_contract(workspace_root: &Path, content: &str) -> Result<PathBuf> {
     let path = current_contract_path(workspace_root);
     write_artifact(path.as_path(), content, "current contract").await?;
     Ok(path)
-}
-
-/// Read a short summary of the sprint contract artifact, or `None` if unavailable.
-pub fn read_sprint_contract_summary(workspace_root: &Path) -> Option<String> {
-    read_markdown_summary(&current_sprint_contract_path(workspace_root), "SprintContract")
-}
-
-/// Write the sprint contract artifact content to disk and return the path.
-///
-/// The sprint contract is the pre-sprint negotiation artifact where generator
-/// and evaluator agree on scope and acceptance criteria before code is written.
-pub async fn write_sprint_contract(workspace_root: &Path, content: &str) -> Result<PathBuf> {
-    let path = current_sprint_contract_path(workspace_root);
-    write_artifact(path.as_path(), content, "sprint contract").await?;
-    Ok(path)
-}
-
-/// Read a short summary of the outcome verification artifact, or `None` if unavailable.
-pub fn read_outcome_verification_summary(workspace_root: &Path) -> Option<String> {
-    read_markdown_summary(&current_outcome_verification_path(workspace_root), "OutcomeVerification")
 }
 
 /// Return the path to the current feature list artifact file.
@@ -273,29 +238,14 @@ pub fn read_outcome_verification_summary(workspace_root: &Path) -> Option<String
 /// can pick up an incremental unit of work. Following the long-running
 /// harness pattern: "the planner can achieve replanning by modifying external
 /// files: feature_list, sprint_contract, known_issues, next_actions."
-pub fn current_feature_list_path(workspace_root: &Path) -> PathBuf {
+pub(crate) fn current_feature_list_path(workspace_root: &Path) -> PathBuf {
     workspace_root.join(TASKS_DIR).join(CURRENT_FEATURE_LIST_FILE)
 }
 
-/// Read a short summary of the feature list artifact, or `None` if unavailable.
-pub fn read_feature_list_summary(workspace_root: &Path) -> Option<String> {
-    read_markdown_summary(&current_feature_list_path(workspace_root), "FeatureList")
-}
-
 /// Write the feature list artifact content to disk and return the path.
-pub async fn write_feature_list(workspace_root: &Path, content: &str) -> Result<PathBuf> {
+pub(crate) async fn write_feature_list(workspace_root: &Path, content: &str) -> Result<PathBuf> {
     let path = current_feature_list_path(workspace_root);
     write_artifact(path.as_path(), content, "feature list").await?;
-    Ok(path)
-}
-
-/// Write the outcome verification artifact content to disk and return the path.
-///
-/// This records actual verification commands and their output, enforcing
-/// "evaluate outcomes, not claims" -- the agent must show proof of verification.
-pub async fn write_outcome_verification(workspace_root: &Path, content: &str) -> Result<PathBuf> {
-    let path = current_outcome_verification_path(workspace_root);
-    write_artifact(path.as_path(), content, "outcome verification").await?;
     Ok(path)
 }
 
@@ -343,7 +293,7 @@ const ARTIFACT_FRESHNESS_GRACE: std::time::Duration = std::time::Duration::from_
 /// and the memory-envelope constraints channel. Unreadable metadata counts as
 /// stale so a checked artifact never falls back to content of unknown age;
 /// `not_before == None` disables the check.
-pub fn artifact_is_stale(path: &Path, not_before: Option<SystemTime>) -> bool {
+pub(crate) fn artifact_is_stale(path: &Path, not_before: Option<SystemTime>) -> bool {
     let Some(not_before) = not_before else {
         return false;
     };
@@ -377,133 +327,6 @@ fn truncate_summary(text: &str) -> String {
 mod tests {
     use super::*;
     use tempfile::tempdir;
-
-    #[tokio::test]
-    async fn writes_and_summarizes_spec_and_evaluation_artifacts() {
-        let temp = tempdir().expect("tempdir");
-
-        write_spec(temp.path(), "# Spec\n\nBuild a stronger exec harness.\n\nKeep it resumable.\n")
-            .await
-            .expect("write spec");
-        write_contract(temp.path(), "# Contract\n\n- Deliver the requested change.\n- Verify with cargo check.\n")
-            .await
-            .expect("write contract");
-        write_evaluation(temp.path(), "# Evaluation\n\nVerdict: fail\n\nNeed another revision round.\n")
-            .await
-            .expect("write evaluation");
-
-        let paths = existing_harness_artifact_paths(temp.path());
-        assert_eq!(paths.len(), 3);
-        assert_eq!(
-            read_spec_summary(temp.path()),
-            Some("Spec: Build a stronger exec harness. | Keep it resumable.".to_string())
-        );
-        assert_eq!(
-            read_contract_summary(temp.path()),
-            Some("Contract: - Deliver the requested change. | - Verify with cargo check.".to_string())
-        );
-        assert_eq!(
-            read_evaluation_summary(temp.path()),
-            Some("Evaluation: Verdict: fail | Need another revision round.".to_string())
-        );
-    }
-
-    #[tokio::test]
-    async fn writes_and_summarizes_sprint_contract() {
-        let temp = tempdir().expect("tempdir");
-
-        write_sprint_contract(
-            temp.path(),
-            "# Sprint Contract\n\nScope: implement login endpoint.\nAcceptance: POST /login returns JWT.\n",
-        )
-        .await
-        .expect("write sprint contract");
-
-        let paths = existing_harness_artifact_paths(temp.path());
-        assert_eq!(paths.len(), 1);
-        assert_eq!(
-            read_sprint_contract_summary(temp.path()),
-            Some("SprintContract: Scope: implement login endpoint. | Acceptance: POST /login returns JWT.".to_string())
-        );
-    }
-
-    #[tokio::test]
-    async fn writes_and_summarizes_outcome_verification() {
-        let temp = tempdir().expect("tempdir");
-
-        write_outcome_verification(
-            temp.path(),
-            "# Outcome Verification\n\nCommand: cargo nextest run\nResult: 12 passed, 0 failed\nBuild: cargo check PASSED\n",
-        )
-        .await
-        .expect("write outcome verification");
-
-        let paths = existing_harness_artifact_paths(temp.path());
-        assert_eq!(paths.len(), 1);
-        assert_eq!(
-            read_outcome_verification_summary(temp.path()),
-            Some(
-                "OutcomeVerification: Command: cargo nextest run | Result: 12 passed, 0 failed | Build: cargo check PASSED"
-                    .to_string()
-            )
-        );
-    }
-
-    #[tokio::test]
-    async fn writes_and_summarizes_feature_list() {
-        let temp = tempdir().expect("tempdir");
-
-        write_feature_list(
-            temp.path(),
-            "# Feature List\n\n- [ ] Auth: login endpoint returns JWT\n- [x] API: health check endpoint\n",
-        )
-        .await
-        .expect("write feature list");
-
-        let paths = existing_harness_artifact_paths(temp.path());
-        assert_eq!(paths.len(), 1);
-        assert_eq!(
-            read_feature_list_summary(temp.path()),
-            Some("FeatureList: - [ ] Auth: login endpoint returns JWT | - [x] API: health check endpoint".to_string())
-        );
-    }
-
-    #[tokio::test]
-    async fn all_artifacts_counted_in_existing_paths() {
-        let temp = tempdir().expect("tempdir");
-
-        write_spec(temp.path(), "# Spec\ncontent\n").await.unwrap();
-        write_contract(temp.path(), "# Contract\ncontent\n").await.unwrap();
-        write_evaluation(temp.path(), "# Evaluation\ncontent\n").await.unwrap();
-        write_sprint_contract(temp.path(), "# Sprint\ncontent\n").await.unwrap();
-        write_outcome_verification(temp.path(), "# Outcome\ncontent\n").await.unwrap();
-        write_feature_list(temp.path(), "# Features\ncontent\n").await.unwrap();
-
-        let paths = existing_harness_artifact_paths(temp.path());
-        assert_eq!(paths.len(), 6);
-    }
-
-    #[test]
-    fn stale_spec_summary_is_dropped_for_later_sessions() {
-        let temp = tempdir().expect("tempdir");
-        let spec_path = current_spec_path(temp.path());
-        fs::create_dir_all(spec_path.parent().expect("parent")).expect("tasks dir");
-        fs::write(&spec_path, "# Execution Spec\nExplore the codebase and summarize.\n").expect("write spec");
-        // Make the fixture look like a leftover from a prior session (days old).
-        let old = SystemTime::now() - std::time::Duration::from_secs(48 * 60 * 60);
-        let file = fs::File::options().write(true).open(&spec_path).expect("open");
-        file.set_modified(old).expect("set mtime");
-
-        assert!(read_spec_summary(temp.path()).is_some(), "unfiltered read still sees the file");
-        assert!(
-            read_spec_summary_fresh(temp.path(), Some(SystemTime::now())).is_none(),
-            "a leftover fixture must not describe a later session"
-        );
-        assert!(
-            read_spec_summary_fresh(temp.path(), Some(old + std::time::Duration::from_secs(10))).is_some(),
-            "fresh reads still accept artifacts written during the session"
-        );
-    }
 
     #[test]
     fn handoff_artifact_written_just_before_session_start_stays_live() {
@@ -587,6 +410,65 @@ mod tests {
         assert!(
             cutoff <= SystemTime::now(),
             "an existing session dir must yield a real cutoff so the leftover filter stays enabled"
+        );
+    }
+
+    #[tokio::test]
+    async fn every_written_artifact_is_listed_and_summarized() {
+        let temp = tempdir().expect("tempdir");
+        assert!(existing_harness_artifact_paths(temp.path()).is_empty());
+
+        write_spec(temp.path(), "# Spec\n\nBuild a stronger exec harness.\n\nKeep it resumable.\n")
+            .await
+            .expect("write spec");
+        write_evaluation(temp.path(), "# Evaluation\n\nVerdict: fail\n\nNeed another revision round.\n")
+            .await
+            .expect("write evaluation");
+        write_contract(temp.path(), "# Contract\ncontent\n")
+            .await
+            .expect("write contract");
+        write_feature_list(temp.path(), "# Features\ncontent\n")
+            .await
+            .expect("write features");
+
+        assert_eq!(
+            existing_harness_artifact_paths(temp.path()),
+            vec![
+                current_spec_path(temp.path()),
+                current_contract_path(temp.path()),
+                current_evaluation_path(temp.path()),
+                current_feature_list_path(temp.path()),
+            ]
+        );
+        assert_eq!(
+            read_spec_summary_fresh(temp.path(), None).as_deref(),
+            Some("Spec: Build a stronger exec harness. | Keep it resumable.")
+        );
+        assert_eq!(
+            read_evaluation_summary_fresh(temp.path(), None).as_deref(),
+            Some("Evaluation: Verdict: fail | Need another revision round.")
+        );
+    }
+
+    #[test]
+    fn stale_spec_summary_is_dropped_for_later_sessions() {
+        let temp = tempdir().expect("tempdir");
+        let spec_path = current_spec_path(temp.path());
+        fs::create_dir_all(spec_path.parent().expect("parent")).expect("tasks dir");
+        fs::write(&spec_path, "# Execution Spec\nExplore the codebase and summarize.\n").expect("write spec");
+        // Make the fixture look like a leftover from a prior session (days old).
+        let old = SystemTime::now() - std::time::Duration::from_secs(48 * 60 * 60);
+        let file = fs::File::options().write(true).open(&spec_path).expect("open");
+        file.set_modified(old).expect("set mtime");
+
+        assert!(read_spec_summary_fresh(temp.path(), None).is_some(), "unfiltered read still sees the file");
+        assert!(
+            read_spec_summary_fresh(temp.path(), Some(SystemTime::now())).is_none(),
+            "a leftover fixture must not describe a later session"
+        );
+        assert!(
+            read_spec_summary_fresh(temp.path(), Some(old + std::time::Duration::from_secs(10))).is_some(),
+            "fresh reads still accept artifacts written during the session"
         );
     }
 }

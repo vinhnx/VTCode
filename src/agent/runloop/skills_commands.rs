@@ -17,8 +17,6 @@ use vtcode_core::skills::loader::EnhancedSkillLoader;
 use vtcode_core::skills::loader::{SkillMentionDetectionOptions, detect_skill_mentions_with_options};
 use vtcode_core::skills::types::{Skill, SkillManifest};
 
-use super::skills_commands_parser::parse_skill_command as parse_skill_command_impl;
-
 async fn regenerate_skills_index_best_effort(workspace: &std::path::Path) {
     if let Err(e) = crate::cli::skills_index::generate_comprehensive_skills_index(workspace).await {
         tracing::warn!("Failed to regenerate skills index: {}", e);
@@ -34,7 +32,7 @@ fn list_label_for_manifest(manifest: &SkillManifest) -> &'static str {
 }
 
 /// Skill-related command actions
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SkillCommandAction {
     /// Open interactive skill manager
     Interactive,
@@ -83,11 +81,6 @@ pub(crate) enum SkillCommandOutcome {
     Doctor,
     /// Error occurred
     Error { message: String },
-}
-
-/// Parse skill subcommand from input
-pub(crate) fn parse_skill_command(input: &str) -> Result<Option<SkillCommandAction>> {
-    parse_skill_command_impl(input)
 }
 
 /// Execute a skill command
@@ -193,7 +186,7 @@ Shortcuts:
             if let Some(q) = query {
                 let q_lower = q.to_lowercase();
                 skills.retain(|ctx| {
-                    let manifest = ctx.manifest();
+                    let manifest = &ctx.manifest;
                     manifest.name.to_lowercase().contains(&q_lower)
                         || manifest.description.to_lowercase().contains(&q_lower)
                 });
@@ -211,7 +204,7 @@ Shortcuts:
 
             let mut output = String::from("Available Skills:\n");
             for skill_ctx in &skills {
-                let manifest = skill_ctx.manifest();
+                let manifest = &skill_ctx.manifest;
                 let _ = writeln!(
                     output,
                     "  • {} [{}] - {}",
@@ -262,13 +255,6 @@ Shortcuts:
                             ),
                         })
                     }
-                    vtcode_core::skills::loader::EnhancedSkill::NativePlugin(_) => {
-                        Ok(SkillCommandOutcome::Error {
-                            message: format!(
-                                "Skill '{name}' is a native plugin, not a traditional skill"
-                            ),
-                        })
-                    }
                 },
                 Err(e) => Ok(SkillCommandOutcome::Error {
                     message: format!("Failed to load skill '{name}': {e}"),
@@ -297,12 +283,6 @@ Shortcuts:
                         output.push_str("\n--- Instructions ---\n");
                         output.push_str(&skill.instructions);
 
-                        if !skill.list_resources().is_empty() {
-                            output.push_str("\n\n--- Resources ---\n");
-                            for resource in skill.list_resources() {
-                                let _ = writeln!(output, "  • {resource}");
-                            }
-                        }
 
                         Ok(SkillCommandOutcome::Handled { message: output })
                     }
@@ -323,15 +303,6 @@ Shortcuts:
                         let _ = writeln!(output, "Category: {}", skill.category());
                         output.push_str("\n--- Backend ---\n");
                         output.push_str("Executes the existing slash command backend");
-                        Ok(SkillCommandOutcome::Handled { message: output })
-                    }
-                    vtcode_core::skills::loader::EnhancedSkill::NativePlugin(plugin) => {
-                        let meta = plugin.metadata();
-                        let mut output = String::new();
-                        let _ = writeln!(output, "Native Plugin: {}", meta.name);
-                        let _ = writeln!(output, "Description: {}", meta.description);
-                        output.push_str("\n--- Plugin Configuration ---\n");
-                        output.push_str("Native plugin available for execution");
                         Ok(SkillCommandOutcome::Handled { message: output })
                     }
                 },
@@ -359,11 +330,6 @@ Shortcuts:
                         name: skill.name().to_string(),
                         slash_name: skill.slash_name().to_string(),
                         input,
-                    })
-                }
-                vtcode_core::skills::loader::EnhancedSkill::NativePlugin(_) => {
-                    Ok(SkillCommandOutcome::Error {
-                        message: format!("Skill '{name}' is a native plugin, not a traditional skill"),
                     })
                 }
             },
@@ -419,7 +385,7 @@ async fn detect_mentioned_skills(user_input: &str, workspace: PathBuf) -> Result
 
     // Discover available skills
     let discovery_result = loader.discover_all_skills().await?;
-    let manifests: Vec<SkillManifest> = discovery_result.skills.iter().map(|s| s.manifest().clone()).collect();
+    let manifests: Vec<SkillManifest> = discovery_result.skills.iter().map(|s| s.manifest.clone()).collect();
 
     // Detect mentions with workspace-aware routing config.
     let detection_options = ConfigManager::load_from_workspace(&workspace)

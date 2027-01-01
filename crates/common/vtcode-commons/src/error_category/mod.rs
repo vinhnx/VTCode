@@ -5,10 +5,8 @@
 
 //! Unified error categorization system for consistent error classification across VT Code.
 //!
-//! This module provides a single canonical `ErrorCategory` enum that unifies the
-//! previously separate classification systems in `registry::error` (8-variant `ToolErrorType`)
-//! and `unified_error` (16-variant `UnifiedErrorKind`). Both systems now map through
-//! this shared taxonomy for consistent retry decisions and error handling.
+//! This module provides the canonical `ErrorCategory` enum. Tool, provider, and
+//! `anyhow` errors all map to it for retry decisions and error handling.
 //!
 //! # Error Categories
 //!
@@ -26,7 +24,6 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::fmt::Write;
-use std::time::Duration;
 
 /// Where a rejected credential came from, for auth-failure guidance.
 /// Mirrors `vtcode_config::api_keys::CredentialSource` without the dependency
@@ -82,31 +79,6 @@ pub enum ErrorCategory {
     Cancelled,
     /// General execution error (catch-all for unclassified failures)
     ExecutionError,
-}
-
-/// Describes whether and how an error can be retried.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Retryability {
-    /// Error is transient and may succeed on retry.
-    Retryable {
-        /// Suggested maximum retry attempts.
-        max_attempts: u32,
-        /// Suggested backoff strategy.
-        backoff: BackoffStrategy,
-    },
-    /// Error is permanent and should NOT be retried.
-    NonRetryable,
-    /// Error requires human intervention before proceeding.
-    RequiresIntervention,
-}
-
-/// Backoff strategy for retryable errors.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BackoffStrategy {
-    /// Exponential backoff with base delay and maximum cap.
-    Exponential { base: Duration, max: Duration },
-    /// Fixed delay between retries (e.g., for rate-limited APIs with Retry-After).
-    Fixed(Duration),
 }
 
 impl ErrorCategory {
@@ -168,40 +140,6 @@ impl ErrorCategory {
                 | ErrorCategory::PlanningPolicyViolation
                 | ErrorCategory::ResourceExhausted
         )
-    }
-
-    /// Get the recommended retryability for this error category.
-    #[must_use]
-    pub fn retryability(&self) -> Retryability {
-        match self {
-            ErrorCategory::Network | ErrorCategory::ServiceUnavailable => Retryability::Retryable {
-                max_attempts: 3,
-                backoff: BackoffStrategy::Exponential {
-                    base: Duration::from_millis(500),
-                    max: Duration::from_secs(10),
-                },
-            },
-            ErrorCategory::Timeout => Retryability::Retryable {
-                max_attempts: 2,
-                backoff: BackoffStrategy::Exponential {
-                    base: Duration::from_millis(1000),
-                    max: Duration::from_secs(15),
-                },
-            },
-            ErrorCategory::RateLimit => Retryability::Retryable {
-                max_attempts: 3,
-                backoff: BackoffStrategy::Exponential {
-                    base: Duration::from_secs(1),
-                    max: Duration::from_secs(30),
-                },
-            },
-            ErrorCategory::CircuitOpen => Retryability::Retryable {
-                max_attempts: 1,
-                backoff: BackoffStrategy::Fixed(Duration::from_secs(10)),
-            },
-            ErrorCategory::PermissionDenied => Retryability::RequiresIntervention,
-            _ => Retryability::NonRetryable,
-        }
     }
 
     /// Get a concise, user-friendly label for this error category.

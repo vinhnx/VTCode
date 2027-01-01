@@ -345,7 +345,7 @@ impl DynamicModelRegistry {
         self.provider_errors.insert(provider, message);
     }
 
-    pub(super) fn record_warning(&mut self, provider: Provider, message: String) {
+    fn record_warning(&mut self, provider: Provider, message: String) {
         self.provider_warnings.insert(provider, message);
     }
 }

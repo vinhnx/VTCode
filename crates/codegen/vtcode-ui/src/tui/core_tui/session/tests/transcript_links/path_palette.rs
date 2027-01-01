@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn path_with_line_col_suffix_resolves_correctly() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let absolute_path = transcript_file_fixture_absolute_path();
     let path_with_loc = format!("{absolute_path}:42:10");
     session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("Error at {path_with_loc}"))]);
@@ -76,7 +76,7 @@ fn clicking_selected_history_row_accepts_entry() {
 
 #[test]
 fn path_with_paren_location_resolves_correctly() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let absolute_path = transcript_file_fixture_absolute_path();
     let path_with_loc = format!("{absolute_path}(10,5)");
 
@@ -95,7 +95,7 @@ fn path_with_paren_location_resolves_correctly() {
 }
 #[test]
 fn path_with_hash_location_resolves_and_opens_with_canonical_suffix() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let absolute_path = transcript_file_fixture_absolute_path();
     let hash_path = format!("{absolute_path}#L12C4");
 
@@ -126,7 +126,7 @@ fn path_with_hash_location_resolves_and_opens_with_canonical_suffix() {
 }
 #[test]
 fn abbreviation_tokens_are_not_detected_as_paths() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let _ = session
         .decorate_visible_transcript_links(vec![transcript_line("e.g. this or i.e. that")], Rect::new(0, 0, 200, 1));
@@ -135,7 +135,7 @@ fn abbreviation_tokens_are_not_detected_as_paths() {
 }
 #[test]
 fn collapsed_paste_review_reflow_includes_detected_raw_links() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let url = "https://example.com/collapsed-review".to_string();
 
     let mut json = String::from("{\n");
@@ -158,7 +158,7 @@ fn collapsed_paste_review_reflow_includes_detected_raw_links() {
 }
 #[test]
 fn input_compact_preview_for_image_path_with_text() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let input = "/tmp/Screenshot 2026-02-06 at 3.39.48 PM.png can you see";
 
     session.insert_paste_text(input);
@@ -195,7 +195,7 @@ fn mouse_wheel_navigates_slash_palette_instead_of_transcript() {
 }
 #[test]
 fn mouse_wheel_navigates_modal_list_instead_of_transcript() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     show_basic_list_overlay(&mut session);
     let _ = rendered_session_lines(&mut session, 20);
 
@@ -261,7 +261,7 @@ fn clicking_selected_file_palette_row_inserts_reference() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let workspace = vtcode_tui_workspace_root();
     load_app_file_palette(&mut session, vec![workspace.join("Cargo.toml").display().to_string()], workspace.clone());
-    session.handle_command(app_types::InlineCommand::SetInput("@".to_string()));
+    session.handle_command(InlineCommand::SetInput("@".to_string()));
 
     let lines = rendered_app_session_lines(&mut session, 20);
     let panel_area = session.core.bottom_panel_area().expect("panel area");
@@ -303,9 +303,10 @@ fn clicking_selected_file_palette_row_inserts_reference() {
 }
 #[test]
 fn clicking_input_moves_cursor_to_clicked_position() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("hello world".to_string());
-    session.set_cursor(session.input_manager.content().len());
+    let end = session.input_manager.content().len();
+    session.set_cursor(end);
 
     let _ = rendered_session_lines(&mut session, 20);
     let input_area = session.input_area().expect("input area");
@@ -325,7 +326,7 @@ fn clicking_input_moves_cursor_to_clicked_position() {
 }
 #[test]
 fn clicking_input_does_not_start_transcript_selection() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("hello world".to_string());
     let _ = rendered_session_lines(&mut session, 20);
 
@@ -348,7 +349,7 @@ fn clicking_input_does_not_start_transcript_selection() {
 }
 #[test]
 fn dragging_in_input_creates_input_selection_without_transcript_selection() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("hello world".to_string());
     session.set_cursor(0);
     let _ = rendered_session_lines(&mut session, 20);
@@ -394,7 +395,7 @@ fn dragging_in_input_creates_input_selection_without_transcript_selection() {
 }
 #[test]
 fn transcript_shows_content_when_viewport_smaller_than_padding() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     for index in 0..10 {
         let label = format!("{LABEL_PREFIX}-{index}");

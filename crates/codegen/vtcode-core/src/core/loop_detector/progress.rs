@@ -30,7 +30,7 @@ pub(super) fn hash_exact_call(tool_name: &str, args: &serde_json::Value) -> u64 
 /// Where an agent stands with the read pause.
 #[derive(Debug, Default)]
 pub(super) struct ReadPause {
-    pub(super) enabled: bool,
+    enabled: bool,
     /// Responses since the last edit or command that ran into a pause.
     paused_responses: usize,
     paused_this_response: bool,

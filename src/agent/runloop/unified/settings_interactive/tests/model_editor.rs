@@ -5,15 +5,9 @@ fn codex_app_server_custom_command_entry_is_cycleable() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("agent.codex_app_server".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft: TomlValue = toml::from_str(
         r#"
@@ -38,15 +32,9 @@ fn model_config_root_shows_main_section() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(SETTINGS_MODEL_CONFIG_PATH.to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -59,15 +47,9 @@ fn model_config_main_uses_picker_backed_default_model() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(SETTINGS_MODEL_CONFIG_MAIN_PATH.to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -84,15 +66,9 @@ fn tools_view_routes_external_editor_to_configure_action() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("tools".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -108,15 +84,9 @@ fn agent_view_uses_picker_backed_default_model() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("agent".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 

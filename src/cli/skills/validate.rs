@@ -48,7 +48,7 @@ pub async fn handle_skills_validate(skill_path: &Path, strict: bool) -> Result<(
     let mut report = validator.validate_manifest(&manifest, skill_path);
 
     if !instructions.is_empty() {
-        validator.validate_file_references(&manifest, skill_path, &instructions, &mut report);
+        validator.validate_file_references(skill_path, &instructions, &mut report);
     }
 
     report.finalize();

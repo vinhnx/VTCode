@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 /// Build the initial conversation payload (without the system instruction message).
-pub fn build_conversation(task: &Task, contexts: &[ContextItem]) -> Vec<Content> {
+pub(crate) fn build_conversation(task: &Task, contexts: &[ContextItem]) -> Vec<Content> {
     let mut conversation = Vec::with_capacity(3);
     let mut task_content = String::with_capacity(task.title.len() + task.description.len() + 20);
     let _ = write!(task_content, "Task: {}\nDescription: {}", task.title, task.description);
@@ -33,7 +33,7 @@ pub fn build_conversation(task: &Task, contexts: &[ContextItem]) -> Vec<Content>
 }
 
 /// Convert Gemini `Content` structures into universal provider messages.
-pub fn messages_from_conversation(conversation: &[Content]) -> Vec<Message> {
+pub(crate) fn messages_from_conversation(conversation: &[Content]) -> Vec<Message> {
     let mut messages = Vec::with_capacity(conversation.len());
     for content in conversation {
         let part_count = content.parts.len();
@@ -120,7 +120,7 @@ pub fn messages_from_conversation(conversation: &[Content]) -> Vec<Message> {
 /// Convert Gemini `Content` structures into universal provider messages.
 ///
 /// System instructions travel separately via `LLMRequest.system_prompt` on the active request.
-pub fn build_messages_from_conversation(conversation: &[Content]) -> Vec<Message> {
+pub(crate) fn build_messages_from_conversation(conversation: &[Content]) -> Vec<Message> {
     messages_from_conversation(conversation)
 }
 
@@ -136,7 +136,7 @@ fn tool_response_value(content: &MessageContent) -> Value {
 /// Rebuild Gemini-style conversation content from archived provider messages.
 ///
 /// System messages are skipped because exec regenerates the current system prompt.
-pub fn conversation_from_messages(messages: &[Message]) -> Vec<Content> {
+pub(crate) fn conversation_from_messages(messages: &[Message]) -> Vec<Content> {
     let mut conversation = Vec::with_capacity(messages.len());
     let mut tool_names_by_call_id: HashMap<String, String> = HashMap::with_capacity(messages.len());
 

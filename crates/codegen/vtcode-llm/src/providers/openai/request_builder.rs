@@ -74,10 +74,7 @@ pub(crate) struct ResponsesRequestContext<'a> {
     pub include_encrypted_reasoning: bool,
     pub hosted_shell: Option<&'a OpenAIHostedShellConfig>,
     pub include_structured_history_in_input: bool,
-    pub preserve_structured_history_on_replay: bool,
-    pub preserve_assistant_phase_on_replay: bool,
-    pub reasoning_context: Option<&'a str>,
-    pub safety_identifier: Option<&'a str>,
+
     pub include_structured_output: bool,
 }
 

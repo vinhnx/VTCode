@@ -8,7 +8,7 @@ use vtcode_core::tools::ApprovalRecorder;
 
 use super::shell_approval::ApprovalLearningTarget;
 
-pub(super) const APPROVAL_RECORD_TIMEOUT: Duration = Duration::from_millis(500);
+const APPROVAL_RECORD_TIMEOUT: Duration = Duration::from_millis(500);
 
 /// Record an approval decision and wait for in-memory state to update.
 ///
@@ -30,8 +30,7 @@ pub(super) async fn record_approval_blocking(
     approved: bool,
 ) {
     for (key, label) in approval_target.iter_keys() {
-        match tokio::time::timeout(APPROVAL_RECORD_TIMEOUT, recorder.record_approval(key, Some(label), approved, None))
-            .await
+        match tokio::time::timeout(APPROVAL_RECORD_TIMEOUT, recorder.record_approval(key, Some(label), approved)).await
         {
             Ok(Ok(())) => {}
             Ok(Err(err)) => {

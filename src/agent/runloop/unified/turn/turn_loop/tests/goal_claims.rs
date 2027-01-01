@@ -34,15 +34,8 @@ impl uni::LLMProvider for ScriptedProvider {
         Ok(uni::LLMResponse {
             content: Some(self.replies[index].to_string()),
             model: request.model,
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -95,7 +88,7 @@ async fn run_goal_turn(replies: Vec<&'static str>, recovered: bool, goal_stops: 
 
     let mut history = vec![uni::Message::user("fix the header".to_string())];
     let outcome = {
-        let ctx = backing.turn_loop_context();
+        let ctx = backing.turn_context_with(&mut history);
         ctx.tool_registry.begin_tracker_request(true);
         ctx.tool_registry
             .execute_tool(
@@ -108,7 +101,7 @@ async fn run_goal_turn(replies: Vec<&'static str>, recovered: bool, goal_stops: 
             ctx.harness_state.activate_recovery("navigation churn");
             ctx.harness_state.resume_after_navigation_synthesis();
         }
-        run_turn_loop(&mut history, ctx).await.expect("goal turn")
+        run_turn_loop(ctx).await.expect("goal turn")
     };
     GoalTurnRun {
         outcome,

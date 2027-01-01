@@ -380,11 +380,6 @@ pub fn create_client_with_timeout(timeout: Duration) -> Client {
     })
 }
 
-/// Create an HTTP client with custom connect and request timeouts.
-pub fn create_client_with_timeouts(connect_timeout: Duration, request_timeout: Duration) -> Client {
-    build_client(|builder| builder.timeout(request_timeout).connect_timeout(connect_timeout))
-}
-
 /// Maximum followed redirects in the same-origin policy (mirrors reqwest's default limit).
 const SAME_ORIGIN_REDIRECT_LIMIT: usize = 10;
 
@@ -398,7 +393,7 @@ const SAME_ORIGIN_REDIRECT_LIMIT: usize = 10;
 /// Cross-origin targets, `https`→`http` downgrades, and redirect loops stop with the 3xx
 /// response instead of an error, matching `Policy::none` surfacing so provider error paths
 /// handle both uniformly.
-pub fn same_origin_redirect_policy() -> reqwest::redirect::Policy {
+fn same_origin_redirect_policy() -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(|attempt| {
         if attempt.previous().len() > SAME_ORIGIN_REDIRECT_LIMIT {
             return attempt.stop();
@@ -467,20 +462,12 @@ fn build_origin_bound_client(
     })
 }
 
-/// Pool and keepalive settings for LLM completions: they are long-lived and sequential per
-/// provider, so a deeper pool than one idle connection per host only holds stale sockets.
-fn completion_pool_settings(builder: ClientBuilder) -> ClientBuilder {
-    builder
-        .pool_idle_timeout(Some(Duration::from_secs(90)))
-        .pool_max_idle_per_host(1)
-        .tcp_keepalive(Some(Duration::from_secs(60)))
-}
-
 /// Create an origin-bound HTTP client with custom connect and request timeouts.
 ///
 /// Credentials never leave the configured origin: same-origin redirects are followed while
 /// cross-origin targets stop (see [`same_origin_redirect_policy`]).
-pub fn create_origin_bound_client_with_timeouts(connect_timeout: Duration, request_timeout: Duration) -> Client {
+#[cfg(test)]
+pub(crate) fn create_origin_bound_client_with_timeouts(connect_timeout: Duration, request_timeout: Duration) -> Client {
     build_origin_bound_client(connect_timeout, request_timeout, |builder| builder)
 }
 
@@ -524,15 +511,6 @@ pub fn create_default_client_without_redirects() -> Result<Client, reqwest::Erro
     builder.build()
 }
 
-/// Create an HTTP client with a specific user agent.
-pub fn create_client_with_user_agent(user_agent: &str) -> Client {
-    let timeouts = http_timeouts();
-    build_client(move |mut builder| {
-        builder = builder.user_agent(user_agent);
-        timeouts.apply_to(builder)
-    })
-}
-
 /// Create an origin-bound streaming HTTP client.
 ///
 /// Same credential-replay rationale as [`create_origin_bound_client_with_timeouts`]:
@@ -563,57 +541,6 @@ pub fn create_origin_bound_streaming_client() -> Client {
                 .unwrap_or_else(|_| Client::new())
         }
     }
-}
-
-/// Create an origin-bound streaming client with explicit connect and request budgets.
-///
-/// Same credential-replay rationale as [`create_origin_bound_streaming_client`], for callers
-/// whose request budget comes from their own config rather than the installed defaults.
-pub fn create_origin_bound_streaming_client_with_timeouts(
-    connect_timeout: Duration,
-    request_timeout: Duration,
-) -> Client {
-    build_origin_bound_client(connect_timeout, request_timeout, completion_pool_settings)
-}
-
-/// Create an HTTP client optimized for streaming.
-///
-/// Streaming intentionally has **no** whole-request timeout: a chat completion
-/// that trickles tokens for longer than the request budget is healthy, not hung.
-/// The connect phase stays bounded, and callers that need a stall detector should
-/// set an idle/`read_timeout` instead of a total deadline.
-///
-/// This variant follows redirects. Credentialed callers must use
-/// [`create_origin_bound_streaming_client`] instead.
-pub fn create_streaming_client() -> Client {
-    let connect = http_timeouts().connect;
-    build_client(move |builder| {
-        let builder = builder.tcp_keepalive(Some(Duration::from_secs(60)));
-        match connect {
-            Some(connect) => builder.connect_timeout(connect),
-            None => builder,
-        }
-    })
-}
-
-/// Create a client for large artifact transfers (release downloads, assets).
-///
-/// Uses the installed `download` budget instead of the request budget: a
-/// multi-megabyte archive on a cold cache routinely needs longer than the
-/// interactive request default, and failing it silently is how installers end up
-/// "hanging for 60 seconds and dying" on slower connections.
-pub fn create_download_client(user_agent: &str) -> Client {
-    let timeouts = http_timeouts();
-    build_client(move |mut builder| {
-        builder = builder.user_agent(user_agent).tcp_keepalive(Some(Duration::from_secs(60)));
-        if let Some(download) = timeouts.download {
-            builder = builder.timeout(download);
-        }
-        if let Some(connect) = timeouts.connect {
-            builder = builder.connect_timeout(connect);
-        }
-        builder
-    })
 }
 
 /// Apply the installed connect budget to an explicit client builder.

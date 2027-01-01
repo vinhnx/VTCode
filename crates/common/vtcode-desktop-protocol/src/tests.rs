@@ -1,6 +1,6 @@
 use super::*;
+use crate::turn::MAX_QUEUE_PREVIEW_CHARS;
 use std::error::Error;
-use std::io;
 
 mod live_events;
 mod negotiation;
@@ -287,12 +287,7 @@ fn interaction_responses_are_session_turn_scoped_and_single_use() {
         turn_id: "turn-8".to_string(),
         interaction_id: "interaction-x".to_string(),
         choice_id: Some("runtime-choice-allow".to_string()),
-        choice_ids: Vec::new(),
-        choice_id_groups: Vec::new(),
-        text: None,
-        answer_texts: Vec::new(),
-        cancelled: false,
-        hotkey: None,
+        ..Default::default()
     };
     assert_eq!(registry.validate(&stale), Err(ProtocolError::StaleInteraction));
     assert_eq!(registry.resolve(&stale), Err(ProtocolError::StaleInteraction));
@@ -339,19 +334,19 @@ fn interaction_plan_markdown_round_trips_and_defaults_to_none_for_legacy_payload
 #[tokio::test]
 async fn bounded_line_reader_accepts_crlf_and_final_unterminated_frame() -> Result<(), Box<dyn Error>> {
     let input = b"{\"jsonrpc\":\"2.0\"}\r\n{}";
-    let mut reader = tokio::io::BufReader::new(&input[..]);
-    assert_eq!(read_frame(&mut reader).await?, Some(br#"{"jsonrpc":"2.0"}"#.to_vec()));
-    assert_eq!(read_frame(&mut reader).await?, Some(b"{}".to_vec()));
-    assert_eq!(read_frame(&mut reader).await?, None);
+    let mut reader = FrameReader::new(&input[..]);
+    assert_eq!(reader.read().await?, Some(br#"{"jsonrpc":"2.0"}"#.to_vec()));
+    assert_eq!(reader.read().await?, Some(b"{}".to_vec()));
+    assert_eq!(reader.read().await?, None);
     Ok(())
 }
 
 #[tokio::test]
 async fn bounded_line_reader_rejects_oversized_input() {
     let input = vec![b'x'; MAX_FRAME_BYTES + 1];
-    let mut reader = tokio::io::BufReader::new(&input[..]);
-    let error = read_frame(&mut reader).await.expect_err("oversized frame");
-    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    let mut reader = FrameReader::new(&input[..]);
+    let error = reader.read().await.expect_err("oversized frame");
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
     assert!(error.to_string().contains("exceeds"));
 }
 
@@ -362,12 +357,7 @@ fn protocol_methods_and_wire_structs_use_camel_case() -> Result<(), Box<dyn Erro
         turn_id: "t".to_string(),
         interaction_id: "i".to_string(),
         choice_id: Some("choice-opaque".to_string()),
-        choice_ids: Vec::new(),
-        choice_id_groups: Vec::new(),
-        text: None,
-        answer_texts: Vec::new(),
-        cancelled: false,
-        hotkey: None,
+        ..Default::default()
     };
     let theme = ThemePreferenceSelectParams { theme: "ciapre-blue".into() };
     let theme_json = serde_json::to_value(theme)?;
@@ -488,9 +478,8 @@ fn optional_protocol_extensions_are_camel_cased() -> Result<(), Box<dyn Error>> 
             reasoning: true,
             vision: true,
             tool_call: true,
-            structured_output: false,
-            is_pro: false,
             input_modalities: vec!["text".into(), "image".into()],
+            ..Default::default()
         }),
     })?;
     assert_eq!(model["displayName"], "GPT-6 Sol");
@@ -835,13 +824,8 @@ fn interaction_hotkey_signal_round_trips_and_defaults_to_none() -> Result<(), Bo
         session_id: "s".to_string(),
         turn_id: "t".to_string(),
         interaction_id: "i".to_string(),
-        choice_id: None,
-        choice_ids: Vec::new(),
-        choice_id_groups: Vec::new(),
-        text: None,
-        answer_texts: Vec::new(),
-        cancelled: false,
         hotkey: Some(InteractionHotkey::LaunchEditor),
+        ..Default::default()
     };
     let value = serde_json::to_value(&with_hotkey)?;
     assert_eq!(value["hotkey"], "launch_editor");
@@ -912,9 +896,8 @@ fn diagnostics_repairs_round_trip_with_wire_names() {
         destructive: true,
         preview: DiagnosticsPreview {
             target_display: "vtcode.toml (workspace)".to_string(),
-            changes: Vec::new(),
-            creates: Vec::new(),
             note: Some("Backed up first.".to_string()),
+            ..Default::default()
         },
     };
     let value = serde_json::to_value(&repair).unwrap();

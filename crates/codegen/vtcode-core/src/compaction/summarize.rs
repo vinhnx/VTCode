@@ -193,7 +193,6 @@ pub async fn compact_history_with_budget(
             effective_config.retained_user_messages,
             // Keep the same protocol-safe continuity tail as the live/manual
             // paths. Forked histories must not lose the newest working turn.
-            true,
             tail_target,
         ),
         provider,
@@ -273,7 +272,7 @@ pub(crate) async fn summarize_locally(
     .await?;
 
     Ok(bound_compacted_history_to_context(
-        build_summary_compacted_history(history, summary, &effective_config, true, tail_target),
+        build_summary_compacted_history(history, summary, &effective_config, tail_target),
         provider,
         model,
         context_budget,

@@ -150,7 +150,7 @@ async fn leftover_keypress_permit_does_not_answer_the_quit_dialog() {
             run_quit_guard(&handle, &mut host.session, &mut renderer, &state, &notify, busy_assessment()),
             answer,
         );
-        let expected = if stay { QuitDecision::Stay } else { QuitDecision::Quit };
+        let expected = !stay;
         assert_eq!(decision.expect("guard decision"), expected);
         assert_eq!(state.is_exit_requested(), !stay);
         assert!(!state.is_quit_pending());
@@ -173,7 +173,7 @@ async fn second_quit_keypress_answers_the_open_dialog() {
         run_quit_guard(&handle, &mut host.session, &mut renderer, &state, &notify, busy_assessment()),
         press,
     );
-    assert_eq!(decision.expect("guard decision"), QuitDecision::Quit);
+    assert!(decision.expect("guard decision"));
     assert!(state.is_quit_confirmed());
 }
 

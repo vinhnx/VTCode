@@ -162,9 +162,7 @@ mod tests {
         let mut options = SessionOptionsSelectParams {
             permission_mode: Some(PermissionMode::AutoApproveCommands),
             mode: Some("plan".into()),
-            reasoning_effort: None,
-            fast_mode: None,
-            full_access_confirmed: None,
+            ..Default::default()
         };
         assert!(skip_confirmations(&options, false));
         let full = SessionOptionsSelectParams {

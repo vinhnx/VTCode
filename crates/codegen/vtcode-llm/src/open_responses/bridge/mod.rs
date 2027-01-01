@@ -7,15 +7,11 @@
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-#[cfg(test)]
-use super::response::generate_item_id;
 use super::{
     ContentPart, CustomItem, FunctionCallItem, ItemStatus, MessageItem, MessageRole, OpenResponseError, OpenUsage,
-    OutputItem, ReasoningItem, Response, ResponseStatus, ResponseStreamEvent, StreamEventEmitter,
+    OutputItem, ReasoningItem, Response, ResponseStatus, ResponseStreamEvent, VecStreamEmitter,
     response::generate_response_id,
 };
-#[cfg(test)]
-use crate::provider::{FinishReason, LLMResponse, NormalizedStreamEvent, ReasoningSource, ToolCall};
 use vtcode_exec_events::{
     CommandExecutionStatus, McpToolCallStatus, PatchApplyStatus, ThreadEvent, ThreadItem, ThreadItemDetails,
     ToolOutputItem,
@@ -34,7 +30,6 @@ pub struct ResponseBuilder {
     active_items: hashbrown::HashMap<String, ActiveItemState>,
     tool_call_correlation_ids: hashbrown::HashMap<String, String>,
     used_tool_call_ids: hashbrown::HashSet<String>,
-    normalized: NormalizedBridgeState,
 }
 
 /// State for an active (in-progress) streaming item.
@@ -75,25 +70,6 @@ impl ToolOutputPrefix {
     }
 }
 
-#[cfg(test)]
-#[derive(Debug, Clone)]
-struct NormalizedFunctionCallState {
-    item_id: String,
-    output_index: usize,
-    name: Option<String>,
-    arguments: String,
-}
-
-#[derive(Debug, Default)]
-struct NormalizedBridgeState {
-    response_started: bool,
-    #[cfg(test)]
-    message_item_id: Option<String>,
-    #[cfg(test)]
-    reasoning_item_id: Option<String>,
-    #[cfg(test)]
-    tool_calls: hashbrown::HashMap<String, NormalizedFunctionCallState>,
-}
 impl ResponseBuilder {
     /// Creates a new response builder with the given model.
     pub fn new(model: impl Into<String>) -> Self {
@@ -105,7 +81,6 @@ impl ResponseBuilder {
             active_items: hashbrown::HashMap::new(),
             tool_call_correlation_ids: hashbrown::HashMap::new(),
             used_tool_call_ids: hashbrown::HashSet::new(),
-            normalized: NormalizedBridgeState::default(),
         }
     }
 
@@ -123,8 +98,6 @@ impl ResponseBuilder {
 }
 
 mod items;
-#[cfg(test)]
-mod normalized;
 
 #[cfg(test)]
 mod tests;

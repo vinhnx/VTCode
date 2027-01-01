@@ -208,11 +208,11 @@ impl Updater {
     pub(crate) async fn install_update(&self, force: bool) -> Result<InstallOutcome> {
         // The CLI path shows download progress. The inline TUI path passes
         // false so download output does not leak into the alternate screen.
-        self.install_update_with_progress(force, true).await
+        self.install_update_with_progress(force).await
     }
 
-    async fn install_update_with_progress(&self, force: bool, show_progress: bool) -> Result<InstallOutcome> {
-        self.install_update_reported(force, show_progress, |_| {}).await
+    async fn install_update_with_progress(&self, force: bool) -> Result<InstallOutcome> {
+        self.install_update_reported(force, true, |_| {}).await
     }
 
     /// Install the latest release with per-phase progress reporting.
@@ -299,8 +299,8 @@ impl Updater {
         github::list_versions(limit, self.config.download_timeout_secs).await
     }
 
-    pub(crate) fn pin_version(&mut self, version: Version, reason: Option<String>, auto_unpin: bool) -> Result<()> {
-        self.config.set_pin(version, reason, auto_unpin);
+    pub(crate) fn pin_version(&mut self, version: Version) -> Result<()> {
+        self.config.set_pin(version, None, false);
         self.config
             .save()
             .context("Failed to save update config after pinning version")?;

@@ -7,7 +7,7 @@ use vtcode_core::tools::recovery_guidance::{
 use vtcode_core::tools::tool_intent;
 
 use crate::agent::runloop::unified::request_user_input::normalize_request_user_input_fallback_args;
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::tool_outcomes::execution_result::compact_model_tool_payload;
 use crate::agent::runloop::unified::turn::tool_outcomes::handlers::PreparedToolCall;
 
@@ -188,7 +188,7 @@ pub(super) fn preflight_validation_fallback(
 }
 
 pub(super) fn try_recover_preflight_with_fallback(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     args_val: &Value,
     error: &Error,

@@ -118,7 +118,7 @@ impl AppSession {
         None
     }
 
-    pub(super) fn handle_core_command(&mut self, command: crate::tui::core_tui::types::InlineCommand) {
+    pub(super) fn handle_core_command(&mut self, command: InlineCommand) {
         let evicted_before = self.core.evicted_message_count;
         self.core.handle_command(command);
         let evicted = self.core.evicted_message_count.saturating_sub(evicted_before);
@@ -147,7 +147,7 @@ impl AppSession {
         kind: InlineMessageKind,
         segments: Vec<InlineSegment>,
     ) {
-        self.handle_core_command(crate::tui::core_tui::types::InlineCommand::AppendLine { kind, segments });
+        self.handle_core_command(InlineCommand::AppendLine { kind, segments });
         let line_index = self.core.lines.len().saturating_sub(1);
         // An expand notice must win over an earlier live-PTY header anchor:
         // the notice is the row the user clicks to open this capture.
@@ -206,10 +206,7 @@ impl AppSession {
 
     pub(super) fn append_compact_activity(&mut self, metadata: CompactActivityMetadata) {
         let segments = tool_output_viewer::compact_activity_segments(self, &metadata);
-        self.handle_core_command(crate::tui::core_tui::types::InlineCommand::AppendLine {
-            kind: InlineMessageKind::Info,
-            segments,
-        });
+        self.handle_core_command(InlineCommand::AppendLine { kind: InlineMessageKind::Info, segments });
         let line_index = self.core.lines.len().saturating_sub(1);
         self.compact_activity_entries
             .push(CompactActivityEntry { line_index, metadata: metadata.clone() });
@@ -232,7 +229,7 @@ impl AppSession {
         }
 
         let segments = tool_output_viewer::compact_activity_segments(self, &metadata);
-        self.handle_core_command(crate::tui::core_tui::types::InlineCommand::ReplaceLast {
+        self.handle_core_command(InlineCommand::ReplaceLast {
             count: 1,
             kind: InlineMessageKind::Info,
             lines: vec![segments],

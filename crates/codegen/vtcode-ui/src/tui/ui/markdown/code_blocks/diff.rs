@@ -37,9 +37,7 @@ pub(crate) fn normalize_diff_lines(code: &str) -> Vec<String> {
             current = Some(DiffBlock {
                 header: line.to_string(),
                 path,
-                lines: Vec::new(),
-                additions: 0,
-                deletions: 0,
+                ..Default::default()
             });
             continue;
         }
@@ -221,7 +219,7 @@ fn source_text_style(
 
 /// Fill unpainted holes on a tinted diff row, including any blockquote/list
 /// prefix that was added before the diff marker.
-pub(super) fn paint_line_background(line: &mut MarkdownLine, background: Option<AnstyleColor>) {
+fn paint_line_background(line: &mut MarkdownLine, background: Option<AnstyleColor>) {
     let Some(background) = background else {
         return;
     };
@@ -234,7 +232,7 @@ pub(super) fn paint_line_background(line: &mut MarkdownLine, background: Option<
 
 /// Push a `+`/`-` diff body: syntax colors where `language` is given, `base`
 /// elsewhere, and the stronger background on changed intraline ranges.
-pub(super) fn push_highlighted_diff_body(
+fn push_highlighted_diff_body(
     line: &mut MarkdownLine,
     body: &str,
     language: Option<&str>,
@@ -253,7 +251,7 @@ pub(super) fn push_highlighted_diff_body(
 
 /// Map each normalized body line to byte-safe word-level ranges against its
 /// consecutive opposite-side line.
-pub(super) fn word_level_ranges_for_normalized(normalized: &[String]) -> Vec<Vec<(usize, usize)>> {
+fn word_level_ranges_for_normalized(normalized: &[String]) -> Vec<Vec<(usize, usize)>> {
     let mut display = Vec::with_capacity(normalized.len());
     for line in normalized {
         let trimmed = line.trim_end_matches('\n');
@@ -277,14 +275,14 @@ pub(super) fn word_level_ranges_for_normalized(normalized: &[String]) -> Vec<Vec
     display.into_iter().map(|line| line.changed).collect()
 }
 
-pub(super) fn rewrite_diff_line(line: &str) -> String {
+fn rewrite_diff_line(line: &str) -> String {
     // Preserve the authored hunk header (including range counts). Rewriting to
     // start-only form made partial hunks such as `@@ -65,19 +65,0 @@` read as a
     // one-line change, contradicting the enclosing `• Diff … (+0 -19)` summary.
     line.to_string()
 }
 
-pub(super) fn bump_diff_counters(line: &str, additions: &mut usize, deletions: &mut usize) {
+fn bump_diff_counters(line: &str, additions: &mut usize, deletions: &mut usize) {
     let trimmed = line.trim_start();
     if is_diff_addition_line(trimmed) {
         *additions += 1;
@@ -294,40 +292,35 @@ pub(super) fn bump_diff_counters(line: &str, additions: &mut usize, deletions: &
 }
 
 pub fn highlight_line_for_diff(line: &str, language: Option<&str>) -> Option<Vec<(Style, String)>> {
-    syntax_highlight::highlight_line_to_anstyle_segments(
-        line,
-        language,
-        syntax_highlight::get_active_syntax_theme(),
-        true,
-    )
-    .map(|segments| {
-        segments
-            .into_iter()
-            .map(|(style, text)| {
-                let fg = style.get_fg_color().map(|c| match c {
-                    anstyle::Color::Rgb(rgb) => {
-                        let brighten = |v: u8| (v as u16 * 120 / 100).min(255) as u8;
-                        anstyle::Color::Rgb(anstyle::RgbColor(brighten(rgb.0), brighten(rgb.1), brighten(rgb.2)))
-                    }
-                    anstyle::Color::Ansi(ansi) => match ansi {
-                        anstyle::AnsiColor::Black => anstyle::Color::Ansi(anstyle::AnsiColor::BrightWhite),
-                        anstyle::AnsiColor::Red => anstyle::Color::Ansi(anstyle::AnsiColor::BrightRed),
-                        anstyle::AnsiColor::Green => anstyle::Color::Ansi(anstyle::AnsiColor::BrightGreen),
-                        anstyle::AnsiColor::Yellow => anstyle::Color::Ansi(anstyle::AnsiColor::BrightYellow),
-                        anstyle::AnsiColor::Blue => anstyle::Color::Ansi(anstyle::AnsiColor::BrightBlue),
-                        anstyle::AnsiColor::Magenta => anstyle::Color::Ansi(anstyle::AnsiColor::BrightMagenta),
-                        anstyle::AnsiColor::Cyan => anstyle::Color::Ansi(anstyle::AnsiColor::BrightCyan),
-                        anstyle::AnsiColor::White => anstyle::Color::Ansi(anstyle::AnsiColor::BrightWhite),
-                        other => anstyle::Color::Ansi(other),
-                    },
-                    other => other,
-                });
-                let bg = style.get_bg_color();
-                let new_style = style.fg_color(fg).bg_color(bg);
-                (new_style, text)
-            })
-            .collect()
-    })
+    syntax_highlight::highlight_line_to_anstyle_segments(line, language, syntax_highlight::get_active_syntax_theme())
+        .map(|segments| {
+            segments
+                .into_iter()
+                .map(|(style, text)| {
+                    let fg = style.get_fg_color().map(|c| match c {
+                        anstyle::Color::Rgb(rgb) => {
+                            let brighten = |v: u8| (v as u16 * 120 / 100).min(255) as u8;
+                            anstyle::Color::Rgb(anstyle::RgbColor(brighten(rgb.0), brighten(rgb.1), brighten(rgb.2)))
+                        }
+                        anstyle::Color::Ansi(ansi) => match ansi {
+                            anstyle::AnsiColor::Black => anstyle::Color::Ansi(anstyle::AnsiColor::BrightWhite),
+                            anstyle::AnsiColor::Red => anstyle::Color::Ansi(anstyle::AnsiColor::BrightRed),
+                            anstyle::AnsiColor::Green => anstyle::Color::Ansi(anstyle::AnsiColor::BrightGreen),
+                            anstyle::AnsiColor::Yellow => anstyle::Color::Ansi(anstyle::AnsiColor::BrightYellow),
+                            anstyle::AnsiColor::Blue => anstyle::Color::Ansi(anstyle::AnsiColor::BrightBlue),
+                            anstyle::AnsiColor::Magenta => anstyle::Color::Ansi(anstyle::AnsiColor::BrightMagenta),
+                            anstyle::AnsiColor::Cyan => anstyle::Color::Ansi(anstyle::AnsiColor::BrightCyan),
+                            anstyle::AnsiColor::White => anstyle::Color::Ansi(anstyle::AnsiColor::BrightWhite),
+                            other => anstyle::Color::Ansi(other),
+                        },
+                        other => other,
+                    });
+                    let bg = style.get_bg_color();
+                    let new_style = style.fg_color(fg).bg_color(bg);
+                    (new_style, text)
+                })
+                .collect()
+        })
 }
 
 pub(crate) fn render_diff_content_segments(

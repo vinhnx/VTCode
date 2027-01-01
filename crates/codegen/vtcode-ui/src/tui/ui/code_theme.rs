@@ -183,7 +183,7 @@ pub(super) fn canonical_name(name: &str) -> &str {
 mod tests {
     use super::*;
     use crate::theme::{active_theme_id, set_active_theme};
-    use crate::tui::ui::syntax_highlight::{get_active_syntax_theme, highlight_code_to_segments};
+    use crate::tui::ui::syntax_highlight::get_active_syntax_theme;
 
     fn config(theme: &str, light: &str, dark: &str) -> SyntaxHighlightingConfig {
         SyntaxHighlightingConfig {
@@ -256,7 +256,9 @@ mod tests {
         }
         let colors = code_theme("vscode-dark").expect("in the catalog").colors;
         let color_of = |language: &str, code: &str, token: &str| {
-            let segments = highlight_code_to_segments(code, Some(language), "vscode-dark");
+            let segments =
+                crate::tui::ui::syntax_highlight::highlight_code_to_line_segments(code, Some(language), "vscode-dark")
+                    .concat();
             let (style, _) = segments
                 .iter()
                 .find(|(_, text)| text.trim() == token)

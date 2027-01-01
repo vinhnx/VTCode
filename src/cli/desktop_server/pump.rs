@@ -604,11 +604,11 @@ async fn publish_interaction_for_runtime(
                 })
                 .collect(),
             selected_choice_id: step.selected_choice_id.clone(),
-            allow_freeform: step.allow_freeform,
-            freeform_label: step.freeform_label.clone(),
-            freeform_placeholder: step.freeform_placeholder.clone(),
-            freeform_default: step.freeform_default.clone(),
-            mask_input: step.mask_input,
+            allow_freeform: step.freeform.is_some(),
+            freeform_label: step.freeform.as_ref().and_then(|freeform| freeform.label.clone()),
+            freeform_placeholder: step.freeform.as_ref().and_then(|freeform| freeform.placeholder.clone()),
+            freeform_default: step.freeform.as_ref().and_then(|freeform| freeform.default.clone()),
+            mask_input: step.freeform.as_ref().is_some_and(|freeform| freeform.mask),
         })
         .collect::<Vec<_>>();
     let choices = steps.first().map(|step| step.choices.clone()).unwrap_or_default();

@@ -50,7 +50,7 @@ impl MessageStyle {
     }
 
     /// Get the indentation string for this message style
-    pub fn indent(self) -> &'static str {
+    pub(crate) fn indent(self) -> &'static str {
         match self {
             Self::Response | Self::Tool => "  ",
             Self::Reasoning => "  ❋ ",
@@ -61,7 +61,7 @@ impl MessageStyle {
     }
 
     /// Map MessageStyle to InlineMessageKind for TUI integration
-    pub fn message_kind(self) -> InlineMessageKind {
+    pub(crate) fn message_kind(self) -> InlineMessageKind {
         match self {
             Self::Info | Self::Hint => InlineMessageKind::Info,
             Self::Error => InlineMessageKind::Error,

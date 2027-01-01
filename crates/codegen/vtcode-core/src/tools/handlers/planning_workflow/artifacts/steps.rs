@@ -243,7 +243,7 @@ fn split_top_level_bracket_items(body: &str) -> Vec<String> {
 /// then fails verification as `verification item 1 must be a concrete
 /// command or check` (session `session-vtcode-20260914T031505Z_075199-09813`,
 /// step 4). Quote tracking keeps such commands intact.
-pub fn split_bracket_items(body: &str) -> Vec<String> {
+pub(super) fn split_bracket_items(body: &str) -> Vec<String> {
     let mut items = Vec::new();
     let mut current = String::with_capacity(body.len());
     let mut in_single = false;

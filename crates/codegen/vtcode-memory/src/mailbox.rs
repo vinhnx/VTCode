@@ -52,7 +52,7 @@ pub const MIN_TTL_SECS: i64 = 60;
 /// Maximum message time-to-live in seconds.
 pub const MAX_TTL_SECS: i64 = 86_400;
 /// How long acknowledged/expired messages are kept for audit, in seconds.
-pub const READ_RETENTION_SECS: i64 = 7 * 86_400;
+const READ_RETENTION_SECS: i64 = 7 * 86_400;
 
 /// Kind of a mailbox message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,7 +152,8 @@ impl NewMail {
     }
 
     /// A fire-and-forget notice.
-    pub fn notice(to_session: &str, text: &str, ttl_secs: Option<i64>) -> Result<Self, SessionStoreError> {
+    #[cfg(test)]
+    pub(crate) fn notice(to_session: &str, text: &str, ttl_secs: Option<i64>) -> Result<Self, SessionStoreError> {
         validate_session_id(to_session)?;
         validate_text("notice text", text)?;
         Ok(Self {
@@ -209,7 +210,7 @@ pub struct InboxDrain {
     /// Ids of expired messages moved to the read archive.
     pub expired_ids: Vec<String>,
     /// Count of malformed files quarantined to the read archive.
-    pub quarantined: u64,
+    pub(crate) quarantined: u64,
 }
 
 fn validate_session_id(session: &str) -> Result<(), SessionStoreError> {

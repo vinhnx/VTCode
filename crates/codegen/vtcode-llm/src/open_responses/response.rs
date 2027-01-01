@@ -250,19 +250,6 @@ pub fn generate_item_id() -> String {
     format!("item_{count}")
 }
 
-/// Generates a unique content part ID.
-#[expect(
-    dead_code,
-    reason = "Intentional compatibility, platform, test, or API-shape suppression."
-)]
-pub fn generate_content_part_id() -> String {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-
-    let count = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!("cp_{count}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -25,29 +25,29 @@ pub(super) struct AssembledLlmRequest {
 /// Mutable retry-loop state carried across attempts.
 pub(super) struct LlmRetryState {
     pub(super) max_retries: usize,
-    pub(super) action_suggestion: String,
+    action_suggestion: String,
     pub(super) use_streaming: bool,
-    pub(super) llm_result: Result<(uni::LLMResponse, bool)>,
-    pub(super) attempts_made: usize,
-    pub(super) provider_dispatches: usize,
-    pub(super) stream_fallback_used: bool,
-    pub(super) compacted_tool_retry_used: bool,
-    pub(super) dropped_previous_response_id_for_retry: bool,
-    pub(super) tool_history_repair_attempted: bool,
-    pub(super) last_error_retryable: Option<bool>,
-    pub(super) last_error_preview: Option<String>,
-    pub(super) last_error_category: Option<vtcode_commons::ErrorCategory>,
+    llm_result: Result<(uni::LLMResponse, bool)>,
+    attempts_made: usize,
+    provider_dispatches: usize,
+    stream_fallback_used: bool,
+    compacted_tool_retry_used: bool,
+    dropped_previous_response_id_for_retry: bool,
+    tool_history_repair_attempted: bool,
+    last_error_retryable: Option<bool>,
+    last_error_preview: Option<String>,
+    last_error_category: Option<vtcode_commons::ErrorCategory>,
     /// Wait the provider asked for in the last error (`Retry-After`).
-    pub(super) last_retry_after: Option<Duration>,
+    last_retry_after: Option<Duration>,
     pub(super) attempt: usize,
-    pub(super) recovery_dispatches: usize,
+    recovery_dispatches: usize,
     #[cfg(debug_assertions)]
     pub(super) request_timer: Instant,
 }
 
 impl LlmRetryState {
-    pub(super) fn new(ctx: &TurnProcessingContext<'_>, use_streaming: bool) -> Self {
-        let max_retries = llm_retry_attempts(ctx.vt_cfg.map(|cfg| cfg.agent.max_task_retries));
+    pub(super) fn new(ctx: &TurnContext<'_>, use_streaming: bool) -> Self {
+        let max_retries = llm_retry_attempts(ctx.vt_cfg.as_ref().map(|cfg| cfg.agent.max_task_retries));
         let max_retries = if ctx.is_planning_active() && ctx.plan_session.recovery.research_closed {
             let available = vtcode_core::exec::events::planning::PlanningRecoverySnapshot::MAX_REQUESTS
                 .saturating_sub(ctx.plan_session.recovery.requests_used)
@@ -90,8 +90,8 @@ pub(super) enum LoopHeadFlow {
 pub(super) struct AttemptPrep {
     pub(super) spinner: PlaceholderSpinner,
     pub(super) attempt_started_at: Instant,
-    pub(super) has_post_tool_context: bool,
-    pub(super) preserve_structured_post_tool_context: bool,
+    has_post_tool_context: bool,
+    preserve_structured_post_tool_context: bool,
 }
 
 /// Outcome of applying one attempt's result.
@@ -109,7 +109,7 @@ pub(super) enum AttemptContinuation {
 )]
 #[allow(unused_mut, reason = "request is repaired under cfg(test) only")]
 pub(super) async fn assemble_llm_request(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     step_count: usize,
     active_model: &str,
     max_tokens_opt: Option<u32>,
@@ -130,7 +130,7 @@ pub(super) async fn assemble_llm_request(
     );
 
     ctx.renderer
-        .set_reasoning_visible(resolve_reasoning_visibility(ctx.vt_cfg, turn_snapshot.capabilities.reasoning));
+        .set_reasoning_visible(resolve_reasoning_visibility(ctx.vt_cfg.as_ref(), turn_snapshot.capabilities.reasoning));
     let mut use_streaming = turn_snapshot.capabilities.streaming;
     ctx.handle
         .set_progress_phase(vtcode_commons::ui_protocol::ProgressPhase::PreparingContext);
@@ -174,7 +174,7 @@ pub(super) async fn assemble_llm_request(
 }
 
 pub(super) async fn admit_attempt(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     turn_snapshot: &TurnRequestSnapshot,
     active_model: &str,
     state: &mut LlmRetryState,
@@ -268,7 +268,7 @@ pub(super) async fn admit_attempt(
     reason = "attempt preparation joins context, snapshot, request, and retry state"
 )]
 pub(super) async fn prepare_attempt(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     turn_snapshot: &TurnRequestSnapshot,
     state: &mut LlmRetryState,
     request: &mut uni::LLMRequest,
@@ -293,7 +293,7 @@ pub(super) async fn prepare_attempt(
         spinner_msg,
     );
     if has_tools {
-        _spinner.set_defer_restore(true);
+        _spinner.set_defer_restore();
     }
     task::yield_now().await;
     let attempt_started_at = Instant::now();
@@ -345,14 +345,12 @@ pub(super) async fn prepare_attempt(
 }
 
 pub(super) fn record_attempt_outcome(
-    ctx: &mut TurnProcessingContext<'_>,
-    active_model: &str,
+    ctx: &mut TurnContext<'_>,
     state: &LlmRetryState,
     step_result: &Result<(uni::LLMResponse, bool)>,
     attempt_started_at: Instant,
     step_count: usize,
 ) {
-    let attempt_elapsed = attempt_started_at.elapsed();
     if !state.use_streaming
         && let Ok((response, _)) = &step_result
     {
@@ -365,15 +363,6 @@ pub(super) fn record_attempt_outcome(
                 .set_progress_phase(vtcode_commons::ui_protocol::ProgressPhase::ReceivingResponse);
         }
     }
-    match &step_result {
-        Ok((response, _)) => {
-            ctx.telemetry
-                .record_llm_request(active_model, attempt_elapsed, response.usage.as_ref());
-        }
-        Err(_) => {
-            ctx.telemetry.record_llm_request(active_model, attempt_elapsed, None);
-        }
-    }
 }
 
 #[allow(
@@ -381,7 +370,7 @@ pub(super) fn record_attempt_outcome(
     reason = "outcome application joins context, snapshot, request, state, and preparation"
 )]
 pub(super) async fn apply_attempt_outcome(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     turn_snapshot: &TurnRequestSnapshot,
     active_model: &str,
     state: &mut LlmRetryState,
@@ -396,7 +385,6 @@ pub(super) async fn apply_attempt_outcome(
             update_previous_response_chain_after_success_shared(
                 ctx.session_stats,
                 &turn_snapshot.provider_name,
-                turn_snapshot.capabilities.responses_compaction,
                 active_model,
                 response.request_id.as_deref(),
                 Arc::clone(continuation_messages),
@@ -611,7 +599,7 @@ pub(super) async fn apply_attempt_outcome(
 }
 
 pub(super) fn finalize_llm_request(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     turn_snapshot: &TurnRequestSnapshot,
     active_model: &str,
     state: &mut LlmRetryState,

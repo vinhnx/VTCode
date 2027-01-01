@@ -21,22 +21,22 @@ use vtcode_commons::walk::{entry_is_dir, entry_is_file};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiscoveryConfig {
     /// Search paths for traditional skills
-    pub skill_paths: Vec<PathBuf>,
+    pub(crate) skill_paths: Vec<PathBuf>,
 
     /// Search paths for CLI tools
-    pub tool_paths: Vec<PathBuf>,
+    pub(crate) tool_paths: Vec<PathBuf>,
 
     /// Auto-discover system tools
-    pub auto_discover_system_tools: bool,
+    pub(crate) auto_discover_system_tools: bool,
 
     /// Maximum depth for recursive directory scanning
-    pub max_depth: usize,
+    pub(crate) max_depth: usize,
 
     /// File patterns to consider as skills
-    pub skill_patterns: Vec<String>,
+    pub(crate) skill_patterns: Vec<String>,
 
     /// Tool file patterns
-    pub tool_patterns: Vec<String>,
+    pub(crate) tool_patterns: Vec<String>,
 }
 
 impl Default for DiscoveryConfig {
@@ -77,9 +77,9 @@ pub struct DiscoveryResult {
 pub struct DiscoveryStats {
     pub directories_scanned: usize,
     pub files_checked: usize,
-    pub skills_found: usize,
-    pub tools_found: usize,
-    pub errors_encountered: usize,
+    pub(crate) skills_found: usize,
+    pub(crate) tools_found: usize,
+    pub(crate) errors_encountered: usize,
     pub discovery_time_ms: u64,
 }
 
@@ -95,7 +95,7 @@ impl SkillDiscovery {
     }
 
     /// Create new discovery engine with custom configuration
-    pub fn with_config(config: DiscoveryConfig) -> Self {
+    pub(crate) fn with_config(config: DiscoveryConfig) -> Self {
         Self { config }
     }
 }
@@ -212,11 +212,11 @@ impl SkillDiscovery {
 
                     match parse_skill_file(&path) {
                         Ok((manifest, _instructions)) => {
-                            skills.push(SkillContext::MetadataOnly(manifest, path.to_path_buf()));
+                            skills.push(SkillContext { manifest, path: path.to_path_buf() });
                             stats.skills_found += 1;
                             let skill_name = skills
                                 .last()
-                                .map(|ctx| ctx.manifest().name.clone())
+                                .map(|ctx| ctx.manifest.name.clone())
                                 .unwrap_or_else(|| "<unknown>".to_string());
                             info!("Discovered skill: {} from {}", skill_name, path.display());
                         }

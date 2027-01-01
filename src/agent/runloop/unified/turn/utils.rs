@@ -1,10 +1,9 @@
-use anyhow::Result;
 use vtcode_core::config::constants::output_limits;
 use vtcode_core::hooks::{HookMessage, HookMessageLevel};
 use vtcode_core::llm::provider as uni;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
-pub(crate) fn render_hook_messages(renderer: &mut AnsiRenderer, messages: &[HookMessage]) -> Result<()> {
+pub(crate) fn render_hook_messages(renderer: &mut AnsiRenderer, messages: &[HookMessage]) {
     for message in messages {
         let text = message.text.trim();
         if text.is_empty() {
@@ -17,10 +16,11 @@ pub(crate) fn render_hook_messages(renderer: &mut AnsiRenderer, messages: &[Hook
             HookMessageLevel::Error => MessageStyle::Error,
         };
 
-        renderer.line(style, text)?;
+        // Rendering is cosmetic; a failed render must not stop the turn. Log and continue.
+        if let Err(err) = renderer.line(style, text) {
+            tracing::warn!(error = %err, "Failed to render lifecycle hook message");
+        }
     }
-
-    Ok(())
 }
 
 pub(crate) fn append_additional_context(history: &mut Vec<uni::Message>, additional_context: Vec<String>) {
@@ -156,5 +156,24 @@ mod tests {
         assert_eq!(history[1].get_text_content().as_ref(), "keep me");
         assert_eq!(history[2].role, uni::MessageRole::System);
         assert_eq!(history[2].get_text_content().as_ref(), "also keep me");
+    }
+
+    #[test]
+    fn hook_warning_keeps_warning_severity_and_redacts_operational_details() {
+        use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+        let mut renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
+        render_hook_messages(
+            &mut renderer,
+            &[HookMessage::warning(
+                "Hook needs attention\npassword=hook-private-secret",
+            )],
+        );
+        let InlineCommand::Diagnostic(diagnostic) = receiver.try_recv().unwrap() else {
+            panic!("canonical hook warning");
+        };
+        assert_eq!(diagnostic.severity, vtcode_commons::diagnostics::DiagnosticSeverity::Warning);
+        assert_eq!(diagnostic.summary, "Hook needs attention");
+        assert!(!diagnostic.agent_details.contains("hook-private-secret"));
     }
 }

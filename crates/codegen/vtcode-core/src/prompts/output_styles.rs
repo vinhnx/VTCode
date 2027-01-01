@@ -8,13 +8,13 @@ pub struct OutputStyleApplier {
 }
 
 impl OutputStyleApplier {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             manager: Arc::new(RwLock::new(OutputStyleManager::new())),
         }
     }
 
-    pub async fn load_styles_from_config(&self, _config: &VTCodeConfig, workspace: &Path) -> anyhow::Result<()> {
+    pub(crate) async fn load_styles_from_config(&self, workspace: &Path) -> anyhow::Result<()> {
         let output_styles_dir = workspace.join(".vtcode").join("output-styles");
         let manager = OutputStyleManager::load_from_directory(&output_styles_dir)?;
 
@@ -26,7 +26,7 @@ impl OutputStyleApplier {
         Ok(())
     }
 
-    pub async fn apply_style(&self, style_name: &str, base_prompt: &str, config: &VTCodeConfig) -> String {
+    pub(crate) async fn apply_style(&self, style_name: &str, base_prompt: &str, config: &VTCodeConfig) -> String {
         let guard = self.manager.read().await;
 
         if let Some(style) = guard.get_style(style_name) {

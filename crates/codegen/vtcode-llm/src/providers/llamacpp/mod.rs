@@ -298,7 +298,7 @@ impl LLMClient for LlamaCppProvider {
 // can call it as `super::looks_like_local_model_path` without going through
 // the provider type. This keeps the policy decision owned by the provider
 // module while letting the startup seam stay stateless.
-pub(super) fn looks_like_local_model_path(value: &str) -> bool {
+fn looks_like_local_model_path(value: &str) -> bool {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return false;

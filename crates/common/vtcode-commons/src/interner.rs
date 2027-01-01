@@ -38,7 +38,8 @@ impl StringId {
 
     /// Get the raw u32 value.
     #[inline]
-    pub const fn as_u32(self) -> u32 {
+    #[cfg(test)]
+    const fn as_u32(self) -> u32 {
         self.0
     }
 }
@@ -73,16 +74,6 @@ impl StringInterner {
         Self::default()
     }
 
-    /// Create an interner with pre-allocated capacity.
-    #[must_use]
-    pub fn with_capacity(string_bytes: usize, num_strings: usize) -> Self {
-        Self {
-            arena: Vec::with_capacity(string_bytes),
-            lookup: U64NoHashMap::with_capacity_and_hasher(num_strings, rustc_hash::FxBuildHasher),
-            offsets: Vec::with_capacity(num_strings),
-        }
-    }
-
     /// Intern a byte string, returning its StringId.
     fn intern_bytes(&mut self, s: &[u8]) -> StringId {
         let hash = Self::hash_bytes(s);
@@ -113,25 +104,6 @@ impl StringInterner {
         self.intern_bytes(s.as_bytes())
     }
 
-    /// Get the StringId for a byte string without interning it.
-    pub fn get_bytes_id(&self, s: &[u8]) -> Option<StringId> {
-        let hash = Self::hash_bytes(s);
-        if let Some(ids) = self.lookup.get(&hash) {
-            for &id in ids {
-                if self.get_bytes(id) == Some(s) {
-                    return Some(id);
-                }
-            }
-        }
-        None
-    }
-
-    /// Get the StringId for a UTF-8 string without interning it.
-    #[inline]
-    pub fn get_id(&self, s: &str) -> Option<StringId> {
-        self.get_bytes_id(s.as_bytes())
-    }
-
     /// Get the raw bytes for a StringId.
     ///
     /// The range check lives here and not only at interning time: `get` is
@@ -151,7 +123,8 @@ impl StringInterner {
 
     /// Number of interned strings.
     #[inline]
-    pub fn len(&self) -> usize {
+    #[cfg(test)]
+    fn len(&self) -> usize {
         self.offsets.len()
     }
 
@@ -191,14 +164,6 @@ mod tests {
         let mut interner = StringInterner::new();
         let id1 = interner.intern_bytes(b"hello");
         assert_eq!(interner.get(id1), Some("hello"));
-    }
-
-    #[test]
-    fn test_get_id() {
-        let mut interner = StringInterner::new();
-        let id_src = interner.intern("src");
-        assert_eq!(interner.get_id("src"), Some(id_src));
-        assert_eq!(interner.get_id("nonexistent"), None);
     }
 
     #[test]
@@ -255,7 +220,6 @@ mod tests {
             }
             let id = interner.intern(&s);
             assert_eq!(interner.get(id), Some(s.as_str()), "round trip for {s:?}");
-            assert_eq!(interner.get_id(&s), Some(id), "lookup for {s:?}");
             match oracle.iter().find(|(known, _)| *known == s) {
                 Some((_, known_id)) => assert_eq!(id, *known_id, "dedup for {s:?}"),
                 None => oracle.push((s, id)),

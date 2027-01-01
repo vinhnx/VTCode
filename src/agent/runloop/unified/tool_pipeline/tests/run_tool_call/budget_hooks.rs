@@ -12,7 +12,6 @@ async fn test_run_tool_call_unknown_tool_failure() {
     }
 
     let result_cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(10)));
-    let decision_ledger = Arc::new(tokio::sync::RwLock::new(DecisionTracker::new()));
     let mut session_stats = crate::agent::runloop::unified::state::SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -30,7 +29,6 @@ async fn test_run_tool_call_unknown_tool_failure() {
         &result_cache,
         &permission_cache_arc,
         &test_ctx.permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,
@@ -64,7 +62,6 @@ async fn test_run_tool_call_has_no_call_count_gate() {
 
     let permission_cache_arc = Arc::new(tokio::sync::RwLock::new(ToolPermissionCache::new()));
     let result_cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(10)));
-    let decision_ledger = Arc::new(tokio::sync::RwLock::new(DecisionTracker::new()));
     let mut session_stats = crate::agent::runloop::unified::state::SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -86,7 +83,6 @@ async fn test_run_tool_call_has_no_call_count_gate() {
         &result_cache,
         &permission_cache_arc,
         &test_ctx.permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,
@@ -155,7 +151,6 @@ async fn test_run_tool_call_hook_deny_blocks_before_safety() {
 
     let permission_cache_arc = Arc::new(tokio::sync::RwLock::new(ToolPermissionCache::new()));
     let result_cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(10)));
-    let decision_ledger = Arc::new(tokio::sync::RwLock::new(DecisionTracker::new()));
     let mut session_stats = crate::agent::runloop::unified::state::SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -173,7 +168,6 @@ async fn test_run_tool_call_hook_deny_blocks_before_safety() {
         &result_cache,
         &permission_cache_arc,
         &test_ctx.permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,
@@ -225,11 +219,7 @@ async fn test_run_tool_call_hook_rewrite_runs_hooks_exactly_once() {
         lifecycle: LifecycleHooksConfig {
             pre_tool_use: vec![HookGroupConfig {
                 matcher: Some("read_file".into()),
-                hooks: vec![HookCommandConfig {
-                    kind: Default::default(),
-                    command: hook_script,
-                    timeout_seconds: None,
-                }],
+                hooks: vec![HookCommandConfig { command: hook_script, ..Default::default() }],
             }],
             ..Default::default()
         },
@@ -247,7 +237,6 @@ async fn test_run_tool_call_hook_rewrite_runs_hooks_exactly_once() {
 
     let permission_cache_arc = Arc::new(tokio::sync::RwLock::new(ToolPermissionCache::new()));
     let result_cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(10)));
-    let decision_ledger = Arc::new(tokio::sync::RwLock::new(DecisionTracker::new()));
     let mut session_stats = crate::agent::runloop::unified::state::SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -265,7 +254,6 @@ async fn test_run_tool_call_hook_rewrite_runs_hooks_exactly_once() {
         &result_cache,
         &permission_cache_arc,
         &test_ctx.permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,

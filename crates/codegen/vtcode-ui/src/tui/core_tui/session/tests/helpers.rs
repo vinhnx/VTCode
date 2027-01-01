@@ -2,19 +2,19 @@
     missing_docs,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
-pub use super::super::Session;
 use super::super::TranscriptLine;
 pub use crate::tui::config::constants::ui;
 pub use crate::tui::core_tui::app::session::AppSession;
 pub use crate::tui::core_tui::app::types as app_types;
 pub use crate::tui::core_tui::session::terminal_capabilities;
-pub use crate::tui::core_tui::types::{InlineCommand, InlineEvent};
+pub(crate) use crate::tui::core_tui::types::TransientRequest;
 pub use crate::tui::core_tui::types::{
-    InlineHeaderBadge, InlineHeaderStatusBadge, InlineHeaderStatusTone, InlineLinkTarget, InlineListItem,
+    Freeform, InlineHeaderBadge, InlineHeaderStatusBadge, InlineHeaderStatusTone, InlineLinkTarget, InlineListItem,
     InlineListSearchConfig, InlineListSelection, InlineSegment, InlineTextStyle, InlineTheme, ListOverlayRequest,
-    LocalAgentEntry, OverlayEvent, OverlayHotkey, OverlayHotkeyAction, OverlayHotkeyKey, OverlayRequest,
-    OverlaySubmission, WizardModalMode, WizardOverlayRequest, WizardStep,
+    LocalAgentEntry, TransientEvent, TransientHotkey, TransientHotkeyAction, TransientHotkeyKey, TransientSubmission,
+    WizardModalMode, WizardOverlayRequest, WizardStep,
 };
+pub use crate::tui::core_tui::types::{InlineCommand, InlineEvent};
 pub use crate::tui::core_tui::widgets::TranscriptWidget;
 pub use crate::tui::ui::tui::session::message::RenderedTranscriptLink;
 pub use anstyle::Color as AnsiColorEnum;
@@ -95,8 +95,8 @@ pub(crate) fn themed_inline_colors() -> InlineTheme {
     }
 }
 
-pub(crate) fn session_with_input(input: &str, cursor: usize) -> Session {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS * 2);
+pub(crate) fn session_with_input(input: &str, cursor: usize) -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS * 2);
     session.set_input(input.to_string());
     session.set_cursor(cursor);
     session
@@ -110,37 +110,8 @@ pub(crate) fn app_session_with_input(input: &str, cursor: usize) -> AppSession {
 }
 
 pub(crate) fn left_click_session(
-    session: &mut Session,
-    events: &UnboundedSender<InlineEvent>,
-    column: u16,
-    row: u16,
-    modifiers: KeyModifiers,
-) {
-    session.handle_event(
-        CrosstermEvent::Mouse(MouseEvent {
-            kind: MouseEventKind::Down(MouseButton::Left),
-            column,
-            row,
-            modifiers,
-        }),
-        events,
-        None,
-    );
-    session.handle_event(
-        CrosstermEvent::Mouse(MouseEvent {
-            kind: MouseEventKind::Up(MouseButton::Left),
-            column,
-            row,
-            modifiers,
-        }),
-        events,
-        None,
-    );
-}
-
-pub(crate) fn left_click_app_session(
     session: &mut AppSession,
-    events: &UnboundedSender<app_types::InlineEvent>,
+    events: &UnboundedSender<InlineEvent>,
     column: u16,
     row: u16,
     modifiers: KeyModifiers,
@@ -258,15 +229,15 @@ pub(crate) fn load_app_file_palette(session: &mut AppSession, files: Vec<String>
         }
     });
 
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::FilePalette(app_types::FilePaletteTransientRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::FilePalette(app_types::FilePaletteTransientRequest {
             dir_lister,
             workspace,
             visible: None,
         })),
     });
     // Mirror the runtime: the recursive index is delivered after configuration.
-    session.handle_command(app_types::InlineCommand::UpdateFilePaletteSearch { files });
+    session.handle_command(InlineCommand::UpdateFilePaletteSearch { files });
 }
 
 pub(crate) fn session_with_slash_palette_commands() -> AppSession {
@@ -288,38 +259,25 @@ pub(crate) fn session_with_slash_palette_commands() -> AppSession {
     )
 }
 
-pub(crate) fn show_basic_list_overlay(session: &mut Session) {
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::List(ListOverlayRequest {
-            title: "Pick one".to_string(),
-            lines: vec!["Choose an option".to_string()],
-            footer_hint: None,
-            items: vec![
-                InlineListItem {
-                    title: "Option A".to_string(),
-                    subtitle: None,
-                    badge: None,
-                    indent: 0,
-                    selection: Some(InlineListSelection::SlashCommand("a".to_string())),
-                    search_value: None,
-                    ..Default::default()
-                },
-                InlineListItem {
-                    title: "Option B".to_string(),
-                    subtitle: None,
-                    badge: None,
-                    indent: 0,
-                    selection: Some(InlineListSelection::SlashCommand("b".to_string())),
-                    search_value: None,
-                    ..Default::default()
-                },
-            ],
-            selected: Some(InlineListSelection::SlashCommand("a".to_string())),
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-        })),
-    });
+pub(crate) fn show_basic_list_overlay(session: &mut AppSession) {
+    session.show_transient(TransientRequest::List(ListOverlayRequest {
+        title: "Pick one".to_string(),
+        lines: vec!["Choose an option".to_string()],
+        items: vec![
+            InlineListItem {
+                title: "Option A".to_string(),
+                selection: Some(InlineListSelection::SlashCommand("a".to_string())),
+                ..Default::default()
+            },
+            InlineListItem {
+                title: "Option B".to_string(),
+                selection: Some(InlineListSelection::SlashCommand("b".to_string())),
+                ..Default::default()
+            },
+        ],
+        selected: Some(InlineListSelection::SlashCommand("a".to_string())),
+        ..Default::default()
+    }));
 }
 
 pub(crate) fn show_diff_overlay(session: &mut AppSession, mode: app_types::DiffPreviewMode) {
@@ -340,7 +298,7 @@ pub(crate) fn show_diff_overlay(session: &mut AppSession, mode: app_types::DiffP
     });
 }
 
-pub(crate) fn visible_transcript(session: &mut Session) -> Vec<String> {
+pub(crate) fn visible_transcript(session: &mut AppSession) -> Vec<String> {
     let backend = TestBackend::new(VIEW_WIDTH, VIEW_ROWS);
     let mut terminal = Terminal::new(backend).expect("failed to create test terminal");
     terminal
@@ -350,7 +308,7 @@ pub(crate) fn visible_transcript(session: &mut Session) -> Vec<String> {
     current_visible_transcript(session)
 }
 
-fn current_visible_transcript(session: &mut Session) -> Vec<String> {
+fn current_visible_transcript(session: &mut AppSession) -> Vec<String> {
     let width = session.transcript_width;
     let viewport = session.viewport_height();
     let offset = session.transcript_view_top;
@@ -381,7 +339,7 @@ fn current_visible_transcript(session: &mut Session) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn rendered_session_lines(session: &mut Session, rows: u16) -> Vec<String> {
+pub(crate) fn rendered_session_lines(session: &mut AppSession, rows: u16) -> Vec<String> {
     session.apply_view_rows(rows);
     let backend = TestBackend::new(VIEW_WIDTH, rows);
     let mut terminal = Terminal::new(backend).expect("failed to create test terminal");
@@ -399,7 +357,7 @@ pub(crate) fn rendered_session_lines(session: &mut Session, rows: u16) -> Vec<St
         .collect()
 }
 
-pub(crate) fn rendered_transcript_widget_lines(session: &mut Session, width: u16, height: u16) -> Vec<String> {
+pub(crate) fn rendered_transcript_widget_lines(session: &mut AppSession, width: u16, height: u16) -> Vec<String> {
     let area = Rect::new(0, 0, width, height);
     let mut buf = Buffer::empty(area);
     TranscriptWidget::new(session).render(area, &mut buf);
@@ -415,7 +373,7 @@ pub(crate) fn rendered_transcript_widget_lines(session: &mut Session, width: u16
         .collect()
 }
 
-pub(crate) fn rendered_transcript_lines(session: &mut Session, rows: u16) -> (Rect, Vec<String>) {
+pub(crate) fn rendered_transcript_lines(session: &mut AppSession, rows: u16) -> (Rect, Vec<String>) {
     session.apply_view_rows(rows);
     let backend = TestBackend::new(VIEW_WIDTH, rows);
     let mut terminal = Terminal::new(backend).expect("failed to create test terminal");
@@ -541,14 +499,11 @@ pub(crate) fn meta_modifier_press_event() -> KeyEvent {
 
 pub(crate) fn request_user_input_step(question_id: &str, label: &str) -> WizardStep {
     WizardStep {
-        multi_select: false,
         title: format!("Question {question_id}"),
         question: format!("Select {question_id}"),
         items: vec![InlineListItem {
             title: label.to_string(),
             subtitle: Some("Option".to_string()),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::RequestUserInputAnswer {
                 question_id: question_id.to_string(),
                 selected: vec![label.to_string()],
@@ -557,26 +512,19 @@ pub(crate) fn request_user_input_step(question_id: &str, label: &str) -> WizardS
             search_value: Some(label.to_string()),
             ..Default::default()
         }],
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: None,
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
+
+        freeform: Some(Freeform::default()),
+        ..WizardStep::default()
     }
 }
 
 pub(crate) fn request_user_input_custom_step(question_id: &str, label: &str, default: &str) -> WizardStep {
     WizardStep {
-        multi_select: false,
         title: format!("Question {question_id}"),
         question: format!("Enter {question_id}"),
         items: vec![InlineListItem {
             title: label.to_string(),
             subtitle: Some("Input".to_string()),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::RequestUserInputAnswer {
                 question_id: question_id.to_string(),
                 selected: vec![],
@@ -585,82 +533,72 @@ pub(crate) fn request_user_input_custom_step(question_id: &str, label: &str, def
             search_value: Some(label.to_string()),
             ..Default::default()
         }],
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some(label.to_string()),
-        freeform_placeholder: Some(default.to_string()),
-        mask_input: false,
-        freeform_default: Some(default.to_string()),
+
+        freeform: Some(Freeform {
+            label: Some(label.to_string()),
+            placeholder: Some(default.to_string()),
+            default: Some(default.to_string()),
+            ..Freeform::default()
+        }),
+        ..WizardStep::default()
     }
 }
 
-pub(crate) fn show_plan_confirmation_overlay(session: &mut Session, plan: app_types::PlanContent) {
+pub(crate) fn show_plan_confirmation_overlay(session: &mut AppSession, plan: app_types::PlanContent) {
     let mut lines: Vec<String> = plan.raw_content.lines().map(|line| line.to_string()).collect();
     if lines.is_empty() && !plan.summary.is_empty() {
         lines.push(plan.summary.clone());
     }
     lines.insert(0, "A plan is ready to execute. Would you like to proceed?".to_string());
 
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::List(ListOverlayRequest {
-            title: "Ready to code?".to_string(),
-            lines,
-            footer_hint: plan
-                .file_path
-                .as_ref()
-                .map(|path| format!("ctrl-g to edit in VS Code · {path}")),
-            items: vec![
-                InlineListItem {
-                    title: "Yes, auto-accept edits".to_string(),
-                    subtitle: Some("Execute with auto-approval.".to_string()),
-                    badge: Some("Recommended".to_string()),
-                    indent: 0,
-                    selection: Some(InlineListSelection::PlanApprovalAutoAccept),
-                    search_value: None,
-                    ..Default::default()
-                },
-                InlineListItem {
-                    title: "Yes, manually approve edits".to_string(),
-                    subtitle: Some("Keep context and confirm each edit before applying.".to_string()),
-                    badge: None,
-                    indent: 0,
-                    selection: Some(InlineListSelection::PlanApprovalExecute),
-                    search_value: None,
-                    ..Default::default()
-                },
-                InlineListItem {
-                    title: "Type feedback to revise the plan".to_string(),
-                    subtitle: Some("Return to planning workflow and refine the plan.".to_string()),
-                    badge: None,
-                    indent: 0,
-                    selection: Some(InlineListSelection::PlanApprovalEditPlan),
-                    search_value: None,
-                    ..Default::default()
-                },
-            ],
-            selected: Some(InlineListSelection::PlanApprovalAutoAccept),
-            search: None,
-            hotkeys: vec![OverlayHotkey {
-                key: OverlayHotkeyKey::CtrlChar('g'),
-                action: OverlayHotkeyAction::LaunchEditor,
-            }],
-            status: None,
-        })),
-    });
+    session.show_transient(TransientRequest::List(ListOverlayRequest {
+        title: "Ready to code?".to_string(),
+        lines,
+        footer_hint: plan
+            .file_path
+            .as_ref()
+            .map(|path| format!("ctrl-g to edit in VS Code · {path}")),
+        items: vec![
+            InlineListItem {
+                title: "Yes, auto-accept edits".to_string(),
+                subtitle: Some("Execute with auto-approval.".to_string()),
+                badge: Some("Recommended".to_string()),
+                selection: Some(InlineListSelection::PlanApprovalAutoAccept),
+                ..Default::default()
+            },
+            InlineListItem {
+                title: "Yes, manually approve edits".to_string(),
+                subtitle: Some("Keep context and confirm each edit before applying.".to_string()),
+                selection: Some(InlineListSelection::PlanApprovalExecute),
+                ..Default::default()
+            },
+            InlineListItem {
+                title: "Type feedback to revise the plan".to_string(),
+                subtitle: Some("Return to planning workflow and refine the plan.".to_string()),
+                selection: Some(InlineListSelection::PlanApprovalEditPlan),
+                ..Default::default()
+            },
+        ],
+        selected: Some(InlineListSelection::PlanApprovalAutoAccept),
+        hotkeys: vec![TransientHotkey {
+            key: TransientHotkeyKey::CtrlChar('g'),
+            action: TransientHotkeyAction::LaunchEditor,
+        }],
+        ..Default::default()
+    }));
 }
 
 // Helper structs and functions for transcript_links tests
 
 pub(crate) struct SessionWithFileLink {
-    pub(crate) session: Session,
+    pub(crate) session: AppSession,
     pub(crate) path: String,
 }
 
 impl SessionWithFileLink {
     pub(crate) fn new() -> Self {
         let path = transcript_file_fixture_absolute_path();
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("Open {path}"))]);
         let _ = visible_transcript(&mut session);
         Self { session, path }
@@ -699,29 +637,19 @@ impl AppSessionWithFileLink {
     }
 }
 
-pub(crate) fn wizard_auth_transient(url: &str) -> app_types::TransientRequest {
-    app_types::TransientRequest::Wizard(app_types::WizardOverlayRequest {
+pub(crate) fn wizard_auth_transient(url: &str) -> TransientRequest {
+    TransientRequest::Wizard(WizardOverlayRequest {
         title: "OpenAI manual callback".to_string(),
         steps: vec![WizardStep {
-            multi_select: false,
             title: "Callback".to_string(),
             question: format!("Open this URL in your browser:\n\n{url}"),
             items: vec![InlineListItem {
                 title: "Submit".to_string(),
                 subtitle: Some("Press Enter to continue.".to_string()),
-                badge: None,
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction("submit".to_string())),
-                search_value: None,
                 ..Default::default()
             }],
-            completed: false,
-            answer: None,
-            allow_freeform: false,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+            ..WizardStep::default()
         }],
         current_step: 0,
         search: None,
@@ -729,30 +657,23 @@ pub(crate) fn wizard_auth_transient(url: &str) -> app_types::TransientRequest {
     })
 }
 
-pub(crate) fn list_auth_overlay(url: &str) -> OverlayRequest {
-    OverlayRequest::List(ListOverlayRequest {
+pub(crate) fn list_auth_overlay(url: &str) -> TransientRequest {
+    TransientRequest::List(ListOverlayRequest {
         title: format!("Authorize with {url}"),
         lines: vec![format!("Open this URL in your browser:\n{url}")],
-        footer_hint: None,
         items: vec![InlineListItem {
             title: "Continue".to_string(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::SlashCommand("continue".to_string())),
-            search_value: None,
             ..Default::default()
         }],
         selected: Some(InlineListSelection::SlashCommand("continue".to_string())),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
+        ..Default::default()
     })
 }
 
 // Helpers for queue_inputs tests
 
-pub(crate) fn set_busy_status(session: &mut Session) {
+pub(crate) fn set_busy_status(session: &mut AppSession) {
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running tool: code_search".to_string()),
         right: None,
@@ -760,18 +681,18 @@ pub(crate) fn set_busy_status(session: &mut Session) {
 }
 
 pub(crate) fn set_app_session_busy_status(session: &mut AppSession) {
-    session.handle_command(app_types::InlineCommand::SetInputStatus {
+    session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running tool: code_search".to_string()),
         right: None,
     });
 }
 
-pub(crate) fn set_queued_inputs(session: &mut Session, entries: Vec<String>) {
+pub(crate) fn set_queued_inputs(session: &mut AppSession, entries: Vec<String>) {
     session.handle_command(InlineCommand::SetQueuedInputs { entries: queued_test_snapshots(entries) });
 }
 
 pub(crate) fn set_app_session_queued_inputs(session: &mut AppSession, entries: Vec<String>) {
-    session.handle_command(app_types::InlineCommand::SetQueuedInputs { entries: queued_test_snapshots(entries) });
+    session.handle_command(InlineCommand::SetQueuedInputs { entries: queued_test_snapshots(entries) });
 }
 
 fn queued_test_snapshots(entries: Vec<String>) -> Vec<crate::tui::queue::QueueEntrySnapshot> {

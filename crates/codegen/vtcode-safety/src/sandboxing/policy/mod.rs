@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 pub(super) mod seccomp;
 
-pub use seccomp::{BLOCKED_SYSCALLS, SeccompProfile};
+pub use seccomp::SeccompProfile;
 
 /// A root directory that may be written to under the sandbox policy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -42,7 +42,7 @@ pub struct NetworkAllowlistEntry {
     pub(crate) port: u16,
     /// Protocol (tcp or udp, defaults to tcp)
     #[serde(default = "default_protocol")]
-    pub(crate) protocol: String,
+    protocol: String,
 }
 
 fn default_https_port() -> u16 {
@@ -112,8 +112,7 @@ use paths::USERPROFILE_READ_ROOT_EXCLUSIONS;
 pub(crate) use paths::path_starts_with_case_insensitive;
 use paths::protected_writable_root_sensitive_paths;
 pub use paths::{
-    DEFAULT_SENSITIVE_PATHS, PROTECTED_WRITABLE_ROOT_DIR_NAMES, SensitivePath, default_sensitive_paths,
-    workspace_env_sensitive_paths,
+    PROTECTED_WRITABLE_ROOT_DIR_NAMES, SensitivePath, default_sensitive_paths, workspace_env_sensitive_paths,
 };
 
 /// Resource limits for sandboxed execution.

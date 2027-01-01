@@ -28,8 +28,9 @@ mod errors;
 mod html_preview;
 mod network_guards;
 pub(crate) mod request_budget;
-pub use classify_helpers::extract_http_status;
-pub use domains::{BUILTIN_BLOCKED_DOMAINS, BUILTIN_BLOCKED_PATTERNS, MALICIOUS_PATTERNS};
+pub(crate) use domains::BUILTIN_BLOCKED_DOMAINS;
+pub(crate) use domains::BUILTIN_BLOCKED_PATTERNS;
+pub(crate) use domains::MALICIOUS_PATTERNS;
 use errors::web_fetch_error_response;
 use network_guards::{domain_matches_allowed, extract_domain};
 
@@ -88,15 +89,15 @@ struct WebFetchArgs {
 #[derive(Clone)]
 pub struct WebFetchTool {
     /// Security mode: restricted (blocklist) or whitelist (allowlist)
-    pub mode: vtcode_config::WebFetchMode,
+    pub(crate) mode: vtcode_config::WebFetchMode,
     /// Additional blocked domains (merged with builtin)
-    pub blocked_domains: HashSet<String>,
+    pub(crate) blocked_domains: HashSet<String>,
     /// Additional blocked patterns (merged with builtin)
-    pub blocked_patterns: Vec<String>,
+    pub(crate) blocked_patterns: Vec<String>,
     /// Allowed domains (for exemptions in restricted mode or primary list in whitelist mode)
-    pub allowed_domains: HashSet<String>,
+    pub(crate) allowed_domains: HashSet<String>,
     /// Strict HTTPS-only mode
-    pub strict_https_only: bool,
+    pub(crate) strict_https_only: bool,
 }
 
 struct FetchedWebContent {
@@ -170,7 +171,7 @@ async fn write_to_temp_file(content: &str, url: &str) -> Result<PathBuf> {
 }
 
 /// Clean up old web_fetch temp files.
-pub async fn cleanup_old_web_fetch_temps(max_age_secs: u64) -> Result<usize> {
+pub(crate) async fn cleanup_old_web_fetch_temps(max_age_secs: u64) -> Result<usize> {
     let temp_dir = match web_fetch_temp_dir().await {
         Ok(d) => d,
         Err(_) => return Ok(0),
@@ -223,7 +224,7 @@ impl WebFetchTool {
     }
 
     /// Create a WebFetchTool with custom configuration
-    pub fn with_config(
+    pub(crate) fn with_config(
         mode: vtcode_config::WebFetchMode,
         blocked_domains: Vec<String>,
         blocked_patterns: Vec<String>,
@@ -242,7 +243,7 @@ impl WebFetchTool {
     /// Build a `WebFetchTool` from a `WebFetchConfig` value-object. This is
     /// the entry point the tool registry uses so user-configured
     /// allow/block lists and HTTPS settings actually take effect.
-    pub fn from_config(config: &vtcode_config::WebFetchConfig) -> Self {
+    pub(crate) fn from_config(config: &vtcode_config::WebFetchConfig) -> Self {
         Self::with_config(
             config.mode,
             config.blocked_domains.clone(),

@@ -21,7 +21,7 @@ async fn headless_runtime_preserves_workspace_active_tools_section() {
         "test-key".to_string(),
         workspace.path().to_path_buf(),
         "thread-workspace-guidance".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -71,7 +71,7 @@ async fn headless_planning_prompt_preserves_canonical_contract_at_both_densities
                     "test-key".to_string(),
                     temp.path().to_path_buf(),
                     "thread-planning-contract".to_string(),
-                    RunnerSettings { reasoning_effort: None, verbosity: None },
+                    RunnerSettings::default(),
                     None,
                     ThreadBootstrap::new(None),
                     Some(config),
@@ -128,7 +128,7 @@ async fn bare_runner_registers_skill_tools() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-skill-tools".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -151,7 +151,7 @@ async fn full_auto_allowlist_retains_explicit_internal_tool_without_advertising_
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-allowlist".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -178,7 +178,7 @@ async fn runner_uses_public_tool_resolution_for_validation() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-tool-validation".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -196,7 +196,7 @@ async fn runner_uses_public_tool_resolution_for_validation() {
     assert!(!runner.is_valid_tool(tools::UNIFIED_SEARCH).await);
     assert!(!runner.is_valid_tool("exec_code").await);
 
-    let mut session_state = AgentSessionState::new("thread-tool-validation".to_string(), 1, 8_000);
+    let mut session_state = AgentSessionState::new(1, 8_000);
     let exec_call = runner
         .admit_tool_call(tools::EXEC_COMMAND, json!({ "cmd": "echo hi" }), &mut session_state)
         .expect("exec_command should be admitted by public name");
@@ -219,7 +219,7 @@ async fn build_universal_tools_matches_registry_agent_runner_snapshot() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-tool-snapshot".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -292,7 +292,7 @@ async fn advanced_tool_profile_reaches_agent_runner_catalogue_and_validation() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-advanced-tool-profile".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(config),
@@ -315,7 +315,7 @@ async fn build_universal_tools_uses_override_when_present() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-tool-override".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -344,7 +344,7 @@ async fn active_primary_agent_policy_filters_provider_exposure_and_execution() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-primary-agent-policy".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -367,7 +367,7 @@ async fn active_primary_agent_policy_filters_provider_exposure_and_execution() {
     assert_provider_hides_tool(&snapshot, tools::EXEC_COMMAND);
     assert_provider_hides_tool(&snapshot, tools::WRITE_STDIN);
 
-    let mut session_state = AgentSessionState::new("thread-primary-agent-policy".to_string(), 1, 8_000);
+    let mut session_state = AgentSessionState::new(1, 8_000);
     let denied = runner
         .admit_tool_call(tools::EXEC_COMMAND, json!({ "cmd": "echo denied" }), &mut session_state)
         .expect_err("primary-agent deny should block execution");
@@ -444,7 +444,7 @@ async fn advertisement_and_admission_preserve_global_and_agent_permission_preced
             "test-key".to_string(),
             temp.path().to_path_buf(),
             "thread-permission-precedence".to_string(),
-            RunnerSettings { reasoning_effort: None, verbosity: None },
+            RunnerSettings::default(),
             None,
             ThreadBootstrap::new(None),
             Some(config),
@@ -462,7 +462,7 @@ async fn advertisement_and_admission_preserve_global_and_agent_permission_preced
         });
 
         assert_eq!(runner.is_tool_exposed(tools::EXEC_COMMAND).await, case.exposed);
-        let mut state = AgentSessionState::new("thread-permission-precedence".to_string(), 1, 8_000);
+        let mut state = AgentSessionState::new(1, 8_000);
         assert_eq!(
             runner
                 .admit_tool_call(tools::EXEC_COMMAND, json!({"cmd": "true"}), &mut state)
@@ -487,7 +487,7 @@ async fn advertisement_keeps_multi_action_tools_conservative_with_and_without_an
                 "test-key".to_string(),
                 temp.path().to_path_buf(),
                 "thread-multi-action-permissions".to_string(),
-                RunnerSettings { reasoning_effort: None, verbosity: None },
+                RunnerSettings::default(),
                 None,
                 ThreadBootstrap::new(None),
                 Some(config),
@@ -512,7 +512,7 @@ async fn explicit_tool_policy_deny_filters_runtime_state_and_allowed_tools() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-explicit-policy-deny".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -551,7 +551,7 @@ async fn category_read_deny_filters_advertised_active_tools() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-read-category-deny".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(config),
@@ -575,7 +575,7 @@ async fn category_bash_deny_filters_advertised_active_tools_and_allowed_tools() 
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-bash-category-deny".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(config),
@@ -605,7 +605,7 @@ async fn category_edit_deny_filters_advertised_file_tool_conservatively() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-edit-category-deny".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(config),
@@ -629,7 +629,7 @@ async fn category_write_deny_keeps_edit_only_apply_patch_exposed() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-write-category-deny".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(config),
@@ -654,7 +654,7 @@ async fn webfetch_domain_deny_does_not_filter_code_search() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-webfetch-domain-deny".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(config),
@@ -678,7 +678,7 @@ async fn planning_mode_filters_provider_facing_mutating_tools() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-planning-mode-tools".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(config),
@@ -720,7 +720,7 @@ async fn runner_task_tracker_snapshot_schema_tracks_planning_state() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-task-tracker-schema".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(config),
@@ -747,7 +747,7 @@ async fn active_primary_agent_policy_filters_provider_snapshot_to_allowed_tools(
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-primary-agent-stable-catalogue".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -783,7 +783,7 @@ async fn normalize_tool_args_applies_transform_after_defaults() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-tool-transform".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -796,7 +796,7 @@ async fn normalize_tool_args_applies_transform_after_defaults() {
         serde_json::Value::Object(obj)
     }));
 
-    let mut state = AgentSessionState::new("session".to_string(), 5, 10_000);
+    let mut state = AgentSessionState::new(5, 10_000);
     state.last_dir_path = Some(temp.path().display().to_string());
     let normalized = runner.normalize_tool_args(tools::LIST_FILES, json!({}), &mut state);
 
@@ -813,7 +813,7 @@ async fn review_tool_allowlist_excludes_mutating_and_plan_only_tools() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-review".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -843,7 +843,7 @@ async fn review_tool_allowlist_expands_wildcard_read_only() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-review-wildcard".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -892,7 +892,7 @@ async fn delegated_child_policy_denies_at_concrete_admission() {
         "test-key".to_string(),
         temp.path().to_path_buf(),
         "thread-child-policy".to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(VTCodeConfig::default()),
@@ -901,7 +901,7 @@ async fn delegated_child_policy_denies_at_concrete_admission() {
     .expect("runner");
     runner.set_subagent_mode(true);
 
-    let mut state = AgentSessionState::new("thread-child-policy".to_string(), 1, 8_000);
+    let mut state = AgentSessionState::new(1, 8_000);
     assert!(
         runner
             .admit_tool_call(tools::EXEC_COMMAND, json!({"cmd": "true"}), &mut state)

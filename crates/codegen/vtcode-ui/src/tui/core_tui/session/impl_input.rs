@@ -31,12 +31,6 @@ impl Session {
         self.mark_dirty();
     }
 
-    #[cfg_attr(feature = "profiling", hotpath::measure)]
-    #[cfg(test)]
-    pub(crate) fn process_key(&mut self, key: KeyEvent) -> Option<InlineEvent> {
-        events::process_key(self, key)
-    }
-
     pub fn handle_command(&mut self, command: InlineCommand) {
         let mut command_needs_redraw = true;
 
@@ -104,12 +98,6 @@ impl Session {
             InlineCommand::ReplaceLast { count, kind, lines, link_ranges } => {
                 self.clear_thinking_spinner_if_active(kind);
                 self.replace_last(count, kind, lines, link_ranges);
-                self.request_transcript_clear();
-            }
-            InlineCommand::ReplaceTrailingPty { lines, link_ranges, .. } => {
-                let count = self.trailing_pty_line_count();
-                self.clear_thinking_spinner_if_active(InlineMessageKind::Pty);
-                self.replace_last(count, InlineMessageKind::Pty, lines, link_ranges);
                 self.request_transcript_clear();
             }
             InlineCommand::SetPrompt { prefix, style } => {
@@ -247,16 +235,7 @@ impl Session {
                 self.set_queued_inputs_entries(entries);
                 self.mark_visual_dirty();
             }
-            InlineCommand::SetSubprocessEntries { entries } => {
-                self.subprocess_entries = entries;
-                self.invalidate_sidebar_cache();
-            }
-            InlineCommand::SetGoalTracker(row) => self.set_goal_tracker(row),
             InlineCommand::SetTaskTracker(row) => self.set_task_tracker(row),
-            InlineCommand::SetSubagentPreview { text } => {
-                self.subagent_preview = text.filter(|value| !value.trim().is_empty());
-                self.invalidate_sidebar_cache();
-            }
             InlineCommand::SetPrimaryAgent { name, color } => {
                 self.header_context.primary_agent = name.filter(|value| !value.trim().is_empty());
                 self.header_context.primary_agent_color = color.filter(|value| !value.trim().is_empty());
@@ -267,9 +246,6 @@ impl Session {
             }
             InlineCommand::SetInputEnabled(value) => {
                 self.set_input_enabled(value);
-            }
-            InlineCommand::SetImageInputEnabled(value) => {
-                self.image_input_enabled = value;
             }
             InlineCommand::SetInput(content) => {
                 // Check if the content appears to be an error message
@@ -312,16 +288,32 @@ impl Session {
             InlineCommand::ForceRedraw => {
                 self.mark_dirty();
             }
-            InlineCommand::ShowOverlay { request } => {
-                self.clear_inline_prompt_suggestion();
-                self.show_overlay(*request);
-            }
-            InlineCommand::CloseOverlay => {
-                self.close_overlay();
-            }
             InlineCommand::ClearScreen => {
                 self.clear_screen();
             }
+            // `AppSession` or the host acts on these before they get here.
+            InlineCommand::AppendAside { .. }
+            | InlineCommand::SetSubmissionPhase(_)
+            | InlineCommand::SetContextUsage { .. }
+            | InlineCommand::RecordToolOutput { .. }
+            | InlineCommand::AppendToolOutputLine { .. }
+            | InlineCommand::AppendCompactActivity(_)
+            | InlineCommand::ReplaceCompactActivity(_)
+            | InlineCommand::CollapsePtyBlock(_)
+            | InlineCommand::RecordDiffReview(_)
+            | InlineCommand::FocusTranscriptReview { .. }
+            | InlineCommand::ReplaceTrailingPty { .. }
+            | InlineCommand::SetKeyBindings { .. }
+            | InlineCommand::SetGoalTracker(_)
+            | InlineCommand::SetLocalAgents { .. }
+            | InlineCommand::SetBackgroundTranscript { .. }
+            | InlineCommand::SetActivePlan { .. }
+            | InlineCommand::SetArchivedHistory { .. }
+            | InlineCommand::ApplyEditedDraft { .. }
+            | InlineCommand::ShowTransient { .. }
+            | InlineCommand::CloseTransient
+            | InlineCommand::UpdateFilePaletteSearch { .. }
+            | InlineCommand::SetSlashCommands { .. } => return,
             InlineCommand::SuspendEventLoop
             | InlineCommand::ResumeEventLoop
             | InlineCommand::ClearInputQueue

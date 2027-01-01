@@ -3,9 +3,6 @@
 //! Streaming is modeled as a series of semantic events, not raw text deltas.
 //! Events describe meaningful transitions like state changes or content deltas.
 
-use std::sync::Arc;
-
-use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use super::{ContentPart, OutputItem, Response, ResponseId};
@@ -258,85 +255,6 @@ impl ResponseStreamEvent {
     }
 }
 
-/// Callback type for streaming events.
-#[expect(
-    dead_code,
-    reason = "Intentional compatibility, platform, test, or API-shape suppression."
-)]
-pub type StreamEventCallback = Arc<Mutex<Box<dyn FnMut(&ResponseStreamEvent) + Send>>>;
-
-/// Trait for emitting Open Responses streaming events.
-pub trait StreamEventEmitter: Send {
-    /// Emit a streaming event.
-    fn emit(&mut self, event: ResponseStreamEvent);
-
-    /// Emit a response created event.
-    fn response_created(&mut self, response: Response) {
-        self.emit(ResponseStreamEvent::ResponseCreated { response });
-    }
-
-    /// Emit a response in progress event.
-    fn response_in_progress(&mut self, response: Response) {
-        self.emit(ResponseStreamEvent::ResponseInProgress { response });
-    }
-
-    /// Emit a response completed event.
-    fn response_completed(&mut self, response: Response) {
-        self.emit(ResponseStreamEvent::ResponseCompleted { response });
-    }
-
-    /// Emit a response failed event.
-    fn response_failed(&mut self, response: Response) {
-        self.emit(ResponseStreamEvent::ResponseFailed { response });
-    }
-
-    /// Emit an output item added event.
-    fn output_item_added(&mut self, response_id: &ResponseId, output_index: usize, item: OutputItem) {
-        self.emit(ResponseStreamEvent::OutputItemAdded {
-            response_id: response_id.clone(),
-            output_index,
-            item,
-        });
-    }
-
-    /// Emit an output item done event.
-    fn output_item_done(&mut self, response_id: &ResponseId, output_index: usize, item: OutputItem) {
-        self.emit(ResponseStreamEvent::OutputItemDone {
-            response_id: response_id.clone(),
-            output_index,
-            item,
-        });
-    }
-
-    /// Emit a text delta event.
-    fn output_text_delta(
-        &mut self,
-        response_id: &ResponseId,
-        item_id: &str,
-        output_index: usize,
-        content_index: usize,
-        delta: &str,
-    ) {
-        self.emit(ResponseStreamEvent::OutputTextDelta {
-            response_id: response_id.clone(),
-            item_id: item_id.to_string(),
-            output_index,
-            content_index,
-            delta: delta.to_string(),
-        });
-    }
-
-    /// Emit a reasoning delta event.
-    fn reasoning_delta(&mut self, response_id: &ResponseId, item_id: &str, output_index: usize, delta: &str) {
-        self.emit(ResponseStreamEvent::ReasoningDelta {
-            response_id: response_id.clone(),
-            item_id: item_id.to_string(),
-            output_index,
-            delta: delta.to_string(),
-        });
-    }
-}
-
 /// Vector-based event emitter for collecting events.
 #[derive(Debug, Default)]
 pub struct VecStreamEmitter {
@@ -361,9 +279,82 @@ impl VecStreamEmitter {
     }
 }
 
-impl StreamEventEmitter for VecStreamEmitter {
-    fn emit(&mut self, event: ResponseStreamEvent) {
+impl VecStreamEmitter {
+    /// Append an event.
+    pub(crate) fn emit(&mut self, event: ResponseStreamEvent) {
         self.events.push(event);
+    }
+
+    /// Emit a response created event.
+    pub(crate) fn response_created(&mut self, response: Response) {
+        self.emit(ResponseStreamEvent::ResponseCreated { response });
+    }
+
+    /// Emit a response in progress event.
+    pub(crate) fn response_in_progress(&mut self, response: Response) {
+        self.emit(ResponseStreamEvent::ResponseInProgress { response });
+    }
+
+    /// Emit a response completed event.
+    pub(crate) fn response_completed(&mut self, response: Response) {
+        self.emit(ResponseStreamEvent::ResponseCompleted { response });
+    }
+
+    /// Emit a response failed event.
+    pub(crate) fn response_failed(&mut self, response: Response) {
+        self.emit(ResponseStreamEvent::ResponseFailed { response });
+    }
+
+    /// Emit an output item added event.
+    pub(crate) fn output_item_added(&mut self, response_id: &ResponseId, output_index: usize, item: OutputItem) {
+        self.emit(ResponseStreamEvent::OutputItemAdded {
+            response_id: response_id.clone(),
+            output_index,
+            item,
+        });
+    }
+
+    /// Emit an output item done event.
+    pub(crate) fn output_item_done(&mut self, response_id: &ResponseId, output_index: usize, item: OutputItem) {
+        self.emit(ResponseStreamEvent::OutputItemDone {
+            response_id: response_id.clone(),
+            output_index,
+            item,
+        });
+    }
+
+    /// Emit a text delta event.
+    pub(crate) fn output_text_delta(
+        &mut self,
+        response_id: &ResponseId,
+        item_id: &str,
+        output_index: usize,
+        content_index: usize,
+        delta: &str,
+    ) {
+        self.emit(ResponseStreamEvent::OutputTextDelta {
+            response_id: response_id.clone(),
+            item_id: item_id.to_string(),
+            output_index,
+            content_index,
+            delta: delta.to_string(),
+        });
+    }
+
+    /// Emit a reasoning delta event.
+    pub(crate) fn reasoning_delta(
+        &mut self,
+        response_id: &ResponseId,
+        item_id: &str,
+        output_index: usize,
+        delta: &str,
+    ) {
+        self.emit(ResponseStreamEvent::ReasoningDelta {
+            response_id: response_id.clone(),
+            item_id: item_id.to_string(),
+            output_index,
+            delta: delta.to_string(),
+        });
     }
 }
 

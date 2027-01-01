@@ -9,30 +9,6 @@ use std::fmt;
 
 use crate::sanitizer::sanitize_provider_diagnostic;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BackendKind {
-    Gemini,
-    OpenAI,
-    Anthropic,
-    DeepSeek,
-    Meta,
-    Mistral,
-    OpenRouter,
-    Ollama,
-    LlamaCpp,
-    ZAI,
-    Moonshot,
-    HuggingFace,
-    Minimax,
-    MiMo,
-    Qwen,
-    StepFun,
-    Xai,
-    Nvidia,
-    MergeGateway,
-    Vercel,
-}
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Usage {
     pub prompt_tokens: u32,
@@ -56,7 +32,7 @@ pub struct Usage {
 pub struct UsageTotals {
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
-    pub total_tokens: u32,
+    total_tokens: u32,
     pub cache_read_tokens: u32,
     pub cache_creation_tokens: u32,
 }
@@ -195,34 +171,6 @@ impl Usage {
         } else {
             None
         }
-    }
-
-    #[inline]
-    pub fn is_cache_hit(&self) -> Option<bool> {
-        self.has_any_cache_metrics().then(|| self.cache_read_tokens_or_fallback() > 0)
-    }
-
-    #[inline]
-    pub fn is_cache_miss(&self) -> Option<bool> {
-        self.has_any_cache_metrics()
-            .then(|| self.cache_creation_tokens_or_zero() > 0 && self.cache_read_tokens_or_fallback() == 0)
-    }
-
-    #[inline]
-    pub fn total_cache_tokens(&self) -> u32 {
-        let read = self.cache_read_tokens_or_fallback();
-        let creation = self.cache_creation_tokens_or_zero();
-        read + creation
-    }
-
-    #[inline]
-    pub fn cache_savings_ratio(&self) -> Option<f64> {
-        if !self.has_cache_read_metric() {
-            return None;
-        }
-        let read = self.cache_read_tokens_or_fallback() as f64;
-        let prompt = self.prompt_tokens as f64;
-        if prompt > 0.0 { Some(read / prompt) } else { None }
     }
 }
 

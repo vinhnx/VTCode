@@ -235,7 +235,6 @@ fn fenced_code_uses_the_active_syntax_theme() {
             code,
             Some("rust"),
             syntax_highlight::get_active_syntax_theme(),
-            true,
         )
         .expect("highlighted")
         .into_iter()

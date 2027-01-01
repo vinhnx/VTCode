@@ -3,7 +3,8 @@ mod hook;
 mod restore;
 pub(crate) mod state;
 
-pub use self::error::{TuiPanicGuard, print_error_report};
+pub(crate) use self::error::TuiPanicGuard;
+pub use self::error::print_error_report;
 pub use self::hook::init_panic_hook;
 pub use self::restore::{
     drain_pending_terminal_input, ensure_raw_mode_disabled, finish_deferred_raw_mode_restore, restore_tui,

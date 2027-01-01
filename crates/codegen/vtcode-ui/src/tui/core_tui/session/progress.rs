@@ -80,7 +80,7 @@ impl TransientProgress {
         self.active.map(|current| current.phase.format(self.elapsed_secs))
     }
 
-    pub(crate) fn text_for_width(&self, width: usize) -> Option<String> {
+    fn text_for_width(&self, width: usize) -> Option<String> {
         self.active
             .map(|current| current.phase.format_for_width(self.elapsed_secs, width))
     }

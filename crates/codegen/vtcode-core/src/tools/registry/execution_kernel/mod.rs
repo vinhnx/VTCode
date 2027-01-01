@@ -33,7 +33,7 @@ pub(super) const PATH_ALIAS_KEYS: [&str; 5] = ["path", "file_path", "filepath", 
 /// and `list_files` are offered to models only on
 /// `SessionSurface::ReadOnlyChild`; the rest are always model-hidden. Only names in this allowlist may
 /// fall back to the inventory registration on the harness path; every other
-/// `with_llm_visibility(false)` helper stays inaccessible through the public
+/// `hidden_from_llm(false)` helper stays inaccessible through the public
 /// execution entrypoint. This turns internal dispatch into an explicit,
 /// reviewed surface instead of "any inventory registration not in the public
 /// routes".
@@ -75,12 +75,12 @@ impl DispatchMode {
 pub struct ToolPreflightOutcome {
     pub normalized_tool_name: String,
     pub readonly_classification: bool,
-    pub parallel_safe_after_preflight: bool,
+    pub(crate) parallel_safe_after_preflight: bool,
     pub effective_args: Value,
     /// The intent classified on the validation args that become the executed
     /// text. Consumers must reuse it instead of re-classifying, so planning
     /// enforcement cannot disagree with `readonly_classification`.
-    pub intent: ToolIntent,
+    pub(crate) intent: ToolIntent,
 }
 
 fn required_args_for_tool(tool_name: &str) -> &'static [&'static str] {
@@ -443,7 +443,6 @@ fn resolve_mcp_proxy_dispatch_target(registry: &ToolRegistry) -> Option<Result<S
         .iter()
         .flat_map(|registration| {
             registration
-                .metadata()
                 .aliases()
                 .iter()
                 .find(|alias| alias.starts_with(MCP_QUALIFIED_TOOL_PREFIX))
@@ -462,7 +461,7 @@ fn resolve_mcp_proxy_dispatch_target(registry: &ToolRegistry) -> Option<Result<S
 /// [`HARNESS_DISPATCHABLE_INTERNAL_TOOLS`] AND actually registered in the
 /// inventory. This never exposes the tool publicly; it merely lets the harness
 /// dispatch the intentionally model-hidden file helpers. Any other
-/// `with_llm_visibility(false)` helper (e.g. diagnostics-only tools) is NOT
+/// `hidden_from_llm(false)` helper (e.g. diagnostics-only tools) is NOT
 /// reachable through this path, so registering a new hidden tool cannot silently
 /// widen the harness-dispatchable surface.
 fn resolve_internal_dispatch_tool(registry: &ToolRegistry, name: &str) -> Option<String> {

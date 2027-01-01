@@ -12,10 +12,6 @@ pub struct EvalMetric {
     pub(crate) task_id: String,
 }
 
-pub fn compute_metric(task_id: &str, results: &[EvalRunResult]) -> EvalMetric {
-    compute_metric_with_k(task_id, results, 1).unwrap_or_else(|_| empty_metric(task_id))
-}
-
 /// Compute the combinatorial pass@k and independent reliability pass^k metrics.
 pub fn compute_metric_with_k(task_id: &str, results: &[EvalRunResult], k: u32) -> anyhow::Result<EvalMetric> {
     let total = results.len() as u32;
@@ -31,18 +27,6 @@ pub fn compute_metric_with_k(task_id: &str, results: &[EvalRunResult], k: u32) -
         passed_runs: passed,
         task_id: task_id.into(),
     })
-}
-
-fn empty_metric(task_id: &str) -> EvalMetric {
-    EvalMetric {
-        pass_at_k: 0.0,
-        pass_power_k: 0.0,
-        pass_all_k: 0.0,
-        k: 0,
-        total_runs: 0,
-        passed_runs: 0,
-        task_id: task_id.into(),
-    }
 }
 
 pub fn aggregate_metrics(metrics: &[EvalMetric]) -> EvalMetric {
@@ -75,15 +59,6 @@ pub fn aggregate_metrics(metrics: &[EvalMetric]) -> EvalMetric {
         passed_runs,
         task_id: "aggregate".into(),
     }
-}
-
-/// Compute combinatorial pass@k from sampled attempts.
-pub fn pass_at_k_with_k(results: &[EvalRunResult], k: u32) -> anyhow::Result<f64> {
-    let total = u32::try_from(results.len()).map_err(|_| anyhow::anyhow!("too many evaluation attempts"))?;
-    let passed = u32::try_from(results.iter().filter(|result| result.outcome == RunOutcome::Pass).count())
-        .map_err(|_| anyhow::anyhow!("too many passed attempts"))?;
-    anyhow::ensure!(total > 0 && k > 0 && k <= total, "pass@k requires 1 <= k <= attempts");
-    Ok(pass_at_k_counts(total, passed, k))
 }
 
 fn pass_at_k_counts(total: u32, passed: u32, k: u32) -> f64 {
@@ -123,7 +98,7 @@ mod tests {
     #[test]
     fn compute_metric_pass_at_k() {
         let results = vec![r(RunOutcome::Pass), r(RunOutcome::Fail), r(RunOutcome::Error)];
-        let m = compute_metric("t", &results);
+        let m = compute_metric_with_k("t", &results, 1).expect("metric");
         assert_eq!(m.total_runs, 3);
         assert_eq!(m.passed_runs, 1);
         assert!((m.pass_at_k - 1.0 / 3.0).abs() < 1e-9);
@@ -133,16 +108,9 @@ mod tests {
     #[test]
     fn compute_metric_all_pass() {
         let results = vec![r(RunOutcome::Pass), r(RunOutcome::Pass)];
-        let m = compute_metric("t", &results);
+        let m = compute_metric_with_k("t", &results, 1).expect("metric");
         assert_eq!(m.pass_all_k, 1.0);
         assert!((m.pass_at_k - 1.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn compute_metric_empty() {
-        let m = compute_metric("t", &[]);
-        assert_eq!(m.total_runs, 0);
-        assert_eq!(m.pass_at_k, 0.0);
     }
 
     #[test]
@@ -190,7 +158,6 @@ mod tests {
         let metric = compute_metric_with_k("t", &results, 2).expect("metric");
         assert!((metric.pass_at_k - (5.0 / 6.0)).abs() < 1e-9);
         assert!((metric.pass_power_k - 0.25).abs() < 1e-9);
-        assert!((pass_at_k_with_k(&results, 2).expect("pass@k") - 5.0 / 6.0).abs() < 1e-9);
     }
 
     #[test]
@@ -198,6 +165,6 @@ mod tests {
         assert!(compute_metric_with_k("t", &[], 1).is_err());
         let results = vec![r(RunOutcome::Pass)];
         assert!(compute_metric_with_k("t", &results, 0).is_err());
-        assert!(pass_at_k_with_k(&results, 2).is_err());
+        assert!(compute_metric_with_k("t", &results, 2).is_err());
     }
 }

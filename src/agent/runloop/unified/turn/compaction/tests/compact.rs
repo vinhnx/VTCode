@@ -70,53 +70,31 @@ async fn manual_compaction_reports_already_compact_when_tail_covers_history() {
     // history untouched.
     let temp = tempdir().expect("tempdir");
     let provider = LocalCompactionProvider;
-    for entry in [
-        "manual_compact_history_in_place",
-        "compact_history_on_model_switch_in_place",
-    ] {
+    for trigger in [CompactionTrigger::Manual, CompactionTrigger::ModelSwitch] {
         let mut history = tail_fitting_tool_history();
         let original_history = history.clone();
         let mut session_stats = SessionStats::default();
         let mut context_manager = test_context_manager();
 
-        let outcome = if entry == "manual_compact_history_in_place" {
-            manual_compact_history_in_place(
-                CompactionContext::new(
-                    &provider,
-                    "stub-model",
-                    "session-alpha",
-                    "thread-alpha",
-                    temp.path(),
-                    Some(&VTCodeConfig::default()),
-                    None,
-                    None,
-                ),
-                CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-                &ManualCompactionOptions::default(),
-                false,
-            )
-            .await
-            .expect("compaction check succeeds")
-        } else {
-            compact_history_on_model_switch_in_place(
-                CompactionContext::new(
-                    &provider,
-                    "stub-model",
-                    "session-alpha",
-                    "thread-alpha",
-                    temp.path(),
-                    Some(&VTCodeConfig::default()),
-                    None,
-                    None,
-                ),
-                CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-            )
-            .await
-            .expect("compaction check succeeds")
-        };
+        let outcome = compact_history(
+            CompactionContext::new(
+                &provider,
+                "stub-model",
+                "session-alpha",
+                "thread-alpha",
+                temp.path(),
+                Some(&VTCodeConfig::default()),
+                None,
+                None,
+            ),
+            CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
+            request_for(trigger),
+        )
+        .await
+        .expect("compaction check succeeds");
 
-        assert!(outcome.is_none(), "{entry} must not report growth as compaction");
-        assert_eq!(history, original_history, "{entry} must leave history untouched");
+        assert!(outcome.is_none(), "{trigger:?} must not report growth as compaction");
+        assert_eq!(history, original_history, "{trigger:?} must leave history untouched");
     }
 }
 
@@ -130,7 +108,7 @@ async fn manual_compaction_emits_local_compaction_boundary_event() {
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let outcome = compact_history_in_place_with_events(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -142,7 +120,10 @@ async fn manual_compaction_emits_local_compaction_boundary_event() {
             Some(&harness_emitter),
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        vtcode_core::exec::events::CompactionTrigger::Manual,
+        CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: false,
+        },
     )
     .await
     .expect("compaction succeeds")
@@ -171,7 +152,7 @@ async fn provider_compaction_emits_provider_boundary_event() {
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let outcome = compact_history_in_place_with_events(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -183,7 +164,10 @@ async fn provider_compaction_emits_provider_boundary_event() {
             Some(&harness_emitter),
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        vtcode_core::exec::events::CompactionTrigger::Manual,
+        CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: false,
+        },
     )
     .await
     .expect("compaction succeeds")
@@ -205,7 +189,7 @@ async fn manual_compaction_clears_previous_response_chain() {
     session_stats.set_previous_response_chain("provider-stub", "stub-model", Some("resp_123"), &[]);
     let mut context_manager = test_context_manager();
 
-    let outcome = manual_compact_history_in_place(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -217,8 +201,10 @@ async fn manual_compaction_clears_previous_response_chain() {
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        &ManualCompactionOptions::default(),
-        false,
+        CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: false,
+        },
     )
     .await
     .expect("manual OpenAI compaction succeeds")
@@ -245,7 +231,7 @@ async fn native_compaction_replay_state_makes_token_estimates_unavailable() {
         history.push(marker.clone());
         let mut session_stats = SessionStats::default();
         let mut context_manager = test_context_manager();
-        let outcome = manual_compact_history_in_place(
+        let outcome = compact_history(
             CompactionContext::new(
                 &ProviderCompactionProvider,
                 "stub-model",
@@ -257,8 +243,10 @@ async fn native_compaction_replay_state_makes_token_estimates_unavailable() {
                 None,
             ),
             CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-            &ManualCompactionOptions::default(),
-            false,
+            CompactionRequest::Manual {
+                options: ManualCompactionOptions::default(),
+                native_only: false,
+            },
         )
         .await
         .expect("native compaction succeeds")
@@ -279,7 +267,7 @@ async fn model_switch_compaction_tags_boundary_event_with_model_switch_trigger()
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let outcome = compact_history_on_model_switch_in_place(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -291,6 +279,7 @@ async fn model_switch_compaction_tags_boundary_event_with_model_switch_trigger()
             Some(&emitter),
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
+        CompactionRequest::ModelSwitch,
     )
     .await
     .expect("model-switch compaction succeeds")
@@ -314,7 +303,7 @@ async fn manual_compaction_native_only_rejects_provider_without_standalone_compa
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let err = manual_compact_history_in_place(
+    let err = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -326,8 +315,10 @@ async fn manual_compaction_native_only_rejects_provider_without_standalone_compa
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        &ManualCompactionOptions::default(),
-        true,
+        CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: true,
+        },
     )
     .await
     .expect_err("native-only should reject a non-standalone provider");
@@ -347,7 +338,7 @@ async fn manual_compaction_compacts_locally_for_non_native_provider() {
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let outcome = manual_compact_history_in_place(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -359,8 +350,10 @@ async fn manual_compaction_compacts_locally_for_non_native_provider() {
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        &ManualCompactionOptions::default(),
-        false,
+        CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: false,
+        },
     )
     .await
     .expect("local compaction succeeds")
@@ -385,7 +378,7 @@ async fn manual_compaction_noop_preserves_existing_history() {
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let outcome = manual_compact_history_in_place(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -397,8 +390,10 @@ async fn manual_compaction_noop_preserves_existing_history() {
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        &ManualCompactionOptions::default(),
-        false,
+        CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: false,
+        },
     )
     .await
     .expect("noop compaction succeeds");
@@ -416,7 +411,7 @@ async fn provider_compaction_noop_preserves_existing_history() {
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let outcome = compact_history_in_place_with_events(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -428,7 +423,10 @@ async fn provider_compaction_noop_preserves_existing_history() {
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        vtcode_core::exec::events::CompactionTrigger::Manual,
+        CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: false,
+        },
     )
     .await
     .expect("noop compaction succeeds");
@@ -473,7 +471,7 @@ async fn provider_compaction_preserves_original_repeated_file_reads() {
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let outcome = compact_history_in_place_with_events(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -485,7 +483,10 @@ async fn provider_compaction_preserves_original_repeated_file_reads() {
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        vtcode_core::exec::events::CompactionTrigger::Manual,
+        CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: false,
+        },
     )
     .await
     .expect("provider compaction succeeds");

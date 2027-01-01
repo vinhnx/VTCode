@@ -42,20 +42,12 @@ impl PtySessionManager {
         }
     }
 
-    pub fn config(&self) -> &PtyConfig {
+    pub(crate) fn config(&self) -> &PtyConfig {
         &self.config
     }
 
     pub fn manager(&self) -> &PtyManager {
         &self.manager
-    }
-
-    pub fn can_start_session(&self) -> bool {
-        if !self.config.enabled {
-            return false;
-        }
-
-        self.active_sessions.load(Ordering::Relaxed) < self.config.max_sessions
     }
 
     /// Start a PTY session and return an RAII guard that will automatically decrement
@@ -91,18 +83,5 @@ impl PtySessionManager {
 
     pub fn active_sessions(&self) -> usize {
         self.active_sessions.load(Ordering::Relaxed)
-    }
-
-    pub fn terminate_all(&self) {
-        self.manager.terminate_all_sessions();
-        self.active_sessions.store(0, Ordering::Relaxed);
-    }
-
-    pub async fn terminate_all_async(&self) -> Result<()> {
-        let session_manager = self.clone();
-        tokio::task::spawn_blocking(move || session_manager.terminate_all())
-            .await
-            .map_err(|join_err| anyhow!("terminate_all_pty_sessions task failed to join: {join_err}"))?;
-        Ok(())
     }
 }

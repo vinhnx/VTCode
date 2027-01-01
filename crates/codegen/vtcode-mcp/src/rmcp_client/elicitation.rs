@@ -9,15 +9,6 @@ impl ElicitationClientService {
     pub(super) fn new(handler: LoggingClientHandler) -> Self {
         Self { handler }
     }
-
-    async fn create_elicitation(
-        &self,
-        request: ElicitRequestParams,
-        context: RequestContext<RoleClient>,
-    ) -> Result<crate::McpElicitationResponse, rmcp::ErrorData> {
-        let request = restore_context_meta(request, context.meta);
-        self.handler.process_elicitation_request(request).await
-    }
 }
 
 impl Service<RoleClient> for ElicitationClientService {
@@ -28,7 +19,7 @@ impl Service<RoleClient> for ElicitationClientService {
     ) -> Result<ClientResult, rmcp::ErrorData> {
         match request {
             ServerRequest::ElicitRequest(request) => {
-                let response = self.create_elicitation(request.params, context).await?;
+                let response = self.handler.process_elicitation_request(request.params).await?;
                 Ok(ClientResult::CustomResult(elicitation_response_result(response)?))
             }
             request => {
@@ -90,8 +81,8 @@ impl LoggingClientHandler {
         };
 
         if let Some(handler) = &self.elicitation_handler {
-            let (message, schema_value, request_meta) = match &request {
-                ElicitRequestParams::FormElicitationParams { meta, message, requested_schema } => {
+            let (message, schema_value) = match &request {
+                ElicitRequestParams::FormElicitationParams { message, requested_schema, .. } => {
                     let schema_value = match serde_json::to_value(requested_schema) {
                         Ok(value) => value,
                         Err(err) => {
@@ -103,9 +94,9 @@ impl LoggingClientHandler {
                             Value::Null
                         }
                     };
-                    (message.clone(), schema_value, serialize_elicitation_meta(provider.as_str(), meta.as_ref()))
+                    (message.clone(), schema_value)
                 }
-                ElicitRequestParams::UrlElicitationParams { meta, message, url, .. } => {
+                ElicitRequestParams::UrlElicitationParams { message, url, .. } => {
                     let schema_value = json!({
                         "type": "object",
                         "properties": {
@@ -115,14 +106,14 @@ impl LoggingClientHandler {
                             }
                         }
                     });
-                    (message.clone(), schema_value, serialize_elicitation_meta(provider.as_str(), meta.as_ref()))
+                    (message.clone(), schema_value)
                 }
                 _ => {
                     warn!(
                         provider = provider.as_str(),
                         "Unknown elicitation request type; using default empty response"
                     );
-                    ("".to_owned(), Value::Null, serialize_elicitation_meta(provider.as_str(), None))
+                    ("".to_owned(), Value::Null)
                 }
             };
 
@@ -130,7 +121,6 @@ impl LoggingClientHandler {
             let payload = crate::McpElicitationRequest {
                 message: message.clone(),
                 requested_schema: schema_value.clone(),
-                meta: request_meta,
             };
 
             match handler.handle_elicitation(&provider, payload).await {
@@ -235,33 +225,6 @@ fn sanitize_mcp_log_payload(payload: &Value) -> String {
 }
 
 impl ClientHandler for LoggingClientHandler {
-    fn create_elicitation(
-        &self,
-        request: ElicitRequestParams,
-        context: RequestContext<RoleClient>,
-    ) -> impl Future<Output = Result<rmcp::model::ElicitResult, rmcp::ErrorData>> + Send + '_ {
-        let request = restore_context_meta(request, context.meta);
-        async move {
-            self.process_elicitation_request(request).await.map(|response| {
-                let meta = response.meta.and_then(|value| {
-                    value.as_object().cloned().map(MetaObject).or_else(|| {
-                        warn!(
-                            provider = self.provider.as_str(),
-                            "Elicitation response meta is not an object; dropping _meta"
-                        );
-                        None
-                    })
-                });
-                {
-                    let mut result = rmcp::model::ElicitResult::new(response.action);
-                    result.content = response.content;
-                    result.meta = meta;
-                    result
-                }
-            })
-        }
-    }
-
     #[allow(
         deprecated,
         reason = "Intentional compatibility, platform, or test-only suppression."
@@ -408,26 +371,6 @@ mod tests {
     }
 }
 
-pub(super) fn restore_context_meta(
-    mut request: ElicitRequestParams,
-    mut context_meta: RequestMetaObject,
-) -> ElicitRequestParams {
-    drop(context_meta.remove(MCP_PROGRESS_TOKEN_META_KEY));
-    if context_meta.is_empty() {
-        return request;
-    }
-
-    match &mut request {
-        ElicitRequestParams::FormElicitationParams { meta, .. }
-        | ElicitRequestParams::UrlElicitationParams { meta, .. } => {
-            meta.get_or_insert_with(RequestMetaObject::new).extend(context_meta);
-        }
-        _ => {}
-    }
-
-    request
-}
-
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateElicitationResultWithMeta {
@@ -450,20 +393,6 @@ pub(super) fn elicitation_response_result(
     serde_json::to_value(result)
         .map(CustomResult)
         .map_err(|err| rmcp::ErrorData::internal_error(err.to_string(), None))
-}
-
-fn serialize_elicitation_meta(provider: &str, meta: Option<&RequestMetaObject>) -> Option<Value> {
-    meta.and_then(|meta| match serde_json::to_value(meta) {
-        Ok(value) => Some(value),
-        Err(err) => {
-            warn!(
-                provider = provider,
-                error = %err,
-                "Failed to serialize MCP elicitation metadata; dropping _meta"
-            );
-            None
-        }
-    })
 }
 
 pub(crate) fn build_elicitation_validator(provider: &str, schema: &Value) -> Option<Validator> {

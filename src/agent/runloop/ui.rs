@@ -219,7 +219,7 @@ fn is_home_directory(workspace_path: &Path) -> bool {
     false
 }
 
-pub(crate) fn build_search_tools_badge(workspace: &Path) -> InlineHeaderStatusBadge {
+fn build_search_tools_badge(workspace: &Path) -> InlineHeaderStatusBadge {
     let status = search_tool_bundle_status(workspace);
     let tone = if status.all_ready() {
         InlineHeaderStatusTone::Ready

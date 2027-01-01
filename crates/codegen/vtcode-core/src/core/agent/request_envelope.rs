@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::llm::provider::ToolDefinition;
 
-use super::hash_utils::{hash_tool_definitions, hash_value};
+use super::hash_utils::hash_tool_definitions;
 
 /// A change that intentionally ends the current cache-stable segment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,14 +35,15 @@ impl SessionRequestEnvelope {
     /// Freeze a segment prefix. Tool ordering is canonicalized once here and
     /// must not be rebuilt by individual turns.
     #[must_use]
-    pub fn new(
+    #[cfg(test)]
+    pub(crate) fn new(
         segment_id: impl Into<Arc<str>>,
         system_prompt: impl Into<Arc<str>>,
         tools: Vec<ToolDefinition>,
         instruction_digest: u64,
     ) -> Self {
         let system_prompt = system_prompt.into();
-        let prefix_hash = hash_value(&system_prompt);
+        let prefix_hash = crate::core::agent::hash_utils::hash_value(&system_prompt);
         Self::with_prefix_hash(segment_id, system_prompt, tools, instruction_digest, prefix_hash)
     }
 
@@ -191,7 +192,6 @@ mod tests {
     fn constructor_preserves_instruction_digest_and_prefix_override() {
         let envelope = SessionRequestEnvelope::new("segment-1", "fixed prompt", vec![], 42);
         assert_eq!(envelope.instruction_digest(), 42);
-        assert_eq!(envelope.prefix_hash(), hash_value(&"fixed prompt"));
 
         let stable = SessionRequestEnvelope::with_prefix_hash("segment-1", "runtime prompt", vec![], 42, 7);
         assert_eq!(stable.instruction_digest(), 42);

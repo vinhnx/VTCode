@@ -8,7 +8,7 @@ pub use crate::config::VTCodeConfig;
 pub use crate::config::constants::tools;
 pub use crate::config::models::ModelId;
 pub use crate::config::types::CapabilityLevel;
-pub use crate::core::agent::events::ExecEventRecorder;
+pub(crate) use crate::core::agent::events::ExecEventRecorder;
 pub use crate::core::agent::harness_kernel::SessionToolCatalogSnapshot;
 pub use crate::core::agent::runner::RunnerSettings;
 pub use crate::core::agent::runtime::AgentRuntime;
@@ -38,7 +38,7 @@ use vtcode_commons::canonicalize;
 pub use vtcode_config::ToolProfile;
 pub use vtcode_config::core::permissions::{AgentPermissionsConfig, PermissionDefault};
 
-pub fn provider_tool_names(snapshot: &SessionToolCatalogSnapshot) -> Vec<&str> {
+pub(crate) fn provider_tool_names(snapshot: &SessionToolCatalogSnapshot) -> Vec<&str> {
     snapshot
         .snapshot
         .as_ref()
@@ -46,7 +46,7 @@ pub fn provider_tool_names(snapshot: &SessionToolCatalogSnapshot) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-pub fn assert_provider_exposes_tool(snapshot: &SessionToolCatalogSnapshot, tool_name: &str) {
+pub(crate) fn assert_provider_exposes_tool(snapshot: &SessionToolCatalogSnapshot, tool_name: &str) {
     let names = provider_tool_names(snapshot);
     assert!(names.contains(&tool_name), "provider-facing snapshot should include {tool_name}; got {names:?}");
     assert!(
@@ -55,7 +55,7 @@ pub fn assert_provider_exposes_tool(snapshot: &SessionToolCatalogSnapshot, tool_
     );
 }
 
-pub fn assert_provider_hides_tool(snapshot: &SessionToolCatalogSnapshot, tool_name: &str) {
+pub(crate) fn assert_provider_hides_tool(snapshot: &SessionToolCatalogSnapshot, tool_name: &str) {
     let names = provider_tool_names(snapshot);
     assert!(!names.contains(&tool_name), "provider-facing snapshot should hide {tool_name}; got {names:?}");
     assert!(
@@ -64,7 +64,7 @@ pub fn assert_provider_hides_tool(snapshot: &SessionToolCatalogSnapshot, tool_na
     );
 }
 
-pub fn assert_provider_catalogues_inactive_tool(snapshot: &SessionToolCatalogSnapshot, tool_name: &str) {
+pub(crate) fn assert_provider_catalogues_inactive_tool(snapshot: &SessionToolCatalogSnapshot, tool_name: &str) {
     let names = provider_tool_names(snapshot);
     assert!(names.contains(&tool_name), "stable provider catalogue should include {tool_name}; got {names:?}");
     assert!(
@@ -75,11 +75,11 @@ pub fn assert_provider_catalogues_inactive_tool(snapshot: &SessionToolCatalogSna
 
 #[derive(Clone)]
 pub struct QueuedProvider {
-    pub responses: Arc<Mutex<VecDeque<LLMResponse>>>,
+    pub(crate) responses: Arc<Mutex<VecDeque<LLMResponse>>>,
 }
 
 impl QueuedProvider {
-    pub fn new(responses: Vec<LLMResponse>) -> Self {
+    pub(crate) fn new(responses: Vec<LLMResponse>) -> Self {
         Self { responses: Arc::new(Mutex::new(responses.into())) }
     }
 }
@@ -115,11 +115,11 @@ pub struct RecordingQueuedProvider {
 }
 
 impl RecordingQueuedProvider {
-    pub fn new(responses: Vec<LLMResponse>) -> Self {
+    pub(crate) fn new(responses: Vec<LLMResponse>) -> Self {
         Self::with_native_allowed_tools("openai", true, responses)
     }
 
-    pub fn with_name(name: &'static str, responses: Vec<LLMResponse>) -> Self {
+    pub(crate) fn with_name(name: &'static str, responses: Vec<LLMResponse>) -> Self {
         Self::with_native_allowed_tools(name, false, responses)
     }
 
@@ -136,7 +136,7 @@ impl RecordingQueuedProvider {
         }
     }
 
-    pub fn recorded_requests(&self) -> Vec<LLMRequest> {
+    pub(crate) fn recorded_requests(&self) -> Vec<LLMRequest> {
         self.requests.lock().clone()
     }
 }
@@ -178,14 +178,14 @@ impl LLMProvider for RecordingQueuedProvider {
 /// when a role's queue is empty, a role-appropriate default is returned instead
 /// of erroring on a missing queued response.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HarnessRole {
+pub(crate) enum HarnessRole {
     Planner,
     Build,
     Evaluator,
     Replanner,
 }
 
-pub fn harness_role_of(request: &LLMRequest) -> HarnessRole {
+pub(crate) fn harness_role_of(request: &LLMRequest) -> HarnessRole {
     let sys = request.system_prompt.as_ref().map(|s| s.as_ref()).unwrap_or("");
     if sys.contains("harness replanner") {
         HarnessRole::Replanner
@@ -200,20 +200,20 @@ pub fn harness_role_of(request: &LLMRequest) -> HarnessRole {
 
 #[derive(Clone)]
 pub struct RoleQueuedProvider {
-    pub planner: Arc<Mutex<VecDeque<LLMResponse>>>,
-    pub build: Arc<Mutex<VecDeque<LLMResponse>>>,
-    pub evaluator: Arc<Mutex<VecDeque<LLMResponse>>>,
-    pub replanner: Arc<Mutex<VecDeque<LLMResponse>>>,
-    pub requests: Arc<Mutex<Vec<LLMRequest>>>,
+    pub(crate) planner: Arc<Mutex<VecDeque<LLMResponse>>>,
+    pub(crate) build: Arc<Mutex<VecDeque<LLMResponse>>>,
+    pub(crate) evaluator: Arc<Mutex<VecDeque<LLMResponse>>>,
+    pub(crate) replanner: Arc<Mutex<VecDeque<LLMResponse>>>,
+    pub(crate) requests: Arc<Mutex<Vec<LLMRequest>>>,
     /// Reasoning controls of the route; the default route does not reason.
-    pub reasoning_efforts: &'static [&'static str],
-    pub can_disable_reasoning: bool,
+    pub(crate) reasoning_efforts: &'static [&'static str],
+    pub(crate) can_disable_reasoning: bool,
     /// Output limit pinned in a custom provider's profile.
-    pub pinned_max_tokens: Option<u32>,
+    pub(crate) pinned_max_tokens: Option<u32>,
 }
 
 impl RoleQueuedProvider {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             planner: Arc::new(Mutex::new(VecDeque::new())),
             build: Arc::new(Mutex::new(VecDeque::new())),
@@ -226,27 +226,27 @@ impl RoleQueuedProvider {
         }
     }
 
-    pub fn planner(&mut self, response: LLMResponse) -> &mut Self {
+    pub(crate) fn planner(&mut self, response: LLMResponse) -> &mut Self {
         self.planner.lock().push_back(response);
         self
     }
 
-    pub fn build(&mut self, response: LLMResponse) -> &mut Self {
+    pub(crate) fn build(&mut self, response: LLMResponse) -> &mut Self {
         self.build.lock().push_back(response);
         self
     }
 
-    pub fn evaluator(&mut self, response: LLMResponse) -> &mut Self {
+    pub(crate) fn evaluator(&mut self, response: LLMResponse) -> &mut Self {
         self.evaluator.lock().push_back(response);
         self
     }
 
-    pub fn replanner(&mut self, response: LLMResponse) -> &mut Self {
+    pub(crate) fn replanner(&mut self, response: LLMResponse) -> &mut Self {
         self.replanner.lock().push_back(response);
         self
     }
 
-    pub fn recorded_requests(&self) -> Vec<LLMRequest> {
+    pub(crate) fn recorded_requests(&self) -> Vec<LLMRequest> {
         self.requests.lock().clone()
     }
 }
@@ -315,7 +315,7 @@ impl LLMProvider for RoleQueuedProvider {
     }
 }
 
-pub fn task(title: &str, id: &str) -> Task {
+pub(crate) fn task(title: &str, id: &str) -> Task {
     Task {
         id: id.to_string(),
         title: title.to_string(),
@@ -324,7 +324,7 @@ pub fn task(title: &str, id: &str) -> Task {
     }
 }
 
-pub fn text_response(text: &str) -> LLMResponse {
+pub(crate) fn text_response(text: &str) -> LLMResponse {
     LLMResponse {
         content: Some(text.to_string()),
         model: "gpt-5-codex".to_string(),
@@ -333,11 +333,11 @@ pub fn text_response(text: &str) -> LLMResponse {
     }
 }
 
-pub fn json_response(value: serde_json::Value) -> LLMResponse {
+pub(crate) fn json_response(value: serde_json::Value) -> LLMResponse {
     text_response(&value.to_string())
 }
 
-pub fn tool_call_response(tool_name: &str, args: serde_json::Value) -> LLMResponse {
+pub(crate) fn tool_call_response(tool_name: &str, args: serde_json::Value) -> LLMResponse {
     LLMResponse {
         content: Some(format!("Calling {tool_name}")),
         tool_calls: Some(vec![ToolCall::function(
@@ -351,7 +351,7 @@ pub fn tool_call_response(tool_name: &str, args: serde_json::Value) -> LLMRespon
     }
 }
 
-pub fn planner_response_json(verify_command: &str) -> serde_json::Value {
+pub(crate) fn planner_response_json(verify_command: &str) -> serde_json::Value {
     json!({
         "spec_markdown": "# Execution Spec\n\nImplement the requested change with a resumable tracker.",
         "contract_markdown": format!(
@@ -367,7 +367,11 @@ pub fn planner_response_json(verify_command: &str) -> serde_json::Value {
     })
 }
 
-pub fn evaluator_response_json(verdict: &str, summary: &str, high_severity_findings: usize) -> serde_json::Value {
+pub(crate) fn evaluator_response_json(
+    verdict: &str,
+    summary: &str,
+    high_severity_findings: usize,
+) -> serde_json::Value {
     let scores = if verdict.eq_ignore_ascii_case("pass") && high_severity_findings == 0 {
         (5, 5, 5, 5)
     } else {
@@ -376,7 +380,7 @@ pub fn evaluator_response_json(verdict: &str, summary: &str, high_severity_findi
     evaluator_response_json_with_scorecard(verdict, summary, high_severity_findings, scores)
 }
 
-pub fn evaluator_response_json_with_scorecard(
+pub(crate) fn evaluator_response_json_with_scorecard(
     verdict: &str,
     summary: &str,
     high_severity_findings: usize,
@@ -404,7 +408,7 @@ pub fn evaluator_response_json_with_scorecard(
     })
 }
 
-pub fn evaluator_response_json_with_notes(
+pub(crate) fn evaluator_response_json_with_notes(
     verdict: &str,
     summary: &str,
     high_severity_findings: usize,
@@ -415,21 +419,25 @@ pub fn evaluator_response_json_with_notes(
     response
 }
 
-pub fn tool_call_response_with_request_id(tool_name: &str, args: serde_json::Value, request_id: &str) -> LLMResponse {
+pub(crate) fn tool_call_response_with_request_id(
+    tool_name: &str,
+    args: serde_json::Value,
+    request_id: &str,
+) -> LLMResponse {
     let mut response = tool_call_response(tool_name, args);
     response.request_id = Some(request_id.to_string());
     response
 }
 
-pub fn workspace_root(temp: &TempDir) -> PathBuf {
+pub(crate) fn workspace_root(temp: &TempDir) -> PathBuf {
     canonicalize(temp.path()).unwrap_or_else(|_| temp.path().to_path_buf())
 }
 
-pub async fn make_runner(temp: &TempDir, vt_cfg: VTCodeConfig, session_id: &str) -> AgentRunner {
+pub(crate) async fn make_runner(temp: &TempDir, vt_cfg: VTCodeConfig, session_id: &str) -> AgentRunner {
     make_runner_for_model(temp, vt_cfg, session_id, ModelId::default()).await
 }
 
-pub async fn make_runner_for_model(
+pub(crate) async fn make_runner_for_model(
     temp: &TempDir,
     vt_cfg: VTCodeConfig,
     session_id: &str,
@@ -441,18 +449,18 @@ pub async fn make_runner_for_model(
         "test-key".to_string(),
         workspace_root(temp),
         session_id.to_string(),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(vt_cfg),
     ))
     .await
     .expect("runner");
-    runner.set_quiet(true);
+    runner.set_quiet();
     runner
 }
 
-pub async fn seed_tracker(workspace_root: &Path, items: serde_json::Value) {
+pub(crate) async fn seed_tracker(workspace_root: &Path, items: serde_json::Value) {
     let tool =
         TaskTrackerTool::new(workspace_root.to_path_buf(), PlanningWorkflowState::new(workspace_root.to_path_buf()));
     tool.execute(json!({
@@ -464,7 +472,7 @@ pub async fn seed_tracker(workspace_root: &Path, items: serde_json::Value) {
     .expect("seed tracker");
 }
 
-pub fn turn_started_count(results: &TaskResults) -> usize {
+pub(crate) fn turn_started_count(results: &TaskResults) -> usize {
     results
         .thread_events
         .iter()
@@ -472,7 +480,7 @@ pub fn turn_started_count(results: &TaskResults) -> usize {
         .count()
 }
 
-pub fn harness_events(results: &TaskResults) -> Vec<HarnessEventKind> {
+pub(crate) fn harness_events(results: &TaskResults) -> Vec<HarnessEventKind> {
     results
         .thread_events
         .iter()
@@ -486,7 +494,7 @@ pub fn harness_events(results: &TaskResults) -> Vec<HarnessEventKind> {
         .collect()
 }
 
-pub fn harness_paths(results: &TaskResults, kind: HarnessEventKind) -> Vec<String> {
+pub(crate) fn harness_paths(results: &TaskResults, kind: HarnessEventKind) -> Vec<String> {
     results
         .thread_events
         .iter()
@@ -500,7 +508,7 @@ pub fn harness_paths(results: &TaskResults, kind: HarnessEventKind) -> Vec<Strin
         .collect()
 }
 
-pub fn completed_tool_invocation_item_id(events: &[ThreadEvent], tool_call_id: &str) -> Option<String> {
+pub(crate) fn completed_tool_invocation_item_id(events: &[ThreadEvent], tool_call_id: &str) -> Option<String> {
     events.iter().find_map(|event| match event {
         ThreadEvent::ItemCompleted(ItemCompletedEvent { item }) => match &item.details {
             ThreadItemDetails::ToolInvocation(details) if details.tool_call_id.as_deref() == Some(tool_call_id) => {
@@ -512,7 +520,7 @@ pub fn completed_tool_invocation_item_id(events: &[ThreadEvent], tool_call_id: &
     })
 }
 
-pub fn completed_tool_output_count(
+pub(crate) fn completed_tool_output_count(
     events: &[ThreadEvent],
     tool_call_id: &str,
     status: ToolCallStatus,

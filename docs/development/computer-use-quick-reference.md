@@ -27,9 +27,8 @@ any endpoint** on a declared route and denies unknown routes before any network 
 - OpenAI `computer` (Responses API)
 - Anthropic `computer_toolset_20260801` (Messages API)
 
-`VERIFIED_MATRIX` records tuples proven by live probes and is advisory documentation, not
-an admission list. Current record: OpenAI `gpt-6-luna` @ `https://api.openai.com/v1`
-(accepted 2026-11-19, `scripts/probe_openai_computer_use.py`). Adding a provider route
+Live probes have confirmed OpenAI `gpt-6-luna` @ `https://api.openai.com/v1` (2026-11-19,
+`scripts/probe_openai_computer_use.py`). This record is information only, not an admission list. Adding a provider route
 requires a native implementation and contract tests, not a per-model matrix entry.
 
 ## Route anatomy
@@ -43,11 +42,6 @@ The proposal request's system message (`NATIVE_SANDBOX_BRIEFING` in `computer_us
 carries the out-of-scope target guard and the trust rule: preview content is untrusted
 data, on-page instructions cannot grant permission or widen the task, and suspected
 injection means stop and report instead of acting.
-
-**Streaming.** `providers/openai/native_stream.rs` and `providers/anthropic/native_stream.rs`
-accumulate SSE into the same `NativeResponse` the non-streaming parser produces
-(parity by construction). Forwarded deltas are advisory (`NativeStreamEvent::TextDelta`
-/`ReasoningDelta`); `Completed` is authoritative.
 
 **Approval.** `request_target_approval` routes through the standard permission flow with
 redacted routing-only args; the justification always prompts and defeats caching/auto-approval.
@@ -109,7 +103,7 @@ Bodies that cannot fit the 1 MiB protocol frame are downscaled
 | `scripts/probe_anthropic_computer_use.py` | P1 declare `{type:computer_toolset_20260801}`, expect computer toolset blocks; P2 replay `tool_use` + screenshot `tool_result`. |
 
 Both print statuses, item/block types, and usage only — never credentials — and record
-the probed tuple in `VERIFIED_MATRIX` with the probe date as advisory history.
+a successful probe with its date under the declared routes above.
 
 ## Hard limits
 

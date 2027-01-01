@@ -132,23 +132,6 @@ pub async fn read_json_limited<T: serde::de::DeserializeOwned>(
     Ok(serde_json::from_slice(&body)?)
 }
 
-/// Read at most `limit` bytes of the body as text for a diagnostic message.
-///
-/// Never fails: an oversized body is cut at `limit` and a transport error ends
-/// the read early, because the caller is already reporting a failure and only
-/// wants a bounded excerpt.
-pub async fn read_text_excerpt(mut response: Response, limit: usize) -> String {
-    let mut body = Vec::with_capacity(limit.min(8 * 1024));
-    while body.len() < limit {
-        let Ok(Some(chunk)) = response.chunk().await else {
-            break;
-        };
-        let take = chunk.len().min(limit - body.len());
-        body.extend_from_slice(chunk.get(..take).unwrap_or_default());
-    }
-    String::from_utf8_lossy(&body).into_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,55 +278,5 @@ mod tests {
             .await
             .expect_err("not json");
         assert!(matches!(err, BodyReadError::Json(_)), "{err}");
-    }
-
-    #[tokio::test]
-    async fn an_excerpt_is_cut_at_the_limit_and_never_fails() {
-        let Some(url) = serve_once("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n", vec![b'z'; 200_000]) else {
-            return;
-        };
-
-        let excerpt = read_text_excerpt(fetch(&url).await, 100).await;
-
-        assert_eq!(excerpt.len(), 100);
-        assert!(excerpt.bytes().all(|byte| byte == b'z'));
-    }
-
-    #[tokio::test]
-    async fn an_excerpt_of_a_short_body_is_the_whole_body() {
-        let Some(url) =
-            serve_once("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\n", b"short".to_vec())
-        else {
-            return;
-        };
-
-        assert_eq!(read_text_excerpt(fetch(&url).await, 100).await, "short");
-    }
-
-    #[tokio::test]
-    async fn excerpt_cuts_bytes_before_lossy_decoding_over_grid() {
-        // Contract: cut the raw body at `limit` bytes first, then
-        // lossy-decode. Decoding first would expand invalid sequences past
-        // the limit and split multibyte chars differently at the cut.
-        let cases: &[(Vec<u8>, usize)] = &[
-            (b"hello world".to_vec(), 5),
-            (b"hello world".to_vec(), 0),
-            (b"hello world".to_vec(), 11),
-            (b"hello world".to_vec(), 100),
-            (vec![0xff, 0xfe, b'a', 0x80, b'b'], 3),
-            (vec![0xff, 0xfe, b'a', 0x80, b'b'], 100),
-            ("héllo wörld".as_bytes().to_vec(), 2),
-            ("héllo wörld".as_bytes().to_vec(), 7),
-            (Vec::new(), 10),
-        ];
-        for (body, limit) in cases {
-            let Some(url) = serve_once("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n", body.clone()) else {
-                return;
-            };
-            let excerpt = read_text_excerpt(fetch(&url).await, *limit).await;
-            let cut = (*limit).min(body.len());
-            let expected = String::from_utf8_lossy(&body[..cut]).into_owned();
-            assert_eq!(excerpt, expected, "body={body:?} limit={limit}");
-        }
     }
 }

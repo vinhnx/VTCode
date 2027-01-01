@@ -1,7 +1,6 @@
 use crate::config::ToolDocumentationMode;
 use crate::config::types::CapabilityLevel;
 use crate::llm::provider::ToolDefinition;
-use crate::metrics::MetricsCollector;
 use crate::skills::cli_bridge::CliToolConfig;
 use crate::skills::command_skills::merge_built_in_command_skill_metadata;
 use crate::skills::discovery::{DiscoveryConfig, SkillDiscovery};
@@ -11,11 +10,12 @@ use crate::skills::loader::{EnhancedSkill, EnhancedSkillLoader, SkillLoaderConfi
 use crate::skills::manager::SkillsManager;
 use crate::skills::model::{SkillErrorInfo, SkillLoadOutcome};
 use crate::skills::types::{Skill, SkillManifestMetadata, SkillVariety};
+use crate::skills::usage::SkillUsageLog;
 use crate::tool_policy::ToolPolicy;
 use crate::tools::handlers::{
     DeferredToolPolicy, SessionSurface, SessionToolsConfig, ToolModelCapabilities, ToolProfile,
 };
-use crate::tools::registry::{ToolMetadata, ToolRegistration, ToolRegistry, native_cgp_tool_factory};
+use crate::tools::registry::{ToolRegistration, ToolRegistry};
 use crate::tools::traits::Tool;
 use crate::utils::file_utils::{read_file_with_context, read_file_with_context_sync};
 use anyhow::Context;
@@ -27,8 +27,6 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use tracing::{debug, warn};
 
-#[cfg(test)]
-use crate::tools::CgpRuntimeMode;
 use crate::tools::error_messages::skill_ops;
 use vtcode_commons::{VtCodePaths, canonicalize};
 
@@ -39,7 +37,7 @@ type SkillMap = Arc<RwLock<HashMap<String, Skill>>>;
 type ToolDefList = Arc<RwLock<Vec<ToolDefinition>>>;
 type ToolChangeNotifier = Arc<dyn Fn(&'static str) + Send + Sync>;
 
-use registration::{SKILL_ACTIVATED_STATUS, SKILL_ALREADY_ACTIVE_STATUS, SKILL_TOOL_PROMPT_PATH};
+use registration::{SKILL_ACTIVATED_STATUS, SKILL_ALREADY_ACTIVE_STATUS};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkillActivationState {
@@ -113,19 +111,17 @@ impl SkillToolSessionRuntime {
 
         if !self.tool_registry.has_tool(skill_name.as_str()).await {
             self.tool_registry
-                .register_tool(build_traditional_skill_tool_registration_with_metrics(
+                .register_tool(build_skill_tool_registration(
                     &skill,
                     self.fork_executor.clone(),
-                    Some(self.tool_registry.metrics_collector()),
+                    self.tool_registry.skill_usage(),
                 ))
                 .await
                 .with_context(|| format!("failed to register skill tool '{skill_name}'"))?;
             self.refresh_tool_snapshot("load_skill").await;
         }
 
-        self.tool_registry
-            .metrics_collector()
-            .record_skill_created(skill_name.clone(), skill.variety.as_str().to_string());
+        self.tool_registry.skill_usage().record_activated(&skill_name, skill.variety);
         active_skills.write().await.insert(skill_name, skill);
         Ok(SkillActivationState::Activated)
     }
@@ -142,9 +138,7 @@ impl SkillToolSessionRuntime {
         }
         let settled = removed || unregistered;
         if settled {
-            self.tool_registry
-                .metrics_collector()
-                .record_skill_deleted(skill_name.to_string());
+            self.tool_registry.skill_usage().record_removed(skill_name);
         }
         Ok(settled)
     }
@@ -175,58 +169,16 @@ impl SkillToolSessionRuntime {
     }
 }
 
-fn build_skill_tool_adapter(
-    skill: Skill,
-    fork_executor: Option<Arc<dyn ForkSkillExecutor>>,
-    metrics: Option<Arc<MetricsCollector>>,
-) -> SkillToolAdapter {
-    let adapter = if skill.manifest.context.as_deref() == Some("fork") {
-        match fork_executor {
-            Some(executor) => SkillToolAdapter::with_fork_executor(skill, executor),
-            None => SkillToolAdapter::new(skill),
-        }
-    } else {
-        SkillToolAdapter::new(skill)
-    };
-    match metrics {
-        Some(collector) => adapter.with_metrics(collector),
-        None => adapter,
-    }
-}
-
-pub fn build_traditional_skill_tool_registration(
+fn build_skill_tool_registration(
     skill: &Skill,
     fork_executor: Option<Arc<dyn ForkSkillExecutor>>,
+    usage: Arc<SkillUsageLog>,
 ) -> ToolRegistration {
-    build_traditional_skill_tool_registration_with_metrics(skill, fork_executor, None)
-}
-
-/// Builds a traditional skill tool registration, attaching `metrics` to the
-/// adapter (and its native factory rebuilds) so executions feed the skill
-/// health report. `None` runs executions unrecorded.
-pub fn build_traditional_skill_tool_registration_with_metrics(
-    skill: &Skill,
-    fork_executor: Option<Arc<dyn ForkSkillExecutor>>,
-    metrics: Option<Arc<MetricsCollector>>,
-) -> ToolRegistration {
-    let metadata = ToolMetadata::default()
+    let adapter: Arc<dyn Tool> = Arc::new(SkillToolAdapter::new(skill.clone(), fork_executor).with_usage_log(usage));
+    ToolRegistration::from_tool(skill.name().to_string(), CapabilityLevel::Basic, adapter)
         .with_description(skill.description())
         .with_parameter_schema(skill_tool_parameter_schema())
         .with_permission(ToolPolicy::Prompt)
-        .with_prompt_path(SKILL_TOOL_PROMPT_PATH);
-
-    // Traditional skills already flow through shared fork executors, so keep
-    // the trait-object bridge here and let the native CGP factory handle the
-    // ownership-first path when runtime mode is known.
-    let adapter: Arc<dyn Tool> =
-        Arc::new(build_skill_tool_adapter(skill.clone(), fork_executor.clone(), metrics.clone()));
-    let native_skill = skill.clone();
-    let native_fork_executor = fork_executor;
-
-    ToolRegistration::from_tool_with_metadata(skill.name().to_string(), CapabilityLevel::Basic, adapter, metadata)
-        .with_native_cgp_factory(native_cgp_tool_factory(move || {
-            build_skill_tool_adapter(native_skill.clone(), native_fork_executor.clone(), metrics.clone())
-        }))
 }
 
 fn skill_tool_parameter_schema() -> Value {
@@ -382,9 +334,6 @@ fn unsupported_activation_error(skill_name: &str, skill: EnhancedSkill) -> anyho
                 "Skill '{skill_name}' is a built-in command skill and cannot be activated via load_skill; use /skills use {skill_name} instead"
             )
         }
-        EnhancedSkill::NativePlugin(_) => {
-            format!("Skill '{skill_name}' is a native plugin and cannot be activated via load_skill")
-        }
         EnhancedSkill::Traditional(_) => {
             format!("Skill '{skill_name}' is already a traditional skill")
         }
@@ -487,11 +436,11 @@ pub struct LoadSkillTool {
 }
 
 impl LoadSkillTool {
-    pub fn new(workspace_root: PathBuf, active_skills: SkillMap, runtime: SkillToolSessionRuntime) -> Self {
+    pub(crate) fn new(workspace_root: PathBuf, active_skills: SkillMap, runtime: SkillToolSessionRuntime) -> Self {
         Self::with_codex_home(workspace_root, active_skills, runtime, None)
     }
 
-    pub fn with_codex_home(
+    pub(crate) fn with_codex_home(
         workspace_root: PathBuf,
         active_skills: SkillMap,
         runtime: SkillToolSessionRuntime,
@@ -534,10 +483,6 @@ impl Tool for LoadSkillTool {
         // Activation changes the session tool set and may cross into
         // executable-backed skill implementations.
         true
-    }
-
-    fn is_parallel_safe(&self) -> bool {
-        false
     }
 
     async fn execute(&self, args: Value) -> anyhow::Result<Value> {
@@ -593,11 +538,15 @@ pub struct ListSkillsTool {
 }
 
 impl ListSkillsTool {
-    pub fn new(workspace_root: PathBuf, active_skills: SkillMap) -> Self {
+    pub(crate) fn new(workspace_root: PathBuf, active_skills: SkillMap) -> Self {
         Self::with_codex_home(workspace_root, active_skills, None)
     }
 
-    pub fn with_codex_home(workspace_root: PathBuf, active_skills: SkillMap, codex_home: Option<PathBuf>) -> Self {
+    pub(crate) fn with_codex_home(
+        workspace_root: PathBuf,
+        active_skills: SkillMap,
+        codex_home: Option<PathBuf>,
+    ) -> Self {
         Self { workspace_root, codex_home, active_skills }
     }
 }
@@ -636,10 +585,6 @@ impl Tool for ListSkillsTool {
 
     fn is_mutating(&self) -> bool {
         false
-    }
-
-    fn is_parallel_safe(&self) -> bool {
-        true
     }
 
     async fn execute(&self, args: Value) -> anyhow::Result<Value> {
@@ -751,7 +696,7 @@ pub struct LoadSkillResourceTool {
 }
 
 impl LoadSkillResourceTool {
-    pub fn new(skills: SkillMap) -> Self {
+    pub(crate) fn new(skills: SkillMap) -> Self {
         Self { skills }
     }
 }
@@ -789,10 +734,6 @@ impl Tool for LoadSkillResourceTool {
 
     fn is_mutating(&self) -> bool {
         false
-    }
-
-    fn is_parallel_safe(&self) -> bool {
-        true
     }
 
     async fn execute(&self, args: Value) -> anyhow::Result<Value> {

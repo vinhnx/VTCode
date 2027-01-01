@@ -10,15 +10,14 @@ use crate::tui::utils::diff_styles::{
 use crate::tui::utils::diff_syntax::{diff_text_runs, readable_diff_fg};
 use anstyle::{Color as AnstyleColor, Effects, Style};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
-use std::fmt::Write;
 use syntect::util::LinesWithEndings;
 use vtcode_commons::diff_paths::{
     is_diff_addition_line, is_diff_deletion_line, is_diff_header_line, is_diff_new_file_marker_line,
     is_prose_language_hint, language_hint_from_path, looks_like_diff_content, parse_diff_git_path,
     parse_diff_marker_path,
 };
-use vtcode_commons::diff_preview::{DiffDisplayKind, DiffDisplayLine, annotate_word_level_diffs};
 use vtcode_config::loader::SyntaxHighlightingConfig;
+use vtcode_diff::{DiffDisplayKind, DiffDisplayLine, annotate_word_level_diffs};
 
 const DIFF_SUMMARY_PREFIX: &str = "• Diff ";
 
@@ -136,7 +135,7 @@ fn render_code_block_state(
         );
     }
 
-    let prefix = build_prefix_segments(env.blockquote_depth, env.list_continuation_prefix, env.base_style);
+    let prefix = build_prefix_segments(env.list_continuation_prefix, env.base_style);
     highlight_code_block(
         &state.buffer,
         state.language.as_deref(),
@@ -160,11 +159,7 @@ fn render_markdown_code_block_table(
     super::render_markdown_to_lines_with_options(source, base_style, theme_styles, highlight_config, nested_options)
 }
 
-fn build_prefix_segments(
-    _blockquote_depth: usize,
-    list_continuation_prefix: &str,
-    base_style: Style,
-) -> Vec<MarkdownSegment> {
+fn build_prefix_segments(list_continuation_prefix: &str, base_style: Style) -> Vec<MarkdownSegment> {
     let mut segments = Vec::with_capacity(usize::from(!list_continuation_prefix.is_empty()));
     if !list_continuation_prefix.is_empty() {
         segments.push(MarkdownSegment::new(base_style, list_continuation_prefix));
@@ -565,42 +560,5 @@ fn try_highlight(
     }
 
     let theme = syntax_highlight::get_active_syntax_theme();
-    Some(syntax_highlight::highlight_code_to_anstyle_line_segments(code, language, theme, true))
-}
-
-#[derive(Clone, Debug)]
-pub struct HighlightedSegment {
-    style: Style,
-    text: String,
-}
-
-pub fn highlight_code_to_segments(
-    code: &str,
-    language: Option<&str>,
-    theme_name: &str,
-) -> Vec<Vec<HighlightedSegment>> {
-    syntax_highlight::highlight_code_to_anstyle_line_segments(code, language, theme_name, true)
-        .into_iter()
-        .map(|segments| {
-            segments
-                .into_iter()
-                .map(|(style, text)| HighlightedSegment { style, text })
-                .collect()
-        })
-        .collect()
-}
-
-pub fn highlight_code_to_ansi(code: &str, language: Option<&str>, theme_name: &str) -> Vec<String> {
-    let segments = highlight_code_to_segments(code, language, theme_name);
-    segments
-        .into_iter()
-        .map(|line_segments| {
-            let mut ansi_line = String::new();
-            for seg in line_segments {
-                let rendered = seg.style.render();
-                let _ = write!(ansi_line, "{rendered}{}{}", seg.text, anstyle::Reset);
-            }
-            ansi_line
-        })
-        .collect()
+    Some(syntax_highlight::highlight_code_to_anstyle_line_segments(code, language, theme))
 }

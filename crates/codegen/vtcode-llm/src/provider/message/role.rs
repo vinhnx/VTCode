@@ -82,7 +82,7 @@ impl MessageRole {
     }
 
     /// Check if this role represents a tool response
-    pub fn is_tool_response(&self) -> bool {
+    pub(crate) fn is_tool_response(&self) -> bool {
         matches!(self, MessageRole::Tool)
     }
 

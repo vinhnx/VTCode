@@ -7,7 +7,6 @@ impl DesktopView {
         &self,
         step: &InteractionStep,
         index: usize,
-        _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = cx.theme().colors;
@@ -37,8 +36,8 @@ impl DesktopView {
                             .label(choice.label.clone())
                             .checked(checked)
                             .disabled(self.interaction_panel.pending_interaction_response.is_some())
-                            .on_change(cx.listener(move |this, _: &bool, window, cx| {
-                                this.choose_interaction_option(index, id.clone(), window, cx)
+                            .on_change(cx.listener(move |this, _: &bool, _, cx| {
+                                this.choose_interaction_option(index, id.clone(), cx)
                             })),
                     )
                     .when_some(choice.description.clone(), |row, description| {
@@ -159,9 +158,9 @@ impl DesktopView {
         radio = radio
             .aria_position_in_set(card.position)
             .aria_size_of_set(card.total)
-            .on_change(cx.listener(move |this, checked: &bool, window, cx| {
+            .on_change(cx.listener(move |this, checked: &bool, _, cx| {
                 if *checked {
-                    this.choose_interaction_option(step_index, choice_id.clone(), window, cx);
+                    this.choose_interaction_option(step_index, choice_id.clone(), cx);
                 }
             }));
         if card.choice.recommended {

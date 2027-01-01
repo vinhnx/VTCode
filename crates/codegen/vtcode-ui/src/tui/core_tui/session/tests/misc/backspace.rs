@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn backspace_after_large_paste_deletes_whole_block() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.insert_char('x');
     let pasted: String = (0..12).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
     session.insert_paste_text(&pasted);
@@ -17,7 +17,7 @@ fn backspace_after_large_paste_deletes_whole_block() {
 }
 #[test]
 fn backspace_after_paste_still_deletes_typed_chars_one_by_one() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let pasted: String = (0..12).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
     session.insert_paste_text(&pasted);
 
@@ -34,7 +34,7 @@ fn backspace_after_paste_still_deletes_typed_chars_one_by_one() {
 }
 #[test]
 fn backspace_with_active_selection_deletes_selection_not_whole_paste() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let pasted: String = (0..12).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
     session.insert_paste_text(&pasted);
 
@@ -54,7 +54,7 @@ fn backspace_with_active_selection_deletes_selection_not_whole_paste() {
 }
 #[test]
 fn backspace_after_paste_deletes_whole_block_when_no_selection() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.insert_char('x');
     let pasted: String = (0..12).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
     session.insert_paste_text(&pasted);
@@ -70,7 +70,7 @@ fn backspace_after_paste_deletes_whole_block_when_no_selection() {
 }
 #[test]
 fn delete_word_forward_before_paste_keeps_block_delete_aligned() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.insert_char('x');
     session.insert_char(' ');
     let pasted: String = (0..12).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
@@ -93,7 +93,8 @@ fn delete_word_forward_before_paste_keeps_block_delete_aligned() {
 
     // The block-delete invariant holds: cursor at the new end coincides with
     // the shifted range end, so Backspace removes the whole block.
-    session.input_manager.set_cursor(session.input_manager.content().len());
+    let end = session.input_manager.content().len();
+    session.input_manager.set_cursor(end);
     session.delete_char();
 
     assert_eq!(session.input_manager.content(), " ");
@@ -101,7 +102,7 @@ fn delete_word_forward_before_paste_keeps_block_delete_aligned() {
 }
 #[test]
 fn delete_word_forward_overlapping_paste_clears_compact_range() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.insert_char('x');
     session.insert_char(' ');
     let pasted: String = (0..12).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
@@ -118,9 +119,10 @@ fn delete_word_forward_overlapping_paste_clears_compact_range() {
 }
 #[test]
 fn alt_backspace_deletes_previous_word() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.input_manager.set_content("hello world".to_string());
-    session.input_manager.set_cursor(session.input_manager.content().len());
+    let end = session.input_manager.content().len();
+    session.input_manager.set_cursor(end);
 
     let result = session.process_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::ALT));
 
@@ -129,9 +131,10 @@ fn alt_backspace_deletes_previous_word() {
 }
 #[test]
 fn alt_backspace_deletes_previous_cyrillic_word() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.input_manager.set_content("привет мир".to_string());
-    session.input_manager.set_cursor(session.input_manager.content().len());
+    let end = session.input_manager.content().len();
+    session.input_manager.set_cursor(end);
 
     let result = session.process_key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::ALT));
 

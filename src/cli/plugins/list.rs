@@ -1,14 +1,14 @@
 use std::path::PathBuf;
 
 use anyhow::Context;
-use vtcode_agent_plugins::{FileSystemPluginLoader, PluginLoader};
+use vtcode_agent_plugins::LoadedPlugin;
 
 pub(super) async fn handle_list() -> anyhow::Result<()> {
     println!("Installed Agent Plugins:");
     println!();
     let roots = super::plugin_roots();
 
-    // `read_dir` and `loader.load` are blocking filesystem operations; run
+    // `read_dir` and `LoadedPlugin::load_from_dir` are blocking filesystem operations; run
     // them off the async executor and collect printable rows. See `# Blocking`
     // docs in `src/agent/runloop/git.rs`.
     let rows = tokio::task::spawn_blocking(move || collect_plugin_rows(roots))
@@ -46,7 +46,6 @@ enum PluginRow {
 }
 
 fn collect_plugin_rows(roots: Vec<PathBuf>) -> std::io::Result<Vec<PluginRow>> {
-    let loader = FileSystemPluginLoader::new();
     let mut rows = Vec::new();
     for root in roots {
         if !root.is_dir() {
@@ -62,7 +61,7 @@ fn collect_plugin_rows(roots: Vec<PathBuf>) -> std::io::Result<Vec<PluginRow>> {
             if !plugin_json.is_file() {
                 continue;
             }
-            match loader.load(&path) {
+            match LoadedPlugin::load_from_dir(&path) {
                 Ok(loaded) => {
                     let skill_count = loaded.skills.len();
                     let mcp_count = loaded.mcp.as_ref().map(|m| m.servers.len()).unwrap_or(0);

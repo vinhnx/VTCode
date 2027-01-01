@@ -50,10 +50,7 @@ fn seeded_view(
             view.config_page.cli_config_settings =
                 Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
                     settings: vec![config_setting("agent.default_model", "Default model")],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.composer_panel
                 .composer

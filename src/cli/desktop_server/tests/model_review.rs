@@ -103,13 +103,8 @@ fn failed_interaction_delivery_keeps_response_retryable() {
         session_id: interaction.session_id.clone(),
         turn_id: interaction.turn_id.clone(),
         interaction_id: interaction.interaction_id.clone(),
-        choice_id: None,
-        choice_ids: Vec::new(),
-        choice_id_groups: Vec::new(),
-        text: None,
-        answer_texts: Vec::new(),
         cancelled: true,
-        hotkey: None,
+        ..Default::default()
     };
     let view = HostInteraction {
         kind: vtcode_ui::tui::app::HostInteractionKind::Question,
@@ -180,13 +175,8 @@ fn hotkey_response(interaction: &InteractionRequest) -> protocol::InteractionRes
         session_id: interaction.session_id.clone(),
         turn_id: interaction.turn_id.clone(),
         interaction_id: interaction.interaction_id.clone(),
-        choice_id: None,
-        choice_ids: Vec::new(),
-        choice_id_groups: Vec::new(),
-        text: None,
-        answer_texts: Vec::new(),
-        cancelled: false,
         hotkey: Some(protocol::InteractionHotkey::LaunchEditor),
+        ..Default::default()
     }
 }
 

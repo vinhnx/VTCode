@@ -1,7 +1,6 @@
 use anyhow::{Context, Result};
 use std::path::PathBuf;
 use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::core::decision_tracker::DecisionTracker;
 use vtcode_core::hooks::SessionEndReason;
 use vtcode_core::llm::provider::MessageRole;
 use vtcode_core::notifications::{NotificationEvent, send_global_notification_force};
@@ -14,7 +13,7 @@ use crate::agent::runloop::unified::settings_interactive::{
 };
 use crate::agent::runloop::unified::state::{CtrlCSignal, SessionStats};
 use crate::agent::runloop::unified::stop_requests::request_local_stop;
-use crate::agent::runloop::unified::turn::session::slash_commands::{SlashCommandContext, SlashCommandControl};
+use crate::agent::runloop::unified::turn::session::slash_commands::{Session, SlashCommandControl};
 
 use super::apps::handle_configure_editor;
 use super::ui;
@@ -24,91 +23,88 @@ use crate::agent::runloop::unified::overlay_prompt::{
 };
 use vtcode_ui::tui::app::{InlineListSelection, ListOverlayRequest, TransientRequest, TransientSubmission};
 
-pub(crate) async fn handle_notify(ctx: SlashCommandContext<'_>, message: String) -> Result<SlashCommandControl> {
+pub(crate) async fn handle_notify(s: &mut Session<'_>, message: String) -> Result<SlashCommandControl> {
     let app_name = vtcode_core::config::constants::app::DISPLAY_NAME;
     send_global_notification_force(NotificationEvent::Custom {
         title: app_name.to_string(),
         message: message.clone(),
     })
     .await?;
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Info, &format!("Sent {app_name} notification: {message}"))?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_show_settings(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let mut ctx = ctx;
-    show_settings_at_path_from_context(&mut ctx, None).await
+pub(crate) async fn handle_show_settings(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    show_settings_at_path_from_context(s, None).await
 }
 
-pub(crate) async fn handle_show_settings_reset(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let mut ctx = ctx;
-    show_settings_at_path_from_context_with_reset(&mut ctx, None, true).await
+pub(crate) async fn handle_show_settings_reset(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    show_settings_at_path_from_context_with_reset(s, None, true).await
 }
 
-pub(crate) async fn handle_show_permissions(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let mut ctx = ctx;
-    if !ui::ensure_selection_ui_available(&mut ctx, "changing permissions")? {
+pub(crate) async fn handle_show_permissions(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    if !ui::ensure_selection_ui_available(s, "changing permissions")? {
         return Ok(SlashCommandControl::Continue);
     }
     // The mode switcher is a confirmation modal; without inline UI it would
     // wedge the turn until cancel. Report the effective mode as text instead.
-    if !ctx.renderer.supports_inline_ui() {
-        let mode = if ctx.vt_cfg.as_ref().is_some_and(|config| config.sandbox.is_full_access()) {
+    if !s.renderer.supports_inline_ui() {
+        let mode = if s.vt_cfg.as_ref().is_some_and(|config| config.sandbox.is_full_access()) {
             "Full access (this session)"
         } else {
             "Configured"
         };
-        ctx.renderer.line(MessageStyle::Info, &format!("Permission mode: {mode}"))?;
-        ctx.renderer
+        s.renderer.line(MessageStyle::Info, &format!("Permission mode: {mode}"))?;
+        s.renderer
             .line(MessageStyle::Info, "Change it from the permissions picker in your client.")?;
         return Ok(SlashCommandControl::Continue);
     }
-    let active = ctx.vt_cfg.as_ref().is_some_and(|config| config.sandbox.is_full_access());
+    let active = s.vt_cfg.as_ref().is_some_and(|config| config.sandbox.is_full_access());
     let request = permission_choices(active, false);
     let choice = show_overlay_and_wait(
-        ctx.handle,
-        ctx.session,
+        &s.handle,
+        &mut s.session,
         request,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
+        &s.ctrl_c_state,
+        &s.ctrl_c_notify,
         config_action_from_submission,
     )
     .await?;
-    ctx.handle.close_modal();
+    s.handle.close_modal();
     match choice {
         OverlayWaitOutcome::Submitted(action) if action == "settings" => {
-            return show_settings_at_path_from_context(&mut ctx, Some("permissions")).await;
+            return show_settings_at_path_from_context(s, Some("permissions")).await;
         }
         OverlayWaitOutcome::Submitted(action) if action == "configured" => {
-            if let Some(config) = ctx.vt_cfg.as_mut() {
+            if let Some(config) = s.vt_cfg.as_mut() {
                 config.sandbox.session_permission_mode =
                     vtcode_config::core::sandbox::SessionPermissionMode::Configured;
-                ctx.tool_registry.apply_sandbox_config(&config.sandbox);
+                s.tool_registry.apply_sandbox_config(&config.sandbox);
             }
-            ctx.renderer.line(MessageStyle::Info, "Permission mode: configured")?;
+            s.renderer.line(MessageStyle::Info, "Permission mode: configured")?;
         }
         OverlayWaitOutcome::Submitted(action) if action == "full" && !active => {
-            if ctx.full_auto {
-                ctx.renderer
+            if s.full_auto {
+                s.renderer
                     .line(MessageStyle::Warning, "Full access cannot be combined with Full auto.")?;
                 return Ok(SlashCommandControl::Continue);
             }
             let outcome = show_permission_and_wait(
-                ctx.handle,
-                ctx.session,
+                &s.handle,
+                &mut s.session,
                 permission_choices(active, true),
-                ctx.ctrl_c_state,
-                ctx.ctrl_c_notify,
+                &s.ctrl_c_state,
+                &s.ctrl_c_notify,
                 config_action_from_submission,
             )
             .await?;
-            ctx.handle.close_modal();
+            s.handle.close_modal();
             if matches!(outcome, OverlayWaitOutcome::Submitted(ref action) if action == "confirm") {
-                let config = ctx.vt_cfg.get_or_insert_with(VTCodeConfig::default);
+                let config = s.vt_cfg.get_or_insert_with(VTCodeConfig::default);
                 config.sandbox.enable_full_access();
-                ctx.tool_registry.apply_sandbox_config(&config.sandbox);
-                ctx.renderer
+                s.tool_registry.apply_sandbox_config(&config.sandbox);
+                s.renderer
                     .line(MessageStyle::Warning, "Permission mode: Full access (this session)")?;
             } else if matches!(outcome, OverlayWaitOutcome::Exit) {
                 return Ok(SlashCommandControl::BreakWithReason(SessionEndReason::Exit));
@@ -117,7 +113,7 @@ pub(crate) async fn handle_show_permissions(ctx: SlashCommandContext<'_>) -> Res
         OverlayWaitOutcome::Exit => return Ok(SlashCommandControl::BreakWithReason(SessionEndReason::Exit)),
         _ => {}
     }
-    ctx.handle.force_redraw();
+    s.handle.force_redraw();
     Ok(SlashCommandControl::Continue)
 }
 
@@ -202,41 +198,37 @@ fn permission_choices(active: bool, confirm: bool) -> TransientRequest {
             ),
         ],
         selected: Some(InlineListSelection::ConfigAction(if active { "full" } else { "configured" }.into())),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     })
 }
 
 pub(crate) async fn handle_show_settings_at_path(
-    ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     view_path: Option<&str>,
 ) -> Result<SlashCommandControl> {
-    let mut ctx = ctx;
-    show_settings_at_path_from_context(&mut ctx, view_path).await
+    show_settings_at_path_from_context(s, view_path).await
 }
 
 pub(crate) async fn show_settings_at_path_from_context(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     view_path: Option<&str>,
 ) -> Result<SlashCommandControl> {
-    show_settings_at_path_from_context_with_reset(ctx, view_path, false).await
+    show_settings_at_path_from_context_with_reset(s, view_path, false).await
 }
 
 async fn show_settings_at_path_from_context_with_reset(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     view_path: Option<&str>,
     reset_confirmation: bool,
 ) -> Result<SlashCommandControl> {
-    if !ui::ensure_selection_ui_available(ctx, "configuring settings")? {
+    if !ui::ensure_selection_ui_available(s, "configuring settings")? {
         return Ok(SlashCommandControl::Continue);
     }
 
-    if !ctx.renderer.supports_inline_ui() {
+    if !s.renderer.supports_inline_ui() {
         if view_path.map(str::trim) == Some(crate::agent::runloop::unified::settings_interactive::secrets::SECRETS_VIEW)
         {
-            super::super::secrets::render_secret_status_table(ctx, None, None)?;
+            super::secrets::render_secret_status_table(s, None, None)?;
             return Ok(SlashCommandControl::Continue);
         }
         // Reset is destructive and has no text-driven confirm path; the
@@ -247,40 +239,40 @@ async fn show_settings_at_path_from_context_with_reset(
         } else {
             "Interactive settings need the terminal UI; run vtcode in a terminal to browse and edit them."
         };
-        ctx.renderer.line(MessageStyle::Info, guidance)?;
+        s.renderer.line(MessageStyle::Info, guidance)?;
         return Ok(SlashCommandControl::Continue);
     }
 
-    let workspace_path = ctx.config.workspace.clone();
-    let vt_snapshot = ctx.vt_cfg.clone();
+    let workspace_path = s.config.workspace.clone();
+    let vt_snapshot = s.vt_cfg.clone();
     let mut settings_state = create_settings_palette_state(&workspace_path, vt_snapshot.as_ref())?;
     settings_state.view_path = view_path.map(resolve_settings_view_path);
     if reset_confirmation {
         settings_state.view_path = Some("__settings_reset_confirmation".to_string());
     }
     if settings_state.view_path.as_deref() == Some("tools.editor") {
-        return handle_configure_editor(ctx).await;
+        return handle_configure_editor(s).await;
     }
 
-    if show_settings_palette(ctx.renderer, &settings_state, None)? {
-        *ctx.palette_state = Some(ActivePalette::Settings { state: Box::new(settings_state), esc_armed: false });
+    if show_settings_palette(&mut s.renderer, &settings_state, None)? {
+        s.palette_state = Some(ActivePalette::Settings { state: Box::new(settings_state), esc_armed: false });
     }
 
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_stop_agent(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if ctx.tool_registry.active_pty_sessions_count() == 0
-        && !ctx.ctrl_c_state.is_cancel_requested()
-        && !ctx.ctrl_c_state.is_exit_requested()
+pub(crate) async fn handle_stop_agent(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    if s.tool_registry.active_pty_sessions_count() == 0
+        && !s.ctrl_c_state.is_cancel_requested()
+        && !s.ctrl_c_state.is_exit_requested()
     {
-        ctx.renderer.line(MessageStyle::Info, "No active run to stop.")?;
+        s.renderer.line(MessageStyle::Info, "No active run to stop.")?;
         return Ok(SlashCommandControl::Continue);
     }
 
-    match request_local_stop(ctx.ctrl_c_state, ctx.ctrl_c_notify) {
+    match request_local_stop(&s.ctrl_c_state, &s.ctrl_c_notify) {
         CtrlCSignal::Cancel => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "Stop requested. VT Code is cancelling the current turn.")?;
             Ok(SlashCommandControl::Continue)
         }
@@ -288,33 +280,29 @@ pub(crate) async fn handle_stop_agent(ctx: SlashCommandContext<'_>) -> Result<Sl
     }
 }
 
-pub(crate) async fn handle_clear_conversation(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    ctx.conversation_history.clear();
-    *ctx.session_stats = SessionStats::default();
-    ctx.handle.hide_task_panel();
-    ctx.handle.update_task_panel(Vec::new());
-    {
-        let mut ledger = ctx.decision_ledger.write().await;
-        *ledger = DecisionTracker::new();
-    }
+pub(crate) async fn handle_clear_conversation(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    s.runtime.state.messages_mut().clear();
+    s.session_stats = SessionStats::default();
+    s.handle.hide_task_panel();
+    s.handle.update_task_panel(Vec::new());
     transcript::clear();
-    ctx.handle.clear_screen();
-    ctx.handle.clear_input();
-    ctx.renderer.clear_screen();
-    ctx.renderer.line(MessageStyle::Info, "Cleared conversation history.")?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.handle.clear_screen();
+    s.handle.clear_input();
+    s.renderer.clear_screen();
+    s.renderer.line(MessageStyle::Info, "Cleared conversation history.")?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_clear_screen(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        ctx.renderer.line(
+pub(crate) async fn handle_clear_screen(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    if !s.renderer.supports_inline_ui() {
+        s.renderer.line(
             MessageStyle::Info,
             "This surface keeps the full transcript; nothing was cleared. Conversation context is preserved.",
         )?;
         return Ok(SlashCommandControl::Continue);
     }
-    clear_screen(ctx.renderer)?;
+    clear_screen(&mut s.renderer)?;
     Ok(SlashCommandControl::Continue)
 }
 
@@ -325,26 +313,23 @@ pub(crate) fn clear_screen(renderer: &mut AnsiRenderer) -> Result<()> {
     renderer.line_if_not_empty(MessageStyle::Output)
 }
 
-pub(crate) async fn handle_show_transcript_stats(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
+pub(crate) async fn handle_show_transcript_stats(s: &mut Session<'_>) -> Result<SlashCommandControl> {
     let disk_event_count = transcript::len();
 
-    if !ctx.renderer.supports_inline_ui() {
-        ctx.renderer
+    if !s.renderer.supports_inline_ui() {
+        s.renderer
             .line(MessageStyle::Info, &format!("Transcript: {disk_event_count} disk events."))?;
         return Ok(SlashCommandControl::Continue);
     }
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!("Transcript: {disk_event_count} disk events (TUI-only memory is bounded and evicts oldest lines)."),
     )?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_export_transcript(
-    ctx: SlashCommandContext<'_>,
-    path: Option<String>,
-) -> Result<SlashCommandControl> {
+pub(crate) async fn handle_export_transcript(s: &mut Session<'_>, path: Option<String>) -> Result<SlashCommandControl> {
     let target = match path {
         Some(value) if !value.trim().is_empty() => PathBuf::from(value.trim()),
         _ => PathBuf::from("transcript-export.txt"),
@@ -360,14 +345,14 @@ pub(crate) async fn handle_export_transcript(
     tokio::fs::write(&target, text)
         .await
         .with_context(|| format!("Failed to export transcript to {}", target.display()))?;
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Info, &format!("Transcript exported to {}.", target.display()))?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_copy_latest_assistant_reply(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let latest_reply = ctx.conversation_history.iter().rev().find_map(|message| {
+pub(crate) async fn handle_copy_latest_assistant_reply(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    let latest_reply = s.runtime.state.messages.iter().rev().find_map(|message| {
         if message.role != MessageRole::Assistant
             || crate::agent::runloop::unified::planning_workflow::recovery_state::is_harness_retained_context(message)
         {
@@ -389,15 +374,15 @@ pub(crate) async fn handle_copy_latest_assistant_reply(ctx: SlashCommandContext<
         let char_count = reply.chars().count();
         let unit = if char_count == 1 { "char" } else { "chars" };
         if vtcode_ui::tui::core::MouseSelectionState::copy_to_clipboard(&reply) {
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 &format!("Copied latest assistant reply ({char_count} {unit}) to clipboard."),
             )?;
         } else {
-            ctx.renderer.line(MessageStyle::Warning, "Failed to copy to clipboard.")?;
+            s.renderer.line(MessageStyle::Warning, "Failed to copy to clipboard.")?;
         }
     } else {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Warning, "No complete assistant reply found to copy yet.")?;
     }
 
@@ -411,7 +396,7 @@ pub(crate) async fn handle_copy_latest_assistant_reply(ctx: SlashCommandContext<
 /// `BreakWithReason(Exit)` becomes `InteractionOutcome::Exit`. The
 /// OS-signal emergency path and the quit-dialog second-keypress escape
 /// remain available when the UI itself is unresponsive.
-pub(crate) async fn handle_exit(_ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
+pub(crate) async fn handle_exit() -> Result<SlashCommandControl> {
     Ok(SlashCommandControl::BreakWithReason(SessionEndReason::Exit))
 }
 

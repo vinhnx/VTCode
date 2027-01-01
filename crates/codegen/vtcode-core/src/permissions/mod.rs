@@ -41,13 +41,14 @@ pub enum ResolvedPermissionDecision {
 pub struct PermissionRuleMatches {
     pub deny: bool,
     pub ask: bool,
-    pub auto: bool,
+    pub(crate) auto: bool,
     pub allow: bool,
 }
 
 impl PermissionRuleMatches {
     /// Converts these matches into a single [`PermissionRuleDecision`] using deny > ask > auto > allow precedence.
-    pub const fn decision(self) -> PermissionRuleDecision {
+    #[cfg(test)]
+    pub(crate) const fn decision(self) -> PermissionRuleDecision {
         if self.deny {
             PermissionRuleDecision::Deny
         } else if self.ask {
@@ -86,7 +87,7 @@ pub enum PermissionRequestKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionRequest {
     /// Exact (normalized) tool name that originated this request.
-    pub exact_tool_name: String,
+    pub(crate) exact_tool_name: String,
     /// Categorized operation kind for rule matching.
     pub kind: PermissionRequestKind,
     /// Whether this request mutates a file via a builtin file tool.
@@ -537,7 +538,7 @@ fn build_request_kind(
         return PermissionRequestKind::Bash { command };
     }
 
-    if is_web_fetch_request(normalized_tool_name, args) {
+    if is_web_fetch_request(normalized_tool_name) {
         let domains = extract_web_domains(args);
         return PermissionRequestKind::WebFetch { domains };
     }
@@ -611,7 +612,7 @@ fn parse_qualified_mcp_tool_name(normalized_tool_name: &str) -> Option<(&str, &s
     Some((server, tool))
 }
 
-fn is_web_fetch_request(normalized_tool_name: &str, _args: &Value) -> bool {
+fn is_web_fetch_request(normalized_tool_name: &str) -> bool {
     normalized_tool_name == tools::WEB_FETCH || normalized_tool_name == tools::FETCH_URL
 }
 

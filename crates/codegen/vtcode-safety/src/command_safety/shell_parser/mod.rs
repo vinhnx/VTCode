@@ -33,7 +33,7 @@ pub use approval::{approvable_commands, is_plain_command};
 #[cfg(test)]
 pub(crate) use ast::bash_grammar_has_command_substitution;
 pub use ast::{BashNode, BashTree, prewarm_bash_parser};
-pub use dynamic_find::contains_dynamic_find_syntax;
+pub(crate) use dynamic_find::contains_dynamic_find_syntax;
 pub(crate) use live_text::find_command_substitution;
 pub(crate) use stored_code::{enables_stored_code, find_stored_code};
 pub(crate) use zsh_code::find_zsh_code;

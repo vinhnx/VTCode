@@ -8,9 +8,7 @@ pub(super) use crate::llm::provider::{
     FinishReason, LLMError, LLMNormalizedStream, LLMProvider, LLMRequest, LLMResponse, NormalizedStreamEvent, ToolCall,
     ToolDefinition,
 };
-pub(super) use crate::skills::types::{
-    SkillFileSystemPermissions, SkillManifest, SkillNetworkPolicy, SkillPermissionProfile,
-};
+pub(super) use crate::skills::types::{SkillFileSystemPermissions, SkillManifest, SkillPermissionProfile};
 pub(super) use crate::tools::registry::{ToolNetworkAccess, ToolRegistration};
 pub(super) use futures::stream;
 pub(super) use serde_json::json;
@@ -382,7 +380,6 @@ impl LLMProvider for StreamingOnlySkillProvider {
             Ok(NormalizedStreamEvent::TextDelta { delta: "skill result".to_string() }),
             Ok(NormalizedStreamEvent::Done {
                 response: Box::new(LLMResponse {
-                    content: None,
                     model: request.model,
                     finish_reason: FinishReason::Stop,
                     ..Default::default()
@@ -408,7 +405,6 @@ impl LLMProvider for EmptyFinalSkillProvider {
 
     async fn generate(&self, request: LLMRequest) -> Result<LLMResponse, LLMError> {
         Ok(LLMResponse {
-            content: None,
             model: request.model,
             finish_reason: FinishReason::Stop,
             ..Default::default()
@@ -436,7 +432,6 @@ impl LLMProvider for ToolOnlyThenFinalizeProvider {
 
         match *calls {
             1 => Ok(LLMResponse {
-                content: None,
                 model: request.model,
                 tool_calls: Some(vec![ToolCall::function(
                     "tool_only_call".to_string(),
@@ -567,16 +562,10 @@ impl LLMProvider for TextualToolThenFinalizeProvider {
         *calls += 1;
 
         match *calls {
-            1 => Ok(LLMResponse {
-                content: Some(
+            1 => Ok(LLMResponse { content: Some(
                     "Gathering diff.<tool_call>bash<arg_key>command</arg_key><arg_value>git status --short</arg_value><arg_key>action</arg_key><arg_value>run</arg_value></tool_call>"
                         .to_string(),
-                ),
-                model: request.model,
-                tool_calls: None,
-                finish_reason: FinishReason::Stop,
-                ..Default::default()
-            }),
+                ), model: request.model, finish_reason: FinishReason::Stop, ..Default::default() }),
             2 => Ok(LLMResponse {
                 content: Some("finalized after textual tool call".to_string()),
                 model: request.model,
@@ -611,16 +600,10 @@ impl LLMProvider for TextualUnknownToolThenFinalizeProvider {
         *calls += 1;
 
         match *calls {
-            1 => Ok(LLMResponse {
-                content: Some(
+            1 => Ok(LLMResponse { content: Some(
                     "Gathering diff.<tool_call>unified_diff<arg_key>path</arg_key><arg_value>src/main.rs</arg_value></tool_call>"
                         .to_string(),
-                ),
-                model: request.model,
-                tool_calls: None,
-                finish_reason: FinishReason::Stop,
-                ..Default::default()
-            }),
+                ), model: request.model, finish_reason: FinishReason::Stop, ..Default::default() }),
             2 => {
                 assert!(request.tools.is_none());
                 let prompt = request
@@ -666,16 +649,10 @@ impl LLMProvider for TextualOutOfScopeToolThenFinalizeProvider {
         *calls += 1;
 
         match *calls {
-            1 => Ok(LLMResponse {
-                content: Some(
+            1 => Ok(LLMResponse { content: Some(
                     "Trying to run a command.<tool_call>bash<arg_key>command</arg_key><arg_value>rm -rf /</arg_value><arg_key>action</arg_key><arg_value>run</arg_value></tool_call>"
                         .to_string(),
-                ),
-                model: request.model,
-                tool_calls: None,
-                finish_reason: FinishReason::Stop,
-                ..Default::default()
-            }),
+                ), model: request.model, finish_reason: FinishReason::Stop, ..Default::default() }),
             2 => {
                 assert!(request.tools.is_none());
                 let prompt = request

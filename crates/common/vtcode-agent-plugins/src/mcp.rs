@@ -35,7 +35,6 @@ pub struct HttpServerConfig {
 #[derive(Debug, Clone)]
 pub struct SseServerConfig {
     pub url: String,
-    pub headers: HashMap<String, String>,
 }
 
 impl McpConfig {
@@ -215,7 +214,7 @@ fn parse_server_config(name: &str, value: &serde_json::Value) -> Result<ServerCo
                 .unwrap_or_default();
             validate_headers(&headers, name)?;
 
-            Ok(ServerConfig::Sse(SseServerConfig { url, headers }))
+            Ok(ServerConfig::Sse(SseServerConfig { url }))
         }
         _ => Err(ServerConfigError::WrongType(format!("server '{}' has unsupported type: {}", name, type_val))),
     }

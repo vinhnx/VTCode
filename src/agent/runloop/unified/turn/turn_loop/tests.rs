@@ -137,15 +137,8 @@ impl uni::LLMProvider for StreamedPlanProvider {
         let completion = uni::LLMResponse {
             content: completion_content,
             model: request.model,
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
+            ..Default::default()
         };
         let stream = async_stream::stream! {
             if let Some(plan) = plan {
@@ -238,16 +231,16 @@ fn assert_blocked_response_surfaces(
     );
 }
 
-pub mod blocked;
-pub mod completion;
+pub(crate) mod blocked;
+pub(crate) mod completion;
 pub mod goal_claims;
-pub mod handoff;
-pub mod mid_turn_model_switch;
-pub mod plan;
+pub(crate) mod handoff;
+pub(crate) mod mid_turn_model_switch;
+pub(crate) mod plan;
 pub mod planning_recovery;
-pub mod planning_recovery_runtime;
-pub mod preview;
-pub mod recovery;
-pub mod response_cap;
-pub mod streamed_plan;
+pub(crate) mod planning_recovery_runtime;
+pub(crate) mod preview;
+pub(crate) mod recovery;
+pub(crate) mod response_cap;
+pub(crate) mod streamed_plan;
 pub mod verification;

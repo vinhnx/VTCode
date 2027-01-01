@@ -8,20 +8,18 @@ use vtcode_commons::ui_protocol::ActivityState;
 use vtcode_config::loader::SimpleConfigWatcher;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
-use vtcode_core::core::agent::runtime::AgentRuntime;
 use vtcode_core::core::agent::session::AgentSessionState;
 use vtcode_core::core::agent::steering::SteeringMessage;
 use vtcode_core::core::interfaces::session::PlanningEntrySource;
 use vtcode_core::exec::events::ThreadCompletionSubtype;
 use vtcode_core::hooks::{SessionEndReason, SessionStartTrigger};
 use vtcode_core::llm::provider::MessageRole;
-use vtcode_core::session::SessionId;
 use vtcode_core::utils::session_archive;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::ArchivedPromptEntry;
 use vtcode_ui::tui::app::InlineSession;
 
-use super::super::{CancelGuard, TerminalCleanupGuard};
+use super::super::TerminalCleanupGuard;
 use super::archive::refresh_runtime_debug_context_for_next_session;
 use super::handoff::append_approved_plan_execution_input;
 use super::metrics::{capture_code_change_snapshot, estimate_history_bytes};
@@ -29,7 +27,6 @@ use super::support::{
     ExecutionSummaryStatus, checkpoint_session_archive_start, latest_assistant_result_text,
     prompt_startup_planning_workflow,
 };
-use super::turn_tail::{TurnPersistenceTail, complete_turn_persistence_tail};
 use crate::agent::runloop::ResumeSession;
 use crate::agent::runloop::git::compute_session_code_change_delta;
 use crate::agent::runloop::unified::planning_workflow_state::{
@@ -45,15 +42,15 @@ use crate::agent::runloop::unified::status_line::InputStatusState;
 use crate::agent::runloop::unified::turn::background_completion::PendingBackgroundCompletions;
 use crate::agent::runloop::unified::turn::context::TurnLoopResult as RunLoopTurnLoopResult;
 use crate::agent::runloop::unified::turn::finalization::finalize_session;
-use crate::agent::runloop::unified::turn::primary_agent_display::PrimaryAgentDisplay;
 
-use crate::agent::runloop::unified::workspace_links::LinkedDirectory;
 use crate::updater::{InlineUpdateOutcome, display_update_notice, run_inline_update_prompt};
 
+mod live_session;
 mod session_bootstrap;
 mod session_iteration;
 mod session_teardown;
 
+pub(crate) use live_session::Session;
 use session_iteration::SessionLoopState;
 
 pub(crate) use session_bootstrap::BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX;

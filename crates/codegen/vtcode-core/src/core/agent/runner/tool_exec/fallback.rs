@@ -159,7 +159,6 @@ impl AgentRunner {
             tool_args,
             tool_call_item,
             ToolCallStatus::Completed,
-            None,
         );
         event_recorder.tool_output_started(&tool_call_item.call_item_id, Some(call_id));
         let changed_paths = record_successful_tool_result(

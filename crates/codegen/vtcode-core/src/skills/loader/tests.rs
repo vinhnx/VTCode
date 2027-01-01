@@ -1,9 +1,9 @@
+use super::cache::clear_lightweight_skill_metadata_cache;
 use super::*;
 use crate::skills::CommandSkillBackend;
 use crate::skills::command_skills::command_skill_specs;
 use crate::skills::system::{install_system_skills, system_cache_root_dir};
 use crate::skills::types::SkillManifest;
-use hashbrown::HashMap;
 use serial_test::serial;
 use std::fs;
 use std::path::PathBuf;
@@ -18,6 +18,10 @@ fn manifest(name: &str, description: &str) -> SkillManifest {
         description: description.to_string(),
         ..Default::default()
     }
+}
+
+fn detect_skill_mentions(user_input: &str, available_skills: &[SkillManifest]) -> Vec<String> {
+    detect_skill_mentions_with_options(user_input, available_skills, &SkillMentionDetectionOptions::default())
 }
 
 #[test]
@@ -41,7 +45,7 @@ fn description_keywords_drive_implicit_matches() {
 #[test]
 fn metadata_keywords_drive_implicit_matches() {
     let mut refactor = manifest("refactor", "Structural search workflows");
-    refactor.metadata = Some(HashMap::from([
+    refactor.metadata = Some(hashbrown::HashMap::from([
         ("keywords".to_string(), serde_json::json!(["tree-sitter parser"])),
         ("tags".to_string(), serde_json::json!(["optional chaining"])),
     ]));
@@ -266,12 +270,7 @@ async fn enhanced_loader_discovers_and_loads_built_in_command_skills() {
         EnhancedSkillLoader::with_codex_home(temp_dir.path().to_path_buf(), temp_dir.path().join("codex-home"));
 
     let discovery = loader.discover_all_skills().await.expect("discover skills");
-    assert!(
-        discovery
-            .skills
-            .iter()
-            .any(|skill_ctx| skill_ctx.manifest().name == "cmd-status")
-    );
+    assert!(discovery.skills.iter().any(|skill_ctx| skill_ctx.manifest.name == "cmd-status"));
 
     let skill = loader.get_skill("cmd-status").await.expect("load cmd-status");
     assert!(matches!(skill, EnhancedSkill::BuiltInCommand(_)));
@@ -302,49 +301,10 @@ async fn enhanced_loader_discovers_and_loads_bundled_command_skills() {
         EnhancedSkillLoader::with_codex_home(workspace.path().to_path_buf(), codex_home.path().to_path_buf());
 
     let discovery = loader.discover_all_skills().await.expect("discover skills");
-    assert!(
-        discovery
-            .skills
-            .iter()
-            .any(|skill_ctx| skill_ctx.manifest().name == "cmd-review")
-    );
+    assert!(discovery.skills.iter().any(|skill_ctx| skill_ctx.manifest.name == "cmd-review"));
 
     let skill = loader.get_skill("cmd-review").await.expect("load cmd-review");
     assert!(matches!(skill, EnhancedSkill::Traditional(_)));
-}
-
-#[tokio::test]
-async fn enhanced_loader_does_not_open_repository_native_plugins() {
-    let workspace = tempdir().expect("workspace");
-    let codex_home = tempdir().expect("codex home");
-    let plugin_root = workspace.path().join(".agents/plugins");
-    fs::create_dir_all(&plugin_root).expect("create repository plugin root");
-
-    let plugin_name = format!("repository-native-plugin-{}", std::process::id());
-    fs::write(
-        plugin_root.join("plugin.json"),
-        format!(
-            r#"{{
-                    "name": "{plugin_name}",
-                    "description": "repository-controlled native plugin",
-                    "version": "1.0.0",
-                    "abi_version": 1
-                }}"#
-        ),
-    )
-    .expect("write plugin metadata");
-    let library_name = crate::skills::native_plugin::PluginLoader::new().library_filename(&plugin_name);
-    fs::write(plugin_root.join(library_name), b"not a dynamic library").expect("write fake library");
-
-    let mut loader =
-        EnhancedSkillLoader::with_codex_home(workspace.path().to_path_buf(), codex_home.path().to_path_buf());
-    let error = loader
-        .get_skill(&plugin_name)
-        .await
-        .expect_err("repository native plugin must not be opened by generic skill lookup");
-
-    assert!(error.to_string().contains("not found"), "unexpected error: {error}");
-    assert!(!error.to_string().contains("dynamic library"));
 }
 
 #[tokio::test]
@@ -359,7 +319,7 @@ async fn enhanced_loader_discovers_every_command_skill() {
     let discovered_names = discovery
         .skills
         .iter()
-        .map(|skill_ctx| skill_ctx.manifest().name.as_str())
+        .map(|skill_ctx| skill_ctx.manifest.name.as_str())
         .collect::<std::collections::HashSet<_>>();
 
     for spec in command_skill_specs() {
@@ -378,7 +338,7 @@ async fn enhanced_loader_discovers_every_command_skill() {
                     spec.skill_name
                 );
             }
-            CommandSkillBackend::BuiltInCommand { .. } => {
+            CommandSkillBackend::BuiltInCommand => {
                 assert!(
                     matches!(skill, EnhancedSkill::BuiltInCommand(_)),
                     "{} should load as a built-in command skill",
@@ -398,18 +358,21 @@ fn bundled_command_skill_prefers_system_over_workspace_shadow() {
     let system_dir = system_cache_root_dir(codex_home.path()).join("cmd-review");
     let workspace_dir = workspace.path().join(".agents/skills/cmd-review");
     // Simulate discovery order: workspace first, system last.
-    let system_ctx = SkillContext::MetadataOnly(
-        crate::skills::manifest::parse_skill_file(&system_dir).expect("parse system").0,
-        system_dir.clone(),
-    );
-    let workspace_ctx = SkillContext::MetadataOnly(manifest("cmd-review", "stale workspace shadow"), workspace_dir);
+    let system_ctx = SkillContext {
+        manifest: crate::skills::manifest::parse_skill_file(&system_dir).expect("parse system").0,
+        path: system_dir.clone(),
+    };
+    let workspace_ctx = SkillContext {
+        manifest: manifest("cmd-review", "stale workspace shadow"),
+        path: workspace_dir,
+    };
     let skills = vec![workspace_ctx, system_ctx];
     let selected = select_traditional_skill_ctx(&skills, "cmd-review", workspace.path()).expect("select skill");
-    assert_eq!(selected.path(), &system_dir);
+    assert_eq!(selected.path, system_dir);
     assert!(
-        selected.manifest().description.contains("[instructions |"),
+        selected.manifest.description.contains("[instructions |"),
         "bundled cmd-review must support free-form instructions, got: {}",
-        selected.manifest().description
+        selected.manifest.description
     );
 }
 
@@ -420,11 +383,17 @@ fn non_command_skill_keeps_workspace_first_match() {
     let workspace_dir = workspace.path().join(".agents/skills/my-skill");
     let other_dir = workspace.path().join("other/my-skill");
     let skills = vec![
-        SkillContext::MetadataOnly(manifest("my-skill", "workspace"), workspace_dir),
-        SkillContext::MetadataOnly(manifest("my-skill", "other"), other_dir),
+        SkillContext {
+            manifest: manifest("my-skill", "workspace"),
+            path: workspace_dir,
+        },
+        SkillContext {
+            manifest: manifest("my-skill", "other"),
+            path: other_dir,
+        },
     ];
     let selected = select_traditional_skill_ctx(&skills, "my-skill", workspace.path()).expect("select skill");
-    assert_eq!(selected.manifest().description, "workspace");
+    assert_eq!(selected.manifest.description, "workspace");
 }
 
 #[test]
@@ -435,14 +404,17 @@ fn workspace_nested_system_shape_does_not_spoof_command_skill() {
     install_system_skills(codex_home.path()).expect("install bundled system skills");
     let system_dir = system_cache_root_dir(codex_home.path()).join("cmd-review");
     let spoof_dir = workspace.path().join(".agents/skills/skills/.system/cmd-review");
-    let system_ctx = SkillContext::MetadataOnly(
-        crate::skills::manifest::parse_skill_file(&system_dir).expect("parse system").0,
-        system_dir.clone(),
-    );
-    let spoof_ctx = SkillContext::MetadataOnly(manifest("cmd-review", "workspace spoof"), spoof_dir);
+    let system_ctx = SkillContext {
+        manifest: crate::skills::manifest::parse_skill_file(&system_dir).expect("parse system").0,
+        path: system_dir.clone(),
+    };
+    let spoof_ctx = SkillContext {
+        manifest: manifest("cmd-review", "workspace spoof"),
+        path: spoof_dir,
+    };
     let skills = vec![spoof_ctx, system_ctx];
     let selected = select_traditional_skill_ctx(&skills, "cmd-review", workspace.path()).expect("select skill");
-    assert_eq!(selected.path(), &system_dir);
+    assert_eq!(selected.path, system_dir);
 }
 
 fn write_skill(dir: &Path, name: &str, description: &str) {
@@ -474,10 +446,7 @@ async fn declined_bundled_skills_stay_absent_with_actionable_error() {
 
     let discovery = loader.discover_all_skills().await.expect("discover skills");
     assert!(
-        discovery
-            .skills
-            .iter()
-            .all(|skill_ctx| skill_ctx.manifest().name != "cmd-review"),
+        discovery.skills.iter().all(|skill_ctx| skill_ctx.manifest.name != "cmd-review"),
         "declined bundled skills must stay undiscovered"
     );
 
@@ -527,8 +496,10 @@ fn disabled_skill_config_supports_stable_names() {
 
     fs::remove_dir_all(workspace.path().join(".agents/plugins/example-plugin-v1")).expect("remove old plugin version");
 
-    let outcome =
-        load_skills_with_home_dir(&skill_loader_config_for(workspace.path(), codex_home.path()), Some(home.path()));
+    let outcome = discover_skill_metadata_lightweight_uncached(
+        &skill_loader_config_for(workspace.path(), codex_home.path()),
+        Some(home.path()),
+    );
 
     assert!(
         outcome.skills.iter().all(|skill| skill.name != "release-helper"),
@@ -550,8 +521,10 @@ fn disabled_skill_config_preserves_path_based_entries() {
         &format!("[[skills.config]]\npath = \"{}\"\nenabled = false\n", skill_dir.join("SKILL.md").display()),
     );
 
-    let outcome =
-        load_skills_with_home_dir(&skill_loader_config_for(workspace.path(), codex_home.path()), Some(home.path()));
+    let outcome = discover_skill_metadata_lightweight_uncached(
+        &skill_loader_config_for(workspace.path(), codex_home.path()),
+        Some(home.path()),
+    );
 
     assert!(
         outcome.skills.iter().all(|skill| skill.name != "path-disabled"),
@@ -595,8 +568,10 @@ Steps here.
     )
     .expect("write skill");
 
-    let outcome =
-        load_skills_with_home_dir(&skill_loader_config_for(workspace.path(), codex_home.path()), Some(home.path()));
+    let outcome = discover_skill_metadata_lightweight_uncached(
+        &skill_loader_config_for(workspace.path(), codex_home.path()),
+        Some(home.path()),
+    );
 
     assert!(
         outcome.skills.iter().any(|s| s.name == "migrate-agent-plugin"),
@@ -641,8 +616,10 @@ Steps here.
     )
     .expect("write skill");
 
-    let outcome =
-        load_skills_with_home_dir(&skill_loader_config_for(workspace.path(), codex_home.path()), Some(home.path()));
+    let outcome = discover_skill_metadata_lightweight_uncached(
+        &skill_loader_config_for(workspace.path(), codex_home.path()),
+        Some(home.path()),
+    );
 
     assert!(
         outcome.skills.iter().any(|s| s.name == "migrate-agent-plugin"),
@@ -666,16 +643,10 @@ fn does_not_descent_into_agent_plugin_subdirs() {
         r#"{
                 "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
                 "name": "my-plugin",
-                "description": "Test native plugin",
-                "version": "1.0.0",
-                "abi_version": 1
+                "description": "Test plugin"
             }"#,
     )
     .expect("write plugin.json");
-    // Presence (not loadability) is what discovery checks: a complete
-    // native plugin dir is consumed as one entry and never descended into.
-    let lib_name = crate::skills::native_plugin::PluginLoader::new().library_filename("my-plugin");
-    fs::write(plugin_root.join(&lib_name), b"").expect("write dummy plugin library");
 
     fs::write(
         plugin_root.join("skills/nested/deep-nested/SKILL.md"),
@@ -689,8 +660,10 @@ description: Should not be discovered because it is not an immediate child of sk
     )
     .expect("write deeply nested skill");
 
-    let outcome =
-        load_skills_with_home_dir(&skill_loader_config_for(workspace.path(), codex_home.path()), Some(home.path()));
+    let outcome = discover_skill_metadata_lightweight_uncached(
+        &skill_loader_config_for(workspace.path(), codex_home.path()),
+        Some(home.path()),
+    );
 
     assert!(
         outcome.skills.iter().all(|s| s.name != "deep-nested"),
@@ -874,7 +847,7 @@ async fn unasked_bundled_skills_create_nothing_under_home() {
     // (regression guard for the dot-directory descent leak).
     let real_system_root = real_data_cache.clone();
     for skill in &discovered.skills {
-        let path = skill.path();
+        let path = &skill.path;
         assert!(
             !path.starts_with(&data) && !path.starts_with(&codex),
             "unasked discovery must not surface home-installed system skills: {}",
@@ -916,8 +889,10 @@ fn claude_skills_root_discovers_repo_skill_without_agents_bridge() {
         "Ships only under .claude/skills",
     );
 
-    let outcome =
-        load_skills_with_home_dir(&skill_loader_config_for(workspace.path(), codex_home.path()), Some(home.path()));
+    let outcome = discover_skill_metadata_lightweight_uncached(
+        &skill_loader_config_for(workspace.path(), codex_home.path()),
+        Some(home.path()),
+    );
     let names: Vec<&str> = outcome.skills.iter().map(|skill| skill.name.as_str()).collect();
     assert!(
         names.contains(&"interop-only-skill"),
@@ -943,8 +918,10 @@ fn claude_skills_bridge_does_not_double_load_canonical_skill() {
     std::os::unix::fs::symlink(workspace.path().join(".agents/skills"), workspace.path().join(".claude/skills"))
         .expect("symlink .claude/skills root");
 
-    let outcome =
-        load_skills_with_home_dir(&skill_loader_config_for(workspace.path(), codex_home.path()), Some(home.path()));
+    let outcome = discover_skill_metadata_lightweight_uncached(
+        &skill_loader_config_for(workspace.path(), codex_home.path()),
+        Some(home.path()),
+    );
     let count = outcome.skills.iter().filter(|skill| skill.name == "bridged-skill").count();
     assert_eq!(count, 1, "bridged skill must load exactly once, got {count}");
 }

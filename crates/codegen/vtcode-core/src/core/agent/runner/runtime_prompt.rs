@@ -24,7 +24,7 @@ pub(super) struct RuntimePromptBundle {
     /// Byte offset where the runtime-owned tool sections begin. Fresh
     /// assembly only appends after this offset, so the alignment guard parses
     /// catalog metadata solely from the runtime-owned suffix.
-    pub(super) runtime_sections_boundary: usize,
+    runtime_sections_boundary: usize,
     /// Estimated token overhead of `request_tools`, computed once per
     /// snapshot (see [`crate::llm::usage_cost::estimate_tool_definition_tokens`]).
     pub(super) tool_def_tokens: u64,
@@ -156,9 +156,6 @@ impl AgentRunner {
             .map(|tools| crate::llm::usage_cost::estimate_tool_definition_tokens(tools))
             .unwrap_or(0);
         let tool_count = request_tools.as_deref().map_or(0, Vec::len);
-        self.tool_registry
-            .metrics_collector()
-            .record_sdk_tool_definition_tokens(tool_def_tokens);
         debug!(tool_def_tokens, tool_count, "tool definition overhead");
 
         let instruction_digest = stable_system_prefix_hash(&system_prompt);

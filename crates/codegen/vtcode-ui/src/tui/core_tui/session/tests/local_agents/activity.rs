@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn header_shows_active_subagent_badge_with_full_background() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.header_context.subagent_badges = vec![InlineHeaderBadge {
         text: "rust-engineer".to_string(),
         style: InlineTextStyle {
@@ -26,7 +26,7 @@ fn header_shows_active_subagent_badge_with_full_background() {
 }
 #[test]
 fn input_block_shows_active_subagent_title_with_badge_style() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("review current code".to_string());
     session.header_context.subagent_badges = vec![InlineHeaderBadge {
         text: "rust-engineer".to_string(),
@@ -49,10 +49,8 @@ fn input_block_shows_active_subagent_title_with_badge_style() {
 }
 #[test]
 fn background_activity_drives_global_shimmer_without_locking_guards() {
-    use crate::tui::core_tui::runner::TuiSessionDriver;
-
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Background)],
     });
 
@@ -62,13 +60,13 @@ fn background_activity_drives_global_shimmer_without_locking_guards() {
     assert_eq!(session.core.background_activity_status_text().as_deref(), Some("Running 1 background task..."));
 
     // Global loading reflects background work, but the turn-busy guard stays off.
-    assert!(TuiSessionDriver::has_status_spinner(&session));
-    assert!(!TuiSessionDriver::is_running_activity(&session));
+    assert!(session.needs_animation_tick());
+    assert!(!session.is_running_activity());
 }
 #[test]
 fn background_activity_status_pluralizes_and_clears_with_entries() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry_with_id("agent-1", "rust-engineer", app_types::LocalAgentKind::Background),
             sample_local_agent_entry_with_id("exec-1", "cargo check", app_types::LocalAgentKind::ExecSession),
@@ -76,14 +74,14 @@ fn background_activity_status_pluralizes_and_clears_with_entries() {
     });
     assert_eq!(session.core.background_activity_status_text().as_deref(), Some("Running 2 background tasks..."));
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![] });
     assert!(!session.core.has_background_activity());
     assert!(session.core.background_activity_status_text().is_none());
 }
 #[test]
 fn input_status_surfaces_background_activity_while_turn_is_idle() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry_with_id("agent-1", "rust-engineer", app_types::LocalAgentKind::Background),
             sample_local_agent_entry_with_id("exec-1", "cargo check", app_types::LocalAgentKind::ExecSession),
@@ -101,7 +99,7 @@ fn input_status_surfaces_background_activity_while_turn_is_idle() {
 #[test]
 fn input_status_omits_background_activity_when_none_running() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![] });
 
     let rendered = session
         .core
@@ -116,8 +114,6 @@ fn input_status_omits_background_activity_when_none_running() {
 }
 #[test]
 fn exited_exec_entries_do_not_drive_shimmer_while_running_ones_do() {
-    use crate::tui::core_tui::runner::TuiSessionDriver;
-
     let mut exited =
         sample_local_agent_entry_with_id("exec-exited", "cargo check", app_types::LocalAgentKind::ExecSession);
     exited.status = crate::tui::core_tui::types::LocalAgentStatus::Exited { code: Some(0) };
@@ -125,13 +121,13 @@ fn exited_exec_entries_do_not_drive_shimmer_while_running_ones_do() {
         sample_local_agent_entry_with_id("exec-running", "cargo test", app_types::LocalAgentKind::ExecSession);
 
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![exited.clone(), running] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![exited.clone(), running] });
 
     // Only the live session counts: shimmer on, turn-busy guard off.
     assert!(session.core.has_background_activity());
     assert_eq!(session.core.background_activity_status_text().as_deref(), Some("Running 1 background task..."));
-    assert!(TuiSessionDriver::has_status_spinner(&session));
-    assert!(!TuiSessionDriver::is_running_activity(&session));
+    assert!(session.needs_animation_tick());
+    assert!(!session.is_running_activity());
 
     let rendered = session.core.render_input_status_line(VIEW_WIDTH).expect("input status line");
     let text = rendered.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
@@ -139,10 +135,10 @@ fn exited_exec_entries_do_not_drive_shimmer_while_running_ones_do() {
 
     // Once everything settles to `exited`, retained history switches the
     // indicator to a finished summary and must stop the loading shimmer.
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![exited] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![exited] });
     assert!(!session.core.has_background_activity());
     assert_eq!(session.core.background_activity_status_text().as_deref(), Some("1 background task finished"));
-    assert!(!TuiSessionDriver::has_status_spinner(&session));
+    assert!(!session.needs_animation_tick());
 
     let rendered = session.core.render_input_status_line(VIEW_WIDTH).expect("input status line");
     let text = rendered.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
@@ -152,16 +148,15 @@ fn exited_exec_entries_do_not_drive_shimmer_while_running_ones_do() {
 }
 #[test]
 fn live_delegated_agents_read_as_waiting() {
-    use crate::tui::core_tui::runner::TuiSessionDriver;
     let mut session = app_session_with_input("", 0);
     let agent = |id| sample_local_agent_entry_with_id(id, "explorer", app_types::LocalAgentKind::Delegated);
     let status = |session: &AppSession| session.core.background_activity_status_text();
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![agent("a"), agent("b")] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![agent("a"), agent("b")] });
     assert_eq!(status(&session).as_deref(), Some("Waiting on 2 agents..."));
-    assert!(!TuiSessionDriver::is_running_activity(&session), "the composer stays usable");
+    assert!(!session.is_running_activity(), "the composer stays usable");
 
     let command = sample_local_agent_entry_with_id("exec-1", "cargo check", app_types::LocalAgentKind::ExecSession);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![agent("a"), command] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![agent("a"), command] });
     assert_eq!(status(&session).as_deref(), Some("Waiting on 1 agent, running 1 background task..."));
 }
 /// Nothing ticks the shimmer once the work is done, so an animated summary
@@ -173,7 +168,7 @@ fn a_finished_summary_is_plain_text_while_live_work_shimmers() {
     // The highlight crosses the text only in this part of the cycle.
     session.core.shimmer_state = ShimmerState::at_phase(0.28);
     let status_spans = |session: &mut AppSession, entry: LocalAgentEntry| {
-        session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![entry] });
+        session.handle_command(InlineCommand::SetLocalAgents { entries: vec![entry] });
         let line = session.core.render_input_status_line(VIEW_WIDTH).expect("input status line");
         line.spans.iter().map(|span| span.content.to_string()).collect::<Vec<_>>()
     };

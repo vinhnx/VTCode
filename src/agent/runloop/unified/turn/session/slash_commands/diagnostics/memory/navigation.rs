@@ -1,27 +1,27 @@
 use anyhow::Result;
 use vtcode_core::persistent_memory::PersistentMemoryStatus;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 
 pub(super) async fn handle_memory_navigation_action(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     action_key: &str,
     memory_status: &PersistentMemoryStatus,
 ) -> Result<Option<SlashCommandControl>> {
     match action_key {
         "open_settings_section" => {
-            super::super::super::show_settings_at_path_from_context(ctx, Some("agent.persistent_memory"))
+            super::super::super::show_settings_at_path_from_context(s, Some("agent.persistent_memory"))
                 .await
                 .map(Some)
         }
         "open_summary" => super::super::super::apps::launch_editor_from_context(
-            ctx,
+            s,
             Some(memory_status.summary_file.display().to_string()),
         )
         .await
         .map(Some),
         "open_directory" => super::super::super::apps::launch_editor_from_context(
-            ctx,
+            s,
             Some(memory_status.directory.display().to_string()),
         )
         .await

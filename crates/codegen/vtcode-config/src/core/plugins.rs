@@ -21,27 +21,27 @@ pub enum PluginTrustLevel {
 pub struct PluginRuntimeConfig {
     /// Toggle the plugin runtime. When disabled, manifests are ignored.
     #[serde(default = "default_true")]
-    pub enabled: bool,
+    enabled: bool,
 
     /// Manifest paths (files or directories) that should be scanned for plugins.
     #[serde(default)]
-    pub manifests: Vec<String>,
+    manifests: Vec<String>,
 
     /// Default trust level when a manifest omits trust metadata.
     #[serde(default)]
-    pub default_trust: PluginTrustLevel,
+    default_trust: PluginTrustLevel,
 
     /// Explicit allow-list of plugin identifiers permitted to load.
     #[serde(default)]
-    pub allow: Vec<String>,
+    allow: Vec<String>,
 
     /// Explicit block-list of plugin identifiers that must be rejected.
     #[serde(default)]
-    pub deny: Vec<String>,
+    deny: Vec<String>,
 
     /// Enable hot-reload polling for manifests to support rapid iteration.
     #[serde(default = "default_true")]
-    pub auto_reload: bool,
+    auto_reload: bool,
 }
 
 impl Default for PluginRuntimeConfig {

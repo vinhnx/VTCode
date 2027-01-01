@@ -1,21 +1,16 @@
-use anyhow::{Context, Result};
-use vtcode_core::llm::provider::{self as uni};
+use anyhow::Result;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
-use super::TurnLoopContext;
-use super::context::effective_vt_cfg;
-use crate::agent::runloop::unified::model_selection::{ModelSwitchCompactionTargets, finalize_model_selection};
+use crate::agent::runloop::unified::model_selection::{
+    ModelSwitch, ModelSwitchCompactionTargets, finalize_model_selection,
+};
 use crate::agent::runloop::unified::session_settings::{SessionSettingsControl, sync_tool_display_mode};
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::turn_loop_helpers::{PrecomputedTurnConfig, extract_turn_config};
 
 /// Consume completed selections just before the next model request is built.
-pub(super) async fn apply_pending_session_settings(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
-) -> Result<bool> {
-    if let Some(vt_cfg) = ctx.live_vt_cfg.as_deref_mut() {
-        sync_tool_display_mode(vt_cfg.as_mut(), ctx.renderer.tool_display_mode());
-    }
+async fn apply_pending_session_settings(ctx: &mut TurnContext<'_>) -> Result<bool> {
+    sync_tool_display_mode(ctx.vt_cfg.as_mut(), ctx.renderer.tool_display_mode());
     let Some(settings) = ctx.settings.as_mut() else {
         return Ok(false);
     };
@@ -28,34 +23,27 @@ pub(super) async fn apply_pending_session_settings(
     for control in controls {
         match control {
             SessionSettingsControl::Model { picker, selection } => {
-                let vt_cfg = ctx
-                    .live_vt_cfg
-                    .as_deref_mut()
-                    .context("no live configuration to apply the model selection to")?;
                 let snapshot = ctx.tool_registry.harness_context_snapshot();
-                if let Err(error) = finalize_model_selection(
-                    ctx.renderer,
-                    &picker,
-                    selection,
-                    ctx.config,
-                    vt_cfg,
-                    ctx.provider_client,
-                    settings.session_bootstrap,
-                    ctx.handle,
-                    settings.header_context,
-                    ctx.full_auto,
-                    ModelSwitchCompactionTargets {
-                        history: working_history,
+                let thread_id = settings.thread_handle.thread_id();
+                let switch = ModelSwitch {
+                    renderer: ctx.renderer,
+                    handle: ctx.handle,
+                    header_context: settings.header_context,
+                    config: ctx.config,
+                    vt_cfg: ctx.vt_cfg,
+                    provider_client: ctx.provider_client,
+                    session_bootstrap: settings.session_bootstrap,
+                    compaction: ModelSwitchCompactionTargets {
+                        history: ctx.working_history,
                         session_stats: ctx.session_stats,
                         context_manager: ctx.context_manager,
                         session_id: &snapshot.session_id,
-                        thread_id: settings.thread_id,
+                        thread_id: thread_id.as_str(),
                         lifecycle_hooks: ctx.lifecycle_hooks,
                         harness_emitter: ctx.harness_emitter,
                     },
-                )
-                .await
-                {
+                };
+                if let Err(error) = finalize_model_selection(switch, &picker, selection).await {
                     ctx.renderer
                         .line(MessageStyle::Error, &format!("Failed to apply model selection: {error:#}"))?;
                 } else if let Some(mut metadata) = settings.thread_handle.metadata() {
@@ -79,8 +67,7 @@ pub(super) async fn apply_pending_session_settings(
 /// Returns whether any settings were applied (caller re-verifies prompt
 /// delivery after steering when true).
 pub(super) async fn apply_mid_turn_settings(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
+    ctx: &mut TurnContext<'_>,
     turn_config: &mut PrecomputedTurnConfig,
     turn_history_start_len: &mut usize,
 ) -> Result<bool> {
@@ -90,26 +77,23 @@ pub(super) async fn apply_mid_turn_settings(
     // never see it verbatim (the TUI "Steered..." echo would then lie).
     // Applying settings first guarantees fresh input is appended after
     // compaction plus the resume note and reaches the next request verbatim.
-    let history_len_before_settings = working_history.len();
-    let settings_applied = apply_pending_session_settings(ctx, working_history).await?;
+    let history_len_before_settings = ctx.working_history.len();
+    let settings_applied = apply_pending_session_settings(ctx).await?;
     if settings_applied {
         // A model or effort switch changes provider capabilities, context
         // budget, and prompt shaping for the request about to be built.
         // Re-derive the cached turn config so the next request uses the
         // effective settings; the in-flight request already finished with
         // its original settings.
-        *turn_config = extract_turn_config(
-            effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg),
-            ctx.is_planning_active(),
-            ctx.renderer.supports_inline_ui(),
-        );
+        *turn_config =
+            extract_turn_config(ctx.vt_cfg.as_ref(), ctx.is_planning_active(), ctx.renderer.supports_inline_ui());
         // Compaction may have shrunk history and injected a resume note;
         // rebase the turn baseline so later slicing (final response,
         // verification, TUI) cannot index into compacted-away messages.
-        *turn_history_start_len = (*turn_history_start_len).min(working_history.len());
+        *turn_history_start_len = (*turn_history_start_len).min(ctx.working_history.len());
         tracing::info!(
             history_before = history_len_before_settings,
-            history_after = working_history.len(),
+            history_after = ctx.working_history.len(),
             turn_history_start_len = *turn_history_start_len,
             "Rebased turn baseline after mid-turn settings/model switch"
         );
@@ -120,7 +104,7 @@ pub(super) async fn apply_mid_turn_settings(
 /// Re-derive turn config after a Build<->Plan auto-switch mid-turn, so the
 /// new phase's tool capability set applies from the next request.
 pub(super) fn apply_mid_turn_mode_switch(
-    ctx: &mut TurnLoopContext<'_>,
+    ctx: &mut TurnContext<'_>,
     last_planning_active: &mut bool,
     turn_config: &mut PrecomputedTurnConfig,
 ) {
@@ -138,11 +122,7 @@ pub(super) fn apply_mid_turn_mode_switch(
                 ctx.handle,
             );
         }
-        *turn_config = extract_turn_config(
-            effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg),
-            planning_now,
-            ctx.renderer.supports_inline_ui(),
-        );
+        *turn_config = extract_turn_config(ctx.vt_cfg.as_ref(), planning_now, ctx.renderer.supports_inline_ui());
         if ctx.plan_session.is_interview_denied() {
             turn_config.request_user_input_enabled = false;
         }
@@ -153,7 +133,7 @@ pub(super) fn apply_mid_turn_mode_switch(
 mod tests {
     use crate::agent::runloop::unified::session_settings::SessionSettingsControl;
     use vtcode_core::config::types::ReasoningEffortLevel;
-    use vtcode_core::llm::provider::LLMProvider;
+    use vtcode_core::llm::provider::{self as uni, LLMProvider};
 
     fn supported_efforts(provider: &dyn LLMProvider, model: &str) -> Vec<ReasoningEffortLevel> {
         provider
@@ -177,10 +157,7 @@ mod tests {
             false
         }
 
-        async fn generate(
-            &self,
-            _request: super::uni::LLMRequest,
-        ) -> Result<super::uni::LLMResponse, super::uni::LLMError> {
+        async fn generate(&self, _request: uni::LLMRequest) -> Result<uni::LLMResponse, uni::LLMError> {
             panic!("stub provider never generates in settings tests")
         }
 
@@ -192,7 +169,7 @@ mod tests {
             self.efforts
         }
 
-        fn validate_request(&self, _request: &super::uni::LLMRequest) -> Result<(), super::uni::LLMError> {
+        fn validate_request(&self, _request: &uni::LLMRequest) -> Result<(), uni::LLMError> {
             Ok(())
         }
     }
@@ -208,29 +185,6 @@ mod tests {
     fn supported_efforts_empty_when_provider_exposes_none() {
         let provider = StubProvider { efforts: &[] };
         assert!(supported_efforts(&provider, "stub-model").is_empty());
-    }
-
-    #[test]
-    fn effective_config_prefers_live_over_fallback() {
-        use super::super::effective_vt_cfg;
-        use vtcode_core::config::loader::VTCodeConfig;
-        let mut fallback = VTCodeConfig::default();
-        fallback.agent.reasoning_effort = ReasoningEffortLevel::Low;
-        let mut live_value = Some(VTCodeConfig::default());
-        if let Some(cfg) = live_value.as_mut() {
-            cfg.agent.reasoning_effort = ReasoningEffortLevel::High;
-        }
-        let mut live: Option<&mut Option<VTCodeConfig>> = Some(&mut live_value);
-        let effective = effective_vt_cfg(Some(&fallback), &live).expect("live config wins");
-        assert_eq!(effective.agent.reasoning_effort, ReasoningEffortLevel::High);
-
-        let mut live_none: Option<VTCodeConfig> = None;
-        let mut live_empty: Option<&mut Option<VTCodeConfig>> = Some(&mut live_none);
-        let effective_fallback =
-            effective_vt_cfg(Some(&fallback), &live_empty).expect("fallback used when live is empty");
-        assert_eq!(effective_fallback.agent.reasoning_effort, ReasoningEffortLevel::Low);
-        let _ = &mut live;
-        let _ = &mut live_empty;
     }
 
     /// Drain controls through the real request-boundary entry point on a
@@ -259,20 +213,18 @@ mod tests {
             "test-thread".to_string(),
             vtcode_core::core::threads::ThreadBootstrap::new(None),
         );
-        let thread_id = thread.thread_id().to_string();
         let mut live_cfg: Option<vtcode_core::config::loader::VTCodeConfig> = None;
         let mut working_history = Vec::new();
         let applied = {
-            let mut ctx = backing.turn_loop_context();
-            ctx.live_vt_cfg = Some(&mut live_cfg);
+            let mut ctx = backing.turn_context_with(&mut working_history);
+            ctx.vt_cfg = &mut live_cfg;
             ctx.settings = Some(super::super::ActiveSettingsContext {
                 receiver: &mut receiver,
                 header_context: &mut header,
                 session_bootstrap: &bootstrap,
-                thread_id: thread_id.as_str(),
                 thread_handle: &thread,
             });
-            super::apply_pending_session_settings(&mut ctx, &mut working_history)
+            super::apply_pending_session_settings(&mut ctx)
                 .await
                 .expect("boundary drain succeeds")
         };

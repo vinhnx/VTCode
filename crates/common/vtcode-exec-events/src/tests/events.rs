@@ -83,25 +83,6 @@ fn plan_approval_decision_is_forward_compatible() {
     ));
 }
 
-#[cfg(feature = "serde-json")]
-#[test]
-fn versioned_json_round_trip() -> Result<(), Box<dyn Error>> {
-    let event = ThreadEvent::ItemCompleted(ItemCompletedEvent {
-        item: ThreadItem {
-            context: None,
-            id: "item-1".to_string(),
-            details: ThreadItemDetails::AgentMessage(AgentMessageItem { text: "hello".to_string() }),
-        },
-    });
-
-    let payload = json::versioned_to_string(&event)?;
-    let restored = json::versioned_from_str(&payload)?;
-
-    assert_eq!(restored.schema_version, EVENT_SCHEMA_VERSION);
-    assert_eq!(restored.event, event);
-    Ok(())
-}
-
 #[test]
 fn compaction_trigger_serializes_snake_case_and_round_trips() {
     for trigger in [

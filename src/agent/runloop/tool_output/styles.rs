@@ -123,7 +123,7 @@ impl LsStyles {
         LsStyles { classes, suffixes }
     }
 
-    pub(crate) fn style_for_line(&self, line: &str) -> Option<AnsiStyle> {
+    fn style_for_line(&self, line: &str) -> Option<AnsiStyle> {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             return None;

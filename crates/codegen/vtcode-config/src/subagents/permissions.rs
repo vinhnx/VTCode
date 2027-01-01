@@ -30,7 +30,7 @@ pub(super) fn normalize_subagent_tools(tools: Vec<String>) -> Vec<String> {
     normalized
 }
 
-pub(super) fn normalize_subagent_tool_name(tool: &str) -> &'static [&'static str] {
+fn normalize_subagent_tool_name(tool: &str) -> &'static [&'static str] {
     let normalized = tool.trim().to_ascii_lowercase();
     let normalized = normalized.strip_suffix("(*)").map(str::trim).unwrap_or(normalized.as_str());
 
@@ -68,7 +68,7 @@ pub(super) fn is_mutating_tool_name(tool: &str) -> bool {
         || tool == tools::SEARCH_REPLACE
 }
 
-pub(super) fn permission_rule_allows_mutation(rule: &str) -> bool {
+fn permission_rule_allows_mutation(rule: &str) -> bool {
     let tool_name = permission_rule_tool_name(rule);
     let normalized = tool_name.to_ascii_lowercase();
     if is_mutating_tool_name(normalized.as_str()) {
@@ -87,7 +87,7 @@ pub(super) fn permission_rule_allows_mutation(rule: &str) -> bool {
         .any(|tool| is_mutating_tool_name(tool))
 }
 
-pub(super) fn is_read_only_tool_alias(tool: &str) -> bool {
+fn is_read_only_tool_alias(tool: &str) -> bool {
     matches!(
         tool,
         "read"
@@ -107,7 +107,7 @@ pub(super) fn is_read_only_tool_alias(tool: &str) -> bool {
     )
 }
 
-pub(super) fn permission_rule_tool_name(rule: &str) -> &str {
+fn permission_rule_tool_name(rule: &str) -> &str {
     let trimmed = rule.trim();
     if let Some((tool_name, specifier)) = trimmed.split_once('(')
         && specifier.trim_end().ends_with(')')
@@ -119,7 +119,7 @@ pub(super) fn permission_rule_tool_name(rule: &str) -> &str {
 
 /// Check whether a tool name is a legacy internal name that should be expressed
 /// as a semantic rule instead (e.g., `"read"` instead of `"read_file"`).
-pub(super) fn is_legacy_tool_name(name: &str) -> bool {
+fn is_legacy_tool_name(name: &str) -> bool {
     matches!(
         name.to_ascii_lowercase().as_str(),
         "read_file"

@@ -8,7 +8,6 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use tracing::{debug, info};
-use vtcode_commons::MultiErrors;
 
 /// Example Python script template
 const EXAMPLE_SCRIPT: &str = r#"#!/usr/bin/env python3
@@ -418,7 +417,7 @@ fn add_directory_to_zip<W: Write + std::io::Seek>(zip: &mut zip::ZipWriter<W>, d
 pub struct ValidationReport {
     skill_dir: PathBuf,
     valid: bool,
-    errors: MultiErrors<String>,
+    errors: Vec<String>,
     warnings: Vec<String>,
 }
 
@@ -427,7 +426,7 @@ impl ValidationReport {
         Self {
             skill_dir,
             valid: false,
-            errors: MultiErrors::new(),
+            errors: Vec::new(),
             warnings: Vec::new(),
         }
     }
@@ -455,51 +454,10 @@ impl ValidationReport {
     }
 }
 
-/// Render skills section for system prompt (Codex-style lean format)
-///
-/// Only includes name + description + file path. Body stays on disk for progressive disclosure.
-pub fn render_skills_lean(skills: &[crate::types::Skill]) -> Option<String> {
-    if skills.is_empty() {
-        return None;
-    }
-
-    let mut lines = Vec::new();
-    lines.push("## Skills".to_string());
-    lines.push("These skills are discovered at startup; each entry shows name, description, scope, and file path. Content is not inlined to keep context lean.".to_string());
-
-    let mut sorted_skills = skills.iter().collect::<Vec<_>>();
-    sorted_skills.sort_by(|left, right| left.name().cmp(right.name()));
-
-    for skill in sorted_skills {
-        let skill_md_path = skill.path.join("SKILL.md");
-        let path_str = skill_md_path.to_string_lossy().replace('\\', "/");
-        let scope = match skill.scope {
-            crate::types::SkillScope::User => "user",
-            crate::types::SkillScope::Repo => "repo",
-            crate::types::SkillScope::System => "system",
-            crate::types::SkillScope::Admin => "admin",
-        };
-        lines.push(format!("- {}: {} (file: {}, scope: {})", skill.name(), skill.description(), path_str, scope));
-    }
-
-    lines.push(r###"- Discovery: Available skills are listed above (name + description + file path). Skill bodies live on disk at the listed paths.
-- Trigger rules: If the user names a skill (with `$SkillName` or plain text) OR the task clearly matches a skill's description, use that skill for that turn. Multiple mentions mean use them all. Do not carry skills across turns unless re-mentioned.
-- Missing/blocked: If a named skill isn't in the list or the path can't be read, say so briefly and continue with the best fallback.
-- How to use a skill (progressive disclosure):
-  1) After deciding to use a skill, open its `SKILL.md`. Read only enough to follow the workflow.
-  2) If `SKILL.md` points to extra folders such as `references/`, load only the specific files needed for the request.
-  3) If `scripts/` exist, prefer running them instead of retyping code.
-  4) If `assets/` or templates exist, reuse them.
-- Routing: Treat YAML `description` as the primary routing signal. If the user explicitly says `Use the <skill> skill`, treat that as deterministic routing.
-- Context hygiene: Keep context small - summarize long sections, only load extra files when needed, avoid deeply nested references."###.to_string());
-
-    Some(lines.join("\n"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::Skill;
+
     use tempfile::TempDir;
 
     #[test]
@@ -643,70 +601,5 @@ Use bundled resources when needed.
         let result = author.create_skill("test-skill", Some(tmp.path().to_path_buf()));
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("already exists"));
-    }
-
-    #[tokio::test]
-    async fn test_render_skills_lean() {
-        let tmp = TempDir::new().unwrap();
-        let author = SkillAuthor::new(tmp.path().to_path_buf());
-
-        // Create test skills
-        let skill1_dir = author.create_skill("pdf-analyzer", Some(tmp.path().to_path_buf())).unwrap();
-        let skill2_dir = author
-            .create_skill("spreadsheet-generator", Some(tmp.path().to_path_buf()))
-            .unwrap();
-
-        // Update descriptions to be valid
-        let skill1_md = skill1_dir.join("SKILL.md");
-        let content1 = fs::read_to_string(&skill1_md).unwrap().replace(
-            "description: Describe the workflow, routing triggers, and expected artifact for this skill.",
-            "description: Extract text and tables from PDFs",
-        );
-        fs::write(skill1_md, content1).unwrap();
-
-        let skill2_md = skill2_dir.join("SKILL.md");
-        let content2 = fs::read_to_string(&skill2_md).unwrap().replace(
-            "description: Describe the workflow, routing triggers, and expected artifact for this skill.",
-            "description: Create Excel spreadsheets with charts",
-        );
-        fs::write(skill2_md, content2).unwrap();
-
-        // Load skills
-        use crate::manifest::parse_skill_file;
-        let (manifest1, body1) = parse_skill_file(&skill1_dir).unwrap();
-        let (manifest2, body2) = parse_skill_file(&skill2_dir).unwrap();
-
-        let skill1 = Skill::new(manifest1, skill1_dir.clone(), body1).unwrap();
-        let skill2 = Skill::new(manifest2, skill2_dir.clone(), body2).unwrap();
-
-        // Render lean format
-        let rendered = render_skills_lean(&[skill1, skill2]).unwrap();
-
-        // Verify structure
-        assert!(rendered.contains("## Skills"));
-        assert!(rendered.contains("pdf-analyzer: Extract text and tables from PDFs"));
-        assert!(rendered.contains("spreadsheet-generator: Create Excel spreadsheets with charts"));
-        assert!(rendered.contains("(file:"));
-        assert!(rendered.contains("SKILL.md, scope:"));
-        assert!(rendered.contains("scope:"));
-
-        // Verify usage rules present
-        assert!(rendered.contains("Trigger rules:"));
-        assert!(rendered.contains("$SkillName"));
-        assert!(rendered.contains("progressive disclosure"));
-        assert!(rendered.contains("Routing:"));
-        assert!(rendered.contains("Use the <skill> skill"));
-        assert!(rendered.contains("Context hygiene"));
-
-        // Verify token efficiency - should be much smaller than full content
-        // Lean format: ~200 tokens per skill + 400 for rules (with package manager prefs) = ~800 total
-        // Full format would be 5K+ tokens per skill
-        assert!(rendered.len() < 2500, "Lean rendering should be compact");
-    }
-
-    #[test]
-    fn test_render_skills_lean_empty() {
-        let rendered = render_skills_lean(&[]);
-        assert!(rendered.is_none());
     }
 }

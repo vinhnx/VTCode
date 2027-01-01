@@ -80,9 +80,9 @@ pub(super) struct LaunchPlan {
     pub(super) env: Vec<(OsString, OsString)>,
     pub(super) deadline: Duration,
     /// Shown before launch when the requested sandbox cannot be applied.
-    pub(super) sandbox_notice: Option<String>,
+    sandbox_notice: Option<String>,
     /// Trimmed configured model, when the user set one.
-    pub(super) configured_model: Option<String>,
+    configured_model: Option<String>,
 }
 
 impl LaunchPlan {

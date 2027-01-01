@@ -45,7 +45,7 @@ async fn blocked_call_under_active_recovery_still_answers_abandoned_sibling() {
     let (sibling, sibling_args) = sibling_read_call(&backing, "sibling_1");
     cache_tool_permission(&mut backing, tool_names::READ_FILE, &sibling_args, PermissionGrant::Permanent).await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     assert!(ctx.activate_recovery("pairing probe"), "recovery must arm");
     assert!(!ctx.recovery_pass_used(), "recovery pass must stay unused");
 
@@ -92,7 +92,7 @@ async fn denied_call_without_recovery_keeps_batch_paired() {
     let (sibling, sibling_args) = sibling_read_call(&backing, "sibling_1");
     cache_tool_permission(&mut backing, tool_names::READ_FILE, &sibling_args, PermissionGrant::Permanent).await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let calls = vec![denied_search_call("denied_1"), sibling];
     record_batch(ctx.working_history, &calls);
     let mut repeated_tool_attempts = LoopTracker::new();

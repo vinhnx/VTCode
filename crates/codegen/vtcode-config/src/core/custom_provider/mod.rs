@@ -33,11 +33,11 @@ pub enum CustomProviderApiFormat {
 }
 
 impl CustomProviderApiFormat {
-    pub const fn is_auto(self) -> bool {
+    const fn is_auto(self) -> bool {
         matches!(self, Self::Auto)
     }
 
-    pub const fn resolved(self) -> Option<Self> {
+    const fn resolved(self) -> Option<Self> {
         match self {
             Self::Auto => None,
             other => Some(other),
@@ -475,7 +475,7 @@ impl CustomProviderConfig {
         }
     }
 
-    pub fn profile(&self, model: &str) -> Option<&CustomProviderProfileConfig> {
+    pub(crate) fn profile(&self, model: &str) -> Option<&CustomProviderProfileConfig> {
         self.profiles.get(model)
     }
 
@@ -484,7 +484,7 @@ impl CustomProviderConfig {
         ResolvedCustomProviderProfile::from_layers(&defaults, self.profile(model))
     }
 
-    pub fn provider_defaults_profile(&self) -> CustomProviderProfileConfig {
+    fn provider_defaults_profile(&self) -> CustomProviderProfileConfig {
         CustomProviderProfileConfig {
             api_format: self.api_format,
             context_window: self.context_window,

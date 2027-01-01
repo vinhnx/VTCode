@@ -16,7 +16,7 @@ pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor:
 
 /// Oldest version this build still speaks. The app and the CLI update apart, so
 /// each side keeps working with the previous release of the other.
-pub const MIN_PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 56 };
+const MIN_PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 56 };
 
 /// First version whose clients understand `item/textDelta`.
 pub const TEXT_DELTA_PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 57 };
@@ -53,19 +53,6 @@ pub struct ProtocolRange {
 }
 
 impl ProtocolRange {
-    /// Select the highest compatible version in this range.
-    pub fn negotiate(self, server: ProtocolVersion) -> Result<ProtocolVersion, ProtocolError> {
-        if self.minimum.major != self.maximum.major || server.major != self.minimum.major {
-            return Err(ProtocolError::IncompatibleVersion { client: self, server });
-        }
-
-        if server < self.minimum || server > self.maximum {
-            return Err(ProtocolError::IncompatibleVersion { client: self, server });
-        }
-
-        Ok(server)
-    }
-
     /// Select the highest version that this client range and `server` share.
     pub fn negotiate_range(self, server: ProtocolRange) -> Result<ProtocolVersion, ProtocolError> {
         let selected = self.maximum.min(server.maximum);
@@ -126,20 +113,20 @@ pub struct Notification {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Response {
     /// JSON-RPC version marker.
-    pub jsonrpc: String,
+    jsonrpc: String,
     /// Request correlation id.
-    pub id: RequestId,
+    id: RequestId,
     /// Result payload.
-    pub result: Value,
+    result: Value,
 }
 
 /// A failed JSON-RPC response.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ErrorResponse {
     /// JSON-RPC version marker.
-    pub jsonrpc: String,
+    jsonrpc: String,
     /// Request correlation id; omitted for malformed requests without an id.
-    pub id: Option<RequestId>,
+    id: Option<RequestId>,
     /// Error payload.
     pub error: RpcError,
 }
@@ -150,10 +137,10 @@ pub struct RpcError {
     /// JSON-RPC error code.
     pub code: i32,
     /// Sanitized error message.
-    pub message: String,
+    message: String,
     /// Optional structured data.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<Value>,
+    data: Option<Value>,
 }
 
 /// Client initialization request.
@@ -272,7 +259,7 @@ pub mod interaction_registry;
 pub use interaction_registry::InteractionRegistry;
 
 pub mod frames;
-pub use frames::{FrameReader, read_frame, write_frame};
+pub use frames::{FrameReader, write_frame};
 
 /// Build a JSON-RPC success response.
 pub fn success_response(id: RequestId, result: impl Serialize) -> Result<Response, serde_json::Error> {
@@ -329,10 +316,7 @@ pub use interaction::{
 };
 
 pub mod preview;
-pub use preview::{
-    COMPUTER_PREVIEW_URI_SCHEME, ComputerPreviewReadParams, ComputerPreviewReadResult, MAX_COMPUTER_PREVIEW_URI_BYTES,
-    parse_preview_uri, preview_uri,
-};
+pub use preview::{ComputerPreviewReadParams, ComputerPreviewReadResult, parse_preview_uri, preview_uri};
 pub mod review;
 pub use review::{
     MAX_MCP_APP_BODY_BYTES, McpAppReadParams, McpAppReadResult, WorkspaceReviewBranch, WorkspaceReviewCommit,
@@ -356,23 +340,22 @@ pub use session::{
     SessionListParams, SessionLoadResult, SessionOptionsSelectParams, SessionOptionsSnapshot, SessionOutputCursor,
     SessionOutputPage, SessionOutputReadParams, SessionSummary, ThemePreferenceSelectParams,
 };
-pub use session_lock::{SESSION_BUSY_MARKER, is_session_busy_message, session_busy_message};
+pub use session_lock::{is_session_busy_message, session_busy_message};
 
 pub mod subagents;
 pub use subagents::{
-    ExecBackgroundOutcome, ExecBackgroundResult, MAX_SUBAGENT_COLOR_BYTES, MAX_SUBAGENT_ENTRIES,
-    MAX_SUBAGENT_LABEL_BYTES, MAX_SUBAGENT_MESSAGE_BYTES, MAX_SUBAGENT_PREVIEW_BYTES, MAX_SUBAGENT_SUMMARY_BYTES,
+    ExecBackgroundOutcome, ExecBackgroundResult, MAX_SUBAGENT_LABEL_BYTES, MAX_SUBAGENT_MESSAGE_BYTES,
     SubagentHistoryParams, SubagentKind, SubagentMessageParams, SubagentRunState, SubagentSummary, SubagentsChanged,
     TaskActionResult, TaskStopParams,
 };
 
 pub mod turn;
 pub use turn::{
-    MAX_QUEUE_ENTRY_ID_LEN, MAX_QUEUE_PREVIEW_CHARS, MAX_QUEUE_STATUS_PREVIEWS, SESSION_START_TURN_ID,
-    STARTUP_INTERACTION_PENDING_ERROR, TurnAccepted, TurnAttachment, TurnCancelParams, TurnQueueEditParams,
-    TurnQueueEditResult, TurnQueueRemoveParams, TurnQueueRemoveResult, TurnQueueStatus, TurnQueueTakeLatestParams,
-    TurnQueueTakeLatestResult, TurnSteerParams, TurnSteerRejection, TurnSteerResult, TurnSteerResultNotification,
-    TurnSubmitParams, TurnUndoFile, TurnUndoParams, TurnUndoResult, queue_preview_label,
+    MAX_QUEUE_ENTRY_ID_LEN, MAX_QUEUE_STATUS_PREVIEWS, SESSION_START_TURN_ID, STARTUP_INTERACTION_PENDING_ERROR,
+    TurnAccepted, TurnAttachment, TurnCancelParams, TurnQueueEditParams, TurnQueueEditResult, TurnQueueRemoveParams,
+    TurnQueueRemoveResult, TurnQueueStatus, TurnQueueTakeLatestParams, TurnQueueTakeLatestResult, TurnSteerParams,
+    TurnSteerRejection, TurnSteerResult, TurnSteerResultNotification, TurnSubmitParams, TurnUndoFile, TurnUndoParams,
+    TurnUndoResult, queue_preview_label,
 };
 
 pub mod update;

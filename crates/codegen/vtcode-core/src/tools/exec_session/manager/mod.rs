@@ -20,7 +20,7 @@ pub struct ExecSessionManager {
     sessions: Arc<RwLock<HashMap<ExecSessionId, Arc<ExecSessionRecord>>>>,
     create_lock: Arc<Mutex<()>>,
     active_background_processes: Arc<AtomicUsize>,
-    pub(crate) foreground_pty_counter: Arc<ParkingMutex<Option<Arc<AtomicUsize>>>>,
+    foreground_pty_counter: Arc<ParkingMutex<Option<Arc<AtomicUsize>>>>,
     pub(crate) foreground_session: Arc<ParkingMutex<Option<ExecSessionId>>>,
     focused_session: Arc<ParkingMutex<Option<ExecSessionId>>>,
     background_request: Arc<ParkingMutex<Option<ExecSessionId>>>,

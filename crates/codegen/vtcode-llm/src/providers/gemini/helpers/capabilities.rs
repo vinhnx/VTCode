@@ -16,7 +16,7 @@ impl GeminiProvider {
     }
 
     /// Get maximum input token limit for a model
-    pub fn max_input_tokens(model: &str) -> usize {
+    pub(crate) fn max_input_tokens(model: &str) -> usize {
         if model == models::google::GEMINI_NANO_BANANA_2_1 {
             131_072
         } else if model.contains("gemini-4-neon")
@@ -35,7 +35,7 @@ impl GeminiProvider {
     }
 
     /// Get maximum output token limit for a model
-    pub fn max_output_tokens(model: &str) -> usize {
+    pub(crate) fn max_output_tokens(model: &str) -> usize {
         if model == models::google::GEMINI_NANO_BANANA_2_1 {
             32_768
         } else if model.contains("3") || model.contains("4") {

@@ -283,7 +283,7 @@ pub(super) async fn render_tool_output_common(
         // The live PTY block already provides the header in every mode, so the
         // post-execution summary goes to the plain-text trail only.
         renderer.end_session_poll_run();
-        record_summary_line(name, args_val, output, command_success);
+        record_summary_line(name, args_val);
 
         if let Some(note) = output_text(output, "critical_note") {
             render_evidence_line(renderer, MessageStyle::ToolError, note)?;

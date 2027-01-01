@@ -578,7 +578,7 @@ fn confirm_ignores_wizard_questions(cx: &mut TestAppContext) {
             window.try_find("confirm-interaction").is_none(),
             "wizards commit through Next/Submit, never an immediate Confirm"
         );
-        view.update(cx, |view, cx| view.confirm_immediate_choice(window, cx));
+        view.update(cx, |view, cx| view.confirm_immediate_choice(cx));
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "confirm never submits a wizard step");

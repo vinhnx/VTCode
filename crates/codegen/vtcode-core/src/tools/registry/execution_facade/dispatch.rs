@@ -54,11 +54,7 @@ impl ToolRegistry {
         deadline: Option<Instant>,
     ) -> ToolExecutionOutcome {
         let request = ToolExecutionRequest::new(prepared.canonical_name.clone(), prepared.effective_args.clone())
-            .with_policy(
-                policy
-                    .with_prevalidated(prepared.already_preflighted)
-                    .with_safety_prevalidated(false),
-            );
+            .with_policy(policy.with_prevalidated(true).with_safety_prevalidated(false));
         self.execute_tool_request_internal(request, deadline).await
     }
 
@@ -145,7 +141,7 @@ impl ToolRegistry {
 
     /// Execute a model-originated tool call through the public routing assembly.
     pub async fn execute_public_tool_ref(&self, name: &str, args: &Value) -> Result<Value> {
-        self.execute_public_tool_ref_internal(name, args, false).await
+        self.execute_public_tool_ref_internal(name, args).await
     }
 
     /// Reference-taking version of execute_tool to avoid cloning by callers
@@ -155,74 +151,13 @@ impl ToolRegistry {
             .await
     }
 
-    /// Reference-taking execution entrypoint for calls that were already preflight-validated.
-    ///
-    /// This avoids re-running argument/schema/path/command preflight in hot paths
-    /// where validation already happened in the runloop.
-    pub async fn execute_tool_ref_prevalidated(&self, name: &str, args: &Value) -> Result<Value> {
-        self.execute_tool_ref_internal(name, args, true, ExecSettlementMode::Manual)
-            .await
-    }
-
-    /// Prevalidated model-originated execution that still routes through the public assembly.
-    pub async fn execute_public_tool_ref_prevalidated(&self, name: &str, args: &Value) -> Result<Value> {
-        self.execute_public_tool_ref_prevalidated_with_mode(name, args, ExecSettlementMode::Manual)
-            .await
-    }
-
-    #[doc(hidden)]
-    pub async fn execute_public_tool_ref_prevalidated_with_mode(
-        &self,
-        name: &str,
-        args: &Value,
-        exec_settlement_mode: ExecSettlementMode,
-    ) -> Result<Value> {
-        self.execute_public_tool_ref_internal_with_mode(name, args, true, exec_settlement_mode)
-            .await
-    }
-
-    pub async fn execute_prepared_public_tool_ref_with_mode(
-        &self,
-        prepared: &PreparedToolCall,
-        exec_settlement_mode: ExecSettlementMode,
-    ) -> Result<Value> {
-        // Prepared calls come from the harness admission gate
-        // (`admit_public_tool_call`), which is the only producer of
-        // `PreparedToolCall`, so internal (model-hidden) dispatch is authorized.
-        self.execute_public_tool_ref_dispatch(
-            prepared.canonical_name.as_str(),
-            &prepared.effective_args,
-            prepared.already_preflighted,
-            execution_kernel::DispatchMode::Harness,
-            exec_settlement_mode,
-        )
-        .await
-    }
-
-    async fn execute_public_tool_ref_internal(&self, name: &str, args: &Value, prevalidated: bool) -> Result<Value> {
+    async fn execute_public_tool_ref_internal(&self, name: &str, args: &Value) -> Result<Value> {
         self.execute_public_tool_ref_dispatch(
             name,
             args,
-            prevalidated,
+            false,
             execution_kernel::DispatchMode::ModelPublic,
             ExecSettlementMode::Manual,
-        )
-        .await
-    }
-
-    async fn execute_public_tool_ref_internal_with_mode(
-        &self,
-        name: &str,
-        args: &Value,
-        prevalidated: bool,
-        exec_settlement_mode: ExecSettlementMode,
-    ) -> Result<Value> {
-        self.execute_public_tool_ref_dispatch(
-            name,
-            args,
-            prevalidated,
-            execution_kernel::DispatchMode::ModelPublic,
-            exec_settlement_mode,
         )
         .await
     }
@@ -252,6 +187,41 @@ impl ToolRegistry {
             routed_name.as_str(),
             effective_args.as_ref().unwrap_or(args),
             prevalidated,
+            exec_settlement_mode,
+        )
+        .await
+    }
+
+    #[cfg(test)]
+    /// Reference-taking execution entrypoint for calls that were already preflight-validated.
+    ///
+    /// This avoids re-running argument/schema/path/command preflight in hot paths
+    /// where validation already happened in the runloop.
+    pub(crate) async fn execute_tool_ref_prevalidated(&self, name: &str, args: &Value) -> Result<Value> {
+        self.execute_tool_ref_internal(name, args, true, ExecSettlementMode::Manual)
+            .await
+    }
+
+    #[cfg(test)]
+    /// Prevalidated model-originated execution that still routes through the public assembly.
+    pub(crate) async fn execute_public_tool_ref_prevalidated(&self, name: &str, args: &Value) -> Result<Value> {
+        self.execute_public_tool_ref_prevalidated_with_mode(name, args, ExecSettlementMode::Manual)
+            .await
+    }
+
+    #[cfg(test)]
+    #[doc(hidden)]
+    pub(crate) async fn execute_public_tool_ref_prevalidated_with_mode(
+        &self,
+        name: &str,
+        args: &Value,
+        exec_settlement_mode: ExecSettlementMode,
+    ) -> Result<Value> {
+        self.execute_public_tool_ref_dispatch(
+            name,
+            args,
+            true,
+            execution_kernel::DispatchMode::ModelPublic,
             exec_settlement_mode,
         )
         .await

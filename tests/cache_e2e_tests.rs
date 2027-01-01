@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::fs;
 use vtcode_commons::canonicalize;
 use vtcode_core::tools::cache::FileCache;
-use vtcode_core::tools::registry::{ExecSettlementMode, ToolRegistry};
+use vtcode_core::tools::registry::ToolRegistry;
 
 #[cfg(test)]
 mod e2e_tests {
@@ -20,9 +20,13 @@ mod e2e_tests {
     async fn execute_harness_tool(registry: &ToolRegistry, name: &str, args: &Value) -> anyhow::Result<Value> {
         let prepared = registry.admit_public_tool_call(name, args)?;
         registry.mark_tool_preapproved(name).await;
-        registry
-            .execute_prepared_public_tool_ref_with_mode(&prepared, ExecSettlementMode::Manual)
-            .await
+        let outcome = registry
+            .execute_prepared_public_tool_request(&prepared, Default::default())
+            .await;
+        match outcome.error {
+            Some(error) => Ok(error.to_json_value()),
+            None => Ok(outcome.output.unwrap_or_default()),
+        }
     }
 
     /// Test end-to-end file operations with caching

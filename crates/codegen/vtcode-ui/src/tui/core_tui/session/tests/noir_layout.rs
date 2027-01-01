@@ -5,8 +5,8 @@ use super::super::*;
 use super::helpers::*;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-fn header_session() -> Session {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+fn header_session() -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.hide_header = true;
     session.header_context.version = "9.9.9".to_owned();
     session.header_context.provider = "openai".to_owned();
@@ -16,7 +16,7 @@ fn header_session() -> Session {
     session
 }
 
-fn compact_header(session: &mut Session, width: u16) -> String {
+fn compact_header(session: &mut AppSession, width: u16) -> String {
     session.apply_transcript_width(width);
     session.invalidate_header_cache();
     let header = session.header_lines()[0].to_string();
@@ -24,7 +24,7 @@ fn compact_header(session: &mut Session, width: u16) -> String {
     header
 }
 
-fn rows(session: &Session, width: u16) -> Vec<String> {
+fn rows(session: &AppSession, width: u16) -> Vec<String> {
     session.reflow_transcript_lines(width).iter().map(Line::to_string).collect()
 }
 
@@ -77,7 +77,7 @@ fn compact_header_keeps_the_safety_state_when_the_model_no_longer_fits() {
 
 #[test]
 fn placeholder_drops_whole_hints_instead_of_cutting_words() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let full = vtcode_config::constants::ui::CHAT_INPUT_PLACEHOLDER_BOOTSTRAP;
     session.placeholder = Some(full.to_owned());
     for width in [20_u16, 40, 60, 80, 200] {
@@ -93,7 +93,7 @@ fn placeholder_drops_whole_hints_instead_of_cutting_words() {
 
 #[test]
 fn user_prompt_opens_with_one_marker_and_hangs_the_rest() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::User, vec![segment("add a test for repeated spaces in the parser")]);
     session.push_line(InlineMessageKind::User, vec![segment("second line\nthird line")]);
     let rows = rows(&session, 24);
@@ -118,7 +118,7 @@ fn errors_and_warnings_are_labeled_once() {
         (InlineMessageKind::Warning, "Warning - low disk", "Warning - low disk"),
         (InlineMessageKind::Info, "session saved", "session saved"),
     ] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         session.push_line(kind, vec![segment(message)]);
         session.push_line(kind, vec![segment("details follow")]);
         let rows = rows(&session, 80);
@@ -130,7 +130,7 @@ fn errors_and_warnings_are_labeled_once() {
 #[test]
 fn assistant_prose_stops_at_a_readable_width_but_layout_does_not() {
     for (preformatted, capped) in [(false, true), (true, false)] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         let mut line = segment(&"word ".repeat(60));
         Arc::make_mut(&mut line.style).preformatted = preformatted;
         session.push_line(InlineMessageKind::Agent, vec![line]);

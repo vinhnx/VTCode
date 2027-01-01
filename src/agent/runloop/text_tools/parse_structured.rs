@@ -11,9 +11,9 @@ use crate::agent::runloop::text_tools::validate::normalize_and_validate_tool_arg
 const MAX_STRUCTURED_NESTING_DEPTH: usize = 256;
 
 /// A code-fence span together with the parsed tool call it contains.
-pub(super) type RustStructToolCallSpan = ((usize, usize), (String, Value, Vec<Value>));
+type RustStructToolCallSpan = ((usize, usize), (String, Value, Vec<Value>));
 
-pub(super) fn parse_rust_struct_tool_call(text: &str) -> Option<(String, Value, Vec<Value>)> {
+fn parse_rust_struct_tool_call(text: &str) -> Option<(String, Value, Vec<Value>)> {
     find_rust_struct_tool_call_spans(text)
         .into_iter()
         .next()
@@ -22,7 +22,7 @@ pub(super) fn parse_rust_struct_tool_call(text: &str) -> Option<(String, Value, 
 
 /// Finds all code-fence spans that contain a parseable Rust-struct-style tool
 /// call.
-pub(super) fn find_rust_struct_tool_call_spans(text: &str) -> Vec<RustStructToolCallSpan> {
+fn find_rust_struct_tool_call_spans(text: &str) -> Vec<RustStructToolCallSpan> {
     let mut results = Vec::new();
     let mut search_start = 0usize;
     while let Some(relative_start) = text[search_start..].find("```") {

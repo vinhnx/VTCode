@@ -7,12 +7,8 @@ use super::helpers::*;
 
 #[test]
 fn diff_overlay_defaults_to_edit_approval_mode() {
-    let preview = app_types::DiffPreviewState::new(
-        "src/main.rs".to_string(),
-        "before".to_string(),
-        "after".to_string(),
-        Vec::new(),
-    );
+    let preview =
+        app_types::DiffPreviewState::new("src/main.rs".to_string(), "before".to_string(), "after".to_string());
 
     assert_eq!(preview.mode, app_types::DiffPreviewMode::EditApproval);
     assert_eq!(preview.hunk_count(), 1);
@@ -25,7 +21,7 @@ fn diff_overlay_renders_side_by_side_when_configured() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let mut appearance = session.core.appearance.clone();
     appearance.diff_preview_mode = DiffLayoutMode::SideBySide;
-    session.handle_command(app_types::InlineCommand::SetAppearance { appearance });
+    session.handle_command(InlineCommand::SetAppearance { appearance });
 
     show_diff_overlay(&mut session, app_types::DiffPreviewMode::EditApproval);
     let lines = rendered_app_session_lines(&mut session, VIEW_ROWS);
@@ -76,9 +72,7 @@ fn diff_overlay_edit_approval_keys_remain_unchanged() {
     let apply = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         apply,
-        Some(app_types::InlineEvent::Transient(app_types::TransientEvent::Submitted(
-            app_types::TransientSubmission::DiffApply
-        )))
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::DiffApply)))
     ));
 
     show_diff_overlay(&mut session, app_types::DiffPreviewMode::EditApproval);
@@ -89,9 +83,7 @@ fn diff_overlay_edit_approval_keys_remain_unchanged() {
     let reject = session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert!(matches!(
         reject,
-        Some(app_types::InlineEvent::Transient(app_types::TransientEvent::Submitted(
-            app_types::TransientSubmission::DiffReject
-        )))
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::DiffReject)))
     ));
 }
 
@@ -161,27 +153,21 @@ fn diff_overlay_conflict_mode_maps_enter_reload_and_escape() {
     let proceed = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         proceed,
-        Some(app_types::InlineEvent::Transient(app_types::TransientEvent::Submitted(
-            app_types::TransientSubmission::DiffProceed
-        )))
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::DiffProceed)))
     ));
 
     show_diff_overlay(&mut session, app_types::DiffPreviewMode::FileConflict);
     let reload = session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
     assert!(matches!(
         reload,
-        Some(app_types::InlineEvent::Transient(app_types::TransientEvent::Submitted(
-            app_types::TransientSubmission::DiffReload
-        )))
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::DiffReload)))
     ));
 
     show_diff_overlay(&mut session, app_types::DiffPreviewMode::FileConflict);
     let abort = session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert!(matches!(
         abort,
-        Some(app_types::InlineEvent::Transient(app_types::TransientEvent::Submitted(
-            app_types::TransientSubmission::DiffAbort
-        )))
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::DiffAbort)))
     ));
 }
 
@@ -207,18 +193,14 @@ fn diff_overlay_readonly_review_maps_enter_and_escape_to_back() {
     let enter = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         enter,
-        Some(app_types::InlineEvent::Transient(app_types::TransientEvent::Submitted(
-            app_types::TransientSubmission::DiffAbort
-        )))
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::DiffAbort)))
     ));
 
     show_diff_overlay(&mut session, app_types::DiffPreviewMode::ReadonlyReview);
     let escape = session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert!(matches!(
         escape,
-        Some(app_types::InlineEvent::Transient(app_types::TransientEvent::Submitted(
-            app_types::TransientSubmission::DiffAbort
-        )))
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::DiffAbort)))
     ));
 }
 
@@ -398,7 +380,6 @@ fn remaining_inline_rows_counts_wrapped_laid_out_rows() {
         "src/main.rs".to_string(),
         before,
         after,
-        Vec::new(),
         app_types::DiffPreviewMode::ReadonlyReview,
     );
     let content = Rect::new(0, 0, 40, 6);
@@ -570,7 +551,7 @@ fn changes_opened_by_clicking(session: &mut AppSession, text: &str) -> Vec<Strin
     rows.into_iter()
         .map(|row| {
             let row = u16::try_from(row).expect("screen row");
-            left_click_app_session(session, &tx, 6, row, KeyModifiers::NONE);
+            left_click_session(session, &tx, 6, row, KeyModifiers::NONE);
             let state = session.diff_preview_state().expect("the notice opens a review");
             let added = state
                 .display_lines
@@ -618,6 +599,6 @@ fn a_notice_without_its_stored_diff_opens_nothing() {
     let (tx, _rx) = mpsc::unbounded_channel();
     let screen = rendered_app_session_lines(&mut session, VIEW_ROWS);
     let row = screen.iter().position(|line| line.contains("+7 lines")).expect("notice row");
-    left_click_app_session(&mut session, &tx, 6, u16::try_from(row).expect("screen row"), KeyModifiers::NONE);
+    left_click_session(&mut session, &tx, 6, u16::try_from(row).expect("screen row"), KeyModifiers::NONE);
     assert!(session.diff_preview_state().is_none());
 }

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn pty_wrapped_lines_do_not_exceed_viewport_width() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     push_pty_line(&mut session, "  └ this PTY output line wraps on narrow widths");
 
     let width = 18usize;
@@ -24,13 +24,13 @@ fn pty_command_header_wraps_in_full_without_truncation_at_narrow_width() {
     let logical = vtcode_commons::formatting::wrap_shell_command(command, 62, 58);
     assert_eq!(logical.len(), 3, "fixture must span three header lines: {logical:?}");
 
-    let push_header = |session: &mut Session| {
+    let push_header = |session: &mut AppSession| {
         push_pty_line(session, &format!("• Ran {}", logical[0]));
         for segment in logical.iter().skip(1) {
             push_pty_line(session, &format!("  │ {segment}"));
         }
     };
-    let reflow_all = |session: &Session, width: u16| {
+    let reflow_all = |session: &AppSession, width: u16| {
         let mut rows = Vec::new();
         for index in 0..session.lines.len() {
             rows.extend(session.reflow_pty_lines(index, width));
@@ -39,7 +39,7 @@ fn pty_command_header_wraps_in_full_without_truncation_at_narrow_width() {
     };
 
     // Wide: logical rows survive 1:1 with the quoted pattern intact.
-    let mut wide = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut wide = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     push_header(&mut wide);
     let wide_rows = reflow_all(&wide, 80);
     let wide_texts: Vec<String> = wide_rows
@@ -65,7 +65,7 @@ fn pty_command_header_wraps_in_full_without_truncation_at_narrow_width() {
     assert_eq!(wide_joined.matches('|').count(), 6, "pattern + shell pipes must survive: {wide_joined:?}");
 
     // Narrow: re-breaks are allowed, but nothing may be lost or overflow.
-    let mut narrow = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut narrow = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     push_header(&mut narrow);
     let narrow_rows = reflow_all(&narrow, 40);
     let narrow_texts: Vec<String> = narrow_rows.iter().map(|line| line_text(&line.line)).collect();
@@ -90,7 +90,7 @@ fn pty_command_header_wraps_in_full_without_truncation_at_narrow_width() {
 }
 #[test]
 fn tool_diff_numbered_lines_keep_hanging_indent_when_wrapped() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(
         InlineMessageKind::Tool,
         vec![InlineSegment {
@@ -118,7 +118,7 @@ fn tool_diff_numbered_lines_keep_hanging_indent_when_wrapped() {
 }
 #[test]
 fn compact_tinted_diff_rows_keep_hanging_indent_when_wrapped() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     // Compact layout: one leading marker cell, no +/- gutter or line numbers.
     let body = format!(" | {} | {} |", "What can go wrong", "How VT Code responds ".repeat(6));
     let style = InlineTextStyle {
@@ -143,7 +143,7 @@ fn compact_tinted_diff_rows_keep_hanging_indent_when_wrapped() {
 }
 #[test]
 fn agent_numbered_code_lines_keep_hanging_indent_when_wrapped() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(
         InlineMessageKind::Agent,
         vec![
@@ -172,7 +172,7 @@ fn agent_numbered_code_lines_keep_hanging_indent_when_wrapped() {
 }
 #[test]
 fn agent_omitted_code_lines_keep_hanging_indent_when_wrapped() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(
         InlineMessageKind::Agent,
         vec![InlineSegment {
@@ -203,7 +203,7 @@ fn agent_omitted_code_lines_keep_hanging_indent_when_wrapped() {
 }
 #[test]
 fn pty_command_header_verb_uses_primary_color_bullet_uses_theme_foreground() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(
         InlineMessageKind::Pty,
         vec![
@@ -254,7 +254,7 @@ fn pty_command_header_removes_dim_from_all_header_spans() {
         effects: anstyle::Effects::DIMMED,
         ..InlineTextStyle::default()
     });
-    let mut session = Session::new(
+    let mut session = AppSession::new(
         InlineTheme {
             foreground: Some(foreground),
             pty_body: Some(subdued),
@@ -290,7 +290,7 @@ fn pty_command_header_removes_dim_from_all_header_spans() {
 }
 #[test]
 fn pty_command_headers_remain_opaque_after_prior_output() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(
         InlineMessageKind::Pty,
         vec![InlineSegment {
@@ -325,7 +325,7 @@ fn pty_command_headers_remain_opaque_after_prior_output() {
 #[test]
 fn pty_command_header_preserves_status_color_on_bullet() {
     let foreground = AnsiColorEnum::Rgb(RgbColor(0xCC, 0xCC, 0xCC));
-    let mut session = Session::new(
+    let mut session = AppSession::new(
         InlineTheme {
             foreground: Some(foreground),
             tool_body: Some(AnsiColorEnum::Ansi(anstyle::AnsiColor::Green)),
@@ -366,7 +366,7 @@ fn pty_multiline_command_header_body_matches_single_line_tool_header() {
     // continuations rendered shell token colors (bold `cargo`/`echo`) while
     // single-line Tool headers stay uniform. Both header lines must render
     // as uniform non-bold foreground text: status bullet, bold verb only.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let bold_command = Arc::new(InlineTextStyle {
         color: Some(AnsiColorEnum::Ansi(anstyle::AnsiColor::Green)),
         effects: anstyle::Effects::BOLD,
@@ -472,7 +472,7 @@ fn pty_pipe_prefixed_output_after_output_keeps_pty_style() {
     // body styling instead of chaining onto the uniform header treatment.
     let foreground = AnsiColorEnum::Rgb(RgbColor(0xCC, 0xCC, 0xCC));
     let pty_body = AnsiColorEnum::Rgb(RgbColor(0x66, 0x66, 0x66));
-    let mut session = Session::new(
+    let mut session = AppSession::new(
         InlineTheme {
             foreground: Some(foreground),
             pty_body: Some(pty_body),
@@ -496,7 +496,7 @@ fn pty_pipe_prefixed_output_after_output_keeps_pty_style() {
 fn pty_pipe_prefixed_output_after_wrapped_header_keeps_pty_style() {
     let foreground = AnsiColorEnum::Rgb(RgbColor(0xCC, 0xCC, 0xCC));
     let pty_body = AnsiColorEnum::Rgb(RgbColor(0x66, 0x66, 0x66));
-    let mut session = Session::new(
+    let mut session = AppSession::new(
         InlineTheme {
             foreground: Some(foreground),
             pty_body: Some(pty_body),
@@ -522,7 +522,7 @@ fn pty_pipe_prefixed_output_after_wrapped_header_keeps_pty_style() {
 #[test]
 fn tool_command_header_does_not_use_accent_tool_body_as_fallback() {
     let foreground = AnsiColorEnum::Rgb(RgbColor(0xCC, 0xCC, 0xCC));
-    let mut session = Session::new(
+    let mut session = AppSession::new(
         InlineTheme {
             foreground: Some(foreground),
             tool_body: Some(AnsiColorEnum::Ansi(anstyle::AnsiColor::Green)),
@@ -564,7 +564,7 @@ fn tool_actions_lead_by_weight_and_leave_accents_unused() {
     let foreground = AnsiColorEnum::Rgb(RgbColor(0xF0, 0xF0, 0xF0));
     let primary = AnsiColorEnum::Rgb(RgbColor(0x70, 0x90, 0xB0));
     let tool_accent = AnsiColorEnum::Rgb(RgbColor(0xD0, 0x70, 0x60));
-    let mut session = Session::new(
+    let mut session = AppSession::new(
         InlineTheme {
             foreground: Some(foreground),
             primary: Some(primary),
@@ -592,7 +592,7 @@ fn tool_actions_lead_by_weight_and_leave_accents_unused() {
 }
 #[test]
 fn tool_output_is_not_dimmed_and_tool_header_is_opaque() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(
         InlineMessageKind::Tool,
         vec![InlineSegment {
@@ -627,7 +627,7 @@ fn exit_status_row_uses_success_and_error_accents() {
     };
 
     let badge_foreground = |text: &str| {
-        let mut session = Session::new(theme.clone(), None, VIEW_ROWS);
+        let mut session = AppSession::new(theme.clone(), None, VIEW_ROWS);
         session.push_line(
             InlineMessageKind::Tool,
             vec![InlineSegment {
@@ -658,7 +658,7 @@ fn pty_lines_use_subdued_foreground() {
         pty_body: Some(AnsiColorEnum::Rgb(RgbColor(0x7A, 0x7A, 0x7A))),
         ..InlineTheme::default()
     };
-    let mut session = Session::new(theme, None, VIEW_ROWS);
+    let mut session = AppSession::new(theme, None, VIEW_ROWS);
     push_pty_line(&mut session, "plain pty output");
 
     let rendered = session.reflow_pty_lines(0, 80);
@@ -684,7 +684,7 @@ fn assistant_text_is_brighter_than_pty_output() {
         ..Default::default()
     };
 
-    let mut session = Session::new(theme, None, VIEW_ROWS);
+    let mut session = AppSession::new(theme, None, VIEW_ROWS);
     session.push_line(
         InlineMessageKind::Agent,
         vec![InlineSegment {
@@ -719,7 +719,7 @@ fn assistant_text_is_brighter_than_pty_output() {
 }
 #[test]
 fn pty_ansi_detail_colors_keep_full_intensity() {
-    let mut session = Session::new(
+    let mut session = AppSession::new(
         InlineTheme {
             background: Some(AnsiColorEnum::Ansi(anstyle::AnsiColor::Black)),
             pty_body: Some(AnsiColorEnum::Rgb(RgbColor(0x7A, 0x7A, 0x7A))),
@@ -756,7 +756,7 @@ fn pty_ansi_detail_colors_keep_full_intensity() {
 }
 #[test]
 fn pty_scroll_preserves_order() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     for index in 0..200 {
         let label = format!("{LABEL_PREFIX}-{index}");

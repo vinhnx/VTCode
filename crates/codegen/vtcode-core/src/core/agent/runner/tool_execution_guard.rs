@@ -41,12 +41,9 @@ impl Drop for ToolExecutionGuard {
             "tool execution guard dropped without completion"
         );
 
-        self.error_recovery.lock().record_error_with_category(
-            &self.tool_name,
-            error_message,
-            ErrorType::ToolExecution,
-            Some(vtcode_commons::ErrorCategory::Cancelled),
-        );
+        self.error_recovery
+            .lock()
+            .record_error(&self.tool_name, error_message, ErrorType::ToolExecution);
     }
 }
 
@@ -56,7 +53,6 @@ mod tests {
     use crate::core::agent::error_recovery::{ErrorRecoveryState, ErrorType};
     use parking_lot::Mutex;
     use std::sync::Arc;
-    use vtcode_commons::ErrorCategory;
 
     #[test]
     fn drop_without_completion_records_interruption() {
@@ -70,7 +66,6 @@ mod tests {
         let error = state.recent_errors.front().expect("interruption recorded");
         assert_eq!(error.tool_name, "read_file");
         assert_eq!(error.error_type, ErrorType::ToolExecution);
-        assert_eq!(error.category, Some(ErrorCategory::Cancelled));
         assert!(error.error_message.contains("call-123"));
     }
 

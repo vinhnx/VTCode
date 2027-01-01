@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn eviction_drops_pastes_inside_evicted_prefix_without_panicking() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     // Register a collapsed paste near the transcript front so the first
     // eviction chunk (the 1000 oldest lines) covers its line index.
@@ -22,7 +22,7 @@ fn eviction_drops_pastes_inside_evicted_prefix_without_panicking() {
 }
 #[test]
 fn eviction_shifts_surviving_paste_indices() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let lines_before_paste = 1500usize;
     for idx in 0..lines_before_paste {
@@ -48,7 +48,7 @@ fn eviction_shifts_surviving_paste_indices() {
 }
 #[test]
 fn agent_prose_links_stay_aligned_when_rows_justify() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_workspace_root(Some(vtcode_tui_workspace_root()));
     // Plain single-style prose: rows stay single-span so mid-length rows are
     // justification candidates. The inline path must keep exact link bounds
@@ -84,7 +84,7 @@ fn tool_command_header_wraps_in_full_without_truncation() {
     let command = "grep -rn \"@vinhnx/vtcode|bun add -g||bunx @vinhnx\" docs | grep -v node_modules | grep -v package-lock | grep -v \"\\.backup\"";
     let expected_flat: String = format!("Ran {command}").chars().filter(|c| !c.is_whitespace()).collect();
     for width in [80u16, 50, 40] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         session.push_line(InlineMessageKind::Tool, vec![make_segment(&format!("• Ran {command}"))]);
         let rows = session.reflow_transcript_lines(width);
         let joined: String = rows
@@ -129,7 +129,7 @@ fn pty_command_header_wraps_in_full_without_truncation() {
         .filter(|c| !c.is_whitespace())
         .collect();
     for width in [80u16, 50, 40] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         push_pty_line(&mut session, header);
         push_pty_line(&mut session, continuation);
         let first = session.reflow_pty_lines(0, width);
@@ -153,7 +153,7 @@ fn pty_command_header_wraps_in_full_without_truncation() {
 }
 #[test]
 fn streaming_append_preserves_header_cache() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let _ = session.header_lines();
     assert!(session.header_lines_cache.is_some(), "header cache should be populated");
 
@@ -175,7 +175,7 @@ fn streaming_append_preserves_header_cache() {
 }
 #[test]
 fn eviction_keeps_surviving_reflow_entries_valid() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for idx in 0..(ui::TUI_TRANSCRIPT_MAX_MSGS + 1) {
         session.push_line(InlineMessageKind::Info, vec![make_segment(&format!("row-{idx}"))]);
     }
@@ -211,7 +211,7 @@ fn large_transcript_render_stays_under_frame_budget() {
     use ratatui::{Terminal, backend::TestBackend};
     use std::time::Instant;
 
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for idx in 0..800 {
         session.push_line(
             InlineMessageKind::Agent,
@@ -269,7 +269,7 @@ fn capture_blocks_and_activity_entries_stay_bounded() {
 }
 #[test]
 fn collapsed_paste_payload_is_tail_bounded() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let mut json = String::from("{\n");
     for i in 0..20_000 {
         json.push_str(&format!("  \"k{i}\": \"{}\",\n", "x".repeat(40)));
@@ -285,7 +285,7 @@ fn collapsed_paste_payload_is_tail_bounded() {
 }
 #[test]
 fn eviction_shifts_dirty_hint_to_appended_line() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     // Agent lines are not info-grouped, so each line is its own dirty unit.
     for idx in 0..ui::TUI_TRANSCRIPT_MAX_MSGS {
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("row-{idx}"))]);
@@ -303,7 +303,7 @@ fn eviction_shifts_dirty_hint_to_appended_line() {
 }
 #[test]
 fn input_render_cache_rejects_same_length_content_change() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.input_manager.set_content("aaa".to_string());
     session.input_manager.set_cursor(3);
     let _ = session.build_input_render_for_test(40, 3);

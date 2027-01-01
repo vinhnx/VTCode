@@ -8,9 +8,7 @@ use crate::error_display::format_llm_error;
 use crate::provider::{
     LLMError, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, MessageRole, ToolDefinition,
 };
-use crate::providers::shared::{
-    NoopStreamTelemetry, StreamTelemetry, Utf8StreamDecoder, function_output_value_from_message_content,
-};
+use crate::providers::shared::{NoopStreamTelemetry, StreamTelemetry, Utf8StreamDecoder};
 use async_stream::try_stream;
 use async_trait::async_trait;
 use futures::StreamExt;
@@ -28,9 +26,6 @@ use super::error_handling::{check_stream_event, format_network_error, handle_ope
 
 const PROVIDER_NAME: &str = "HuggingFace";
 const PROVIDER_KEY: &str = "huggingface";
-const API_KEY_ENV: &str = "HF_TOKEN";
-const JSON_INSTRUCTION: &str = "Return JSON that matches the provided schema.";
-mod responses_format;
 
 pub struct HuggingFaceProvider {
     api_key: String,
@@ -113,7 +108,7 @@ impl HuggingFaceProvider {
         Ok(model.to_string())
     }
 
-    pub(super) fn serialize_tools_huggingface(&self, tools: &[ToolDefinition]) -> Option<Vec<Value>> {
+    fn serialize_tools_huggingface(&self, tools: &[ToolDefinition]) -> Option<Vec<Value>> {
         crate::providers::common::serialize_tools_openai_format(tools)
     }
 
@@ -276,16 +271,13 @@ impl HuggingFaceProvider {
         }
 
         if let Some(effort) = request.reasoning_effort {
-            use crate::rig_adapter::RigProviderCapabilities;
             use vtcode_config::models::Provider;
             let supported = self.supported_reasoning_efforts(&request.model);
-            if let Some(reasoning_params) = RigProviderCapabilities::new(Provider::HuggingFace, &request.model)
-                .reasoning_parameters_for_supported_efforts(effort, supported)?
+            if let Some(Value::Object(params)) =
+                crate::rig_adapter::reasoning_parameters(Provider::HuggingFace, &request.model, effort, supported)?
             {
-                if let Some(params_obj) = reasoning_params.as_object() {
-                    for (k, v) in params_obj {
-                        payload[k] = v.clone();
-                    }
+                for (key, value) in params {
+                    payload[key] = value;
                 }
             }
         }
@@ -297,7 +289,7 @@ impl HuggingFaceProvider {
         Ok(payload)
     }
 
-    pub(super) fn is_glm_model(&self, model: &str) -> bool {
+    fn is_glm_model(&self, model: &str) -> bool {
         let lower = model.to_ascii_lowercase();
         lower.contains("glm")
     }
@@ -331,39 +323,10 @@ impl HuggingFaceProvider {
         }
     }
 
-    pub(super) fn add_json_instruction(&self, payload: &mut Value) -> Result<(), LLMError> {
-        if let Some(instructions) = payload.get_mut("instructions") {
-            if let Some(text) = instructions.as_str() {
-                if !text.contains("Return JSON") {
-                    *instructions = json!(format!("{}\n\n{}", text, JSON_INSTRUCTION));
-                }
-            }
-        } else {
-            payload["instructions"] = json!(JSON_INSTRUCTION);
-        }
-
-        Ok(())
-    }
-
-    fn should_use_responses_api(&self, _request: &LLMRequest) -> bool {
-        false
-    }
-
-    async fn parse_response(
-        &self,
-        response: Response,
-        model: String,
-        use_responses_api: bool,
-    ) -> Result<LLMResponse, LLMError> {
-        let response = handle_openai_http_error(response, PROVIDER_NAME, API_KEY_ENV).await?;
+    async fn parse_response(&self, response: Response, model: String) -> Result<LLMResponse, LLMError> {
+        let response = handle_openai_http_error(response, PROVIDER_NAME).await?;
 
         let json: Value = crate::providers::common::parse_json_response_typed(response, PROVIDER_NAME).await?;
-
-        if use_responses_api {
-            if json.get("output").is_some() {
-                return Self::parse_responses_api_format(&json, model);
-            }
-        }
 
         parse_response_openai_format::<fn(&Value, &Value) -> Option<String>>(json, PROVIDER_NAME, model, false, None)
     }
@@ -372,13 +335,9 @@ impl HuggingFaceProvider {
         models::huggingface::SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect()
     }
 
-    fn get_endpoint(&self, use_responses_api: bool) -> String {
+    fn get_endpoint(&self) -> String {
         let base = self.base_url.trim_end_matches('/');
-        if use_responses_api {
-            format!("{base}/responses")
-        } else {
-            super::common::chat_completions_url(base)
-        }
+        super::common::chat_completions_url(base)
     }
 }
 
@@ -449,14 +408,9 @@ impl LLMProvider for HuggingFaceProvider {
         let model_id = self.normalize_model_id(&request.model)?;
         request.model = model_id;
 
-        let use_responses_api = self.should_use_responses_api(&request);
-        let payload = if use_responses_api {
-            self.format_for_responses_api(&request)?
-        } else {
-            self.format_for_chat_completions(&request)?
-        };
+        let payload = self.format_for_chat_completions(&request)?;
 
-        let endpoint = self.get_endpoint(use_responses_api);
+        let endpoint = self.get_endpoint();
 
         let response = self
             .http_client
@@ -467,7 +421,7 @@ impl LLMProvider for HuggingFaceProvider {
             .await
             .map_err(|err| format_network_error(PROVIDER_NAME, &err))?;
 
-        self.parse_response(response, model, use_responses_api).await
+        self.parse_response(response, model).await
     }
 
     async fn stream(&self, mut request: LLMRequest) -> Result<LLMStream, LLMError> {
@@ -480,14 +434,9 @@ impl LLMProvider for HuggingFaceProvider {
         let model_id = self.normalize_model_id(&request.model)?;
         request.model = model_id;
 
-        let use_responses_api = self.should_use_responses_api(&request);
-        let payload = if use_responses_api {
-            self.format_for_responses_api(&request)?
-        } else {
-            self.format_for_chat_completions(&request)?
-        };
+        let payload = self.format_for_chat_completions(&request)?;
 
-        let endpoint = self.get_endpoint(use_responses_api);
+        let endpoint = self.get_endpoint();
 
         let response = self
             .http_client
@@ -498,9 +447,9 @@ impl LLMProvider for HuggingFaceProvider {
             .await
             .map_err(|err| format_network_error(PROVIDER_NAME, &err))?;
 
-        let response = handle_openai_http_error(response, PROVIDER_NAME, API_KEY_ENV).await?;
+        let response = handle_openai_http_error(response, PROVIDER_NAME).await?;
 
-        self.create_stream(response, model, use_responses_api).await
+        self.create_stream(response, model).await
     }
 
     fn supported_models(&self) -> Vec<String> {
@@ -527,12 +476,7 @@ impl LLMProvider for HuggingFaceProvider {
 }
 
 impl HuggingFaceProvider {
-    async fn create_stream(
-        &self,
-        response: Response,
-        model: String,
-        use_responses_api: bool,
-    ) -> Result<LLMStream, LLMError> {
+    async fn create_stream(&self, response: Response, model: String) -> Result<LLMStream, LLMError> {
         let mut bytes_stream = response.bytes_stream();
         let mut buffer = String::with_capacity(4096);
         let mut decoder = Utf8StreamDecoder::new();
@@ -588,64 +532,6 @@ impl HuggingFaceProvider {
 
                     offset = newline_pos + 1;
                     check_stream_event(PROVIDER_NAME, &event)?;
-
-                    if use_responses_api {
-                        let event_type = event.get("type").and_then(|t| t.as_str()).unwrap_or("");
-
-                        match event_type {
-                            "response.output_text.delta" | "output_text.delta" => {
-                                if let Some(delta) = event.get("delta").and_then(|d| d.as_str()) {
-                                    telemetry.on_content_delta(delta);
-                                    for ev in aggregator.handle_content(delta) {
-                                        yield ev;
-                                    }
-                                }
-                                continue;
-                            }
-                            "response.reasoning.delta" | "reasoning.delta" => {
-                                if let Some(delta) = event.get("delta").and_then(|d| d.as_str()) {
-                                    if let Some(d) = aggregator.handle_reasoning(delta) {
-                                        telemetry.on_reasoning_delta(&d);
-                                        yield LLMStreamEvent::Reasoning { delta: d };
-                                    }
-                                }
-                                continue;
-                            }
-                            "response.function_call_arguments.delta" | "tool_call.delta" => {
-                                telemetry.on_tool_call_delta();
-                                continue;
-                            }
-                            "response.completed" => {
-                                if let Some(response_obj) = event.get("response") {
-                                    if let Ok(response) = Self::parse_responses_api_format(response_obj, model.clone()) {
-                                        let final_agg_response = aggregator.finalize();
-                                        let mut merged_response = response;
-                                        if merged_response.content.is_none() {
-                                            merged_response.content = final_agg_response.content;
-                                        }
-                                        if merged_response.reasoning.is_none() {
-                                            merged_response.reasoning = final_agg_response.reasoning;
-                                        }
-                                        if merged_response.tool_calls.is_none() {
-                                            merged_response.tool_calls = final_agg_response.tool_calls;
-                                        }
-                                        if merged_response.usage.is_none() {
-                                            merged_response.usage = final_agg_response.usage;
-                                        }
-                                        yield LLMStreamEvent::Completed { response: Box::new(merged_response) };
-                                        return;
-                                    }
-                                }
-                                aggregator.mark_ended();
-                                break 'outer;
-                            }
-                            "response.done" => {
-                                aggregator.mark_ended();
-                                break 'outer;
-                            }
-                            _ => {}
-                        }
-                    }
 
                     if let Some(choices_arr) = event.get("choices").and_then(|c| c.as_array()) {
                         if let Some(choice) = choices_arr.first() {

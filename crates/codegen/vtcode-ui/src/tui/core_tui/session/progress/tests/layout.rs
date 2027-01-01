@@ -1,9 +1,10 @@
 use super::*;
+use crate::tui::core_tui::app::session::AppSession;
 
 #[test]
 fn progress_only_transcript_excludes_drag_and_completed_selection() {
     for completed in [false, true] {
-        let mut session = Session::new(InlineTheme::default(), None, 12);
+        let mut session = AppSession::new(InlineTheme::default(), None, 12);
         session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {
             operation: ProgressOperation::start(),
             phase: ProgressPhase::SavingCheckpoint,
@@ -57,7 +58,7 @@ fn progress_only_transcript_excludes_drag_and_completed_selection() {
 fn persistent_footer_coordinates_survive_phases_elapsed_time_and_runtime_status() {
     for width in [120, 48, 24, 12, 4] {
         for context in [Some("topic/stable*"), Some("Running custom dashboard"), None] {
-            let mut session = Session::new(InlineTheme::default(), None, 20);
+            let mut session = AppSession::new(InlineTheme::default(), None, 20);
             session.handle_command(InlineCommand::SetPrimaryAgent { name: Some("build".to_owned()), color: None });
             session.handle_command(InlineCommand::SetConfiguredInputStatus {
                 left: context.map(str::to_owned),
@@ -123,7 +124,7 @@ fn persistent_footer_coordinates_survive_phases_elapsed_time_and_runtime_status(
 fn zero_left_allocation_preserves_mode_in_full_session() {
     for width in [7, 8] {
         for context in [None, Some("topic/stable*")] {
-            let mut session = Session::new(InlineTheme::default(), None, 20);
+            let mut session = AppSession::new(InlineTheme::default(), None, 20);
             session.handle_command(InlineCommand::SetPrimaryAgent { name: Some("build".to_owned()), color: None });
             session.handle_command(InlineCommand::SetConfiguredInputStatus {
                 left: context.map(str::to_owned),
@@ -148,7 +149,7 @@ fn zero_left_allocation_preserves_mode_in_full_session() {
 }
 #[test]
 fn loading_moves_background_off_bottom_line_onto_transcript_row() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session.handle_command(InlineCommand::SetConfiguredInputStatus {
         left: Some("topic/stable*".to_owned()),
         right: Some("10:30".to_owned()),
@@ -206,7 +207,7 @@ fn loading_moves_background_off_bottom_line_onto_transcript_row() {
 fn busy_bottom_line_hides_pty_hint_while_header_keeps_discovery() {
     use std::sync::atomic::AtomicUsize;
 
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     let pty = Arc::new(AtomicUsize::new(1));
     session.active_pty_sessions = Some(Arc::clone(&pty));
     session.handle_command(InlineCommand::SetConfiguredInputStatus {
@@ -287,7 +288,7 @@ fn progress_row_pty_hint_follows_pty_liveness_and_rebound_shortcut() {
 
     use crate::tui::core_tui::session::action::BindingStore;
 
-    fn row_text(session: &mut Session, width: u16) -> String {
+    fn row_text(session: &mut AppSession, width: u16) -> String {
         let area = Rect::new(0, 0, width, 1);
         let mut buf = Buffer::empty(area);
         session.render_progress(area, &mut buf);
@@ -295,7 +296,7 @@ fn progress_row_pty_hint_follows_pty_liveness_and_rebound_shortcut() {
     }
 
     // Loading without a foreground command: phase only, no background hint.
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     let operation = ProgressOperation::start();
     session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {
         operation,
@@ -341,7 +342,7 @@ fn progress_row_pty_hint_follows_pty_liveness_and_rebound_shortcut() {
 }
 #[test]
 fn loading_fallback_without_transcript_row_keeps_header_only_background() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session.handle_command(InlineCommand::SetConfiguredInputStatus {
         left: Some("topic/stable*".to_owned()),
         right: None,
@@ -368,7 +369,7 @@ fn loading_fallback_without_transcript_row_keeps_header_only_background() {
 }
 #[test]
 fn narrow_transcript_row_prioritizes_phase_with_header_as_guaranteed_home() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session.set_background_activity_count(2);
     let operation = ProgressOperation::start();
     session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {
@@ -386,7 +387,7 @@ fn narrow_transcript_row_prioritizes_phase_with_header_as_guaranteed_home() {
 }
 #[test]
 fn idle_background_survives_running_turn_status_without_blinking() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session.set_background_activity_count(1);
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running tool: edit_file".to_owned()),

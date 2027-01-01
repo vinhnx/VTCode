@@ -13,7 +13,7 @@ use vtcode_core::config::constants::tools as tool_names;
 
 use super::super::ValidationResult;
 use super::common::{extract_read_path, is_read_action, push_guard_failure_messages};
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 /// Paths whose fresh content a successful call just exposed to the model.
 ///
@@ -41,7 +41,7 @@ pub(crate) fn refreshed_read_paths(canonical_tool_name: &str, args: &Value) -> V
 /// Bounded signature for an `apply_patch` call: target path plus a hash of
 /// the full patch text, so distinct patches to the same file never collide
 /// while identical retries always match.
-pub(crate) fn failed_patch_signature(canonical_tool_name: &str, args: &Value) -> Option<String> {
+fn failed_patch_signature(canonical_tool_name: &str, args: &Value) -> Option<String> {
     if canonical_tool_name != tool_names::APPLY_PATCH {
         return None;
     }
@@ -64,11 +64,7 @@ pub(crate) fn failed_patch_signature(canonical_tool_name: &str, args: &Value) ->
 /// Record a failed `apply_patch` execution so the identical retry is
 /// blocked by [`enforce_failed_patch_retry_guard`]. Called from the
 /// failure path; successes never record.
-pub(crate) fn record_failed_patch_attempt(
-    ctx: &mut TurnProcessingContext<'_>,
-    canonical_tool_name: &str,
-    args: &Value,
-) {
+pub(crate) fn record_failed_patch_attempt(ctx: &mut TurnContext<'_>, canonical_tool_name: &str, args: &Value) {
     if let Some(signature) = failed_patch_signature(canonical_tool_name, args) {
         ctx.harness_state.record_failed_patch_signature(signature);
     }
@@ -79,7 +75,7 @@ pub(crate) fn record_failed_patch_attempt(
 /// Returns `Some(ValidationResult::Blocked)` when the identical patch
 /// already failed this turn, or `None` when the call may proceed.
 pub(crate) fn enforce_failed_patch_retry_guard(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     args: &Value,

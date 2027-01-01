@@ -227,13 +227,9 @@ where
         TransientRequest::List(ListOverlayRequest {
             title: "File Changed On Disk".to_string(),
             lines,
-            footer_hint: None,
             items: conflict_resolution_items(can_show_diff),
             selected: Some(InlineListSelection::FileConflictReload),
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         }),
         ctrl_c_state,
         ctrl_c_notify,

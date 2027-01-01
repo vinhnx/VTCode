@@ -23,9 +23,9 @@ pub(crate) struct PipeOutputStats {
 
 #[derive(Default)]
 pub(crate) struct PipeOutputBuffer {
-    pub(crate) pending: Mutex<PipeOutputWindow>,
+    pending: Mutex<PipeOutputWindow>,
     total_bytes: AtomicU64,
-    pub(crate) truncated: AtomicBool,
+    truncated: AtomicBool,
 }
 
 #[derive(Default)]
@@ -33,7 +33,7 @@ pub(crate) struct PipeOutputWindow {
     head: String,
     tail: String,
     total_bytes: u64,
-    pub(crate) truncated: bool,
+    truncated: bool,
 }
 
 impl PipeOutputBuffer {
@@ -108,7 +108,7 @@ fn tail_window(tail: &str, limit: usize) -> &str {
 }
 
 impl PipeOutputWindow {
-    pub(crate) fn preview(&self) -> String {
+    fn preview(&self) -> String {
         if !self.truncated {
             return self.head.clone();
         }

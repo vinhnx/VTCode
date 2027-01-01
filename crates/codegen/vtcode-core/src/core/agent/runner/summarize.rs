@@ -1,6 +1,6 @@
 use super::AgentRunner;
 use crate::compaction::CompactionParentContext;
-use crate::compaction::auto::{AutoCompactionInput, auto_compact_messages};
+use crate::compaction::auto::{AutoCompactionInput, CompactionPass, auto_compact_messages};
 use crate::compaction::memory_envelope::{MemoryEnvelopePlacement, local_compaction_config};
 use crate::core::agent::compaction_checkpoint::write_compaction_checkpoint_async;
 use crate::core::agent::context_reset::maybe_write_reset_after_compaction_with_context_async;
@@ -12,7 +12,6 @@ use crate::core::agent::state::{
     normalize_history_for_request_shared, resolve_tool_result_clearing_trigger,
     should_apply_local_tool_result_clearing,
 };
-use crate::exec::events::CompactionTrigger;
 use crate::llm::provider::{Message, supports_responses_chaining};
 use std::sync::Arc;
 use tracing::{info, warn};
@@ -84,40 +83,38 @@ impl AgentRunner {
         // this many recent messages verbatim before any summarization fires.
         engine_cfg.keep_last_messages = preserve_recent_turns;
         let input = AutoCompactionInput {
-            provider: self.provider_client.as_ref(),
-            model: turn_model,
-            session_id: &self.session_id,
-            workspace_root: self._workspace.as_path(),
-            vt_cfg: Some(self.config()),
+            pass: CompactionPass {
+                provider: self.provider_client.as_ref(),
+                model: turn_model,
+                session_id: &self.session_id,
+                workspace_root: self._workspace.as_path(),
+                vt_cfg: Some(self.config()),
+                touched_files: &session_state.modified_files,
+                engine_cfg,
+                options: crate::compaction::ManualCompactionOptions::default(),
+                placement: MemoryEnvelopePlacement::BeforeLastUserOrSummary,
+                force: false,
+                steering_update: None,
+                // Cache-safe forking: reuse the live segment's exact system
+                // prompt + ordered tools so the compaction fork hits the
+                // provider prompt cache instead of re-paying full input cost.
+                parent_context: Some(CompactionParentContext {
+                    system_prompt: Some(request_envelope.system_prompt()),
+                    tools: {
+                        let tools = request_envelope.ordered_tools();
+                        (!tools.is_empty()).then_some(tools)
+                    },
+                }),
+            },
             current_token_usage: projected_token_usage,
             reserved_output_tokens,
-            touched_files: &session_state.modified_files,
-            engine_cfg,
-            manual_options: crate::compaction::ManualCompactionOptions::default(),
-            placement: MemoryEnvelopePlacement::BeforeLastUserOrSummary,
-            prefire: None,
             auto_compact_suppressed: &mut session_state.auto_compact_suppressed,
-            force_compaction: false,
-            steering_update: None,
-            // Cache-safe forking: reuse the live segment's exact system
-            // prompt + ordered tools so the compaction fork hits the
-            // provider prompt cache instead of re-paying full input cost.
-            parent_context: Some(CompactionParentContext {
-                system_prompt: Some(request_envelope.system_prompt()),
-                tools: {
-                    let tools = request_envelope.ordered_tools();
-                    (!tools.is_empty()).then_some(tools)
-                },
-            }),
         };
         if !input.should_compact() {
             return false;
         }
         let outcome = match auto_compact_messages(input, Arc::make_mut(&mut session_state.messages)).await {
-            Ok(Some(outcome)) => {
-                session_state.stats.prompt_cache_health.record_compaction_boundary();
-                outcome
-            }
+            Ok(Some(outcome)) => outcome,
             Ok(None) => return false,
             Err(error) => {
                 warn!(
@@ -174,7 +171,6 @@ impl AgentRunner {
         }
 
         event_recorder.compact_boundary(
-            CompactionTrigger::Auto,
             outcome.mode,
             outcome.original_len,
             outcome.compacted_len,

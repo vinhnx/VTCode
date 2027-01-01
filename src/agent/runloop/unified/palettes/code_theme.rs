@@ -105,9 +105,8 @@ pub(crate) fn open(renderer: &mut AnsiRenderer, original: CodeThemeSelection) ->
         items,
         Some(choice_selection(current)),
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some(CODE_THEME_SEARCH_PLACEHOLDER.to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
     ActivePalette::CodeTheme { original }

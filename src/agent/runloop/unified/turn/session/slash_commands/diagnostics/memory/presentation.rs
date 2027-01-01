@@ -8,21 +8,21 @@ use vtcode_core::persistent_memory::PersistentMemoryStatus;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{InlineListItem, InlineListSelection};
 
-use super::{MEMORY_ACTION_BACK, MEMORY_ACTION_PREFIX, MEMORY_LIGHTWEIGHT_MODEL_PREFIX, SlashCommandContext};
+use super::{MEMORY_ACTION_BACK, MEMORY_ACTION_PREFIX, MEMORY_LIGHTWEIGHT_MODEL_PREFIX, Session};
 
 pub(super) struct MemoryLightweightRouteInfo {
     pub(super) configured_label: String,
     pub(super) effective_label: String,
     pub(super) warning: Option<String>,
-    pub(super) choices: Vec<String>,
-    pub(super) main_model: String,
+    choices: Vec<String>,
+    main_model: String,
 }
 
 pub(super) fn render_common_memory_status(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     memory_status: &PersistentMemoryStatus,
 ) -> anyhow::Result<()> {
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!(
             "Persistent memory: {} (auto-write: {})",
@@ -30,9 +30,9 @@ pub(super) fn render_common_memory_status(
             if memory_status.auto_write { "on" } else { "off" }
         ),
     )?;
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Info, &format!("Memory directory: {}", memory_status.directory.display()))?;
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!(
             "Summary: {} ({})",
@@ -44,7 +44,7 @@ pub(super) fn render_common_memory_status(
             }
         ),
     )?;
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!(
             "Registry: {} ({})",
@@ -56,7 +56,7 @@ pub(super) fn render_common_memory_status(
             }
         ),
     )?;
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!(
             "Rollouts: {} (pending: {})",
@@ -64,7 +64,7 @@ pub(super) fn render_common_memory_status(
             memory_status.pending_rollout_summaries
         ),
     )?;
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!(
             "Cleanup required: {} (facts: {}, summary lines: {})",
@@ -77,7 +77,7 @@ pub(super) fn render_common_memory_status(
             memory_status.cleanup_status.suspicious_summary_lines,
         ),
     )?;
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!(
             "Memory files: `{}`, `{}`, or `{}`",
@@ -132,30 +132,12 @@ pub(super) fn memory_lightweight_route_info(
     }
 }
 
-pub(super) fn show_memory_actions_modal(
-    ctx: &mut SlashCommandContext<'_>,
-    config_mode: bool,
-    memory_status: &PersistentMemoryStatus,
-    agents: &[String],
-    matched_rules: &[String],
-) {
-    let agent_config = ctx.vt_cfg.as_ref().map(|cfg| cfg.agent.clone()).unwrap_or_default();
-    let lightweight_route = memory_lightweight_route_info(ctx.config, ctx.vt_cfg.as_ref());
-    let title = if config_mode {
-        "Memory Settings"
-    } else {
-        "Instruction Memory"
-    };
+pub(super) fn show_memory_actions_modal(s: &mut Session<'_>, memory_status: &PersistentMemoryStatus) {
+    let agent_config = s.vt_cfg.as_ref().map(|cfg| cfg.agent.clone()).unwrap_or_default();
+    let lightweight_route = memory_lightweight_route_info(s.config, s.vt_cfg.as_ref());
+    let title = "Memory Settings";
 
-    let mut lines = if config_mode {
-        vec!["Focused settings for persistent memory and instruction imports.".to_string()]
-    } else {
-        vec![format!(
-            "{} source(s) • {} matched rule(s).",
-            agents.len(),
-            matched_rules.len()
-        )]
-    };
+    let mut lines = vec!["Focused settings for persistent memory and instruction imports.".to_string()];
     lines.push(format!(
         "Memory {} • auto-write {} • triage {} • pending {} • cleanup {}",
         if memory_status.enabled { "on" } else { "off" },
@@ -174,7 +156,6 @@ pub(super) fn show_memory_actions_modal(
         title: toggle_title("Persistent memory", memory_status.enabled),
         subtitle: Some("Toggle per-repo memory summary injection and learned memory files.".to_string()),
         badge: Some("Toggle".to_string()),
-        indent: 0,
         selection: Some(InlineListSelection::ConfigAction(format!("{MEMORY_ACTION_PREFIX}toggle_enabled"))),
         search_value: Some("memory enabled disable toggle".to_string()),
         ..Default::default()
@@ -183,7 +164,6 @@ pub(super) fn show_memory_actions_modal(
         title: toggle_title("Auto-write", memory_status.auto_write),
         subtitle: Some("Write one rollout summary at session finalization, then consolidate it.".to_string()),
         badge: Some("Toggle".to_string()),
-        indent: 0,
         selection: Some(InlineListSelection::ConfigAction(format!("{MEMORY_ACTION_PREFIX}toggle_auto_write"))),
         search_value: Some("memory auto write toggle".to_string()),
         ..Default::default()
@@ -195,7 +175,6 @@ pub(super) fn show_memory_actions_modal(
                 .to_string(),
         ),
         badge: Some("Toggle".to_string()),
-        indent: 0,
         selection: Some(InlineListSelection::ConfigAction(format!("{MEMORY_ACTION_PREFIX}toggle_small_model"))),
         search_value: Some("memory lightweight model toggle".to_string()),
         ..Default::default()
@@ -214,7 +193,6 @@ pub(super) fn show_memory_actions_modal(
             subtitle
         }),
         badge: Some("Pick".to_string()),
-        indent: 0,
         selection: Some(InlineListSelection::ConfigAction(format!(
             "{MEMORY_ACTION_PREFIX}{MEMORY_LIGHTWEIGHT_MODEL_PREFIX}auto"
         ))),
@@ -226,8 +204,8 @@ pub(super) fn show_memory_actions_modal(
         "Automatic",
         Some(format!(
             "Use {} and fall back to {}.",
-            auto_lightweight_model(&ctx.config.provider, &ctx.config.model),
-            ctx.config.model
+            auto_lightweight_model(&s.config.provider, &s.config.model),
+            s.config.model
         )),
         Some(InlineListSelection::ConfigAction(format!(
             "{MEMORY_ACTION_PREFIX}{MEMORY_LIGHTWEIGHT_MODEL_PREFIX}auto"
@@ -272,50 +250,26 @@ pub(super) fn show_memory_actions_modal(
         row
     }));
     items.extend([
-        InlineListItem {
-            title: format!(
+        InlineListItem { title: format!(
                 "Startup Line Limit ({})",
                 agent_config.persistent_memory.startup_line_limit
-            ),
-            subtitle: Some("Set the number of summary lines injected at startup.".to_string()),
-            badge: Some("Prompt".to_string()),
-            indent: 0,
-            selection: Some(InlineListSelection::ConfigAction(format!(
+            ), subtitle: Some("Set the number of summary lines injected at startup.".to_string()), badge: Some("Prompt".to_string()), selection: Some(InlineListSelection::ConfigAction(format!(
                 "{MEMORY_ACTION_PREFIX}set_lines"
-            ))),
-            search_value: Some("memory startup line limit".to_string()),
-    ..Default::default()
-},
-        InlineListItem {
-            title: format!(
+            ))), search_value: Some("memory startup line limit".to_string()), ..Default::default() },
+        InlineListItem { title: format!(
                 "Startup Byte Limit ({})",
                 agent_config.persistent_memory.startup_byte_limit
-            ),
-            subtitle: Some("Set the startup byte budget for `memory_summary.md`.".to_string()),
-            badge: Some("Prompt".to_string()),
-            indent: 0,
-            selection: Some(InlineListSelection::ConfigAction(format!(
+            ), subtitle: Some("Set the startup byte budget for `memory_summary.md`.".to_string()), badge: Some("Prompt".to_string()), selection: Some(InlineListSelection::ConfigAction(format!(
                 "{MEMORY_ACTION_PREFIX}set_bytes"
-            ))),
-            search_value: Some("memory startup byte limit".to_string()),
-    ..Default::default()
-},
-        InlineListItem {
-            title: format!(
+            ))), search_value: Some("memory startup byte limit".to_string()), ..Default::default() },
+        InlineListItem { title: format!(
                 "Instruction Import Depth ({})",
                 agent_config.instruction_import_max_depth
-            ),
-            subtitle: Some(
+            ), subtitle: Some(
                 "Set recursive `@path` import depth for AGENTS.md and rules.".to_string(),
-            ),
-            badge: Some("Prompt".to_string()),
-            indent: 0,
-            selection: Some(InlineListSelection::ConfigAction(format!(
+            ), badge: Some("Prompt".to_string()), selection: Some(InlineListSelection::ConfigAction(format!(
                 "{MEMORY_ACTION_PREFIX}set_import_depth"
-            ))),
-            search_value: Some("memory instruction import depth".to_string()),
-    ..Default::default()
-},
+            ))), search_value: Some("memory instruction import depth".to_string()), ..Default::default() },
         ui_list::action("Set Directory Override",
                 match agent_config.persistent_memory.directory_override.as_deref() {
                     Some(value) if !value.trim().is_empty() => format!("Current: {value}"),
@@ -384,7 +338,7 @@ pub(super) fn show_memory_actions_modal(
             ))).with_search_value("back close cancel".to_string()),
     ]);
 
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         title,
         lines,
         items,

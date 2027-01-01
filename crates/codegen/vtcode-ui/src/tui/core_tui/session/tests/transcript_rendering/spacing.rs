@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn agent_trailing_blank_lines_do_not_stack_with_turn_gap() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("the answer\n\n")]);
     session.push_line(InlineMessageKind::User, vec![make_segment("follow-up")]);
 
@@ -19,7 +19,7 @@ fn agent_trailing_blank_lines_do_not_stack_with_turn_gap() {
 }
 #[test]
 fn agent_trailing_blanks_do_not_stack_with_tool_gap() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("lead-in prose\n\n")]);
     session.push_line(InlineMessageKind::Tool, vec![make_segment("• Ran cargo check")]);
 
@@ -39,7 +39,7 @@ fn agent_trailing_blanks_do_not_stack_with_tool_gap() {
 }
 #[test]
 fn user_followed_by_tool_has_single_blank() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::User, vec![make_segment("run the check")]);
     session.push_line(InlineMessageKind::Tool, vec![make_segment("• Ran cargo check")]);
 
@@ -57,7 +57,7 @@ fn user_followed_by_tool_has_single_blank() {
 }
 #[test]
 fn policy_run_before_tool_has_single_blank() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Policy, vec![make_segment("thinking aloud")]);
     session.push_line(InlineMessageKind::Tool, vec![make_segment("• Ran cargo check")]);
 
@@ -78,7 +78,7 @@ fn policy_run_before_tool_has_single_blank() {
 }
 #[test]
 fn spacing_zero_keeps_minimum_gap_before_divider_and_tool_blocks() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.message_block_spacing = 0;
     session.push_line(InlineMessageKind::Agent, vec![make_segment("the answer")]);
     session.push_line(InlineMessageKind::User, vec![make_segment("follow-up")]);
@@ -104,7 +104,7 @@ fn spacing_zero_keeps_minimum_gap_before_divider_and_tool_blocks() {
 }
 #[test]
 fn spacing_two_does_not_stack_beyond_config() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.message_block_spacing = 2;
     session.push_line(InlineMessageKind::Agent, vec![make_segment("the answer\n\n")]);
     session.push_line(InlineMessageKind::User, vec![make_segment("follow-up")]);
@@ -133,7 +133,7 @@ fn consecutive_agent_lines_keep_single_interior_blank_row() {
     // Markdown separators arrive as empty Agent message lines (the sink maps
     // blank MarkdownLines to empty segment vecs); reflow must render each as
     // exactly one blank row with no divider and no collapsing.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("• Alpha")]);
     session.push_line(InlineMessageKind::Agent, Vec::new());
     session.push_line(InlineMessageKind::Agent, vec![make_segment("• Beta")]);
@@ -152,7 +152,7 @@ fn consecutive_agent_lines_keep_single_interior_blank_row() {
 
 #[test]
 fn pty_wrapped_lines_keep_hanging_left_padding() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     push_pty_line(&mut session, "  └ this PTY output line wraps on narrow widths");
 
     let rendered = session.reflow_pty_lines(0, 18);
@@ -175,7 +175,7 @@ fn only_a_failure_or_warning_colors_the_painted_verb() {
     use anstyle::AnsiColor;
 
     let verb_color = |kind, status: AnsiColor| {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         let styled = |text: &str| InlineSegment {
             text: text.to_string(),
             style: Arc::new(InlineTextStyle {

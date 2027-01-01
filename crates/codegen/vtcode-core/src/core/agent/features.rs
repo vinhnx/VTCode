@@ -15,14 +15,14 @@ pub enum FeatureStage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FeatureGate {
     /// Whether the feature is currently enabled.
-    pub enabled: bool,
+    pub(crate) enabled: bool,
     /// Lifecycle stage of the feature.
-    pub stage: FeatureStage,
+    pub(crate) stage: FeatureStage,
 }
 
 impl FeatureGate {
     /// Create a new feature gate with the given enabled state and stage.
-    pub const fn new(enabled: bool, stage: FeatureStage) -> Self {
+    pub(crate) const fn new(enabled: bool, stage: FeatureStage) -> Self {
         Self { enabled, stage }
     }
 }
@@ -31,24 +31,24 @@ impl FeatureGate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenResponsesFeature {
     /// Whether Open Responses support is enabled.
-    pub enabled: bool,
+    pub(crate) enabled: bool,
     /// Whether to emit Open Responses-specific lifecycle events.
     pub emit_events: bool,
     /// Whether to map tool calls to Open Responses format.
-    pub map_tool_calls: bool,
+    pub(crate) map_tool_calls: bool,
     /// Whether to include reasoning content in responses.
-    pub include_reasoning: bool,
+    pub(crate) include_reasoning: bool,
     /// Lifecycle stage of the feature.
-    pub stage: FeatureStage,
+    pub(crate) stage: FeatureStage,
 }
 
 /// Immutable session-scoped feature flags derived from config.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FeatureSet {
     /// Gate for the `request_user_input` tool.
-    pub request_user_input: FeatureGate,
+    pub(crate) request_user_input: FeatureGate,
     /// Gate for automatic context compaction.
-    pub auto_compaction: FeatureGate,
+    pub(crate) auto_compaction: FeatureGate,
     /// Gate for Open Responses-specific features.
     pub open_responses: OpenResponsesFeature,
 }
@@ -103,7 +103,7 @@ impl FeatureSet {
     }
 
     /// Whether a tool name is allowed given the current feature gates and session state.
-    pub fn allows_tool_name(&self, tool_name: &str, planning_active: bool, interactive_session: bool) -> bool {
+    pub(crate) fn allows_tool_name(&self, tool_name: &str, planning_active: bool, interactive_session: bool) -> bool {
         Self::tool_enabled_for_mode(
             tool_name,
             planning_active,

@@ -22,7 +22,7 @@ pub const OWNER_SOCKET_FILE: &str = "owner";
 const READY: u8 = 1;
 
 /// Exact argv for the shipped native helper. Original argv is never interpreted
-/// as shell syntax; `arg0` is restored when replacing the helper with the target.
+/// as shell syntax.
 pub struct OwnedCommand {
     pub executable: PathBuf,
     pub arguments: Vec<OsString>,
@@ -35,13 +35,8 @@ impl OwnedCommand {
         owner_socket: &Path,
         program: &OsStr,
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
-        arg0: Option<&OsStr>,
     ) -> Self {
-        let mut arguments = vec![
-            OsString::from(HELPER_MODE),
-            arg0.unwrap_or(program).to_owned(),
-            program.to_owned(),
-        ];
+        let mut arguments = vec![OsString::from(HELPER_MODE), program.to_owned(), program.to_owned()];
         arguments.extend(args.into_iter().map(|arg| arg.as_ref().to_owned()));
         Self {
             executable: executable.to_owned(),
@@ -62,7 +57,6 @@ impl OwnedCommand {
     pub fn from_environment(
         program: &OsStr,
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
-        arg0: Option<&OsStr>,
     ) -> io::Result<Option<Self>> {
         let Some(socket) = std::env::var_os(OWNER_SOCKET_ENV) else {
             return Ok(None);
@@ -71,7 +65,7 @@ impl OwnedCommand {
         if !is_owned_endpoint(&socket) {
             return Ok(None);
         }
-        Ok(Some(Self::new(&std::env::current_exe()?, &socket, program, args, arg0)))
+        Ok(Some(Self::new(&std::env::current_exe()?, &socket, program, args)))
     }
 }
 

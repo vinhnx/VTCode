@@ -16,8 +16,8 @@ use crate::agent::runloop::unified::state::SessionStats;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct InterviewNeedState {
-    pub(super) response_has_plan: bool,
-    pub(super) needs_interview: bool,
+    response_has_plan: bool,
+    needs_interview: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -92,7 +92,7 @@ pub(super) fn evaluate_interview_gate(
 
 /// Whether the planning session still needs an interview cycle, and whether
 /// the response already contains a validated-shape plan candidate.
-pub(super) fn interview_need_state(
+fn interview_need_state(
     response_text: Option<&str>,
     response_has_plan: bool,
     plan_session: &PlanningWorkflowSessionState,

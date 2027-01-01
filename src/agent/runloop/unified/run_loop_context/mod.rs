@@ -10,7 +10,6 @@ use vtcode_core::acp::ToolPermissionCache;
 use vtcode_core::config::PermissionsConfig;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
-use vtcode_core::core::decision_tracker::DecisionTracker;
 use vtcode_core::core::trajectory::TrajectoryLogger;
 use vtcode_core::llm::provider as uni;
 use vtcode_core::tools::{ApprovalRecorder, ToolRegistry, ToolResultCache};
@@ -23,7 +22,7 @@ use crate::agent::runloop::unified::goal_claim::TurnGoal;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
 use crate::agent::runloop::unified::state::SessionStats;
-use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
+use vtcode_core::tools::SafetyGateway;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TurnRunId(pub String);
@@ -356,13 +355,12 @@ pub(crate) struct RunLoopContext<'a> {
     pub tool_result_cache: &'a Arc<RwLock<ToolResultCache>>,
     pub tool_permission_cache: &'a Arc<RwLock<ToolPermissionCache>>,
     pub permissions_state: &'a Arc<RwLock<PermissionsConfig>>,
-    pub decision_ledger: &'a Arc<RwLock<DecisionTracker>>,
     pub session_stats: &'a mut SessionStats,
     pub plan_session: &'a mut PlanningWorkflowSessionState,
     pub mcp_panel_state: &'a mut McpPanelState,
     pub approval_recorder: &'a ApprovalRecorder,
     pub session: &'a mut InlineSession,
-    pub safety_validator: Option<&'a Arc<ToolCallSafetyValidator>>,
+    pub safety_validator: Option<&'a Arc<SafetyGateway>>,
     pub traj: &'a TrajectoryLogger,
     pub harness_state: &'a mut HarnessTurnState,
     pub harness_emitter: Option<&'a HarnessEventEmitter>,
@@ -401,13 +399,12 @@ impl<'a> RunLoopContext<'a> {
         tool_result_cache: &'a Arc<RwLock<ToolResultCache>>,
         tool_permission_cache: &'a Arc<RwLock<ToolPermissionCache>>,
         permissions_state: &'a Arc<RwLock<PermissionsConfig>>,
-        decision_ledger: &'a Arc<RwLock<DecisionTracker>>,
         session_stats: &'a mut SessionStats,
         plan_session: &'a mut PlanningWorkflowSessionState,
         mcp_panel_state: &'a mut McpPanelState,
         approval_recorder: &'a ApprovalRecorder,
         session: &'a mut InlineSession,
-        safety_validator: Option<&'a Arc<ToolCallSafetyValidator>>,
+        safety_validator: Option<&'a Arc<SafetyGateway>>,
         traj: &'a TrajectoryLogger,
         harness_state: &'a mut HarnessTurnState,
         harness_emitter: Option<&'a HarnessEventEmitter>,
@@ -416,11 +413,9 @@ impl<'a> RunLoopContext<'a> {
             renderer,
             handle,
             tool_registry,
-            _tools,
             tool_result_cache,
             tool_permission_cache,
             permissions_state,
-            decision_ledger,
             session_stats,
             plan_session,
             mcp_panel_state,
@@ -440,21 +435,19 @@ impl<'a> RunLoopContext<'a> {
         clippy::too_many_arguments,
         reason = "Intentional compatibility, platform, test, or API-shape suppression."
     )]
-    pub(crate) fn new_with_auto_permission_context(
+    fn new_with_auto_permission_context(
         renderer: &'a mut AnsiRenderer,
         handle: &'a InlineHandle,
         tool_registry: &'a mut ToolRegistry,
-        _tools: &'a Arc<RwLock<Vec<uni::ToolDefinition>>>,
         tool_result_cache: &'a Arc<RwLock<ToolResultCache>>,
         tool_permission_cache: &'a Arc<RwLock<ToolPermissionCache>>,
         permissions_state: &'a Arc<RwLock<PermissionsConfig>>,
-        decision_ledger: &'a Arc<RwLock<DecisionTracker>>,
         session_stats: &'a mut SessionStats,
         plan_session: &'a mut PlanningWorkflowSessionState,
         mcp_panel_state: &'a mut McpPanelState,
         approval_recorder: &'a ApprovalRecorder,
         session: &'a mut InlineSession,
-        safety_validator: Option<&'a Arc<ToolCallSafetyValidator>>,
+        safety_validator: Option<&'a Arc<SafetyGateway>>,
         traj: &'a TrajectoryLogger,
         harness_state: &'a mut HarnessTurnState,
         harness_emitter: Option<&'a HarnessEventEmitter>,
@@ -469,7 +462,6 @@ impl<'a> RunLoopContext<'a> {
             tool_result_cache,
             tool_permission_cache,
             permissions_state,
-            decision_ledger,
             session_stats,
             plan_session,
             mcp_panel_state,

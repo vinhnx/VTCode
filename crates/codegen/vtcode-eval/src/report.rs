@@ -121,7 +121,7 @@ impl EvalReport {
     }
 }
 
-pub fn build_task_report(task_id: &str, _name: &str, category: EvalCategory, metric: EvalMetric) -> TaskReport {
+pub fn build_task_report(task_id: &str, category: EvalCategory, metric: EvalMetric) -> TaskReport {
     TaskReport {
         task_id: task_id.into(),
         category: category.label().into(),
@@ -136,10 +136,10 @@ pub fn build_task_report(task_id: &str, _name: &str, category: EvalCategory, met
 /// `cost_per_solve` `None` so the report cannot claim a complete cost basis.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct CostEfficiency {
-    pub mean_cost_per_attempt: Option<f64>,
-    pub cost_per_solve: Option<f64>,
-    pub mean_tokens_per_attempt: Option<f64>,
-    pub mean_turns_per_attempt: Option<f64>,
+    pub(crate) mean_cost_per_attempt: Option<f64>,
+    pub(crate) cost_per_solve: Option<f64>,
+    pub(crate) mean_tokens_per_attempt: Option<f64>,
+    pub(crate) mean_turns_per_attempt: Option<f64>,
 }
 
 /// Finite, non-negative attempt cost. Unpriced is not free.
@@ -152,7 +152,7 @@ impl CostEfficiency {
     ///
     /// `cost_usd` / `trace_summary` come from each `EvalRunResult`. Token and
     /// turn means use only attempts that carry a trace summary.
-    pub fn from_runs<'a>(results: impl IntoIterator<Item = &'a crate::task::EvalRunResult>) -> Self {
+    pub(crate) fn from_runs<'a>(results: impl IntoIterator<Item = &'a crate::task::EvalRunResult>) -> Self {
         let mut total_cost = 0.0_f64;
         let mut known_cost_runs = 0_u32;
         let mut unpriced_runs = 0_u32;
@@ -282,7 +282,6 @@ mod tests {
     fn build_task_report_maps_category() {
         let tr = build_task_report(
             "t1",
-            "name",
             EvalCategory::Regression,
             EvalMetric {
                 pass_at_k: 1.0,

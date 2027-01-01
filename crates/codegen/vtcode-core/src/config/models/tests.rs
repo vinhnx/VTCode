@@ -68,20 +68,6 @@ fn test_model_providers() {
 }
 
 #[test]
-fn test_provider_defaults() {
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Gemini), ModelId::Gemini38Flash);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::OpenAI), ModelId::GPT56Sol);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Anthropic), ModelId::ClaudeOpus56);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
-    assert_eq!(ModelId::default_orchestrator_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
-
-    assert_eq!(ModelId::default_single_for_provider(Provider::DeepSeek), ModelId::DeepSeekFlash);
-    assert_eq!(ModelId::default_single_for_provider(Provider::Ollama), ModelId::OllamaInkling2Mini);
-    assert_eq!(ModelId::default_single_for_provider(Provider::ZAI), ModelId::ZaiGlm54);
-}
-
-#[test]
 fn test_provider_service_tier_support() {
     assert!(Provider::OpenAI.supports_service_tier(models::openai::GPT_5_6_SOL));
     assert!(Provider::OpenAI.supports_service_tier(models::openai::GPT_5_6_TERRA));
@@ -95,35 +81,6 @@ fn test_provider_service_tier_support() {
 #[test]
 fn test_model_defaults() {
     assert_eq!(ModelId::default(), ModelId::ClaudeSonnet5);
-    assert_eq!(ModelId::default_orchestrator(), ModelId::ClaudeSonnet56);
-}
-
-#[test]
-fn test_model_variants() {
-    // Flash variants
-    assert!(ModelId::Gemini38Flash.is_flash_variant());
-    assert!(!ModelId::GPT56Sol.is_flash_variant());
-
-    // Pro variants
-    assert!(ModelId::GPT56Sol.is_pro_variant());
-    assert!(ModelId::GPT56Sol.is_pro_variant());
-    assert!(ModelId::ClaudeOpus5.is_pro_variant());
-    assert!(ModelId::ClaudeSonnet5.is_pro_variant());
-    assert!(ModelId::ZaiGlm53.is_pro_variant());
-    assert!(!ModelId::Gemini38Flash.is_pro_variant());
-
-    // Efficient variants
-    assert!(ModelId::Gemini38Flash.is_efficient_variant());
-    assert!(ModelId::GPT56Luna.is_efficient_variant());
-    assert!(!ModelId::GPT56Sol.is_efficient_variant());
-
-    // Top tier models
-    assert!(ModelId::GPT56Sol.is_top_tier());
-    assert!(ModelId::ClaudeOpus5.is_top_tier());
-    assert!(ModelId::ClaudeSonnet5.is_top_tier());
-    assert!(ModelId::ZaiGlm53.is_top_tier());
-    assert!(ModelId::Gemini38Flash.is_top_tier());
-    assert!(!ModelId::OpenAIGptOss20b.is_top_tier());
 }
 
 #[test]

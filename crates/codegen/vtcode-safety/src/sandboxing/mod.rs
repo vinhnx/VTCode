@@ -60,23 +60,15 @@ pub mod network_proxy;
 mod permissions;
 mod policy;
 
-pub use child_spawn::{
-    BARE_REPOSITORY_GUARD_ENV, FILTERED_ENV_VARS, PRESERVED_ENV_VARS, VTCODE_SANDBOX_ACTIVE,
-    VTCODE_SANDBOX_NETWORK_DISABLED, VTCODE_SANDBOX_TYPE, VTCODE_SANDBOX_WRITABLE_ROOTS, build_sanitized_env,
-    filter_sensitive_env, should_filter_env_var,
-};
-pub use debug::{DebugSubcommand, SandboxDebugResult, debug_sandbox, sandbox_capabilities_summary};
-pub use exec_env::{CommandSpec, ExecEnv, ExecExpiration, LinuxSandboxLauncher, SandboxType};
+pub use child_spawn::{BARE_REPOSITORY_GUARD_ENV, build_sanitized_env, filter_sensitive_env, should_filter_env_var};
+pub use debug::{SandboxDebugResult, debug_sandbox, sandbox_capabilities_summary};
+pub use exec_env::{CommandSpec, ExecEnv, LinuxSandboxLauncher, SandboxType};
 #[cfg(target_os = "linux")]
 pub use linux::{apply_sandbox_restrictions, landlock_supported};
 pub use manager::{SandboxManager, SandboxTransformError};
-pub use network_proxy::{
-    DomainPolicy, DomainRule, DomainRuleAction, NetworkProxy, ProxyDecision, ProxyEndpoints,
-    proxy_enforcement_available, start_proxy,
-};
+pub use network_proxy::{DomainPolicy, NetworkProxy, ProxyEndpoints, proxy_enforcement_available, start_proxy};
 pub use permissions::{AdditionalPermissions, SandboxPermissions, ValidatedSandboxRequest};
 pub use policy::{
-    BLOCKED_SYSCALLS, DEFAULT_SENSITIVE_PATHS, NetworkAllowlistEntry, PROTECTED_WRITABLE_ROOT_DIR_NAMES,
-    ResourceLimits, SandboxPolicy, SeccompProfile, SensitivePath, WritableRoot, default_sensitive_paths,
-    workspace_env_sensitive_paths,
+    NetworkAllowlistEntry, PROTECTED_WRITABLE_ROOT_DIR_NAMES, ResourceLimits, SandboxPolicy, SeccompProfile,
+    SensitivePath, WritableRoot, default_sensitive_paths, workspace_env_sensitive_paths,
 };

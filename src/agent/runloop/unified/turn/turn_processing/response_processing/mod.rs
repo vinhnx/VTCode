@@ -10,7 +10,6 @@ use crate::agent::runloop::unified::plan_blocks::{
 };
 use crate::agent::runloop::unified::planning_workflow::validate_plan_content;
 use crate::agent::runloop::unified::turn::context::{NoOutputFacts, PreparedAssistantToolCall, TurnProcessingResult};
-use crate::agent::runloop::unified::turn::guards::validate_tool_args_security;
 
 /// Process an LLM response and return a `TurnProcessingResult` describing whether
 /// there are tool calls to run, a textual assistant response, or nothing.
@@ -22,7 +21,6 @@ pub(crate) fn process_llm_response(
     allow_plan_interview: bool,
     request_user_input_enabled: bool,
     allow_tool_calls: bool,
-    validation_cache: Option<&std::sync::Arc<vtcode_core::tools::validation_cache::ValidationCache>>,
     tool_registry: Option<&vtcode_core::tools::ToolRegistry>,
 ) -> Result<TurnProcessingResult> {
     use crate::agent::runloop::unified::turn::harmony::{contains_harmony_marker, strip_harmony_syntax};
@@ -192,12 +190,13 @@ pub(crate) fn process_llm_response(
         && !text.trim().is_empty()
         && let Some((name, args)) = crate::agent::runloop::text_tools::detect_textual_tool_call(text)
     {
-        if let Some(validation_failures) = validate_tool_args_security(&name, &args, validation_cache, tool_registry) {
+        if let Some(registry) = tool_registry
+            && let Err(err) = registry.admit_public_tool_call(&name, &args)
+        {
             let tool_display = vtcode_commons::tool_headlines::verb_callout_headline(&name, &args, None);
-            let failures_list = validation_failures.join("; ");
             crate::agent::runloop::unified::turn::turn_helpers::display_status(
                 renderer,
-                &format!("Detected {tool_display} but validation failed: {failures_list}"),
+                &format!("Detected {tool_display} but validation failed: {err}"),
             )?;
         } else {
             let args_json = serde_json::to_string(&args).unwrap_or_else(|_| "{}".to_string());
@@ -366,7 +365,7 @@ pub(crate) fn prepare_tool_calls(
     tool_calls.into_iter().map(PreparedAssistantToolCall::new).collect()
 }
 
-pub(crate) fn build_interview_args_from_text(text: &str) -> Option<serde_json::Value> {
+fn build_interview_args_from_text(text: &str) -> Option<serde_json::Value> {
     let mut questions = extract_interview_questions(text);
     if questions.is_empty()
         && let Some(synthesized) = synthesize_alignment_question(text)

@@ -7,7 +7,6 @@ async fn test_run_tool_call_rejects_escalated_shell_when_hitl_disabled() {
 
     let permission_cache_arc = Arc::new(tokio::sync::RwLock::new(ToolPermissionCache::new()));
     let result_cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(10)));
-    let decision_ledger = Arc::new(tokio::sync::RwLock::new(DecisionTracker::new()));
     let mut session_stats = crate::agent::runloop::unified::state::SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -25,7 +24,6 @@ async fn test_run_tool_call_rejects_escalated_shell_when_hitl_disabled() {
         &result_cache,
         &permission_cache_arc,
         &test_ctx.permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,
@@ -76,7 +74,6 @@ async fn test_run_tool_call_requires_operator_preapproval_for_escalated_shell() 
 
     let permission_cache_arc = Arc::new(tokio::sync::RwLock::new(ToolPermissionCache::new()));
     let result_cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(10)));
-    let decision_ledger = Arc::new(tokio::sync::RwLock::new(DecisionTracker::new()));
     let mut session_stats = crate::agent::runloop::unified::state::SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -94,7 +91,6 @@ async fn test_run_tool_call_requires_operator_preapproval_for_escalated_shell() 
         &result_cache,
         &permission_cache_arc,
         &test_ctx.permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,
@@ -157,7 +153,6 @@ async fn test_run_tool_call_reuses_streamed_invocation_and_emits_one_terminal_ob
     }
 
     let result_cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(10)));
-    let decision_ledger = Arc::new(tokio::sync::RwLock::new(DecisionTracker::new()));
     let mut session_stats = crate::agent::runloop::unified::state::SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -199,7 +194,6 @@ async fn test_run_tool_call_reuses_streamed_invocation_and_emits_one_terminal_ob
         &result_cache,
         &permission_cache_arc,
         &test_ctx.permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,
@@ -284,7 +278,6 @@ async fn test_prevalidated_runloop_execution_admits_safety_once() {
 
     let permission_cache_arc = Arc::new(tokio::sync::RwLock::new(ToolPermissionCache::new()));
     let result_cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(10)));
-    let decision_ledger = Arc::new(tokio::sync::RwLock::new(DecisionTracker::new()));
     let mut session_stats = crate::agent::runloop::unified::state::SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -302,7 +295,6 @@ async fn test_prevalidated_runloop_execution_admits_safety_once() {
         &result_cache,
         &permission_cache_arc,
         &test_ctx.permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,
@@ -322,17 +314,17 @@ async fn test_prevalidated_runloop_execution_admits_safety_once() {
 
         // The runloop handlers safety-admit each call BEFORE the pipeline.
         let admission = gateway
-            .check_and_record_with_id(
-                &vtcode_core::tools::SafetyContext::new("runloop-safety-validator"),
+            .check_and_record(
+                "runloop-safety-validator",
                 tools::READ_FILE,
                 &args,
-                Some(vtcode_core::tools::ToolInvocationId::new()),
+                vtcode_core::tools::ToolInvocationId::new(),
             )
             .await;
         assert!(
-            matches!(admission.decision, vtcode_core::tools::SafetyDecision::Allow),
+            matches!(admission, vtcode_core::tools::SafetyDecision::Allow),
             "admission {index} should be allowed: {:?}",
-            admission.decision
+            admission
         );
 
         let call = vtcode_core::llm::provider::ToolCall::function(
@@ -355,21 +347,21 @@ async fn test_prevalidated_runloop_execution_admits_safety_once() {
     // double-admitting regression would already have recorded — is denied.
     let args = json!({ "path": read_path });
     let third = gateway
-        .check_and_record_with_id(
-            &vtcode_core::tools::SafetyContext::new("runloop-safety-validator"),
+        .check_and_record(
+            "runloop-safety-validator",
             tools::READ_FILE,
             &args,
-            Some(vtcode_core::tools::ToolInvocationId::new()),
+            vtcode_core::tools::ToolInvocationId::new(),
         )
         .await;
-    assert!(third.decision.is_allowed());
+    assert!(matches!(third, vtcode_core::tools::SafetyDecision::Allow));
     let fourth = gateway
-        .check_and_record_with_id(
-            &vtcode_core::tools::SafetyContext::new("runloop-safety-validator"),
+        .check_and_record(
+            "runloop-safety-validator",
             tools::READ_FILE,
             &args,
-            Some(vtcode_core::tools::ToolInvocationId::new()),
+            vtcode_core::tools::ToolInvocationId::new(),
         )
         .await;
-    assert!(fourth.decision.is_denied());
+    assert!(matches!(fourth, vtcode_core::tools::SafetyDecision::Deny(_)));
 }

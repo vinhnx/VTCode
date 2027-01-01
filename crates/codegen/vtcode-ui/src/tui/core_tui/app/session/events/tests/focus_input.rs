@@ -9,17 +9,8 @@ fn focus_key() -> KeyEvent {
 }
 
 fn show_list_modal(session: &mut Session) {
-    session.show_transient(TransientRequest::List(ListOverlayRequest {
-        title: "Pick".to_string(),
-        lines: Vec::new(),
-        footer_hint: None,
-        items: Vec::new(),
-        selected: None,
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
-    }));
+    session
+        .show_transient(TransientRequest::List(ListOverlayRequest { title: "Pick".to_string(), ..Default::default() }));
 }
 
 pub(super) fn open_drawer(session: &mut Session) {

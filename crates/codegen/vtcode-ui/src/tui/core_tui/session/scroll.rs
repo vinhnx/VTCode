@@ -69,16 +69,6 @@ impl ScrollManager {
         self.total_rows
     }
 
-    /// Returns last known total rows (used for render optimization)
-    /// Returns Some(total) if metrics are valid, None if dirty
-    pub fn last_known_total(&self) -> Option<usize> {
-        if self.metrics_dirty {
-            None
-        } else {
-            Some(self.total_rows)
-        }
-    }
-
     /// Updates total rows and max offset, returns if changed
     pub fn set_total_rows(&mut self, total: usize) -> bool {
         let changed = self.total_rows != total;
@@ -134,16 +124,6 @@ impl ScrollManager {
         self.offset = self.max_offset;
     }
 
-    /// Checks if scrolled to the top
-    pub fn at_top(&self) -> bool {
-        self.offset == 0
-    }
-
-    /// Checks if scrolled to the bottom
-    pub fn at_bottom(&self) -> bool {
-        self.offset >= self.max_offset
-    }
-
     /// Returns scroll progress as percentage (0-100)
     pub fn progress_percent(&self) -> u8 {
         if self.max_offset == 0 {
@@ -195,7 +175,6 @@ mod tests {
         let manager = ScrollManager::new(10);
         assert_eq!(manager.offset(), 0);
         assert_eq!(manager.viewport_rows(), 10);
-        assert!(manager.at_top());
     }
 
     #[test]
@@ -212,7 +191,6 @@ mod tests {
         manager.set_total_rows(20);
         manager.scroll_down(100);
         assert_eq!(manager.offset(), manager.max_offset());
-        assert!(manager.at_bottom());
     }
 
     #[test]
@@ -246,7 +224,6 @@ mod tests {
         manager.set_offset(50);
         manager.scroll_up(100);
         assert_eq!(manager.offset(), 0);
-        assert!(manager.at_top());
     }
 
     #[test]

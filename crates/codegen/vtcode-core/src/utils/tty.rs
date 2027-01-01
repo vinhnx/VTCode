@@ -19,7 +19,7 @@
 
 pub use vtcode_commons::tty::TtyExt;
 
-pub use vtcode_commons::tty::{TtyCapabilities, is_interactive_session};
+pub use vtcode_commons::tty::TtyCapabilities;
 
 #[cfg(test)]
 mod tests {
@@ -49,11 +49,5 @@ mod tests {
         // In a test environment, this might be None
         // Just verify the method works
         let _ = caps.is_some() || caps.is_none();
-    }
-
-    #[test]
-    fn test_interactive_session() {
-        // Test interactive session detection
-        let _ = is_interactive_session();
     }
 }

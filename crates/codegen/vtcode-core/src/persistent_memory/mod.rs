@@ -27,9 +27,7 @@ mod reader;
 mod rendering;
 
 pub use batch::{BatchMemoryReport, batch_parameters_from_config, run_batch_memory_extraction};
-pub use fact_extraction::{
-    dedup_latest_facts, maybe_extract_tool_fact, maybe_extract_user_fact, normalize_whitespace, truncate_for_fact,
-};
+pub use fact_extraction::{dedup_latest_facts, normalize_whitespace, truncate_for_fact};
 use legacy_migration::{
     migrate_legacy_persistent_memory_dir_if_needed, persistent_memory_base_dir, persistent_memory_project_name,
     sanitize_project_name,
@@ -37,11 +35,10 @@ use legacy_migration::{
 use llm_ops::{classify_facts_strict, plan_memory_operation, summarize_memory};
 use lock::MemoryLock;
 use reader::{
-    MemoryNoteSummary, classify_fact, collect_all_memory_matches, collect_cleanup_candidates, collect_memory_matches,
+    MemoryNoteSummary, classify_fact, collect_all_memory_matches, collect_cleanup_candidates,
     count_pending_rollout_summaries, count_pending_rollout_summaries_async, decode_topic_source, encode_topic_source,
-    list_pending_rollout_files_async, list_rollout_markdown_files, list_rollout_markdown_files_async,
-    normalize_memory_query, parse_fact_line, parse_topic_file, read_note_summaries, read_rollout_records,
-    read_topic_records,
+    list_pending_rollout_files_async, list_rollout_markdown_files, list_rollout_markdown_files_async, parse_fact_line,
+    parse_topic_file, read_note_summaries, read_rollout_records, read_topic_records,
 };
 use rendering::{
     render_memory_index, render_memory_summary, render_memory_summary_bullets, render_rollout_summary,
@@ -69,17 +66,18 @@ mod facts;
 mod highlights;
 use facts::{
     CLEANUP_NOTE_PREFIXES, FactsInput, SELF_FACT_PREFIXES, STRIP_PREFIXES, consolidate_memory_files,
-    detect_memory_cleanup_status, detect_memory_cleanup_status_async, ensure_memory_layout, is_regular_file,
-    looks_like_legacy_prompt, memory_plan_facts, persist_memory_internal, remove_rollout_markdown_files,
-    rewrite_topic_without_selected, scrub_rollout_file_by_selection, selected_memory_candidates,
-    trim_excerpt_tail_to_token_budget, truncate_memory_excerpt,
+    detect_memory_cleanup_status, ensure_memory_layout, is_regular_file, looks_like_legacy_prompt, memory_plan_facts,
+    persist_memory_internal, remove_rollout_markdown_files, rewrite_topic_without_selected,
+    scrub_rollout_file_by_selection, selected_memory_candidates, trim_excerpt_tail_to_token_budget,
+    truncate_memory_excerpt,
 };
-pub use highlights::{extract_latest_memory_highlights, extract_memory_highlights};
+pub(crate) use highlights::extract_latest_memory_highlights;
+pub(crate) use highlights::extract_memory_highlights;
 
-pub const MEMORY_FILENAME: &str = "MEMORY.md";
-pub const MEMORY_SUMMARY_FILENAME: &str = "memory_summary.md";
-pub const ROLLOUT_SUMMARIES_DIRNAME: &str = "rollout_summaries";
-pub const NOTES_DIRNAME: &str = "notes";
+pub(crate) const MEMORY_FILENAME: &str = "MEMORY.md";
+pub(crate) const MEMORY_SUMMARY_FILENAME: &str = "memory_summary.md";
+pub(crate) const ROLLOUT_SUMMARIES_DIRNAME: &str = "rollout_summaries";
+pub(crate) const NOTES_DIRNAME: &str = "notes";
 
 const MEMORY_LOCK_FILENAME: &str = ".memory.lock";
 const PREFERENCES_FILENAME: &str = "preferences.md";
@@ -113,25 +111,25 @@ pub struct PersistentMemoryStatus {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PersistentMemoryExcerpt {
-    pub status: PersistentMemoryStatus,
-    pub contents: String,
-    pub truncated: bool,
-    pub bytes_read: usize,
-    pub lines_read: usize,
+    pub(crate) status: PersistentMemoryStatus,
+    pub(crate) contents: String,
+    pub(crate) truncated: bool,
+    pub(crate) bytes_read: usize,
+    pub(crate) lines_read: usize,
     /// Rough token estimate of the returned excerpt (0 when no token budget
     /// is configured; whitespace-based approximation, not exact tokenization).
-    pub tokens_estimated: usize,
+    pub(crate) tokens_estimated: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PersistentMemoryWriteReport {
     pub directory: PathBuf,
-    pub summary_file: PathBuf,
-    pub memory_file: PathBuf,
-    pub rollout_summary_file: Option<PathBuf>,
-    pub created_files: Vec<PathBuf>,
+    pub(crate) summary_file: PathBuf,
+    pub(crate) memory_file: PathBuf,
+    pub(crate) rollout_summary_file: Option<PathBuf>,
+    pub(crate) created_files: Vec<PathBuf>,
     pub added_facts: usize,
-    pub pending_rollout_summaries: usize,
+    pub(crate) pending_rollout_summaries: usize,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -143,10 +141,10 @@ pub struct PersistentMemoryMatch {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct PersistentMemoryForgetReport {
     pub directory: PathBuf,
-    pub summary_file: PathBuf,
-    pub memory_file: PathBuf,
+    pub(crate) summary_file: PathBuf,
+    pub(crate) memory_file: PathBuf,
     pub removed_facts: usize,
-    pub pending_rollout_summaries: usize,
+    pub(crate) pending_rollout_summaries: usize,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -159,8 +157,8 @@ pub struct MemoryCleanupStatus {
 #[derive(Debug, Clone, Serialize)]
 pub struct PersistentMemoryCleanupReport {
     pub directory: PathBuf,
-    pub summary_file: PathBuf,
-    pub memory_file: PathBuf,
+    pub(crate) summary_file: PathBuf,
+    pub(crate) memory_file: PathBuf,
     pub rewritten_facts: usize,
     pub removed_rollout_files: usize,
 }
@@ -193,7 +191,7 @@ pub struct MemoryPlannedFact {
     pub topic: MemoryPlannedTopic,
     pub fact: String,
     #[serde(default)]
-    pub source: String,
+    pub(crate) source: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -249,15 +247,15 @@ impl MemoryTopic {
 
 #[derive(Debug, Clone)]
 pub(super) struct PersistentMemoryFiles {
-    pub(super) directory: PathBuf,
-    pub(super) private_global: bool,
-    pub(super) summary_file: PathBuf,
-    pub(super) memory_file: PathBuf,
-    pub(super) preferences_file: PathBuf,
-    pub(super) repository_facts_file: PathBuf,
-    pub(super) notes_dir: PathBuf,
-    pub(super) rollout_summaries_dir: PathBuf,
-    pub(super) lock_file: PathBuf,
+    directory: PathBuf,
+    private_global: bool,
+    summary_file: PathBuf,
+    memory_file: PathBuf,
+    preferences_file: PathBuf,
+    repository_facts_file: PathBuf,
+    notes_dir: PathBuf,
+    rollout_summaries_dir: PathBuf,
+    lock_file: PathBuf,
 }
 
 impl PersistentMemoryFiles {
@@ -278,12 +276,12 @@ impl PersistentMemoryFiles {
 
 #[derive(Debug, Clone)]
 pub(super) struct ClassifiedFacts {
-    pub(super) preferences: Vec<GroundedFactRecord>,
-    pub(super) repository_facts: Vec<GroundedFactRecord>,
+    preferences: Vec<GroundedFactRecord>,
+    repository_facts: Vec<GroundedFactRecord>,
 }
 
 impl ClassifiedFacts {
-    pub(super) fn total(&self) -> usize {
+    fn total(&self) -> usize {
         self.preferences.len() + self.repository_facts.len()
     }
 }
@@ -292,7 +290,7 @@ impl ClassifiedFacts {
 ///
 /// **Blocking**: This function may perform filesystem I/O (directory migration).
 /// Callers in async contexts must wrap this in `tokio::task::spawn_blocking`.
-pub fn resolve_persistent_memory_dir(
+pub(crate) fn resolve_persistent_memory_dir(
     config: &PersistentMemoryConfig,
     workspace_root: &Path,
 ) -> Result<Option<PathBuf>> {
@@ -337,7 +335,7 @@ pub fn persistent_memory_status(
     })
 }
 
-pub async fn read_persistent_memory_excerpt(
+pub(crate) async fn read_persistent_memory_excerpt(
     config: &PersistentMemoryConfig,
     workspace_root: &Path,
 ) -> Result<Option<PersistentMemoryExcerpt>> {
@@ -490,7 +488,10 @@ pub async fn rebuild_persistent_memory_summary(
     .await
 }
 
-pub async fn rebuild_generated_memory_files(config: &PersistentMemoryConfig, workspace_root: &Path) -> Result<()> {
+pub(crate) async fn rebuild_generated_memory_files(
+    config: &PersistentMemoryConfig,
+    workspace_root: &Path,
+) -> Result<()> {
     let cfg = config.clone();
     let ws = workspace_root.to_path_buf();
     let directory = tokio::task::spawn_blocking(move || resolve_persistent_memory_dir(&cfg, &ws))
@@ -595,7 +596,6 @@ async fn write_classified_memory(
 pub async fn cleanup_persistent_memory(
     runtime_config: &RuntimeAgentConfig,
     vt_cfg: Option<&VTCodeConfig>,
-    include_summary_only_signals: bool,
 ) -> Result<Option<PersistentMemoryCleanupReport>> {
     let config = effective_persistent_memory_config(vt_cfg);
     if !config.enabled {
@@ -611,17 +611,6 @@ pub async fn cleanup_persistent_memory(
     let files = PersistentMemoryFiles::new(directory, config.directory_override.is_none());
     let mut created_files = Vec::new();
     ensure_memory_layout(&files, &mut created_files).await?;
-
-    let status = detect_memory_cleanup_status_async(&files).await?;
-    if !status.needed && !include_summary_only_signals {
-        return Ok(Some(PersistentMemoryCleanupReport {
-            directory: files.directory,
-            summary_file: files.summary_file,
-            memory_file: files.memory_file,
-            rewritten_facts: 0,
-            removed_rollout_files: 0,
-        }));
-    }
 
     let _lock = MemoryLock::acquire(&files.lock_file).await?;
     let (candidates, notes) =
@@ -676,31 +665,6 @@ pub async fn list_persistent_memory_candidates(
 
     let files = PersistentMemoryFiles::new(directory, config.directory_override.is_none());
     collect_all_memory_matches(&files).await.map(Some)
-}
-
-pub async fn find_persistent_memory_matches(
-    config: &PersistentMemoryConfig,
-    workspace_root: &Path,
-    query: &str,
-) -> Result<Option<Vec<PersistentMemoryMatch>>> {
-    if !config.enabled {
-        return Ok(None);
-    }
-    let Some(normalized_query) = normalize_memory_query(query) else {
-        return Ok(Some(Vec::new()));
-    };
-    let cfg = config.clone();
-    let ws = workspace_root.to_path_buf();
-    let directory = tokio::task::spawn_blocking(move || resolve_persistent_memory_dir(&cfg, &ws))
-        .await
-        .context("Persistent memory directory resolution task panicked")??
-        .context("persistent memory directory should resolve when enabled")?;
-    if !tokio::fs::try_exists(&directory).await.unwrap_or(false) {
-        return Ok(Some(Vec::new()));
-    }
-
-    let files = PersistentMemoryFiles::new(directory, config.directory_override.is_none());
-    collect_memory_matches(&files, &normalized_query).await.map(Some)
 }
 
 /// Plan a user-approved persistent-memory save.

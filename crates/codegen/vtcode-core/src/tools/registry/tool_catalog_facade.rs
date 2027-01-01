@@ -11,12 +11,7 @@ use crate::core::agent::harness_kernel::{
 use crate::llm::provider::ToolDefinition;
 use crate::prompts::sort_tool_definitions;
 
-// ─── Client-Side Tool Search Index ──────────────────────────────────────────
-//
-// The search engine now lives in `tool_search_index`, isolated behind the
-// `ToolSearchEngine` trait. This facade only depends on that interface so the
-// scoring implementation can be swapped without changes here.
-pub use super::tool_search_index::{ToolEmbeddingIndex, ToolSearchEngine, ToolSearchResult};
+pub use super::tool_search_index::{ToolEmbeddingIndex, ToolSearchResult};
 
 // ─── Derived Tool Groups ─────────────────────────────────────────────────────
 
@@ -38,16 +33,16 @@ pub use super::tool_search_index::{ToolEmbeddingIndex, ToolSearchEngine, ToolSea
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolGroup {
     /// The namespace name (e.g. an MCP server name).
-    pub name: String,
+    pub(crate) name: String,
     /// The namespace description. Always `Some` for namespaced groups --
     /// `tool_groups` only creates a group when a tool carries a namespace,
     /// and it takes the description from that namespace, not per-tool.
-    pub description: Option<String>,
+    pub(crate) description: Option<String>,
     /// Total number of tools in this group.
-    pub tool_count: usize,
+    pub(crate) tool_count: usize,
     /// Number of tools in this group that are currently deferred
     /// (`defer_loading == Some(true)`).
-    pub deferred_count: usize,
+    pub(crate) deferred_count: usize,
 }
 
 /// Fold tool definitions into namespace-derived groups.
@@ -196,7 +191,7 @@ impl SessionToolCatalogState {
     /// The index is rebuilt when the catalog epoch changes (tools added/removed,
     /// deferred tools expanded). This is the infrastructure for client-side
     /// embedding-guided tool search described in the Microsoft article.
-    pub async fn embedding_index(&self, tools: &Arc<RwLock<Vec<ToolDefinition>>>) -> Arc<ToolEmbeddingIndex> {
+    pub(crate) async fn embedding_index(&self, tools: &Arc<RwLock<Vec<ToolDefinition>>>) -> Arc<ToolEmbeddingIndex> {
         let current_epoch = self.current_epoch();
 
         // Check if the cached index is still valid
@@ -230,7 +225,7 @@ impl SessionToolCatalogState {
     /// article's description: "Rather than lexical matching over tool names and
     /// descriptions, we use our embedding model to compare the query against
     /// vector representations of every available tool."
-    pub async fn search_tools(
+    pub(crate) async fn search_tools(
         &self,
         tools: &Arc<RwLock<Vec<ToolDefinition>>>,
         query: &str,
@@ -238,16 +233,6 @@ impl SessionToolCatalogState {
     ) -> Vec<ToolSearchResult> {
         let index = self.embedding_index(tools).await;
         index.search(query, max_results)
-    }
-
-    pub async fn filtered_snapshot_with_stats(
-        &self,
-        tools: &Arc<RwLock<Vec<ToolDefinition>>>,
-        planning_active: bool,
-        request_user_input_enabled: bool,
-    ) -> SessionToolCatalogSnapshot {
-        self.filtered_snapshot_with_stats_ex(tools, planning_active, request_user_input_enabled, false)
-            .await
     }
 
     /// Same as [`Self::filtered_snapshot_with_stats`] but can keep a
@@ -275,7 +260,7 @@ impl SessionToolCatalogState {
                 })
                 .cloned()
         } {
-            let mut snapshot = entry.snapshot.with_cache_hit(true);
+            let mut snapshot = entry.snapshot.with_cache_hit();
             // Stable catalogs share definitions across modes, not turn state.
             snapshot.planning_active = planning_active;
             return snapshot;
@@ -307,29 +292,24 @@ impl SessionToolCatalogState {
         snapshot
     }
 
-    pub fn snapshot_for_defs(
+    pub(crate) fn snapshot_for_defs(
         &self,
         defs: Vec<ToolDefinition>,
         planning_active: bool,
-        request_user_input_enabled: bool,
     ) -> SessionToolCatalogSnapshot {
         let defs = self.expand_and_sort(defs);
-        let filtered = filter_tool_definitions_for_mode(
-            (!defs.is_empty()).then(|| Arc::new(defs)),
-            planning_active,
-            request_user_input_enabled,
-        );
+        let filtered = filter_tool_definitions_for_mode((!defs.is_empty()).then(|| Arc::new(defs)), planning_active);
         SessionToolCatalogSnapshot::new(
             self.current_version(),
             self.current_epoch(),
             planning_active,
-            request_user_input_enabled,
+            false,
             filtered,
             false,
         )
     }
 
-    pub fn snapshot_for_stable_defs_with_active_names(
+    pub(crate) fn snapshot_for_stable_defs_with_active_names(
         &self,
         defs: Vec<ToolDefinition>,
         active_tool_names: Vec<String>,
@@ -393,6 +373,16 @@ impl SessionToolCatalogState {
         *cache_guard = next_snapshot.as_ref().map(|snapshot| (version, Arc::clone(snapshot)));
         next_snapshot
     }
+
+    pub async fn filtered_snapshot_with_stats(
+        &self,
+        tools: &Arc<RwLock<Vec<ToolDefinition>>>,
+        planning_active: bool,
+        request_user_input_enabled: bool,
+    ) -> SessionToolCatalogSnapshot {
+        self.filtered_snapshot_with_stats_ex(tools, planning_active, request_user_input_enabled, false)
+            .await
+    }
 }
 
 impl super::ToolRegistry {
@@ -421,7 +411,7 @@ impl super::ToolRegistry {
     ///
     /// Clones the inner `Arc` out from behind the std `RwLock` so callers
     /// never hold that lock across an `.await`.
-    pub fn session_model_tools(&self) -> Option<Arc<RwLock<Vec<ToolDefinition>>>> {
+    pub(crate) fn session_model_tools(&self) -> Option<Arc<RwLock<Vec<ToolDefinition>>>> {
         self.session_model_tools
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -553,7 +543,7 @@ mod tests {
             "Search remote issue trackers".to_string(),
             serde_json::json!({"type": "object"}),
         )
-        .with_defer_loading(true);
+        .with_defer_loading();
         let tools = Arc::new(RwLock::new(vec![function_tool(tools::EXEC_COMMAND), deferred]));
 
         let original_index = state.embedding_index(&tools).await;
@@ -592,7 +582,7 @@ mod tests {
         let owned = tools.read().await.clone();
         let names = vec!["remote_issue_search".to_string()];
         for snapshot in [
-            state.snapshot_for_defs(owned.clone(), false, false),
+            state.snapshot_for_defs(owned.clone(), false),
             state.snapshot_for_stable_defs_with_active_names(owned, names, false, false),
         ] {
             let definitions = snapshot.snapshot.expect("headless snapshot");
@@ -613,7 +603,6 @@ mod tests {
                 function_tool(tools::UNIFIED_FILE),
                 function_tool("a_tool"),
             ],
-            false,
             false,
         );
 

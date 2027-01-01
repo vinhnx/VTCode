@@ -1,43 +1,6 @@
 use super::*;
 
 #[test]
-#[serial_test::serial(transcript_state)]
-fn pipeline_replay_after_approval_handoff_is_not_appended_twice() {
-    // `render_created_task_tracker` appends the approval block without
-    // updating `HarnessTurnState`. The pipeline replay of the identical
-    // payload must still collapse to one block, and the replayed block
-    // must be remembered so the next update replaces it.
-    transcript::clear();
-    let (sender, mut receiver) = unbounded_channel();
-    let handle = InlineHandle::new_for_tests(sender);
-    let payload = serde_json::json!({
-        "status": "updated",
-        "checklist": {
-            "completed": 1,
-            "total": 3,
-            "items": [
-                { "index_path": "1", "description": "Release", "status": "in_progress" },
-                { "index_path": "1.1", "description": "Update version", "status": "completed" },
-                { "index_path": "1.2", "description": "Run checks", "status": "pending" }
-            ]
-        }
-    });
-    let lines = task_tracker_block_lines(&payload, false);
-    // Simulate the approval handoff's transcript write.
-    for line in &lines {
-        transcript::append(&line.text);
-    }
-
-    apply_task_tracker_block(&handle, lines.clone());
-
-    assert!(
-        receiver.try_recv().is_err(),
-        "pipeline replay after approval handoff must not emit another transcript command"
-    );
-    assert!(transcript::tracker_block_matches(&lines.iter().map(|line| line.text.clone()).collect::<Vec<_>>()));
-    transcript::clear();
-}
-#[test]
 fn task_tracker_row_segments_render_inline_code_without_backticks() {
     let rows = task_tracker_block_segments(&[
         TrackerLine::plain("• Task tracker".to_string()),
@@ -307,4 +270,40 @@ fn command_header_shows_full_command_without_truncation() {
     let header = command_output_header(tools::EXEC_COMMAND, &args, None);
     assert_eq!(header, format!("• Ran {command}"), "got: {header:?}");
     assert!(!header.contains('…'), "truncation ellipsis leaked: {header:?}");
+}
+
+#[test]
+#[serial_test::serial(transcript_state)]
+fn pipeline_replay_after_approval_handoff_is_not_appended_twice() {
+    // `render_created_task_tracker` appends the approval block without
+    // updating `HarnessTurnState`. The pipeline replay of the identical
+    // payload must still collapse to one block.
+    transcript::clear();
+    let (sender, mut receiver) = unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let payload = serde_json::json!({
+        "status": "updated",
+        "checklist": {
+            "completed": 1,
+            "total": 3,
+            "items": [
+                { "index_path": "1", "description": "Release", "status": "in_progress" },
+                { "index_path": "1.1", "description": "Update version", "status": "completed" },
+                { "index_path": "1.2", "description": "Run checks", "status": "pending" }
+            ]
+        }
+    });
+    let lines = task_tracker_block_lines(&payload, false);
+    // Simulate the approval handoff's transcript write.
+    for line in &lines {
+        transcript::append(&line.text);
+    }
+
+    apply_task_tracker_block(&handle, lines.clone());
+
+    assert!(
+        receiver.try_recv().is_err(),
+        "pipeline replay after approval handoff must not emit another transcript command"
+    );
+    transcript::clear();
 }

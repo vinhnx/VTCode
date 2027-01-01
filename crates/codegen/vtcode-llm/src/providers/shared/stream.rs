@@ -3,10 +3,6 @@
 use crate::error_display;
 use crate::provider::{LLMError, LLMResponse, LLMStreamEvent, ToolCall};
 use crate::providers::common::{extract_reasoning_text_from_serialized_details, map_finish_reason_common};
-#[cfg(test)]
-use crate::providers::split_reasoning_from_text;
-#[cfg(test)]
-use serde_json::Map;
 use serde_json::Value;
 
 use super::{
@@ -34,7 +30,6 @@ impl StreamAssemblyError {
 pub trait StreamTelemetry: Send + Sync {
     fn on_content_delta(&self, _delta: &str) {}
     fn on_reasoning_delta(&self, _delta: &str) {}
-    fn on_reasoning_stage(&self, _stage: &str) {}
     fn on_tool_call_delta(&self) {}
 }
 
@@ -42,54 +37,6 @@ pub trait StreamTelemetry: Send + Sync {
 pub struct NoopStreamTelemetry;
 
 impl StreamTelemetry for NoopStreamTelemetry {}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StreamFragment {
-    Content(String),
-    Reasoning(String),
-}
-
-#[derive(Default, Debug)]
-pub struct StreamDelta {
-    #[cfg(test)]
-    fragments: Vec<StreamFragment>,
-}
-
-impl StreamDelta {
-    #[cfg(test)]
-    pub(crate) fn push_content(&mut self, text: &str) {
-        if text.is_empty() {
-            return;
-        }
-
-        match self.fragments.last_mut() {
-            Some(StreamFragment::Content(existing)) => existing.push_str(text),
-            _ => self.fragments.push(StreamFragment::Content(text.to_string())),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn push_reasoning(&mut self, text: &str) {
-        if text.is_empty() {
-            return;
-        }
-
-        match self.fragments.last_mut() {
-            Some(StreamFragment::Reasoning(existing)) => existing.push_str(text),
-            _ => self.fragments.push(StreamFragment::Reasoning(text.to_string())),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn is_empty(&self) -> bool {
-        self.fragments.is_empty()
-    }
-
-    #[cfg(test)]
-    pub(crate) fn into_fragments(self) -> Vec<StreamFragment> {
-        self.fragments
-    }
-}
 
 /// Generate a globally unique fallback id for tool calls whose provider
 /// omitted one. Index-based fallbacks (`tool_call_{index}`) reset every
@@ -403,10 +350,8 @@ impl StreamAggregator {
             finish_reason: self.finish_reason,
             reasoning,
             reasoning_details,
-            tool_references: Vec::new(),
-            request_id: None,
-            organization_id: None,
             compaction: self.compaction,
+            ..Default::default()
         }
     }
 }
@@ -539,115 +484,6 @@ pub(crate) fn collect_tool_references_from_tool_search_output(value: &Value, too
         }
         _ => {}
     }
-}
-
-#[cfg(test)]
-fn append_text_with_reasoning(
-    text: &str,
-    aggregated_content: &mut String,
-    reasoning: &mut ReasoningBuffer,
-    deltas: &mut StreamDelta,
-    telemetry: &impl StreamTelemetry,
-) {
-    let (segments, cleaned) = split_reasoning_from_text(text);
-
-    if segments.is_empty() && cleaned.is_none() {
-        if !text.is_empty() {
-            aggregated_content.push_str(text);
-            deltas.push_content(text);
-            telemetry.on_content_delta(text);
-        }
-        return;
-    }
-
-    for segment in segments {
-        if let Some(stage) = &segment.stage {
-            telemetry.on_reasoning_stage(stage);
-        }
-        if let Some(delta) = reasoning.push(&segment.text) {
-            telemetry.on_reasoning_delta(&delta);
-            deltas.push_reasoning(&delta);
-        }
-    }
-
-    if let Some(cleaned_text) = cleaned
-        && !cleaned_text.is_empty()
-    {
-        aggregated_content.push_str(&cleaned_text);
-        telemetry.on_content_delta(&cleaned_text);
-        deltas.push_content(&cleaned_text);
-    }
-}
-
-#[cfg(test)]
-fn apply_tool_call_delta_from_content(
-    builders: &mut Vec<ToolCallBuilder>,
-    container: &Map<String, Value>,
-    telemetry: &impl StreamTelemetry,
-) {
-    apply_tool_call_delta_with_index(builders, container, telemetry, None, None);
-}
-
-#[cfg(test)]
-fn apply_tool_call_delta_with_index(
-    builders: &mut Vec<ToolCallBuilder>,
-    container: &Map<String, Value>,
-    telemetry: &impl StreamTelemetry,
-    fallback_index: Option<usize>,
-    fallback_id: Option<Value>,
-) {
-    fn extract_tool_call_id(container: &Map<String, Value>) -> Option<Value> {
-        container.get("id").cloned().or_else(|| {
-            container
-                .get("tool_call")
-                .and_then(|value| value.as_object())
-                .and_then(|inner| inner.get("id"))
-                .cloned()
-        })
-    }
-
-    let explicit_index = container
-        .get("tool_call")
-        .and_then(|value| value.as_object())
-        .and_then(|tool_call| tool_call.get("index"))
-        .and_then(|value| value.as_u64())
-        .or_else(|| container.get("index").and_then(|value| value.as_u64()));
-
-    let index = explicit_index.map(|value| value as usize).or(fallback_index).unwrap_or(0);
-
-    let current_id = extract_tool_call_id(container).or_else(|| fallback_id.clone());
-
-    if let Some(nested) = container.get("delta").and_then(|value| value.as_object()) {
-        apply_tool_call_delta_with_index(builders, nested, telemetry, Some(index), current_id.clone());
-    }
-
-    let delta_source = container
-        .get("tool_call")
-        .and_then(|value| value.as_object())
-        .unwrap_or(container);
-
-    let mut delta_map = Map::new();
-
-    if let Some(id_value) = extract_tool_call_id(delta_source).or_else(|| current_id.clone()) {
-        delta_map.insert("id".to_string(), id_value);
-    }
-
-    if let Some(function_value) = delta_source.get("function").or_else(|| container.get("function")) {
-        delta_map.insert("function".to_string(), function_value.clone());
-    }
-
-    if delta_map.is_empty() {
-        return;
-    }
-
-    if builders.len() <= index {
-        builders.resize_with(index + 1, ToolCallBuilder::default);
-    }
-
-    let mut deltas = vec![Value::Null; index + 1];
-    deltas[index] = Value::Object(delta_map);
-    update_tool_calls(builders, &deltas);
-    telemetry.on_tool_call_delta();
 }
 
 #[cfg(test)]

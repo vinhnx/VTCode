@@ -127,7 +127,7 @@ pub(super) fn sorted_table_keys(table: &toml::map::Map<String, TomlValue>) -> Ve
     keys
 }
 
-pub(super) fn count_leaf_entries(value: &TomlValue) -> usize {
+fn count_leaf_entries(value: &TomlValue) -> usize {
     match value {
         TomlValue::Table(table) => table.values().map(count_leaf_entries).sum(),
         TomlValue::Array(values) => values.len().max(1),

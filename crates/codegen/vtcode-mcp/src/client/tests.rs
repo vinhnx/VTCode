@@ -35,11 +35,7 @@ fn requirements_allow_matching_stdio_command() {
     let client = McpClient::new(base_config());
     let provider = McpProviderConfig {
         name: "time".to_string(),
-        transport: McpTransportConfig::Stdio(McpStdioServerConfig {
-            command: "uvx".to_string(),
-            args: vec![],
-            working_directory: None,
-        }),
+        transport: McpTransportConfig::Stdio(McpStdioServerConfig { command: "uvx".to_string(), ..Default::default() }),
         ..McpProviderConfig::default()
     };
 
@@ -51,11 +47,7 @@ fn requirements_block_unmatched_stdio_command() {
     let client = McpClient::new(base_config());
     let provider = McpProviderConfig {
         name: "time".to_string(),
-        transport: McpTransportConfig::Stdio(McpStdioServerConfig {
-            command: "npx".to_string(),
-            args: vec![],
-            working_directory: None,
-        }),
+        transport: McpTransportConfig::Stdio(McpStdioServerConfig { command: "npx".to_string(), ..Default::default() }),
         ..McpProviderConfig::default()
     };
 

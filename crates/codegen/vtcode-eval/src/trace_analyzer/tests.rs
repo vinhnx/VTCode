@@ -122,21 +122,6 @@ fn parses_thread_events_and_skips_bad_or_unknown_lines() {
 }
 
 #[test]
-fn reports_latency_statistics_and_file_errors_with_context() {
-    let summary = analyze_jsonl(
-        "{\"step\":1,\"latency_ms\":30}\n{\"step\":2,\"latency_ms\":10}\n{\"step\":3,\"latency_ms\":20}\n",
-    )
-    .expect("latency trace should parse");
-    assert_eq!(summary.latency.count, 3);
-    assert_eq!(summary.latency.total_ms, 60);
-    assert_eq!(summary.latency.p50_ms, Some(20));
-    assert_eq!(summary.latency.p95_ms, Some(30));
-
-    let missing = analyze_jsonl_file("/path/that/does/not/exist.jsonl").expect_err("missing file should fail");
-    assert!(missing.to_string().contains("read trace file"));
-}
-
-#[test]
 fn redacts_untrusted_labels_and_counts_event_errors_once() {
     let input = r#"{"type":"error","error":"secret command output timeout"}
 {"type":"turn.failed","error_category":"FS_STALE_VERSION","error":"private details"}

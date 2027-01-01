@@ -20,7 +20,7 @@ use vtcode_core::{ActivePrimaryAgentState, constants::defaults::DEFAULT_PRIMARY_
 /// Construct with [`SessionModeInput::new`] and refine with the `with_*`
 /// setters. The builder is a parse-don't-validate boundary: the resolver
 /// consumes the whole request rather than N positional arguments.
-pub(crate) struct SessionModeInput<'a> {
+struct SessionModeInput<'a> {
     specs: &'a [SubagentSpec],
     vt_cfg: Option<&'a VTCodeConfig>,
     full_auto: bool,
@@ -66,7 +66,7 @@ impl<'a> SessionModeInput<'a> {
 }
 
 /// Resolves the active primary agent ("mode") for a session.
-pub(crate) fn resolve_session_primary_agent(input: SessionModeInput<'_>) -> Result<ActivePrimaryAgentState> {
+fn resolve_session_primary_agent(input: SessionModeInput<'_>) -> Result<ActivePrimaryAgentState> {
     let SessionModeInput {
         specs,
         vt_cfg,
@@ -131,27 +131,10 @@ mod tests {
             name: name.to_string(),
             description: format!("{name} description"),
             prompt: format!("{name} instructions"),
-            tools: None,
-            disallowed_tools: Vec::new(),
-            model: None,
-            color: None,
-            reasoning_effort: None,
             permissions: AgentPermissionsConfig::new(PermissionDefault::Deny),
-            skills: Vec::new(),
-            mcp_servers: Vec::new(),
-            hooks: None,
-            background: false,
             mode: AgentMode::Primary,
-            max_turns: None,
-            nickname_candidates: Vec::new(),
-            initial_prompt: None,
-            memory: None,
-            isolation: None,
-            aliases: Vec::new(),
             source: SubagentSource::ProjectVtcode,
-            file_path: None,
-            warnings: Vec::new(),
-            tool_policy_overrides: std::collections::BTreeMap::new(),
+            ..Default::default()
         }
     }
 

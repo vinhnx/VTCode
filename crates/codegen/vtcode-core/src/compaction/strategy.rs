@@ -144,7 +144,7 @@ pub async fn compact_history_manual(
 /// Manual compaction with the resolved session context budget applied to native
 /// request inputs and locally rebuilt summaries. Native provider responses are
 /// returned unchanged so opaque continuation state remains valid.
-pub async fn compact_history_manual_with_budget(
+pub(crate) async fn compact_history_manual_with_budget(
     provider: &dyn LLMProvider,
     model: &str,
     history: &[Message],

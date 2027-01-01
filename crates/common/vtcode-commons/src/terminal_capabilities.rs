@@ -53,25 +53,25 @@ impl BoxGlyphTier {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TerminalEnv {
     /// `TERM` — the terminal's generic capability string.
-    pub term: Option<String>,
+    term: Option<String>,
     /// `TERM_PROGRAM` — the terminal program's own name.
-    pub term_program: Option<String>,
+    term_program: Option<String>,
     /// `LANG` — the primary locale.
-    pub lang: Option<String>,
+    lang: Option<String>,
     /// `LC_ALL` — the locale override.
-    pub lc_all: Option<String>,
+    lc_all: Option<String>,
     /// `LC_CTYPE` — the character-encoding locale.
-    pub lc_ctype: Option<String>,
+    lc_ctype: Option<String>,
     /// `VTCODE_NO_UNICODE` — opt out of Unicode chrome.
-    pub no_unicode: Option<String>,
+    no_unicode: Option<String>,
     /// `VTCODE_NO_RICH_UNICODE` — opt out of the dashed box-drawing variants.
-    pub no_rich_unicode: Option<String>,
+    no_rich_unicode: Option<String>,
 }
 
 impl TerminalEnv {
     /// Snapshot the current process environment.
     #[must_use]
-    pub fn capture() -> Self {
+    fn capture() -> Self {
         Self {
             term: std::env::var("TERM").ok(),
             term_program: std::env::var("TERM_PROGRAM").ok(),
@@ -89,13 +89,13 @@ impl TerminalEnv {
     /// value (`1`, `true`, `yes`, `on`, `debug`) disables Unicode, so
     /// `VTCODE_NO_UNICODE=0` leaves Unicode chrome enabled.
     #[must_use]
-    pub fn no_unicode_requested(&self) -> bool {
+    fn no_unicode_requested(&self) -> bool {
         env_flag_value_enabled(self.no_unicode.as_deref())
     }
 
     /// Whether the user asked to skip the dashed box-drawing variants.
     #[must_use]
-    pub fn no_rich_unicode_requested(&self) -> bool {
+    fn no_rich_unicode_requested(&self) -> bool {
         env_flag_value_enabled(self.no_rich_unicode.as_deref())
     }
 
@@ -106,7 +106,7 @@ impl TerminalEnv {
     /// locale is the only positive evidence left, so without one the answer
     /// stays at "no" and the terminal keeps ASCII chrome.
     #[must_use]
-    pub fn supports_unicode_box_drawing(&self) -> bool {
+    fn supports_unicode_box_drawing(&self) -> bool {
         if let Some(term) = self.term.as_deref() {
             if term_supports_unicode(term) {
                 return true;
@@ -127,7 +127,7 @@ impl TerminalEnv {
     /// `TERM_PROGRAM` identifies the terminal program; `TERM` only names it
     /// for the terminals that put their name in `TERM` as well.
     #[must_use]
-    pub fn supports_rich_box_drawing(&self) -> bool {
+    fn supports_rich_box_drawing(&self) -> bool {
         const RICH_TERMINALS: [&str; 6] = ["ghostty", "wezterm", "iterm", "hyper", "kitty", "alacritty"];
 
         let term_program = self.term_program.as_deref().unwrap_or_default();
@@ -154,7 +154,7 @@ pub fn box_glyph_tier() -> BoxGlyphTier {
 
 /// Evaluate the capability ladder against a captured environment.
 #[must_use]
-pub fn box_glyph_tier_for(env: &TerminalEnv) -> BoxGlyphTier {
+fn box_glyph_tier_for(env: &TerminalEnv) -> BoxGlyphTier {
     if env.no_unicode_requested() {
         return BoxGlyphTier::Ascii;
     }

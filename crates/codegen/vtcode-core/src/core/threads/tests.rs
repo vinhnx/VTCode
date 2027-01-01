@@ -51,7 +51,7 @@ async fn fork_thread_for_handoff_writes_a_discoverable_copy_with_its_own_id() {
     let workspace = sessions_dir.path().join("workspace");
     let listing = seed_source_listing(sessions_dir.path(), &workspace).await;
 
-    let (fork_id, _archive) = fork_thread_for_handoff(&listing, workspace.clone(), listing.snapshot.metadata.clone())
+    let (fork_id, _archive) = fork_thread_for_handoff(&listing, listing.snapshot.metadata.clone())
         .await
         .expect("fork thread");
 
@@ -85,7 +85,7 @@ async fn fork_thread_for_handoff_copies_the_source_transcript() {
     let workspace = sessions_dir.path().join("workspace");
     let listing = seed_source_listing(sessions_dir.path(), &workspace).await;
 
-    let (fork_id, _archive) = fork_thread_for_handoff(&listing, workspace.clone(), listing.snapshot.metadata.clone())
+    let (fork_id, _archive) = fork_thread_for_handoff(&listing, listing.snapshot.metadata.clone())
         .await
         .expect("fork thread");
 
@@ -271,11 +271,8 @@ fn prepare_archived_session_resume_reuses_source_identifier_and_archive() {
             progress: Some(Box::new(SessionProgress {
                 turn_number: 1,
                 recent_messages: vec![SessionMessage::new(MessageRole::Assistant, "recent")],
-                tool_summaries: Vec::new(),
-                token_usage: None,
-                max_context_tokens: None,
                 loaded_skills: vec!["skill_a".to_string()],
-                turn_diagnostics: None,
+                ..Default::default()
             })),
             error_logs: Vec::new(),
         },
@@ -285,7 +282,6 @@ fn prepare_archived_session_resume_reuses_source_identifier_and_archive() {
     let prepared = runtime
         .block_on(prepare_archived_session(
             listing.clone(),
-            tmp.path().join("workspace"),
             SessionArchiveMetadata::new(
                 "ws",
                 tmp.path().join("workspace").display().to_string(),
@@ -344,7 +340,6 @@ fn prepare_archived_session_fork_uses_new_identifier_and_preserves_history() {
     let prepared = runtime
         .block_on(prepare_archived_session(
             listing.clone(),
-            tmp.path().join("workspace"),
             SessionArchiveMetadata::new(
                 "ws",
                 tmp.path().join("workspace").display().to_string(),
@@ -416,7 +411,6 @@ fn prepare_archived_session_preserves_prompt_cache_lineage_when_compatible() {
     let prepared = runtime
         .block_on(prepare_archived_session(
             listing,
-            tmp.path().join("workspace"),
             SessionArchiveMetadata::new(
                 "ws",
                 tmp.path().join("workspace").display().to_string(),
@@ -478,7 +472,6 @@ fn prepare_archived_session_resets_prompt_cache_lineage_on_model_change() {
     let prepared = runtime
         .block_on(prepare_archived_session(
             listing,
-            tmp.path().join("workspace"),
             SessionArchiveMetadata::new(
                 "ws",
                 tmp.path().join("workspace").display().to_string(),
@@ -529,11 +522,7 @@ fn messages_from_session_listing_preserves_assistant_phases_from_progress() {
                             .with_phase(Some(crate::llm::provider::AssistantPhase::FinalAnswer)),
                     ),
                 ],
-                tool_summaries: Vec::new(),
-                token_usage: None,
-                max_context_tokens: None,
-                loaded_skills: Vec::new(),
-                turn_diagnostics: None,
+                ..Default::default()
             })),
             error_logs: Vec::new(),
         },

@@ -1,15 +1,16 @@
 //! Worktree reconciliation: diff, verify, merge.
 //!
 //! After a worktree-isolated subagent finishes, the `WorktreeReconciler`
-//! captures the branch diff, asks a [`DiffVerifier`]
+//! captures the branch diff, asks [`verify_diff`]
 //! to approve or reject it, and merges approved changes back into the main
 //! branch.
 
 use anyhow::{Context, Result, anyhow};
 use std::path::{Path, PathBuf};
 
+use super::WorktreeManager;
+use super::verify::{VerifyVerdict, verify_diff};
 use super::worktree::git_command_at;
-use super::{DiffVerifier, WorktreeManager};
 
 /// A branch or revision that is safe to pass as one Git argv value.
 ///
@@ -48,13 +49,13 @@ impl<'a> GitRef<'a> {
 #[derive(Debug, Clone)]
 pub struct ReconcileResult {
     /// Whether the verifier approved the change.
-    pub approved: bool,
+    pub(crate) approved: bool,
     /// Whether the branch was successfully merged into main.
-    pub merged: bool,
+    pub(crate) merged: bool,
     /// Concrete issues identified by the verifier (empty if approved).
-    pub issues: Vec<String>,
+    pub(crate) issues: Vec<String>,
     /// Free-text reasoning from the verifier or error description.
-    pub reasoning: String,
+    pub(crate) reasoning: String,
 }
 
 // ─── WorktreeReconciler ─────────────────────────────────────────────────────
@@ -73,7 +74,7 @@ impl WorktreeReconciler {
     /// Create a reconciler for the given workspace.
     ///
     /// `main_branch` defaults to `"main"` if empty.
-    pub fn new(workspace_root: impl Into<PathBuf>, main_branch: &str) -> Self {
+    pub(crate) fn new(workspace_root: impl Into<PathBuf>, main_branch: &str) -> Self {
         Self {
             workspace_root: workspace_root.into(),
             main_branch: if main_branch.is_empty() {
@@ -85,7 +86,7 @@ impl WorktreeReconciler {
     }
 
     /// The branch name for a given worktree name (convention: `loop/{name}`).
-    pub fn branch_name(worktree_name: &str) -> String {
+    pub(crate) fn branch_name(worktree_name: &str) -> String {
         format!("loop/{worktree_name}")
     }
 
@@ -107,15 +108,6 @@ impl WorktreeReconciler {
         }
 
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-    }
-
-    fn git_diff_name_only_refs(&self, base: &GitRef<'_>, head: &GitRef<'_>) -> Result<Vec<PathBuf>> {
-        let stdout = self.run_git_diff(base, head, &["--name-only"])?;
-        Ok(stdout
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-            .map(|l| PathBuf::from(l.trim()))
-            .collect())
     }
 
     fn branch_has_commits_refs(&self, base: &GitRef<'_>, head: &GitRef<'_>) -> Result<bool> {
@@ -192,7 +184,7 @@ impl WorktreeReconciler {
     }
 
     /// Check whether a worktree working directory is clean (no uncommitted changes).
-    pub fn is_worktree_clean(&self, worktree_path: &Path) -> Result<bool> {
+    pub(crate) fn is_worktree_clean(&self, worktree_path: &Path) -> Result<bool> {
         let (_dir_handle, mut command) = git_command_at(worktree_path)?;
         let output = command
             .args(["status", "--porcelain"])
@@ -214,19 +206,10 @@ impl WorktreeReconciler {
     /// 1. Verify the worktree is clean.
     /// 2. Check the branch has commits ahead of main.
     /// 3. Capture the diff and changed files.
-    /// 4. Ask `verifier` to approve or reject the diff.
+    /// 4. Ask [`verify_diff`] to approve or reject the diff.
     /// 5. If approved, merge the branch and clean up the worktree.
     /// 6. If rejected, return the result without merging.
-    ///
-    /// `verifier` receives `(diff_text, changed_files)` and returns a verdict.
-    /// This decouples the reconciler from `SubagentController` to keep the git
-    /// module free of subagent dependencies.
-    pub fn reconcile(
-        &self,
-        worktree_name: &str,
-        worktree_path: &Path,
-        verifier: &(dyn DiffVerifier + Send + Sync),
-    ) -> Result<ReconcileResult> {
+    pub(crate) fn reconcile(&self, worktree_name: &str, worktree_path: &Path) -> Result<ReconcileResult> {
         let branch_name = Self::branch_name(worktree_name);
         let branch = GitRef::parse(&branch_name, "branch")?;
         let main_branch = GitRef::parse(&self.main_branch, "base")?;
@@ -253,7 +236,6 @@ impl WorktreeReconciler {
 
         // 3. Capture diff.
         let diff_text = self.run_git_diff(&main_branch, &branch, &[])?;
-        let changed_files = self.git_diff_name_only_refs(&main_branch, &branch)?;
 
         if diff_text.trim().is_empty() {
             return Ok(ReconcileResult {
@@ -265,10 +247,7 @@ impl WorktreeReconciler {
         }
 
         // 4. Verify.
-        let verdict = verifier.verify(&diff_text, &changed_files)?;
-        let approved = verdict.approved;
-        let issues = verdict.issues;
-        let reasoning = verdict.reasoning;
+        let VerifyVerdict { approved, issues, reasoning } = verify_diff(&diff_text);
 
         if !approved {
             return Ok(ReconcileResult { approved: false, merged: false, issues, reasoning });
@@ -348,7 +327,7 @@ mod tests {
     fn reconcile_rejects_invalid_main_ref_before_running_git() {
         let reconciler = WorktreeReconciler::new("/path/that/does/not/exist", "--output=escape");
         let error = reconciler
-            .reconcile("worker", Path::new("/path/that/does/not/exist"), &crate::git::HeuristicDiffVerifier)
+            .reconcile("worker", Path::new("/path/that/does/not/exist"))
             .expect_err("invalid main ref must fail before Git runs");
 
         assert!(error.to_string().contains("invalid git base"), "unexpected error: {error}");
@@ -357,7 +336,7 @@ mod tests {
     #[cfg(unix)]
     mod integration {
         use super::super::WorktreeReconciler;
-        use crate::git::{HeuristicDiffVerifier, WorktreeManager};
+        use crate::git::WorktreeManager;
         use std::process::Command as ProcCommand;
         use tempfile::TempDir;
         use vtcode_commons::canonicalize;
@@ -403,9 +382,7 @@ mod tests {
             commit_all(&worktree_path, "add feature");
 
             let reconciler = WorktreeReconciler::new(&root, "main");
-            let result = reconciler
-                .reconcile("loop-ok", &worktree_path, &HeuristicDiffVerifier)
-                .expect("reconcile");
+            let result = reconciler.reconcile("loop-ok", &worktree_path).expect("reconcile");
 
             assert!(result.approved, "benign diff must be approved: {:?}", result.issues);
             assert!(result.merged);
@@ -423,9 +400,7 @@ mod tests {
             commit_all(&worktree_path, "add cleanup");
 
             let reconciler = WorktreeReconciler::new(&root, "main");
-            let result = reconciler
-                .reconcile("loop-bad", &worktree_path, &HeuristicDiffVerifier)
-                .expect("reconcile");
+            let result = reconciler.reconcile("loop-bad", &worktree_path).expect("reconcile");
 
             assert!(!result.approved, "dangerous diff must be rejected");
             assert!(!result.merged);

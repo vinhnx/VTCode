@@ -172,15 +172,10 @@ pub(super) async fn prepare_exec_run(
 
     let (session_id, mut archive, thread_bootstrap) = if let Some(listing) = resume_listing {
         if history_enabled {
-            let prepared = prepare_archived_session(
-                listing,
-                run_workspace.clone(),
-                metadata.clone(),
-                ArchivedSessionIntent::ResumeInPlace,
-                None,
-            )
-            .await
-            .context("Failed to prepare archived exec session")?;
+            let prepared =
+                prepare_archived_session(listing, metadata.clone(), ArchivedSessionIntent::ResumeInPlace, None)
+                    .await
+                    .context("Failed to prepare archived exec session")?;
             (prepared.thread_id, Some(prepared.archive), prepared.bootstrap)
         } else {
             let session_id = listing.identifier();

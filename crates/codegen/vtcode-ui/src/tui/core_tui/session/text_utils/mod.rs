@@ -49,7 +49,7 @@ pub(crate) fn char_display_width_or(ch: char, fallback: usize) -> usize {
 
 /// Simplify tool call display text for better human readability
 #[cfg(test)]
-pub fn simplify_tool_display(text: &str) -> String {
+fn simplify_tool_display(text: &str) -> String {
     // Common patterns to simplify for human readability
     let simplified = if text.starts_with("file ") {
         // Convert "file path/to/file" to "accessing path/to/file"
@@ -80,7 +80,7 @@ pub fn simplify_tool_display(text: &str) -> String {
 
 /// Format tool parameters for better readability
 #[cfg(test)]
-pub fn format_tool_parameters(text: &str) -> String {
+fn format_tool_parameters(text: &str) -> String {
     // Convert common parameter patterns to more readable formats
     let mut formatted = text.to_owned();
 

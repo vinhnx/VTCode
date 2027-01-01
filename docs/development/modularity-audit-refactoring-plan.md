@@ -110,16 +110,8 @@ The actionable duplication is near-identical pairs (similarity ≥0.92), e.g.:
 - `append_output_item_text` — `crates/codegen/vtcode-llm/src/providers/openai/responses_api/mod.rs:228` and
   `crates/codegen/vtcode-llm/src/providers/shared/tool_output.rs:177` (0.96); a shared version already
   exists **[review]** but is private and unexported.
-- Twin event modules in `vtcode-ui`: `tui/core_tui/session/events.rs` (856 lines) vs
-  `tui/core_tui/app/session/events/mod.rs` (950), with near-identical `process_key`,
-  `modal_visible_index_at`, and `handle_transcript_click`; same pattern for `impl_events.rs` (539 vs 972).
-  **[review]** neither twin is dead. `session/events.rs` routes keys for the core `Session` and
-  `app/session/events/mod.rs` for `AppSession`, which wraps it. `AppSession` is the production funnel
-  (`spawn_session_with_options`); the core router is reached in production only through
-  `spawn_core_session` (`tui/core.rs:68`), which has no callers in the workspace, and by the core
-  `session/tests/` suites. The real duplication is five paste/submit helpers (`enqueue_tab_draft`,
-  `take_submitted_input`, `clear_submitted_input`, `handle_paste`, `copy_selected_input_if_requested`)
-  that `vtcode-ui/AGENTS.md` says belong in a shared core helper.
+- Twin event modules in `vtcode-ui`: resolved. The unused standalone core router, runner and protocol were
+  removed; `AppSession` is the only event router.
 - Test helpers: **[review]** `debug_assert_nextest_profile` does not exist in the checkout (false positive).
   `test_primary_agent_spec` has three copies, not two, and they are deliberately different fixtures
   (different `tools` / `disallowed_tools`; one takes a prompt argument), so they stay as they are.

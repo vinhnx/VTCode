@@ -659,14 +659,14 @@ mod tests {
             "Search internal docs".to_owned(),
             json!({"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}),
         )
-        .with_defer_loading(true);
+        .with_defer_loading();
 
         // Without a `tool_search` discovery tool, backends reject deferred
         // tools (400 "Deferred tools require tools.tool_search"), so the
         // marker is stripped while the eager definition stays callable.
         let other =
             ToolDefinition::function("other_tool".to_owned(), "Another tool".to_owned(), json!({"type": "object"}))
-                .with_defer_loading(true);
+                .with_defer_loading();
         let payload = serialize_tools_for_responses(&[deferred.clone(), other], None).expect("serialized tool list");
         let arr = payload.as_array().expect("tool array");
         assert_eq!(arr.len(), 2, "both definitions stay on the wire");

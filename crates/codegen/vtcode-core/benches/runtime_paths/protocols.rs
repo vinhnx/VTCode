@@ -37,8 +37,11 @@ pub(super) fn benchmarks(c: &mut Criterion) {
             for index in 1..history_length {
                 let _ = client
                     .send_message(
-                        MessageSendParams::new(Message::user_text(format!("message-{index}: {}", "x".repeat(8_192))))
-                            .with_task_id(&first.id),
+                        serde_json::from_value(serde_json::json!({
+                            "message": Message::user_text(format!("message-{index}: {}", "x".repeat(8_192))),
+                            "taskId": first.id,
+                        }))
+                        .expect("send params"),
                     )
                     .await
                     .expect("history message");

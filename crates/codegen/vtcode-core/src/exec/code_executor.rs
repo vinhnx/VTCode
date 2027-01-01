@@ -55,7 +55,7 @@ pub enum Language {
 
 impl Language {
     /// Return the language name as a lowercase string identifier.
-    pub fn as_str(&self) -> &'static str {
+    pub(crate) fn as_str(&self) -> &'static str {
         match self {
             Self::Python3 => "python3",
             Self::JavaScript => "javascript",
@@ -63,7 +63,7 @@ impl Language {
     }
 
     /// Return the default interpreter command name for this language.
-    pub fn interpreter(&self) -> &'static str {
+    pub(crate) fn interpreter(&self) -> &'static str {
         match self {
             Self::Python3 => "python3",
             Self::JavaScript => "node",
@@ -71,7 +71,7 @@ impl Language {
     }
 
     /// Get the best available Python interpreter (venv > uv > system)
-    pub fn detect_python_interpreter(workspace_root: &std::path::Path) -> String {
+    pub(crate) fn detect_python_interpreter(workspace_root: &std::path::Path) -> String {
         // 1. Check for activated venv
         if let Ok(venv_python) = std::env::var("VIRTUAL_ENV") {
             let venv_bin = PathBuf::from(venv_python).join("bin").join("python");
@@ -113,13 +113,13 @@ impl Language {
 #[derive(Debug, Clone)]
 pub struct BuiltinToolInfo {
     /// Public tool name (e.g. `unified_file`).
-    pub name: String,
+    pub(crate) name: String,
     /// Short description, used as the generated wrapper's docstring.
-    pub description: String,
+    pub(crate) description: String,
     /// JSON Schema for the tool's arguments, so generated wrappers carry
     /// typed signatures and `describe()` returns the real contract instead
     /// of an empty object. `{"type": "object"}` when no schema is known.
-    pub input_schema: Value,
+    pub(crate) input_schema: Value,
 }
 
 /// Executor that runs built-in vtcode tools from code snippets.
@@ -135,24 +135,24 @@ pub trait BuiltinToolExecutor: Send + Sync {
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ExecutionResult {
     /// Exit code from the process
-    pub exit_code: i32,
+    pub(crate) exit_code: i32,
     /// Standard output from the code
-    pub stdout: String,
+    pub(crate) stdout: String,
     /// Standard error output
-    pub stderr: String,
+    pub(crate) stderr: String,
     /// Parsed JSON result if available (from `result = {...}` in code)
-    pub json_result: Option<Value>,
+    pub(crate) json_result: Option<Value>,
     /// Total execution time in milliseconds
-    pub duration_ms: u128,
+    pub(crate) duration_ms: u128,
 }
 
 /// Configuration for code execution.
 #[derive(Debug, Clone)]
 pub struct ExecutionConfig {
     /// Maximum execution time in seconds (soft limit, code can exceed)
-    pub timeout_secs: u64,
+    pub(crate) timeout_secs: u64,
     /// Maximum output size in bytes before truncation
-    pub max_output_bytes: usize,
+    pub(crate) max_output_bytes: usize,
 }
 
 impl Default for ExecutionConfig {
@@ -171,26 +171,24 @@ pub struct CodeExecutor {
     builtin_executor: Option<Arc<dyn BuiltinToolExecutor>>,
     config: ExecutionConfig,
     workspace_root: PathBuf,
-    enable_pii_protection: bool,
 }
 
 impl CodeExecutor {
     /// Create a new code executor.
-    pub fn new(language: Language, mcp_client: Arc<dyn McpToolExecutor>, workspace_root: PathBuf) -> Self {
+    pub(crate) fn new(language: Language, mcp_client: Arc<dyn McpToolExecutor>, workspace_root: PathBuf) -> Self {
         Self {
             language,
             mcp_client,
             builtin_executor: None,
             config: ExecutionConfig::default(),
             workspace_root,
-            enable_pii_protection: false,
         }
     }
 
     /// Expose built-in vtcode tools to the snippet as callable library
     /// functions (mirroring the MCP tool surface). Pass `None` to keep only
     /// MCP tools available from code.
-    pub fn with_builtin_executor(mut self, executor: Option<Arc<dyn BuiltinToolExecutor>>) -> Self {
+    pub(crate) fn with_builtin_executor(mut self, executor: Option<Arc<dyn BuiltinToolExecutor>>) -> Self {
         self.builtin_executor = executor;
         self
     }
@@ -205,7 +203,7 @@ impl CodeExecutor {
     ///
     /// The code can access MCP tools as library functions. Any `result = {...}`
     /// assignment at the module level will be captured as JSON output.
-    pub async fn execute(&self, code: &str) -> Result<ExecutionResult> {
+    pub(crate) async fn execute(&self, code: &str) -> Result<ExecutionResult> {
         info!(language = self.language.as_str(), timeout_secs = self.config.timeout_secs, "Executing code snippet");
 
         let start = Instant::now();
@@ -254,10 +252,7 @@ impl CodeExecutor {
         env.insert(OsString::from("VTCODE_IPC_DIR"), OsString::from(&*ipc_dir.to_string_lossy()));
 
         // Spawn IPC handler task that will process tool requests from code
-        let mut ipc_handler = ToolIpcHandler::new(ipc_dir.clone());
-        if self.enable_pii_protection {
-            ipc_handler.enable_pii_protection()?;
-        }
+        let ipc_handler = ToolIpcHandler::new(ipc_dir.clone());
         let mcp_client = self.mcp_client.clone();
         let builtin_executor = self.builtin_executor.clone();
         let builtin_names = match &builtin_executor {
@@ -273,7 +268,7 @@ impl CodeExecutor {
             let ipc_start = Instant::now();
 
             while let Some(remaining_timeout) = execution_timeout.checked_sub(ipc_start.elapsed()) {
-                let Some(mut request) = ipc_handler.wait_for_request(remaining_timeout).await? else {
+                let Some(request) = ipc_handler.wait_for_request(remaining_timeout).await? else {
                     break;
                 };
 
@@ -282,21 +277,6 @@ impl CodeExecutor {
                     request_id = %request.id,
                     "Processing tool request from code"
                 );
-
-                // Process request for PII protection (tokenize if enabled)
-                if let Err(e) = ipc_handler.process_request_for_pii(&mut request) {
-                    debug!(error = %e, "PII tokenization failed");
-                    let response = ToolResponse {
-                        id: request.id,
-                        success: false,
-                        result: None,
-                        error: Some(format!("PII processing error: {e}")),
-                        duration_ms: None,
-                        cache_hit: None,
-                    };
-                    ipc_handler.write_response(response).await?;
-                    continue;
-                }
 
                 // Execute the tool: built-in tools route to the built-in
                 // executor; everything else goes through the MCP client.
@@ -471,7 +451,7 @@ impl CodeExecutor {
         let stderr = String::from_utf8_lossy(&process_output.stderr).into_owned();
 
         // Extract JSON result if present
-        let json_result = self.extract_json_result(&stdout, self.language)?;
+        let json_result = self.extract_json_result(&stdout)?;
 
         // Clean up temp files
         let _ = tokio::fs::remove_file(&code_file).await;
@@ -515,7 +495,7 @@ impl CodeExecutor {
     }
 
     /// Extract JSON result from stdout between markers.
-    fn extract_json_result(&self, stdout: &str, _language: Language) -> Result<Option<Value>> {
+    fn extract_json_result(&self, stdout: &str) -> Result<Option<Value>> {
         if !stdout.contains("__JSON_RESULT__") {
             return Ok(None);
         }
@@ -548,7 +528,7 @@ impl CodeExecutor {
     }
 
     /// Generate SDK module imports for the target language.
-    pub async fn generate_sdk(&self) -> Result<String> {
+    pub(crate) async fn generate_sdk(&self) -> Result<String> {
         match self.language {
             Language::Python3 => self.generate_python_sdk().await,
             Language::JavaScript => self.generate_javascript_sdk().await,

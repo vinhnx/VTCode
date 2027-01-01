@@ -7,13 +7,10 @@ mod logging;
 mod segments;
 mod video;
 
-use crate::config::constants::tools;
-use crate::telemetry::perf::PerfSpan;
 use crate::tools::builder::ToolResponseBuilder;
 use crate::tools::cache::{FILE_CACHE, file_read_cache_config};
 use crate::tools::continuation::{DEFAULT_NEXT_READ_LIMIT, ReadChunkContinuationArgs};
 use crate::tools::handlers::read_file::{ReadFileArgs, ReadFileHandler, ReadFileOutcome};
-use crate::tools::traits::FileTool;
 use crate::tools::types::{Input, PathArgs};
 use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
@@ -427,8 +424,6 @@ impl FileOpsTool {
     }
 
     async fn read_file_with_cache(&self, args: Value, use_cache: bool) -> Result<Value> {
-        let mut perf = PerfSpan::new("vtcode.perf.read_file_ms");
-
         let path_args: PathArgs = PathArgs::deserialize(&args).map_err(|_e| {
             if looks_like_patch_payload(&args) {
                 return anyhow!(
@@ -479,7 +474,6 @@ impl FileOpsTool {
 
             let size_bytes = metadata.len();
             let history_jsonl = is_history_jsonl(&canonical);
-            perf.tag("path_class", if history_jsonl { "history_jsonl" } else { "other" });
             let is_image = is_image_path(&canonical);
             let is_video = is_video_path(&canonical);
             let is_spool_output = is_tool_output_spool_path(&canonical);
@@ -501,11 +495,9 @@ impl FileOpsTool {
             if let Some(key) = cache_key.as_ref()
                 && let Some(cached) = FILE_CACHE.get_file(key).await
             {
-                perf.tag("cache", "hit");
                 self.track_cached_read_snapshot(&canonical, &args, &cached).await;
                 return Ok(cached);
             }
-            perf.tag("cache", if cache_key.is_some() { "miss" } else { "skip" });
 
             if !is_image && !is_video && (is_new_request || !is_legacy_request) {
                 let mut handler_args_json = build_read_handler_args(&args, &canonical);
@@ -534,8 +526,7 @@ impl FileOpsTool {
                             content.clone()
                         };
 
-                        let mut builder = ToolResponseBuilder::new(tools::READ_FILE)
-                            .success()
+                        let mut builder = ToolResponseBuilder::default()
                             .message(format!("Successfully read file {requested_path}"))
                             .content(&response_content)
                             .field("path", json!(requested_path.clone()))
@@ -589,7 +580,7 @@ impl FileOpsTool {
                         // Byte-range reads set `applied_limit` to 0, so they are
                         // correctly excluded and use their own `offset_bytes`/
                         // `page_size_bytes` continuation path.
-                        else if has_more && applied_limit == crate::tools::read_limits::absolute_line_cap() {
+                        else if has_more && applied_limit == crate::tools::read_limits::read_limit_lines() {
                             let next_offset = requested_offset.saturating_add(lines_returned);
                             let next_action = if capped_by_limit {
                                 "Read clamped to max_read_lines. \
@@ -653,8 +644,7 @@ impl FileOpsTool {
                 (content, metadata, truncated, line_truncated)
             };
 
-            let mut builder = ToolResponseBuilder::new(tools::READ_FILE)
-                .success()
+            let mut builder = ToolResponseBuilder::default()
                 .message(format!(
                     "Successfully read {} bytes from {}",
                     size_bytes,

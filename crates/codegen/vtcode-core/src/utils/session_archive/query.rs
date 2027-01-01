@@ -219,44 +219,6 @@ pub(crate) fn write_private_json_file_sync<T: Serialize>(path: &Path, value: &T)
         .with_context(|| format!("failed to write private session archive {}", path.display()))
 }
 
-/// Find a saved session by ID or name for TUI `/resume` command.
-///
-/// Searches both the session identifier (UUID or file stem) and matches
-/// against recent sessions. Returns a descriptive error message when no
-/// matching session is found.
-pub async fn find_session_by_id_or_name(id_or_name: &str) -> Result<SessionListing> {
-    // First try exact identifier match (UUID or file stem)
-    if let Some(listing) = find_session_by_identifier(id_or_name).await? {
-        return Ok(listing);
-    }
-
-    // Fall back to searching recent sessions by identifier substring.
-    // The header scan is newest-first like the previous list-then-scan order
-    // with the same 200-entry recency window (counted over headers now, so a
-    // match ranked past 200 headers by corrupt newer archives is missed), and
-    // fully parses only the winner.
-    let normalized_query = id_or_name.to_lowercase();
-
-    for entry in scan_session_headers().await?.into_iter().take(200) {
-        // Match against the file stem (session identifier)
-        let stem_matches = entry
-            .path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .is_some_and(|stem| stem.to_lowercase().contains(&normalized_query));
-        if !stem_matches {
-            continue;
-        }
-        let snapshot: SessionSnapshot = match serde_json::from_slice(&entry.bytes) {
-            Ok(snapshot) => snapshot,
-            Err(_) => continue,
-        };
-        return Ok(SessionListing { path: entry.path, snapshot });
-    }
-
-    Err(anyhow::anyhow!("No saved chat found matching '{id_or_name}'."))
-}
-
 /// Delete one session archive by identifier. Returns false when no archive
 /// file exists. Invalid identifiers are rejected before any filesystem access.
 pub async fn delete_session_archive(identifier: &str) -> Result<bool> {

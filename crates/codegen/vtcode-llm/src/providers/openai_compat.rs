@@ -110,7 +110,7 @@ pub(crate) trait OpenAiCompatSpec: Sized + Send + Sync + 'static {
 
     /// Whether prompt-cache metrics should be surfaced for this provider.
     fn prompt_cache_enabled(prompt_cache: Option<&PromptCachingConfig>) -> bool {
-        extract_prompt_cache_settings_default(prompt_cache.cloned(), Self::KEY).0
+        extract_prompt_cache_settings_default(prompt_cache.cloned()).0
     }
 
     /// Whether non-streaming responses report cache metrics.
@@ -171,11 +171,6 @@ pub(crate) trait OpenAiCompatSpec: Sized + Send + Sync + 'static {
     /// When set, dispatch attaches the header with the lineage from `prompt_cache_key`.
     fn session_affinity_header() -> Option<&'static str> {
         None
-    }
-
-    /// Environment variable named in HTTP auth error hints.
-    fn api_key_env(_core: &OpenAiCompatCore<Self>) -> &'static str {
-        Self::API_KEY_ENV
     }
 
     /// Models advertised through `supported_models()`; instance-dependent
@@ -439,7 +434,7 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
         Ok(Value::Object(payload))
     }
 
-    pub(crate) async fn dispatch(&self, request: &LLMRequest) -> Result<reqwest::Response, LLMError> {
+    async fn dispatch(&self, request: &LLMRequest) -> Result<reqwest::Response, LLMError> {
         let payload = self.convert_request(request)?;
         let url = chat_completions_url(&self.base_url);
         let mut builder = S::apply_auth(self, self.http_client.post(&url));
@@ -451,7 +446,7 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
             }
         }
         let response = send_chat_completions(builder, &payload, S::NAME).await?;
-        handle_openai_http_error(response, S::NAME, S::api_key_env(self)).await
+        handle_openai_http_error(response, S::NAME).await
     }
 
     /// Executes a prepared (model-resolved, validated as needed) generate call.

@@ -26,7 +26,7 @@ async fn redundant_inspection_coaching_preserves_authorized_patch() {
     let notice = tracker
         .take_redundant_navigation_guidance()
         .expect("repeated evidence guidance");
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.push_system_message(notice);
     let mut modified_files = BTreeSet::new();
     let mut outcome_ctx = ToolOutcomeContext {
@@ -44,7 +44,7 @@ async fn redundant_inspection_coaching_preserves_authorized_patch() {
 async fn read_after_write_guard_blocks_bare_full_read_of_written_file() {
     let mut backing = TestContextBacking::new().await;
     let sample_path = backing.sample_file.to_string_lossy().to_string();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state.record_written_file(&sample_path);
 
     let args = json!({ "path": sample_path });
@@ -65,7 +65,7 @@ async fn read_after_write_guard_blocks_bare_full_read_of_written_file() {
 async fn read_after_write_guard_admits_bounded_slice_read_of_written_file() {
     let mut backing = TestContextBacking::new().await;
     let sample_path = backing.sample_file.to_string_lossy().to_string();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state.record_written_file(&sample_path);
 
     // The block message directs the model to "specify offset/limit for a
@@ -89,7 +89,7 @@ async fn read_after_write_guard_admits_bounded_slice_read_of_written_file() {
 async fn read_after_write_guard_ignores_unwritten_paths_and_non_read_tools() {
     let mut backing = TestContextBacking::new().await;
     let sample_path = backing.sample_file.to_string_lossy().to_string();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     // No write recorded yet: even a bare read passes.
     let unwritten_args = json!({ "path": sample_path });
@@ -128,7 +128,7 @@ async fn successful_apply_patch_arms_read_after_write_guard_for_patch_targets() 
 
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -189,7 +189,7 @@ async fn failed_apply_patch_does_not_arm_read_after_write_guard() {
 
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -250,7 +250,7 @@ async fn assert_mismatch_recovery_at_read_cap(literal: bool) {
     cache_tool_permission(&mut backing, failure_tool, &bad_patch, PermissionGrant::Permanent).await;
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -374,7 +374,7 @@ async fn patch_context_mismatch_allows_one_uncached_shell_range_after_six_reads(
     cache_tool_permission(&mut backing, tool_names::APPLY_PATCH, &patch, PermissionGrant::Permanent).await;
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -462,7 +462,7 @@ async fn patch_recovery_path_cap_exception_is_reserved_before_batch_execution() 
         cache_tool_permission(&mut backing, tool_names::READ_FILE, &read_args, PermissionGrant::Permanent).await;
         let mut repeated_tool_attempts = LoopTracker::new();
         let mut turn_modified_files = BTreeSet::new();
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -518,7 +518,7 @@ async fn patch_recovery_rejects_ignored_limit_alias_at_the_path_cap() {
     cache_tool_permission(&mut backing, tool_names::READ_FILE, &bounded, PermissionGrant::Permanent).await;
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,

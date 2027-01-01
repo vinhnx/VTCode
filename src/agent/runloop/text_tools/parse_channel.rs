@@ -157,7 +157,7 @@ fn normalize_harmony_command_value(command: &Value) -> Result<Value, String> {
 }
 
 /// Collects channel-format tool-call regions for stripping.
-pub(super) fn collect_channel_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
+fn collect_channel_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
     let mut search_start = 0usize;
     while let Some(relative_start) = text[search_start..].find("<|start|>") {
         let start = search_start + relative_start;

@@ -166,13 +166,6 @@ pub(super) async fn initialize_registry_tools_and_controller(
         None
     };
 
-    let cgp_mode = if full_auto {
-        vtcode_core::tools::CgpRuntimeMode::Ci
-    } else {
-        vtcode_core::tools::CgpRuntimeMode::Interactive
-    };
-    tool_registry.enable_cgp_pipeline(cgp_mode).await;
-
     let tool_catalog = session_state.tool_catalog.clone();
     let anthropic_native_memory_enabled =
         active_anthropic_native_memory(config, vt_cfg, &*session_state.provider_client);

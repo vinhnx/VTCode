@@ -331,7 +331,6 @@ pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
             InlineListRenderOptions {
                 base_style: styles.base_style,
                 scroll_padding: if peek_fits { peek_rows } else { 0 },
-                infinite_scrolling: false,
             },
         );
         model.set_selected(widget_state.selected);

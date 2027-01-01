@@ -186,7 +186,6 @@ async fn execute_tool_with_progress(
         prevalidated,
         exec_settlement_mode,
         0,
-        None,
         retry_policy,
         kernel_max_retries,
         safety_prevalidated,
@@ -252,7 +251,6 @@ async fn run_attempt_with_logging(
     prevalidated: bool,
     exec_settlement_mode: ExecSettlementMode,
     attempt: usize,
-    retry_delay: Option<Duration>,
     retry_policy: &RetryPolicy,
     kernel_max_retries: usize,
     safety_prevalidated: bool,
@@ -281,7 +279,6 @@ async fn run_attempt_with_logging(
         attempt = attempt + 1,
         status = status_label(&status),
         elapsed_ms = attempt_start.elapsed().as_millis(),
-        retry_delay_ms = retry_delay.map(|d| d.as_millis()),
         category = status.error().map(|error| error.category.user_label()),
         retryable = status.error().map(|error| error.retryable),
         "tool attempt finished"
@@ -457,15 +454,8 @@ async fn run_single_tool_attempt(
                     Err(error) => {
                         progress_reporter.set_message(format!("{name} failed")).await;
                         ToolExecutionStatus::Failure {
-                            error: ToolExecutionError::from_anyhow(
-                                name,
-                                &error,
-                                0,
-                                false,
-                                false,
-                                Some("unified_runloop"),
-                            )
-                            .with_tool_call_context(name, args),
+                            error: ToolExecutionError::from_anyhow(name, &error, 0, false, Some("unified_runloop"))
+                                .with_tool_call_context(name, args),
                         }
                     }
                 };
@@ -508,25 +498,6 @@ async fn terminate_active_exec_sessions(registry: &ToolRegistry, tool_name: &str
 
 fn is_retry_safe_tool(registry: &ToolRegistry, name: &str, args: &Value) -> bool {
     registry.is_retry_safe_call(name, args)
-}
-
-#[cfg(test)]
-fn retry_delay_for_status(
-    status: &ToolExecutionStatus,
-    attempt: usize,
-    retry_allowed: bool,
-    retry_policy: &RetryPolicy,
-) -> Option<Duration> {
-    if !retry_allowed {
-        return None;
-    }
-
-    match status {
-        ToolExecutionStatus::Timeout { error } | ToolExecutionStatus::Failure { error } => {
-            retry_policy.decision_for_tool_execution_error(error, attempt as u32).delay
-        }
-        _ => None,
-    }
 }
 
 fn status_label(status: &ToolExecutionStatus) -> &'static str {
@@ -574,7 +545,7 @@ mod tests {
     use serde_json::json;
     use tempfile::TempDir;
     use tokio::sync::Notify;
-    use vtcode_core::tools::{SafetyContext, ToolInvocationId};
+    use vtcode_core::tools::{SafetyDecision, SafetyDenial, ToolInvocationId};
 
     use super::*;
     use crate::agent::runloop::unified::state::CtrlCState;
@@ -633,69 +604,18 @@ mod tests {
     }
 
     #[test]
-    fn retry_delay_honors_retry_safety_gate() {
-        let timeout_status =
-            create_timeout_error("read_file", ToolTimeoutCategory::Default, Some(Duration::from_secs(1)));
+    fn only_transient_failures_are_retryable() {
         let policy = RetryPolicy::from_retries(2, RETRY_BACKOFF_BASE, MAX_RETRY_BACKOFF, 2.0);
-
-        assert!(retry_delay_for_status(&timeout_status, 0, true, &policy).is_some());
-        assert!(retry_delay_for_status(&timeout_status, 0, false, &policy).is_none());
-    }
-
-    #[test]
-    fn retry_delay_skips_policy_and_validation_failures() {
-        let denied = ToolExecutionStatus::Failure {
-            error: ToolExecutionError::from_anyhow(
-                "tool",
-                &anyhow!("tool denied by policy"),
-                0,
-                false,
-                false,
-                Some("test"),
-            ),
-        };
-        let invalid = ToolExecutionStatus::Failure {
-            error: ToolExecutionError::from_anyhow(
-                "tool",
-                &anyhow!("invalid arguments: missing field"),
-                0,
-                false,
-                false,
-                Some("test"),
-            ),
-        };
-        let policy = RetryPolicy::from_retries(2, RETRY_BACKOFF_BASE, MAX_RETRY_BACKOFF, 2.0);
-
-        assert!(retry_delay_for_status(&denied, 0, true, &policy).is_none());
-        assert!(retry_delay_for_status(&invalid, 0, true, &policy).is_none());
-    }
-
-    #[test]
-    fn retry_delay_allows_network_and_rate_limit_failures() {
-        let network = ToolExecutionStatus::Failure {
-            error: ToolExecutionError::from_anyhow(
-                "tool",
-                &anyhow!("network connection reset"),
-                0,
-                false,
-                false,
-                Some("test"),
-            ),
-        };
-        let rate_limit = ToolExecutionStatus::Failure {
-            error: ToolExecutionError::from_anyhow(
-                "tool",
-                &anyhow!("429 Too Many Requests"),
-                0,
-                false,
-                false,
-                Some("test"),
-            ),
-        };
-        let policy = RetryPolicy::from_retries(2, RETRY_BACKOFF_BASE, MAX_RETRY_BACKOFF, 2.0);
-
-        assert!(retry_delay_for_status(&network, 0, true, &policy).is_some());
-        assert!(retry_delay_for_status(&rate_limit, 0, true, &policy).is_some());
+        for (message, retryable) in [
+            ("tool denied by policy", false),
+            ("invalid arguments: missing field", false),
+            ("network connection reset", true),
+            ("429 Too Many Requests", true),
+        ] {
+            let error = ToolExecutionError::from_anyhow("tool", &anyhow!(message), 0, false, Some("test"));
+            let error = policy.apply_to_tool_execution_error(error, 0, Some("tool"));
+            assert_eq!(error.retryable, retryable, "{message}");
+        }
     }
 
     #[test]
@@ -743,17 +663,14 @@ mod tests {
         gateway.start_turn();
 
         let safety_result = gateway
-            .check_and_record_with_id(
-                &SafetyContext::new("test-session"),
+            .check_and_record(
+                "test-session",
                 vtcode_core::config::constants::tools::READ_FILE,
                 &json!({ "path": read_path }),
-                Some(ToolInvocationId::new()),
+                ToolInvocationId::new(),
             )
             .await;
-        assert!(matches!(
-            safety_result.decision,
-            vtcode_core::tools::SafetyDecision::Allow | vtcode_core::tools::SafetyDecision::NeedsApproval(_)
-        ));
+        assert!(matches!(safety_result, SafetyDecision::Allow | SafetyDecision::NeedsApproval(_)));
 
         let ctrl_c_state = Arc::new(CtrlCState::new());
         let ctrl_c_notify = Arc::new(Notify::new());
@@ -775,13 +692,16 @@ mod tests {
         // registry and deny this execution; success pins single admission.
         assert!(matches!(status, ToolExecutionStatus::Success { .. }));
         let second = gateway
-            .check_and_record_with_id(
-                &SafetyContext::new("test-session"),
+            .check_and_record(
+                "test-session",
                 vtcode_core::config::constants::tools::READ_FILE,
                 &json!({ "path": read_path }),
-                Some(ToolInvocationId::new()),
+                ToolInvocationId::new(),
             )
             .await;
-        assert!(second.decision.is_denied(), "exactly one recording must exist");
+        assert!(
+            matches!(second, SafetyDecision::Deny(SafetyDenial::RateLimited(_))),
+            "exactly one recording must exist"
+        );
     }
 }

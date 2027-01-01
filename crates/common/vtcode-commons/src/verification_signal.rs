@@ -41,7 +41,7 @@ pub enum VerificationFailureKind {
 impl VerificationFailureKind {
     /// Stable lowercase label used in diagnostics and as fingerprint input.
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
+    const fn as_str(self) -> &'static str {
         match self {
             Self::Panic => "panic",
             Self::TestFailed => "test",
@@ -58,7 +58,7 @@ impl VerificationFailureKind {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VerificationFailureShape {
     /// Recognized category of the failure.
-    pub kind: VerificationFailureKind,
+    kind: VerificationFailureKind,
     /// Localized `file:line` or test name, when an allowlisted marker supplied one.
     pub site: Option<String>,
     /// Stable fingerprint of `(kind, site)`, used to group repeated failures.

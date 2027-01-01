@@ -5,11 +5,11 @@ use super::super::types::TaskPanelMetadata;
 use crate::tui::config::constants::ui;
 use vtcode_commons::ui_protocol::TaskItemStatus;
 
-pub(super) fn compact_tree_continuation_prefix(line: &str) -> Option<String> {
+fn compact_tree_continuation_prefix(line: &str) -> Option<String> {
     text_utils::compact_tree_continuation_prefix(line)
 }
 
-pub(super) fn wrap_line(line: &str, width: u16) -> Vec<Line<'static>> {
+fn wrap_line(line: &str, width: u16) -> Vec<Line<'static>> {
     if width == 0 {
         return vec![Line::from(line.to_string())];
     }

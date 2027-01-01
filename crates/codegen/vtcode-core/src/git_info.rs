@@ -14,11 +14,11 @@ use std::process::Command;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GitInfo {
     /// Remote URLs keyed by remote name (e.g., "origin")
-    pub remotes: BTreeMap<String, String>,
+    pub(crate) remotes: BTreeMap<String, String>,
     /// HEAD commit hash (short form)
-    pub head_commit: Option<String>,
+    pub(crate) head_commit: Option<String>,
     /// Repository root path
-    pub repo_root: Option<String>,
+    pub(crate) repo_root: Option<String>,
 }
 
 /// Get git remote URLs for fetch remotes in the repository at the given path.
@@ -30,7 +30,7 @@ pub struct GitInfo {
 /// # Returns
 /// A BTreeMap where keys are remote names (e.g., "origin") and values are fetch URLs.
 /// Returns an empty map if not in a git repository or if no remotes are configured.
-pub fn get_git_remote_urls(cwd: &Path) -> Result<BTreeMap<String, String>> {
+pub(crate) fn get_git_remote_urls(cwd: &Path) -> Result<BTreeMap<String, String>> {
     let output = Command::new("git")
         .args(["remote", "-v"])
         .current_dir(cwd)
@@ -72,7 +72,7 @@ pub fn get_git_remote_urls(cwd: &Path) -> Result<BTreeMap<String, String>> {
 ///
 /// # Returns
 /// The short commit hash (7 characters) of HEAD, or None if not in a git repository.
-pub fn get_head_commit_hash(cwd: &Path) -> Result<Option<String>> {
+pub(crate) fn get_head_commit_hash(cwd: &Path) -> Result<Option<String>> {
     let output = Command::new("git")
         .args(["rev-parse", "--short", "HEAD"])
         .current_dir(cwd)
@@ -95,7 +95,7 @@ pub fn get_head_commit_hash(cwd: &Path) -> Result<Option<String>> {
 ///
 /// # Returns
 /// The absolute path to the repository root, or None if not in a git repository.
-pub fn get_git_repo_root(cwd: &Path) -> Result<Option<String>> {
+pub(crate) fn get_git_repo_root(cwd: &Path) -> Result<Option<String>> {
     let output = Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
         .current_dir(cwd)
@@ -119,7 +119,7 @@ pub fn get_git_repo_root(cwd: &Path) -> Result<Option<String>> {
 /// # Returns
 /// A GitInfo struct containing remote URLs, HEAD commit hash, and repo root.
 /// Returns default GitInfo if not in a git repository.
-pub fn collect_git_info(cwd: &Path) -> Result<GitInfo> {
+pub(crate) fn collect_git_info(cwd: &Path) -> Result<GitInfo> {
     let remotes = get_git_remote_urls(cwd)?;
     let head_commit = get_head_commit_hash(cwd)?;
     let repo_root = get_git_repo_root(cwd)?;
@@ -135,7 +135,7 @@ pub fn collect_git_info(cwd: &Path) -> Result<GitInfo> {
 /// # Returns
 /// true if inside a git repository, false otherwise.
 #[must_use]
-pub fn is_git_repo(cwd: &Path) -> bool {
+pub(crate) fn is_git_repo(cwd: &Path) -> bool {
     Command::new("git")
         .args(["rev-parse", "--git-dir"])
         .current_dir(cwd)

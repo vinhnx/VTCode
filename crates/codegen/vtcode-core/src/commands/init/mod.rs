@@ -89,7 +89,7 @@ struct ProjectAnalysis {
     config_files: Vec<String>,
     documentation_files: Vec<String>,
     commit_patterns: Vec<String>,
-    has_git_history: bool,
+
     is_library: bool,
     is_application: bool,
     has_ci_cd: bool,
@@ -106,17 +106,9 @@ struct ProjectAnalysis {
     grounded_critical_instruction: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GenerateAgentsFileStatus {
-    Created,
-    Overwritten,
-    SkippedExisting,
-}
-
 #[derive(Debug, Clone)]
 pub struct GenerateAgentsFileReport {
     pub path: PathBuf,
-    pub status: GenerateAgentsFileStatus,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,9 +118,9 @@ pub struct GuidedInitGrounding {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verification_command: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub orientation_doc: Option<String>,
+    pub(crate) orientation_doc: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub critical_instruction: Option<String>,
+    pub(crate) critical_instruction: Option<String>,
 }
 
 impl GuidedInitGrounding {
@@ -157,7 +149,7 @@ impl GuidedInitQuestionKey {
         }
     }
 
-    pub fn header(self) -> &'static str {
+    pub(crate) fn header(self) -> &'static str {
         match self {
             Self::VerificationCommand => "Verify",
             Self::OrientationDoc => "Orient",
@@ -221,9 +213,9 @@ pub struct GuidedInitQuestion {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuidedInitAnswer {
-    pub key: GuidedInitQuestionKey,
-    pub selected: String,
-    pub custom: Option<String>,
+    pub(crate) key: GuidedInitQuestionKey,
+    pub(crate) selected: String,
+    pub(crate) custom: Option<String>,
 }
 
 impl GuidedInitAnswer {
@@ -259,7 +251,7 @@ impl GuidedInitAnswers {
         self.answers.insert(answer.key, answer);
     }
 
-    pub fn answer(&self, key: GuidedInitQuestionKey) -> Option<&GuidedInitAnswer> {
+    pub(crate) fn answer(&self, key: GuidedInitQuestionKey) -> Option<&GuidedInitAnswer> {
         self.answers.get(&key)
     }
 }
@@ -339,24 +331,14 @@ pub fn render_agents_md(plan: &GuidedInitPlan, answers: &GuidedInitAnswers) -> R
 
 pub fn write_agents_file(workspace: &Path, content: &str, overwrite: bool) -> Result<GenerateAgentsFileReport> {
     let path = workspace.join(AGENTS_FILENAME);
-    let existed_before = path.exists();
 
-    if existed_before && !overwrite {
-        return Ok(GenerateAgentsFileReport {
-            path,
-            status: GenerateAgentsFileStatus::SkippedExisting,
-        });
+    if path.exists() && !overwrite {
+        return Ok(GenerateAgentsFileReport { path });
     }
 
     fs::write(&path, content).with_context(|| format!("failed to write AGENTS.md to {}", path.display()))?;
 
-    let status = if existed_before {
-        GenerateAgentsFileStatus::Overwritten
-    } else {
-        GenerateAgentsFileStatus::Created
-    };
-
-    Ok(GenerateAgentsFileReport { path, status })
+    Ok(GenerateAgentsFileReport { path })
 }
 
 fn build_guided_questions(analysis: &ProjectAnalysis) -> Vec<GuidedInitQuestion> {

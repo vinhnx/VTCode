@@ -130,11 +130,7 @@ pub(crate) fn parse_chat_response(
         }),
         finish_reason,
         reasoning,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        request_id: None,
-        organization_id: None,
-        compaction: None,
+        ..Default::default()
     })
 }
 

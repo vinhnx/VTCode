@@ -239,10 +239,7 @@ impl AgentRunner {
         let thread_events = event_recorder.take_events();
         *self.undelivered_follow_ups.lock() = runtime.take_unapplied_follow_up_texts();
         let steering_receiver = runtime.take_steering_receiver();
-        let state = std::mem::replace(
-            &mut runtime.state,
-            AgentSessionState::new(self.session_id.clone(), self.max_turns, max_context_tokens),
-        );
+        let state = std::mem::replace(&mut runtime.state, AgentSessionState::new(self.max_turns, max_context_tokens));
 
         Ok((state.into_results(summary, final_answer, thread_events, total_duration_ms), steering_receiver))
     }

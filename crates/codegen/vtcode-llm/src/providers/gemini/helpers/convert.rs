@@ -1,7 +1,6 @@
 //! Response conversion and interaction stream assembly.
 
 use super::*;
-use crate::provider::ToolDefinition;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Default)]
@@ -79,16 +78,10 @@ impl GeminiProvider {
         if candidate.content.parts.is_empty() {
             return Ok(LLMResponse {
                 content: Some(String::new()),
-                tool_calls: None,
                 model,
                 usage,
                 finish_reason: FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                tool_references: Vec::new(),
-                request_id: None,
-                organization_id: None,
-                compaction: None,
+                ..Default::default()
             });
         }
 
@@ -191,10 +184,7 @@ impl GeminiProvider {
             finish_reason,
             reasoning: extracted_reasoning,
             reasoning_details: preserved_gemini_parts_detail(&raw_parts),
-            tool_references: Vec::new(),
-            request_id: None,
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -336,10 +326,8 @@ impl GeminiProvider {
             finish_reason,
             reasoning,
             reasoning_details,
-            tool_references: Vec::new(),
             request_id: Some(response.id),
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -569,34 +557,6 @@ fn apply_interaction_delta(
     }
 }
 
-/// Format a slice of tool definitions for the Gemini wire shape.
-///
-/// This is the entry point used by
-/// [`crate::providers::tool_format::GeminiFormatter`] and lets the runloop project
-/// tool definitions without going through a full `LLMRequest`. Returns the JSON
-/// representation of the `generateContent.tools` array (a bare array when tools
-/// are present, `None` when the slice is empty).
-///
-/// Callers that need access to `interaction_tools` or the
-/// `uses_server_side_tools` flag should use `collect_gemini_tool_spec` directly
-/// via the build helpers in [`crate::providers::gemini`].
-pub fn serialize_gemini_tools(tools: &[ToolDefinition]) -> Result<Option<Value>, LLMError> {
-    if tools.is_empty() {
-        return Ok(None);
-    }
-
-    let spec = collect_gemini_tool_spec(Some(tools))?;
-    let Some(generate_tools) = spec.generate_tools else {
-        return Ok(None);
-    };
-    serde_json::to_value(generate_tools)
-        .map(Some)
-        .map_err(|err| LLMError::Provider {
-            message: format!("failed to serialize Gemini tools: {err}"),
-            metadata: None,
-        })
-}
-
 #[cfg(test)]
 mod fabricated_id_tests {
     use super::*;
@@ -681,12 +641,5 @@ mod fabricated_id_tests {
         assert_eq!(unique.len(), 2, "fabricated ids must differ across responses");
         assert!(first_id.starts_with("call_"));
         assert!(second_id.starts_with("call_"));
-    }
-
-    #[test]
-    fn gemini_formatter_rejects_reserved_built_in_extension_keys() {
-        let tool = ToolDefinition::google_maps(json!({"type": "unexpected"}));
-        let error = serialize_gemini_tools(&[tool]).expect_err("reserved extension keys must be rejected");
-        assert!(error.to_string().contains("collides with a reserved wire field"));
     }
 }

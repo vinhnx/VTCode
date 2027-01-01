@@ -46,7 +46,7 @@ impl Session {
         self.background_activity_count > 0
     }
 
-    pub(crate) fn has_background_history(&self) -> bool {
+    fn has_background_history(&self) -> bool {
         self.background_finished_count > 0
     }
 

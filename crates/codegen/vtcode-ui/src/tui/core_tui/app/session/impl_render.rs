@@ -6,7 +6,7 @@ use crate::tui::core_tui::app::session::transient::TransientSurface;
 use crate::tui::core_tui::session::action::Action;
 use crate::tui::core_tui::session::cta::CtaCommand;
 use crate::tui::core_tui::session::render as core_render;
-use crate::tui::core_tui::session::{inline_list, list_panel, message_renderer};
+use crate::tui::core_tui::session::{inline_list, list_panel};
 
 impl Session {
     #[cfg_attr(feature = "profiling", hotpath::measure)]
@@ -118,24 +118,6 @@ impl Session {
         }
         self.core.finalize_mouse_selection(frame, layout.viewport);
         self.core.observe_progress_feedback();
-    }
-
-    #[expect(
-        dead_code,
-        reason = "Intentional compatibility, platform, test, or API-shape suppression."
-    )]
-    fn render_message_spans(&self, index: usize) -> Vec<Span<'static>> {
-        let Some(line) = self.core.lines.get(index) else {
-            return vec![Span::raw(String::new())];
-        };
-        message_renderer::render_message_spans(
-            line,
-            &self.core.theme,
-            &self.core.labels,
-            |kind| self.core.prefix_text(kind),
-            |line| self.core.prefix_style(line),
-            |kind| self.core.text_fallback(kind),
-        )
     }
 }
 

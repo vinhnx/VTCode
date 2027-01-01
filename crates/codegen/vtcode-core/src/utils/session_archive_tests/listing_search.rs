@@ -174,30 +174,6 @@ fn listing_previews_return_first_non_empty_lines() {
     let expected = truncate_preview(&long_response, 80);
     assert_eq!(listing.first_reply_preview(), Some(expected));
 }
-#[serial_test::serial(session_dir_override)]
-#[tokio::test]
-async fn search_sessions_finds_keyword_case_insensitively() -> Result<()> {
-    let _settings_lock = lock_history_test_guard().await;
-    let _history_guard = HistorySettingsGuard::set(HistoryPersistence::File, None);
-    let temp_dir = tempfile::tempdir().context("failed to create temp dir")?;
-    let _guard = EnvGuard::set(SESSION_DIR_ENV, temp_dir.path());
-
-    let metadata = SessionArchiveMetadata::new("SearchWS", "/tmp/s", "mod", "prov", "d", "m");
-    let archive = SessionArchive::new(metadata, None).await?;
-
-    let messages = vec![
-        SessionMessage::new(MessageRole::User, "Where is the secret API key?"),
-        SessionMessage::new(MessageRole::Assistant, "The secret key is defined in .env.local"),
-    ];
-    archive.finalize(vec![], 2, vec![], messages)?;
-
-    let results = search_sessions("SECRET KEY", 10, 5).await?;
-    assert!(!results.is_empty());
-    assert!(results[0].content_snippet.to_lowercase().contains("secret key"));
-    assert_eq!(results[0].role, MessageRole::Assistant);
-
-    Ok(())
-}
 
 #[tokio::test]
 async fn session_summaries_carry_the_last_turn_attention_and_clear_it() -> Result<()> {

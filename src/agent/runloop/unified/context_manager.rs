@@ -187,7 +187,7 @@ impl ContextManager {
     /// Derive the internal soft threshold from the effective hard threshold.
     /// This is deliberately not configurable: it only schedules work at a
     /// safe boundary and must not change the request/cache shape.
-    pub(crate) fn compaction_soft_threshold(hard_threshold: Option<usize>) -> Option<usize> {
+    fn compaction_soft_threshold(hard_threshold: Option<usize>) -> Option<usize> {
         hard_threshold.map(|threshold| threshold.saturating_sub(threshold / 10).max(1))
     }
 

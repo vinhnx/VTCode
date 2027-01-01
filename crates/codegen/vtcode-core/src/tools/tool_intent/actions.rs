@@ -10,7 +10,7 @@ fn action_matches(action: Option<&str>, expected: &str) -> bool {
     action.is_some_and(|candidate| candidate.eq_ignore_ascii_case(expected))
 }
 
-pub fn action_matches_any(action: Option<&str>, expected: &[&str]) -> bool {
+pub(crate) fn action_matches_any(action: Option<&str>, expected: &[&str]) -> bool {
     action.is_some_and(|candidate| {
         expected
             .iter()

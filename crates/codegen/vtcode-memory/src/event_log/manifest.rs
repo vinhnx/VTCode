@@ -47,7 +47,7 @@ pub struct SessionManifest {
 impl SessionManifest {
     /// Number of turns preceding the retained canonical range.
     #[must_use]
-    pub fn evicted_turn_count(&self) -> u64 {
+    pub(crate) fn evicted_turn_count(&self) -> u64 {
         self.retained_turn_base.unwrap_or(1).saturating_sub(1)
     }
     /// Create a fresh manifest for a session.

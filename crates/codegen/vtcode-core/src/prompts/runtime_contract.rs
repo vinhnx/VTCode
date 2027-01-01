@@ -124,7 +124,6 @@ mod tests {
             &mut prompt,
             RuntimePromptContract {
                 full_auto: true,
-                request_user_input_enabled: false,
                 ..RuntimePromptContract::default()
             },
         );

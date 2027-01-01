@@ -2,7 +2,7 @@
 //! connection over stdio.
 
 use crate::register_acp_connection;
-use crate::workspace::{DefaultWorkspaceTrustSynchronizer, WorkspaceTrustSyncOutcome, WorkspaceTrustSynchronizer};
+use crate::workspace::{WorkspaceTrustSyncOutcome, synchronize_workspace_trust};
 use crate::zed::agent::ZedAgent;
 use crate::zed::agent::handlers::install_handlers;
 use crate::zed::agent::lifecycle::install_lifecycle_handlers;
@@ -26,9 +26,7 @@ use super::helpers::PrimaryAgentCatalog;
 pub async fn run_acp_agent(config: &CoreAgentConfig, vt_cfg: &VTCodeConfig, title: Option<String>) -> Result<()> {
     let zed_config = &vt_cfg.acp.zed;
     let desired_trust_level = zed_config.workspace_trust.to_workspace_trust_level();
-    let trust_synchronizer = DefaultWorkspaceTrustSynchronizer::new();
-    match trust_synchronizer
-        .synchronize(&config.workspace, desired_trust_level)
+    match synchronize_workspace_trust(&config.workspace, desired_trust_level)
         .await
         .context("Failed to synchronize workspace trust for ACP bridge")?
     {

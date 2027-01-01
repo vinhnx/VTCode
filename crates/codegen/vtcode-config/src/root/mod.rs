@@ -219,7 +219,7 @@ pub struct UiConfig {
     /// - 3.0: Large text minimum
     /// - 1.0: Disable contrast enforcement
     #[serde(default = "default_minimum_contrast")]
-    pub minimum_contrast: f32,
+    minimum_contrast: f32,
 
     /// Raise the effective text contrast floor to WCAG AAA (7.0:1) in the TUI.
     /// Can also be enabled with VTCODE_HIGH_CONTRAST=1. It wins over
@@ -227,7 +227,7 @@ pub struct UiConfig {
     /// does not read this setting; it has its own independent Accessibility →
     /// High contrast switch.
     #[serde(default = "default_high_contrast_mode")]
-    pub high_contrast_mode: bool,
+    high_contrast_mode: bool,
 
     /// Compatibility mode for legacy terminals that map bold to bright colors.
     /// When enabled, avoids using bold styling on text that would become bright colors,
@@ -840,7 +840,7 @@ pub enum KeyboardProtocolMode {
 
 impl KeyboardProtocolMode {
     /// Returns the snake_case string representation.
-    pub fn as_str(&self) -> &'static str {
+    pub(crate) fn as_str(&self) -> &'static str {
         match self {
             Self::Default => "default",
             Self::Full => "full",

@@ -168,21 +168,13 @@ mod tests {
 
     #[test]
     fn over_budget_warning_names_layer_share() {
-        let within = SystemPromptReport {
-            token_estimate: 100,
-            over_budget: false,
-            trimmed_sections: Vec::new(),
-            layer_token_estimate: 0,
-            section_token_estimates: Vec::new(),
-        };
+        let within = SystemPromptReport { token_estimate: 100, ..Default::default() };
         assert!(within.over_budget_warning(1000).is_none());
 
         let bare = SystemPromptReport {
             token_estimate: 1500,
             over_budget: true,
-            trimmed_sections: Vec::new(),
-            layer_token_estimate: 0,
-            section_token_estimates: Vec::new(),
+            ..Default::default()
         };
         assert_eq!(
             bare.over_budget_warning(1000).expect("warning"),
@@ -192,9 +184,8 @@ mod tests {
         let layered = SystemPromptReport {
             token_estimate: 1500,
             over_budget: true,
-            trimmed_sections: Vec::new(),
             layer_token_estimate: 400,
-            section_token_estimates: Vec::new(),
+            ..Default::default()
         };
         let warning = layered.over_budget_warning(1000).expect("warning");
         assert!(warning.ends_with("trim_system_prompt. User/workspace prompt layers contribute ~400 of those tokens."));

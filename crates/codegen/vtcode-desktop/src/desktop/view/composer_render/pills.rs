@@ -73,7 +73,7 @@ impl DesktopView {
     /// selection, under the same gate the combined model pill used — the
     /// panel renders its own fallback rows where the route's effort levels
     /// are missing or unsupported.
-    pub(in crate::desktop::view) fn render_effort_button(&self, _cx: &Context<Self>) -> Button {
+    pub(in crate::desktop::view) fn render_effort_button(&self) -> Button {
         let effort = self
             .session_options()
             .map(|options| composer_controls::runtime_option_label(&options.reasoning_effort))
@@ -171,8 +171,8 @@ impl DesktopView {
                     || self.attachment_panel.attachments_picker_open
                     || self.session_load.session_request.is_some(),
             )
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.attach_files(window, cx);
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.attach_files(cx);
             }))
     }
 

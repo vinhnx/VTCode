@@ -139,22 +139,6 @@ impl ModelFamily {
             ..Default::default()
         }
     }
-
-    /// Get the explicitly configured legacy auto-compact token limit.
-    pub fn auto_compact_token_limit(&self) -> Option<i64> {
-        self.auto_compact_token_limit
-    }
-
-    /// Check if this family supports a specific feature
-    pub fn supports_feature(&self, feature: &str) -> bool {
-        match feature {
-            "reasoning" | "thinking" => self.supports_thinking,
-            "tool_use" | "tools" => self.supports_tool_use,
-            "streaming" => self.supports_streaming,
-            "parallel_tools" => self.supports_parallel_tool_calls,
-            _ => self.experimental_supported_tools.contains(&feature.to_string()),
-        }
-    }
 }
 
 /// Macro to simplify model family definitions
@@ -376,33 +360,5 @@ mod tests {
         let family = find_family_for_model("claude-opus-4.5");
         assert_eq!(family.family, "claude-opus");
         assert_eq!(family.provider, Provider::Anthropic);
-    }
-
-    #[test]
-    fn test_auto_compact_limit_requires_explicit_value() {
-        let family = ModelFamily {
-            context_window: Some(100_000),
-            ..Default::default()
-        };
-        assert_eq!(family.auto_compact_token_limit(), None);
-
-        let family = ModelFamily {
-            context_window: Some(100_000),
-            auto_compact_token_limit: Some(90_000),
-            ..Default::default()
-        };
-        assert_eq!(family.auto_compact_token_limit(), Some(90_000));
-    }
-
-    #[test]
-    fn test_supports_feature() {
-        let family = ModelFamily {
-            supports_thinking: true,
-            supports_tool_use: true,
-            ..Default::default()
-        };
-        assert!(family.supports_feature("thinking"));
-        assert!(family.supports_feature("tool_use"));
-        assert!(!family.supports_feature("unknown"));
     }
 }

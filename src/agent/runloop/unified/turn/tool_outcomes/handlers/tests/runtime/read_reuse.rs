@@ -3,9 +3,10 @@ use super::*;
 #[tokio::test]
 async fn repeated_shell_guard_activates_recovery_without_breaking_turn() {
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let max_repeated_runs = ctx
         .vt_cfg
+        .as_ref()
         .map(|cfg| cfg.tools.max_repeated_tool_calls)
         .filter(|value| *value > 0)
         .unwrap_or(vtcode_core::config::constants::defaults::DEFAULT_MAX_REPEATED_TOOL_CALLS);
@@ -23,7 +24,7 @@ async fn repeated_shell_guard_activates_recovery_without_breaking_turn() {
 #[tokio::test]
 async fn duplicate_task_tracker_create_is_blocked_not_breaking() {
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let args = json!({
         "action": "create",
         "title": "Task Checklist",
@@ -42,7 +43,7 @@ async fn duplicate_task_tracker_create_is_blocked_not_breaking() {
 async fn zero_wall_clock_limit_allows_tool_admission_after_elapsed_execution() {
     let mut backing = TestContextBacking::new().await;
     let sample_path = backing.sample_file.to_string_lossy().to_string();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state.max_tool_wall_clock = Duration::ZERO;
     ctx.harness_state.tool_wall_clock_elapsed = Duration::from_secs(600);
     let result = validate_tool_call(&mut ctx, "unlimited-clock", tool_names::READ_FILE, &json!({"path": sample_path}))
@@ -55,7 +56,7 @@ async fn zero_wall_clock_limit_allows_tool_admission_after_elapsed_execution() {
 async fn validate_tool_call_blocks_when_wall_clock_budget_exhausted() {
     let mut backing = TestContextBacking::new().await;
     let sample_path = backing.sample_file.to_string_lossy().to_string();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state.tool_wall_clock_elapsed = ctx.harness_state.max_tool_wall_clock + Duration::from_secs(1);
 
     let result =
@@ -154,7 +155,7 @@ async fn start_planning_clears_task_tracker_create_signatures() {
     let enter_args = json!({});
     cache_tool_permission(&mut backing, tool_names::START_PLANNING, &enter_args, PermissionGrant::Permanent).await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let create_args = json!({
         "action": "create",
         "title": "Task Checklist",
@@ -185,7 +186,7 @@ async fn start_planning_clears_task_tracker_create_signatures() {
 #[tokio::test]
 async fn recovery_skip_step_pushes_structured_tool_message() {
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let outcome = recovery::apply_recovery_action(
         &mut ctx,
@@ -221,7 +222,7 @@ async fn repeated_identical_readonly_call_in_same_turn_reuses_recent_result() {
 
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut tp_ctx = backing.turn_processing_context();
+    let mut tp_ctx = backing.turn_context();
     tp_ctx.harness_emitter = Some(&emitter);
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut tp_ctx,
@@ -343,7 +344,7 @@ async fn repeated_same_file_paginated_reads_do_not_trip_read_family_cap() {
 
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut tp_ctx = backing.turn_processing_context();
+    let mut tp_ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut tp_ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -404,7 +405,7 @@ async fn repeated_identical_slice_read_trips_read_family_cap() {
 
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut tp_ctx = backing.turn_processing_context();
+    let mut tp_ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut tp_ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -463,7 +464,7 @@ async fn intermittent_path_cap_rejections_allow_progress_but_consecutive_retries
         cache_tool_permission(&mut backing, tool_names::APPLY_PATCH, &patch, PermissionGrant::Permanent).await;
         let mut tracker = LoopTracker::new();
         let mut modified = BTreeSet::new();
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let cap = max_consecutive_blocked_tool_calls_per_turn(&ctx);
         // Prime with overlapping extents: non-overlapping bounded reads
         // are exploration and no longer advance the counter. The first
@@ -535,7 +536,7 @@ async fn concentrated_search_coaching_keeps_distinct_queries_available() {
     cache_tool_permission(&mut backing, tool_names::CODE_SEARCH, &args, PermissionGrant::Permanent).await;
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut tracker,
@@ -595,7 +596,7 @@ async fn redundant_sed_coaching_keeps_edits_and_verification_available() {
     }
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut tracker,

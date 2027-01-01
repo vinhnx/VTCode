@@ -24,7 +24,7 @@ pub(crate) struct EditorOpenRequest {
 }
 
 impl EditorOpenRequest {
-    pub(crate) fn new(target: EditorTarget) -> Self {
+    fn new(target: EditorTarget) -> Self {
         Self { target }
     }
 
@@ -127,7 +127,7 @@ pub(crate) fn bounded_editor_open_requests() -> (EditorOpenRequestSender, Receiv
     mpsc::channel(EDITOR_OPEN_REQUEST_CAPACITY)
 }
 
-pub(crate) struct EditorOpenCoordinator {
+struct EditorOpenCoordinator {
     receiver: Receiver<EditorOpenRequest>,
     pending: VecDeque<EditorTarget>,
     queued_targets: HashSet<String>,

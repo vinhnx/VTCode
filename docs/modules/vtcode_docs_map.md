@@ -97,10 +97,10 @@ below based on the topic area.
     does Replacement Map work?"
 
 - **File**: `docs/development/adding_models.md`
-  - **Content**: Adding New Models to VT Code
-  - **Topics**: Overview, Quick Checklist, Detailed Steps, Verification, Template for Copy-Paste
-  - **User Questions**: "What can you tell me about Adding New Models to VT Code?", "How does Overview work?", "How does
-    Quick Checklist work?"
+  - **Content**: Adding Models
+  - **Topics**: Any provider except OpenRouter, OpenRouter, Mirror native models, When more is needed, Check
+  - **User Questions**: "What can you tell me about Adding Models?", "How does Any provider except OpenRouter work?",
+    "How does OpenRouter work?"
 
 - **File**: `docs/development/agent-text-audit.md`
   - **Content**: Agent Text Audit: Inventory, Conversion, and Ablation Eval
@@ -319,12 +319,6 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Execution explanations?", "How does Canonical contract work?", "How
     does Queries and reports work?"
 
-- **File**: `docs/development/execution-policy-matching.md`
-  - **Content**: Execution-policy matching analysis
-  - **Topics**: References and applicability, Contracts and compatibility, Validation and measurement
-  - **User Questions**: "What can you tell me about Execution-policy matching analysis?", "How does References and
-    applicability work?", "How does Contracts and compatibility work?"
-
 - **File**: `docs/development/decisions-probe.md`
   - **Content**: Experimental Decisions Probe
   - **Topics**: Implementation Boundaries, Validation, Labeled Comparison
@@ -373,24 +367,16 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Hypothesis revision validation?", "How does Acceptance work?", "How
     does Deterministic checks work?"
 
+- **File**: `docs/development/ui-message-protocol.md`
+  - **Content**: Inline message and control commands
+  - **Topics**: Control commands, Verification, Interactive protocol fixture, Operational diagnostics
+  - **User Questions**: "What can you tell me about Inline message and control commands?", "How does Control commands
+    work?", "How does Verification work?"
+
 - **File**: `docs/development/markdown-quality.md`
   - **Content**: Markdown Quality
   - **Topics**: File naming and location
   - **User Questions**: "What can you tell me about Markdown Quality?", "How does File naming and location work?"
-
-- **File**: `docs/development/model_addition_checklist.md`
-  - **Content**: Model Addition Checklist
-  - **Topics**: Pre-Flight, Phase 1: Constants & Metadata (Database Layer), Phase 2: Model ID Resolution (Core Layer),
-    Phase 3: Capabilities & Collections (Runtime Layer), Phase 4: Compilation & Verification
-  - **User Questions**: "What can you tell me about Model Addition Checklist?", "How does Pre-Flight work?", "How does
-    Phase 1: Constants & Metadata (Database Layer) work?"
-
-- **File**: `docs/development/model_addition_workflow.md`
-  - **Content**: Model Addition Workflow Summary
-  - **Topics**: Why This Workflow?, The 10-Step Process, Automation Level: 60% (Guided, Not Fully Automated), Typical
-    Workflow, File Dependency Graph
-  - **User Questions**: "What can you tell me about Model Addition Workflow Summary?", "How does Why This Workflow?
-    work?", "How does The 10-Step Process work?"
 
 - **File**: `docs/development/model-profiles.md`
   - **Content**: Model Profiles and Provider APIs
@@ -537,12 +523,6 @@ below based on the topic area.
   - **Content**: Session orchestration ownership
   - **User Questions**: "What can you tell me about Session orchestration ownership?"
 
-- **File**: `docs/development/ui-message-protocol.md`
-  - **Content**: Shared inline message and control commands
-  - **Topics**: Common control forwarding, Verification, Interactive protocol fixture, Operational diagnostics
-  - **User Questions**: "What can you tell me about Shared inline message and control commands?", "How does Common
-    control forwarding work?", "How does Verification work?"
-
 - **File**: `docs/development/source-inspection.md`
   - **Content**: Source inspection before editing
   - **Topics**: Workflow and quick reference, Shell commands and host integrations, Validation, Literal matching and
@@ -650,9 +630,9 @@ below based on the topic area.
 
 - **File**: `docs/development/execution_policy.md`
   - **Content**: VT Code Execution Policy
-  - **Topics**: Summary, Auto-Allowed Commands, Tool Policies, Key Safety Features, Dangerous Operations (Blocked)
+  - **Topics**: Summary, Shell Commands, Tool Policies, Key Safety Features, Denied by Default
   - **User Questions**: "What can you tell me about VT Code Execution Policy?", "How does Summary work?", "How does
-    Auto-Allowed Commands work?"
+    Shell Commands work?"
 
 - **File**: `docs/development/webmcp.md`
   - **Content**: WebMCP bridge development guide
@@ -726,9 +706,9 @@ below based on the topic area.
 
 - **File**: `docs/loop-engineering.md`
   - **Content**: Loop Engineering in vtcode
-  - **Topics**: The Five Primitives, Reconcile Flow, Configuration, Feature Flags
-  - **User Questions**: "What can you tell me about Loop Engineering in vtcode?", "How does The Five Primitives work?",
-    "How does Reconcile Flow work?"
+  - **Topics**: The Primitives, Reconcile Flow, Configuration
+  - **User Questions**: "What can you tell me about Loop Engineering in vtcode?", "How does The Primitives work?", "How
+    does Reconcile Flow work?"
 
 - **File**: `docs/user-guide/scheduled-tasks.md`
   - **Content**: Scheduled Tasks
@@ -1145,10 +1125,9 @@ below based on the topic area.
 
 - **File**: `docs/modules/vtcode_bash_runner.md`
   - **Content**: `vtcode-bash-runner`
-  - **Topics**: Core Concepts, Shell Selection and Portability, Policy Hooks, Dry-Run and Testing Example, Pure-Rust
-    Execution
-  - **User Questions**: "What can you tell me about `vtcode-bash-runner`?", "How does Core Concepts work?", "How does
-    Shell Selection and Portability work?"
+  - **Topics**: Core concepts, Launch paths
+  - **User Questions**: "What can you tell me about `vtcode-bash-runner`?", "How does Core concepts work?", "How does
+    Launch paths work?"
 
 - **File**: `docs/modules/vtcode_exec_events.md`
   - **Content**: `vtcode-exec-events`
@@ -1182,7 +1161,7 @@ below based on the topic area.
 
 - **File**: `docs/modules/vtcode_safety.md`
   - **Content**: vtcode-safety
-  - **Topics**: Overview, Module Groups, Command Safety, Execution Policy, Sandboxing
+  - **Topics**: Overview, Module Groups, Command Safety, Sandboxing, Rules
   - **User Questions**: "What can you tell me about vtcode-safety?", "How does Overview work?", "How does Module Groups
     work?"
 
@@ -1347,18 +1326,6 @@ below based on the topic area.
   - **Topics**: macOS & Linux (Shell), Windows (PowerShell)
   - **User Questions**: "What can you tell me about Native Installers?", "How does macOS & Linux (Shell) work?", "How
     does Windows (PowerShell) work?"
-
-- **File**: `docs/skills/native_plugin_implementation.md`
-  - **Content**: Native Plugin System Implementation Summary
-  - **Topics**: Overview, What Was Implemented, How to Use, Testing, Build Verification
-  - **User Questions**: "What can you tell me about Native Plugin System Implementation Summary?", "How does Overview
-    work?", "How does What Was Implemented work?"
-
-- **File**: `docs/skills/native_plugin_guide.md`
-  - **Content**: Native Plugin System for VT Code
-  - **Topics**: Overview, What are Native Plugins?, Plugin Architecture, Plugin ABI, Creating a Plugin
-  - **User Questions**: "What can you tell me about Native Plugin System for VT Code?", "How does Overview work?", "How
-    does What are Native Plugins? work?"
 
 - **File**: `docs/protocols/open_responses.md`
   - **Content**: Open Responses Specification Conformance
@@ -1642,9 +1609,9 @@ below based on the topic area.
 
 - **File**: `docs/security/unsafe_inventory.md`
   - **Content**: Unsafe Code Inventory
-  - **Topics**: Snapshot: 2026-08-10, Native-plugin site breakdown, Change rule
+  - **Topics**: Snapshot: 2026-08-10, Change rule
   - **User Questions**: "What can you tell me about Unsafe Code Inventory?", "How does Snapshot: 2026-08-10 work?", "How
-    does Native-plugin site breakdown work?"
+    does Change rule work?"
 
 - **File**: `docs/security/security_model.md`
   - **Content**: VT Code Security Model
@@ -1668,9 +1635,10 @@ below based on the topic area.
 
 - **File**: `docs/tools/git_command_execution.md`
   - **Content**: Git Command Execution Policy
-  - **Topics**: Overview, Supported Operations, Usage Examples, Flags and Parameters, Security Model
-  - **User Questions**: "What can you tell me about Git Command Execution Policy?", "How does Overview work?", "How does
-    Supported Operations work?"
+  - **Topics**: Destructive modes are blocked, The command rules apply, Approval depends on whether the command only
+    reads
+  - **User Questions**: "What can you tell me about Git Command Execution Policy?", "How does Destructive modes are
+    blocked work?", "How does The command rules apply work?"
 
 - **File**: `docs/tools/prompt_caching_guide.md`
   - **Content**: Prompt Caching Guide

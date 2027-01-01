@@ -30,7 +30,7 @@ impl SandboxPermissions {
     /// Canonical error when `with_additional_permissions` carries no paths.
     pub const MISSING_ADDITIONAL_PERMISSIONS_MESSAGE: &str = "missing `additional_permissions`; provide `fs_read` and/or `fs_write` when using `with_additional_permissions`";
     /// Canonical error when escalated/bypass requests lack justification.
-    pub const MISSING_ESCALATION_JUSTIFICATION_MESSAGE: &str =
+    const MISSING_ESCALATION_JUSTIFICATION_MESSAGE: &str =
         "missing `justification`; provide a short approval question when using `sandbox_permissions=require_escalated`";
     /// Canonical error when `additional_permissions` is paired with the wrong mode.
     pub const ADDITIONAL_PERMISSIONS_MODE_MESSAGE: &str =

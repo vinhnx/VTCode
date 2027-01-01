@@ -33,7 +33,7 @@ pub struct StartTaskInput {
 #[serde(deny_unknown_fields)]
 pub struct TaskInput {
     /// Opaque identity returned by start_task.
-    pub task_id: String,
+    pub(crate) task_id: String,
 }
 
 /// Process lifecycle, independent of verification.

@@ -48,9 +48,7 @@ pub(super) fn handle_escape_key(session: &mut Session) -> Option<InlineEvent> {
         if is_double {
             session.core.last_escape_press = None;
             if session.core.input_manager.is_single_line() {
-                session
-                    .core
-                    .handle_command(crate::tui::core_tui::types::InlineCommand::ClearInput);
+                session.core.handle_command(InlineCommand::ClearInput);
             } else {
                 session.clear_current_line_or_all();
                 session.update_input_triggers();

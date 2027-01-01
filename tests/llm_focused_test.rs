@@ -36,41 +36,27 @@ fn test_provider_factory_basic() {
 }
 
 #[test]
-fn test_provider_auto_detection() {
-    let factory = LLMFactory::new();
-
-    assert_eq!(factory.provider_from_model("gpt-oss-20b"), Some("openai".to_string()));
-    assert_eq!(factory.provider_from_model(models::CLAUDE_SONNET_5), Some("anthropic".to_string()));
-    assert_eq!(factory.provider_from_model("claude-sonnet-4-20250514"), Some("anthropic".to_string()));
-    assert_eq!(factory.provider_from_model("gemini-3.8-flash"), Some("gemini".to_string()));
-    assert_eq!(factory.provider_from_model("meta/muse-glimmer-30b"), Some("openrouter".to_string()));
-    assert_eq!(factory.provider_from_model(models::moonshot::DEFAULT_MODEL), Some("moonshot".to_string()));
-    assert_eq!(factory.provider_from_model(models::lmstudio::QWEN4_35B_A3B), Some("lmstudio".to_string()));
-    assert_eq!(factory.provider_from_model("unknown-model"), None);
-}
-
-#[test]
 fn test_unified_client_creation() {
     // Test creating providers directly using the factory
-    let gemini = create_provider_for_model("gemini-3-flash-preview", "test_key".to_string(), None, None);
+    let gemini = create_provider_for_model("gemini-3-flash-preview", "test_key".to_string());
     let _gemini = gemini.unwrap();
 
-    let openai = create_provider_for_model(models::GPT_OSS_20B, "test_key".to_string(), None, None);
+    let openai = create_provider_for_model(models::GPT_OSS_20B, "test_key".to_string());
     let _openai = openai.unwrap();
 
-    let anthropic = create_provider_for_model(models::CLAUDE_SONNET_5, "test_key".to_string(), None, None);
+    let anthropic = create_provider_for_model(models::CLAUDE_SONNET_5, "test_key".to_string());
     let _anthropic = anthropic.unwrap();
 
-    let openrouter = create_provider_for_model("meta/muse-glimmer-30b", "test_key".to_string(), None, None);
+    let openrouter = create_provider_for_model("meta/muse-glimmer-30b", "test_key".to_string());
     let _openrouter = openrouter.unwrap();
 
-    let moonshot = create_provider_for_model(models::moonshot::DEFAULT_MODEL, "test_key".to_string(), None, None);
+    let moonshot = create_provider_for_model(models::moonshot::DEFAULT_MODEL, "test_key".to_string());
     let _moonshot = moonshot.unwrap();
 
-    let ollama = create_provider_for_model(models::ollama::DEFAULT_MODEL, String::new(), None, None);
+    let ollama = create_provider_for_model(models::ollama::DEFAULT_MODEL, String::new());
     let _ollama = ollama.unwrap();
 
-    let lmstudio = create_provider_for_model(models::lmstudio::DEFAULT_MODEL, String::new(), None, None);
+    let lmstudio = create_provider_for_model(models::lmstudio::DEFAULT_MODEL, String::new());
     let _lmstudio = lmstudio.unwrap();
 }
 
@@ -101,4 +87,19 @@ fn test_anthropic_tool_message_handling() {
 
     // Validate request shape instead of internal conversion
     anthropic.validate_request(&request).unwrap();
+}
+
+#[test]
+fn test_provider_auto_detection() {
+    let provider_from_model =
+        |model: &str| vtcode_core::llm::factory::infer_provider(None, model).map(|provider| provider.to_string());
+
+    assert_eq!(provider_from_model("gpt-oss-20b"), Some("openai".to_string()));
+    assert_eq!(provider_from_model(models::CLAUDE_SONNET_5), Some("anthropic".to_string()));
+    assert_eq!(provider_from_model("claude-sonnet-4-20250514"), Some("anthropic".to_string()));
+    assert_eq!(provider_from_model("gemini-3.8-flash"), Some("gemini".to_string()));
+    assert_eq!(provider_from_model("meta/muse-glimmer-30b"), Some("openrouter".to_string()));
+    assert_eq!(provider_from_model(models::moonshot::DEFAULT_MODEL), Some("moonshot".to_string()));
+    assert_eq!(provider_from_model(models::lmstudio::QWEN4_35B_A3B), Some("lmstudio".to_string()));
+    assert_eq!(provider_from_model("unknown-model"), None);
 }

@@ -22,7 +22,7 @@ pub(super) struct ExecutionOutput {
 impl ToolRegistry {
     /// Prepare handler output without changing breaker, history, or middleware state.
     #[cfg(test)]
-    pub(super) async fn prepare_execution_output(
+    async fn prepare_execution_output(
         &self,
         tool_name: &str,
         args: &Value,

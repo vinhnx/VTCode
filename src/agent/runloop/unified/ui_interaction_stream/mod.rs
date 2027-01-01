@@ -198,7 +198,7 @@ pub(crate) async fn stream_and_render_response_with_options_impl_first_progress_
     clippy::too_many_arguments,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
-pub(crate) async fn render_stream_with_options_and_progress_impl(
+async fn render_stream_with_options_and_progress_impl(
     provider_name: &str,
     stream: &mut uni::BorrowedLLMStream<'_>,
     progress_events: Option<&mut mpsc::Receiver<StreamProgressEvent>>,

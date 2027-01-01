@@ -2,6 +2,7 @@
 //! archive start checkpoint, config reload, and the startup planning prompt.
 
 use super::*;
+use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
 
 /// Remove an unanswered trailing user message and reconstruct its queued
 /// intent, retaining any persisted identity and provenance.
@@ -133,13 +134,7 @@ pub(in super::super) async fn force_reload_workspace_config_for_execution(
         crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(tool_registry, cfg)?;
 
         if let Some(mcp_manager) = async_mcp_manager {
-            let desired_policy =
-                crate::agent::runloop::unified::async_mcp_manager::approval_policy_from_human_in_the_loop(
-                    cfg.security.human_in_the_loop,
-                );
-            if mcp_manager.approval_policy() != desired_policy {
-                mcp_manager.set_approval_policy(desired_policy);
-            }
+            mcp_manager.set_approval_prompts(ApprovalPrompts::from_config(Some(cfg)));
         }
     }
 
@@ -164,26 +159,18 @@ pub(in super::super) async fn prompt_startup_planning_workflow(
                 title: "Start planning".to_string(),
                 subtitle: Some("Use the planning workflow before execution.".to_string()),
                 badge: Some("Recommended".to_string()),
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction(STARTUP_PLANNING_WORKFLOW_ENTER_ACTION.to_string())),
-                search_value: None,
                 ..Default::default()
             },
             InlineListItem {
                 title: "Start normally".to_string(),
                 subtitle: Some("Use the selected primary agent without planning first.".to_string()),
-                badge: None,
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction(STARTUP_PLANNING_WORKFLOW_STAY_ACTION.to_string())),
-                search_value: None,
                 ..Default::default()
             },
         ],
         selected: Some(InlineListSelection::ConfigAction(STARTUP_PLANNING_WORKFLOW_ENTER_ACTION.to_string())),
-        search: None,
-        status: None,
-        plan_markdown: None,
-        hotkeys: Vec::new(),
+        ..Default::default()
     });
 
     let outcome =

@@ -676,42 +676,6 @@ VT Code now supports `hooks.lifecycle.pre_compact`.
 `session_start` with source `compact` remains supported for compatibility, but `pre_compact` is the first-class hook for
 compaction-aware automation.
 
-## Orient Phase
-
-Every session should begin by gathering orientation context from external artifacts. This follows the long-running
-harness pattern: the agent reads the progress ledger, harness artifacts, loop memory, and git log to understand the
-current state before acting.
-
-The orient phase produces an `OrientationContext` (see `crates/codegen/vtcode-core/src/core/agent/bootstrap.rs`) that
-includes:
-
-- Progress ledger summary (goal, completion ratio, confidence, stall status)
-- Harness artifact summaries (spec, contract, sprint contract, evaluation, outcome verification)
-- Recent git log (last 5 commits)
-- Loop memory notes and decisions from previous iterations
-- Handoff context from a previous agent, if any
-
-This context is injected as a `[Orientation Context]` section in the system prompt, using summaries and references
-rather than full content to keep the context lean.
-
-## Handoff Protocol
-
-When one agent hands off to another, it produces a `HandoffRequest` (see
-`crates/codegen/vtcode-core/src/core/agent/handoff.rs`) that includes:
-
-- **State summary**: what was accomplished, what remains
-- **Boundary status**: explicit list of features/deliverables with Done/InProgress/NotStarted/Blocked status
-- **Modified files**: files changed in this session
-- **Test results**: last test run outcome with actual output
-- **Open decisions**: unresolved questions for the next agent
-- **Known issues**: bugs, limitations, tech debt the next agent should know
-- **Next actions**: recommended next steps
-- **Task context**: the original task description
-
-The handoff prompt is rendered as a structured markdown section that the next agent can parse without re-exploring the
-codebase. This prevents the "inheriting a collaborator's mess" problem: the boundary status makes explicit what is done
-vs. what was left incomplete.
-
 ## Related Controls
 
 These VT Code settings line up with common agent-loop controls:
@@ -745,7 +709,7 @@ When a reset triggers:
 1. A versioned private transition manifest is atomically written to `.vtcode/tasks/current_transition.json`. It records
    thread/turn identity, transition kind, local trigger metadata, checkpoint paths, and references to the existing
    compaction/reset events. Legacy `current_context_reset.md` files remain readable and are migrated in memory.
-2. The next session starts with **only** `OrientationContext` — no conversation history is carried forward.
+2. The next session starts from durable artifacts only — no conversation history is carried forward.
 3. The orient phase reads the manifest and prepends a `### Context Reset` banner: "This session starts from a clean
    context. Reorient from the artifacts below."
 4. The manifest is consumed only after orientation and reset application both succeed. Parse or orientation failure
@@ -760,7 +724,6 @@ All durable artifacts persist across a reset:
 
 - Progress ledger (`crates/codegen/vtcode-memory/src/progress.rs`)
 - Harness artifacts (spec, contract, feature list, evaluation, sprint contract)
-- Loop memory (notes, decisions)
 - Git log and working tree state
 - Compaction summary
 
@@ -776,8 +739,6 @@ The subagent layer now supports loop-engineering primitives:
   rules and can reject it. No verifier sub-agent runs.
 - **Loop run state**: `crates/codegen/vtcode-core/src/loop_state.rs` persists step index, cumulative cost, and status to
   `.vtcode/state/loop-<id>.json` so a scheduler can resume across invocations.
-- **Loop memory**: `crates/codegen/vtcode-core/src/loop_memory.rs` provides an append-only store for agent notes and
-  decisions in `.vtcode/state/notes.md` and `decisions.md`.
 - **Cost guardrails**: `CostBudget` in `loop_state.rs` tracks token/cost/step limits and reports `BudgetStatus`
   (Ok/TokenLimitReached/CostLimitReached/StepLimitReached).
 

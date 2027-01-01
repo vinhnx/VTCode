@@ -129,7 +129,7 @@ impl LocalServerConfig {
         }
     }
 
-    pub(crate) fn from_env(provider: LocalProvider) -> Self {
+    fn from_env(provider: LocalProvider) -> Self {
         Self::new(provider, None, None)
     }
 
@@ -179,7 +179,7 @@ pub struct LocalServerStatus {
     pub running_models: Vec<String>,
     pub version: Option<String>,
     pub error: Option<String>,
-    pub auth_failed: bool,
+    pub(crate) auth_failed: bool,
 }
 
 impl LocalServerStatus {
@@ -199,18 +199,9 @@ impl LocalServerStatus {
 
 #[derive(Debug, Clone)]
 pub struct LocalServerCapabilities {
-    pub can_start: bool,
-    pub can_stop: bool,
-    pub binary_found: bool,
-    pub binary_name: &'static str,
-    pub binary_path: Option<String>,
-}
+    binary_found: bool,
 
-#[derive(Debug, Clone)]
-pub struct EnvVarInfo {
-    pub name: &'static str,
-    pub current_value: Option<String>,
-    pub description: &'static str,
+    binary_path: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -292,19 +283,6 @@ pub fn capabilities(provider: LocalProvider) -> LocalServerCapabilities {
         LocalProvider::LmStudio => caps_lmstudio(),
         LocalProvider::LlamaCpp => caps_llamacpp(),
     }
-}
-
-pub fn env_config(provider: LocalProvider) -> Vec<EnvVarInfo> {
-    provider
-        .backend()
-        .env_vars
-        .iter()
-        .map(|var| EnvVarInfo {
-            name: var.name,
-            current_value: std::env::var(var.name).ok(),
-            description: var.description,
-        })
-        .collect()
 }
 
 /// Shared setup copy for `/local configure` and Desktop settings.

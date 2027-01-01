@@ -26,7 +26,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                             let mut process = spawn_process_with_options(
                                 PipeSpawnOptions::new("/bin/cat", &workspace_root)
                                     .args([fixture.to_string_lossy().into_owned()])
-                                    .lossless_output(true),
+                                    .lossless_output(),
                             )
                             .await
                             .expect("spawn pipe");
@@ -61,7 +61,6 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                             timeout: Duration::from_secs(10),
                             size: PtySize::default(),
                             max_tokens: Some(1_024),
-                            output_callback: None,
                         })
                         .await
                         .expect("PTY burst");
@@ -81,7 +80,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 let mut process = spawn_process_with_options(
                     PipeSpawnOptions::new("/bin/sleep", &workspace_root)
                         .args(["30"])
-                        .lossless_output(true),
+                        .lossless_output(),
                 )
                 .await
                 .expect("spawn cancellation fixture");

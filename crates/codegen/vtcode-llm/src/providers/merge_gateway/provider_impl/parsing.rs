@@ -31,12 +31,8 @@ impl MergeGatewayProvider {
                 .unwrap_or(model),
             usage: Self::parse_native_usage(json.get("usage")),
             finish_reason,
-            reasoning: None,
-            reasoning_details: None,
-            tool_references: Vec::new(),
             request_id: Self::extract_request_id(&json),
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 

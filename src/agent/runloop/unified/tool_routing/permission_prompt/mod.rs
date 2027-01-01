@@ -397,7 +397,6 @@ const MAX_COMMAND_PREVIEW_LINES: usize = 8;
 const MAX_APPROVAL_LABEL_CHARS: usize = 60;
 /// Max chars per context row (modal wrapping handles visual width).
 const MAX_CONTEXT_LINE_CHARS: usize = 160;
-const MAX_RISK_LINE_CHARS: usize = 32;
 
 mod preview;
 use preview::*;
@@ -463,41 +462,22 @@ fn lowercase_first_action(action: &str) -> String {
     }
 }
 
-/// Context rows explaining what the agent is trying to do and the risk level.
-/// Pure helper so the dedup/fallback rules stay unit-testable without a UI
-/// session: at most one agent-goal row (an explicit reason wins over the
-/// ledger justification), plus a safety reason and `Risk` when present. Empty
-/// when nothing was given: a row that only says so tells the reviewer nothing.
+/// Context rows explaining what the agent is trying to do and why the call was
+/// flagged. An explicit approval reason wins over the shell justification.
+/// Empty when nothing was given: a row that only says so tells the reviewer
+/// nothing.
 fn build_permission_context_lines(
     approval_reason: Option<&str>,
     shell_justification: Option<&str>,
-    justification: Option<&vtcode_core::tools::ToolJustification>,
     safety_reason: Option<&str>,
 ) -> Vec<String> {
     let mut lines = Vec::new();
-    let mut goal_emitted = false;
-
-    if let Some(reason) = approval_reason {
-        goal_emitted = push_context_line(&mut lines, AGENT_GOAL_LABEL, reason);
-    } else if let Some(shell_reason) = shell_justification {
-        goal_emitted = push_context_line(&mut lines, AGENT_GOAL_LABEL, shell_reason);
+    if let Some(goal) = approval_reason.or(shell_justification) {
+        push_context_line(&mut lines, AGENT_GOAL_LABEL, goal);
     }
-
-    if let Some(just) = justification {
-        // `compact_justification_lines` emits the agent goal + Risk only; skip
-        // a duplicate goal row when an explicit reason already covers it.
-        for line in compact_justification_lines(just) {
-            if line.starts_with(AGENT_GOAL_LABEL) && goal_emitted {
-                continue;
-            }
-            lines.push(line);
-        }
-    }
-
     if let Some(reason) = safety_reason {
         push_context_line(&mut lines, SAFETY_REASON_LABEL, reason);
     }
-
     lines
 }
 
@@ -642,7 +622,6 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
     ctrl_c_notify: &Arc<Notify>,
     default_placeholder: Option<String>,
     approval_reason: Option<&str>,
-    justification: Option<&vtcode_core::tools::ToolJustification>,
     persistent_approval_target: Option<&PersistentApprovalTarget>,
     approval_recorder: Option<&vtcode_core::tools::ApprovalRecorder>,
     source_thread_label: Option<&str>,
@@ -695,7 +674,6 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
     description_lines.extend(build_permission_context_lines(
         approval_reason,
         shell_justification.as_deref(),
-        justification,
         skill_safety_reason,
     ));
 
@@ -739,17 +717,7 @@ pub(super) async fn prompt_tool_permission<S: UiSession + ?Sized>(
     let outcome = show_permission_and_wait(
         handle,
         session,
-        TransientRequest::List(ListOverlayRequest {
-            title: tool_permission_title(has_command_preview).to_string(),
-            lines: description_lines,
-            footer_hint: Some(navigation_hint),
-            items: options,
-            selected: Some(default_selection),
-            search: None,
-            hotkeys,
-    status: None,
-    plan_markdown: None,
-}),
+        TransientRequest::List(ListOverlayRequest { title: tool_permission_title(has_command_preview).to_string(), lines: description_lines, footer_hint: Some(navigation_hint), items: options, selected: Some(default_selection), hotkeys, ..Default::default() }),
         ctrl_c_state,
         ctrl_c_notify,
         |submission| match submission {
@@ -797,7 +765,6 @@ pub(super) async fn prompt_policy_denied_tool<S: UiSession + ?Sized>(
     tool_name: &str,
     tool_args: Option<&Value>,
     diagnostic: Option<Value>,
-    _renderer: &mut AnsiRenderer,
     handle: &InlineHandle,
     ctrl_c_state: &Arc<CtrlCState>,
     ctrl_c_notify: &Arc<Notify>,
@@ -860,11 +827,7 @@ pub(super) async fn prompt_policy_denied_tool<S: UiSession + ?Sized>(
         lines: description_lines,
         footer_hint: Some(navigation_hint),
         items: options,
-        selected: None,
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     };
 
     let overlay = TransientRequest::List(request);

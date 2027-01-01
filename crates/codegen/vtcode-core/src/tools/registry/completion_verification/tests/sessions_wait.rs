@@ -89,9 +89,7 @@ async fn completion_verification_bulk_termination_reconciles_only_gone_sessions(
             workspace.clone(),
             size,
             HashMap::new(),
-            None,
             HashMap::new(),
-            false,
         )
         .await
         .unwrap();

@@ -15,13 +15,12 @@ fn tool_output_text(output: &ToolOutputItem) -> String {
 }
 
 impl ResponseBuilder {
-    pub fn process_event<E: StreamEventEmitter>(&mut self, event: &ThreadEvent, emitter: &mut E) {
+    pub fn process_event(&mut self, event: &ThreadEvent, emitter: &mut VecStreamEmitter) {
         match event {
             ThreadEvent::ThreadStarted(_) => {
                 emitter.response_created(self.response.clone());
                 self.response.status = ResponseStatus::InProgress;
                 emitter.response_in_progress(self.response.clone());
-                self.normalized.response_started = true;
             }
 
             ThreadEvent::TurnStarted(_) => {
@@ -186,7 +185,7 @@ impl ResponseBuilder {
         }
     }
 
-    fn handle_item_started<E: StreamEventEmitter>(&mut self, item: &ThreadItem, emitter: &mut E) {
+    fn handle_item_started(&mut self, item: &ThreadItem, emitter: &mut VecStreamEmitter) {
         let output_index = self.next_output_index;
         self.next_output_index += 1;
         self.item_id_to_index.insert(item.id.clone(), output_index);
@@ -230,7 +229,7 @@ impl ResponseBuilder {
         }
     }
 
-    fn emit_custom_event<E: StreamEventEmitter>(&self, emitter: &mut E, event_type: &str, data: serde_json::Value) {
+    fn emit_custom_event(&self, emitter: &mut VecStreamEmitter, event_type: &str, data: serde_json::Value) {
         emitter.emit(ResponseStreamEvent::CustomEvent {
             response_id: self.response.id.clone(),
             event_type: event_type.to_string(),
@@ -239,7 +238,7 @@ impl ResponseBuilder {
         });
     }
 
-    fn handle_item_updated<E: StreamEventEmitter>(&mut self, item: &ThreadItem, emitter: &mut E) {
+    fn handle_item_updated(&mut self, item: &ThreadItem, emitter: &mut VecStreamEmitter) {
         // Handle updates for items not yet started (implicit start)
         let state = if let Some(state) = self.active_items.get_mut(&item.id) {
             state
@@ -339,7 +338,7 @@ impl ResponseBuilder {
         }
     }
 
-    fn handle_item_completed<E: StreamEventEmitter>(&mut self, item: &ThreadItem, emitter: &mut E) {
+    fn handle_item_completed(&mut self, item: &ThreadItem, emitter: &mut VecStreamEmitter) {
         let (was_started, output_index) = match self.item_id_to_index.get(&item.id) {
             Some(&idx) => (true, idx),
             None => {

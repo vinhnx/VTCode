@@ -77,13 +77,13 @@ impl GatekeeperPolicy {
     }
 }
 
-pub fn check_quarantine_for_program(program: &str) {
+pub(crate) fn check_quarantine_for_program(program: &str) {
     if program.contains(std::path::MAIN_SEPARATOR) || program.contains('/') {
         check_quarantine(Path::new(program));
     }
 }
 
-pub fn check_quarantine(path: &Path) {
+pub(crate) fn check_quarantine(path: &Path) {
     let Some(policy) = GATEKEEPER_POLICY.get() else {
         return;
     };

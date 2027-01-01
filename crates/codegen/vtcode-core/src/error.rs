@@ -7,13 +7,11 @@
 use crate::llm::provider::LLMError;
 use crate::retry_after::retry_after_from_llm_metadata;
 use crate::tools::registry::{ToolErrorType, ToolExecutionError};
-use crate::tools::unified_error::{UnifiedErrorKind, UnifiedToolError};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 pub use vtcode_commons::{
-    BackoffStrategy, ConfigGuidance, ErrorCategory, MisconfigurationKind, Retryability, detect_misconfiguration,
-    is_misconfiguration,
+    ConfigGuidance, ErrorCategory, MisconfigurationKind, detect_misconfiguration, is_misconfiguration,
 };
 use vtcode_macros::DebugNoInline;
 
@@ -33,26 +31,26 @@ pub type Result<T> = std::result::Result<T, VtCodeError>;
 #[error("{category}: {message}")]
 pub struct VtCodeError {
     /// Error category for categorization and handling.
-    pub category: ErrorCategory,
+    pub(crate) category: ErrorCategory,
 
     /// Machine-readable error code.
-    pub code: ErrorCode,
+    pub(crate) code: ErrorCode,
 
     /// Human-readable error message.
-    pub message: String,
+    pub(crate) message: String,
 
     /// Optional context for debugging.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub context: Option<String>,
+    pub(crate) context: Option<String>,
 
     /// Optional backoff hint for the next retry attempt in milliseconds.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub retry_after_ms: Option<u64>,
+    pub(crate) retry_after_ms: Option<u64>,
 
     /// Optional source error for chained errors.
     #[serde(skip)]
     #[source]
-    pub source: Option<Box<dyn std::error::Error + Send + Sync>>,
+    pub(crate) source: Option<Box<dyn std::error::Error + Send + Sync>>,
 }
 
 /// Machine-readable error codes for precise error identification.
@@ -112,7 +110,7 @@ pub enum ErrorCode {
 
 impl VtCodeError {
     /// Create a new error with the given category, code, and message.
-    pub fn new<S: Into<String>>(category: ErrorCategory, code: ErrorCode, message: S) -> Self {
+    pub(crate) fn new<S: Into<String>>(category: ErrorCategory, code: ErrorCode, message: S) -> Self {
         Self {
             category,
             code,
@@ -124,30 +122,31 @@ impl VtCodeError {
     }
 
     /// Add context to the error.
-    pub fn with_context<S: Into<String>>(mut self, context: S) -> Self {
+    pub(crate) fn with_context<S: Into<String>>(mut self, context: S) -> Self {
         self.context = Some(context.into());
         self
     }
 
     /// Add a retry-after hint to the error.
-    pub fn with_retry_after(mut self, retry_after: std::time::Duration) -> Self {
+    pub(crate) fn with_retry_after(mut self, retry_after: std::time::Duration) -> Self {
         self.retry_after_ms = Some(retry_after.as_millis().min(u128::from(u64::MAX)) as u64);
         self
     }
 
     /// Set the source error for error chaining.
-    pub fn with_source<E: std::error::Error + Send + Sync + 'static>(mut self, source: E) -> Self {
+    pub(crate) fn with_source<E: std::error::Error + Send + Sync + 'static>(mut self, source: E) -> Self {
         self.source = Some(Box::new(source));
         self
     }
 
     /// Returns the retry-after hint as a duration when present.
-    pub fn retry_after(&self) -> Option<std::time::Duration> {
+    pub(crate) fn retry_after(&self) -> Option<std::time::Duration> {
         self.retry_after_ms.map(std::time::Duration::from_millis)
     }
 
     /// Convenience method for input errors.
-    pub fn input<S: Into<String>>(code: ErrorCode, message: S) -> Self {
+    #[cfg(test)]
+    pub(crate) fn input<S: Into<String>>(code: ErrorCode, message: S) -> Self {
         Self::new(ErrorCategory::InvalidParameters, code, message)
     }
 
@@ -157,22 +156,17 @@ impl VtCodeError {
     }
 
     /// Convenience method for network errors.
-    pub fn network<S: Into<String>>(code: ErrorCode, message: S) -> Self {
+    pub(crate) fn network<S: Into<String>>(code: ErrorCode, message: S) -> Self {
         Self::new(ErrorCategory::Network, code, message)
     }
 
     /// Convenience method for config errors.
-    pub fn config<S: Into<String>>(code: ErrorCode, message: S) -> Self {
+    pub(crate) fn config<S: Into<String>>(code: ErrorCode, message: S) -> Self {
         Self::new(ErrorCategory::InvalidParameters, code, message)
     }
 
-    /// Convenience method for security errors.
-    pub fn security<S: Into<String>>(code: ErrorCode, message: S) -> Self {
-        Self::new(ErrorCategory::PolicyViolation, code, message)
-    }
-
     /// Convenience method for system errors.
-    pub fn system<S: Into<String>>(code: ErrorCode, message: S) -> Self {
+    pub(crate) fn system<S: Into<String>>(code: ErrorCode, message: S) -> Self {
         Self::new(ErrorCategory::ExecutionError, code, message)
     }
 
@@ -185,7 +179,7 @@ impl VtCodeError {
     /// `base_url`, `vtcode.toml`, MCP, sampling ranges). Transient failures
     /// and LLM argument mistakes return `None`.
     #[must_use]
-    pub fn misconfiguration_guidance(&self) -> Option<ConfigGuidance> {
+    pub(crate) fn misconfiguration_guidance(&self) -> Option<ConfigGuidance> {
         if matches!(self.code, ErrorCode::ConfigInvalid | ErrorCode::ConfigMissing | ErrorCode::ConfigParseFailed) {
             if let Some(guidance) = self.message_guidance() {
                 return Some(guidance);
@@ -205,7 +199,7 @@ impl VtCodeError {
     /// Whether this failure is user misconfiguration that must be fixed
     /// before retrying.
     #[must_use]
-    pub fn is_misconfiguration(&self) -> bool {
+    pub(crate) fn is_misconfiguration(&self) -> bool {
         self.misconfiguration_guidance().is_some()
     }
 
@@ -213,7 +207,7 @@ impl VtCodeError {
     /// (`{category}: {message}`) and does not get retried blindly.
     /// Idempotent: does nothing when guidance is absent or already present.
     #[must_use]
-    pub fn with_misconfiguration_guidance(mut self) -> Self {
+    pub(crate) fn with_misconfiguration_guidance(mut self) -> Self {
         let Some(guidance) = self.misconfiguration_guidance() else {
             return self;
         };
@@ -249,7 +243,7 @@ impl VtCodeError {
 
 impl ErrorCode {
     /// Map a canonical error category to a default machine-readable code.
-    pub const fn from_category(category: ErrorCategory) -> Self {
+    pub(crate) const fn from_category(category: ErrorCategory) -> Self {
         match category {
             ErrorCategory::Network => ErrorCode::ConnectionFailed,
             ErrorCategory::Timeout => ErrorCode::Timeout,
@@ -267,25 +261,6 @@ impl ErrorCode {
             ErrorCategory::ResourceExhausted => ErrorCode::ResourceUnavailable,
             ErrorCategory::Cancelled => ErrorCode::Cancelled,
             ErrorCategory::ExecutionError => ErrorCode::Unexpected,
-        }
-    }
-
-    fn from_unified_kind(kind: UnifiedErrorKind) -> Self {
-        match kind {
-            UnifiedErrorKind::Timeout => ErrorCode::Timeout,
-            UnifiedErrorKind::Network => ErrorCode::ConnectionFailed,
-            UnifiedErrorKind::RateLimit => ErrorCode::RateLimited,
-            UnifiedErrorKind::ArgumentValidation => ErrorCode::ValidationFailed,
-            UnifiedErrorKind::ToolNotFound => ErrorCode::ToolNotFound,
-            UnifiedErrorKind::PermissionDenied => ErrorCode::PermissionDenied,
-            UnifiedErrorKind::SandboxFailure => ErrorCode::SandboxViolation,
-            UnifiedErrorKind::InternalError => ErrorCode::Unexpected,
-            UnifiedErrorKind::CircuitOpen => ErrorCode::CircuitOpen,
-            UnifiedErrorKind::ResourceExhausted => ErrorCode::ResourceUnavailable,
-            UnifiedErrorKind::Cancelled => ErrorCode::Cancelled,
-            UnifiedErrorKind::PolicyViolation => ErrorCode::PolicyViolation,
-            UnifiedErrorKind::PlanningPolicyViolation => ErrorCode::PlanningPolicyViolation,
-            UnifiedErrorKind::ExecutionFailed | UnifiedErrorKind::Unknown => ErrorCode::ToolExecutionFailed,
         }
     }
 
@@ -399,27 +374,6 @@ impl From<LLMError> for VtCodeError {
     }
 }
 
-impl From<UnifiedToolError> for VtCodeError {
-    fn from(err: UnifiedToolError) -> Self {
-        let mut error = VtCodeError::new(
-            ErrorCategory::from(err.kind),
-            ErrorCode::from_unified_kind(err.kind),
-            err.user_message.clone(),
-        );
-
-        if let Some(ctx) = &err.debug_context {
-            let mut metadata = vec![format!("tool={}", ctx.tool_name), format!("attempt={}", ctx.attempt)];
-            if let Some(invocation_id) = &ctx.invocation_id {
-                metadata.push(format!("invocation_id={invocation_id}"));
-            }
-            metadata.extend(ctx.metadata.iter().map(|(key, value)| format!("{key}={value}")));
-            error = error.with_context(metadata.join(", "));
-        }
-
-        error.with_source(err).with_misconfiguration_guidance()
-    }
-}
-
 impl From<ToolExecutionError> for VtCodeError {
     fn from(err: ToolExecutionError) -> Self {
         let category = ErrorCategory::from(err.error_type);
@@ -477,7 +431,6 @@ fn llm_retry_after(error: &LLMError) -> Option<std::time::Duration> {
 mod tests {
     use super::*;
     use crate::llm::provider::LLMErrorMetadata;
-    use crate::tools::unified_error::DebugContext;
 
     #[test]
     fn test_error_creation() {
@@ -610,31 +563,6 @@ mod tests {
         let converted = VtCodeError::from(err);
         assert_eq!(converted.category, ErrorCategory::ResourceExhausted);
         assert_eq!(converted.code, ErrorCode::ResourceUnavailable);
-    }
-
-    #[test]
-    fn test_unified_tool_error_conversion_preserves_context() {
-        let err = UnifiedToolError::new(UnifiedErrorKind::Network, "network down").with_context(DebugContext {
-            tool_name: "read_file".to_string(),
-            invocation_id: Some("inv-1".to_string()),
-            attempt: 2,
-            metadata: vec![("duration_ms".to_string(), "1500".to_string())],
-        });
-
-        let converted = VtCodeError::from(err);
-        assert_eq!(converted.category, ErrorCategory::Network);
-        assert_eq!(converted.code, ErrorCode::ConnectionFailed);
-        assert!(converted.context.as_deref().is_some_and(|ctx| ctx.contains("tool=read_file")));
-    }
-
-    #[test]
-    fn test_unified_tool_source_marks_converted_error_as_misconfiguration() {
-        let err = UnifiedToolError::new(UnifiedErrorKind::Network, "provider request failed")
-            .with_source(anyhow::anyhow!("unknown model 'gpt-99' in agent.model"));
-
-        let converted = VtCodeError::from(err);
-        assert!(converted.is_misconfiguration());
-        assert!(converted.message.contains("Check settings/config first"));
     }
 
     #[test]

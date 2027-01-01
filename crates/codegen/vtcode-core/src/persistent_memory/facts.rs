@@ -379,7 +379,7 @@ pub(super) fn detect_memory_cleanup_status(files: &PersistentMemoryFiles) -> Res
     })
 }
 
-pub(super) async fn detect_memory_cleanup_status_async(files: &PersistentMemoryFiles) -> Result<MemoryCleanupStatus> {
+async fn detect_memory_cleanup_status_async(files: &PersistentMemoryFiles) -> Result<MemoryCleanupStatus> {
     let files = files.clone();
     tokio::task::spawn_blocking(move || detect_memory_cleanup_status(&files))
         .await

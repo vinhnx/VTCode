@@ -409,7 +409,6 @@ response demultiplexing, and deterministic teardown guarantees.
 | ----------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `StdioTransport`  | `crates/codegen/vtcode-acp/src/transport.rs` and `crates/codegen/vtcode-llm/src/copilot/transport.rs` | Handle sends JSON-RPC via bounded `mpsc`; background tasks handle stdin write, stdout read, and bounded/sanitized stderr diagnostics. Uses `oneshot` for RPC responses. |
 | `AsyncLineWriter` | `crates/codegen/vtcode-core/src/utils/async_line_writer.rs`                                           | Cloneable handle sends `LogMessage` via bounded `mpsc`; the actor bounds queued bytes/lines and periodically flushes through `spawn_blocking`.                          |
-| `TimeoutDetector` | `crates/codegen/vtcode-core/src/core/timeout_detector.rs`                                             | Global detector with `mpsc::UnboundedSender<String>` cleanup channel; background task processes end-operation requests from dropped `TimeoutHandle`s.                   |
 | `ProcessHandle`   | `crates/codegen/vtcode-bash-runner/src/pipe.rs`                                                       | Handle wraps channels for stdin, output broadcast, and exit status; separate writer, reader, and wait tasks.                                                            |
 
 ACP and Copilot share the bounded byte reader in `vtcode-commons::line_framing`,
@@ -587,7 +586,7 @@ it first and goes dead when that runtime drops.
 - Sync constructors that must spawn call `Handle::try_current()` first and return an error (or degrade with a warning)
   before any side effect; async constructors take `Handle::current()` and spawn through the explicit handle.
 - Globals and `Drop`-driven cleanup avoid tasks: push to a synchronous queue (`Mutex<Vec<_>>`, stamped with the event
-  time) that async methods drain (`TimeoutDetector::drain_pending_ends`).
+  time) that async methods drain.
 
 Greppable rule: a `tokio::spawn` inside a non-`async` `fn` needs a reason or a `Handle` parameter.
 

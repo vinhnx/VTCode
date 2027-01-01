@@ -74,7 +74,6 @@ fn step_one_inline_lists_external_presets_after_native_models() {
             external_presets: &external_presets,
             provider_order,
         },
-        ReasoningEffortLevel::Medium,
         None,
         "openai",
         "gpt-5.6-sol",

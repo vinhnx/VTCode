@@ -421,11 +421,7 @@ struct TerminalOutputForwarder<'a> {
 impl TerminalOutputForwarder<'_> {
     /// Forward any pending output. Returns whether a non-empty chunk arrived.
     async fn read_once(&self) -> Result<bool> {
-        let chunk = match self
-            .tool_registry
-            .read_harness_exec_session_output(self.exec_session_id, true)
-            .await
-        {
+        let chunk = match self.tool_registry.read_harness_exec_session_output(self.exec_session_id).await {
             Ok(Some(chunk)) if !chunk.is_empty() => chunk,
             Ok(_) => return Ok(false),
             Err(err) => {

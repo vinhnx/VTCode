@@ -4,7 +4,7 @@ use ratatui::{
     widgets::Widget,
 };
 
-use super::{FooterWidget, HeaderWidget, LayoutMode, SidebarWidget, TranscriptWidget, footer_hints, panel::new_panel};
+use super::{FooterWidget, HeaderWidget, LayoutMode, SidebarWidget, TranscriptWidget, footer_hints, panel::Panel};
 use crate::tui::core_tui::blocked_status;
 use crate::tui::ui::tui::session::{Session, pulse_spinner_frame_for_phase};
 
@@ -41,7 +41,6 @@ pub struct SessionWidget<'a> {
     transcript_area: Option<Rect>,
     navigation_area: Option<Rect>,
     layout_mode: Option<LayoutMode>,
-    footer_hint_override: Option<&'static str>,
 }
 
 impl<'a> SessionWidget<'a> {
@@ -54,7 +53,6 @@ impl<'a> SessionWidget<'a> {
             transcript_area: None,
             navigation_area: None,
             layout_mode: None,
-            footer_hint_override: None,
         }
     }
 
@@ -88,7 +86,8 @@ impl<'a> SessionWidget<'a> {
 
     /// Override the layout mode (auto-detected by default)
     #[must_use]
-    pub fn layout_mode(mut self, mode: LayoutMode) -> Self {
+    #[cfg(test)]
+    pub(crate) fn layout_mode(mut self, mode: LayoutMode) -> Self {
         self.layout_mode = Some(mode);
         self
     }
@@ -278,7 +277,7 @@ impl<'a> SessionWidget<'a> {
     fn render_logs(&mut self, area: Rect, buf: &mut Buffer, mode: LayoutMode) {
         use ratatui::widgets::{Paragraph, Wrap};
 
-        let inner = new_panel(&self.session.styles)
+        let inner = Panel::new(&self.session.styles)
             .title("Logs")
             .active(false)
             .mode(mode)
@@ -355,9 +354,7 @@ impl<'a> SessionWidget<'a> {
             || blocked_status::left_status_mentions_tools_disabled(left_status);
         let is_recovery = matches!(self.session.activity_state, vtcode_commons::ui_protocol::ActivityState::Recovery)
             || blocked_status::left_status_is_recovery(left_status);
-        let hint = if let Some(hint) = self.footer_hint_override {
-            hint
-        } else if is_blocked {
+        let hint = if is_blocked {
             footer_hints::BLOCKED
         } else if is_recovery {
             footer_hints::RECOVERY
@@ -406,21 +403,6 @@ impl<'a> SessionWidget<'a> {
 fn footer_shimmer_phase(session: &Session) -> Option<f32> {
     (session.appearance.should_animate_progress_status() && session.is_shimmer_active())
         .then_some(session.shimmer_state.phase())
-}
-
-#[expect(
-    dead_code,
-    reason = "Intentional compatibility, platform, test, or API-shape suppression."
-)]
-fn has_input_status(session: &Session) -> bool {
-    let left_present = session.input_status_left.as_ref().is_some_and(|value| !value.trim().is_empty());
-    if left_present {
-        return true;
-    }
-    session
-        .input_status_right
-        .as_ref()
-        .is_some_and(|value| !value.trim().is_empty())
 }
 
 #[cfg(test)]

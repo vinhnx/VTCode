@@ -3,7 +3,7 @@ use crate::tui::core_tui::session::cta::CtaCommand;
 
 #[test]
 fn header_suggestions_do_not_show_memory_shortcut_when_enabled() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.header_context.persistent_memory = Some(InlineHeaderStatusBadge {
         text: "Memory: auto".to_string(),
         tone: InlineHeaderStatusTone::Ready,
@@ -16,7 +16,7 @@ fn header_suggestions_do_not_show_memory_shortcut_when_enabled() {
 }
 #[test]
 fn foreground_pty_hint_lives_in_header_not_footer_while_running() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
 
     let line = session.render_input_status_line(VIEW_WIDTH).expect("input status line");
@@ -47,7 +47,7 @@ fn foreground_pty_hint_follows_rebound_background_shortcut() {
     overlay.insert("background_operation".to_owned(), vec!["ctrl+x".to_owned()]);
     let bindings = BindingStore::new(overlay);
 
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_bindings(bindings);
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
 
@@ -64,7 +64,7 @@ fn foreground_pty_hint_follows_rebound_background_shortcut() {
 }
 #[test]
 fn combined_drawer_and_pty_hint_styles_both_shortcuts_once_in_header() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.local_agents = vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)];
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
 
@@ -104,7 +104,7 @@ fn live_and_finished_counts_split_loading_from_history() {
     failed_bg.status = crate::tui::core_tui::types::LocalAgentStatus::Error;
 
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running, finished, failed_bg] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![running, finished, failed_bg] });
 
     // Live work drives the running indicator; finished rows stay out of it.
     assert_eq!(session.core.background_activity_status_text().as_deref(), Some("Waiting on 1 agent..."));
@@ -120,7 +120,7 @@ fn finished_summary_applies_when_no_live_work_remains() {
     finished.status = crate::tui::core_tui::types::LocalAgentStatus::Completed;
 
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![finished.clone(), finished] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![finished.clone(), finished] });
 
     assert!(!session.core.has_background_activity());
     assert_eq!(session.core.background_activity_status_text().as_deref(), Some("2 background tasks finished"));
@@ -128,7 +128,7 @@ fn finished_summary_applies_when_no_live_work_remains() {
 #[test]
 fn ctrl_e_toggles_compact_and_expanded_panel() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry_with_id("a1", "running-agent", app_types::LocalAgentKind::Delegated),
             sample_local_agent_entry_with_id("a2", "done-agent", app_types::LocalAgentKind::Delegated),
@@ -167,7 +167,7 @@ fn ctrl_e_toggles_compact_and_expanded_panel() {
 #[test]
 fn expanded_panel_stays_within_three_quarters_and_keeps_transcript() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
     let _ = session.process_key(KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL));
@@ -193,7 +193,7 @@ fn header_click_toggles_expanded_without_closing_panel() {
     use tokio::sync::mpsc::unbounded_channel;
 
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry_with_id("a1", "running-agent", app_types::LocalAgentKind::Delegated),
             sample_local_agent_entry_with_id("a2", "done-agent", app_types::LocalAgentKind::Delegated),
@@ -246,7 +246,7 @@ fn header_click_toggles_expanded_without_closing_panel() {
 #[test]
 fn background_shortcut_toggle_closes_panel_but_keeps_state() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry_with_id("a1", "running-agent", app_types::LocalAgentKind::Delegated),
             sample_local_agent_entry_with_id("a2", "done-agent", app_types::LocalAgentKind::Delegated),
@@ -268,8 +268,8 @@ fn background_shortcut_toggle_closes_panel_but_keeps_state() {
 
     // Reopening restores the same selection and expanded state: the close was
     // temporary, nothing was discarded.
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
             visible: Some(true),
         })),
     });
@@ -278,13 +278,13 @@ fn background_shortcut_toggle_closes_panel_but_keeps_state() {
     let inspect = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         inspect,
-        Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target))) if target.id == "a2"
+        Some(InlineEvent::WatchBackgroundTranscript(Some(target))) if target.id == "a2"
     ));
 }
 #[test]
 fn background_shortcut_keeps_foreground_priority_while_panel_open() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
     assert!(session.local_agents_visible());
@@ -293,7 +293,7 @@ fn background_shortcut_keeps_foreground_priority_while_panel_open() {
 
     let toggle = session.process_key(KeyEvent::new(KeyCode::Char('b'), KeyModifiers::CONTROL));
     assert!(
-        matches!(toggle, Some(app_types::InlineEvent::BackgroundOperation)),
+        matches!(toggle, Some(InlineEvent::BackgroundOperation)),
         "live foreground command must still reach the runloop, got: {toggle:?}"
     );
     assert!(session.local_agents_visible(), "panel must stay open when foreground keeps priority");
@@ -303,8 +303,8 @@ fn background_shortcut_rebound_still_toggles_panel() {
     let mut overlay = hashbrown::HashMap::new();
     overlay.insert("background_operation".to_owned(), vec!["ctrl+x".to_owned()]);
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetKeyBindings { bindings: overlay });
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetKeyBindings { bindings: overlay });
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
     assert!(session.local_agents_visible());
@@ -315,8 +315,8 @@ fn background_shortcut_rebound_still_toggles_panel() {
     assert!(!session.local_agents_visible());
 
     // The stale default no longer resolves, so it must not toggle anything.
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
             visible: Some(true),
         })),
     });
@@ -341,7 +341,7 @@ fn background_indicator_hit_targets_status_text() {
     running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
 
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![running] });
     let lines = rendered_app_session_lines(&mut session, 20);
     assert!(
         lines.iter().any(|line| line.starts_with("Agents 1 running")),
@@ -373,7 +373,7 @@ fn combined_hint_separates_the_agents_and_background_hints() {
     running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
 
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![running] });
     let lines = rendered_app_session_lines(&mut session, 20);
     assert!(
         lines.iter().any(|line| line.contains("Alt+S") && line.contains("background")),
@@ -412,7 +412,7 @@ fn click_on_background_indicator_toggles_window() {
     running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
 
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![running] });
     let _ = rendered_app_session_lines(&mut session, 20);
     session.close_transient();
     assert!(!session.local_agents_visible());

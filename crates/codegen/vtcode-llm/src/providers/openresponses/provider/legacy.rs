@@ -211,14 +211,9 @@ impl OpenResponsesProvider {
             content,
             tool_calls,
             model,
-            usage: None,
             finish_reason,
-            reasoning: None,
-            reasoning_details: None,
-            tool_references: Vec::new(),
             request_id: json.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()),
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 

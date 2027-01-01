@@ -86,9 +86,7 @@ impl SandboxManager {
                 args: spec.args,
                 cwd: spec.cwd,
                 env: spec.env,
-                expiration: spec.expiration,
                 sandbox_active: false,
-                sandbox_type: SandboxType::None,
             });
         }
 
@@ -101,7 +99,7 @@ impl SandboxManager {
         let mut exec_env = match sandbox_type {
             SandboxType::MacosSeatbelt => self.transform_seatbelt(spec, policy, sandbox_cwd, proxy),
             SandboxType::LinuxLandlock => self.transform_landlock(spec, policy, sandbox_cwd, linux_launcher),
-            SandboxType::WindowsRestrictedToken => self.transform_windows(spec, policy, sandbox_cwd),
+            SandboxType::WindowsRestrictedToken => self.transform_windows(),
             SandboxType::None => {
                 return Err(SandboxTransformError::InvalidPolicy("Cannot transform with SandboxType::None".into()));
             }
@@ -147,9 +145,7 @@ impl SandboxManager {
             args,
             cwd: spec.cwd,
             env: spec.env,
-            expiration: spec.expiration,
             sandbox_active: true,
-            sandbox_type: SandboxType::MacosSeatbelt,
         })
     }
 
@@ -336,9 +332,7 @@ impl SandboxManager {
             args,
             cwd: spec.cwd,
             env: spec.env,
-            expiration: spec.expiration,
             sandbox_active: true,
-            sandbox_type: SandboxType::LinuxLandlock,
         })
     }
 
@@ -349,12 +343,7 @@ impl SandboxManager {
     /// instead of silently running unsandboxed. The `is_available()` check in
     /// `transform()` normally catches this first, but this guard ensures
     /// fail-closed behavior even if the availability check is bypassed.
-    fn transform_windows(
-        &self,
-        _spec: CommandSpec,
-        _policy: &SandboxPolicy,
-        _sandbox_cwd: &Path,
-    ) -> Result<ExecEnv, SandboxTransformError> {
+    fn transform_windows(&self) -> Result<ExecEnv, SandboxTransformError> {
         Err(SandboxTransformError::UnavailableSandboxType(SandboxType::WindowsRestrictedToken))
     }
 }
@@ -378,7 +367,7 @@ mod tests {
         let env = manager.transform(spec, &policy, Path::new("/tmp"), None).unwrap();
 
         assert!(!env.sandbox_active);
-        assert_eq!(env.sandbox_type, SandboxType::None);
+        assert!(!env.sandbox_active);
     }
 
     #[test]
@@ -505,8 +494,7 @@ mod tests {
     #[test]
     fn transform_windows_fails_closed() {
         let manager = SandboxManager::new();
-        let spec = CommandSpec::new("echo").with_args(vec!["hello"]);
-        let result = manager.transform_windows(spec, &SandboxPolicy::read_only(), Path::new("/tmp"));
+        let result = manager.transform_windows();
 
         assert!(matches!(
             result,

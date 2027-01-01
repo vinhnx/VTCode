@@ -40,15 +40,6 @@ const TEXT_VERBOSITY_MODELS: &[&str] = &[
 
 const LOW_VERBOSITY_MODELS: &[&str] = &[openai_models::GPT, openai_models::GPT_5_6, openai_models::GPT_5_6_SOL];
 
-const PHASE_REPLAY_MODELS: &[&str] = &[
-    openai_models::GPT,
-    openai_models::GPT_6_ASTRA,
-    openai_models::GPT_6_SOL,
-    openai_models::GPT_6_LUNA,
-    openai_models::GPT_5_6_SOL,
-    openai_models::GPT_5_CODEX,
-];
-
 const GATED_SAMPLING_MODELS: &[&str] = &[openai_models::GPT, openai_models::GPT_5_6, openai_models::GPT_5_6_SOL];
 
 const SAMPLING_DISABLED_MODELS: &[&str] = &[
@@ -84,14 +75,6 @@ pub(super) fn is_gpt6_model(model: &str) -> bool {
             | openai_models::GPT_6_1_TERRA
             | openai_models::GPT_6_LUNA
     )
-}
-
-pub(super) fn is_openai_gpt_responses_model(model: &str) -> bool {
-    openai_models::RESPONSES_API_MODELS.contains(&model)
-}
-
-pub(super) fn supports_assistant_phase_replay(model: &str) -> bool {
-    PHASE_REPLAY_MODELS.contains(&model)
 }
 
 pub(super) fn default_reasoning_effort_for_model(model: &str) -> Option<ReasoningEffortLevel> {

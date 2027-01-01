@@ -5,19 +5,12 @@ use serde_json::json;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BuiltInCommandExecutor {
-    SlashAlias,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandSkillBackend {
     TraditionalSkill {
         skill_name: &'static str,
         skill_path: &'static str,
     },
-    BuiltInCommand {
-        executor: BuiltInCommandExecutor,
-    },
+    BuiltInCommand,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,7 +29,7 @@ pub struct CommandSkillSpec {
 
 impl CommandSkillSpec {
     /// Category used to group the command in host-specific command surfaces.
-    pub const fn category(self) -> &'static str {
+    pub(crate) const fn category(self) -> &'static str {
         self.category
     }
 
@@ -51,7 +44,7 @@ impl CommandSkillSpec {
     }
 
     const fn is_built_in(self) -> bool {
-        matches!(self.backend, CommandSkillBackend::BuiltInCommand { .. })
+        matches!(self.backend, CommandSkillBackend::BuiltInCommand)
     }
 }
 
@@ -96,7 +89,7 @@ macro_rules! built_in_command_spec {
             usage: $usage,
             category: $category,
             aliases: &[$($($alias),+)?],
-            backend: CommandSkillBackend::BuiltInCommand { executor: BuiltInCommandExecutor::SlashAlias },
+            backend: CommandSkillBackend::BuiltInCommand,
         }
     };
 }
@@ -156,7 +149,7 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         usage: "/model (alias: /models)",
         category: "configuration",
         aliases: &["models"],
-        backend: CommandSkillBackend::BuiltInCommand { executor: BuiltInCommandExecutor::SlashAlias },
+        backend: CommandSkillBackend::BuiltInCommand,
     },
     built_in_command_spec!(
         "fast",
@@ -327,7 +320,7 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         usage: "/exit (alias: /quit)",
         category: "session",
         aliases: &["quit"],
-        backend: CommandSkillBackend::BuiltInCommand { executor: BuiltInCommandExecutor::SlashAlias },
+        backend: CommandSkillBackend::BuiltInCommand,
     },
     built_in_command_spec!("donate", "Support the project by buying the author a coffee", "/donate", "support"),
     built_in_command_spec!(
@@ -359,12 +352,6 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "auth",
         "Show authentication status for providers (usage: /auth [provider])",
         "/auth [provider]",
-        "auth"
-    ),
-    built_in_command_spec!(
-        "refresh-oauth",
-        "Refresh stored provider credentials when supported (usage: /refresh-oauth [provider])",
-        "/refresh-oauth [provider]",
         "auth"
     ),
     built_in_command_spec!(
@@ -417,7 +404,10 @@ pub fn built_in_command_skill_contexts() -> Vec<SkillContext> {
         .iter()
         .copied()
         .filter(|spec| spec.is_built_in())
-        .map(|spec| SkillContext::MetadataOnly(built_in_manifest(&spec), built_in_path(spec.skill_name)))
+        .map(|spec| SkillContext {
+            manifest: built_in_manifest(&spec),
+            path: built_in_path(spec.skill_name),
+        })
         .collect()
 }
 
@@ -429,18 +419,18 @@ pub fn built_in_command_skill(name: &str) -> Option<BuiltInCommandSkill> {
 
 pub fn merge_built_in_command_skill_contexts(skills: &mut Vec<SkillContext>) {
     skills.extend(built_in_command_skill_contexts());
-    skills.sort_by(|left, right| left.manifest().name.cmp(&right.manifest().name));
-    skills.dedup_by(|left, right| left.manifest().name == right.manifest().name);
+    skills.sort_by(|left, right| left.manifest.name.cmp(&right.manifest.name));
+    skills.dedup_by(|left, right| left.manifest.name == right.manifest.name);
 }
 
 pub fn merge_built_in_command_skill_metadata(skills: &mut Vec<SkillMetadata>) {
     skills.extend(built_in_command_skill_contexts().into_iter().map(|skill_ctx| SkillMetadata {
-        name: skill_ctx.manifest().name.clone(),
-        description: skill_ctx.manifest().description.clone(),
+        name: skill_ctx.manifest.name.clone(),
+        description: skill_ctx.manifest.description.clone(),
         short_description: None,
-        path: skill_ctx.path().clone(),
+        path: skill_ctx.path.clone(),
         scope: SkillScope::System,
-        manifest: Some(skill_ctx.manifest().clone().into()),
+        manifest: Some(skill_ctx.manifest.clone().into()),
     }));
     skills.sort_by(|left, right| left.name.cmp(&right.name));
     skills.dedup_by(|left, right| left.name == right.name);
@@ -516,9 +506,9 @@ mod tests {
         let built_in = built_in_command_skill_contexts();
         let status = built_in
             .iter()
-            .find(|ctx| ctx.manifest().name == "cmd-status")
+            .find(|ctx| ctx.manifest.name == "cmd-status")
             .expect("cmd-status context");
-        assert_eq!(status.manifest().variety, SkillVariety::BuiltIn);
+        assert_eq!(status.manifest.variety, SkillVariety::BuiltIn);
     }
 
     #[test]

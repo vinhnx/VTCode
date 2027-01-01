@@ -1,4 +1,5 @@
 use super::*;
+use crate::persistent_memory::fact_extraction::maybe_extract_user_fact;
 
 #[test]
 fn dedup_latest_facts_extracts_user_and_tool_memory() {

@@ -24,11 +24,6 @@ impl EnvironmentProbe {
         Self::Command { command, args }
     }
 
-    /// Build a file-existence probe.
-    pub fn file_exists(path: PathBuf) -> Self {
-        Self::FileExists { path }
-    }
-
     /// Run this probe against `workspace`, returning `true` on success.
     ///
     /// Probe failures are reported as `false` rather than errors: a missing
@@ -56,13 +51,17 @@ impl EnvironmentProbe {
 mod tests {
     use super::*;
 
+    fn file_exists(path: PathBuf) -> EnvironmentProbe {
+        EnvironmentProbe::FileExists { path }
+    }
+
     #[test]
     fn file_exists_probe_checks_both_sides() {
         let workspace = std::env::current_dir().expect("current dir");
-        assert!(EnvironmentProbe::file_exists(workspace.clone()).check(&workspace));
+        assert!(file_exists(workspace.clone()).check(&workspace));
 
         let missing = workspace.join(format!("missing-probe-{}", std::process::id()));
-        assert!(!EnvironmentProbe::file_exists(missing).check(&workspace));
+        assert!(!file_exists(missing).check(&workspace));
     }
 
     #[test]
@@ -74,11 +73,11 @@ mod tests {
         std::fs::write(workspace.join(&marker), b"present").expect("create probe marker");
 
         // Relative path: only present under the workspace, never the process CWD.
-        assert!(EnvironmentProbe::file_exists(PathBuf::from(&marker)).check(&workspace));
+        assert!(file_exists(PathBuf::from(&marker)).check(&workspace));
         // Absolute path: still accepted unchanged.
-        assert!(EnvironmentProbe::file_exists(workspace.join(&marker)).check(&workspace));
+        assert!(file_exists(workspace.join(&marker)).check(&workspace));
         // Missing relative path: rejected on both sides of the boundary.
-        assert!(!EnvironmentProbe::file_exists(PathBuf::from(format!("{marker}-missing"))).check(&workspace));
+        assert!(!file_exists(PathBuf::from(format!("{marker}-missing"))).check(&workspace));
 
         std::fs::remove_dir_all(&root).expect("clean up probe workspace");
     }

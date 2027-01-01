@@ -1,94 +1,27 @@
-/// Tool Justification System
-///
-/// Captures agent reasoning before high-risk tool execution to improve approval UX
-/// and enable learning of approval patterns.
-use crate::tools::registry::risk_scorer::RiskLevel;
+//! Learned approval patterns: how often a user approved a given tool call.
+
 use anyhow::{Context, Result};
 use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use vtcode_commons::VtCodePaths;
 
-/// Justification provided by the agent for executing a high-risk tool
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ToolJustification {
-    /// Tool being justified
-    pub tool_name: String,
-    /// Brief explanation from the agent
-    pub reason: String,
-    /// Expected outcome of tool execution
-    pub expected_outcome: Option<String>,
-    /// Risk level that triggered justification
-    pub risk_level: String,
-    /// Timestamp when justification was provided
-    pub timestamp: String,
-}
-
-impl ToolJustification {
-    /// Create a new tool justification
-    pub fn new(tool_name: impl Into<String>, reason: impl Into<String>, risk_level: &RiskLevel) -> Self {
-        Self {
-            tool_name: tool_name.into(),
-            reason: reason.into(),
-            expected_outcome: None,
-            risk_level: format!("{risk_level:?}"),
-            timestamp: chrono::Local::now().to_rfc3339(),
-        }
-    }
-
-    /// Add expected outcome to justification
-    pub fn with_outcome(mut self, outcome: impl Into<String>) -> Self {
-        self.expected_outcome = Some(outcome.into());
-        self
-    }
-
-    /// Format justification for display in approval dialog
-    pub fn format_for_dialog(&self) -> Vec<String> {
-        let mut lines = vec![];
-
-        lines.push(String::new());
-        lines.push("Agent Reasoning:".to_owned());
-
-        // Wrap reason text if needed - iterate directly without collecting
-        for line in self.reason.lines() {
-            let wrapped = textwrap::fill(&format!("  {line}"), 78);
-            for wrapped_line in wrapped.lines() {
-                lines.push(wrapped_line.to_owned());
-            }
-        }
-
-        if let Some(outcome) = &self.expected_outcome {
-            lines.push(String::new());
-            lines.push("Expected Outcome:".to_owned());
-            let wrapped = textwrap::fill(&format!("  {outcome}"), 78);
-            for wrapped_line in wrapped.lines() {
-                lines.push(wrapped_line.to_owned());
-            }
-        }
-
-        lines.push(String::new());
-        lines.push(format!("Risk Level: {}", self.risk_level));
-
-        lines
-    }
-}
-
 /// Tracks approval patterns to learn from user decisions
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ApprovalPattern {
     /// Stable approval key used for lookup and persistence
-    pub tool_name: String,
+    pub(crate) tool_name: String,
     /// Human-readable label for prompts and summaries
     #[serde(default)]
-    pub display_name: Option<String>,
+    pub(crate) display_name: Option<String>,
     /// Number of times user approved
-    pub approve_count: u32,
+    pub(crate) approve_count: u32,
     /// Number of times user denied
     pub deny_count: u32,
     /// Last decision (true = approve, false = deny)
-    pub last_decision: Option<bool>,
+    pub(crate) last_decision: Option<bool>,
     /// Most recent reason (if available)
-    pub recent_reason: Option<String>,
+    pub(crate) recent_reason: Option<String>,
     /// Epoch seconds of the last recorded decision. `None` only for
     /// patterns persisted before stamps existed; those are treated as
     /// fresh at first load instead of expiring silently on upgrade.
@@ -108,14 +41,14 @@ impl ApprovalPattern {
     }
 
     /// Check if this tool has high approval rate (>80%)
-    pub fn has_high_approval_rate(&self) -> bool {
+    pub(crate) fn has_high_approval_rate(&self) -> bool {
         self.approval_count() >= 3 && self.approval_rate() > 0.8
     }
 
     /// Whether the last decision is within the approval TTL at `now`.
     /// Undated legacy patterns count as fresh (see the field doc).
     #[must_use]
-    pub fn is_fresh(&self, now: i64) -> bool {
+    pub(crate) fn is_fresh(&self, now: i64) -> bool {
         self.last_decision_at
             .is_none_or(|stamp| stamp >= now.saturating_sub(crate::tool_policy::APPROVAL_CACHE_TTL_SECS))
     }
@@ -184,7 +117,7 @@ pub struct JustificationManager {
 
 impl JustificationManager {
     /// Create a new justification manager
-    pub fn new(cache_dir: PathBuf) -> Self {
+    pub(crate) fn new(cache_dir: PathBuf) -> Self {
         Self::new_with_legacy_pattern_files(cache_dir, Vec::new())
     }
 
@@ -285,12 +218,12 @@ impl JustificationManager {
     }
 
     /// Re-read patterns from disk, merging with any in-memory state.
-    pub fn refresh_patterns(&self) -> Result<()> {
+    pub(crate) fn refresh_patterns(&self) -> Result<()> {
         self.load_patterns()
     }
 
     /// Get approval pattern for a key
-    pub fn get_pattern(&self, approval_key: &str) -> Option<ApprovalPattern> {
+    pub(crate) fn get_pattern(&self, approval_key: &str) -> Option<ApprovalPattern> {
         if let Ok(patterns) = self.patterns.lock() {
             patterns.get(approval_key).cloned()
         } else {
@@ -299,22 +232,12 @@ impl JustificationManager {
     }
 
     /// Record user approval decision
-    pub fn record_decision(
-        &self,
-        approval_key: &str,
-        display_name: Option<&str>,
-        approved: bool,
-        reason: Option<String>,
-    ) {
+    pub(crate) fn record_decision(&self, approval_key: &str, display_name: Option<&str>, approved: bool) {
         let should_persist = if let Ok(mut patterns) = self.patterns.lock() {
             let pattern = patterns.entry(approval_key.to_owned()).or_insert_with(|| ApprovalPattern {
                 tool_name: approval_key.to_owned(),
                 display_name: display_name.map(str::to_owned),
-                approve_count: 0,
-                deny_count: 0,
-                last_decision: None,
-                recent_reason: None,
-                last_decision_at: None,
+                ..Default::default()
             });
 
             if let Some(display_name) = display_name {
@@ -328,7 +251,7 @@ impl JustificationManager {
             }
 
             pattern.last_decision = Some(approved);
-            pattern.recent_reason = reason;
+            pattern.recent_reason = None;
             pattern.last_decision_at = Some(crate::tool_policy::epoch_secs_now());
             true
         } else {
@@ -388,7 +311,7 @@ impl JustificationManager {
 
     /// Every learned pattern sorted by approval key, for management
     /// surfaces that show what friction was traded away.
-    pub fn patterns_snapshot(&self) -> Vec<(String, ApprovalPattern)> {
+    pub(crate) fn patterns_snapshot(&self) -> Vec<(String, ApprovalPattern)> {
         let Ok(mut patterns) = self.patterns.lock() else {
             return Vec::new();
         };
@@ -402,7 +325,7 @@ impl JustificationManager {
     /// Forget every learned pattern, in memory and on disk. Unlike
     /// `persist_patterns` this does not merge with the on-disk file: an
     /// explicit clear must not resurrect merged entries.
-    pub fn clear_patterns(&self) -> Result<()> {
+    pub(crate) fn clear_patterns(&self) -> Result<()> {
         {
             let mut patterns = self
                 .patterns
@@ -460,37 +383,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_tool_justification_creation() {
-        let just = ToolJustification::new("read_file", "Need to understand code structure", &RiskLevel::Low)
-            .with_outcome("Will analyze the AST to provide better context");
-
-        assert_eq!(just.tool_name, "read_file");
-        assert!(just.reason.contains("understand"));
-        assert!(just.expected_outcome.is_some());
-    }
-
-    #[test]
-    fn test_justification_formatting() {
-        let just =
-            ToolJustification::new("run_command", "Execute build to check for compilation errors", &RiskLevel::High)
-                .with_outcome("Will produce build output for analysis");
-
-        let formatted = just.format_for_dialog();
-        assert!(formatted.iter().any(|l| l.contains("Agent Reasoning")));
-        assert!(formatted.iter().any(|l| l.contains("Expected Outcome")));
-        assert!(formatted.iter().any(|l| l.contains("Risk Level")));
-    }
-
-    #[test]
     fn test_approval_pattern_calculation() {
         let mut pattern = ApprovalPattern {
             tool_name: "read_file".to_owned(),
-            display_name: None,
             approve_count: 9,
             deny_count: 1,
             last_decision: Some(true),
-            recent_reason: None,
-            last_decision_at: None,
+            ..Default::default()
         };
 
         assert!((pattern.approval_rate() - 0.9).abs() < f32::EPSILON);
@@ -506,9 +405,9 @@ mod tests {
         let temp_dir = std::env::temp_dir().join(format!("vtcode_test_{}", std::process::id()));
         let manager = JustificationManager::new(temp_dir.clone());
 
-        manager.record_decision("read_file", Some("Read File"), true, None);
-        manager.record_decision("read_file", Some("Read File"), true, None);
-        manager.record_decision("read_file", Some("Read File"), false, None);
+        manager.record_decision("read_file", Some("Read File"), true);
+        manager.record_decision("read_file", Some("Read File"), true);
+        manager.record_decision("read_file", Some("Read File"), false);
 
         let pattern = manager.get_pattern("read_file").unwrap();
         assert_eq!(pattern.approve_count, 2);
@@ -525,12 +424,11 @@ mod tests {
         let now = 100 * crate::tool_policy::APPROVAL_CACHE_TTL_SECS;
         let mut pattern = ApprovalPattern {
             tool_name: "read_file".to_owned(),
-            display_name: None,
             approve_count: 9,
             deny_count: 1,
             last_decision: Some(true),
-            recent_reason: None,
             last_decision_at: Some(now - crate::tool_policy::APPROVAL_CACHE_TTL_SECS - 1),
+            ..Default::default()
         };
         assert!(!pattern.is_fresh(now), "past-TTL patterns are stale");
 
@@ -550,24 +448,19 @@ mod tests {
             "stale".to_owned(),
             ApprovalPattern {
                 tool_name: "stale".to_owned(),
-                display_name: None,
                 approve_count: 9,
-                deny_count: 0,
                 last_decision: Some(true),
-                recent_reason: None,
                 last_decision_at: Some(now - crate::tool_policy::APPROVAL_CACHE_TTL_SECS - 1),
+                ..Default::default()
             },
         );
         disk.insert(
             "legacy".to_owned(),
             ApprovalPattern {
                 tool_name: "legacy".to_owned(),
-                display_name: None,
                 approve_count: 9,
-                deny_count: 0,
                 last_decision: Some(true),
-                recent_reason: None,
-                last_decision_at: None,
+                ..Default::default()
             },
         );
 
@@ -582,19 +475,17 @@ mod tests {
     fn test_patterns_snapshot_prunes_stale_in_memory_entries() {
         let temp_dir = std::env::temp_dir().join(format!("vtcode_test_snapshot_{}", std::process::id()));
         let manager = JustificationManager::new(temp_dir.clone());
-        manager.record_decision("fresh", Some("Fresh"), true, None);
+        manager.record_decision("fresh", Some("Fresh"), true);
         {
             let mut patterns = manager.patterns.lock().expect("lock patterns");
             patterns.insert(
                 "stale".to_owned(),
                 ApprovalPattern {
                     tool_name: "stale".to_owned(),
-                    display_name: None,
                     approve_count: 9,
-                    deny_count: 0,
                     last_decision: Some(true),
-                    recent_reason: None,
                     last_decision_at: Some(0),
+                    ..Default::default()
                 },
             );
         }
@@ -611,8 +502,8 @@ mod tests {
         let temp_dir = std::env::temp_dir().join(format!("vtcode_test_{}", std::process::id()));
         let manager = JustificationManager::new(temp_dir.clone());
 
-        manager.record_decision("shell:key", Some("command `cargo test`"), true, None);
-        manager.record_decision("shell:key", Some("commands starting with `cargo`"), true, None);
+        manager.record_decision("shell:key", Some("command `cargo test`"), true);
+        manager.record_decision("shell:key", Some("commands starting with `cargo`"), true);
 
         let pattern = manager.get_pattern("shell:key").unwrap();
         assert_eq!(pattern.display_name.as_deref(), Some("commands starting with `cargo`"));

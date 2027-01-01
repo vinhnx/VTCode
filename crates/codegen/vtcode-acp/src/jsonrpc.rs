@@ -13,18 +13,18 @@ use serde_json::Value;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcRequest {
     /// Protocol version (always "2.0")
-    pub(crate) jsonrpc: String,
+    jsonrpc: String,
 
     /// Method name to invoke
-    pub(crate) method: String,
+    method: String,
 
     /// Method parameters (positional or named)
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) params: Option<Value>,
+    params: Option<Value>,
 
     /// Request ID for correlation (null for notifications)
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) id: Option<JsonRpcId>,
+    id: Option<JsonRpcId>,
 }
 
 /// JSON-RPC 2.0 response object
@@ -35,11 +35,11 @@ pub struct JsonRpcResponse {
 
     /// Result on success (mutually exclusive with error)
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) result: Option<Value>,
+    result: Option<Value>,
 
     /// Error on failure (mutually exclusive with result)
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) error: Option<JsonRpcError>,
+    error: Option<JsonRpcError>,
 
     /// Request ID this response corresponds to
     id: Option<JsonRpcId>,
@@ -49,10 +49,10 @@ pub struct JsonRpcResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcError {
     /// Error code (integer)
-    pub(crate) code: i32,
+    code: i32,
 
     /// Short error description
-    pub(crate) message: String,
+    message: String,
 
     /// Additional error data
     #[serde(skip_serializing_if = "Option::is_none")]

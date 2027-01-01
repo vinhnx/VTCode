@@ -13,7 +13,7 @@ pub struct SessionArchiveMetadata {
     pub debug_log_path: Option<String>,
     /// Names of skills loaded in this session
     #[serde(default)]
-    pub loaded_skills: Vec<String>,
+    pub(crate) loaded_skills: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prompt_cache_lineage_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -65,11 +65,11 @@ pub enum SessionContinuationRecommendedAction {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SessionContinuationMetadata {
-    pub exhaustion_reason: SessionContinuationExhaustionReason,
+    pub(crate) exhaustion_reason: SessionContinuationExhaustionReason,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_budget_usd_micros: Option<u64>,
+    pub(crate) max_budget_usd_micros: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub actual_cost_usd_micros: Option<u64>,
+    pub(crate) actual_cost_usd_micros: Option<u64>,
     #[serde(default)]
     pub summary_available: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -95,7 +95,7 @@ impl SessionContinuationMetadata {
         self.actual_cost_usd_micros.map(micros_to_usd)
     }
 
-    pub fn is_budget_limit(&self) -> bool {
+    pub(crate) fn is_budget_limit(&self) -> bool {
         matches!(self.exhaustion_reason, SessionContinuationExhaustionReason::MaxBudgetUsd)
     }
 }
@@ -150,17 +150,12 @@ impl SessionArchiveMetadata {
         self
     }
 
-    pub fn with_prompt_cache_lineage_id(mut self, lineage_id: impl Into<String>) -> Self {
-        self.prompt_cache_lineage_id = Some(lineage_id.into());
-        self
-    }
-
     pub fn with_external_thread_id(mut self, thread_id: impl Into<String>) -> Self {
         self.external_thread_id = Some(thread_id.into());
         self
     }
 
-    pub fn ensure_prompt_cache_lineage_id(mut self) -> Self {
+    pub(crate) fn ensure_prompt_cache_lineage_id(mut self) -> Self {
         if self.prompt_cache_lineage_id.is_none() {
             self.prompt_cache_lineage_id = Some(format!("lineage-{}", Uuid::new_v4()));
         }
@@ -172,18 +167,8 @@ impl SessionArchiveMetadata {
         self
     }
 
-    pub fn with_primary_agent(mut self, primary_agent: impl Into<String>) -> Self {
-        self.primary_agent = Some(primary_agent.into());
-        self
-    }
-
-    pub fn with_fork_mode(mut self, fork_mode: SessionForkMode) -> Self {
+    pub(crate) fn with_fork_mode(mut self, fork_mode: SessionForkMode) -> Self {
         self.fork_mode = Some(fork_mode);
-        self
-    }
-
-    pub fn with_continuation_metadata(mut self, continuation_metadata: Option<SessionContinuationMetadata>) -> Self {
-        self.continuation_metadata = continuation_metadata;
         self
     }
 
@@ -191,5 +176,20 @@ impl SessionArchiveMetadata {
         self.continuation_metadata
             .as_ref()
             .filter(|continuation| continuation.is_budget_limit())
+    }
+
+    pub fn with_primary_agent(mut self, primary_agent: impl Into<String>) -> Self {
+        self.primary_agent = Some(primary_agent.into());
+        self
+    }
+
+    pub fn with_prompt_cache_lineage_id(mut self, lineage_id: impl Into<String>) -> Self {
+        self.prompt_cache_lineage_id = Some(lineage_id.into());
+        self
+    }
+
+    pub fn with_continuation_metadata(mut self, continuation_metadata: Option<SessionContinuationMetadata>) -> Self {
+        self.continuation_metadata = continuation_metadata;
+        self
     }
 }

@@ -62,7 +62,7 @@ impl AsyncLineWriter {
     /// Spawns a background actor task that owns the file handle and performs
     /// all I/O via `spawn_blocking`. The file is created eagerly if it does
     /// not exist.
-    pub fn new(path: PathBuf) -> Result<Self> {
+    pub(crate) fn new(path: PathBuf) -> Result<Self> {
         Self::new_with_limits(
             path,
             defaults::DEFAULT_TRAJECTORY_LOG_CHANNEL_CAPACITY,
@@ -167,11 +167,6 @@ impl AsyncLineWriter {
             self.reserved_bytes.fetch_sub(bytes, Ordering::AcqRel);
             self.record_drop(bytes);
         }
-    }
-
-    /// Flush pending writes and wait for completion.
-    pub async fn flush(&self) {
-        let _ = self.flush_result().await;
     }
 
     /// Flush pending writes and report whether the batch reached the file.
@@ -359,7 +354,7 @@ mod tests {
 
         assert!(path.exists());
         writer.write_line("async setup".to_owned());
-        writer.flush().await;
+        writer.flush_result().await.expect("flush");
         assert_eq!(fs::read_to_string(path).expect("read log"), "async setup\n");
     }
 

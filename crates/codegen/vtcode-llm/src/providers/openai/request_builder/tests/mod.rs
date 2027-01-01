@@ -36,10 +36,6 @@ fn base_context<'a>(default_responses_include: Option<&'a [String]>) -> Response
         include_encrypted_reasoning: false,
         hosted_shell: None,
         include_structured_history_in_input: true,
-        preserve_structured_history_on_replay: false,
-        preserve_assistant_phase_on_replay: false,
-        reasoning_context: None,
-        safety_identifier: None,
         include_structured_output: true,
     }
 }

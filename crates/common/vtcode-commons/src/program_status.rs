@@ -40,7 +40,7 @@ pub enum InteractionKind {
 }
 
 impl InteractionKind {
-    pub const fn as_str(self) -> &'static str {
+    const fn as_str(self) -> &'static str {
         match self {
             Self::Permission => "permission",
             Self::Question => "question",
@@ -118,10 +118,10 @@ fn encode_text(text: &str, limit: usize) -> Result<String> {
 /// default-on emission skips them. Gate adapted from Codex
 /// (`codex-rs/tui/src/terminal_program_status.rs`, openai/codex#52725,
 /// Apache-2.0): absent or unparsable versions are treated as safe.
-pub const MIN_VTE_VERSION_WITH_SAFE_OSC: u32 = 5400;
+const MIN_VTE_VERSION_WITH_SAFE_OSC: u32 = 5400;
 
 /// Pure gate: whether a `VTE_VERSION` value permits unknown-OSC emission.
-pub fn vte_version_allows_unknown_osc(raw: Option<&str>) -> bool {
+fn vte_version_allows_unknown_osc(raw: Option<&str>) -> bool {
     let Some(raw) = raw else {
         return true;
     };
@@ -145,7 +145,7 @@ const MAX_ITERM21337_DETAIL_CHARS: usize = 200;
 /// the empty report instead); only the label/color pair travels. Mapping
 /// adapted from Codex (`codex-rs/tui/src/terminal_program_status.rs`,
 /// openai/codex#52725, Apache-2.0).
-pub fn iterm21337_status(state: ProgramState) -> (&'static str, &'static str) {
+fn iterm21337_status(state: ProgramState) -> (&'static str, &'static str) {
     match state {
         ProgramState::Idle | ProgramState::Done | ProgramState::Error | ProgramState::Clear => ("Idle", "#00d75f"),
         ProgramState::Working => ("Working", "#ff9500"),
@@ -183,7 +183,7 @@ fn sanitize_iterm21337_detail(detail: &str) -> String {
 
 /// Pure gate: 21337 is iTerm2-proprietary, so only direct iTerm2 sessions
 /// (no multiplexer or GNU screen between the program and the emulator).
-pub fn should_emit_iterm21337(iterm_session: bool, tmux_session: bool, screen_session: bool) -> bool {
+fn should_emit_iterm21337(iterm_session: bool, tmux_session: bool, screen_session: bool) -> bool {
     iterm_session && !tmux_session && !screen_session
 }
 
@@ -230,11 +230,11 @@ pub fn encode_conemu94(progress: ConEmuProgress) -> String {
 ///
 /// Older Ghostty parses `OSC 9` as a notification, so unversioned or
 /// unparsable versions fail closed (no emission).
-pub const MIN_GHOSTTY_VERSION_WITH_CONEMU94: (u32, u32) = (1, 2);
+const MIN_GHOSTTY_VERSION_WITH_CONEMU94: (u32, u32) = (1, 2);
 
 /// Pure gate: whether a `TERM_PROGRAM_VERSION` value permits `OSC 9;4`.
 /// Compares only the leading `major.minor` pair; anything else fails closed.
-pub fn ghostty_version_allows_conemu94(raw: Option<&str>) -> bool {
+fn ghostty_version_allows_conemu94(raw: Option<&str>) -> bool {
     let Some(raw) = raw else {
         return false;
     };
@@ -252,7 +252,7 @@ pub fn ghostty_version_allows_conemu94(raw: Option<&str>) -> bool {
 ///
 /// Everywhere else `OSC 9` may mean notifications (iTerm2, older Ghostty),
 /// so this is default-deny: unknown terminals never receive the sequence.
-pub fn should_emit_conemu94(windows_terminal: bool, conemu: bool, ghostty_supported: bool) -> bool {
+fn should_emit_conemu94(windows_terminal: bool, conemu: bool, ghostty_supported: bool) -> bool {
     windows_terminal || conemu || ghostty_supported
 }
 

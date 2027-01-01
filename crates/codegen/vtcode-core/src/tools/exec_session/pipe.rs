@@ -40,7 +40,7 @@ pub(crate) fn create_live_spool_file(workspace_root: &Path, session_id: &str) ->
 }
 
 impl PipeSessionRecord {
-    pub(crate) fn new(
+    fn new(
         metadata: VTCodeExecSession,
         handle: Arc<ProcessHandle>,
         output: Arc<PipeOutputBuffer>,
@@ -117,7 +117,7 @@ impl PipeSessionManager {
             .args(args.clone())
             .env(env)
             .stdin_mode(stdin_mode)
-            .lossless_output(true);
+            .lossless_output();
         let spawned = spawn_pipe_process_with_options(opts)
             .await
             .with_context(|| format!("failed to spawn pipe session '{session_id}'"))?;

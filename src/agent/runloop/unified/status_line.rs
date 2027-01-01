@@ -29,7 +29,7 @@ pub(crate) struct InputStatusState {
     pub(crate) context_tokens: Option<usize>,
     pub(crate) context_limit_tokens: Option<usize>,
     pub(crate) context_remaining_tokens: Option<usize>,
-    pub(crate) is_cancelling: bool,
+
     pub(crate) is_blocked: bool,
     pub(crate) clock: Option<String>,
     // Dynamic context discovery status
@@ -413,7 +413,7 @@ pub(crate) async fn update_input_status_if_changed(
 
 fn auto_status_layout(state: &InputStatusState) -> BottomStatusLayout {
     let right_components =
-        auto_status_components(state.thread_context.as_deref(), state.is_cancelling, state.spooled_files_count, state);
+        auto_status_components(state.thread_context.as_deref(), false, state.spooled_files_count, state);
     let right = right_components
         .into_iter()
         .filter(|component| {

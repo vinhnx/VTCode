@@ -102,10 +102,9 @@ pub(crate) fn render_slash_palette(session: &mut Session, frame: &mut Frame<'_>,
         });
     let hints = slash_palette_hints(session);
     let sections = SharedListPanelSections {
-        header: Vec::new(),
-        info: Vec::new(),
         search: search_line,
         footer: hints.clone(),
+        ..Default::default()
     };
     let mut model = StaticRowsListPanelModel {
         rows: rendered_rows,
@@ -442,7 +441,6 @@ const IMMEDIATE_SUBMIT_COMMANDS: &[&str] = &[
     "/login",
     "/logout",
     "/auth",
-    "/refresh-oauth",
     "/resume",
     "/continue",
     "/fork",
@@ -564,9 +562,6 @@ mod tests {
         assert!(should_submit_immediately_from_palette(&session));
 
         session.set_input("/auth".to_string());
-        assert!(should_submit_immediately_from_palette(&session));
-
-        session.set_input("/refresh-oauth".to_string());
         assert!(should_submit_immediately_from_palette(&session));
 
         session.set_input("/compact".to_string());

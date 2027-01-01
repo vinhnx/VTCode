@@ -127,7 +127,7 @@ impl DesktopView {
             panel = panel.child(error_alert("composer-error", error.clone(), &colors));
         }
         if let Some(interaction) = self.interaction_panel.interaction.clone() {
-            panel = panel.child(self.render_interaction(&interaction, window, cx));
+            panel = panel.child(self.render_interaction(&interaction, cx));
         }
 
         let draft_ready = !self.composer_panel.composer.read(cx).value().trim().is_empty();

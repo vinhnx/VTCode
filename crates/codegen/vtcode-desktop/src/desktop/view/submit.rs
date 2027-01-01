@@ -312,13 +312,7 @@ impl DesktopView {
         self.interaction_panel.interaction_immediate_choice_id = None;
     }
 
-    pub(super) fn submit_interaction(
-        &mut self,
-        choice_ids: Vec<String>,
-        cancelled: bool,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn submit_interaction(&mut self, choice_ids: Vec<String>, cancelled: bool, cx: &mut Context<Self>) {
         if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
@@ -388,13 +382,8 @@ impl DesktopView {
             session_id: interaction.session_id,
             turn_id: interaction.turn_id,
             interaction_id: interaction.interaction_id,
-            choice_id: None,
-            choice_ids: Vec::new(),
-            choice_id_groups: Vec::new(),
-            text: None,
-            answer_texts: Vec::new(),
-            cancelled: false,
             hotkey: Some(protocol::InteractionHotkey::LaunchEditor),
+            ..Default::default()
         };
         self.send_interaction_response(response, true, cx);
     }
@@ -421,13 +410,7 @@ impl DesktopView {
         cx.notify();
     }
 
-    pub(super) fn choose_interaction_option(
-        &mut self,
-        step_index: usize,
-        choice_id: String,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn choose_interaction_option(&mut self, step_index: usize, choice_id: String, cx: &mut Context<Self>) {
         if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
@@ -480,7 +463,7 @@ impl DesktopView {
     /// This reuses the exact selection state pointer clicks write, so the
     /// checked row, the Confirm button and arrow keys can never disagree.
     /// Digits keep their immediate-commit contract; arrows only select.
-    pub(super) fn move_interaction_choice(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn move_interaction_choice(&mut self, down: bool, cx: &mut Context<Self>) {
         if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
@@ -515,7 +498,7 @@ impl DesktopView {
         };
         if let Some(choice) = choices.get(next) {
             self.reveal_interaction_choice(next, cx);
-            self.choose_interaction_option(step_index, choice.id.clone(), window, cx);
+            self.choose_interaction_option(step_index, choice.id.clone(), cx);
         }
     }
 
@@ -553,7 +536,7 @@ impl DesktopView {
 
     /// Submit the highlighted immediate choice (mouse selection, else the
     /// service default). Digit shortcuts bypass this and commit directly.
-    pub(super) fn confirm_immediate_choice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn confirm_immediate_choice(&mut self, cx: &mut Context<Self>) {
         if self.interaction_panel.pending_interaction_response.is_some() {
             return;
         }
@@ -570,7 +553,7 @@ impl DesktopView {
         let Some(choice_id) = self.effective_immediate_choice_id() else {
             return;
         };
-        self.submit_interaction(vec![choice_id], false, window, cx);
+        self.submit_interaction(vec![choice_id], false, cx);
     }
 
     /// The row Confirm submits: the mouse selection when it still names a
@@ -736,7 +719,7 @@ impl DesktopView {
                 cx.notify();
                 return;
             }
-            self.submit_interaction(Vec::new(), false, window, cx);
+            self.submit_interaction(Vec::new(), false, cx);
             return;
         }
         if !interaction
@@ -761,7 +744,7 @@ impl DesktopView {
                 cx.notify();
                 return;
             }
-            self.submit_interaction(selections, false, window, cx);
+            self.submit_interaction(selections, false, cx);
         } else {
             self.show_interaction_step(self.interaction_panel.interaction_step_index + 1, window, cx);
         }

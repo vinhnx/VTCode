@@ -18,7 +18,7 @@ pub(super) fn extract_command_line(args: &serde_json::Value) -> Option<String> {
 /// One-line surfaces must still identify the executed arguments, so this
 /// keeps both ends of a long command instead of dropping everything after the
 /// program name.
-pub(super) fn compact_command_preview(args: &serde_json::Value, workspace_root: Option<&Path>) -> Option<String> {
+fn compact_command_preview(args: &serde_json::Value, workspace_root: Option<&Path>) -> Option<String> {
     display_command_text(args)
         .map(|command| relativize_command_paths(&command, workspace_root))
         .map(|command| command_headline_single_line(&command, RAN_COMMAND_FIRST_WIDTH))
@@ -123,7 +123,7 @@ pub(super) fn value_has_content(value: &serde_json::Value) -> bool {
     }
 }
 
-pub(super) const STRUCTURED_COMMAND_OUTPUT_FIELDS: &[&str] = &[
+const STRUCTURED_COMMAND_OUTPUT_FIELDS: &[&str] = &[
     "output",
     "stdout",
     "stderr",
@@ -134,7 +134,7 @@ pub(super) const STRUCTURED_COMMAND_OUTPUT_FIELDS: &[&str] = &[
     "exit_code",
 ];
 
-pub(super) const COMPACT_COMMAND_ARTIFACT_FIELDS: &[&str] = &[
+const COMPACT_COMMAND_ARTIFACT_FIELDS: &[&str] = &[
     "generated_files",
     "json_result",
     "modified_files",
@@ -145,7 +145,7 @@ pub(super) const COMPACT_COMMAND_ARTIFACT_FIELDS: &[&str] = &[
     "artifacts",
 ];
 
-pub(super) fn structured_command_context(output: &serde_json::Value) -> Option<String> {
+fn structured_command_context(output: &serde_json::Value) -> Option<String> {
     let object = output.as_object()?;
     let metadata = object
         .iter()
@@ -269,12 +269,7 @@ pub(super) fn append_capture_status_line(
 }
 
 /// Record the tool-call summary line ("• Ran ...") to the transcript only.
-pub(super) fn record_summary_line(
-    name: &str,
-    args: &serde_json::Value,
-    _output: &serde_json::Value,
-    _command_success: bool,
-) {
+pub(super) fn record_summary_line(name: &str, args: &serde_json::Value) {
     let action_label = if tool_intent::is_command_run_tool_call(name, args) {
         "Run command"
     } else {

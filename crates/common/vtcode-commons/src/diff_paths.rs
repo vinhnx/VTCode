@@ -194,28 +194,12 @@ pub fn looks_like_diff_content(content: &str) -> bool {
     false
 }
 
-/// Parse unified diff hunk header starts from `@@ -old,+new @@`.
-pub fn parse_hunk_starts(line: &str) -> Option<(usize, usize)> {
-    let trimmed = line.trim_end();
-    let rest = trimmed.strip_prefix("@@ -")?;
-    let mut parts = rest.split_whitespace();
-    let old_part = parts.next()?;
-    let new_part = parts.next()?;
-    if !new_part.starts_with('+') {
-        return None;
-    }
-
-    let old_start = old_part.split(',').next()?.parse::<usize>().ok()?;
-    let new_start = new_part.trim_start_matches('+').split(',').next()?.parse::<usize>().ok()?;
-    Some((old_start, new_start))
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         is_apply_patch_header_line, is_diff_addition_line, is_diff_deletion_line, is_diff_header_line,
         is_diff_new_file_marker_line, is_diff_old_file_marker_line, is_prose_language_hint, language_hint_from_path,
-        looks_like_diff_content, parse_diff_git_path, parse_diff_marker_path, parse_hunk_starts,
+        looks_like_diff_content, parse_diff_git_path, parse_diff_marker_path,
     };
 
     #[test]
@@ -255,12 +239,6 @@ mod tests {
     fn infers_language_hint_from_extension() {
         assert_eq!(language_hint_from_path("src/main.RS").as_deref(), Some("rs"));
         assert_eq!(language_hint_from_path("Makefile"), None);
-    }
-
-    #[test]
-    fn parses_hunk_starts() {
-        assert_eq!(parse_hunk_starts("@@ -536,4 +540,5 @@"), Some((536, 540)));
-        assert_eq!(parse_hunk_starts("not a hunk"), None);
     }
 
     #[test]

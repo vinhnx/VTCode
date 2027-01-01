@@ -1,9 +1,7 @@
-use std::borrow::Cow;
-
 use hashbrown::HashSet;
 
 use anyhow::Result;
-use vtcode_core::config::constants::{model_helpers, models};
+use vtcode_core::config::constants::model_helpers;
 use vtcode_core::config::models::{ModelId, Provider};
 use vtcode_core::llm::lightweight_model_choices;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
@@ -28,43 +26,6 @@ pub(crate) fn prompt_model(renderer: &mut AnsiRenderer, provider: Provider, defa
             )?;
             prompt_model_text(renderer, provider, default_model, &options)
         }
-    }
-}
-
-/// Newest top-tier model id for providers with a curated flagship ladder,
-/// falling back to the pinned constant (identical by anti-rot test).
-fn flagship_or(provider: Provider, fallback: &'static str) -> &'static str {
-    match ModelId::latest_flagship(provider).map(|model| model.as_str()) {
-        Some(Cow::Borrowed(id)) => id,
-        _ => fallback,
-    }
-}
-
-pub(crate) fn default_model_for_provider(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Gemini => models::google::DEFAULT_MODEL,
-        Provider::OpenAI => flagship_or(Provider::OpenAI, models::openai::DEFAULT_MODEL),
-        Provider::Anthropic => flagship_or(Provider::Anthropic, models::anthropic::DEFAULT_MODEL),
-        Provider::Copilot => models::copilot::DEFAULT_MODEL,
-        Provider::DeepSeek => models::deepseek::DEFAULT_MODEL,
-        Provider::Meta => models::meta::DEFAULT_MODEL,
-        Provider::HuggingFace => models::huggingface::DEFAULT_MODEL,
-        Provider::OpenRouter => models::openrouter::DEFAULT_MODEL,
-        Provider::Ollama => models::ollama::DEFAULT_MODEL,
-        Provider::OllamaCloud => models::ollama::DEFAULT_CLOUD_MODEL,
-        Provider::LmStudio => models::lmstudio::DEFAULT_MODEL,
-        Provider::LlamaCpp => models::llamacpp::DEFAULT_MODEL,
-        Provider::Moonshot => models::moonshot::DEFAULT_MODEL,
-        Provider::ZAI => models::zai::DEFAULT_MODEL,
-        Provider::Minimax => models::minimax::DEFAULT_MODEL,
-        Provider::MiMo => models::mimo::DEFAULT_MODEL,
-        Provider::Mistral => models::mistral::MISTRAL_LARGE_3,
-        Provider::Qwen => models::qwen::DEFAULT_MODEL,
-        Provider::StepFun => models::stepfun::DEFAULT_MODEL,
-        Provider::XAI => models::xai::DEFAULT_MODEL,
-        Provider::NVIDIA => models::nvidia::DEFAULT_MODEL,
-        Provider::MergeGateway => models::merge_gateway::DEFAULT_MODEL,
-        Provider::Vercel => models::vercel::DEFAULT_MODEL,
     }
 }
 

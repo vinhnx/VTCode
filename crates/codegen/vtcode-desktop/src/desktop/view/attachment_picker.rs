@@ -74,7 +74,7 @@ pub(super) fn read_attachment(root: &Path, path: &Path) -> Result<vtcode_desktop
 
 impl DesktopView {
     /// Choose files in the native picker. They attach like dropped files.
-    pub(super) fn attach_files(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn attach_files(&mut self, cx: &mut Context<Self>) {
         if self.attachment_panel.attachments_picker_open || self.session_load.session_request.is_some() {
             return;
         }

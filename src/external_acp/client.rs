@@ -29,15 +29,15 @@ use super::preset::PresetSpec;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{agent} does not support {feature}")]
 pub(crate) struct Unadvertised {
-    pub(crate) agent: &'static str,
-    pub(crate) feature: &'static str,
+    agent: &'static str,
+    feature: &'static str,
 }
 
 /// What the agent reported during `initialize`.
 #[derive(Debug, Clone)]
 pub(crate) struct NegotiatedAgent {
     pub(crate) info: Option<Implementation>,
-    pub(crate) capabilities: AgentCapabilities,
+    capabilities: AgentCapabilities,
     pub(crate) auth_methods: Vec<AuthMethod>,
 }
 

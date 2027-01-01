@@ -40,7 +40,7 @@ fn canonical_tool(tool: &str) -> Option<&'static str> {
 /// Return human-readable violations of `task`'s process/efficiency
 /// expectations for one attempt. An empty result means every declared
 /// expectation held (or the task declares none).
-pub fn grade_attempt(task: &EvalTask, result: &EvalRunResult) -> Vec<String> {
+pub(crate) fn grade_attempt(task: &EvalTask, result: &EvalRunResult) -> Vec<String> {
     let mut violations = Vec::new();
     let trace = result.trace_summary.as_ref();
     // Skipped malformed lines (unparseable or over the analyzer's line cap)

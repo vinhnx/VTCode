@@ -217,9 +217,8 @@ pub(super) fn load_cli_agents(value: &JsonValue) -> Result<Vec<SubagentSpec>> {
             isolation,
             aliases,
             source: SubagentSource::Cli,
-            file_path: None,
             warnings,
-            tool_policy_overrides: BTreeMap::new(),
+            ..Default::default()
         });
     }
 

@@ -108,17 +108,9 @@ mod tests {
                 Ok(LLMStreamEvent::Token { delta: "world".to_string() }),
                 Ok(LLMStreamEvent::Completed {
                     response: Box::new(LLMResponse {
-                        content: None,
                         model: "gpt-5.2-codex".to_string(),
-                        tool_calls: None,
-                        usage: None,
                         finish_reason: FinishReason::Stop,
-                        reasoning: None,
-                        reasoning_details: None,
-                        organization_id: None,
-                        request_id: None,
-                        tool_references: Vec::new(),
-                        compaction: None,
+                        ..Default::default()
                     }),
                 }),
             ])))
@@ -194,17 +186,9 @@ mod tests {
                 }),
                 Ok(NormalizedStreamEvent::Done {
                     response: Box::new(LLMResponse {
-                        content: None,
                         model: "gpt-5.2-codex".to_string(),
-                        tool_calls: None,
-                        usage: None,
                         finish_reason: FinishReason::Stop,
-                        reasoning: None,
-                        reasoning_details: None,
-                        organization_id: None,
-                        request_id: None,
-                        tool_references: Vec::new(),
-                        compaction: None,
+                        ..Default::default()
                     }),
                 }),
             ])))

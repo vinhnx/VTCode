@@ -20,11 +20,12 @@ use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineListSelection, ListOv
 use super::overlay_prompt::{OverlayWaitOutcome, show_overlay_and_wait};
 use super::state::{CtrlCState, QuitIntent};
 use crate::agent::runloop::ui_list::{self, Tone};
+use crate::agent::runloop::unified::turn::Session;
 
 /// Hard cap for any single probe; a timeout is `Unknown`, never idle.
 const ASSESS_TIMEOUT: Duration = Duration::from_secs(2);
 /// Bounded exec probe width. Counts beyond the cap read as `cap+`.
-pub(crate) const QUIT_EXEC_PROBE_CAP: usize = 64;
+const QUIT_EXEC_PROBE_CAP: usize = 64;
 
 /// Dialog answers. Namespaced so a queued answer is never mistaken for
 /// another surface's selection.
@@ -98,19 +99,12 @@ pub(crate) enum QuitAssessment {
 impl QuitAssessment {
     /// Idle quits keep the historic immediate behavior; work and
     /// unknown both require the explicit destructive choice.
-    pub(crate) fn needs_confirmation(&self) -> bool {
+    fn needs_confirmation(&self) -> bool {
         match self {
             Self::Known(summary) => summary.has_work(),
             Self::Unknown { .. } => true,
         }
     }
-}
-
-/// The user's quit decision after assessment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum QuitDecision {
-    Stay,
-    Quit,
 }
 
 fn plural(count: usize) -> &'static str {
@@ -194,10 +188,7 @@ pub(crate) fn quit_confirm_request(assessment: &QuitAssessment) -> TransientRequ
             ),
         ],
         selected: Some(InlineListSelection::ConfigAction(QUIT_STAY_ACTION.into())),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     })
 }
 
@@ -215,7 +206,7 @@ fn quit_action_from_submission(submission: vtcode_ui::tui::app::TransientSubmiss
 /// callback-recorded intent and this funnel share one generation.
 /// Idle commits immediately; otherwise the confirmation dialog decides.
 /// Without inline UI the text equivalent applies: warn once, and a
-/// repeated quit intent commits.
+/// repeated quit intent commits. Returns whether the session quits.
 pub(crate) async fn run_quit_guard<S>(
     handle: &InlineHandle,
     session: &mut S,
@@ -223,24 +214,24 @@ pub(crate) async fn run_quit_guard<S>(
     ctrl_c_state: &Arc<CtrlCState>,
     ctrl_c_notify: &Arc<Notify>,
     assessment: QuitAssessment,
-) -> Result<QuitDecision>
+) -> Result<bool>
 where
     S: UiSession + ?Sized,
 {
     let intent = ctrl_c_state.request_quit_intent();
     let generation = match intent {
-        QuitIntent::AlreadyConfirmed => return Ok(QuitDecision::Quit),
+        QuitIntent::AlreadyConfirmed => return Ok(true),
         QuitIntent::Requested { generation } | QuitIntent::AlreadyPending { generation } => generation,
     };
     if matches!(intent, QuitIntent::AlreadyPending { .. }) && ctrl_c_state.is_quit_dialog_open() {
         // The open dialog owns the decision; never stack a second one.
-        return Ok(QuitDecision::Stay);
+        return Ok(false);
     }
 
     if !assessment.needs_confirmation() {
         ctrl_c_state.clear_quit_text_warned();
         let _ = ctrl_c_state.confirm_quit(generation);
-        return Ok(QuitDecision::Quit);
+        return Ok(true);
     }
 
     if !renderer.supports_inline_ui() {
@@ -250,7 +241,7 @@ where
         // never commits here because the warning has not shown yet.
         if ctrl_c_state.quit_text_ever_warned() {
             let _ = ctrl_c_state.confirm_quit(generation);
-            return Ok(QuitDecision::Quit);
+            return Ok(true);
         }
         ctrl_c_state.mark_quit_text_warned(generation);
         let _ = ctrl_c_state.cancel_quit(generation);
@@ -260,7 +251,7 @@ where
             renderer.line(MessageStyle::Warning, &line)?;
         }
         renderer.line(MessageStyle::Info, "Run exit again to stop the work and quit, or keep working.")?;
-        return Ok(QuitDecision::Stay);
+        return Ok(false);
     }
 
     ctrl_c_state.set_quit_dialog_open(true);
@@ -289,43 +280,37 @@ where
     match outcome {
         OverlayWaitOutcome::Submitted(action) if action == QUIT_STOP_ACTION => {
             let _ = ctrl_c_state.confirm_quit(generation);
-            Ok(QuitDecision::Quit)
+            Ok(true)
         }
         // Second quit keypress while the dialog stood open: the
         // documented emergency escape, distinct from Enter/Esc.
         OverlayWaitOutcome::Exit => {
             ctrl_c_state.force_quit();
-            Ok(QuitDecision::Quit)
+            Ok(true)
         }
         _ => {
             let _ = ctrl_c_state.cancel_quit(generation);
-            Ok(QuitDecision::Stay)
+            Ok(false)
         }
     }
 }
 
-/// Assess then decide in one call, for funnels that already hold the
-/// registry (slash commands, inline-event driver boundary).
-pub(crate) async fn guarded_quit_decision<S>(
-    handle: &InlineHandle,
-    session: &mut S,
-    renderer: &mut AnsiRenderer,
-    ctrl_c_state: &Arc<CtrlCState>,
-    ctrl_c_notify: &Arc<Notify>,
-    registry: Option<&vtcode_core::tools::registry::ToolRegistry>,
-    active_turn: bool,
-    queued_inputs: usize,
-) -> Result<QuitDecision>
-where
-    S: UiSession + ?Sized,
-{
-    // Record the intent before assessing: from here on the driver
-    // holds queued dispatch, so work admitted between the probe and
-    // the decision cannot escape the warning. The guard's own intent
-    // recording coalesces onto this generation.
-    let _ = ctrl_c_state.request_quit_intent();
-    let assessment = assess_quit_work(registry, active_turn, queued_inputs).await;
-    run_quit_guard(handle, session, renderer, ctrl_c_state, ctrl_c_notify, assessment).await
+/// Ask the user to confirm a quit if it would lose work. Returns whether the
+/// session quits.
+pub(crate) async fn confirm_quit(s: &mut Session<'_>) -> Result<bool> {
+    // Record the intent before assessing: from here on queued prompts are held,
+    // so work admitted between the probe and the decision cannot escape the
+    // warning. The guard's own intent recording joins this generation.
+    let _ = s.ctrl_c_state.request_quit_intent();
+    s.flush_queue();
+    let assessment = assess_quit_work(Some(&s.tool_registry), false, s.ctrl_c_state.visible_queued_count()).await;
+    let quit =
+        run_quit_guard(&s.handle, &mut s.session, &mut s.renderer, &s.ctrl_c_state, &s.ctrl_c_notify, assessment)
+            .await?;
+    if quit {
+        s.renderer.line(MessageStyle::Info, "✓")?;
+    }
+    Ok(quit)
 }
 
 /// Hand a quit keypress that closed an idle prompt back to the interaction

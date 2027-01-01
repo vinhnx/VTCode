@@ -19,13 +19,13 @@ use anyhow::{Context, Result, bail};
 use vtcode_commons::utils::calculate_sha256;
 
 /// Maximum directory entries (files, links, subdirectories) hashed per skill.
-pub const MAX_DIGEST_ENTRIES: usize = 2_000;
+const MAX_DIGEST_ENTRIES: usize = 2_000;
 
 /// Maximum total file bytes hashed per skill.
-pub const MAX_DIGEST_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_DIGEST_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Maximum directory nesting below the skill root.
-pub const MAX_DIGEST_DEPTH: usize = 16;
+const MAX_DIGEST_DEPTH: usize = 16;
 
 /// A skill fingerprint plus the exact `SKILL.md` bytes it covered.
 #[derive(Debug, Clone, PartialEq, Eq)]

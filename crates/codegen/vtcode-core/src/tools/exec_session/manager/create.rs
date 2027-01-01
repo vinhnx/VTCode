@@ -216,9 +216,7 @@ impl ExecSessionManager {
         working_dir: PathBuf,
         size: PtySize,
         extra_env: HashMap<String, String>,
-        zsh_exec_bridge: Option<ZshExecBridgeSession>,
         trusted_env: HashMap<String, String>,
-        sandbox_active: bool,
     ) -> Result<VTCodeExecSession> {
         self.create_pty_session_with_launch_mode(
             session_id,
@@ -226,9 +224,9 @@ impl ExecSessionManager {
             working_dir,
             size,
             extra_env,
-            zsh_exec_bridge,
+            None,
             trusted_env,
-            sandbox_active,
+            false,
             ExecSessionLaunchMode::ManagedBackground,
         )
         .await

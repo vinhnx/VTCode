@@ -20,7 +20,6 @@ pub(crate) use render::{
     PaintedHint, inline_editor_for_step, modal_list_item_lines, render_modal_body, render_modal_list,
     render_wizard_modal_body, render_wizard_tabs,
 };
-pub use state::{
-    ModalKeyModifiers, ModalListItem, ModalListKeyResult, ModalListState, ModalSearchState, ModalState,
-    WizardModalState, WizardStepState, is_divider_title,
-};
+pub(crate) use state::ModalKeyModifiers;
+pub(crate) use state::ModalListKeyResult;
+pub use state::{ModalListItem, ModalListState, ModalSearchState, ModalState, WizardModalState, WizardStepState};

@@ -204,10 +204,9 @@ async fn critical_path_defers_mcp_init_until_hydrate() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical =
-        initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-mcp-defer", None)
-            .await
-            .expect("critical session");
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
+        .await
+        .expect("critical session");
     let manager = critical.async_mcp_manager.clone().expect("MCP manager when enabled");
     assert!(
         !manager.has_initialization_task(),
@@ -290,10 +289,9 @@ async fn hydrate_replaces_critical_seed_prompt_and_fills_tools() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical =
-        initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-hydrate", None)
-            .await
-            .expect("critical session");
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
+        .await
+        .expect("critical session");
     assert!(
         critical.tools.read().await.is_empty(),
         "critical path must leave model tools empty for first-frame deferral"
@@ -353,7 +351,7 @@ async fn hydrate_reuses_critical_discovery_for_controller() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-reuse", None)
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
         .await
         .expect("critical session");
     complete_session_registry(&mut critical, &runtime_config, Some(&cfg), false, false, None, "test-reuse", None)
@@ -426,7 +424,7 @@ async fn hydrated_interactive_tool_names(cfg: &VTCodeConfig, session_id: &str) -
         "test-key".to_string(),
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
-    let mut critical = initialize_session_critical(&runtime_config, Some(cfg), false, false, None, session_id, None)
+    let mut critical = initialize_session_critical(&runtime_config, Some(cfg), None)
         .await
         .expect("critical session");
     complete_session_registry(&mut critical, &runtime_config, Some(cfg), false, false, None, session_id, None)
@@ -534,10 +532,9 @@ async fn critical_path_defers_policy_manager_to_hydrate() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical =
-        initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-defer-policy", None)
-            .await
-            .expect("critical session");
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
+        .await
+        .expect("critical session");
     assert!(critical.tool_registry.is_none(), "critical path must not build a tool registry before first paint");
 
     let mut context_manager = ContextManager::new(
@@ -593,10 +590,9 @@ async fn critical_path_defers_update_and_release_notes_to_hydrate() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical =
-        initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-defer-update", None)
-            .await
-            .expect("critical session");
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
+        .await
+        .expect("critical session");
     // First-paint path must not pay update-cache / release-notes file I/O.
     // Only an in-memory preflight notice (if present) may appear here.
     let preflight = crate::updater::get_preflight_notice();
@@ -879,26 +875,9 @@ fn test_primary_agent_spec(name: &str) -> SubagentSpec {
         name: name.to_string(),
         description: format!("{name} description"),
         prompt: format!("{name} instructions"),
-        tools: None,
-        disallowed_tools: Vec::new(),
-        model: None,
-        color: None,
-        reasoning_effort: None,
         permissions: AgentPermissionsConfig::new(PermissionDefault::Deny),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: AgentMode::Primary,
-        max_turns: None,
-        nickname_candidates: Vec::new(),
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
-        aliases: Vec::new(),
         source: SubagentSource::ProjectVtcode,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: BTreeMap::new(),
+        ..Default::default()
     }
 }

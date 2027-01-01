@@ -12,11 +12,10 @@
 pub mod capabilities;
 pub mod error;
 pub mod jsonrpc;
-pub mod permissions;
+mod permissions;
 pub mod reports;
 pub mod session;
 pub mod tooling;
-mod tooling_provider;
 pub mod transport;
 pub mod workspace;
 mod zed;

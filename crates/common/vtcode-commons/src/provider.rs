@@ -17,7 +17,7 @@ pub use external_acp::ExternalAcpPresetId;
 /// This is intentionally not a [`Provider`] variant: it selects an auth and
 /// transport route, not a model gateway. Config code that branches on the
 /// string must reference this constant rather than re-spelling it.
-pub const CODEX_PROVIDER_ID: &str = "codex";
+pub(crate) const CODEX_PROVIDER_ID: &str = "codex";
 
 /// Whether `provider` routes the session to an external agent harness (the
 /// Codex app-server sidecar or an external ACP preset) rather than to a model
@@ -88,110 +88,160 @@ pub enum Provider {
     Vercel,
 }
 
+/// The fixed facts about one provider.
+struct ProviderInfo {
+    /// Canonical lowercase name, used in configuration and as the catalog key.
+    name: &'static str,
+    /// Other accepted lowercase spellings.
+    aliases: &'static [&'static str],
+    label: &'static str,
+    /// Empty when the provider has no API key variable.
+    api_key_env: &'static str,
+    platform_url: Option<&'static str>,
+}
+
+const fn info(
+    name: &'static str,
+    aliases: &'static [&'static str],
+    label: &'static str,
+    api_key_env: &'static str,
+    platform_url: Option<&'static str>,
+) -> ProviderInfo {
+    ProviderInfo { name, aliases, label, api_key_env, platform_url }
+}
+
 impl Provider {
-    /// Case-insensitive canonical name match against this provider's
-    /// accepted spellings. Single source of truth for string-matching call
-    /// sites; exhaustively matched so a new variant forces the alias list
-    /// to be written (a silent `false` would be drift).
-    pub fn name_matches(&self, candidate: &str) -> bool {
-        let normalized = candidate.to_lowercase();
-        self.aliases().contains(&normalized.as_str())
+    /// Every supported provider.
+    pub const ALL: [Provider; 23] = [
+        Provider::OpenAI,
+        Provider::Anthropic,
+        Provider::Copilot,
+        Provider::Minimax,
+        Provider::MiMo,
+        Provider::Mistral,
+        Provider::Gemini,
+        Provider::DeepSeek,
+        Provider::Meta,
+        Provider::HuggingFace,
+        Provider::OpenRouter,
+        Provider::Ollama,
+        Provider::OllamaCloud,
+        Provider::LmStudio,
+        Provider::LlamaCpp,
+        Provider::Moonshot,
+        Provider::ZAI,
+        Provider::Qwen,
+        Provider::StepFun,
+        Provider::XAI,
+        Provider::NVIDIA,
+        Provider::MergeGateway,
+        Provider::Vercel,
+    ];
+
+    const fn info(self) -> ProviderInfo {
+        match self {
+            Provider::OpenAI => {
+                info("openai", &[], "OpenAI", "OPENAI_API_KEY", Some("https://platform.openai.com/api-keys"))
+            }
+            Provider::Anthropic => {
+                info("anthropic", &[], "Anthropic", "ANTHROPIC_API_KEY", Some("https://console.anthropic.com"))
+            }
+            Provider::Copilot => info("copilot", &[], "GitHub Copilot", "", None),
+            Provider::Minimax => {
+                info("minimax", &[], "MiniMax", "MINIMAX_API_KEY", Some("https://platform.minimax.io/docs"))
+            }
+            Provider::MiMo => info(
+                "mimo",
+                &[],
+                "Xiaomi MiMo",
+                "MIMO_API_KEY",
+                Some("https://platform.xiaomimimo.com/docs/en-US/welcome"),
+            ),
+            Provider::Mistral => info("mistral", &[], "Mistral", "MISTRAL_API_KEY", Some("https://console.mistral.ai")),
+            Provider::Gemini => {
+                info("gemini", &["google"], "Gemini", "GEMINI_API_KEY", Some("https://aistudio.google.com/app/apikey"))
+            }
+            Provider::DeepSeek => {
+                info("deepseek", &[], "DeepSeek", "DEEPSEEK_API_KEY", Some("https://platform.deepseek.com"))
+            }
+            Provider::Meta => {
+                info("meta", &["meta-ai"], "Meta AI", "META_API_KEY", Some("https://developer.meta.com/ai/models"))
+            }
+            Provider::HuggingFace => {
+                info("huggingface", &[], "Hugging Face", "HF_TOKEN", Some("https://huggingface.co/settings/tokens"))
+            }
+            Provider::OpenRouter => info(
+                "openrouter",
+                &[],
+                "OpenRouter",
+                "OPENROUTER_API_KEY",
+                Some("https://openrouter.ai/api/v1/auth/keys"),
+            ),
+            Provider::Ollama => info("ollama", &[], "Ollama", "OLLAMA_API_KEY", None),
+            Provider::OllamaCloud => info(
+                "ollama-cloud",
+                &["ollamacloud", "ollama_cloud"],
+                "Ollama Cloud",
+                "OLLAMA_API_KEY",
+                Some("https://ollama.com"),
+            ),
+            Provider::LmStudio => info("lmstudio", &["lm-studio", "lm_studio"], "LM Studio", "LMSTUDIO_API_KEY", None),
+            Provider::LlamaCpp => info(
+                "llamacpp",
+                &["llama.cpp", "llama-cpp", "llama_cpp", "llama.app", "llama-app"],
+                "llama.cpp",
+                "LLAMACPP_API_KEY",
+                None,
+            ),
+            Provider::Moonshot => {
+                info("moonshot", &[], "Moonshot", "MOONSHOT_API_KEY", Some("https://platform.kimi.ai/console/api-keys"))
+            }
+            Provider::ZAI => info("zai", &[], "Z.AI", "ZAI_API_KEY", Some("https://z.ai/docs")),
+            Provider::Qwen => info("qwen", &[], "Qwen", "QWEN_API_KEY", Some("https://dashscope.console.aliyun.com")),
+            Provider::StepFun => {
+                info("stepfun", &[], "StepFun", "STEPFUN_API_KEY", Some("https://platform.stepfun.com"))
+            }
+            Provider::XAI => info("xai", &[], "xAI", "XAI_API_KEY", Some("https://docs.x.ai")),
+            Provider::NVIDIA => {
+                info("nvidia", &["nvidia-nim"], "NVIDIA", "NVIDIA_API_KEY", Some("https://build.nvidia.com"))
+            }
+            Provider::MergeGateway => info(
+                "merge-gateway",
+                &["merge_gateway", "mergegateway"],
+                "Merge Gateway",
+                "MERGE_GATEWAY_API_KEY",
+                Some("https://dashboard.merge.dev"),
+            ),
+            Provider::Vercel => info(
+                "vercel",
+                &["vercel-ai-gateway", "ai-gateway"],
+                "Vercel AI Gateway",
+                "AI_GATEWAY_API_KEY",
+                Some("https://vercel.com/docs/ai-gateway/getting-started"),
+            ),
+        }
     }
 
-    /// Accepted lowercase spellings of this provider. In lockstep with
-    /// `FromStr::from_str` and `AsRef::as_ref`; both must stay inside this
-    /// list so a parse alias is always also a match alias.
-    fn aliases(self) -> &'static [&'static str] {
-        match self {
-            Provider::Gemini => &["gemini", "google"],
-            Provider::OpenAI => &["openai"],
-            Provider::Anthropic => &["anthropic"],
-            Provider::Copilot => &["copilot"],
-            Provider::DeepSeek => &["deepseek"],
-            Provider::Meta => &["meta", "meta-ai"],
-            Provider::OpenRouter => &["openrouter"],
-            Provider::Ollama => &["ollama"],
-            Provider::OllamaCloud => &["ollama-cloud", "ollamacloud", "ollama_cloud"],
-            Provider::LmStudio => &["lmstudio", "lm-studio", "lm_studio"],
-            Provider::LlamaCpp => &[
-                "llamacpp",
-                "llama.cpp",
-                "llama-cpp",
-                "llama_cpp",
-                "llama.app",
-                "llama-app",
-            ],
-            Provider::Moonshot => &["moonshot"],
-            Provider::ZAI => &["zai"],
-            Provider::Minimax => &["minimax"],
-            Provider::MiMo => &["mimo"],
-            Provider::Mistral => &["mistral"],
-            Provider::HuggingFace => &["huggingface"],
-            Provider::Qwen => &["qwen"],
-            Provider::StepFun => &["stepfun"],
-            Provider::XAI => &["xai"],
-            Provider::NVIDIA => &["nvidia", "nvidia-nim"],
-            Provider::MergeGateway => &["merge-gateway", "merge_gateway", "mergegateway"],
-            Provider::Vercel => &["vercel", "vercel-ai-gateway", "ai-gateway"],
-        }
+    /// Canonical lowercase name.
+    pub const fn name(self) -> &'static str {
+        self.info().name
+    }
+
+    /// Whether `candidate` is this provider's name or one of its aliases, ignoring case.
+    pub fn name_matches(&self, candidate: &str) -> bool {
+        let info = self.info();
+        candidate.eq_ignore_ascii_case(info.name)
+            || info.aliases.iter().any(|alias| candidate.eq_ignore_ascii_case(alias))
     }
 
     /// Get the default API key environment variable for this provider
     pub fn default_api_key_env(&self) -> &'static str {
-        match self {
-            Provider::Gemini => "GEMINI_API_KEY",
-            Provider::OpenAI => "OPENAI_API_KEY",
-            Provider::Anthropic => "ANTHROPIC_API_KEY",
-            Provider::Copilot => "",
-            Provider::DeepSeek => "DEEPSEEK_API_KEY",
-            Provider::Meta => "META_API_KEY",
-            Provider::OpenRouter => "OPENROUTER_API_KEY",
-            Provider::Ollama => "OLLAMA_API_KEY",
-            Provider::OllamaCloud => "OLLAMA_API_KEY",
-            Provider::LmStudio => "LMSTUDIO_API_KEY",
-            Provider::LlamaCpp => "LLAMACPP_API_KEY",
-            Provider::Moonshot => "MOONSHOT_API_KEY",
-            Provider::ZAI => "ZAI_API_KEY",
-            Provider::Minimax => "MINIMAX_API_KEY",
-            Provider::MiMo => "MIMO_API_KEY",
-            Provider::Mistral => "MISTRAL_API_KEY",
-            Provider::HuggingFace => "HF_TOKEN",
-            Provider::Qwen => "QWEN_API_KEY",
-            Provider::StepFun => "STEPFUN_API_KEY",
-            Provider::XAI => "XAI_API_KEY",
-            Provider::NVIDIA => "NVIDIA_API_KEY",
-            Provider::MergeGateway => "MERGE_GATEWAY_API_KEY",
-            Provider::Vercel => "AI_GATEWAY_API_KEY",
-        }
+        self.info().api_key_env
     }
 
     /// Get all supported providers
     pub fn all_providers() -> Vec<Provider> {
-        vec![
-            Provider::OpenAI,
-            Provider::Anthropic,
-            Provider::Copilot,
-            Provider::Minimax,
-            Provider::MiMo,
-            Provider::Mistral,
-            Provider::Gemini,
-            Provider::DeepSeek,
-            Provider::Meta,
-            Provider::HuggingFace,
-            Provider::OpenRouter,
-            Provider::Ollama,
-            Provider::OllamaCloud,
-            Provider::LmStudio,
-            Provider::LlamaCpp,
-            Provider::Moonshot,
-            Provider::ZAI,
-            Provider::Qwen,
-            Provider::StepFun,
-            Provider::XAI,
-            Provider::NVIDIA,
-            Provider::MergeGateway,
-            Provider::Vercel,
-        ]
+        Self::ALL.to_vec()
     }
 
     /// Providers in model-picker display order: frontier labs first, then the
@@ -222,31 +272,7 @@ impl Provider {
 
     /// Human-friendly label for display purposes
     pub fn label(&self) -> &'static str {
-        match self {
-            Provider::Gemini => "Gemini",
-            Provider::OpenAI => "OpenAI",
-            Provider::Anthropic => "Anthropic",
-            Provider::Copilot => "GitHub Copilot",
-            Provider::DeepSeek => "DeepSeek",
-            Provider::Meta => "Meta AI",
-            Provider::OpenRouter => "OpenRouter",
-            Provider::Ollama => "Ollama",
-            Provider::OllamaCloud => "Ollama Cloud",
-            Provider::LmStudio => "LM Studio",
-            Provider::LlamaCpp => "llama.cpp",
-            Provider::Moonshot => "Moonshot",
-            Provider::ZAI => "Z.AI",
-            Provider::Minimax => "MiniMax",
-            Provider::MiMo => "Xiaomi MiMo",
-            Provider::Mistral => "Mistral",
-            Provider::HuggingFace => "Hugging Face",
-            Provider::Qwen => "Qwen",
-            Provider::StepFun => "StepFun",
-            Provider::XAI => "xAI",
-            Provider::NVIDIA => "NVIDIA",
-            Provider::MergeGateway => "Merge Gateway",
-            Provider::Vercel => "Vercel AI Gateway",
-        }
+        self.info().label
     }
 
     pub fn is_dynamic(&self) -> bool {
@@ -277,91 +303,19 @@ impl Provider {
     }
 
     pub fn platform_url(&self) -> Option<&'static str> {
-        match self {
-            Provider::Gemini => Some("https://aistudio.google.com/app/apikey"),
-            Provider::OpenAI => Some("https://platform.openai.com/api-keys"),
-            Provider::Anthropic => Some("https://console.anthropic.com"),
-            Provider::Copilot => None,
-            Provider::DeepSeek => Some("https://platform.deepseek.com"),
-            Provider::Meta => Some("https://developer.meta.com/ai/models"),
-            Provider::OpenRouter => Some("https://openrouter.ai/api/v1/auth/keys"),
-            Provider::Ollama => None,
-            Provider::OllamaCloud => Some("https://ollama.com"),
-            Provider::LmStudio => None,
-            Provider::LlamaCpp => None,
-            Provider::Moonshot => Some("https://platform.kimi.ai/console/api-keys"),
-            Provider::ZAI => Some("https://z.ai/docs"),
-            Provider::Minimax => Some("https://platform.minimax.io/docs"),
-            Provider::MiMo => Some("https://platform.xiaomimimo.com/docs/en-US/welcome"),
-            Provider::Mistral => Some("https://console.mistral.ai"),
-            Provider::HuggingFace => Some("https://huggingface.co/settings/tokens"),
-            Provider::Qwen => Some("https://dashscope.console.aliyun.com"),
-            Provider::StepFun => Some("https://platform.stepfun.com"),
-            Provider::XAI => Some("https://docs.x.ai"),
-            Provider::NVIDIA => Some("https://build.nvidia.com"),
-            Provider::MergeGateway => Some("https://dashboard.merge.dev"),
-            Provider::Vercel => Some("https://vercel.com/docs/ai-gateway/getting-started"),
-        }
+        self.info().platform_url
     }
 }
 
 impl fmt::Display for Provider {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Provider::Gemini => write!(f, "gemini"),
-            Provider::OpenAI => write!(f, "openai"),
-            Provider::Anthropic => write!(f, "anthropic"),
-            Provider::Copilot => write!(f, "copilot"),
-            Provider::DeepSeek => write!(f, "deepseek"),
-            Provider::Meta => write!(f, "meta"),
-            Provider::OpenRouter => write!(f, "openrouter"),
-            Provider::Ollama => write!(f, "ollama"),
-            Provider::OllamaCloud => write!(f, "ollama-cloud"),
-            Provider::LmStudio => write!(f, "lmstudio"),
-            Provider::LlamaCpp => write!(f, "llamacpp"),
-            Provider::Moonshot => write!(f, "moonshot"),
-            Provider::ZAI => write!(f, "zai"),
-            Provider::Minimax => write!(f, "minimax"),
-            Provider::MiMo => write!(f, "mimo"),
-            Provider::Mistral => write!(f, "mistral"),
-            Provider::HuggingFace => write!(f, "huggingface"),
-            Provider::Qwen => write!(f, "qwen"),
-            Provider::StepFun => write!(f, "stepfun"),
-            Provider::XAI => write!(f, "xai"),
-            Provider::NVIDIA => write!(f, "nvidia"),
-            Provider::MergeGateway => write!(f, "merge-gateway"),
-            Provider::Vercel => write!(f, "vercel"),
-        }
+        f.write_str(self.name())
     }
 }
 
 impl AsRef<str> for Provider {
     fn as_ref(&self) -> &str {
-        match self {
-            Provider::Gemini => "gemini",
-            Provider::OpenAI => "openai",
-            Provider::Anthropic => "anthropic",
-            Provider::Copilot => "copilot",
-            Provider::DeepSeek => "deepseek",
-            Provider::Meta => "meta",
-            Provider::OpenRouter => "openrouter",
-            Provider::Ollama => "ollama",
-            Provider::OllamaCloud => "ollama-cloud",
-            Provider::LmStudio => "lmstudio",
-            Provider::LlamaCpp => "llamacpp",
-            Provider::Moonshot => "moonshot",
-            Provider::ZAI => "zai",
-            Provider::Minimax => "minimax",
-            Provider::MiMo => "mimo",
-            Provider::Mistral => "mistral",
-            Provider::HuggingFace => "huggingface",
-            Provider::Qwen => "qwen",
-            Provider::StepFun => "stepfun",
-            Provider::XAI => "xai",
-            Provider::NVIDIA => "nvidia",
-            Provider::MergeGateway => "merge-gateway",
-            Provider::Vercel => "vercel",
-        }
+        self.name()
     }
 }
 
@@ -369,32 +323,10 @@ impl FromStr for Provider {
     type Err = ProviderParseError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s.to_lowercase().as_str() {
-            "gemini" | "google" => Ok(Provider::Gemini),
-            "openai" => Ok(Provider::OpenAI),
-            "anthropic" => Ok(Provider::Anthropic),
-            "copilot" => Ok(Provider::Copilot),
-            "deepseek" => Ok(Provider::DeepSeek),
-            "meta" | "meta-ai" => Ok(Provider::Meta),
-            "openrouter" => Ok(Provider::OpenRouter),
-            "ollama" => Ok(Provider::Ollama),
-            "ollama-cloud" | "ollamacloud" | "ollama_cloud" => Ok(Provider::OllamaCloud),
-            "lmstudio" | "lm-studio" | "lm_studio" => Ok(Provider::LmStudio),
-            "llamacpp" | "llama.cpp" | "llama-cpp" | "llama_cpp" | "llama.app" | "llama-app" => Ok(Provider::LlamaCpp),
-            "moonshot" => Ok(Provider::Moonshot),
-            "zai" => Ok(Provider::ZAI),
-            "minimax" => Ok(Provider::Minimax),
-            "mimo" => Ok(Provider::MiMo),
-            "mistral" => Ok(Provider::Mistral),
-            "huggingface" => Ok(Provider::HuggingFace),
-            "qwen" => Ok(Provider::Qwen),
-            "stepfun" => Ok(Provider::StepFun),
-            "xai" => Ok(Provider::XAI),
-            "nvidia" | "nvidia-nim" => Ok(Provider::NVIDIA),
-            "merge-gateway" | "merge_gateway" | "mergegateway" => Ok(Provider::MergeGateway),
-            "vercel" | "vercel-ai-gateway" | "ai-gateway" => Ok(Provider::Vercel),
-            _ => Err(ProviderParseError::InvalidProvider(s.to_string())),
-        }
+        Self::ALL
+            .into_iter()
+            .find(|provider| provider.name_matches(s))
+            .ok_or_else(|| ProviderParseError::InvalidProvider(s.to_string()))
     }
 }
 

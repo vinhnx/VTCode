@@ -11,8 +11,8 @@ use vtcode_core::llm::provider as uni;
 use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::unified::turn::compaction::{
-    CompactionContext, CompactionOutcome, CompactionState, SessionMemoryEnvelopeUpdate,
-    compact_history_for_recovery_in_place,
+    CompactionContext, CompactionOutcome, CompactionRequest, CompactionState, SessionMemoryEnvelopeUpdate,
+    compact_history,
 };
 use crate::agent::runloop::unified::turn::context::last_user_message_index;
 
@@ -41,10 +41,10 @@ pub(super) async fn compact_before_tool_enabled_retry(
     } = request;
     let original_history_len = history.len();
     let preserve_from_index = current_turn_preserve_index(history, *turn_history_start_len);
-    let outcome = compact_history_for_recovery_in_place(
+    let outcome = compact_history(
         compaction_context,
         CompactionState::new(history, session_stats, context_manager).with_steering_update(steering_update),
-        preserve_from_index,
+        CompactionRequest::Recovery { preserve_from_index },
     )
     .await?;
 

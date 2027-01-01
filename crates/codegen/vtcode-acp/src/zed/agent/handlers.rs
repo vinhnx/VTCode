@@ -79,10 +79,8 @@ where
         )
         .on_receive_request(
             {
-                let agent = Arc::clone(&agent);
-                move |_req: AuthenticateRequest, request_cx: Responder<AuthenticateResponse>, _cx| {
-                    let agent = Arc::clone(&agent);
-                    async move { handle_authenticate(agent, request_cx).await }
+                move |_req: AuthenticateRequest, request_cx: Responder<AuthenticateResponse>, _cx| async move {
+                    handle_authenticate(request_cx).await
                 }
             },
             on_receive_request!(),
@@ -244,10 +242,7 @@ fn build_auth_methods() -> Vec<acp::AuthMethod> {
     ]
 }
 
-async fn handle_authenticate(
-    _agent: Arc<ZedAgent>,
-    request_cx: Responder<AuthenticateResponse>,
-) -> Result<(), SdkError> {
+async fn handle_authenticate(request_cx: Responder<AuthenticateResponse>) -> Result<(), SdkError> {
     request_cx.respond(AuthenticateResponse::default())
 }
 

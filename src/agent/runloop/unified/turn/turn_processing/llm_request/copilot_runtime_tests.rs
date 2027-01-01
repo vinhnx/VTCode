@@ -12,7 +12,6 @@ use vtcode_core::copilot::{
     CopilotObservedToolCall, CopilotObservedToolCallStatus, CopilotPermissionRequest, CopilotTerminalCreateRequest,
     CopilotTerminalEnvVar, CopilotToolCallResponse,
 };
-use vtcode_core::core::decision_tracker::DecisionTracker;
 use vtcode_core::core::trajectory::TrajectoryLogger;
 use vtcode_core::llm::provider::ToolDefinition;
 use vtcode_core::tools::registry::ToolRegistry;
@@ -25,7 +24,7 @@ use crate::agent::runloop::mcp_events::McpPanelState;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::run_loop_context::{HarnessTurnState, TurnId, TurnRunId};
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
-use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
+use crate::agent::runloop::unified::tool_pipeline::validation::unpaced;
 use crate::agent::runloop::unified::tool_routing::HitlDecision;
 use crate::agent::runloop::unified::turn::tool_outcomes::ToolFailureDiagnosis;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::LoopTracker;
@@ -259,10 +258,9 @@ async fn observed_tool_calls_emit_incremental_output_updates() {
     let mut session = create_headless_session();
     let handle = session.clone_inline_handle();
     let approval_recorder = ApprovalRecorder::new(workspace.clone());
-    let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
     let tool_permission_cache = Arc::new(RwLock::new(ToolPermissionCache::new()));
     let permissions_state = Arc::new(RwLock::new(vtcode_core::config::PermissionsConfig::default()));
-    let safety_validator = Arc::new(ToolCallSafetyValidator::new());
+    let safety_validator = unpaced(Arc::default());
     let ctrl_c_state = Arc::new(CtrlCState::new());
     let ctrl_c_notify = Arc::new(Notify::new());
     let traj = TrajectoryLogger::new(&workspace);
@@ -286,7 +284,6 @@ async fn observed_tool_calls_emit_incremental_output_updates() {
         &ctrl_c_notify,
         None,
         &approval_recorder,
-        &decision_ledger,
         &tool_permission_cache,
         &permissions_state,
         None,
@@ -369,10 +366,9 @@ async fn observed_shell_tool_calls_stream_into_inline_pty_ui() {
     };
     let handle = session.clone_inline_handle();
     let approval_recorder = ApprovalRecorder::new(workspace.clone());
-    let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
     let tool_permission_cache = Arc::new(RwLock::new(ToolPermissionCache::new()));
     let permissions_state = Arc::new(RwLock::new(vtcode_core::config::PermissionsConfig::default()));
-    let safety_validator = Arc::new(ToolCallSafetyValidator::new());
+    let safety_validator = unpaced(Arc::default());
     let ctrl_c_state = Arc::new(CtrlCState::new());
     let ctrl_c_notify = Arc::new(Notify::new());
     let traj = TrajectoryLogger::new(&workspace);
@@ -395,7 +391,6 @@ async fn observed_shell_tool_calls_stream_into_inline_pty_ui() {
         &ctrl_c_notify,
         None,
         &approval_recorder,
-        &decision_ledger,
         &tool_permission_cache,
         &permissions_state,
         None,
@@ -474,10 +469,9 @@ async fn copilot_terminal_sessions_bind_local_pty_output_and_release_cleanly() {
     let mut session = create_headless_session();
     let handle = session.clone_inline_handle();
     let approval_recorder = ApprovalRecorder::new(workspace.clone());
-    let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
     let tool_permission_cache = Arc::new(RwLock::new(ToolPermissionCache::new()));
     let permissions_state = Arc::new(RwLock::new(vtcode_core::config::PermissionsConfig::default()));
-    let safety_validator = Arc::new(ToolCallSafetyValidator::new());
+    let safety_validator = unpaced(Arc::default());
     let ctrl_c_state = Arc::new(CtrlCState::new());
     let ctrl_c_notify = Arc::new(Notify::new());
     let traj = TrajectoryLogger::new(&workspace);
@@ -501,7 +495,6 @@ async fn copilot_terminal_sessions_bind_local_pty_output_and_release_cleanly() {
         &ctrl_c_notify,
         None,
         &approval_recorder,
-        &decision_ledger,
         &tool_permission_cache,
         &permissions_state,
         None,
@@ -612,10 +605,9 @@ async fn vtcode_tool_calls_render_transcript_output_via_shared_pipeline() {
     let ctrl_c_state = Arc::new(CtrlCState::new());
     let ctrl_c_notify = Arc::new(Notify::new());
     let approval_recorder = ApprovalRecorder::new(workspace.clone());
-    let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
     let tool_permission_cache = Arc::new(RwLock::new(ToolPermissionCache::new()));
     let permissions_state = Arc::new(RwLock::new(vtcode_core::config::PermissionsConfig::default()));
-    let safety_validator = Arc::new(ToolCallSafetyValidator::new());
+    let safety_validator = unpaced(Arc::default());
     safety_validator.start_turn();
     let traj = TrajectoryLogger::new(&workspace);
     let mut harness_state =
@@ -639,7 +631,6 @@ async fn vtcode_tool_calls_render_transcript_output_via_shared_pipeline() {
         &ctrl_c_notify,
         None,
         &approval_recorder,
-        &decision_ledger,
         &tool_permission_cache,
         &permissions_state,
         None,
@@ -716,10 +707,9 @@ async fn copilot_allows_mutating_tool_calls_while_completion_verification_is_pen
     let ctrl_c_state = Arc::new(CtrlCState::new());
     let ctrl_c_notify = Arc::new(Notify::new());
     let approval_recorder = ApprovalRecorder::new(temp.path().to_path_buf());
-    let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
     let tool_permission_cache = Arc::new(RwLock::new(ToolPermissionCache::new()));
     let permissions_state = Arc::new(RwLock::new(vtcode_core::config::PermissionsConfig::default()));
-    let safety_validator = Arc::new(ToolCallSafetyValidator::new());
+    let safety_validator = unpaced(Arc::default());
     safety_validator.start_turn();
     let traj = TrajectoryLogger::new(temp.path());
     let mut harness_state =
@@ -758,7 +748,6 @@ async fn copilot_allows_mutating_tool_calls_while_completion_verification_is_pen
         &ctrl_c_notify,
         None,
         &approval_recorder,
-        &decision_ledger,
         &tool_permission_cache,
         &permissions_state,
         None,

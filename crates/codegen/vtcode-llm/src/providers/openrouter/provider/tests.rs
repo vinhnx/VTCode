@@ -1,14 +1,9 @@
-use super::super::stream_decoder::parse_usage_value;
 use super::*;
 use crate::provider::{LLMProvider, NormalizedStreamEvent};
-use crate::providers::openrouter::stream_decoder::parse_stream_payload;
 use vtcode_config::TimeoutsConfig;
 
-use crate::provider::FinishReason;
 use crate::provider::ToolDefinition;
-use crate::providers::ReasoningBuffer;
-use crate::providers::shared::NoopStreamTelemetry;
-use crate::providers::shared::{StreamFragment, extract_data_payload};
+use crate::providers::shared::extract_data_payload;
 use futures::StreamExt;
 use serde_json::json;
 use wiremock::matchers::{body_partial_json, method, path};
@@ -126,98 +121,10 @@ fn catalog_reasoning_capabilities_are_available_without_model_overrides() {
 }
 
 #[test]
-fn test_parse_stream_payload_chat_chunk() {
-    let payload = json!({
-        "choices": [{
-            "delta": {
-                "content": [
-                    {"type": "output_text", "text": "Hello"}
-                ]
-            }
-        }]
-    });
-
-    let mut aggregated = String::new();
-    let mut builders = Vec::new();
-    let mut reasoning = ReasoningBuffer::default();
-    let mut usage = None;
-    let mut finish_reason = FinishReason::Stop;
-    let telemetry = NoopStreamTelemetry;
-
-    let delta = parse_stream_payload(
-        &payload,
-        &mut aggregated,
-        &mut builders,
-        &mut reasoning,
-        &mut usage,
-        &mut finish_reason,
-        &telemetry,
-    );
-
-    let fragments = delta.expect("delta should exist").into_fragments();
-    assert_eq!(fragments, vec![StreamFragment::Content("Hello".to_string())]);
-    assert_eq!(aggregated, "Hello");
-    assert!(builders.is_empty());
-    assert!(usage.is_none());
-    assert!(reasoning.finalize().is_none());
-}
-
-#[test]
-fn test_parse_stream_payload_response_delta() {
-    let payload = json!({
-        "type": "response.delta",
-        "delta": {
-            "type": "output_text_delta",
-            "text": "Stream"
-        }
-    });
-
-    let mut aggregated = String::new();
-    let mut builders = Vec::new();
-    let mut reasoning = ReasoningBuffer::default();
-    let mut usage = None;
-    let mut finish_reason = FinishReason::Stop;
-    let telemetry = NoopStreamTelemetry;
-
-    let delta = parse_stream_payload(
-        &payload,
-        &mut aggregated,
-        &mut builders,
-        &mut reasoning,
-        &mut usage,
-        &mut finish_reason,
-        &telemetry,
-    );
-
-    let fragments = delta.expect("delta should exist").into_fragments();
-    assert_eq!(fragments, vec![StreamFragment::Content("Stream".to_string())]);
-    assert_eq!(aggregated, "Stream");
-}
-
-#[test]
 fn test_extract_data_payload_joins_multiline_events() {
     let event = ": keep-alive\n".to_string() + "data: {\"a\":1}\n" + "data: {\"b\":2}\n";
     let payload = extract_data_payload(&event);
     assert_eq!(payload.as_deref(), Some("{\"a\":1}\n{\"b\":2}"));
-}
-
-#[test]
-fn parse_usage_value_includes_cache_metrics() {
-    let value = json!({
-        "prompt_tokens": 120,
-        "completion_tokens": 80,
-        "total_tokens": 200,
-        "prompt_cache_read_tokens": 90,
-        "prompt_cache_write_tokens": 15
-    });
-
-    let usage = parse_usage_value(&value);
-    assert_eq!(usage.prompt_tokens, 120);
-    assert_eq!(usage.completion_tokens, 80);
-    assert_eq!(usage.total_tokens, 200);
-    assert_eq!(usage.cached_prompt_tokens, Some(90));
-    assert_eq!(usage.cache_read_tokens, Some(90));
-    assert_eq!(usage.cache_creation_tokens, Some(15));
 }
 
 #[tokio::test]
@@ -729,7 +636,7 @@ async fn generate_sends_attribution_when_enabled() {
     let provider = test_provider_with_attribution(
         &server.uri(),
         model_id,
-        OpenRouterAttributionConfig { enabled: true, referer: None, title: None },
+        OpenRouterAttributionConfig { enabled: true, ..Default::default() },
     );
 
     Mock::given(method("POST"))
@@ -791,7 +698,6 @@ async fn generate_uses_custom_attribution_override_vs_default() {
         Some("test-key".to_string()),
         Some(model_id.to_string()),
         Some(server.uri()),
-        None,
         None,
         None,
         None,

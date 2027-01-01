@@ -8,13 +8,13 @@ use crate::tui::core_tui::types::InlineTranscriptLine;
 
 const SEED_LINES: usize = 40;
 
-fn append_lines(session: &mut Session, lines: Vec<InlineTranscriptLine>) {
+fn append_lines(session: &mut AppSession, lines: Vec<InlineTranscriptLine>) {
     session.handle_command(InlineCommand::AppendLines { lines });
 }
 
 #[test]
 fn append_lines_appends_every_line_and_stays_at_bottom() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for index in 0..SEED_LINES {
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("{LABEL_PREFIX}-{index}"))]);
     }
@@ -57,7 +57,7 @@ fn append_lines_appends_every_line_and_stays_at_bottom() {
 
 #[test]
 fn append_lines_preserves_a_scrolled_view() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for index in 0..SEED_LINES {
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("{LABEL_PREFIX}-{index}"))]);
     }
@@ -93,7 +93,7 @@ fn append_lines_preserves_a_scrolled_view() {
 
 #[test]
 fn streaming_state_detects_agent_lines_inside_a_batch() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(!session.is_streaming_final_answer);
 
     append_lines(

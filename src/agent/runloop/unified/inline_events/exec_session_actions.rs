@@ -29,12 +29,7 @@ pub(crate) fn show_background_result(
 /// cannot keep the runloop loading and the composer locked. Background
 /// sessions are user-owned and stay untouched — unless the outstanding
 /// stop was forced ("stop means stop"), which tears down every session.
-pub(crate) async fn force_cancel(
-    renderer: &mut AnsiRenderer,
-    registry: Option<&ToolRegistry>,
-    exec_sessions: Option<&ExecSessionManager>,
-    forced: bool,
-) -> Result<()> {
+pub(crate) async fn force_cancel(renderer: &mut AnsiRenderer, registry: &ToolRegistry, forced: bool) -> Result<()> {
     renderer.line(
         MessageStyle::Status,
         if forced {
@@ -43,24 +38,12 @@ pub(crate) async fn force_cancel(
             "Force-cancelling foreground exec sessions..."
         },
     )?;
-    // Prefer the registry-owned path so force-cancelled mutating sessions
-    // retire their verification boundary instead of stranding it. The
-    // manager-direct path is the fallback when no registry is wired; it
-    // cannot observe verification bookkeeping.
-    let (stopped, closed, failed) = if let Some(registry) = registry {
-        if forced {
-            registry.force_cancel_all_sessions_and_observe_cleanup().await
-        } else {
-            registry.force_cancel_foreground_sessions_and_observe_cleanup().await
-        }
-    } else if let Some(exec_sessions) = exec_sessions {
-        if forced {
-            exec_sessions.force_cancel_all_sessions().await
-        } else {
-            exec_sessions.force_cancel_foreground_sessions().await
-        }
+    // The registry retires the verification boundary of each mutating session
+    // that it stops. The session manager alone would strand it.
+    let (stopped, closed, failed) = if forced {
+        registry.force_cancel_all_sessions_and_observe_cleanup().await
     } else {
-        return renderer.line(MessageStyle::Warning, "No exec session manager is available to force-cancel.");
+        registry.force_cancel_foreground_sessions_and_observe_cleanup().await
     };
     if stopped + closed + failed == 0 {
         renderer.line(MessageStyle::Info, "No foreground exec sessions to force-cancel.")?;
@@ -91,14 +74,10 @@ pub(crate) async fn force_cancel(
 pub(crate) async fn run(
     renderer: &mut AnsiRenderer,
     handle: &InlineHandle,
-    exec_sessions: Option<&ExecSessionManager>,
+    exec_sessions: &ExecSessionManager,
     session_id: &str,
     action: ExecSessionAction,
 ) -> Result<()> {
-    let Some(exec_sessions) = exec_sessions else {
-        return renderer.line(MessageStyle::Error, "Exec session manager is not available.");
-    };
-
     match action {
         ExecSessionAction::GracefulTerminate => {
             // Coordinate with the runloop's live backend state before
@@ -226,7 +205,7 @@ mod tests {
             (ExecSessionAction::GracefulTerminate, false),
             (ExecSessionAction::ForceTerminateOrClose, false),
         ] {
-            run(&mut renderer, &handle, Some(&exec_sessions), id, action).await.unwrap();
+            run(&mut renderer, &handle, &exec_sessions, id, action).await.unwrap();
             let mut closed = false;
             while let Ok(command) = commands.try_recv() {
                 closed |= matches!(command, InlineCommand::ShowTransient { .. } | InlineCommand::CloseTransient);

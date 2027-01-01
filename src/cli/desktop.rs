@@ -100,13 +100,13 @@ async fn handle_desktop_install() -> Result<()> {
 /// bypass for unnotarized apps, so the Privacy & Security route is the one
 /// that actually works, and users who miss it report the app as "broken".
 /// Shared by `desktop --install` and the update command's desktop step.
-pub(crate) fn print_gatekeeper_approval_notice() {
+fn print_gatekeeper_approval_notice() {
     print!("{}", gatekeeper_approval_notice());
 }
 
 /// Render the Gatekeeper approval notice. Kept separate from printing so the
 /// wording (and its required steps) has a direct unit test.
-pub(crate) fn gatekeeper_approval_notice() -> String {
+fn gatekeeper_approval_notice() -> String {
     let mut notice = String::new();
     notice.push('\n');
     notice.push_str(&format!("{}\n", "  ⚠  ONE-TIME macOS SECURITY STEP REQUIRED  ".on_yellow().black().bold()));

@@ -180,7 +180,7 @@ pub(crate) fn repeated_identical_failure(snapshot: &PlanningRecoverySnapshot) ->
 /// corrections. Total over [`PlanningResponseClass`] so a new class cannot
 /// silently fall back to debug formatting.
 #[must_use]
-pub(crate) fn response_class_noun(class: PlanningResponseClass) -> &'static str {
+fn response_class_noun(class: PlanningResponseClass) -> &'static str {
     match class {
         PlanningResponseClass::EmptyContent => "returned no content",
         PlanningResponseClass::ReasoningOnly => "returned private reasoning without final content",

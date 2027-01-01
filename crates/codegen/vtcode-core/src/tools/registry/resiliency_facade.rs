@@ -36,7 +36,7 @@ impl ToolRegistry {
         self.effective_timeout(category)
     }
 
-    pub(super) fn effective_timeout(&self, category: ToolTimeoutCategory) -> Option<Duration> {
+    fn effective_timeout(&self, category: ToolTimeoutCategory) -> Option<Duration> {
         let base = self.timeout_policy.read().ceiling_for(category);
         let adaptive = self.resiliency.lock().adaptive_timeout_ceiling.get(&category).copied();
 

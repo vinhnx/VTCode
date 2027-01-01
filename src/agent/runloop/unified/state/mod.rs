@@ -5,7 +5,7 @@ pub(crate) use preflight_recovery::{PREFLIGHT_CORRECTIVE_FOLLOW_UP_PREFIX, Prefl
 mod ctrl_c;
 #[cfg(test)]
 pub(crate) use ctrl_c::steer_entry_id;
-pub(crate) use ctrl_c::{CtrlCSignal, CtrlCState, MidTurnDialog, QuitIntent, steer_seq_from_entry_id};
+pub(crate) use ctrl_c::{ActiveTurn, CtrlCSignal, CtrlCState, MidTurnDialog, QuitIntent, steer_seq_from_entry_id};
 mod follow_up;
 #[cfg(test)]
 pub(crate) use follow_up::FollowUpPromptAction;
@@ -25,7 +25,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
-use vtcode_core::compaction::PrefireState;
 use vtcode_core::config::WorkspaceTrustLevel;
 use vtcode_core::core::agent::request_envelope::SessionRequestEnvelope;
 use vtcode_core::exec::events::Usage as HarnessUsage;
@@ -70,8 +69,6 @@ pub(crate) struct SessionStats {
     // Phase 4 Integration: Resilient execution components
     pub circuit_breaker: Arc<vtcode_core::tools::circuit_breaker::CircuitBreaker>,
     pub tool_health_tracker: Arc<vtcode_core::tools::health::ToolHealthTracker>,
-    pub rate_limiter: Arc<vtcode_core::tools::adaptive_rate_limiter::AdaptiveRateLimiter>,
-    pub validation_cache: Arc<vtcode_core::tools::validation_cache::ValidationCache>,
 
     /// Count of consecutive minimal follow-up prompts (e.g. "continue", "retry")
     follow_up_prompt_streak: usize,
@@ -173,12 +170,9 @@ pub(crate) struct SessionStats {
     /// expired. Shared with the headless session state; see
     /// [`RequestGapTracker`].
     request_gap: RequestGapTracker,
-    /// Prefire two-pass state: cached NOTE₁ for background pass-1.
-    pub prefire: PrefireState,
-    /// Auto-compaction suppression state: `SUPPRESS_NONE` allows compaction;
-    /// other values gate automatic compaction until cleared by success, model
-    /// switch, or explicit `/compact`.
-    pub auto_compact_suppressed: u8,
+    /// Set when automatic compaction fails. Blocks further attempts until a
+    /// success, a model switch, or an explicit `/compact`.
+    pub auto_compact_suppressed: bool,
     /// Composition of the session's first assembled LLM request. Captured once
     /// so the exit summary can surface the per-call harness tax (instructions
     /// + tool schemas) without re-reading the trajectory log.
@@ -434,10 +428,10 @@ impl SessionStats {
         self.recent_touched_files.clear();
         self.stop_reason = None;
         self.request_gap = RequestGapTracker::default();
-        self.prefire = PrefireState::default();
-        self.auto_compact_suppressed = vtcode_core::compaction::SUPPRESS_NONE;
+        self.auto_compact_suppressed = false;
     }
 
+    #[cfg(test)]
     pub(crate) fn previous_response_id_for(&self, provider: &str, model: &str) -> Option<String> {
         self.previous_response_chain_for(provider, model)
             .map(|chain| chain.response_id.clone())
@@ -515,7 +509,7 @@ impl SessionStats {
         self.last_auto_permission_denial.as_ref()
     }
 
-    pub(crate) fn reset_auto_permission_review_state(&mut self) {
+    fn reset_auto_permission_review_state(&mut self) {
         self.auto_permission_consecutive_denials = 0;
         self.auto_permission_total_denials = 0;
         self.auto_permission_prompt_fallback = false;

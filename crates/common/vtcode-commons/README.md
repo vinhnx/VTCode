@@ -33,7 +33,7 @@ See `docs/modules/vtcode_commons_reference.md` for ready-to-use adapters.
 | `fs`                                               | Filesystem utilities                                               |
 | `http`                                             | HTTP client helpers                                                |
 | `image`                                            | Image processing utilities                                         |
-| `llm`                                              | Core LLM types (`BackendKind`, `LLMError`, `LLMResponse`, `Usage`) |
+| `llm`                                              | Core LLM types (`LLMError`, `LLMResponse`, `Usage`) |
 | `paths`                                            | Path resolution traits and helpers                                 |
 | `sanitizer`                                        | Input sanitization                                                 |
 | `serde_helpers`                                    | Custom serde (de)serializers                                       |
@@ -58,7 +58,6 @@ See `docs/modules/vtcode_commons_reference.md` for ready-to-use adapters.
 
 ### LLM types
 
-- `BackendKind` – provider enum (OpenAI, Anthropic, Gemini, …)
 - `Usage` – token usage tracking
 
 ### Error classification

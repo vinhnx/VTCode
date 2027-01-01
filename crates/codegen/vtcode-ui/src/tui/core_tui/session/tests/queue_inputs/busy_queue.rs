@@ -3,7 +3,7 @@ use crate::tui::core_tui::session::config::BusyEnterBehavior;
 
 #[test]
 fn streaming_state_set_on_agent_append_pasted_message() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(!session.is_streaming_final_answer);
 
     session.handle_command(InlineCommand::AppendPastedMessage {
@@ -16,7 +16,7 @@ fn streaming_state_set_on_agent_append_pasted_message() {
 }
 #[test]
 fn busy_enter_queues_for_next_turn() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
     session.set_input("keep searching in docs/".to_string());
@@ -39,7 +39,7 @@ fn busy_enter_queues_for_next_turn() {
 }
 #[test]
 fn retained_foreground_session_queues_busy_composer() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
     session.set_input("start a new turn".to_string());
@@ -82,17 +82,8 @@ fn app_retained_foreground_session_queues_busy_composer() {
     assert_eq!(session.core.queued_input_labels(), vec!["queue while busy".to_string()]);
 }
 #[test]
-fn busy_enter_keeps_slash_commands_on_queue_path() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
-    set_busy_status(&mut session);
-    session.set_input("/model gpt-4o".to_string());
-
-    let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(matches!(event, Some(InlineEvent::QueueSubmit(value)) if value == "/model gpt-4o"));
-}
-#[test]
 fn busy_control_enter_queues_batchable_submission() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     set_busy_status(&mut session);
     session.set_input("keep searching in docs/".to_string());
 
@@ -114,7 +105,7 @@ fn busy_control_enter_queues_batchable_submission() {
 fn busy_control_enter_slash_stays_non_batchable() {
     // Asymmetric counterpart: slash commands clear the legacy batchable
     // marker; the shared drain dispatches every entry on its own turn.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     set_busy_status(&mut session);
     session.set_input("/model gpt-4o".to_string());
 
@@ -129,7 +120,7 @@ fn busy_control_enter_slash_stays_non_batchable() {
 }
 #[test]
 fn busy_tab_queues_batchable_submission() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     set_busy_status(&mut session);
     session.set_input("tabbed follow-up".to_string());
 
@@ -177,7 +168,7 @@ fn app_busy_plain_enter_queues_for_next_turn() {
 fn busy_plain_enter_queues_preserve_fifo_order() {
     // Asymmetric FIFO check: two distinct busy Enters must land oldest-first
     // so the first typed runs first after the current turn.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
 
@@ -203,7 +194,7 @@ fn busy_plain_enter_queues_preserve_fifo_order() {
 fn composer_status_yields_to_turn_activity_status() {
     // The active turn's own phase status owns the composer line; a queued
     // acknowledgement must not displace it.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     set_busy_status(&mut session);
     session.push_queued_input("queued follow-up".to_string());
 
@@ -218,7 +209,7 @@ fn composer_status_yields_to_turn_activity_status() {
 fn composer_status_hides_queued_acknowledgement_when_idle() {
     // Idle queues are already visible in the transcript overlay; the composer
     // line must not keep asserting a running turn.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_queued_input("idle queued draft".to_string());
 
     let text = session
@@ -234,7 +225,7 @@ fn composer_status_hides_queued_acknowledgement_when_idle() {
 fn composer_status_reports_single_queued_follow_up_while_busy() {
     // The active turn's own "Running tool: …" status is the reserved phase
     // acknowledgement, so it keeps priority over the queued preview.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
     session.set_input("check the failing test next".to_string());
@@ -252,7 +243,7 @@ fn composer_status_reports_queued_count_while_transcript_progress_owns_row() {
     // Reported gap: while the transcript loading row shows a progress phase
     // the composer keeps no runtime status text, so the queued follow-up
     // acknowledgement must still surface there.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
     session.handle_command(InlineCommand::UpdateProgress(vtcode_commons::ui_protocol::ProgressUpdate::Begin {
@@ -276,7 +267,7 @@ fn composer_status_reports_queued_count_while_transcript_progress_owns_row() {
 }
 #[test]
 fn composer_status_truncates_long_single_queued_follow_up() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Queue;
     set_busy_status(&mut session);
     session.handle_command(InlineCommand::UpdateProgress(vtcode_commons::ui_protocol::ProgressUpdate::Begin {
@@ -296,7 +287,7 @@ fn composer_status_truncates_long_single_queued_follow_up() {
 }
 #[test]
 fn composer_status_queued_acknowledgement_yields_to_configured_context() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     set_busy_status(&mut session);
     session.handle_command(InlineCommand::SetConfiguredInputStatus {
         left: Some("Configured context".to_string()),
@@ -315,7 +306,7 @@ fn composer_status_queued_acknowledgement_yields_to_configured_context() {
 fn queued_inputs_cap_keeps_newest() {
     // Asymmetric boundary: 260 pushes must keep the newest 256, dropping the
     // 4 oldest, so the optimistic overlay mirrors the authoritative cap.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for i in 0..260 {
         session.push_queued_input(format!("msg {i}"));
     }

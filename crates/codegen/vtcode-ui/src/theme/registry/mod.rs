@@ -16,8 +16,10 @@ use flavors::register_catppuccin_themes;
 
 #[cfg(test)]
 pub(crate) use suites::all_theme_definitions;
+pub(crate) use suites::available_theme_suites;
 pub(crate) use suites::theme_definition;
-pub use suites::{available_theme_suites, available_themes, theme_label, theme_suite_id, theme_suite_label};
+pub(crate) use suites::theme_suite_id;
+pub use suites::{available_themes, theme_label};
 
 static REGISTRY: LazyLock<HashMap<&'static str, ThemeDefinition>> = LazyLock::new(|| {
     let mut map = HashMap::new();
@@ -854,7 +856,7 @@ fn gpui_kit_alert(palette: &UiThemePalette) -> RgbColor {
 /// Keep the intended hue: first candidate that clears the configured contrast
 /// floor wins; otherwise the most readable candidate (the shared style
 /// pipeline then re-applies the floor with the foreground as fallback).
-pub(super) fn pick_readable_accent(candidates: &[RgbColor], palette: &UiThemePalette) -> RgbColor {
+fn pick_readable_accent(candidates: &[RgbColor], palette: &UiThemePalette) -> RgbColor {
     let floor = ui::THEME_MIN_CONTRAST_RATIO;
     if let Some(&readable) = candidates.iter().find(|&&c| contrast_ratio(c, palette.background) >= floor) {
         return readable;

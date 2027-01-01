@@ -2,7 +2,6 @@
 use crate::agent::runloop::unified::tool_pipeline::is_command_launch_tool_name;
 use anyhow::Result;
 use vtcode_core::config::constants::tools as tool_names;
-use vtcode_core::exec_policy::AskForApproval;
 use vtcode_core::llm::provider as uni;
 use vtcode_core::primary_agent::primary_agent_allows_tool;
 use vtcode_core::tools::recovery_guidance::{
@@ -13,22 +12,23 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use super::error_handling::tool_denial_diagnostic;
 use super::helpers::{check_is_argument_error, find_tool_response_after_last_assistant, is_tool_call_recorded};
-use crate::agent::runloop::unified::async_mcp_manager::approval_policy_from_human_in_the_loop;
+use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
 use crate::agent::runloop::unified::run_loop_context::{
     BudgetExhaustedMetrics, budget_kind, emit_budget_exhausted_metric,
 };
-use crate::agent::runloop::unified::tool_call_safety::invocation_id_from_call_id;
-use crate::agent::runloop::unified::tool_pipeline::validation::{SafetyValidationFailure, validate_tool_call_safety};
+use crate::agent::runloop::unified::tool_pipeline::validation::{
+    invocation_id_from_call_id, validate_tool_call_safety,
+};
 use crate::agent::runloop::unified::tool_routing::{
-    PreToolHookPhaseResult, ToolPermissionFlow, ensure_tool_permission_with_call_id,
+    PreToolHookPhaseResult, ToolPermissionFlow, ensure_tool_permission_with_call_id, run_pre_tool_hooks,
 };
 use crate::agent::runloop::unified::turn::context::{
-    PreparedAssistantToolCall, TOOL_NAME_NOT_CLEAN_IDENTIFIER_ERROR, TurnHandlerOutcome, TurnLoopResult,
-    TurnProcessingContext,
+    PreparedAssistantToolCall, TOOL_NAME_NOT_CLEAN_IDENTIFIER_ERROR, TurnContext, TurnHandlerOutcome, TurnLoopResult,
 };
 pub(crate) use looping::low_signal_family_key;
 use looping::maybe_apply_spool_read_offset_hint;
 pub(crate) use looping::{shell_failure_error_signature, shell_run_signature};
+use vtcode_core::tools::SafetyDecision;
 mod budget;
 pub(crate) mod computer_use;
 mod fallbacks;
@@ -73,7 +73,7 @@ pub(crate) use types::{PreparedToolCall, ToolOutcomeContext, ValidationResult};
 /// always fails preflight with `Missing required argument`. Session
 /// `session-vtcode-20261015T083154Z_961005-54191` burned 3 loops echoing it
 /// for `exec_command`/`task_tracker` before the circuit tripped.
-pub(crate) fn is_cleared_tool_input_echo(arguments: Option<&serde_json::Value>) -> bool {
+fn is_cleared_tool_input_echo(arguments: Option<&serde_json::Value>) -> bool {
     arguments.is_some_and(|args| args.get("cleared").and_then(serde_json::Value::as_str) == Some("tool_input"))
 }
 
@@ -137,7 +137,7 @@ fn is_policy_reject_phrase(lower: &str) -> bool {
 /// LLM-mistake rejects do not advance the circuit streak and never trip it;
 /// valid sibling calls in the same batch continue to execute.
 pub(crate) fn handle_preflight_failure(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     tool_name: &str,
     error: &str,
@@ -300,7 +300,7 @@ fn preflight_schema_correction(tool_name: &str, error: &str) -> String {
 /// the preflight circuit trips. These calls are intentionally not admitted or
 /// executed, but providers still require one tool response per assistant call.
 pub(crate) fn drain_preflight_circuit_responses(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     remaining_tool_calls: &[PreparedAssistantToolCall],
 ) {
     let failure_count = ctx.harness_state.consecutive_preflight_failures;
@@ -369,7 +369,7 @@ const BLOCKED_TOOL_RECOVERY_DIRECTIVE: &str = "Recovery: repeated tool calls wer
 /// pass. This is flushed after the current tool batch so the directive follows
 /// every tool response and remains valid for providers that require strict
 /// assistant/tool ordering.
-pub(crate) fn flush_interview_denial_recovery(ctx: &mut TurnProcessingContext<'_>) {
+pub(crate) fn flush_interview_denial_recovery(ctx: &mut TurnContext<'_>) {
     if !ctx.harness_state.take_interview_denial_recovery() {
         return;
     }
@@ -390,7 +390,7 @@ pub(crate) fn flush_interview_denial_recovery(ctx: &mut TurnProcessingContext<'_
 /// skipped-call responses) so the directive never lands between tool
 /// responses. Without this, the breaker hard-blocked the turn as `Blocked`,
 /// silently dropping approved-plan builds that the user had already approved.
-pub(crate) fn flush_preflight_circuit_recovery(ctx: &mut TurnProcessingContext<'_>) {
+pub(crate) fn flush_preflight_circuit_recovery(ctx: &mut TurnContext<'_>) {
     if !ctx.harness_state.take_preflight_circuit_recovery()
         || crate::agent::runloop::unified::stop_requests::stop_outcome(ctx.ctrl_c_state).is_some()
     {
@@ -410,7 +410,7 @@ pub(crate) fn flush_preflight_circuit_recovery(ctx: &mut TurnProcessingContext<'
 /// Convert a blocked-call fuse trip into one bounded, tool-free synthesis pass.
 /// This is flushed after all responses from the current assistant batch so a
 /// recovery directive is never interleaved with tool responses.
-pub(crate) fn flush_blocked_tool_recovery(ctx: &mut TurnProcessingContext<'_>) {
+pub(crate) fn flush_blocked_tool_recovery(ctx: &mut TurnContext<'_>) {
     if !ctx.harness_state.take_blocked_tool_recovery() {
         return;
     }
@@ -440,7 +440,7 @@ pub(crate) fn flush_blocked_tool_recovery(ctx: &mut TurnProcessingContext<'_>) {
 /// the blocked-call fuse trips. These calls are not admitted or executed, but
 /// providers still require one response per assistant tool call.
 pub(crate) fn drain_blocked_tool_recovery_responses(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     remaining_tool_calls: &[PreparedAssistantToolCall],
 ) {
     for tool_call in remaining_tool_calls {
@@ -448,10 +448,7 @@ pub(crate) fn drain_blocked_tool_recovery_responses(
     }
 }
 
-pub(crate) fn push_blocked_tool_recovery_response(
-    ctx: &mut TurnProcessingContext<'_>,
-    tool_call: &PreparedAssistantToolCall,
-) {
+fn push_blocked_tool_recovery_response(ctx: &mut TurnContext<'_>, tool_call: &PreparedAssistantToolCall) {
     let tool_name = tool_call.tool_name();
     let payload = serde_json::json!({
         "error": format!("Tool call '{tool_name}' was not executed because blocked-call recovery started."),
@@ -472,10 +469,7 @@ pub(crate) fn push_blocked_tool_recovery_response(
 /// shares its scan with the response upsert, so the backstop can only append:
 /// it never overwrites a legitimate response. Unrecorded ids are skipped, so
 /// the backstop can never create an orphan result either.
-pub(crate) fn reconcile_missing_tool_responses(
-    ctx: &mut TurnProcessingContext<'_>,
-    tool_calls: &[PreparedAssistantToolCall],
-) {
+pub(crate) fn reconcile_missing_tool_responses(ctx: &mut TurnContext<'_>, tool_calls: &[PreparedAssistantToolCall]) {
     let missing: Vec<&PreparedAssistantToolCall> = tool_calls
         .iter()
         .filter(|tool_call| {
@@ -520,7 +514,7 @@ pub(crate) fn reconcile_missing_tool_responses(
 /// responses of the current assistant message, never interleaved between them
 /// (which some provider adapters reject). No-op unless the wall-clock budget
 /// tripped this turn.
-pub(super) fn flush_budget_synthesis_directives(ctx: &mut TurnProcessingContext<'_>) {
+pub(super) fn flush_budget_synthesis_directives(ctx: &mut TurnContext<'_>) {
     if ctx.harness_state.take_wall_clock_directive_pending()
         && let Some(exhaustion) = ctx.harness_state.wall_clock_budget_exhaustion()
     {
@@ -602,7 +596,7 @@ pub(super) enum ValidationTransition {
 }
 
 pub(super) fn finalize_validation_result(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     tool_name: &str,
     args_val: &serde_json::Value,
@@ -641,18 +635,16 @@ pub(super) fn finalize_validation_result(
 }
 
 async fn run_safety_validation_loop(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     effective_args: &serde_json::Value,
 ) -> Result<Option<(ValidationResult, Option<String>)>> {
     let invocation_id = invocation_id_from_call_id(tool_call_id);
     match validate_tool_call_safety(ctx.safety_validator, canonical_tool_name, effective_args, invocation_id).await {
-        Ok(()) => Ok(None),
-        Err(SafetyValidationFailure::NeedsApproval(justification)) => {
-            Ok(Some((ValidationResult::Handled, Some(justification))))
-        }
-        Err(SafetyValidationFailure::Validation(err)) => {
+        SafetyDecision::Allow => Ok(None),
+        SafetyDecision::NeedsApproval(justification) => Ok(Some((ValidationResult::Handled, Some(justification)))),
+        SafetyDecision::Deny(err) => {
             ctx.renderer
                 .line(MessageStyle::Error, &format!("Safety validation failed: {err}"))?;
             ctx.push_rejected_tool_response(
@@ -668,13 +660,13 @@ async fn run_safety_validation_loop(
 
 #[cfg(test)]
 fn build_tool_permissions_context<'ctx, 'a>(
-    ctx: &'ctx mut TurnProcessingContext<'a>,
+    ctx: &'ctx mut TurnContext<'a>,
 ) -> crate::agent::runloop::unified::tool_routing::ToolPermissionsContext<'ctx, vtcode_ui::tui::app::InlineSession> {
     build_tool_permissions_context_with_safety(ctx, None)
 }
 
 fn build_tool_permissions_context_with_safety<'ctx, 'a>(
-    ctx: &'ctx mut TurnProcessingContext<'a>,
+    ctx: &'ctx mut TurnContext<'a>,
     safety_approval_justification: Option<&str>,
 ) -> crate::agent::runloop::unified::tool_routing::ToolPermissionsContext<'ctx, vtcode_ui::tui::app::InlineSession> {
     crate::agent::runloop::unified::tool_routing::ToolPermissionsContext {
@@ -687,25 +679,20 @@ fn build_tool_permissions_context_with_safety<'ctx, 'a>(
         ctrl_c_state: ctx.ctrl_c_state,
         ctrl_c_notify: ctx.ctrl_c_notify,
         hooks: ctx.lifecycle_hooks,
-        justification: None,
         approval_recorder: Some(ctx.approval_recorder.as_ref()),
-        decision_ledger: Some(ctx.decision_ledger),
         tool_permission_cache: Some(ctx.tool_permission_cache),
         permissions_state: Some(ctx.permissions_state),
         active_agent_permissions: ctx
             .vt_cfg
+            .as_ref()
             .and_then(|cfg| cfg.runtime_agent_permissions.as_ref())
             .or(Some(&ctx.active_primary_agent.active().permissions)),
-        approval_policy: ctx
-            .vt_cfg
-            .map(|cfg| cfg.security.human_in_the_loop)
-            .map(approval_policy_from_human_in_the_loop)
-            .unwrap_or(AskForApproval::OnRequest),
+        approval_prompts: ApprovalPrompts::from_config(ctx.vt_cfg.as_ref()),
         skip_confirmations: ctx.skip_confirmations,
-        permissions_config: ctx.vt_cfg.map(|cfg| &cfg.permissions),
+        permissions_config: ctx.vt_cfg.as_ref().map(|cfg| &cfg.permissions),
         auto_permission_runtime: Some(crate::agent::runloop::unified::run_loop_context::AutoPermissionRuntimeContext {
             config: ctx.config,
-            vt_cfg: ctx.vt_cfg,
+            vt_cfg: ctx.vt_cfg.as_ref(),
             provider_client: ctx.provider_client.as_mut(),
             working_history: ctx.working_history.as_slice(),
         }),
@@ -784,7 +771,6 @@ async fn handle_tool_call_inner<'a, 'b, 'tool>(
         tool_call_id.to_string(),
         &prepared.canonical_name,
         prepared.effective_args,
-        None,
         None,
     )
     .await?

@@ -111,7 +111,7 @@ pub struct Violation {
 impl Violation {
     /// Operational diagnostic for this violation. The correlation id is stable
     /// per kind and item so repeated reports replace one another.
-    pub fn diagnostic(&self) -> Diagnostic {
+    fn diagnostic(&self) -> Diagnostic {
         let code = self.kind.code();
         let subject = self.item_id.as_deref().unwrap_or("turn");
         Diagnostic {
@@ -150,9 +150,9 @@ impl Violation {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Admission {
     /// Repair events to emit before [`Admission::event`].
-    pub before: Vec<ThreadEvent>,
+    before: Vec<ThreadEvent>,
     /// The admitted event, or `None` when it was dropped as a duplicate.
-    pub event: Option<ThreadEvent>,
+    event: Option<ThreadEvent>,
     /// Violations found while admitting the event.
     pub violations: Vec<Violation>,
 }
@@ -193,7 +193,7 @@ impl Default for LifecycleGuard {
 }
 
 impl LifecycleGuard {
-    pub fn new(policy: RepairPolicy) -> Self {
+    fn new(policy: RepairPolicy) -> Self {
         Self {
             policy,
             phase: Phase::Idle,

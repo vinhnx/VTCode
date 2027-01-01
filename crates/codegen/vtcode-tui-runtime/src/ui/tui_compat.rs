@@ -68,7 +68,7 @@ pub fn inline_theme_from_core_styles(styles: &ThemeStyles) -> InlineTheme {
 }
 
 /// Convert core [`ThemeStyles`] to the TUI `ThemeStyles` variant (TUI build).
-pub fn tui_theme_styles_from_core(styles: &ThemeStyles) -> TuiThemeStyles {
+pub(crate) fn tui_theme_styles_from_core(styles: &ThemeStyles) -> TuiThemeStyles {
     TuiThemeStyles {
         info: styles.info,
         error: styles.error,

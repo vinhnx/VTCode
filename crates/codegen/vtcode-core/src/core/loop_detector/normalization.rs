@@ -227,7 +227,7 @@ fn segment_readonly(tokens: &[&str]) -> Option<(Option<String>, String)> {
 /// verification, return `(primary_target, canonical_key)`: the first
 /// segment's target path and the `+`-joined segment verbs. Any mutating
 /// or unrecognized segment yields `None`.
-pub(super) fn verification_command_target(command: &str) -> Option<(Option<String>, String)> {
+fn verification_command_target(command: &str) -> Option<(Option<String>, String)> {
     let segments = command_segments(command);
     if segments.is_empty() {
         return None;

@@ -9,7 +9,7 @@ use super::*;
     reason = "outcome handler mirrors the params fields it consumes"
 )]
 pub(super) async fn handle_tool_calls_result(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_calls: Vec<PreparedAssistantToolCall>,
     assistant_text: String,
     reasoning: Vec<vtcode_core::llm::providers::ReasoningSegment>,

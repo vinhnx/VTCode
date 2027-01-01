@@ -657,7 +657,7 @@ pub(super) fn is_cancel_command(input: &str) -> bool {
         || input.eq_ignore_ascii_case("quit")
 }
 
-pub(super) fn derive_env_key(provider: &str) -> String {
+fn derive_env_key(provider: &str) -> String {
     let mut key = String::new();
     for ch in provider.chars() {
         if ch.is_ascii_alphanumeric() {
@@ -676,7 +676,7 @@ pub(super) fn derive_env_key(provider: &str) -> String {
     key
 }
 
-pub(super) fn title_case(value: &str) -> String {
+fn title_case(value: &str) -> String {
     let mut chars = value.chars();
     let Some(first) = chars.next() else {
         return String::new();

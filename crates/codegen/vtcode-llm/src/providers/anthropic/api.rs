@@ -326,9 +326,6 @@ mod tests {
                 role: "user".to_string(),
                 content: AnthropicContent::Text("search docs".to_string()),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
             tools: Some(vec![AnthropicTool::Native {
                 tool_type: "web_search_20260209".to_string(),
                 name: "web_search".to_string(),
@@ -339,11 +336,7 @@ mod tests {
                 .cloned()
                 .expect("object config"),
             }]),
-            tool_choice: None,
-            thinking: None,
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -367,9 +360,6 @@ mod tests {
                 role: "user".to_string(),
                 content: AnthropicContent::Text("find warmest city".to_string()),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
             tools: Some(vec![AnthropicTool::Function {
                 name: "get_weather".to_string(),
                 description: Some("Get weather for a city".to_string()),
@@ -384,11 +374,7 @@ mod tests {
                 strict: None,
                 allowed_callers: Some(vec!["code_execution_20250825".to_string()]),
             }]),
-            tool_choice: None,
-            thinking: None,
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -405,9 +391,6 @@ mod tests {
                 role: "user".to_string(),
                 content: AnthropicContent::Text("find warmest city".to_string()),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
             tools: Some(vec![AnthropicTool::Function {
                 name: "get_weather".to_string(),
                 description: Some("Get weather for a city".to_string()),
@@ -427,11 +410,7 @@ mod tests {
                 strict: Some(true),
                 allowed_callers: None,
             }]),
-            tool_choice: None,
-            thinking: None,
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -457,19 +436,12 @@ mod tests {
                 role: "user".to_string(),
                 content: AnthropicContent::Text("run python".to_string()),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
             tools: Some(vec![AnthropicTool::Native {
                 tool_type: "code_execution_20250825".to_string(),
                 name: "code_execution".to_string(),
                 options: serde_json::Map::new(),
             }]),
-            tool_choice: None,
-            thinking: None,
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -486,19 +458,12 @@ mod tests {
                 role: "user".to_string(),
                 content: AnthropicContent::Text("remember this preference".to_string()),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
             tools: Some(vec![AnthropicTool::Native {
                 tool_type: "memory_20250818".to_string(),
                 name: "memory".to_string(),
                 options: serde_json::Map::new(),
             }]),
-            tool_choice: None,
-            thinking: None,
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -522,15 +487,7 @@ mod tests {
                     AnthropicContentBlock::ContainerUpload { file_id: "file_abc123".to_string() },
                 ]),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
-            tools: None,
-            tool_choice: None,
-            thinking: None,
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -561,14 +518,6 @@ mod tests {
                 role: "user".to_string(),
                 content: AnthropicContent::Text("answer in json".to_string()),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
-            tools: None,
-            tool_choice: None,
-            thinking: None,
-            betas: None,
-            context_management: None,
             output_config: Some(AnthropicOutputConfig {
                 effort: Some("medium".to_string()),
                 task_budget: None,
@@ -583,6 +532,7 @@ mod tests {
                     }),
                 }),
             }),
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -609,19 +559,13 @@ mod tests {
                 role: "user".to_string(),
                 content: AnthropicContent::Text("hello".to_string()),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
-            tools: None,
-            tool_choice: None,
             thinking: Some(ThinkingConfig::Adaptive { display: Some(ThinkingDisplay::Summarized) }),
-            betas: None,
-            context_management: None,
             output_config: Some(AnthropicOutputConfig {
                 effort: Some("medium".to_string()),
                 task_budget: Some(AnthropicTaskBudget { budget_type: "tokens".to_string(), total: 64_000 }),
                 format: None,
             }),
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -641,18 +585,11 @@ mod tests {
                 role: "user".to_string(),
                 content: AnthropicContent::Text("hello".to_string()),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
-            tools: None,
-            tool_choice: None,
             thinking: Some(ThinkingConfig::Enabled {
                 budget_tokens: 4096,
                 display: Some(ThinkingDisplay::Omitted),
             }),
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -685,15 +622,7 @@ mod tests {
                     },
                 ]),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
-            tools: None,
-            tool_choice: None,
-            thinking: None,
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -721,18 +650,11 @@ mod tests {
                 role: "user".to_string(),
                 content: AnthropicContent::Text("use one tool at a time".to_string()),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
-            tools: None,
             tool_choice: Some(json!({
                 "type": "auto",
                 "disable_parallel_tool_use": true
             })),
-            thinking: None,
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         let llm_request = convert_anthropic_to_llm_request(request).expect("converted request");
@@ -758,15 +680,7 @@ mod tests {
                 role: role.to_string(),
                 content: AnthropicContent::Blocks(vec![document_block()]),
             }],
-            system: None,
-            stream: false,
-            stop_sequences: None,
-            tools: None,
-            tool_choice: None,
-            thinking: None,
-            betas: None,
-            context_management: None,
-            output_config: None,
+            ..Default::default()
         };
 
         assert!(convert_anthropic_to_llm_request(document_request("assistant")).is_err());

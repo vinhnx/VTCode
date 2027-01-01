@@ -13,17 +13,12 @@ fn approval_item(title: &str, selection: InlineListSelection) -> InlineListItem 
 fn show_approval_modal(session: &mut Session) {
     session.show_transient(TransientRequest::List(ListOverlayRequest {
         title: "Command approval".to_string(),
-        lines: Vec::new(),
-        footer_hint: None,
         items: vec![
             approval_item("Approve once", InlineListSelection::ToolApproval(true)),
             approval_item("Deny", InlineListSelection::ToolApproval(false)),
         ],
         selected: Some(InlineListSelection::ToolApproval(true)),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     }));
 }
 
@@ -63,14 +58,12 @@ fn blocking_overlay_preserves_queued_overlays() {
     session.show_transient(modal("Active"));
     // A core-level request queues behind the active overlay. Its caller is
     // waiting on that prompt and must not be stranded by the replacement.
-    session.core.show_overlay(crate::tui::core_tui::types::OverlayRequest::Modal(
-        crate::tui::core_tui::types::ModalOverlayRequest {
-            title: "Queued".to_string(),
-            lines: Vec::new(),
-            secure_prompt: None,
-            is_help_modal: false,
-        },
-    ));
+    session.core.show_overlay(crate::tui::core_tui::types::ModalOverlayRequest {
+        title: "Queued".to_string(),
+        lines: Vec::new(),
+        secure_prompt: None,
+        is_help_modal: false,
+    });
     session.show_transient(modal("Blocking"));
 
     let title = |session: &Session| session.modal_state().map(|modal| modal.title.clone()).unwrap_or_default();

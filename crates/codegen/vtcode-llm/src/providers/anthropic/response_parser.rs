@@ -210,9 +210,8 @@ pub fn parse_response(response_json: Value, model: String) -> Result<LLMResponse
             Some(reasoning_details_vec)
         },
         tool_references,
-        request_id: None,
-        organization_id: None,
         compaction,
+        ..Default::default()
     })
 }
 

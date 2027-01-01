@@ -16,10 +16,10 @@ pub(super) struct RestoredInspectorHistory {
 
 #[derive(Default)]
 struct BoundedHistoryItems {
-    pub(super) items: Vec<vtcode_core::exec::events::ThreadItem>,
+    items: Vec<vtcode_core::exec::events::ThreadItem>,
     seen: std::collections::HashSet<String>,
     encoded_bytes: usize,
-    pub(super) incomplete: bool,
+    incomplete: bool,
     full: bool,
 }
 
@@ -43,7 +43,7 @@ impl BoundedHistoryItems {
 pub(super) struct RestoredSpoolText {
     pub(super) text: String,
     pub(super) truncated: bool,
-    pub(super) total_bytes: u64,
+    total_bytes: u64,
     pub(super) pageable: bool,
 }
 

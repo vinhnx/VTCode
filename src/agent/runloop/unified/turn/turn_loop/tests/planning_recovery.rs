@@ -119,18 +119,12 @@ impl uni::LLMProvider for PlanningRecoveryProvider {
             content,
             model: request.model,
             tool_calls,
-            usage: None,
             finish_reason: if matches!(reply, Reply::NativeToolCall) {
                 uni::FinishReason::ToolCalls
             } else {
                 uni::FinishReason::Stop
             },
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -148,7 +142,7 @@ pub(super) fn install_script(
     replies: &[Reply],
 ) -> Arc<Mutex<Vec<uni::LLMRequest>>> {
     let requests = Arc::new(Mutex::new(Vec::new()));
-    let cancellation = backing.turn_loop_context().ctrl_c_state.clone();
+    let cancellation = backing.turn_context().ctrl_c_state.clone();
     backing.set_provider(Box::new(PlanningRecoveryProvider {
         replies: Mutex::new(replies.iter().copied().collect()),
         requests: requests.clone(),
@@ -223,10 +217,10 @@ async fn planning_recovery_mixed_failures_share_three_requests_and_one_input_han
         Ok(())
     }));
     let mut history = retained_history();
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut history);
     ctx.renderer = &mut renderer;
     ctx.skip_confirmations = false;
-    let outcome = run_turn_loop(&mut history, ctx).await.expect("bounded planning failure");
+    let outcome = run_turn_loop(ctx).await.expect("bounded planning failure");
     assert!(
         matches!(outcome.result, TurnLoopResult::Blocked { reason: Some(reason) } if reason == "planning awaiting input")
     );
@@ -287,9 +281,9 @@ async fn planning_recovery_repaired_plan_persists_before_approval_publication() 
     let requests = install_script(&mut backing, &[Reply::Empty, Reply::InvalidDraft, Reply::RepairedDraft]);
     let mut history = retained_history();
     let mut renderer = AnsiRenderer::stdout();
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut history);
     ctx.renderer = &mut renderer;
-    let outcome = run_turn_loop(&mut history, ctx).await.expect("valid repaired planning handoff");
+    let outcome = run_turn_loop(ctx).await.expect("valid repaired planning handoff");
     assert_tool_free(&requests, 3);
     assert!(!outcome.plan_approved_execution_pending, "recovery must wait for separate plan approval");
     let events = events(&harness);
@@ -348,7 +342,7 @@ async fn planning_recovery_resume_preserves_consumed_admission_and_cannot_reopen
     let harness = original.enable_harness_emitter();
     let original_requests = install_script(&mut original, &[Reply::Cancel]);
     let mut history = retained_history();
-    let outcome = run_turn_loop(&mut history, original.turn_loop_context())
+    let outcome = run_turn_loop(original.turn_context_with(&mut history))
         .await
         .expect("cancelled synthesis is resumable");
     assert!(matches!(outcome.result, TurnLoopResult::Aborted | TurnLoopResult::Cancelled));
@@ -363,9 +357,9 @@ async fn planning_recovery_resume_preserves_consumed_admission_and_cannot_reopen
     let mut resumed = TestTurnProcessingBacking::new().await;
     resumed.activate_planning_for_test();
     resumed.mark_interview_denied_for_test();
-    resumed.turn_loop_context().plan_session.recovery = restored;
+    resumed.turn_context().plan_session.recovery = restored;
     let requests = install_script(&mut resumed, &[Reply::Empty, Reply::ApprovalOnly]);
-    let outcome = run_turn_loop(&mut history, resumed.turn_loop_context())
+    let outcome = run_turn_loop(resumed.turn_context_with(&mut history))
         .await
         .expect("resumed bounded synthesis");
     assert!(
@@ -373,7 +367,7 @@ async fn planning_recovery_resume_preserves_consumed_admission_and_cannot_reopen
     );
     assert_tool_free(&requests, 2);
     let exhausted = {
-        let ctx = resumed.turn_loop_context();
+        let ctx = resumed.turn_context();
         assert_eq!(ctx.plan_session.recovery.requests_used, 3);
         assert_eq!(ctx.plan_session.recovery.outcome, PlanningOutcome::AwaitingInput);
         assert_eq!(ctx.plan_session.recovery.cycle, 0, "automatic resume cannot replenish the cycle");
@@ -384,8 +378,7 @@ async fn planning_recovery_resume_preserves_consumed_admission_and_cannot_reopen
     // synthesis request or re-present the same incident without human action.
     let mut idle = TestTurnProcessingBacking::new().await;
     idle.activate_planning_for_test();
-    idle.turn_loop_context().plan_session.recovery =
-        serde_json::from_str(&exhausted).expect("restore exhausted handoff");
+    idle.turn_context().plan_session.recovery = serde_json::from_str(&exhausted).expect("restore exhausted handoff");
     let idle_requests = install_script(&mut idle, &[]);
     let notices = Arc::new(Mutex::new(Vec::new()));
     let captured = notices.clone();
@@ -394,9 +387,9 @@ async fn planning_recovery_resume_preserves_consumed_admission_and_cannot_reopen
         captured.lock().expect("resumed notices").push(diagnostic.clone());
         Ok(())
     }));
-    let mut ctx = idle.turn_loop_context();
+    let mut ctx = idle.turn_context_with(&mut history);
     ctx.renderer = &mut renderer;
-    let outcome = run_turn_loop(&mut history, ctx).await.expect("restore idle input handoff");
+    let outcome = run_turn_loop(ctx).await.expect("restore idle input handoff");
     assert!(
         matches!(outcome.result, TurnLoopResult::Blocked { reason: Some(reason) } if reason == "planning awaiting input")
     );
@@ -417,7 +410,7 @@ async fn planning_recovery_targeted_clarification_research_is_one_batch_and_cann
         let mut backing = TestTurnProcessingBacking::new().await;
         backing.activate_planning_for_test();
         backing.activate_tool_free_recovery_for_test("Research guard reached before clarification.");
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.plan_session.recovery = PlanningRecoverySnapshot {
             outcome: PlanningOutcome::Synthesizing,
             research_closed: true,
@@ -485,9 +478,9 @@ async fn planning_recovery_transport_retries_share_the_three_actual_dispatch_all
         );
         let mut history = retained_history();
         let mut renderer = AnsiRenderer::stdout();
-        let mut ctx = backing.turn_loop_context();
+        let mut ctx = backing.turn_context_with(&mut history);
         ctx.renderer = &mut renderer;
-        let outcome = run_turn_loop(&mut history, ctx).await.expect("bounded transport retries");
+        let outcome = run_turn_loop(ctx).await.expect("bounded transport retries");
         assert_tool_free(&requests, 3);
         let saved = checkpoints(&harness);
         assert!(saved.iter().all(|snapshot| snapshot.requests_used <= 3));
@@ -499,7 +492,7 @@ async fn planning_recovery_transport_retries_share_the_three_actual_dispatch_all
                     .iter()
                     .any(|event| matches!(event, ThreadEvent::PlanApprovalResolved(_)))
             );
-            assert_eq!(backing.turn_loop_context().plan_session.recovery.outcome, PlanningOutcome::AwaitingApproval);
+            assert_eq!(backing.turn_context().plan_session.recovery.outcome, PlanningOutcome::AwaitingApproval);
             assert!(
                 events(&harness)
                     .iter()
@@ -510,7 +503,7 @@ async fn planning_recovery_transport_retries_share_the_three_actual_dispatch_all
                 matches!(outcome.result, TurnLoopResult::Blocked { reason: Some(reason) } if reason == "planning awaiting input")
             );
             assert!(!outcome.plan_approved_execution_pending);
-            let ctx = backing.turn_loop_context();
+            let ctx = backing.turn_context();
             assert_eq!(ctx.plan_session.recovery.requests_used, 3);
             assert_eq!(ctx.plan_session.recovery.outcome, PlanningOutcome::AwaitingInput);
             assert_eq!(ctx.plan_session.recovery.response_class, Some(PlanningResponseClass::ProviderFailure));
@@ -534,9 +527,9 @@ async fn planning_recovery_long_rate_limit_waits_for_input_after_one_request() {
     let requests = install_script(&mut backing, &[Reply::LongRateLimit, Reply::RepairedDraft]);
     let mut history = retained_history();
     let mut renderer = AnsiRenderer::stdout();
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut history);
     ctx.renderer = &mut renderer;
-    let outcome = run_turn_loop(&mut history, ctx).await.expect("bounded rate-limit handoff");
+    let outcome = run_turn_loop(ctx).await.expect("bounded rate-limit handoff");
 
     assert_tool_free(&requests, 1);
     assert!(
@@ -550,7 +543,7 @@ async fn planning_recovery_long_rate_limit_waits_for_input_after_one_request() {
 
 pub(super) struct RecoveryModalFixture {
     pub(super) handle: InlineHandle,
-    pub(super) commands: tokio::sync::mpsc::UnboundedReceiver<vtcode_ui::tui::app::InlineCommand>,
+    commands: tokio::sync::mpsc::UnboundedReceiver<vtcode_ui::tui::app::InlineCommand>,
     pub(super) events: Option<tokio::sync::mpsc::UnboundedSender<InlineEvent>>,
     pub(super) session: InlineSession,
     pub(super) renderer: AnsiRenderer,
@@ -737,7 +730,7 @@ async fn terminal_plan_validation_cancel_retains_draft_without_approval() {
         .expect("modal event sender")
         .send(InlineEvent::Transient(TransientEvent::Cancelled))
         .expect("cancel recovery prompt");
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.plan_session.mark_plan_validation_repair_used();
     ctx.plan_session.mark_plan_validation_repair_used();
     ctx.handle = &modal.handle;
@@ -784,7 +777,7 @@ async fn terminal_plan_validation_retry_reaches_separate_approval() {
     let harness = backing.enable_harness_emitter();
     let mut modal = RecoveryModalFixture::new();
     let popup = modal.answer_host_retry_and_cancel_approval();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.plan_session.mark_plan_validation_repair_used();
     ctx.plan_session.mark_plan_validation_repair_used();
     ctx.handle = &modal.handle;

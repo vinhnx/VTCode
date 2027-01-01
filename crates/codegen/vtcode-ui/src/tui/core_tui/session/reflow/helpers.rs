@@ -95,13 +95,13 @@ pub(super) fn next_is_tool_block(next: Option<&MessageLine>) -> bool {
 /// Returns `true` when a reflowed ratatui line is visually blank (no segments
 /// or only whitespace, e.g. `""` or `"  "`). Whitespace-only rows defeat a
 /// naive `segments.is_empty()` check and must collapse like empty rows.
-pub(super) fn line_is_blank(line: &Line<'_>) -> bool {
+fn line_is_blank(line: &Line<'_>) -> bool {
     line.spans.iter().all(|span| span.content.trim().is_empty())
 }
 
 /// Returns `true` when a transcript line is visually blank. Mirrors
 /// [`line_is_blank`] for the [`TranscriptLine`] wrapper.
-pub(super) fn transcript_line_is_blank(line: &TranscriptLine) -> bool {
+fn transcript_line_is_blank(line: &TranscriptLine) -> bool {
     line_is_blank(&line.line)
 }
 

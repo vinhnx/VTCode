@@ -1,10 +1,8 @@
 //! Tool availability and schema accessors for ToolRegistry.
 
-use crate::config::ToolDocumentationMode;
 use crate::config::constants::tools;
 use crate::config::types::CapabilityLevel;
-use crate::tools::handlers::{SessionSurface, SessionToolsConfig, ToolModelCapabilities};
-use serde_json::Value;
+use crate::tools::handlers::SessionSurface;
 
 use super::ToolRegistry;
 use crate::tools::mcp::legacy_mcp_tool_name;
@@ -77,61 +75,6 @@ impl ToolRegistry {
         }
 
         tools
-    }
-
-    /// Get the schema for a specific tool.
-    pub async fn get_tool_schema(&self, tool_name: &str) -> Option<Value> {
-        if is_removed_default_public_tool(tool_name) {
-            return None;
-        }
-
-        let wrap_schema = |requested_name: &str, description: &str, schema: &Value| {
-            // Wrap in full declaration if it's just parameters
-            if schema.get("properties").is_some() && schema.get("name").is_none() {
-                serde_json::json!({
-                    "name": requested_name,
-                    "description": description,
-                    "parameters": schema
-                })
-            } else {
-                schema.clone()
-            }
-        };
-
-        if let Some(entry) = self
-            .schema_for_public_name(
-                tool_name,
-                SessionToolsConfig::full_public(
-                    SessionSurface::Interactive,
-                    CapabilityLevel::CodeSearch,
-                    ToolDocumentationMode::Full,
-                    ToolModelCapabilities::default(),
-                )
-                .with_planning_active(self.is_planning_active()),
-            )
-            .await
-        {
-            return Some(wrap_schema(entry.name.as_str(), entry.description.as_str(), &entry.parameters));
-        }
-
-        // Resolve tool (handles built-ins, MCP proxies, and aliases)
-        if let Some(registration) = self.inventory.get_registration(tool_name) {
-            let description = if registration.name() == tools::TASK_TRACKER {
-                crate::tools::handlers::task_tracker::task_tracker_description_for_workflow(self.is_planning_active())
-            } else {
-                registration.metadata().description().unwrap_or("")
-            };
-            let schema = if registration.name() == tools::TASK_TRACKER {
-                crate::tools::handlers::task_tracker::task_tracker_parameter_schema_for_workflow(
-                    self.is_planning_active(),
-                )
-            } else {
-                registration.parameter_schema()?.clone()
-            };
-            return Some(wrap_schema(tool_name, description, &schema));
-        }
-
-        None
     }
 
     /// Check if a tool with the given name is registered.

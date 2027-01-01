@@ -276,18 +276,6 @@ impl OutputItem {
         })
     }
 
-    /// Creates a new reasoning item.
-    #[cfg(test)]
-    pub(crate) fn reasoning(id: impl Into<OutputItemId>) -> Self {
-        Self::Reasoning(ReasoningItem {
-            id: id.into(),
-            status: ItemStatus::InProgress,
-            summary: None,
-            content: None,
-            encrypted_content: None,
-        })
-    }
-
     /// Creates a new function call item.
     pub fn function_call(id: impl Into<OutputItemId>, name: impl Into<String>, arguments: Value) -> Self {
         Self::FunctionCall(FunctionCallItem {
@@ -296,22 +284,6 @@ impl OutputItem {
             name: name.into(),
             arguments,
             call_id: None,
-        })
-    }
-
-    /// Creates a new completed function call output item.
-    ///
-    /// Use this when the tool execution has finished and the output is final.
-    pub fn completed_function_call_output(
-        id: impl Into<OutputItemId>,
-        call_id: Option<String>,
-        output: impl Into<String>,
-    ) -> Self {
-        Self::FunctionCallOutput(FunctionCallOutputItem {
-            id: id.into(),
-            status: ItemStatus::Completed,
-            call_id,
-            output: output.into(),
         })
     }
 }
@@ -539,19 +511,6 @@ mod tests {
             assert_eq!(m.status, ItemStatus::Completed);
         } else {
             panic!("Expected Message variant");
-        }
-    }
-
-    #[test]
-    fn test_completed_function_call_output_has_completed_status() {
-        let item = OutputItem::completed_function_call_output("fco_1", Some("fc_1".to_string()), "result");
-        assert_eq!(item.status(), ItemStatus::Completed);
-        if let OutputItem::FunctionCallOutput(f) = item {
-            assert_eq!(f.status, ItemStatus::Completed);
-            assert_eq!(f.call_id, Some("fc_1".to_string()));
-            assert_eq!(f.output, "result");
-        } else {
-            panic!("Expected FunctionCallOutput variant");
         }
     }
 }

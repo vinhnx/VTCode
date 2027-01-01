@@ -309,12 +309,7 @@ impl OpenAIProvider {
                 iterations: None,
             }),
             finish_reason: provider::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            tool_references: Vec::new(),
-            request_id: None,
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 

@@ -13,7 +13,7 @@ use vtcode_utility_tool_specs::{
 /// inside the `96 KiB` plan turn budget. Explicit large values on
 /// non-verification calls are clamped to [`PLAN_MODE_MAX_OUTPUT_TOKENS`];
 /// verification commands are never clamped.
-pub(crate) const PLAN_MODE_DEFAULT_MAX_OUTPUT_TOKENS: usize = 2_000;
+const PLAN_MODE_DEFAULT_MAX_OUTPUT_TOKENS: usize = 2_000;
 
 /// Maximum per-result preview budget for plan-mode non-verification calls
 /// (`4_000` tokens ≈ 16 KiB). Session `session-vtcode-20260923T065602Z`
@@ -21,7 +21,7 @@ pub(crate) const PLAN_MODE_DEFAULT_MAX_OUTPUT_TOKENS: usize = 2_000;
 /// turn budget after two previews and forcing stubbed retries. Clamping keeps
 /// at least six previews visible before exhaustion while spool paging (with
 /// preview credit) stays available for full content.
-pub(crate) const PLAN_MODE_MAX_OUTPUT_TOKENS: usize = 4_000;
+const PLAN_MODE_MAX_OUTPUT_TOKENS: usize = 4_000;
 
 /// Maximum per-result preview budget for execution-mode non-verification
 /// calls (`6_000` tokens ≈ 24 KiB). Session `session-vtcode-20260923T064245Z`
@@ -32,7 +32,7 @@ pub(crate) const PLAN_MODE_MAX_OUTPUT_TOKENS: usize = 4_000;
 /// small calls; verification commands are exempt so build/test output
 /// stays authoritative, and spool paging (with preview credit) stays
 /// available for full content.
-pub(crate) const EXEC_MODE_MAX_OUTPUT_TOKENS: usize = 6_000;
+const EXEC_MODE_MAX_OUTPUT_TOKENS: usize = 6_000;
 
 /// Validates and returns the requested model-visible result preview budget.
 ///

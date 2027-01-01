@@ -114,8 +114,8 @@ pub(super) fn route_api_key_env(context: &ServiceContext, provider: &str) -> Str
 /// boot provider only; `config/select` overrides re-resolve on their own.
 #[derive(Debug, Clone)]
 pub(super) struct StoredSecretAuth {
-    pub(super) provider: String,
-    pub(super) auth: OverrideAuth,
+    provider: String,
+    auth: OverrideAuth,
 }
 
 /// Credentials from an in-app save that apply to `provider`: a recorded save

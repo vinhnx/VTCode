@@ -13,12 +13,12 @@ pub struct SharedToolDisplayMode {
 }
 
 impl SharedToolDisplayMode {
-    pub fn get(&self) -> ToolDisplayMode {
+    pub(crate) fn get(&self) -> ToolDisplayMode {
         Self::mode(self.expanded.load(Ordering::Relaxed))
     }
 
     /// Unknown future modes count as expanded, which hides nothing.
-    pub fn set(&self, mode: ToolDisplayMode) {
+    pub(crate) fn set(&self, mode: ToolDisplayMode) {
         self.expanded.store(mode != ToolDisplayMode::Compact, Ordering::Relaxed);
     }
 

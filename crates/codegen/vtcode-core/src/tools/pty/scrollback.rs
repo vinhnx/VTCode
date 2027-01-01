@@ -27,7 +27,7 @@ pub(super) struct PtyScrollback {
     ansi_strip: crate::utils::ansi_parser::AnsiStripStream,
     total_unicode_chars: usize, // NEW: Total unicode characters processed
     unicode_sessions: usize,    // NEW: Number of sessions with unicode content
-    last_unicode_check: bool,   // NEW: Cache last unicode detection result
+                                // NEW: Cache last unicode detection result
 }
 
 impl PtyScrollback {
@@ -49,13 +49,11 @@ impl PtyScrollback {
             ansi_strip: crate::utils::ansi_parser::AnsiStripStream::new(),
             total_unicode_chars: 0,
             unicode_sessions: 0,
-            last_unicode_check: false,
         }
     }
 
     fn push_text(&mut self, text: &str) {
         let has_unicode = crate::utils::ansi_parser::contains_unicode(text);
-        self.last_unicode_check = has_unicode;
 
         if has_unicode {
             self.unicode_sessions += 1;
@@ -251,7 +249,7 @@ impl PtyScrollback {
     }
 
     #[cfg(test)]
-    pub(super) fn snapshot(&self) -> String {
+    fn snapshot(&self) -> String {
         let mut output = String::with_capacity(self.current_bytes.min(self.max_bytes));
         for line in &self.lines {
             output.push_str(line);

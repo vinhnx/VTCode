@@ -5,7 +5,7 @@ use super::*;
 #[tokio::test]
 async fn recovery_clean_prose_is_not_intercepted_by_marker_guard() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("loop detector");
     assert!(ctx.consume_recovery_pass());
 
@@ -41,7 +41,7 @@ async fn denied_interview_retries_plain_text_once_before_approval() {
     backing.activate_planning_for_test();
     backing.mark_interview_denied_for_test();
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
     let response = TurnProcessingResult::TextResponse {
@@ -79,21 +79,11 @@ async fn completion_verification_short_edit_arms_gate_without_completion_wording
     )
     .await;
     assert!(tracker.verification_is_pending(), "tracker mirrors registry debt after tool outcomes");
-    assert!(
-        backing
-            .turn_processing_context()
-            .tool_registry
-            .completion_verification_pending()
-    );
+    assert!(backing.turn_context().tool_registry.completion_verification_pending());
     let outcome = drive_pending_texts(&mut backing, &mut tracker, &mut modified, 4).await;
     assert!(matches!(outcome, TurnHandlerOutcome::Break(TurnLoopResult::Completed { .. })));
     assert!(!tracker.verification_is_pending());
-    assert!(
-        !backing
-            .turn_processing_context()
-            .tool_registry
-            .completion_verification_pending()
-    );
+    assert!(!backing.turn_context().tool_registry.completion_verification_pending());
 }
 #[tokio::test]
 async fn navigation_synthesis_resumes_execution_once_and_second_stall_blocks() {
@@ -107,7 +97,7 @@ async fn navigation_synthesis_resumes_execution_once_and_second_stall_blocks() {
     let mut modified = BTreeSet::new();
     let summary = "The evidence identifies the affected parser. I will apply the correction and run the verifier.";
     let outcome = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history
             .push(uni::Message::user("Implement the fix and verify it.".into()));
         tracker.total_low_signal_navigations = EXECUTION_TOTAL_LOW_SIGNAL_THRESHOLD;
@@ -133,7 +123,7 @@ async fn navigation_synthesis_resumes_execution_once_and_second_stall_blocks() {
     };
     assert!(matches!(outcome, TurnHandlerOutcome::Continue));
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(!ctx.is_recovery_active());
         assert!(!ctx.harness_state.recovery_is_tool_free());
         assert_eq!(ctx.session_stats.navigation_recovery, NavigationRecovery::Consumed);
@@ -149,7 +139,7 @@ async fn navigation_synthesis_resumes_execution_once_and_second_stall_blocks() {
     }
     // A real admitted verifier remains executable after synthesis.
     let outcome = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         handle_turn_processing_result(HandleTurnProcessingResultParams {
             ctx: &mut ctx,
             processing_result: TurnProcessingResult::ToolCalls {
@@ -172,7 +162,7 @@ async fn navigation_synthesis_resumes_execution_once_and_second_stall_blocks() {
         .unwrap()
     };
     assert!(matches!(outcome, TurnHandlerOutcome::Continue));
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let replies: Vec<_> = ctx
         .working_history
         .iter()
@@ -215,7 +205,7 @@ async fn navigation_synthesis_respects_terminal_handoffs_and_existing_limits() {
         let mut tracker = LoopTracker::new();
         let mut modified = BTreeSet::new();
         let outcome = {
-            let mut ctx = backing.turn_processing_context();
+            let mut ctx = backing.turn_context();
             ctx.working_history.push(uni::Message::user(if case == "informational" {
                 "Explain the parser.".into()
             } else {
@@ -261,7 +251,7 @@ async fn navigation_synthesis_respects_terminal_handoffs_and_existing_limits() {
             .unwrap()
         };
         assert!(matches!(outcome, TurnHandlerOutcome::Break(_)), "{case}");
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(ctx.harness_state.recovery_is_tool_free(), "{case} must not restore tools");
         assert_ne!(ctx.session_stats.navigation_recovery, NavigationRecovery::Blocked);
     }
@@ -277,7 +267,7 @@ async fn navigation_synthesis_uses_only_adopted_tracker_and_nonempty_summary() {
         let mut tracker = LoopTracker::new();
         let mut modified = BTreeSet::new();
         let outcome = {
-            let mut ctx = backing.turn_processing_context();
+            let mut ctx = backing.turn_context();
             ctx.tool_registry.allow_all_tools().await.unwrap();
             ctx.tool_registry
                 .execute_tool(
@@ -309,7 +299,7 @@ async fn navigation_synthesis_uses_only_adopted_tracker_and_nonempty_summary() {
             .unwrap()
         };
         assert_eq!(matches!(outcome, TurnHandlerOutcome::Continue), resumes, "adopted={adopted}, text={text:?}");
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert_eq!(!ctx.harness_state.recovery_is_tool_free(), resumes);
     }
 }
@@ -323,7 +313,7 @@ async fn repeated_successes_cannot_refill_recovery_for_a_missing_requirement() {
     tracker.record_auto_verification_executed();
     let mut modified = BTreeSet::new();
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         ctx.tool_registry.allow_all_tools().await.unwrap();
         ctx.tool_registry
             .execute_tool(

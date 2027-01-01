@@ -9,8 +9,8 @@
 
 use serde_json::json;
 use vtcode_core::open_responses::{
-    IncompleteReason, ItemStatus, MessageRole, OpenResponseError, OpenResponseErrorCode, OutputItem, Request, Response,
-    ResponseBuilder, ResponseStatus, VecStreamEmitter, is_valid_extension_type,
+    IncompleteReason, ItemStatus, MessageRole, OutputItem, Response, ResponseBuilder, ResponseStatus, VecStreamEmitter,
+    is_valid_extension_type,
 };
 use vtcode_core::{
     AgentMessageItem, ItemCompletedEvent, ItemStartedEvent, ItemUpdatedEvent, McpToolCallItem, McpToolCallStatus,
@@ -125,20 +125,6 @@ fn test_streaming_event_sequence_compliance() {
 }
 
 #[test]
-fn test_request_object_compliance() {
-    let mut req = Request::from_message("gpt-oss-20b", "Hello");
-    req.temperature = Some(0.7);
-    req.stream = true;
-
-    let json = serde_json::to_value(&req).unwrap();
-    assert_eq!(json["model"], "gpt-oss-20b");
-    assert_eq!(json["temperature"], 0.7);
-    assert_eq!(json["stream"], true);
-    assert!(json["input"].is_array());
-    assert_eq!(json["input"][0]["type"], "message");
-}
-
-#[test]
 fn test_incomplete_response_compliance() {
     let mut response = Response::new("resp_inc", "gpt-oss-20b");
 
@@ -159,18 +145,6 @@ fn test_custom_extension_compliance() {
     assert!(is_valid_extension_type("vtcode:file_change"));
     assert!(is_valid_extension_type("acme:search"));
     assert!(!is_valid_extension_type("invalid_type")); // No prefix
-}
-
-#[test]
-fn test_error_object_compliance() {
-    let err =
-        OpenResponseError::invalid_param("model", "Model not found").with_code(OpenResponseErrorCode::InvalidModel);
-
-    let json = serde_json::to_value(&err).unwrap();
-    assert_eq!(json["type"], "invalid_request");
-    assert_eq!(json["code"], "invalid_model");
-    assert_eq!(json["param"], "model");
-    assert_eq!(json["message"], "Model not found");
 }
 
 #[test]

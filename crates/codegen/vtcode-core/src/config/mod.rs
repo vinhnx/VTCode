@@ -29,7 +29,6 @@ pub use api::{
     ConfigLayerView, ConfigReadRequest, ConfigReadResponse, ConfigResetRequest, ConfigResetResponse, ConfigService,
     ConfigWriteRequest, ConfigWriteResponse, ConfigWriteStrategy, ConfigWriteTarget, OverrideMetadata,
 };
-pub use api_keys::ApiKeySources;
 pub use consent::{
     BUNDLED_SKILLS_SETTING_PATH, ConsentAnswer, bundled_skill_missing_hint, bundled_skills_answer,
     bundled_skills_install_permitted, install_location_description,
@@ -40,15 +39,12 @@ pub use core::{
     AutoPermissionEnvironmentConfig, AutomationConfig, CommandsConfig, EditorToolConfig, FullAutoConfig,
     GatekeeperConfig, ModelConfig, OpenAIPromptCacheKeyMode, PermissionsConfig, PersistentMemoryConfig,
     PromptCachingConfig, ProviderPromptCachingConfig, ScheduledTasksConfig, SecurityConfig, ToolPolicy, ToolProfile,
-    ToolsConfig, build_openai_prompt_cache_key, build_session_affinity_prompt_cache_key,
-    map_prompt_cache_key_for_provider, session_affinity_key_enabled, session_affinity_provider,
-    tool_call_delay_for_rate,
+    ToolsConfig, build_session_affinity_prompt_cache_key, session_affinity_key_enabled, tool_call_delay_for_rate,
 };
 pub use core::{PluginRuntimeConfig, PluginTrustLevel};
 pub use defaults::{
     ConfigDefaultsProvider, SyntaxHighlightingDefaults, WorkspacePathsDefaults, current_config_defaults,
-    get_config_dir, get_data_dir, install_config_defaults_provider, reset_to_default_config_defaults,
-    with_config_defaults,
+    get_config_dir, install_config_defaults_provider, with_config_defaults,
 };
 pub use hooks::{
     HookCommandConfig, HookCommandKind, HookGroupConfig, HooksConfig, LifecycleHooksConfig, WorkspaceHookCommand,
@@ -59,11 +55,11 @@ pub use mcp::{
     McpAllowListConfig, McpAllowListRules, McpClientConfig, McpHttpServerConfig, McpProviderConfig,
     McpStdioServerConfig, McpTransportConfig, McpUiConfig, McpUiMode,
 };
-pub use models::{ModelId, OpenRouterMetadata};
+pub use models::ModelId;
 pub use telemetry::TelemetryConfig;
 pub use types::{ReasoningEffortLevel, SystemPromptMode, ToolDocumentationMode, UiSurfacePreference, VerbosityLevel};
-pub use validation::{ValidationResult, validate_config, validate_model_exists};
-pub use validator::ConfigValidator;
+pub use validation::validate_model_exists;
+pub use vtcode_config::TimeoutsConfig;
 pub use vtcode_config::WebmcpConfig;
 pub use vtcode_config::root::{
     KeyboardProtocolConfig, KeyboardProtocolMode, LayoutModeOverride, PtyConfig, ReasoningDisplayMode, ToolDisplayMode,
@@ -76,4 +72,3 @@ pub use vtcode_config::{
     FileOpener, HistoryConfig, HistoryPersistence, NotificationCondition, TerminalNotificationMethod,
     TuiAlternateScreen, TuiConfig, TuiNotificationEvent, TuiNotificationsConfig,
 };
-pub use vtcode_config::{TimeoutsConfig, resolve_timeout};

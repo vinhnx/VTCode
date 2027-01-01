@@ -22,7 +22,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 shell-words = { workspace = true }
 thiserror = { workspace = true }
-parking_lot = { workspace = true }
 tokio = { workspace = true, features = [
     "fs",
     "io-util",
@@ -34,7 +33,6 @@ tokio = { workspace = true, features = [
     "time",
 ] }
 tokio-util = { workspace = true, features = ["codec"] }
-toml = { workspace = true }
 tree-sitter = "0.27"
 tree-sitter-bash = "0.25"
 tracing = { workspace = true }
@@ -57,9 +55,6 @@ tempfile = { workspace = true }
 name = "shell_classification"
 harness = false
 
-[[bench]]
-name = "execution_policy"
-harness = false
 
 [package.metadata.docs.rs]
 all-features = true

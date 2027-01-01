@@ -2,7 +2,7 @@ use super::*;
 use vtcode_core::tools::SpooledOutputReference;
 use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 
-fn structured_tool_preview_from_spool(value: &Value, _workspace_root: &Path) -> Option<String> {
+fn structured_tool_preview_from_spool(value: &Value) -> Option<String> {
     let reference = SpooledOutputReference::from_value(value)?;
     let obj = value.as_object()?;
     let mut parts = Vec::new();
@@ -198,8 +198,8 @@ pub(crate) fn build_recovery_context_previews_with_workspace(
             push_unique(&mut parts, Some(fallback));
             priority = priority.max(60);
         }
-        if let Some(ws) = workspace_root {
-            let spool = structured_tool_preview_from_spool(&value, ws);
+        if workspace_root.is_some() {
+            let spool = structured_tool_preview_from_spool(&value);
             if spool.is_some() {
                 priority = priority.max(100);
             }

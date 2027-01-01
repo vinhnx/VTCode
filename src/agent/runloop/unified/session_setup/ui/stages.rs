@@ -11,9 +11,9 @@ use vtcode_ui::tui::app::InlineHeaderContext;
 /// Stop-aware waiter replacing the old `ui_wait!` macro: on stop it runs
 /// the initialization-exit path and reports `None` to the caller.
 pub(super) struct UiWaiter<'a> {
-    pub(super) ctrl_c_state: &'a Arc<crate::agent::runloop::unified::state::CtrlCState>,
-    pub(super) ctrl_c_notify: &'a Arc<tokio::sync::Notify>,
-    pub(super) handle: &'a InlineHandle,
+    ctrl_c_state: &'a Arc<crate::agent::runloop::unified::state::CtrlCState>,
+    ctrl_c_notify: &'a Arc<tokio::sync::Notify>,
+    handle: &'a InlineHandle,
     pub(super) exit_context: crate::agent::runloop::unified::stop_requests::InitializationExitContext<'a>,
 }
 

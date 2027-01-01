@@ -109,7 +109,7 @@ pub(crate) fn copy_selected_input_if_requested(session: &mut Session, key: &KeyE
     false
 }
 
-pub(crate) fn push_warning_line(session: &mut Session, text: &'static str) {
+fn push_warning_line(session: &mut Session, text: &'static str) {
     session.push_line(
         InlineMessageKind::Warning,
         vec![InlineSegment {
@@ -121,7 +121,7 @@ pub(crate) fn push_warning_line(session: &mut Session, text: &'static str) {
     session.mark_dirty();
 }
 
-pub(crate) fn raw_text_paste_warning(error: ClipboardTextError) -> &'static str {
+fn raw_text_paste_warning(error: ClipboardTextError) -> &'static str {
     match error {
         ClipboardTextError::NoText => "No text found in clipboard.",
         ClipboardTextError::ClipboardUnavailable => {

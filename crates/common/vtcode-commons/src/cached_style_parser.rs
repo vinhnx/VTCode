@@ -63,19 +63,6 @@ impl CachedStyleParser {
                 .with_context(|| format!("Could not parse style string: '{input}'")),
         }
     }
-
-    /// Clear all cached styles
-    #[cfg(test)]
-    fn clear_cache(&self) {
-        self.git_cache.clear();
-        self.ls_colors_cache.clear();
-    }
-
-    /// Get cache statistics
-    #[cfg(test)]
-    fn cache_stats(&self) -> (usize, usize) {
-        (self.git_cache.len(), self.ls_colors_cache.len())
-    }
 }
 
 impl Default for CachedStyleParser {
@@ -87,6 +74,18 @@ impl Default for CachedStyleParser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parsed_styles_come_from_the_cache_of_their_syntax() {
+        let parser = CachedStyleParser::new();
+        let red = parser.parse_git_style("red").unwrap();
+        let blue = parser.parse_ls_colors("34").unwrap();
+
+        assert_eq!(parser.git_cache.get("red"), Some(red));
+        assert_eq!(parser.ls_colors_cache.get("34"), Some(blue));
+        assert_eq!(parser.git_cache.get("34"), None);
+        assert_eq!(parser.parse_git_style("red").unwrap(), red);
+    }
 
     #[test]
     fn test_parse_git_style() {
@@ -118,41 +117,5 @@ mod tests {
         let result = parser.parse_flexible("01;34").unwrap(); // Bold blue in ANSI codes
 
         assert!(result.get_effects().contains(anstyle::Effects::BOLD));
-    }
-
-    #[test]
-    fn test_caching_behavior() {
-        let parser = CachedStyleParser::new();
-
-        // Parse same string twice - should use cache on second call
-        let _result1 = parser.parse_git_style("red").unwrap();
-        let _result2 = parser.parse_git_style("red").unwrap();
-
-        let (git_count, _) = parser.cache_stats();
-        assert_eq!(git_count, 1); // Only one cached entry for "red"
-    }
-
-    #[test]
-    fn test_cache_clear() {
-        let parser = CachedStyleParser::new();
-        let _result = parser.parse_git_style("blue").unwrap();
-
-        assert_eq!(parser.cache_stats().0, 1); // One cached entry
-
-        parser.clear_cache();
-
-        assert_eq!(parser.cache_stats().0, 0); // Cache cleared
-    }
-
-    #[test]
-    fn test_multiple_cache_entries() {
-        let parser = CachedStyleParser::new();
-        let _result1 = parser.parse_git_style("bold red").unwrap();
-        let _result2 = parser.parse_git_style("italic green").unwrap();
-        let _result3 = parser.parse_ls_colors("34").unwrap();
-
-        let (git_count, ls_count) = parser.cache_stats();
-        assert_eq!(git_count, 2); // Two Git style entries
-        assert_eq!(ls_count, 1); // One LS_COLORS entry
     }
 }

@@ -17,7 +17,7 @@ use super::selection::{
     reasoning_level_label, selection_from_option_with_mode, service_tier_choice_meta, service_tier_label,
 };
 
-pub(super) const REFRESH_ENTRY_LABEL: &str = "Refresh dynamic model lists";
+const REFRESH_ENTRY_LABEL: &str = "Refresh dynamic model lists";
 
 pub(super) fn custom_provider_description(selection: &SelectionDetail) -> String {
     if selection.model_id.trim().is_empty() {
@@ -29,8 +29,8 @@ pub(super) fn custom_provider_description(selection: &SelectionDetail) -> String
 
 #[derive(Clone)]
 pub(super) struct ModelSelectionChoice {
-    pub(super) entry: SelectionEntry,
-    pub(super) outcome: ModelSelectionChoiceOutcome,
+    entry: SelectionEntry,
+    outcome: ModelSelectionChoiceOutcome,
 }
 
 #[derive(Clone)]
@@ -49,7 +49,6 @@ pub(super) enum ModelSelectionListOutcome {
 
 pub(super) fn select_model_with_ratatui_list(
     options: &[ModelOption],
-    _current_reasoning: ReasoningEffortLevel,
     dynamic_models: &DynamicModelRegistry,
     custom_providers: &[SelectionDetail],
     external_presets: &[SelectionDetail],

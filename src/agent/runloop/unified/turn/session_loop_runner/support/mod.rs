@@ -381,7 +381,7 @@ const EXEC_SESSION_RESUME_COMMAND_MAX_BYTES: usize = 160;
 /// The note carries the session id, command display, and a pre-filled
 /// `next_wait_args` shape so the model can settle the session without
 /// reconstructing anything. Bounded to a few hundred bytes.
-pub(super) async fn build_exec_session_resume_note(tool_registry: &ToolRegistry) -> Option<String> {
+async fn build_exec_session_resume_note(tool_registry: &ToolRegistry) -> Option<String> {
     // Background sessions are intentionally retained across turns; surfacing
     // them as mandatory resume work would make the next model turn wait on
     // the very sessions the caller asked to keep running asynchronously.

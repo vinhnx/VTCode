@@ -122,7 +122,7 @@ impl Session {
         resolved
     }
 
-    pub(crate) fn build_header_paragraph(&self, lines: &[Line<'static>]) -> Paragraph<'static> {
+    fn build_header_paragraph(&self, lines: &[Line<'static>]) -> Paragraph<'static> {
         let text_style = self.header_primary_style();
 
         if self.appearance.hide_header {

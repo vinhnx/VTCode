@@ -1,429 +1,428 @@
-use serde::{Deserialize, Serialize};
-use vtcode_macros::DebugNoInline;
+//! Built-in and user-defined model identifiers.
 
-mod as_str;
-mod capabilities;
-mod collection;
+use std::borrow::Cow;
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use std::fmt;
+use std::str::FromStr;
+
+use super::{ModelCatalogEntry, ModelParseError, Provider, ProviderModelSupport, model_catalog_entry};
+use crate::core::{CustomProviderConfig, ProviderOverrideConfig};
+
 #[cfg(test)]
 mod debug_tests;
-mod defaults;
-mod description;
-mod display;
-mod format;
 #[cfg(test)]
 mod from_config_tests;
-mod openrouter;
-mod parse;
-mod provider;
 #[cfg(test)]
 mod provider_tests;
 mod table;
+#[cfg(test)]
+mod tests;
 
-pub use capabilities::{
-    ModelCatalogEntry, ModelPricing, catalog_provider_keys, model_catalog_entry, supported_models_for_provider,
-};
+pub use table::ModelId;
+#[cfg(test)]
+pub(super) use table::OPENROUTER_VARIANTS;
 
-/// Centralized enum for all supported model identifiers.
-///
-/// `Debug` is derived via [`DebugNoInline`]: with 160+ unit variants and one
-/// data-carrying `Custom` variant, the built-in derive pays for a string literal
-/// and temporary local in every arm (see `docs/development/rust-performance-principles.md`).
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Clone, DebugNoInline, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ModelId {
-    // Gemini models
-    /// Gemini 3.6 Flash - Latest flash model with improved capabilities
-    /// Gemini 3.7 Flash - Flash model with 1M context and tunable thinking levels
-    /// Gemini 3.8 Flash - Most intelligent Flash for long-horizon SWE, agents, and enterprise workflows (1M context, 64k output, low/medium/high thinking)
-    Gemini38Flash,
-    /// Gemini 4 Argon - Flagship reasoning model for the hardest coding, agentic, math, and science problems (unified 1M context window, 64K sync output, long decode, low/medium/high thinking)
-    Gemini4Argon,
-    /// Gemini 4 Neon - Frontier intelligence with fast end-to-end task completion for complex software engineering, knowledge work, and science (unified 1M context window, 64K sync output, long decode, low/medium/high/xhigh thinking)
-    Gemini4Neon,
-    /// Gemini 4 Hydrogen - Fast and efficient model for everyday coding and agentic workflows (unified 1M context window, 64K sync output, long decode, low/medium/high/xhigh thinking)
-    Gemini4Hydrogen,
-    /// Gemini 4 Carbon - Strongest reasoning model for sustained agentic coding, multimodal knowledge work, scientific reasoning, and cybersecurity defense (unified 1M context window, 64K sync output, long decode, low/medium/high thinking)
-    Gemini4Carbon,
+/// The fixed facts about one built-in model.
+pub(super) struct ModelRow {
+    pub(super) variant: ModelId,
+    pub(super) provider: Provider,
+    /// Id sent to the provider.
+    pub(super) id: &'static str,
+    /// Other strings that parse to this model.
+    aliases: &'static [&'static str],
+    /// Version, with the number first wherever there is one.
+    pub(super) generation: &'static str,
+    display: &'static str,
+    description: &'static str,
+    /// Cheaper, faster member of its family.
+    efficient: bool,
+    top_tier: bool,
+}
 
-    // OpenAI models
-    /// GPT-6.3 Astra - Flagship model for hardest coding, visual design, and professional work; supports persistent reasoning (24h deadline)
-    GPT63Astra,
-    /// GPT-6.2 Astra - Most capable model for hardest end-to-end work with complex reasoning, coding, computer use, and research, with Multi-agent delegation
-    GPT62Astra,
-    /// GPT-6.2 Sol - Go-to model for everyday coding and agents at scale, with Multi-agent delegation
-    GPT62Sol,
-    /// GPT-6 Astra - Most capable model for hardest end-to-end work with complex reasoning, coding, computer use, and research
-    GPT6Astra,
-    /// GPT-6 Sol - Cost-efficient high-end model in the GPT-6 series for demanding professional work
-    GPT6Sol,
-    /// GPT-6.1 Sol - Near-Astra performance for complex coding, computer use, and professional work at a lower cost
-    GPT61Sol,
-    /// GPT-6.1 Terra - Fast, efficient model for visual reasoning, precise computer use, and clear, natural writing
-    GPT61Terra,
-    /// GPT-6 Luna - Fast cost-efficient model in the GPT-6 series for high-volume latency-sensitive workloads
-    GPT6Luna,
-    /// GPT-5.6 Sol - Frontier model for complex professional work in the GPT-5.6 family
-    GPT56Sol,
-    /// GPT-5.6 Terra - GPT-5.6 model that balances intelligence and cost
-    GPT56Terra,
-    /// GPT-5.6 Luna - GPT-5.6 model optimized for cost-sensitive workloads
-    GPT56Luna,
-    /// GPT-OSS 20B - OpenAI's open-source 20B parameter model using harmony
-    OpenAIGptOss20b,
-    /// GPT-OSS 120B - OpenAI's open-source 120B parameter model using harmony
-    OpenAIGptOss120b,
+impl ModelRow {
+    const fn new(
+        variant: ModelId,
+        provider: Provider,
+        id: &'static str,
+        aliases: &'static [&'static str],
+        generation: &'static str,
+        display: &'static str,
+        description: &'static str,
+    ) -> Self {
+        Self {
+            variant,
+            provider,
+            id,
+            aliases,
+            generation,
+            display,
+            description,
+            efficient: false,
+            top_tier: false,
+        }
+    }
 
-    // Anthropic models
-    /// Claude Sonnet 5 - The best combination of speed and intelligence with adaptive thinking on by default
-    #[default]
-    ClaudeSonnet5,
-    /// Claude Sonnet 5.5 - Latest Sonnet: best speed/intelligence balance, 1M context, 128K output, `between_tools` as the lowest thinking setting, default effort high
-    ClaudeSonnet55,
-    /// Claude Sonnet 5.6 - Latest Sonnet: best speed/intelligence balance, adaptive thinking always on, 1M context, 128K output, default effort medium
-    ClaudeSonnet56,
-    /// Claude Haiku 5.5 - High-volume latency-sensitive work: classification, routing, extraction, subagents; adaptive thinking, 1M context, 128K output, default effort medium
-    ClaudeHaiku55,
-    /// Claude Fable 5 - Anthropic's most capable widely released model for demanding reasoning and long-horizon agentic work
-    ClaudeFable5,
-    /// Claude Fable 5.1 - successor to Fable 5 for demanding reasoning and long-horizon agentic work, 1M context, adaptive thinking always on, cache reads at 1/4 cost
-    ClaudeFable51,
-    /// Claude Fable 5.2 - latest Fable for demanding reasoning and long-horizon agentic work, 1M context, 128K output, adaptive thinking always on, default effort high
-    ClaudeFable52,
-    /// Claude Opus 5 - Anthropic's newest Opus-tier model with 1M context, thinking on by default
-    ClaudeOpus5,
-    /// Claude Opus 5.5 - Opus-tier successor for long-running agentic coding, adaptive thinking always on, 1M context, 128K output, default effort medium
-    ClaudeOpus55,
-    /// Claude Opus 5.6 - Opus-tier successor for long-running agentic coding, adaptive thinking always on, 1M context, 128K output, default effort medium
-    ClaudeOpus56,
-    /// GitHub Copilot auto model selection
-    CopilotAuto,
-    /// GitHub Copilot GPT-5.2 Codex
-    CopilotGPT52Codex,
-    /// GitHub Copilot GPT-5.1 Codex Max
-    CopilotGPT51CodexMax,
-    /// GitHub Copilot GPT-5.4
-    CopilotGPT54,
-    /// GitHub Copilot GPT-5.4 Mini
-    CopilotGPT54Mini,
+    const fn efficient(mut self) -> Self {
+        self.efficient = true;
+        self
+    }
 
-    // DeepSeek models
-    /// DeepSeek V4.1 Flash - Latest flash model with improved reasoning and efficiency
-    DeepSeekFlash,
+    const fn top_tier(mut self) -> Self {
+        self.top_tier = true;
+        self
+    }
+}
 
-    // Official Meta AI models
-    /// Meta Muse Spark 1.3 - Official Meta AI flagship Standard-tier reasoning model, tuned for agentic workflows
-    MetaMuseSpark13,
-    /// Meta Muse Wonder 1.0 - Frontier coding, long-running agents, and advanced computer use
-    MetaMuseWonder10,
-    /// Meta Muse Wonder Full 1.0 - Most advanced Meta model for critical workflows (Muse Code subscription)
-    MetaMuseWonderFull10,
-    /// Meta Muse Ember 1.1 - Efficient execution model for high-volume sub-agent tasks, tool calls, and routing; improved agents, coding, and multimodal work over 1.0
-    MetaMuseEmber11,
-    /// Meta Muse Ember 1.0 - Efficient execution model for high-volume sub-agent tasks, tool calls, and routing
-    MetaMuseEmber10,
+/// Every built-in model, in display order.
+fn rows() -> impl Iterator<Item = &'static ModelRow> {
+    table::HAND_WRITTEN.iter().chain(table::OPENROUTER)
+}
 
-    // NVIDIA NIM models
-    /// NVIDIA Nemotron 3 Ultra - NVIDIA's flagship agentic reasoning model via NIM
-    NvidiaNemotron3Ultra550bA55b,
-    /// NVIDIA Nemotron 3 Super - Efficient long-context agentic reasoning model via NIM
-    NvidiaNemotron3Super120bA12b,
-    /// NVIDIA Nemotron 3 Nano - Efficient reasoning and tool-use model via NIM
-    NvidiaNemotron3Nano30bA3b,
+/// Numeric components of a generation string, e.g. `v2.6` -> `[2, 6]`.
+fn generation_components(generation: &str) -> Vec<u64> {
+    let mut components = Vec::new();
+    let mut digits = String::new();
+    for character in generation.chars() {
+        if character.is_ascii_digit() {
+            digits.push(character);
+        } else if !digits.is_empty() {
+            components.push(digits.parse().unwrap_or_default());
+            digits.clear();
+        }
+    }
+    if !digits.is_empty() {
+        components.push(digits.parse().unwrap_or_default());
+    }
+    components
+}
 
-    // Merge Gateway routes
-    /// Merge Gateway's default route selected by Merge
-    MergeGatewayDefaultRouting,
-    /// OpenAI GPT-6.3 Astra through Merge Gateway
-    MergeGatewayOpenAIGpt63Astra,
-    /// OpenAI GPT-6.2 Astra through Merge Gateway
-    MergeGatewayOpenAIGpt62Astra,
-    /// OpenAI GPT-6.2 Sol through Merge Gateway
-    MergeGatewayOpenAIGpt62Sol,
-    /// Anthropic Claude Opus 5 through Merge Gateway
-    MergeGatewayAnthropicClaudeOpus5,
-    /// Anthropic Claude Opus 5.5 through Merge Gateway
-    MergeGatewayAnthropicClaudeOpus55,
-    /// Anthropic Claude Opus 5.6 through Merge Gateway
-    MergeGatewayAnthropicClaudeOpus56,
-    /// Anthropic Claude Sonnet 5 through Merge Gateway
-    MergeGatewayAnthropicClaudeSonnet5,
-    /// Anthropic Claude Sonnet 5.5 through Merge Gateway
-    MergeGatewayAnthropicClaudeSonnet55,
-    /// Anthropic Claude Sonnet 5.6 through Merge Gateway
-    MergeGatewayAnthropicClaudeSonnet56,
-    /// Google Gemini 3.6 Flash through Merge Gateway
-    /// Google Gemini 3.7 Flash through Merge Gateway
-    /// DeepSeek V4.1 Flash through Merge Gateway
-    MergeGatewayDeepseekFlash,
-    /// xAI Grok 4.6 through Merge Gateway
-    MergeGatewayXaiGrok46,
-    /// xAI Grok 4.7 through Merge Gateway
-    MergeGatewayXaiGrok47,
-    /// MiniMax H3 through Merge Gateway
-    MergeGatewayMinimaxH3,
-    /// MiniMax M3.1 Flash through Merge Gateway
-    MergeGatewayMinimaxM31Flash,
-    /// Moonshot Kimi K3 through Merge Gateway
-    MergeGatewayMoonshotKimiK3,
-    /// Moonshot Kimi K3.1 Pro through Merge Gateway
-    MergeGatewayMoonshotKimiK31Pro,
-    /// Thinking Machines Inkling through Merge Gateway
-    MergeGatewayThinkingMachinesInkling,
-    /// Z.AI GLM-5.3 Flash through Merge Gateway
-    MergeGatewayZaiGlm53Flash,
-    /// Z.AI GLM-5.3 FlashX through Merge Gateway
-    MergeGatewayZaiGlm53Flashx,
-    /// OpenAI GPT-5.6 Luna through Merge Gateway
-    MergeGatewayOpenAIGpt56Luna,
-    /// OpenAI GPT-5.6 Sol through Merge Gateway
-    MergeGatewayOpenAIGpt56Sol,
-    /// OpenAI GPT-5.6 Terra through Merge Gateway
-    MergeGatewayOpenAIGpt56Terra,
-    /// Google Gemini 3.8 Flash through Merge Gateway
-    MergeGatewayGoogleGemini38Flash,
-    /// Google Gemini 4 Argon through Merge Gateway
-    MergeGatewayGoogleGemini4Argon,
-    /// Google Gemini 4 Carbon through Merge Gateway
-    MergeGatewayGoogleGemini4Carbon,
-    /// Google Gemini 4 Neon through Merge Gateway
-    MergeGatewayGoogleGemini4Neon,
-    /// Google Gemini 4 Hydrogen through Merge Gateway
-    MergeGatewayGoogleGemini4Hydrogen,
-    /// Anthropic Claude Haiku 4.5 through Merge Gateway
-    MergeGatewayAnthropicClaudeHaiku4520251001,
-    /// Anthropic Claude Haiku 5.5 through Merge Gateway
-    MergeGatewayAnthropicClaudeHaiku55,
-    /// Anthropic Claude Fable 5.1 through Merge Gateway
-    MergeGatewayAnthropicClaudeFable51,
-    /// Anthropic Claude Fable 5.2 through Merge Gateway
-    MergeGatewayAnthropicClaudeFable52,
-    /// OpenAI GPT-6 Astra through Merge Gateway
-    MergeGatewayOpenAIGpt6Astra,
-    /// OpenAI GPT-6 Sol through Merge Gateway
-    MergeGatewayOpenAIGpt6Sol,
-    /// OpenAI GPT-6.1 Sol through Merge Gateway
-    MergeGatewayOpenAIGpt61Sol,
-    /// OpenAI GPT-6.1 Terra through Merge Gateway
-    MergeGatewayOpenAIGpt61Terra,
-    /// OpenAI GPT-6 Luna through Merge Gateway
-    MergeGatewayOpenAIGpt6Luna,
-    /// Xiaomi MiMo V2.6 Pro through Merge Gateway
-    MergeGatewayXiaomimimoMimoV26Pro,
-    /// Xiaomi MiMo V2.6 Flash through Merge Gateway
-    MergeGatewayXiaomimimoMimoV26Flash,
-    /// Mistral Large 4 through Merge Gateway
-    MergeGatewayMistralLarge4,
-    /// Meta Muse Spark Open (816B/42B) through Merge Gateway
-    MergeGatewayMetaMuseSparkOpen,
+#[cfg(test)]
+pub(super) fn openrouter_rows() -> &'static [ModelRow] {
+    table::OPENROUTER
+}
 
-    // Mistral AI models
-    /// Mistral Large 3 - State-of-the-art open-weight general-purpose multimodal model
-    MistralLarge3,
-    /// Mistral Large 4 - Open-weight MoE flagship (49B active / 1.05T total) with 1M context (Public Preview)
-    MistralLarge4,
-    // Hugging Face models
-    /// OpenAI GPT-OSS 20B via Hugging Face router
-    HuggingFaceOpenAIGptOss20b,
-    /// OpenAI GPT-OSS 120B via Hugging Face router
-    HuggingFaceOpenAIGptOss120b,
-    /// Z.AI GLM-5.2 via Novita inference provider on Hugging Face router
-    /// Z.AI GLM-5.3 Flash via Together inference provider on Hugging Face router
-    HuggingFaceGlm53FlashTogether,
-    /// Z.AI GLM-5.3 via Together inference provider on Hugging Face router
-    HuggingFaceGlm53Together,
-    /// Kimi K3 via Together on Hugging Face router
-    HuggingFaceKimiK3Together,
-    /// MiniMax M3 via Novita on Hugging Face router
-    HuggingFaceMinimaxM3Novita,
-    /// Meta Muse Spark Open 816B-A42B via Baseten on Hugging Face router
-    HuggingFaceMuseSparkOpenBaseten,
+impl ModelId {
+    /// This model's row; `None` only for [`ModelId::Custom`].
+    fn row(&self) -> Option<&'static ModelRow> {
+        rows().find(|row| row.variant == *self)
+    }
 
-    // StepFun models
-    /// Step 5 - StepFun's flagship agentic model with 1M context and native multimodal input
-    StepFun5,
+    /// The model identifier used in API calls and configuration.
+    pub fn as_str(&self) -> Cow<'static, str> {
+        match self {
+            ModelId::Custom(_, model) => Cow::Owned(model.clone()),
+            known => Cow::Borrowed(known.row().map_or("", |row| row.id)),
+        }
+    }
 
-    /// GLM-5.3 - Z.ai flagship coding model with frontier long-horizon agentic performance
-    ZaiGlm53,
-    /// GLM-5.3 Flash - Z.ai efficient multimodal model with hybrid sparse+linear attention, 320B total / 18B active, 1M context, native vision
-    ZaiGlm53Flash,
-    /// GLM-5.3 FlashX - Z.ai high-speed Flash variant with faster inference (up to 200 tok/s), 320B total / 18B active, 1M context, native vision
-    ZaiGlm53Flashx,
-    /// GLM-5.4 - Z.ai flagship Loop Transformer model with generalized coding, 1M context, native vision
-    ZaiGlm54,
+    /// Human-readable name.
+    pub fn display_name(&self) -> Cow<'static, str> {
+        match self.row() {
+            Some(row) => Cow::Borrowed(row.display),
+            None => self.as_str(),
+        }
+    }
 
-    // MiMo models
-    /// MiMo V2.6 Pro - Xiaomi's flagship reasoning model with 1M context
-    MiMoV26Pro,
-    /// MiMo V2.6 Flash - Xiaomi's efficient high-volume model with 1M context
-    MiMoV26Flash,
-    /// MiMo V2.6 Pro UltraSpeed - Xiaomi's fastest flagship variant with 1M context
-    MiMoV26ProUltraspeed,
+    pub fn description(&self) -> Cow<'static, str> {
+        Cow::Borrowed(self.row().map_or("User-defined model", |row| row.description))
+    }
 
-    // Moonshot models
-    /// Kimi K3.1 Pro - Moonshot.ai's 3T-class open-weight flagship post-trained from K3, 1M context
-    MoonshotKimiK31Pro,
-    /// Kimi K3.2 Flash - Moonshot.ai's fast, efficient K3 family model with 1M context, native image/video input
-    MoonshotKimiK32Flash,
-    /// Kimi K3 - Moonshot.ai's 2.8T parameter flagship with Delta Attention, native vision, 1M context
-    MoonshotKimiK3,
+    /// Raw provider key for this model.
+    ///
+    /// A custom model keeps the user-declared key even when it is not a
+    /// built-in [`Provider`]. Capability lookups must use this rather than
+    /// [`Self::provider`], whose fallback would attribute a custom route to
+    /// OpenAI's catalog.
+    fn provider_key(&self) -> &str {
+        match self {
+            ModelId::Custom(provider_key, _) => provider_key,
+            known => known.provider().name(),
+        }
+    }
 
-    // Qwen models (non-Qwen3 only)
+    /// Get the provider for this model
+    pub fn provider(&self) -> Provider {
+        match self {
+            ModelId::Custom(provider_key, _) => provider_key.parse().unwrap_or_default(),
+            known => known.row().map_or(Provider::OpenRouter, |row| row.provider),
+        }
+    }
 
-    // Ollama models
-    /// GPT-OSS 20B - Open-weight GPT-OSS 20B model served via Ollama locally
-    OllamaGptOss20b,
-    /// GPT-OSS 20B Cloud - Cloud-hosted GPT-OSS 20B served via Ollama Cloud
-    OllamaGptOss20bCloud,
-    /// GPT-OSS 120B Cloud - Cloud-hosted GPT-OSS 120B served via Ollama Cloud
-    OllamaGptOss120bCloud,
-    /// MiniMax-M3 Cloud - Cloud-hosted MiniMax-M3 model served via Ollama Cloud
-    OllamaMinimaxM3Cloud,
-    /// MiniMax M3.1 Flash Cloud - ultra-efficient multimodal MiniMax M3.1 Flash served via Ollama Cloud
-    OllamaMinimaxM31FlashCloud,
-    /// GLM-5.2 Cloud - Cloud-hosted GLM-5.2 flagship model served via Ollama Cloud
-    /// GLM-5.3 Cloud - Cloud-hosted GLM-5.3 flagship model served via Ollama Cloud
-    OllamaGlm53Cloud,
-    /// GLM-5.3 Flash Cloud - Multimodal GLM-5.3 Flash served via Ollama Cloud
-    OllamaGlm53FlashCloud,
-    /// Mistral Large 4 Cloud - Multimodal Mistral Large 4 served via Ollama Cloud
-    OllamaMistralLarge4Cloud,
-    /// Muse Spark Open Cloud - Multimodal Muse Spark Open served via Ollama Cloud
-    OllamaMuseSparkOpenCloud,
-    /// DeepSeek V4.1 Flash Cloud - Multimodal DeepSeek V4.1 Flash served via Ollama Cloud
-    OllamaDeepSeekV41FlashCloud,
-    /// Kimi K3 Cloud - Moonshot Kimi K3 via Ollama Cloud
-    OllamaKimiK3Cloud,
-    /// Qwen4 35B A3B - Latest efficient Qwen model served via Ollama
-    OllamaQwen435bA3b,
-    /// Qwen3.8 27B - Dense Qwen3.8 model served via Ollama
-    OllamaQwen3827b,
-    /// Gemma 4 E4B - Compact Gemma 4 model served via Ollama
-    OllamaGemma4E4b,
-    /// Gemma 4 26B A4B - Workstation Gemma 4 MoE served via Ollama
-    OllamaGemma426bA4b,
-    /// Inkling 2 Mini - Compact coding and computer-use model served via Ollama
-    OllamaInkling2Mini,
-    /// Inkling 2 Small Cloud - Frontier agentic coding model served via Ollama Cloud
-    OllamaInkling2SmallCloud,
+    /// The provider to ask about capabilities. A custom route whose key is not
+    /// a built-in provider has none.
+    fn capability_provider(&self) -> Option<Provider> {
+        self.provider_key().parse().ok()
+    }
 
-    // llama.cpp models
-    /// Qwen4 35B A3B - Latest efficient Qwen model served through llama.cpp
-    LlamaCppQwen435bA3b,
-    /// Qwen3.8 27B - Dense Qwen3.8 model served through llama.cpp
-    LlamaCppQwen3827b,
-    /// Gemma 4 26B A4B - Desktop Gemma 4 MoE model served through llama.cpp
-    LlamaCppGemma426bA4b,
-    /// Gemma 4 E4B - Tiny-footprint Gemma 4 model served through llama.cpp
-    LlamaCppGemma4E4b,
-    /// GPT-OSS 20B - OpenAI open-weight model served through llama.cpp
-    LlamaCppGptOss20b,
-    /// Inkling 2 Mini - Compact coding and computer-use model served through llama.cpp
-    LlamaCppInkling2Mini,
+    /// Whether this model supports configurable reasoning effort levels
+    pub fn supports_reasoning_effort(&self) -> bool {
+        self.capability_provider()
+            .is_some_and(|provider| provider.supports_reasoning_effort(&self.as_str()))
+    }
 
-    // MiniMax models
-    /// MiniMax M4 - natively multimodal flagship with 1M context and tunable thinking depth
-    MinimaxM4,
-    /// MiniMax-M3 - Frontier multimodal coding model with 1M context
-    MinimaxM3,
-    /// MiniMax-M3.1-Flash - Latest ultra-efficient multimodal model via OpenRouter
-    OpenRouterMinimaxM31FlashFree,
-    /// MiniMax-M3.1-Flash - Latest ultra-efficient multimodal model with 1M context and tunable thinking depth
-    MinimaxM31Flash,
+    /// Whether this model exposes structured reasoning output.
+    pub fn supports_reasoning(&self) -> bool {
+        self.capability_provider()
+            .is_some_and(|provider| provider.supports_reasoning(&self.as_str()))
+    }
 
-    // OpenRouter models
-    /// DeepSeek V4.1 Flash 1214 - Latest flash model via OpenRouter
-    OpenRouterDeepSeekFlash,
-    /// OpenAI gpt-oss-120b - Open-weight 120B reasoning model via OpenRouter
-    OpenRouterOpenAIGptOss120b,
-    /// OpenAI gpt-oss-120b:free - Open-weight 120B reasoning model free tier via OpenRouter
-    OpenRouterOpenAIGptOss120bFree,
-    /// OpenAI gpt-oss-20b - Open-weight 20B deployment via OpenRouter
-    OpenRouterOpenAIGptOss20b,
-    /// OpenAI GPT-6 Astra - OpenAI's flagship model for demanding end-to-end work via OpenRouter
-    OpenRouterOpenAIGpt6Astra,
-    /// GPT-6 Sol - Cost-efficient high-end model in the GPT-6 series via OpenRouter
-    OpenRouterOpenAIGpt6Sol,
-    /// GPT-6 Luna - Fast cost-efficient model in the GPT-6 series via OpenRouter
-    OpenRouterOpenAIGpt6Luna,
+    fn catalog_entry(&self) -> Option<ModelCatalogEntry> {
+        model_catalog_entry(self.provider_key(), &self.as_str())
+    }
 
-    /// Meta Muse Glimmer 30B via OpenRouter
-    OpenRouterMetaMuseGlimmer30b,
-    /// Meta Muse Spark 1.3 via OpenRouter
-    OpenRouterMetaMuseSpark13,
-    /// Meta Muse Spark Open 816B-A42B via OpenRouter
-    OpenRouterMetaMuseSparkOpen,
-    /// Gemini 3.7 Flash - Flash model with 1M context and tunable thinking levels via OpenRouter
-    /// Gemini 3.8 Flash - Most intelligent Flash for long-horizon SWE/agents with 1M context via OpenRouter
-    OpenRouterGoogleGemini38Flash,
+    /// Preferred built-in lightweight sibling or lower-tier fallback for this model.
+    pub fn preferred_lightweight_variant(&self) -> Option<Self> {
+        let target = self.catalog_entry()?.lightweight_model?;
+        let provider = self.provider();
+        rows()
+            .find(|row| row.provider == provider && row.id == target && row.variant != *self)
+            .map(|row| row.variant.clone())
+    }
 
-    /// Claude Sonnet 5 - Anthropic Claude Sonnet 5 listing
-    OpenRouterAnthropicClaudeSonnet5,
-    /// Mistral Large 3 2512 - Mistral Large 3 2512 model via OpenRouter
-    OpenRouterMistralaiMistralLarge2512,
-    /// DeepSeek V3.1 Nex N1 - Nex AGI DeepSeek V3.1 Nex N1 model via OpenRouter
-    OpenRouterNexAgiDeepseekV31NexN1,
-    /// GLM-5.2 - Z.AI GLM-5.2 flagship model for long-horizon tasks via OpenRouter
-    /// GLM-5.3 Flash - Z.AI efficient multimodal model with hybrid sparse+linear attention via OpenRouter
-    OpenRouterZaiGlm53Flash,
-    /// GLM-5.3 FlashX - Z.AI high-speed Flash variant with faster inference via OpenRouter
-    OpenRouterZaiGlm53Flashx,
-    /// Kimi K3 - Moonshot AI's 2.8T parameter flagship via OpenRouter
-    OpenRouterMoonshotaiKimiK3,
-    /// Grok 4.6 - xAI's flagship reasoning model with reasoning_effort support via OpenRouter
-    OpenRouterXAiGrok46,
-    /// Grok 4.7 - xAI's flagship reasoning model with reasoning_effort support via OpenRouter
-    OpenRouterXAiGrok47,
-    /// MiMo-V2.6-Pro - Xiaomi's flagship agentic model for complex software engineering via OpenRouter
-    OpenRouterXiaomiMimoV26Pro,
-    /// MiMo-V2.6-Flash - Xiaomi's efficient high-volume agentic model via OpenRouter
-    OpenRouterXiaomiMimoV26Flash,
-    /// MiMo-V2.6-Pro-UltraSpeed - Xiaomi's fastest flagship variant via OpenRouter
-    OpenRouterXiaomiMimoV26ProUltraspeed,
-    /// Step 5 - StepFun's flagship agentic model via OpenRouter
-    OpenRouterStepfunStep5,
+    /// Attempt to find a non-reasoning variant for this model.
+    pub fn non_reasoning_variant(&self) -> Option<Self> {
+        if self.provider() != Provider::OpenRouter {
+            return self
+                .preferred_lightweight_variant()
+                .filter(|candidate| !candidate.provider().supports_reasoning(&candidate.as_str()));
+        }
+        // OpenRouter ids read `vendor/model`: offer the same vendor's best non-reasoning model.
+        let (vendor, _) = self.row()?.id.split_once('/')?;
+        table::OPENROUTER
+            .iter()
+            .filter(|row| self.supports_reasoning() && row.id.split_once('/').is_some_and(|(other, _)| other == vendor))
+            .filter(|row| !row.variant.supports_reasoning())
+            .min_by_key(|row| (!row.efficient, row.display))
+            .map(|row| row.variant.clone())
+    }
 
-    // Vercel AI Gateway models (namespaced as `vendor/model` on the gateway)
-    /// Claude Sonnet 5 served through the Vercel AI Gateway
-    VercelAnthropicClaudeSonnet5,
-    /// Claude Opus 5 served through the Vercel AI Gateway
-    VercelAnthropicClaudeOpus5,
-    /// Claude Opus 5.5 served through the Vercel AI Gateway
-    VercelAnthropicClaudeOpus55,
-    /// Claude Sonnet 5.6 served through the Vercel AI Gateway
-    VercelAnthropicClaudeSonnet56,
-    /// Claude Opus 5.6 served through the Vercel AI Gateway
-    VercelAnthropicClaudeOpus56,
-    /// Claude Haiku 4.5 served through the Vercel AI Gateway
-    VercelAnthropicClaudeHaiku45,
-    /// GPT-5.6 Sol served through the Vercel AI Gateway
-    VercelOpenAiGpt56Sol,
-    /// GPT-6 Astra served through the Vercel AI Gateway
-    VercelOpenAiGpt6Astra,
-    /// GPT-5.6 Luna served through the Vercel AI Gateway
-    VercelOpenAiGpt56Luna,
-    /// GPT-6 Sol served through the Vercel AI Gateway
-    VercelOpenAiGpt6Sol,
-    /// GPT-6 Luna served through the Vercel AI Gateway
-    VercelOpenAiGpt6Luna,
-    /// GPT-5.3 Codex served through the Vercel AI Gateway
-    /// Gemini 3.1 Pro Preview served through the Vercel AI Gateway
-    /// Gemini 3.8 Flash served through the Vercel AI Gateway
-    VercelGoogleGemini38Flash,
-    /// DeepSeek V4.1 Flash served through the Vercel AI Gateway
-    VercelDeepseekFlash,
-    /// Kimi K3 served through the Vercel AI Gateway
-    VercelMoonshotaiKimiK3,
-    /// MiniMax M3 served through the Vercel AI Gateway
-    VercelMinimaxM3,
-    /// Grok 4.7 served through the Vercel AI Gateway
-    VercelSpacexaiGrok47,
-    // xAI models
-    /// Grok 4.6 - xAI's flagship reasoning model with reasoning_effort support (500k context)
-    XaiGrok46,
-    /// Grok 4.7 - xAI's flagship reasoning model with reasoning_effort support (500k context)
-    XaiGrok47,
+    /// Check if this is an optimized/efficient variant
+    pub fn is_efficient_variant(&self) -> bool {
+        self.row().is_some_and(|row| row.efficient)
+    }
 
-    /// User-defined model not in the hardcoded catalog.
-    /// Carries the provider key string and model identifier string.
-    Custom(String, String),
+    /// Check if this is a top-tier model
+    pub fn is_top_tier(&self) -> bool {
+        self.row().is_some_and(|row| row.top_tier)
+    }
+
+    /// Determine whether the model supports tool calls/function execution
+    pub fn supports_tool_calls(&self) -> bool {
+        self.catalog_entry().is_none_or(|entry| entry.tool_call)
+    }
+
+    /// Ordered list of supported input modalities when VT Code has metadata for this model.
+    pub fn input_modalities(&self) -> &'static [&'static str] {
+        self.catalog_entry().map_or(&[], |entry| entry.input_modalities)
+    }
+
+    /// Get the generation/version string for this model
+    pub fn generation(&self) -> &'static str {
+        self.row().map_or("unknown", |row| row.generation)
+    }
+
+    /// Whether this model's generation is at least `generation` by numeric
+    /// components, e.g. `6.2` >= `6.1`, `6` < `6.2`. Models with no digits sort
+    /// below every numeric generation.
+    pub fn generation_at_least(&self, generation: &str) -> bool {
+        generation_components(self.generation()) >= generation_components(generation)
+    }
+
+    /// Sort key that orders models by generation, newest first. Models without
+    /// digits sort last, and equal keys keep their input order when used with a
+    /// stable sort.
+    pub fn generation_sort_key(&self) -> Reverse<Vec<u64>> {
+        Reverse(generation_components(self.generation()))
+    }
+
+    /// Determine if this model supports optimized apply_patch tool
+    pub fn supports_apply_patch_tool(&self) -> bool {
+        false
+    }
+
+    /// Get recommended fallback models in order of preference
+    pub fn fallback_models() -> Vec<ModelId> {
+        vec![
+            ModelId::ClaudeSonnet56,
+            ModelId::ClaudeOpus56,
+            ModelId::GPT56Sol,
+            ModelId::Gemini38Flash,
+            ModelId::OpenAIGptOss20b,
+            ModelId::ZaiGlm53,
+        ]
+    }
+
+    /// Get provider-specific defaults for single agent
+    pub fn default_single_for_provider(provider: Provider) -> Self {
+        let id = provider.default_model();
+        match provider {
+            Provider::OpenAI => ModelId::GPT56Sol,
+            Provider::Anthropic => ModelId::ClaudeSonnet5,
+            _ => rows()
+                .find(|row| row.provider == provider && row.id == id)
+                .map_or_else(|| ModelId::Custom(provider.to_string(), id.to_string()), |row| row.variant.clone()),
+        }
+    }
+
+    /// Get all available models as a vector
+    pub fn all_models() -> Vec<ModelId> {
+        rows().map(|row| row.variant.clone()).collect()
+    }
+
+    /// Get all models for a specific provider
+    pub fn models_for_provider(provider: Provider) -> Vec<ModelId> {
+        Self::all_models()
+            .into_iter()
+            .filter(|model| model.provider() == provider)
+            .collect()
+    }
+
+    /// Return all models including user-defined overrides from config.
+    ///
+    /// Merges the hardcoded model list with custom models defined in
+    /// `[providers.<name>]` config sections. Custom models are appended
+    /// as `ModelId::Custom` variants keyed by provider name.
+    pub fn all_models_with_overrides(overrides: &BTreeMap<String, ProviderOverrideConfig>) -> Vec<ModelId> {
+        let mut models = Self::all_models();
+        for (provider_key, config) in overrides {
+            for model_name in &config.models {
+                let trimmed = model_name.trim().to_string();
+                if !trimmed.is_empty() {
+                    models.push(ModelId::Custom(provider_key.clone(), trimmed));
+                }
+            }
+        }
+        models
+    }
+
+    /// Resolve a model identifier against a configuration, falling back to
+    /// [`ModelId::from_str`].
+    ///
+    /// Models declared under the active provider in `[providers.<name>]`
+    /// overrides or by a `[[custom_providers]]` profile are represented as
+    /// [`ModelId::Custom`]. Matching is scoped to the active provider to avoid
+    /// mis-routing a model ID shared across providers, mirroring the catalog
+    /// and custom-provider branches of the subagent resolution path.
+    ///
+    /// An active-provider declaration is authoritative when the catalog would
+    /// attribute the same slug to a *different* provider — for example a custom
+    /// gateway serving `gpt-5.6-sol`, a setup shown in `docs/config/models.md`.
+    /// Catalog identity is still preferred for a declaration under the model's
+    /// own provider, so no catalog metadata is lost there. Local-provider
+    /// pass-through (arbitrary Ollama/llama.cpp IDs) is intentionally not
+    /// handled here.
+    pub fn from_config(
+        model: &str,
+        provider: &str,
+        provider_overrides: &BTreeMap<String, ProviderOverrideConfig>,
+        custom_providers: &[CustomProviderConfig],
+    ) -> Result<Self, ModelParseError> {
+        let trimmed = model.trim();
+        let hinted_provider = provider.trim().parse::<Provider>().ok();
+        let declared =
+            Self::declared_custom_model(trimmed, provider, hinted_provider, provider_overrides, custom_providers);
+        let catalog = Self::from_str(trimmed).ok();
+
+        if let Some(declared) = &declared
+            && catalog.as_ref().is_none_or(|parsed| Some(parsed.provider()) != hinted_provider)
+        {
+            return Ok(declared.clone());
+        }
+        if let Some(parsed) = catalog {
+            return Ok(parsed);
+        }
+        if let Some(declared) = declared {
+            return Ok(declared);
+        }
+        Self::from_str(trimmed)
+    }
+
+    /// Find a model explicitly declared by the active provider, keeping the
+    /// same scoped matching rules as the resolution paths elsewhere.
+    fn declared_custom_model(
+        trimmed: &str,
+        provider: &str,
+        hinted_provider: Option<Provider>,
+        provider_overrides: &BTreeMap<String, ProviderOverrideConfig>,
+        custom_providers: &[CustomProviderConfig],
+    ) -> Option<Self> {
+        for (provider_key, override_cfg) in provider_overrides {
+            let matches_hint = match hinted_provider {
+                Some(active) => provider_key.parse::<Provider>().ok() == Some(active),
+                None => provider_key.eq_ignore_ascii_case(provider.trim()),
+            };
+            if matches_hint && override_cfg.models.iter().any(|candidate| candidate.trim() == trimmed) {
+                return Some(ModelId::Custom(provider_key.clone(), trimmed.to_owned()));
+            }
+        }
+        for custom in custom_providers {
+            if custom.name.eq_ignore_ascii_case(provider.trim())
+                && custom.effective_models().iter().any(|candidate| candidate == trimmed)
+            {
+                return Some(ModelId::Custom(custom.name.to_lowercase(), trimmed.to_owned()));
+            }
+        }
+        None
+    }
+
+    /// Newest top-tier model for a provider, resolved from the compiled catalog.
+    ///
+    /// Candidates sort by [`ModelId::generation_sort_key`] (newest first),
+    /// then by within-generation tier rank, then (stable) catalog order.
+    /// This keeps runtime defaults on SOTA without pinned per-generation
+    /// constants: adding a newer top-tier model moves the default
+    /// automatically, and a same-generation flagship tier (Anthropic Opus)
+    /// wins over its sibling tiers instead of falling back to catalog order.
+    /// Providers without a top-tier entry (local engines, niche vendors)
+    /// return `None` so callers fall back to their curated `DEFAULT_MODEL`.
+    pub fn latest_flagship(provider: Provider) -> Option<Self> {
+        let mut candidates: Vec<Self> = Self::all_models()
+            .into_iter()
+            .filter(|model| model.provider() == provider && model.is_top_tier())
+            .collect();
+        candidates.sort_by_key(|model| (model.generation_sort_key(), Reverse(flagship_tier_rank(model))));
+        candidates.into_iter().next()
+    }
+}
+
+/// Within-generation tier rank for flagship selection. Only families with a
+/// same-generation tier ladder need a rank today (Anthropic Claude: Opus is
+/// the flagship tier, ahead of Fable and Sonnet); every other model ranks 0
+/// and keeps the historical stable catalog-order tie-break.
+fn flagship_tier_rank(model: &ModelId) -> u8 {
+    match model {
+        ModelId::ClaudeOpus5 | ModelId::ClaudeOpus55 | ModelId::ClaudeOpus56 => 40,
+        ModelId::ClaudeFable5 | ModelId::ClaudeFable51 | ModelId::ClaudeFable52 => 30,
+        ModelId::ClaudeSonnet5 | ModelId::ClaudeSonnet55 | ModelId::ClaudeSonnet56 => 20,
+        ModelId::ClaudeHaiku55 => 10,
+        _ => 0,
+    }
+}
+
+impl fmt::Display for ModelId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.as_str())
+    }
+}
+
+impl FromStr for ModelId {
+    type Err = ModelParseError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        // A retired snapshot that stored configurations may still name.
+        const RETIRED_DEEPSEEK_FLASH: &str = "deepseek/deepseek-v4.1-flash-1017";
+
+        let id = s.trim();
+        if id == RETIRED_DEEPSEEK_FLASH {
+            return Ok(ModelId::OpenRouterDeepSeekFlash);
+        }
+        // OpenRouter wins for the `vendor/model` ids it shares with the gateways.
+        table::OPENROUTER
+            .iter()
+            .chain(table::HAND_WRITTEN)
+            .find(|row| row.id == id || row.aliases.contains(&id))
+            .map(|row| row.variant.clone())
+            .ok_or_else(|| ModelParseError::InvalidModel(s.to_string()))
+    }
 }

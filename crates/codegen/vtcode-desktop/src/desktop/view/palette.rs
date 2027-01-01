@@ -578,7 +578,7 @@ impl DesktopView {
     }
 
     pub(super) fn run_palette_action(&mut self, action: PaletteAction, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.palette_action_available(&action, cx) {
+        if !self.palette_action_available(&action) {
             cx.notify();
             return;
         }
@@ -667,7 +667,7 @@ impl DesktopView {
                     let _selected = self.select_session_options(options, cx);
                 }
             }
-            PaletteAction::AttachFiles => self.attach_files(window, cx),
+            PaletteAction::AttachFiles => self.attach_files(cx),
             PaletteAction::AttachFile(path) => self.attach_context_file(path, cx),
             PaletteAction::InsertDraft(text) => {
                 let current = self.composer_panel.composer.read(cx).value().to_string();
@@ -713,7 +713,7 @@ impl DesktopView {
         }
     }
 
-    pub(super) fn palette_action_available(&self, action: &PaletteAction, _cx: &App) -> bool {
+    pub(super) fn palette_action_available(&self, action: &PaletteAction) -> bool {
         match action {
             PaletteAction::OpenOptionsSearch => true,
             PaletteAction::NewSession => self.new_thread_available(),

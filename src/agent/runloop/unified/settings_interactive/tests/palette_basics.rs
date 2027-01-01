@@ -32,15 +32,8 @@ fn settings_selection_memory_restores_parent_and_falls_back_when_removed() {
     let mut state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
-        view_path: None,
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let root_selection = InlineListSelection::ConfigAction("settings:open:group:agent_automation".to_string());
     let nested_selection =
@@ -81,15 +74,9 @@ fn reset_confirmation_lists_only_confirm_and_cancel_actions() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(RESET_CONFIRMATION_VIEW.to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(state.draft.clone()).expect("default config should serialize");
 

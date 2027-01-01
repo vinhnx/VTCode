@@ -22,7 +22,7 @@ pub enum ScheduledTaskAction {
 
 impl ScheduledTaskAction {
     #[must_use]
-    pub fn summary(&self) -> &str {
+    pub(crate) fn summary(&self) -> &str {
         match self {
             Self::Prompt { prompt } => prompt,
             Self::Reminder { message } => message,
@@ -30,7 +30,7 @@ impl ScheduledTaskAction {
     }
 
     #[must_use]
-    pub fn kind_label(&self) -> &'static str {
+    pub(crate) fn kind_label(&self) -> &'static str {
         match self {
             Self::Prompt { .. } => "prompt",
             Self::Reminder { .. } => "reminder",
@@ -47,11 +47,11 @@ pub enum ScheduleSpec {
 }
 
 impl ScheduleSpec {
-    pub fn cron5(expression: impl Into<String>) -> Result<Self> {
+    pub(crate) fn cron5(expression: impl Into<String>) -> Result<Self> {
         Ok(Self::Cron5(Cron5::parse(expression)?))
     }
 
-    pub fn fixed_interval(duration: Duration) -> Result<Self> {
+    pub(crate) fn fixed_interval(duration: Duration) -> Result<Self> {
         Ok(Self::FixedInterval(FixedInterval::from_duration(duration)?))
     }
 
@@ -60,12 +60,12 @@ impl ScheduleSpec {
     }
 
     #[must_use]
-    pub fn is_recurring(&self) -> bool {
+    pub(crate) fn is_recurring(&self) -> bool {
         !matches!(self, Self::OneShot(_))
     }
 
     #[must_use]
-    pub fn human_description(&self) -> String {
+    pub(crate) fn human_description(&self) -> String {
         match self {
             Self::Cron5(spec) => format!("cron {}", spec.expression),
             Self::FixedInterval(spec) => spec.human_description(),
@@ -75,7 +75,7 @@ impl ScheduleSpec {
         }
     }
 
-    pub fn first_base_fire_at(&self, created_at: DateTime<Utc>) -> Result<Option<DateTime<Utc>>> {
+    pub(crate) fn first_base_fire_at(&self, created_at: DateTime<Utc>) -> Result<Option<DateTime<Utc>>> {
         let created_local = created_at.with_timezone(&Local);
         let base_local = match self {
             Self::Cron5(spec) => spec.next_after(created_local)?,
@@ -85,7 +85,7 @@ impl ScheduleSpec {
         Ok(base_local.map(|value| value.with_timezone(&Utc)))
     }
 
-    pub fn next_base_fire_after(&self, last_base_fire_at: DateTime<Utc>) -> Result<Option<DateTime<Utc>>> {
+    pub(crate) fn next_base_fire_after(&self, last_base_fire_at: DateTime<Utc>) -> Result<Option<DateTime<Utc>>> {
         let last_base_local = last_base_fire_at.with_timezone(&Local);
         let next_local = match self {
             Self::Cron5(spec) => spec.next_after(last_base_local)?,
@@ -136,11 +136,11 @@ impl ScheduleSpec {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Cron5 {
-    pub expression: String,
+    pub(crate) expression: String,
 }
 
 impl Cron5 {
-    pub fn parse(expression: impl Into<String>) -> Result<Self> {
+    pub(crate) fn parse(expression: impl Into<String>) -> Result<Self> {
         let expression = expression.into();
         ParsedCron::parse(&expression)?;
         Ok(Self { expression })
@@ -154,7 +154,7 @@ impl Cron5 {
         self.parsed()?.next_after(after)
     }
 
-    pub(crate) fn approx_period(&self) -> Result<Option<ChronoDuration>> {
+    fn approx_period(&self) -> Result<Option<ChronoDuration>> {
         let now = Local::now();
         let Some(first) = self.next_after(now)? else {
             return Ok(None);
@@ -168,46 +168,46 @@ impl Cron5 {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FixedInterval {
-    pub seconds: u64,
+    pub(crate) seconds: u64,
 }
 
 impl FixedInterval {
-    pub fn from_duration(duration: Duration) -> Result<Self> {
+    pub(crate) fn from_duration(duration: Duration) -> Result<Self> {
         if duration.as_secs() < 60 {
             bail!("Fixed intervals must be at least 1 minute");
         }
         Ok(Self { seconds: duration.as_secs() })
     }
 
-    pub fn chrono_duration(&self) -> Result<ChronoDuration> {
+    pub(crate) fn chrono_duration(&self) -> Result<ChronoDuration> {
         let seconds = i64::try_from(self.seconds).context("interval is too large")?;
         Ok(ChronoDuration::seconds(seconds))
     }
 
     #[must_use]
-    pub fn human_description(&self) -> String {
+    pub(crate) fn human_description(&self) -> String {
         humanize_interval(self.seconds)
     }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct OneShot {
-    pub at: DateTime<Utc>,
+    pub(crate) at: DateTime<Utc>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ScheduledTaskDefinition {
-    pub id: String,
-    pub name: String,
-    pub schedule: ScheduleSpec,
-    pub action: ScheduledTaskAction,
-    pub workspace: Option<PathBuf>,
-    pub created_at: DateTime<Utc>,
-    pub expires_at: Option<DateTime<Utc>>,
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) schedule: ScheduleSpec,
+    pub(crate) action: ScheduledTaskAction,
+    pub(crate) workspace: Option<PathBuf>,
+    pub(crate) created_at: DateTime<Utc>,
+    pub(crate) expires_at: Option<DateTime<Utc>>,
 }
 
 impl ScheduledTaskDefinition {
-    pub fn new(
+    pub(crate) fn new(
         name: Option<String>,
         schedule: ScheduleSpec,
         action: ScheduledTaskAction,
@@ -254,19 +254,19 @@ impl fmt::Display for TaskRunStatus {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct ScheduledTaskRuntimeState {
-    pub last_run_at: Option<DateTime<Utc>>,
-    pub next_base_run_at: Option<DateTime<Utc>>,
-    pub next_run_at: Option<DateTime<Utc>>,
-    pub last_status: Option<TaskRunStatus>,
-    pub last_artifact_dir: Option<PathBuf>,
-    pub last_events_file: Option<PathBuf>,
-    pub last_message_file: Option<PathBuf>,
+    pub(crate) last_run_at: Option<DateTime<Utc>>,
+    pub(crate) next_base_run_at: Option<DateTime<Utc>>,
+    pub(crate) next_run_at: Option<DateTime<Utc>>,
+    pub(crate) last_status: Option<TaskRunStatus>,
+    pub(crate) last_artifact_dir: Option<PathBuf>,
+    pub(crate) last_events_file: Option<PathBuf>,
+    pub(crate) last_message_file: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScheduledTaskRecord {
-    pub definition: ScheduledTaskDefinition,
-    pub runtime: ScheduledTaskRuntimeState,
+    pub(crate) definition: ScheduledTaskDefinition,
+    pub(crate) runtime: ScheduledTaskRuntimeState,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -275,8 +275,8 @@ pub struct ScheduledTaskSummary {
     pub name: String,
     pub action_kind: String,
     pub schedule: String,
-    pub workspace: Option<PathBuf>,
-    pub recurring: bool,
+    pub(crate) workspace: Option<PathBuf>,
+    pub(crate) recurring: bool,
     pub next_run_at: Option<DateTime<Utc>>,
     pub last_run_at: Option<DateTime<Utc>>,
     pub last_status: Option<String>,

@@ -21,20 +21,20 @@ use vtcode_ui::tui::queue::{MAX_QUEUED_INPUTS, QueueEntryKind, QueueEntrySnapsho
 /// the core intent (`QueuedFollowUpIntent::client_id`), so retirement is
 /// by identity, never by text matching.
 pub(crate) struct PendingSteerEntry {
-    pub(crate) seq: u64,
-    pub(crate) input: SubmittedInput,
+    seq: u64,
+    input: SubmittedInput,
     /// Taken by the runloop watcher once it processes the Steer event;
     /// `None` afterwards while the entry awaits application.
-    pub(crate) receipt: Option<SteerReceipt>,
+    receipt: Option<SteerReceipt>,
     /// Set when the runtime admits the steer (receipt `Accepted`).
-    pub(crate) intent_id: Option<String>,
-    pub(crate) queued_at: Instant,
+    intent_id: Option<String>,
+    queued_at: Instant,
     /// The row left the visible list (its intent entered history, or the
     /// user cancelled it via queue-edit) but its Steer event has not been
     /// processed yet, so the entry stays as a pairing record: when the
     /// stale event drains, the take pairs it and the watcher completes it
     /// silently instead of queueing an already-delivered message twice.
-    pub(crate) row_retired: bool,
+    row_retired: bool,
 }
 
 /// A pending steer's receipt handed to the runloop outcome watcher.
@@ -53,7 +53,7 @@ mod mid_turn_quit;
 mod queue_discard;
 mod quit_gate;
 mod steering_window;
-pub(crate) use mid_turn_quit::MidTurnDialog;
+pub(crate) use mid_turn_quit::{ActiveTurn, MidTurnDialog};
 use quit_gate::QuitGateState;
 pub(crate) use quit_gate::QuitIntent;
 

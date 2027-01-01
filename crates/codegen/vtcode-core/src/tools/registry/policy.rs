@@ -95,7 +95,7 @@ impl PolicyCatalogueTestHooks {
 }
 
 use super::ToolPermissionDecision;
-use super::risk_scorer::{RiskLevel, ToolRiskContext, ToolRiskScorer, ToolSource, WorkspaceTrust};
+use super::risk_scorer::{RiskLevel, ToolSource, calculate_risk};
 
 #[derive(Default)]
 pub(super) struct ToolPolicyGateway {
@@ -443,11 +443,6 @@ impl ToolPolicyGateway {
         *self.full_auto_catalogue_config.lock().await = wildcard.then_some(session_tools_config);
     }
 
-    pub async fn disable_full_auto_permission(&self) {
-        *self.full_auto_allowlist.lock().await = None;
-        *self.full_auto_catalogue_config.lock().await = None;
-    }
-
     pub async fn full_auto_catalogue_config(&self) -> Option<SessionToolsConfig> {
         self.full_auto_catalogue_config.lock().await.clone()
     }
@@ -590,17 +585,7 @@ impl ToolPolicyGateway {
     /// Determine if a tool should be auto-approved based on risk level
     /// Low-risk read-only tools are auto-approved to reduce approval friction
     fn should_auto_approve_by_risk(tool_name: &str) -> bool {
-        let mut ctx = ToolRiskContext::new(tool_name.to_string(), ToolSource::Internal, WorkspaceTrust::Trusted);
-        // Reflect outbound network access in the score so network tools are not
-        // silently auto-approved. Without this, the trusted-workspace risk
-        // reduction can drop a network tool below the low-risk threshold and
-        // bypass human-in-the-loop approval.
-        if ToolRiskScorer::is_network_tool(tool_name) {
-            ctx = ctx.accesses_network();
-        }
-        let risk = ToolRiskScorer::calculate_risk(&ctx);
-        // Auto-approve only low-risk tools
-        matches!(risk, RiskLevel::Low)
+        calculate_risk(tool_name, ToolSource::Internal, None) == RiskLevel::Low
     }
 
     pub async fn take_preapproved(&self, name: &str) -> bool {
@@ -676,6 +661,12 @@ impl ToolPolicyGateway {
             manager.set_mcp_tool_policy(provider, tool_name, policy).await?;
         }
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn disable_full_auto_permission(&self) {
+        *self.full_auto_allowlist.lock().await = None;
+        *self.full_auto_catalogue_config.lock().await = None;
     }
 }
 

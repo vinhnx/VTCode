@@ -7,19 +7,11 @@ pub struct TelemetryConfig {
     #[serde(default = "default_true")]
     pub trajectory_enabled: bool,
 
-    /// Enable real-time dashboards
-    #[serde(default = "default_true")]
-    pub dashboards_enabled: bool,
-
     /// Enable ATIF (Agent Trajectory Interchange Format) trajectory export.
     /// When enabled, sessions write an ATIF v2.0 `atif-trajectory.jsonl`
     /// alongside the existing `.jsonl` trajectory log.
     #[serde(default)]
     pub atif_enabled: bool,
-
-    /// Emit performance events for file I/O, spawns, and UI latency
-    #[serde(default = "default_true")]
-    pub perf_events: bool,
 
     /// Maximum number of rotated trajectory log files to keep per workspace
     #[serde(default = "default_trajectory_max_files")]
@@ -39,8 +31,6 @@ impl Default for TelemetryConfig {
         Self {
             trajectory_enabled: true,
             atif_enabled: false,
-            dashboards_enabled: true,
-            perf_events: true,
             trajectory_max_files: default_trajectory_max_files(),
             trajectory_max_age_days: default_trajectory_max_age_days(),
             trajectory_max_size_mb: default_trajectory_max_size_mb(),

@@ -1,204 +1,10 @@
 use std::borrow::Cow;
-use std::sync::Arc;
 
-use anyhow::Result;
 use serde_json::Value;
 use vtcode_core::config::constants::tools as tool_names;
-use vtcode_core::tools::validation_cache::ValidationCache;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
-use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnLoopResult, TurnProcessingContext};
-
-/// Validates that a textual tool call has required arguments before execution.
-/// Returns `None` if valid, or `Some(missing_params)` if validation fails.
-///
-/// This prevents executing tools with empty args that will just fail,
-/// allowing the Model to continue naturally instead of hitting loop detection.
-/// Validates that a textual tool call has required arguments and passes security checks.
-/// Returns `None` if valid, or `Some(failures)` if validation fails.
-///
-/// Optimization: Uses static slices for required params to avoid allocations
-pub(crate) fn validate_tool_args_security(
-    name: &str,
-    args: &Value,
-    validation_cache: Option<&Arc<ValidationCache>>,
-    tool_registry: Option<&vtcode_core::tools::ToolRegistry>,
-) -> Option<Vec<String>> {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    use std::io;
-
-    use vtcode_core::tools::validation::{commands, paths};
-
-    struct HasherWriter<'a, H: Hasher>(&'a mut H);
-    impl<H: Hasher> io::Write for HasherWriter<'_, H> {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            self.0.write(buf);
-            Ok(buf.len())
-        }
-
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-
-    // Calculate hash for caching
-    let args_hash = if validation_cache.is_some() {
-        let mut hasher = DefaultHasher::new();
-        name.hash(&mut hasher);
-        if serde_json::to_writer(HasherWriter(&mut hasher), args).is_err() {
-            // Fallback path should be rare; keep it resilient.
-            args.to_string().hash(&mut hasher);
-        }
-        Some(hasher.finish())
-    } else {
-        None
-    };
-
-    // Check cache
-    if let Some(hash) = args_hash
-        && let Some(cache) = validation_cache
-    {
-        // ValidationCache has interior mutability, use directly
-        if let Some(is_valid) = cache.check(name, hash)
-            && is_valid
-        {
-            return None; // Valid cached
-        }
-        // If invalid (false), we continue to re-validate to generate error messages
-    }
-
-    if let Some(registry) = tool_registry {
-        match registry.admit_public_tool_call(name, args) {
-            Ok(_) => {
-                if let Some(hash) = args_hash
-                    && let Some(cache) = validation_cache
-                {
-                    cache.insert(name, hash, true);
-                }
-                return None;
-            }
-            Err(err) => {
-                return Some(vec![err.to_string()]);
-            }
-        }
-    }
-
-    use vtcode_core::config::constants::tools as tool_names;
-
-    fn is_missing_arg_value(args: &Value, key: &str) -> bool {
-        match args.get(key) {
-            Some(v) => v.is_null() || (v.is_string() && v.as_str().is_none_or(|s| s.trim().is_empty())),
-            None => true,
-        }
-    }
-
-    fn is_missing_required_arg(tool_name: &str, args: &Value, key: &str) -> bool {
-        if tool_name == tool_names::EDIT_FILE {
-            return match key {
-                "old_str" => is_missing_arg_value(args, "old_str") && is_missing_arg_value(args, "old_string"),
-                "new_str" => is_missing_arg_value(args, "new_str") && is_missing_arg_value(args, "new_string"),
-                _ => is_missing_arg_value(args, key),
-            };
-        }
-
-        is_missing_arg_value(args, key)
-    }
-
-    // Optimization: Early return for tools with no requirements
-    static EMPTY_REQUIRED: &[&str] = &[];
-
-    // 1. Check required arguments using static slices
-    let required: &[&str] = match name {
-        tool_names::READ_FILE => &["path"],
-        tool_names::WRITE_FILE => &["path", "content"],
-        tool_names::EDIT_FILE => &["path", "old_str", "new_str"],
-        tool_names::LIST_FILES => &["path"],
-        tool_names::GREP_FILE => &["pattern", "path"],
-        tool_names::RUN_PTY_CMD => &["command"],
-        tool_names::APPLY_PATCH => &["patch"],
-        _ => EMPTY_REQUIRED,
-    };
-
-    // Optimization: Pre-allocate failures vec only when needed
-    let mut failures: Option<Vec<String>> = None;
-
-    if !required.is_empty() {
-        for key in required {
-            if is_missing_required_arg(name, args, key) {
-                failures
-                    .get_or_insert_with(|| Vec::with_capacity(required.len()))
-                    .push(format!("Missing required argument: {key}"));
-            }
-        }
-    }
-    if name == tool_names::UNIFIED_EXEC {
-        let exec_failures = vtcode_core::tools::command_args::command_session_missing_required_args(args);
-        if !exec_failures.is_empty() {
-            failures
-                .get_or_insert_with(|| Vec::with_capacity(exec_failures.len()))
-                .extend(exec_failures.into_iter().map(|key| format!("Missing required argument: {key}")));
-        }
-    }
-
-    // Early return if required args are missing
-    if failures.is_some() {
-        // Validation failed, no cache update (or cache as invalid if we wanted)
-        return failures;
-    }
-
-    if name == tool_names::UNIFIED_EXEC && vtcode_core::tools::tool_intent::command_session_action(args).is_none() {
-        return Some(vec![
-            "Invalid arguments: missing action; provide `action` or inferable exec arguments".to_string(),
-        ]);
-    }
-
-    // 2. Perform security checks only if required args passed
-    // Path safety checks
-    if let Some(path) = args.get("path").and_then(|v| v.as_str())
-        && let Err(e) = paths::validate_path_safety(path)
-    {
-        failures
-            .get_or_insert_with(|| Vec::with_capacity(2))
-            .push(format!("Path security check failed: {e}"));
-    }
-
-    // Command safety checks
-    if (name == tool_names::RUN_PTY_CMD
-        || (name == tool_names::UNIFIED_EXEC
-            && vtcode_core::tools::command_args::command_session_requires_command_safety(args)))
-        && let Some(cmd) = vtcode_core::tools::command_args::command_text(args).ok().flatten()
-        && let Err(e) = commands::validate_command_safety(&cmd)
-    {
-        failures
-            .get_or_insert_with(|| Vec::with_capacity(2))
-            .push(format!("Command security check failed: {e}"));
-    }
-
-    // Update cache if valid
-    if failures.is_none()
-        && let Some(hash) = args_hash
-        && let Some(cache) = validation_cache
-    {
-        // ValidationCache has interior mutability
-        cache.insert(name, hash, true);
-    }
-
-    failures
-}
-
-pub(crate) async fn run_proactive_guards(ctx: &mut TurnProcessingContext<'_>, _step_count: usize) -> Result<()> {
-    // Auto-prune decision ledgers to prevent unbounded memory growth
-    {
-        let mut decision_ledger = ctx.decision_ledger.write().await;
-        decision_ledger.auto_prune();
-    }
-
-    // Context trim and compaction has been removed - no proactive guards needed
-    // The function is kept for future extensibility but now does minimal work
-
-    Ok(())
-}
+use crate::agent::runloop::unified::turn::context::{TurnContext, TurnHandlerOutcome, TurnLoopResult};
 
 /// Check if a tool signature represents a read-only operation
 /// Signature format: "tool_name:args_json" where args_json is serialized Value
@@ -339,7 +145,7 @@ fn churn_line_label(churn: Option<&(String, usize)>) -> String {
 }
 
 /// Keep navigation recovery distinct from policy/budget synthesis.
-fn activate_navigation_recovery(ctx: &mut TurnProcessingContext<'_>, reason: String) -> bool {
+fn activate_navigation_recovery(ctx: &mut TurnContext<'_>, reason: String) -> bool {
     if ctx.is_recovery_active() {
         return false;
     }
@@ -363,7 +169,7 @@ fn activate_navigation_recovery(ctx: &mut TurnProcessingContext<'_>, reason: Str
 /// a recovery was already armed (e.g. by the blocked-tool fuse in the same
 /// batch) so the intervention is never claimed twice.
 async fn arm_and_announce_early_recovery(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     recovery_reason: String,
     churn: Option<&(String, usize)>,
 ) -> bool {
@@ -381,16 +187,6 @@ async fn arm_and_announce_early_recovery(
         .unwrap_or(());
     ctx.working_history
         .push(vtcode_core::llm::provider::Message::system(recovery_reason));
-    let mut ledger = ctx.decision_ledger.write().await;
-    ledger.record_decision(
-        "Turn balancer: Early recovery intervention".to_string(),
-        vtcode_core::core::decision_tracker::Action::Response {
-            content: "Repeated low-signal navigation was detected; an early tool-free recovery pass was scheduled."
-                .to_string(),
-            response_type: vtcode_core::core::decision_tracker::ResponseType::ContextSummary,
-        },
-        None,
-    );
     true
 }
 
@@ -403,7 +199,7 @@ async fn arm_and_announce_early_recovery(
 pub(crate) const APPROVED_EXECUTION_STALL_BLOCK_REASON: &str = "Approved-plan execution stopped after repeated read-only/navigation actions made no implementation progress. The approved plan and task checklist were retained; retry from the pending step.";
 
 pub(crate) async fn handle_turn_balancer(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     step_count: usize,
     repeated_tool_attempts: &mut crate::agent::runloop::unified::turn::tool_outcomes::helpers::LoopTracker,
     tool_repeat_limit: usize,
@@ -607,19 +403,6 @@ pub(crate) async fn handle_turn_balancer(
                 )
                 .unwrap_or(());
             ctx.working_history.push(uni::Message::system(recovery_reason));
-            // Record in ledger
-            {
-                let mut ledger = ctx.decision_ledger.write().await;
-                ledger.record_decision(
-                    "Turn balancer: Recovery intervention".to_string(),
-                    vtcode_core::core::decision_tracker::Action::Response {
-                        content: "Low-signal churn detected; a final tool-free recovery pass was scheduled."
-                            .to_string(),
-                        response_type: vtcode_core::core::decision_tracker::ResponseType::ContextSummary,
-                    },
-                    None,
-                );
-            }
         }
         return navigation_balancer_outcome(ctx, repeated_tool_attempts);
     }
@@ -628,7 +411,7 @@ pub(crate) async fn handle_turn_balancer(
 }
 
 fn navigation_balancer_outcome(
-    ctx: &TurnProcessingContext<'_>,
+    ctx: &TurnContext<'_>,
     tracker: &mut crate::agent::runloop::unified::turn::tool_outcomes::helpers::LoopTracker,
 ) -> TurnHandlerOutcome {
     if ctx.session_stats.navigation_recovery.blocked() {

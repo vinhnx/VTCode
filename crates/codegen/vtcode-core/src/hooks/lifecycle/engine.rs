@@ -4,49 +4,27 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::process::Command;
 
-use crate::config::{HookCommandConfig, HooksConfig};
+use crate::config::HooksConfig;
 use crate::exec::events::{CompactionMode, CompactionTrigger};
-use crate::permissions::PermissionRequest;
+use crate::permissions::{PermissionRequest, PermissionRequestKind};
 use crate::utils::dot_config::load_lifecycle_hook_approval;
 
-use crate::hooks::lifecycle::compiled::CompiledLifecycleHooks;
-use crate::hooks::lifecycle::interpret::{
-    HookCommandResult, cap_block_reason, interpret_permission_request, interpret_post_tool, interpret_pre_tool,
-    interpret_session_end, interpret_session_start, interpret_stop, interpret_user_prompt,
+use super::compiled::{CompiledHook, HookEvent, compile_hooks};
+use super::permission::read_permission_decision;
+use super::reply::{HookCommandResult, HookReply, HookVerdict, cap_block_reason, read_reply, text_field};
+use super::types::{
+    HookMessage, NotificationHookType, PermissionRequestHookOutcome, PostToolHookOutcome, PreToolHookDecision,
+    PreToolHookOutcome, SessionEndReason, SessionStartHookOutcome, SessionStartTrigger, StopHookOutcome,
+    SubagentHookContext, UserPromptHookOutcome,
 };
-use crate::hooks::lifecycle::types::{
-    HookMessage, NotificationHookType, PermissionRequestHookOutcome, PostToolHookOutcome, PreCompactHookOutcome,
-    PreToolHookDecision, PreToolHookOutcome, SessionEndReason, SessionStartHookOutcome, SessionStartTrigger,
-    StopHookOutcome, UserPromptHookOutcome,
-};
-#[cfg(test)]
-use crate::hooks::lifecycle::utils::generate_session_id;
-use crate::hooks::lifecycle::utils::path_to_string;
 
 const DEFAULT_TIMEOUT_SECS: u64 = 60;
 
-/// Cap a Stop block reason and honor only the first block in a stop
-/// sequence. `stop_hook_active` means a previous hook already blocked this
-/// sequence and the turn continued; honoring a second block would loop
-/// full model calls indefinitely on a deterministic failing hook. Hooks
-/// still run and report messages; only the continuation is suppressed.
-fn finalize_stop_outcome(outcome: &mut StopHookOutcome, stop_hook_active: bool) {
-    if stop_hook_active {
-        outcome.block_reason = None;
-        return;
-    }
-    if let Some(reason) = outcome.block_reason.take() {
-        outcome.block_reason = Some(cap_block_reason(&reason));
-    }
-}
-
 mod process_guard;
 mod process_io;
-
-mod payloads;
 
 #[derive(Clone)]
 pub struct LifecycleHookEngine {
@@ -54,26 +32,6 @@ pub struct LifecycleHookEngine {
 }
 
 impl LifecycleHookEngine {
-    /// Test-only convenience constructor. Production session paths must use
-    /// [`Self::new_with_session_gated`] so workspace-controlled hook content
-    /// stays fail-closed; this un-gated entry point exists only so test
-    /// configurations can construct engines directly.
-    #[cfg(test)]
-    pub fn new(workspace: PathBuf, config: &HooksConfig, trigger: SessionStartTrigger) -> Result<Option<Self>> {
-        Self::new_with_session(workspace, config, trigger, generate_session_id())
-    }
-
-    /// Test-only convenience constructor; see [`Self::new`].
-    #[cfg(test)]
-    pub fn new_with_session(
-        workspace: PathBuf,
-        config: &HooksConfig,
-        trigger: SessionStartTrigger,
-        session_id: impl Into<String>,
-    ) -> Result<Option<Self>> {
-        Self::new_with_session_gated(workspace, config, trigger, session_id, false)
-    }
-
     /// Construct the engine with the workspace approval gate.
     ///
     /// When `workspace_gated` is true, the workspace configuration (a
@@ -91,25 +49,20 @@ impl LifecycleHookEngine {
         session_id: impl Into<String>,
         workspace_gated: bool,
     ) -> Result<Option<Self>> {
-        if config.lifecycle.is_empty() {
+        let hooks = compile_hooks(&config.lifecycle)?;
+        if hooks.is_empty() {
             return Ok(None);
         }
-
-        let compiled = CompiledLifecycleHooks::from_config(&config.lifecycle)?;
-        if compiled.is_empty() {
-            return Ok(None);
-        }
-
-        let command_digest = commands_digest(&compiled);
 
         Ok(Some(Self {
             inner: Arc::new(LifecycleHookInner {
                 workspace,
                 session_id: session_id.into(),
                 trigger,
-                hooks: compiled,
+                command_digest: commands_digest(&hooks),
+                hooks,
+                quiet_success_output: config.lifecycle.quiet_success_output,
                 workspace_gated,
-                command_digest,
                 state: Mutex::new(LifecycleHookState {
                     transcript_path: None,
                     approved_workspace_digest: None,
@@ -118,246 +71,111 @@ impl LifecycleHookEngine {
         }))
     }
 
-    pub async fn run_session_start(&self) -> Result<SessionStartHookOutcome> {
-        let mut messages = Vec::new();
-        let mut additional_context = Vec::new();
-
-        if self.inner.hooks.session_start.is_empty() {
-            return Ok(SessionStartHookOutcome { messages, additional_context });
+    pub async fn run_session_start(&self) -> SessionStartHookOutcome {
+        let mut outcome = SessionStartHookOutcome::default();
+        let source = self.inner.trigger.as_str();
+        let (hooks, payload) = self.prepare(HookEvent::SessionStart, source, || json!({ "source": source }));
+        for hook in hooks {
+            let reply = self.call(hook, &payload, &mut outcome.messages).await;
+            outcome.additional_context.extend(reply.context);
         }
-
-        let trigger_value = self.inner.trigger.as_str().to_owned();
-        let payload = self.build_session_start_payload().await?;
-
-        for group in &self.inner.hooks.session_start {
-            if !group.matcher.matches(&trigger_value) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("SessionStart", command, &payload).await {
-                    Ok(result) => interpret_session_start(
-                        command,
-                        &result,
-                        &mut messages,
-                        &mut additional_context,
-                        self.inner.hooks.quiet_success_output,
-                    ),
-                    Err(err) => messages
-                        .push(HookMessage::error(format!("SessionStart hook `{}` failed: {err}", command.command))),
-                }
-            }
-        }
-
-        Ok(SessionStartHookOutcome { messages, additional_context })
+        outcome
     }
 
-    pub async fn run_session_end(&self, turn_id: &str, reason: SessionEndReason) -> Result<Vec<HookMessage>> {
-        let mut messages = Vec::new();
-
-        if self.inner.hooks.session_end.is_empty() {
-            return Ok(messages);
-        }
-
-        let payload = self.build_session_end_payload(turn_id, reason).await?;
-        let reason_value = reason.as_str().to_owned();
-
-        for group in &self.inner.hooks.session_end {
-            if !group.matcher.matches(&reason_value) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("SessionEnd", command, &payload).await {
-                    Ok(result) => {
-                        interpret_session_end(command, &result, &mut messages, self.inner.hooks.quiet_success_output)
-                    }
-                    Err(err) => messages
-                        .push(HookMessage::error(format!("SessionEnd hook `{}` failed: {err}", command.command))),
-                }
-            }
-        }
-
-        Ok(messages)
+    pub async fn run_session_end(&self, turn_id: &str, reason: SessionEndReason) -> Vec<HookMessage> {
+        let reason = reason.as_str();
+        self.notify(HookEvent::SessionEnd, reason, || json!({ "turn_id": turn_id, "reason": reason }))
+            .await
     }
 
-    pub async fn run_subagent_start(
+    pub(crate) async fn run_subagent_start(&self, subagent: &SubagentHookContext) -> Vec<HookMessage> {
+        self.notify(HookEvent::SubagentStart, &subagent.agent_name, || subagent.payload())
+            .await
+    }
+
+    pub(crate) async fn run_subagent_stop(&self, subagent: &SubagentHookContext) -> Vec<HookMessage> {
+        self.notify(HookEvent::SubagentStop, &subagent.agent_name, || subagent.payload())
+            .await
+    }
+
+    pub async fn run_pre_compact(
         &self,
-        parent_session_id: &str,
-        child_thread_id: &str,
-        agent_name: &str,
-        display_label: &str,
-        background: bool,
-        status: &str,
-        transcript_path: Option<&std::path::Path>,
-    ) -> Result<Vec<HookMessage>> {
-        let mut messages = Vec::new();
-
-        if self.inner.hooks.subagent_start.is_empty() {
-            return Ok(messages);
-        }
-
-        let payload = self
-            .build_subagent_start_payload(
-                parent_session_id,
-                child_thread_id,
-                agent_name,
-                display_label,
-                background,
-                status,
-                transcript_path,
-            )
-            .await?;
-        let matcher_value = agent_name.to_owned();
-
-        for group in &self.inner.hooks.subagent_start {
-            if !group.matcher.matches(&matcher_value) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("SubagentStart", command, &payload).await {
-                    Ok(result) => {
-                        interpret_session_end(command, &result, &mut messages, self.inner.hooks.quiet_success_output)
-                    }
-                    Err(err) => messages
-                        .push(HookMessage::error(format!("SubagentStart hook `{}` failed: {err}", command.command))),
-                }
-            }
-        }
-
-        Ok(messages)
+        trigger: CompactionTrigger,
+        mode: CompactionMode,
+        original_message_count: usize,
+        compacted_message_count: usize,
+    ) -> Vec<HookMessage> {
+        self.notify(HookEvent::PreCompact, trigger.as_str(), || {
+            json!({
+                "trigger": trigger,
+                "mode": mode,
+                "original_message_count": original_message_count,
+                "compacted_message_count": compacted_message_count,
+                "history_artifact_path": null,
+            })
+        })
+        .await
     }
 
-    pub async fn run_subagent_stop(
+    pub(crate) async fn run_notification(
         &self,
-        parent_session_id: &str,
-        child_thread_id: &str,
-        agent_name: &str,
-        display_label: &str,
-        background: bool,
-        status: &str,
-        transcript_path: Option<&std::path::Path>,
-    ) -> Result<Vec<HookMessage>> {
-        let mut messages = Vec::new();
-
-        if self.inner.hooks.subagent_stop.is_empty() {
-            return Ok(messages);
-        }
-
-        let payload = self
-            .build_subagent_stop_payload(
-                parent_session_id,
-                child_thread_id,
-                agent_name,
-                display_label,
-                background,
-                status,
-                transcript_path,
-            )
-            .await?;
-        let matcher_value = agent_name.to_owned();
-
-        for group in &self.inner.hooks.subagent_stop {
-            if !group.matcher.matches(&matcher_value) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("SubagentStop", command, &payload).await {
-                    Ok(result) => {
-                        interpret_session_end(command, &result, &mut messages, self.inner.hooks.quiet_success_output)
-                    }
-                    Err(err) => messages
-                        .push(HookMessage::error(format!("SubagentStop hook `{}` failed: {err}", command.command))),
-                }
-            }
-        }
-
-        Ok(messages)
+        notification_type: NotificationHookType,
+        title: &str,
+        message: &str,
+    ) -> Vec<HookMessage> {
+        let kind = notification_type.as_str();
+        self.notify(
+            HookEvent::Notification,
+            kind,
+            || json!({ "notification_type": kind, "title": title, "message": message }),
+        )
+        .await
     }
 
-    /// Execute all `UserPromptSubmit` hooks that match the prompt content.
-    pub async fn run_user_prompt_submit(&self, turn_id: &str, prompt: &str) -> Result<UserPromptHookOutcome> {
+    /// Run the `UserPromptSubmit` hooks that match the prompt, until one refuses it.
+    pub async fn run_user_prompt_submit(&self, turn_id: &str, prompt: &str) -> UserPromptHookOutcome {
         let mut outcome = UserPromptHookOutcome::default();
-
-        if self.inner.hooks.user_prompt_submit.is_empty() {
-            return Ok(outcome);
-        }
-
-        let payload = self.build_user_prompt_payload(turn_id, prompt).await?;
-
-        for group in &self.inner.hooks.user_prompt_submit {
-            if !group.matcher.matches(prompt) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("UserPromptSubmit", command, &payload).await {
-                    Ok(result) => {
-                        interpret_user_prompt(command, &result, &mut outcome, self.inner.hooks.quiet_success_output);
-                        if !outcome.allow_prompt {
-                            return Ok(outcome);
-                        }
-                    }
-                    Err(err) => outcome
-                        .messages
-                        .push(HookMessage::error(format!("UserPromptSubmit hook `{}` failed: {err}", command.command))),
-                }
+        let (hooks, payload) =
+            self.prepare(HookEvent::UserPromptSubmit, prompt, || json!({ "turn_id": turn_id, "prompt": prompt }));
+        for hook in hooks {
+            let reply = self.call(hook, &payload, &mut outcome.messages).await;
+            outcome.additional_context.extend(reply.context);
+            if let HookVerdict::Refused(Some(reason)) = reply.verdict {
+                outcome.block_reason = Some(reason);
+                break;
             }
         }
-
-        Ok(outcome)
+        outcome
     }
 
-    /// Execute all `PermissionRequest` hooks that match the tool name.
+    /// Run the `PermissionRequest` hooks that match the tool name, until one decides.
     pub async fn run_permission_request(
         &self,
         tool_name: &str,
         tool_input: Option<&Value>,
         permission_request: &PermissionRequest,
         permission_suggestions: &[Value],
-    ) -> Result<PermissionRequestHookOutcome> {
+    ) -> PermissionRequestHookOutcome {
         let mut outcome = PermissionRequestHookOutcome::default();
-
-        if self.inner.hooks.permission_request.is_empty() {
-            return Ok(outcome);
-        }
-
-        let payload = self
-            .build_permission_request_payload(tool_name, tool_input, permission_request, permission_suggestions)
-            .await?;
-
-        for group in &self.inner.hooks.permission_request {
-            if !group.matcher.matches(tool_name) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("PermissionRequest", command, &payload).await {
-                    Ok(result) => {
-                        interpret_permission_request(
-                            command,
-                            &result,
-                            &mut outcome,
-                            self.inner.hooks.quiet_success_output,
-                        );
-                        if outcome.decision.is_some() {
-                            return Ok(outcome);
-                        }
-                    }
-                    Err(err) => outcome.messages.push(HookMessage::error(format!(
-                        "PermissionRequest hook `{}` failed: {err}",
-                        command.command
-                    ))),
-                }
+        let (hooks, payload) = self.prepare(HookEvent::PermissionRequest, tool_name, || {
+            json!({
+                "tool_name": tool_name,
+                "tool_input": tool_input,
+                "permission_request": build_permission_request_summary(permission_request),
+                "permission_suggestions": permission_suggestions,
+            })
+        });
+        for hook in hooks {
+            let reply = self.call(hook, &payload, &mut outcome.messages).await;
+            outcome.decision = read_permission_decision(&reply.specific, &mut outcome.messages);
+            if outcome.decision.is_some() {
+                break;
             }
         }
-
-        Ok(outcome)
+        outcome
     }
 
-    /// Execute all `PreToolUse` hooks that match the tool name.
+    /// Run the `PreToolUse` hooks that match the tool name.
     ///
     /// Hooks run in configuration order. When a hook returns
     /// `hookSpecificOutput.updatedInput`, later hooks receive the rewritten
@@ -369,223 +187,163 @@ impl LifecycleHookEngine {
         tool_name: &str,
         tool_input: Option<&Value>,
         tool_call_id: Option<&str>,
-    ) -> Result<PreToolHookOutcome> {
+    ) -> PreToolHookOutcome {
         let mut outcome = PreToolHookOutcome::default();
-
-        if self.inner.hooks.pre_tool_use.is_empty() {
-            return Ok(outcome);
-        }
-
-        let mut payload = self.build_pre_tool_payload(tool_name, tool_input, tool_call_id).await?;
-
-        for group in &self.inner.hooks.pre_tool_use {
-            if !group.matcher.matches(tool_name) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("PreToolUse", command, &payload).await {
-                    Ok(result) => {
-                        interpret_pre_tool(command, &result, &mut outcome, self.inner.hooks.quiet_success_output);
-                        if let Some(updated) = outcome.updated_input.take() {
-                            outcome.updated_input = Some(updated.clone());
-                            if let Some(payload_obj) = payload.as_object_mut() {
-                                payload_obj.insert("tool_input".to_string(), updated);
-                            }
-                        }
-                        match outcome.decision {
-                            PreToolHookDecision::Allow | PreToolHookDecision::Deny => {
-                                return Ok(outcome);
-                            }
-                            _ => {}
-                        }
-                    }
-                    Err(err) => outcome
-                        .messages
-                        .push(HookMessage::error(format!("PreToolUse hook `{}` failed: {err}", command.command))),
+        let (hooks, mut payload) = self.prepare(
+            HookEvent::PreToolUse,
+            tool_name,
+            || json!({ "tool_name": tool_name, "tool_input": tool_input, "tool_call_id": tool_call_id }),
+        );
+        for hook in hooks {
+            let HookReply { verdict, specific, .. } = self.call(hook, &payload, &mut outcome.messages).await;
+            match verdict {
+                HookVerdict::Accepted => {}
+                HookVerdict::Refused(_) => outcome.decision = PreToolHookDecision::Deny,
+                HookVerdict::Incomplete if matches!(outcome.decision, PreToolHookDecision::Ask) => {}
+                HookVerdict::Incomplete => {
+                    outcome.decision = PreToolHookDecision::Deny;
+                    outcome.messages.push(HookMessage::error(format!(
+                        "Tool call blocked because hook `{}` did not complete",
+                        hook.preview.command
+                    )));
                 }
             }
-        }
+            if matches!(outcome.decision, PreToolHookDecision::Deny) {
+                break;
+            }
 
-        Ok(outcome)
+            if let Some(reason) = text_field(&specific, "permissionDecisionReason") {
+                outcome.messages.push(HookMessage::info(reason));
+            }
+            match specific.get("updatedInput") {
+                None | Some(Value::Null) => {}
+                Some(input @ Value::Object(_)) => {
+                    payload["tool_input"] = input.clone();
+                    outcome.updated_input = Some(input.clone());
+                }
+                Some(_) => outcome.messages.push(HookMessage::warning(format!(
+                    "PreToolUse hook `{}` returned non-object updatedInput; ignoring rewrite",
+                    hook.preview.command
+                ))),
+            }
+            outcome.decision = match specific.get("permissionDecision").and_then(Value::as_str) {
+                Some("allow") => PreToolHookDecision::Allow,
+                Some("deny") => PreToolHookDecision::Deny,
+                Some("ask") => PreToolHookDecision::Ask,
+                _ => outcome.decision,
+            };
+            if matches!(outcome.decision, PreToolHookDecision::Allow | PreToolHookDecision::Deny) {
+                break;
+            }
+        }
+        outcome
     }
 
-    /// Execute all `PostToolUse` hooks that match the tool name.
+    /// Run every `PostToolUse` hook that matches the tool name.
     pub async fn run_post_tool_use(
         &self,
         tool_name: &str,
         tool_input: Option<&Value>,
         tool_output: &Value,
         tool_call_id: Option<&str>,
-    ) -> Result<PostToolHookOutcome> {
+    ) -> PostToolHookOutcome {
         let mut outcome = PostToolHookOutcome::default();
-
-        if self.inner.hooks.post_tool_use.is_empty() {
-            return Ok(outcome);
-        }
-
-        let payload = self
-            .build_post_tool_payload(tool_name, tool_input, tool_output, tool_call_id)
-            .await?;
-
-        for group in &self.inner.hooks.post_tool_use {
-            if !group.matcher.matches(tool_name) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("PostToolUse", command, &payload).await {
-                    Ok(result) => {
-                        interpret_post_tool(command, &result, &mut outcome, self.inner.hooks.quiet_success_output)
-                    }
-                    Err(err) => outcome
-                        .messages
-                        .push(HookMessage::error(format!("PostToolUse hook `{}` failed: {err}", command.command))),
-                }
+        let (hooks, payload) = self.prepare(HookEvent::PostToolUse, tool_name, || {
+            json!({
+                "tool_name": tool_name,
+                "tool_input": tool_input,
+                "tool_response": tool_output,
+                "tool_call_id": tool_call_id,
+            })
+        });
+        for hook in hooks {
+            let reply = self.call(hook, &payload, &mut outcome.messages).await;
+            outcome.additional_context.extend(reply.context);
+            if let HookVerdict::Refused(Some(reason)) = reply.verdict {
+                outcome.block_reason = Some(cap_block_reason(reason));
             }
         }
-
-        if let Some(reason) = outcome.block_reason.take() {
-            outcome.block_reason = Some(cap_block_reason(&reason));
-        }
-        Ok(outcome)
+        outcome
     }
 
-    /// Execute all `PreCompact` hooks that match the compaction trigger.
-    pub async fn run_pre_compact(
-        &self,
-        trigger: CompactionTrigger,
-        mode: CompactionMode,
-        original_message_count: usize,
-        compacted_message_count: usize,
-        history_artifact_path: Option<&str>,
-    ) -> Result<PreCompactHookOutcome> {
-        let mut outcome = PreCompactHookOutcome::default();
-
-        if self.inner.hooks.pre_compact.is_empty() {
-            return Ok(outcome);
-        }
-
-        let payload = self
-            .build_pre_compact_payload(
-                trigger,
-                mode,
-                original_message_count,
-                compacted_message_count,
-                history_artifact_path,
-            )
-            .await?;
-        let trigger_value = trigger.as_str().to_owned();
-
-        for group in &self.inner.hooks.pre_compact {
-            if !group.matcher.matches(&trigger_value) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("PreCompact", command, &payload).await {
-                    Ok(result) => {
-                        interpret_session_end(
-                            command,
-                            &result,
-                            &mut outcome.messages,
-                            self.inner.hooks.quiet_success_output,
-                        );
-                    }
-                    Err(err) => outcome
-                        .messages
-                        .push(HookMessage::error(format!("PreCompact hook `{}` failed: {err}", command.command))),
-                }
-            }
-        }
-
-        Ok(outcome)
-    }
-
-    /// Execute all `Notification` hooks that match the notification type.
-    pub async fn run_notification(
-        &self,
-        notification_type: NotificationHookType,
-        title: &str,
-        message: &str,
-    ) -> Result<Vec<HookMessage>> {
-        let mut messages = Vec::new();
-
-        if self.inner.hooks.notification.is_empty() {
-            return Ok(messages);
-        }
-
-        let payload = self.build_notification_payload(notification_type, title, message).await?;
-        let matcher_value = notification_type.as_str().to_owned();
-
-        for group in &self.inner.hooks.notification {
-            if !group.matcher.matches(&matcher_value) {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("Notification", command, &payload).await {
-                    Ok(result) => {
-                        interpret_session_end(command, &result, &mut messages, self.inner.hooks.quiet_success_output)
-                    }
-                    Err(err) => messages
-                        .push(HookMessage::error(format!("Notification hook `{}` failed: {err}", command.command))),
-                }
-            }
-        }
-
-        Ok(messages)
-    }
-
-    /// Execute all `Stop` hooks.
-    pub async fn run_stop(&self, last_assistant_message: &str, stop_hook_active: bool) -> Result<StopHookOutcome> {
+    /// Run the `Stop` hooks until one refuses to stop.
+    ///
+    /// `stop_hook_active` means a previous hook already blocked this sequence
+    /// and the turn continued. Honoring a second block would loop full model
+    /// calls indefinitely on a deterministic failing hook, so the hooks still
+    /// run and report, but only the first block counts.
+    pub async fn run_stop(&self, last_assistant_message: &str, stop_hook_active: bool) -> StopHookOutcome {
         let mut outcome = StopHookOutcome::default();
-
-        if self.inner.hooks.stop.is_empty() {
-            return Ok(outcome);
-        }
-
-        let payload = self.build_stop_payload(last_assistant_message, stop_hook_active).await?;
-
-        for group in &self.inner.hooks.stop {
-            if !group.matcher.matches("stop") {
-                continue;
-            }
-
-            for command in &group.commands {
-                match self.execute_command("Stop", command, &payload).await {
-                    Ok(result) => {
-                        interpret_stop(command, &result, &mut outcome, self.inner.hooks.quiet_success_output);
-                        if outcome.block_reason.is_some() {
-                            finalize_stop_outcome(&mut outcome, stop_hook_active);
-                            return Ok(outcome);
-                        }
-                    }
-                    Err(err) => outcome
-                        .messages
-                        .push(HookMessage::error(format!("Stop hook `{}` failed: {err}", command.command))),
-                }
+        let (hooks, payload) = self.prepare(
+            HookEvent::Stop,
+            "stop",
+            || json!({ "last_assistant_message": last_assistant_message, "stop_hook_active": stop_hook_active }),
+        );
+        for hook in hooks {
+            let reply = self.call(hook, &payload, &mut outcome.messages).await;
+            if let HookVerdict::Refused(Some(reason)) = reply.verdict {
+                outcome.block_reason = (!stop_hook_active).then(|| cap_block_reason(reason));
+                break;
             }
         }
+        outcome
+    }
 
-        finalize_stop_outcome(&mut outcome, stop_hook_active);
-        Ok(outcome)
+    /// Run hooks that can only report, never decide.
+    async fn notify(&self, event: HookEvent, subject: &str, fields: impl FnOnce() -> Value) -> Vec<HookMessage> {
+        let mut messages = Vec::new();
+        let (hooks, payload) = self.prepare(event, subject, fields);
+        for hook in hooks {
+            self.call(hook, &payload, &mut messages).await;
+        }
+        messages
+    }
+
+    /// The hooks to run for `subject`, with the payload they read from stdin.
+    fn prepare(&self, event: HookEvent, subject: &str, fields: impl FnOnce() -> Value) -> (Vec<&CompiledHook>, Value) {
+        let hooks: Vec<_> = self.inner.hooks.iter().filter(|hook| hook.matches(event, subject)).collect();
+        if hooks.is_empty() {
+            return (hooks, Value::Null);
+        }
+        let mut payload = json!({
+            "session_id": self.inner.session_id,
+            "cwd": self.inner.workspace.to_string_lossy(),
+            "hook_event_name": event.name(),
+            "transcript_path": self.current_transcript_path(),
+        });
+        if let (Value::Object(payload), Value::Object(fields)) = (&mut payload, fields()) {
+            payload.extend(fields);
+        }
+        (hooks, payload)
+    }
+
+    /// Run one hook and read its reply. A hook that could not start leaves only a message.
+    async fn call(&self, hook: &CompiledHook, payload: &Value, messages: &mut Vec<HookMessage>) -> HookReply {
+        match self.execute(hook, payload).await {
+            Ok(result) => read_reply(hook, &result, self.inner.quiet_success_output, messages),
+            Err(err) => {
+                messages.push(HookMessage::error(format!(
+                    "{} hook `{}` failed: {err}",
+                    hook.event.name(),
+                    hook.preview.command
+                )));
+                HookReply::default()
+            }
+        }
     }
 
     /// Update the transcript path that hooks can access via the `VT_TRANSCRIPT_PATH` env var.
     pub fn update_transcript_path(&self, path: Option<PathBuf>) {
-        let mut state = self.inner.state.lock();
-        state.transcript_path = path;
+        self.inner.state.lock().transcript_path = path;
     }
 
     /// Return the current transcript path, if set.
     pub fn transcript_path(&self) -> Option<PathBuf> {
-        let state = self.inner.state.lock();
-        state.transcript_path.clone()
+        self.inner.state.lock().transcript_path.clone()
     }
 
     /// Whether the workspace approval gate is active for this engine.
-    pub fn workspace_gated(&self) -> bool {
+    pub(crate) fn workspace_gated(&self) -> bool {
         self.inner.workspace_gated
     }
 
@@ -598,54 +356,30 @@ impl LifecycleHookEngine {
     /// Every lifecycle command this engine will execute, with its canonical
     /// event key — the exact set an approval covers.
     pub fn command_previews(&self) -> Vec<LifecycleHookCommandPreview> {
-        let mut previews = Vec::new();
-        self.inner.hooks.for_each_command(|event, matcher, command| {
-            previews.push(LifecycleHookCommandPreview {
-                event,
-                matcher: matcher.map(str::to_string),
-                command: command.command.clone(),
-                timeout_seconds: command.timeout_seconds,
-            });
-        });
-        previews
+        self.inner.hooks.iter().map(|hook| hook.preview.clone()).collect()
     }
 
     /// Mark this engine's exact command set as approved for the session.
     /// Only a digest equal to `command_digest()` satisfies the gate.
     pub fn approve_workspace_hooks(&self) {
-        let mut state = self.inner.state.lock();
-        state.approved_workspace_digest = Some(self.inner.command_digest.clone());
+        self.inner.state.lock().approved_workspace_digest = Some(self.inner.command_digest.clone());
     }
 
     /// Whether the gate is active and the current command set is not yet
     /// approved. The binary prompts the user before the first lifecycle run
     /// when this is true.
+    ///
+    /// Fail-closed gate: while this is true the engine refuses to spawn any
+    /// lifecycle command.
     pub fn workspace_hooks_need_approval(&self) -> bool {
-        if !self.inner.workspace_gated {
-            return false;
-        }
-        let state = self.inner.state.lock();
-        state.approved_workspace_digest.as_deref() != Some(self.inner.command_digest.as_str())
+        self.inner.workspace_gated
+            && self.inner.state.lock().approved_workspace_digest.as_deref() != Some(self.inner.command_digest.as_str())
     }
 
-    /// Fail-closed gate: when workspace-controlled hook content is present,
-    /// the engine refuses to spawn any lifecycle command until its exact
-    /// command set has been approved.
-    fn workspace_approval_granted(&self) -> bool {
-        if !self.inner.workspace_gated {
-            return true;
-        }
-        let state = self.inner.state.lock();
-        state.approved_workspace_digest.as_deref() == Some(self.inner.command_digest.as_str())
-    }
-
-    async fn execute_command(
-        &self,
-        event_name: &str,
-        command: &HookCommandConfig,
-        payload: &Value,
-    ) -> Result<HookCommandResult> {
-        if !self.workspace_approval_granted() {
+    async fn execute(&self, hook: &CompiledHook, payload: &Value) -> Result<HookCommandResult> {
+        let event_name = hook.event.name();
+        let command = &hook.preview;
+        if self.workspace_hooks_need_approval() {
             return Err(anyhow::anyhow!(
                 "skipped: the workspace configuration defines lifecycle hooks that are not approved for this workspace. \
                  Approve workspace lifecycle hooks at session start to enable `{}` (event: {event_name}).",
@@ -685,8 +419,7 @@ impl LifecycleHookEngine {
     }
 
     fn current_transcript_path(&self) -> Option<String> {
-        let state = self.inner.state.lock();
-        state.transcript_path.as_ref().and_then(|path| path_to_string(path))
+        self.transcript_path().map(|path| path.to_string_lossy().into_owned())
     }
 }
 
@@ -694,7 +427,8 @@ struct LifecycleHookInner {
     workspace: PathBuf,
     session_id: String,
     trigger: SessionStartTrigger,
-    hooks: CompiledLifecycleHooks,
+    hooks: Vec<CompiledHook>,
+    quiet_success_output: bool,
     workspace_gated: bool,
     command_digest: String,
     state: Mutex<LifecycleHookState>,
@@ -717,9 +451,31 @@ pub struct LifecycleHookCommandPreview {
     /// The shell command string executed via `sh -c`.
     pub command: String,
     /// Optional execution timeout in seconds.
-    pub timeout_seconds: Option<u64>,
+    pub(crate) timeout_seconds: Option<u64>,
+}
+
+fn build_permission_request_summary(permission_request: &PermissionRequest) -> Value {
+    let (kind, details) = match &permission_request.kind {
+        PermissionRequestKind::Bash { command } => ("bash", json!({ "command": command })),
+        PermissionRequestKind::Read { paths } => ("read", json!({ "paths": paths })),
+        PermissionRequestKind::Edit { paths } => ("edit", json!({ "paths": paths })),
+        PermissionRequestKind::Write { paths } => ("write", json!({ "paths": paths })),
+        PermissionRequestKind::WebFetch { domains } => ("webfetch", json!({ "domains": domains })),
+        PermissionRequestKind::Mcp { server, tool } => ("mcp", json!({ "server": server, "tool": tool })),
+        PermissionRequestKind::Other => ("other", Value::Object(Default::default())),
+    };
+
+    json!({
+        "tool_name": permission_request.exact_tool_name,
+        "kind": kind,
+        "details": details,
+        "builtin_file_mutation": permission_request.builtin_file_mutation,
+        "protected_write_paths": permission_request.protected_write_paths,
+        "requires_protected_write_prompt": permission_request.requires_protected_write_prompt(),
+    })
 }
 
 mod approval;
+pub use approval::carry_or_restore_workspace_hook_approval;
 use approval::commands_digest;
-pub use approval::{carry_or_restore_workspace_hook_approval, restore_workspace_hook_approval};
+pub(crate) use approval::restore_workspace_hook_approval;

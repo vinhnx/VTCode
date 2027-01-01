@@ -487,7 +487,7 @@ fn finalize_indexed_and_command(
 }
 
 /// Collects XML-style tagged tool-call regions for stripping.
-pub(super) fn collect_tagged_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
+fn collect_tagged_regions(text: &str, regions: &mut Vec<(usize, usize)>) {
     collect_enclosed_regions(text, "<tool_call>", "</tool_call>", regions);
     collect_enclosed_regions(text, "<invoke name=\"", "</invoke>", regions);
     collect_enclosed_regions(text, TOOLS_CALL_TAG, TOOLS_CALL_CLOSE, regions);

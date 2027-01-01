@@ -95,7 +95,7 @@ pub(crate) fn reject_unsupported_ui_apps_tier(ui: &McpUiConfig) -> Result<()> {
 /// Environment variable for explicit local timezone override.
 pub(crate) const LOCAL_TIMEZONE_ENV_VAR: &str = "VTCODE_LOCAL_TIMEZONE";
 /// Standard TZ environment variable fallback.
-pub(crate) const TZ_ENV_VAR: &str = "TZ";
+const TZ_ENV_VAR: &str = "TZ";
 /// Argument name for timezone injection.
 pub(crate) const TIMEZONE_ARGUMENT: &str = "timezone";
 
@@ -114,7 +114,7 @@ pub(crate) fn ensure_timezone_argument(arguments: &mut Map<String, Value>, requi
 }
 
 /// Detect the local timezone using environment variables or system detection.
-pub(crate) fn detect_local_timezone() -> Result<String> {
+fn detect_local_timezone() -> Result<String> {
     if let Some(value) = read_env_var(LOCAL_TIMEZONE_ENV_VAR) {
         let trimmed = value.trim();
         if !trimmed.is_empty() {

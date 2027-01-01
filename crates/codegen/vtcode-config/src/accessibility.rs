@@ -106,6 +106,7 @@ fn command_number_preference(command: &str, args: &[&str]) -> Option<f64> {
     value.is_finite().then_some(value)
 }
 
+#[cfg(any(test, target_os = "macos", target_os = "linux"))]
 fn parse_boolean_preference(value: &str) -> Option<bool> {
     match value.trim().trim_matches('\'').trim_matches('"') {
         "true" | "1" => Some(true),

@@ -532,7 +532,7 @@ impl DesktopView {
             // Escape handler and the Cancel request row. `submit_interaction`
             // already ignores a repeat press while a response is in flight.
             self.disarm_double_escape();
-            self.submit_interaction(Vec::new(), true, window, cx);
+            self.submit_interaction(Vec::new(), true, cx);
         } else if self.composer_panel.composer.read(cx).focus_handle(cx).is_focused(window)
             && !self.composer_panel.composer.read(cx).value().is_empty()
         {
@@ -644,16 +644,10 @@ pub(super) fn notification_click_handler(
 }
 
 impl DesktopView {
-    fn open_route_link(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
-        match route {
-            Route::Workspace => {
-                self.close_active_route(window, cx);
-                // What the notification is about is in the conversation.
-                self.show_conversation(window, cx);
-            }
-            Route::Settings => self.open_settings(window, cx),
-            Route::Browser => self.open_thread_browser(window, cx),
-        }
+    fn open_route_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_active_route(window, cx);
+        // What the notification is about is in the conversation.
+        self.show_conversation(window, cx);
     }
 
     pub(super) fn open_notification_target(
@@ -665,11 +659,11 @@ impl DesktopView {
         match target {
             NotificationTarget::Thread { session_id } => {
                 self.ensure_notification_session(&session_id, window, cx);
-                self.open_route_link(Route::Workspace, window, cx);
+                self.open_route_link(window, cx);
             }
             NotificationTarget::Interaction { session_id, interaction_id } => {
                 self.ensure_notification_session(&session_id, window, cx);
-                self.open_route_link(Route::Workspace, window, cx);
+                self.open_route_link(window, cx);
                 if self
                     .interaction_panel
                     .interaction
@@ -679,7 +673,7 @@ impl DesktopView {
                     self.interaction_panel.interaction_focus.focus(window, cx);
                 }
             }
-            NotificationTarget::Workspace => self.open_route_link(Route::Workspace, window, cx),
+            NotificationTarget::Workspace => self.open_route_link(window, cx),
             NotificationTarget::UpdateSettings => {
                 self.run_palette_action(PaletteAction::SelectSettingsTab(settings::SettingsTab::About), window, cx);
             }

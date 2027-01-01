@@ -140,7 +140,6 @@ impl DesktopView {
     pub(super) fn render_interaction(
         &self,
         interaction: &InteractionRequest,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let colors = cx.theme().colors;
@@ -303,7 +302,7 @@ impl DesktopView {
             );
         }
         if !freeform_visible {
-            panel = panel.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+            panel = panel.on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let modifiers = &event.keystroke.modifiers;
                 if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
                     return;
@@ -319,7 +318,7 @@ impl DesktopView {
                 let pressed = event.keystroke.key.as_str();
                 if pressed == key::ESCAPE {
                     cx.stop_propagation();
-                    this.submit_interaction(Vec::new(), true, window, cx);
+                    this.submit_interaction(Vec::new(), true, cx);
                     return;
                 }
                 // Up/Down move the highlight over the visible choices. They
@@ -332,7 +331,7 @@ impl DesktopView {
                         .is_some_and(|step| step.multi_select)
                 {
                     cx.stop_propagation();
-                    this.move_interaction_choice(pressed == key::DOWN, window, cx);
+                    this.move_interaction_choice(pressed == key::DOWN, cx);
                     return;
                 }
                 if pressed.len() != 1 {
@@ -347,11 +346,11 @@ impl DesktopView {
                     let choice_id = choice.id.clone();
                     cx.stop_propagation();
                     if is_wizard_interaction(&interaction) {
-                        this.choose_interaction_option(step_index, choice_id, window, cx);
+                        this.choose_interaction_option(step_index, choice_id, cx);
                     } else {
                         // Digits keep their immediate-commit contract; only
                         // mouse clicks became select-then-confirm.
-                        this.submit_interaction(vec![choice_id], false, window, cx);
+                        this.submit_interaction(vec![choice_id], false, cx);
                     }
                 }
             }));
@@ -397,7 +396,7 @@ impl DesktopView {
 
         if is_wizard {
             if let Some(step) = interaction.steps.get(step_index) {
-                body = body.child(self.render_question_step(step, step_index, window, cx));
+                body = body.child(self.render_question_step(step, step_index, cx));
             }
         } else {
             let choices = step_choices;
@@ -432,9 +431,9 @@ impl DesktopView {
                             }
                         })
                         // A completed click, so a press can still be dragged off.
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.choose_interaction_option(step_index, choice_id.clone(), window, cx);
-                            this.submit_interaction(vec![choice_id.clone()], false, window, cx);
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.choose_interaction_option(step_index, choice_id.clone(), cx);
+                            this.submit_interaction(vec![choice_id.clone()], false, cx);
                         }))
                         .child(self.render_choice(choice, choice_index, total, effective_index, cx)),
                 );
@@ -471,9 +470,7 @@ impl DesktopView {
                     desktop_secondary_button("cancel-interaction")
                         .label(rust_i18n::t!("app.interaction.cancel_request").to_string())
                         .desktop_disabled(submitting)
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.submit_interaction(Vec::new(), true, window, cx)),
-                        ),
+                        .on_click(cx.listener(|this, _, _, cx| this.submit_interaction(Vec::new(), true, cx))),
                 )
                 .when(!is_wizard && !step_choices.is_empty(), |row| {
                     // Immediate choices commit nothing on their own: activating
@@ -483,7 +480,7 @@ impl DesktopView {
                         desktop_primary_button("confirm-interaction")
                             .desktop_disabled(submitting)
                             .label(rust_i18n::t!("app.interaction.confirm").to_string())
-                            .on_click(cx.listener(|this, _, window, cx| this.confirm_immediate_choice(window, cx))),
+                            .on_click(cx.listener(|this, _, _, cx| this.confirm_immediate_choice(cx))),
                     )
                 })
                 .when(is_wizard, |row| {

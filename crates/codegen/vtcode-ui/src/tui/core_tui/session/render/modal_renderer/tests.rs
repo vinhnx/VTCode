@@ -1,5 +1,7 @@
 use super::*;
+use crate::tui::core_tui::app::session::AppSession;
 use crate::tui::core_tui::types::{InlineCommand, InlineSegment, InlineTextStyle};
+use crate::tui::core_tui::types::{ModalOverlayRequest, TransientRequest};
 use crate::tui::ui::tui::InlineTheme;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::Color;
@@ -11,8 +13,8 @@ fn frame_text(terminal: &Terminal<TestBackend>) -> String {
     terminal.backend().buffer().content.iter().map(|cell| cell.symbol()).collect()
 }
 
-fn base_session() -> Session {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+fn base_session() -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     session.handle_command(InlineCommand::AppendLine {
         kind: InlineMessageKind::Agent,
         segments: vec![InlineSegment {
@@ -33,7 +35,7 @@ fn assert_base_frame(terminal: &Terminal<TestBackend>) {
 }
 
 #[test]
-fn core_frame_without_overlay_preserves_transcript_input_and_status() {
+fn frame_without_overlay_preserves_transcript_input_and_status() {
     for (width, height) in [(120, 40), (44, 18)] {
         let mut session = base_session();
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
@@ -43,11 +45,16 @@ fn core_frame_without_overlay_preserves_transcript_input_and_status() {
 }
 
 #[test]
-fn core_frame_restores_base_and_clears_hit_areas_after_escape() {
+fn frame_restores_base_and_clears_hit_areas_after_escape() {
     for (width, height) in [(120, 40), (44, 18)] {
         let mut session = base_session();
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-        session.show_modal("MODAL γ".to_owned(), vec!["https://example.com/modal".to_owned()], None);
+        session.show_transient(TransientRequest::Modal(ModalOverlayRequest {
+            title: "MODAL γ".to_owned(),
+            lines: vec!["https://example.com/modal".to_owned()],
+            secure_prompt: None,
+            is_help_modal: false,
+        }));
         terminal.draw(|frame| session.render(frame)).unwrap();
         assert!(frame_text(&terminal).contains("MODAL γ"));
         assert!(!session.modal_text_areas().is_empty());
@@ -68,7 +75,7 @@ fn core_frame_restores_base_and_clears_hit_areas_after_escape() {
 
 #[test]
 fn modal_title_text_uses_modal_title_and_empty_default() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     assert_eq!(modal_title_text(&session), "");
 
     session.show_modal("Config".to_owned(), vec![], None);
@@ -77,7 +84,7 @@ fn modal_title_text_uses_modal_title_and_empty_default() {
 
 #[test]
 fn modal_title_style_uses_explicit_chrome_color() {
-    let session = Session::new(InlineTheme::default(), None, 20);
+    let session = AppSession::new(InlineTheme::default(), None, 20);
     let styles = modal_render_styles(&session);
 
     assert_eq!(styles.title.fg, Some(Color::Indexed(ui::SAFE_ANSI_BRIGHT_CYAN)));
@@ -94,7 +101,7 @@ fn modal_section_headers_use_chrome_color_on_base_background() {
         primary: Some(AnsiColorEnum::Ansi256(Ansi256Color(117))),
         ..InlineTheme::default()
     };
-    let session = Session::new(theme, None, 20);
+    let session = AppSession::new(theme, None, 20);
     let styles = modal_render_styles(&session);
 
     assert_eq!(styles.header.fg, Some(Color::Indexed(117)));
@@ -110,7 +117,7 @@ fn modal_render_styles_keep_popup_text_readable_without_dim() {
         secondary: Some(AnsiColorEnum::Ansi256(Ansi256Color(245))),
         ..InlineTheme::default()
     };
-    let session = Session::new(theme, None, 20);
+    let session = AppSession::new(theme, None, 20);
     let styles = modal_render_styles(&session);
     let foreground = Some(Color::Indexed(252));
     let muted = Some(Color::Indexed(245));
@@ -189,31 +196,6 @@ fn clip_transcript_area_handles_horizontal_non_overlap() {
     let modal = Rect::new(30, 14, 20, 10);
 
     assert_eq!(clip_transcript_area(transcript, modal), transcript);
-}
-
-#[test]
-fn estimated_instruction_rows_counts_short_lines_verbatim() {
-    let lines = vec!["Choose an option".to_string(), "Second line".to_string()];
-    assert_eq!(estimated_modal_instruction_rows(&lines, 78), 2);
-}
-
-#[test]
-fn estimated_instruction_rows_wraps_long_summary() {
-    let long = format!("Summary: {}", "word ".repeat(30));
-    let rows = estimated_modal_instruction_rows(&[long], 78);
-    assert!(rows >= 2, "long summary must claim wrapped rows, got {rows}");
-}
-
-#[test]
-fn estimated_instruction_rows_treats_empty_as_single_row() {
-    assert_eq!(estimated_modal_instruction_rows(&[], 78), 1);
-    assert_eq!(estimated_modal_instruction_rows(&["   ".to_string()], 78), 1);
-}
-
-#[test]
-fn estimated_instruction_rows_clamps_to_viewport() {
-    let lines = vec!["word ".repeat(60); 10];
-    assert_eq!(estimated_modal_instruction_rows(&lines, 78), MAX_INLINE_INSTRUCTION_ROWS);
 }
 
 #[test]

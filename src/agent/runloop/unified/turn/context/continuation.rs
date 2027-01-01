@@ -17,7 +17,7 @@ pub(super) const AUTONOMOUS_CONTINUE_DIRECTIVE: &str = "The last reply did not f
 /// Maximum number of consecutive relaxed continuation decisions before the turn
 /// is forced to end. This prevents infinite loops where the model keeps producing
 /// continuation-worthy text without making actual progress.
-pub(super) const MAX_CONSECUTIVE_RELAXED_CONTINUATIONS: u32 = 3;
+const MAX_CONSECUTIVE_RELAXED_CONTINUATIONS: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct InterimTextContinuationDecision {
@@ -511,7 +511,7 @@ fn has_explicit_blocker(lower: &str) -> bool {
     .any(|pattern| lower.contains(pattern))
 }
 
-pub(super) fn is_interim_progress_update(text: &str) -> bool {
+fn is_interim_progress_update(text: &str) -> bool {
     let trimmed = text.trim();
     if trimmed.is_empty() || trimmed.len() > 800 {
         return false;

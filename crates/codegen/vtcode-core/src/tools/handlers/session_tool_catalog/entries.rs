@@ -15,17 +15,17 @@ pub(super) fn serialized_schema_token_estimate(name: &str, description: &str, pa
 
 impl ToolCatalogEntry {
     pub(super) fn from_registration(registration: &ToolRegistration) -> Option<Self> {
-        let metadata = registration.metadata();
-        let description = metadata.description()?.to_string();
+        let description = registration.description()?.to_string();
         let kind = registration_catalog_kind(registration);
         let source = registration_catalog_source(registration, kind);
-        let parameters = with_max_output_tokens_parameter(metadata.parameter_schema().cloned().unwrap_or_else(|| {
-            json!({
-                "type": "object",
-                "properties": {},
-                "additionalProperties": true
-            })
-        }));
+        let parameters =
+            with_max_output_tokens_parameter(registration.parameter_schema().cloned().unwrap_or_else(|| {
+                json!({
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                })
+            }));
         // `output_fields` advertisement is charged once per tool on schemas
         // the model sees every turn, so builtins (the always-eager first
         // request envelope) omit it — runtime guidance names the field and
@@ -37,9 +37,8 @@ impl ToolCatalogEntry {
         } else {
             with_output_fields_parameter(parameters)
         };
-        let default_permission = metadata.default_permission().unwrap_or(ToolPolicy::Prompt);
-        let supports_parallel_tool_calls = registration_supports_parallel_tool_calls(registration);
-        let aliases = metadata.aliases().to_vec();
+        let default_permission = registration.default_permission().unwrap_or(ToolPolicy::Prompt);
+        let aliases = registration.aliases().to_vec();
 
         if matches!(kind, CatalogToolKind::ApplyPatch) {
             let public_name = tools::APPLY_PATCH.to_string();
@@ -51,7 +50,6 @@ impl ToolCatalogEntry {
                 aliases,
                 registration.capability(),
                 default_permission,
-                supports_parallel_tool_calls,
                 source,
                 kind,
             ));
@@ -71,7 +69,6 @@ impl ToolCatalogEntry {
                 aliases,
                 registration.capability(),
                 default_permission,
-                supports_parallel_tool_calls,
                 source,
                 kind,
             );
@@ -79,7 +76,7 @@ impl ToolCatalogEntry {
             // long. Cap them to prevent token inflation.
             entry.max_description_length = Some(MCP_TOOL_DESCRIPTION_MAX_LEN);
             if let Some((server, _tool)) = parse_canonical_mcp_tool_name(registration.name()) {
-                let namespace_description = metadata
+                let namespace_description = registration
                     .server_hint()
                     .map(ToString::to_string)
                     .unwrap_or_else(|| format!("Tools provided by MCP server '{server}'"));
@@ -103,17 +100,12 @@ impl ToolCatalogEntry {
             aliases,
             registration.capability(),
             default_permission,
-            supports_parallel_tool_calls,
             source,
             kind,
         ))
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Intentional compatibility, platform, test, or API-shape suppression."
-    )]
-    pub(super) fn new(
+    fn new(
         public_name: String,
         registration_name: String,
         description: String,
@@ -121,20 +113,9 @@ impl ToolCatalogEntry {
         aliases: Vec<String>,
         capability: CapabilityLevel,
         default_permission: ToolPolicy,
-        supports_parallel_tool_calls: bool,
         source: ToolCatalogSource,
         kind: CatalogToolKind,
     ) -> Self {
-        let configured_spec = ConfiguredToolSpec::new(
-            ToolSpec::Function(ResponsesApiTool {
-                name: public_name.clone(),
-                description: description.clone(),
-                strict: false,
-                parameters: parse_tool_input_schema(&parameters),
-            }),
-            supports_parallel_tool_calls,
-        );
-
         Self {
             public_name,
             registration_name,
@@ -143,10 +124,8 @@ impl ToolCatalogEntry {
             aliases,
             capability,
             default_permission,
-            supports_parallel_tool_calls,
             source,
             kind,
-            configured_spec,
             max_description_length: None,
             namespace: None,
         }
@@ -258,7 +237,7 @@ pub(super) fn profile_allows_tool(
     }
 }
 
-pub(super) fn registration_catalog_source(registration: &ToolRegistration, kind: CatalogToolKind) -> ToolCatalogSource {
+fn registration_catalog_source(registration: &ToolRegistration, kind: CatalogToolKind) -> ToolCatalogSource {
     if matches!(kind, CatalogToolKind::ApplyPatch) {
         return ToolCatalogSource::Builtin;
     }
@@ -285,7 +264,7 @@ pub(super) fn should_defer_tool_loading(entry: &ToolCatalogEntry, config: &Sessi
     matches!(entry.source, ToolCatalogSource::Builtin | ToolCatalogSource::Mcp | ToolCatalogSource::Dynamic)
 }
 
-pub(super) fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionToolsConfig) -> bool {
+fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionToolsConfig) -> bool {
     // `entry.public_name` is always the canonical registration name, never an
     // alias (spawn_agent/spawn_background_subprocess/send_input/wait_agent/
     // resume_agent/close_agent all route to the single `agent` registration),
@@ -338,7 +317,7 @@ pub(super) fn is_core_tool_entry(entry: &ToolCatalogEntry, config: &SessionTools
     }
 }
 
-pub(super) fn surface_allows_tool(surface: SessionSurface, tool_name: &str) -> bool {
+fn surface_allows_tool(surface: SessionSurface, tool_name: &str) -> bool {
     match surface {
         SessionSurface::Interactive | SessionSurface::AgentRunner => {
             !matches!(tool_name, tools::READ_FILE | tools::LIST_FILES)
@@ -350,24 +329,12 @@ pub(super) fn surface_allows_tool(surface: SessionSurface, tool_name: &str) -> b
     }
 }
 
-pub(super) fn registration_catalog_kind(registration: &ToolRegistration) -> CatalogToolKind {
+fn registration_catalog_kind(registration: &ToolRegistration) -> CatalogToolKind {
     registration
-        .metadata()
         .behavior()
         .map(|behavior| match behavior.surface_kind {
             ToolSurfaceKind::Function => CatalogToolKind::Function,
             ToolSurfaceKind::ApplyPatch => CatalogToolKind::ApplyPatch,
         })
         .unwrap_or(CatalogToolKind::Function)
-}
-
-pub(super) fn registration_supports_parallel_tool_calls(registration: &ToolRegistration) -> bool {
-    if let Some(behavior) = registration.metadata().behavior() {
-        return behavior.supports_parallel_calls;
-    }
-
-    match registration.handler() {
-        RegistryToolHandler::TraitObject(tool) => tool.is_parallel_safe(),
-        RegistryToolHandler::RegistryFn(_) => false,
-    }
 }

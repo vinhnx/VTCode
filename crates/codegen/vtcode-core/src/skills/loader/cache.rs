@@ -107,6 +107,7 @@ pub(crate) fn cache_lightweight_skill_outcome(key: LightweightSkillCacheKey, out
     }
 }
 
+#[cfg(test)]
 pub(crate) fn clear_lightweight_skill_metadata_cache() {
     match lightweight_skill_metadata_cache().write() {
         Ok(mut cache) => cache.clear(),

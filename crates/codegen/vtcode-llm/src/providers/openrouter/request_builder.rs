@@ -6,7 +6,7 @@ use crate::providers::common::{
     assistant_interleaved_history_text, collect_history_system_directives, merge_system_prompt_with_history_directives,
     normalize_reasoning_detail_objects, serialize_message_content_openai_for_role,
 };
-use crate::rig_adapter::RigProviderCapabilities;
+use crate::rig_adapter::reasoning_parameters;
 use vtcode_config::models::Provider;
 
 use super::OpenRouterProvider;
@@ -142,9 +142,7 @@ impl OpenRouterProvider {
 
         if let Some(effort) = request.reasoning_effort {
             let supported = self.supported_reasoning_efforts(resolved_model);
-            if let Some(payload) = RigProviderCapabilities::new(Provider::OpenRouter, resolved_model)
-                .reasoning_parameters_for_supported_efforts(effort, supported)?
-            {
+            if let Some(payload) = reasoning_parameters(Provider::OpenRouter, resolved_model, effort, supported)? {
                 provider_request["reasoning"] = payload;
             }
         }

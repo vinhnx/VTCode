@@ -171,7 +171,7 @@ impl StreamSanitizer {
 
     /// Whether any sanitization mode is currently active.
     #[cfg(test)]
-    pub(crate) fn mode_active(&self) -> bool {
+    fn mode_active(&self) -> bool {
         self.harmony_mode || self.noise_mode
     }
 }

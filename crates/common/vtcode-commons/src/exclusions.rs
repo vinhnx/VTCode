@@ -8,7 +8,7 @@
 ///
 /// Registered as a custom ignore filename on every traversal walker so the
 /// same patterns prune the file picker, grep/list tools, and the indexer.
-pub const VTCODE_IGNORE_FILE: &str = ".vtcodegitignore";
+pub(crate) const VTCODE_IGNORE_FILE: &str = ".vtcodegitignore";
 
 /// Directories skipped by default during workspace traversal.
 ///

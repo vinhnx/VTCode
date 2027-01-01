@@ -12,7 +12,7 @@ use exec_launch::{ExecSessionLaunch, track_exec_launch};
 const MAX_EXEC_ID_BYTES: usize = 256;
 
 /// Validate public rationale bounds at the tool boundary, independent of schemas.
-pub fn validate_decision_input(args: serde_json::Value) -> anyhow::Result<crate::exec::events::DecisionItem> {
+pub(crate) fn validate_decision_input(args: serde_json::Value) -> anyhow::Result<crate::exec::events::DecisionItem> {
     use anyhow::{Context, bail};
     crate::tools::output_limits::max_output_tokens(&args)?;
     let args = crate::tools::output_limits::args_without_output_metadata(&args);
@@ -273,7 +273,7 @@ impl ExecutionContextTracker {
     /// `answer_session` call fans out a `SessionMessageSent` event carrying the
     /// peer session and the mailbox message id as `correlation_id`, so the
     /// later `SessionMessageReceived` drain event can be linked to this send.
-    pub fn session_message_event(
+    pub(crate) fn session_message_event(
         &self,
         call_item_id: &str,
         tool_name: &str,

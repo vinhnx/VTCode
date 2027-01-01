@@ -158,20 +158,18 @@ fn secure_prompt_modal_consumes_composer_shortcuts() {
 }
 #[test]
 fn wizard_consumes_composer_submit_shortcuts() {
-    use crate::tui::core_tui::app::types::{InlineListItem, InlineListSelection, WizardOverlayRequest, WizardStep};
+    use crate::tui::core_tui::app::types::{
+        Freeform, InlineListItem, InlineListSelection, WizardOverlayRequest, WizardStep,
+    };
 
     let mut session = build_session();
     session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
         title: "Diagram".to_string(),
         steps: vec![WizardStep {
-            multi_select: false,
             title: "Diagram".to_string(),
             question: "Which style?".to_string(),
             items: vec![InlineListItem {
                 title: "Mindmap".to_string(),
-                subtitle: None,
-                badge: None,
-                indent: 0,
                 selection: Some(InlineListSelection::RequestUserInputAnswer {
                     question_id: "diagram_style".to_string(),
                     selected: vec!["Mindmap".to_string()],
@@ -180,13 +178,13 @@ fn wizard_consumes_composer_submit_shortcuts() {
                 search_value: Some("Mindmap".to_string()),
                 ..Default::default()
             }],
-            completed: false,
-            answer: None,
-            allow_freeform: true,
-            freeform_label: Some("Custom note".to_string()),
-            freeform_placeholder: Some("Type your response...".to_string()),
-            mask_input: false,
-            freeform_default: None,
+
+            freeform: Some(Freeform {
+                label: Some("Custom note".to_string()),
+                placeholder: Some("Type your response...".to_string()),
+                ..Freeform::default()
+            }),
+            ..WizardStep::default()
         }],
         current_step: 0,
         search: None,

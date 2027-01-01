@@ -17,7 +17,7 @@ use vtcode_commons::walk::{build_default_walker, default_parallel_threads};
 /// A whole-repo walk at unbounded depth serializes the entire workspace and is
 /// then truncated mid-structure; ten levels covers real layouts while keeping
 /// the result usable.
-pub(super) const WALK_MAX_DEPTH: usize = 10;
+const WALK_MAX_DEPTH: usize = 10;
 
 /// A walked entry reduced to the facts every list mode needs.
 pub(super) struct WalkEntry {

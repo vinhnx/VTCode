@@ -1,6 +1,6 @@
 use anyhow::Result;
 use futures::stream::{FuturesUnordered, StreamExt};
-use vtcode_core::core::agent::harness_kernel::{PreparedToolBatch, PreparedToolBatchKind};
+use vtcode_core::core::agent::harness_kernel::{PreparedToolBatchKind, plan_batch_layout};
 
 use super::{
     PreparedToolCall, ToolOutcomeContext, ValidationTransition, finalize_validation_result,
@@ -13,7 +13,7 @@ use crate::agent::runloop::unified::tool_pipeline::{
     run_tool_call_with_args,
 };
 use crate::agent::runloop::unified::turn::context::{
-    PreparedAssistantToolCall, TurnHandlerOutcome, TurnLoopResult, TurnProcessingContext,
+    PreparedAssistantToolCall, TurnContext, TurnHandlerOutcome, TurnLoopResult,
 };
 use crate::agent::runloop::unified::turn::tool_outcomes::execution_result::{
     handle_tool_execution_result, handle_tool_execution_result_with_spinner,
@@ -30,11 +30,7 @@ const DEFAULT_MAX_PARALLEL_TOOL_CALLS: usize = 4;
 /// when the active communication style keeps routine agent-internal chatter
 /// out of the interactive transcript. The paired system message always
 /// reaches the model, and headless output always paints.
-fn render_loop_notice(
-    ctx: &mut TurnProcessingContext<'_>,
-    style: vtcode_tui_runtime::utils::ansi::MessageStyle,
-    text: &str,
-) {
+fn render_loop_notice(ctx: &mut TurnContext<'_>, style: vtcode_tui_runtime::utils::ansi::MessageStyle, text: &str) {
     if ctx.renderer.loop_notices_visible() {
         ctx.renderer.line(style, text).unwrap_or(());
     } else {
@@ -47,7 +43,7 @@ fn render_loop_notice(
 /// result was lost (verifier-level Failure/Timeout, or a dead exec session)
 /// or when a completed checker used an unverified shell form. The latter is
 /// one diagnostic per turn even when no verification gate is pending.
-fn flush_loop_notices(ctx: &mut TurnProcessingContext<'_>, loop_tracker: &mut super::super::helpers::LoopTracker) {
+fn flush_loop_notices(ctx: &mut TurnContext<'_>, loop_tracker: &mut super::super::helpers::LoopTracker) {
     if loop_tracker.take_focused_search_notice() {
         ctx.push_system_message("Several searches have concentrated on one file this turn. Reuse the gathered context and take the next concrete edit, verification, or synthesis step when it is sufficient. Search again only for a specific missing fact. This is coaching, not a read cap; distinct queries and tools remain available under existing limits.");
     }
@@ -84,32 +80,6 @@ struct ValidatedToolCall<'a> {
     prepared: PreparedToolCall,
 }
 
-fn snapshot_circuit_diagnostics(
-    registry: &vtcode_core::tools::registry::ToolRegistry,
-    tool_name: &str,
-) -> Option<vtcode_core::tools::circuit_breaker::ToolCircuitDiagnostics> {
-    registry
-        .shared_circuit_breaker()
-        .map(|breaker| breaker.get_diagnostics(tool_name))
-}
-
-async fn record_circuit_transition(
-    ctx: &TurnProcessingContext<'_>,
-    tool_name: &str,
-    before: Option<vtcode_core::tools::circuit_breaker::ToolCircuitDiagnostics>,
-) {
-    let Some(before) = before else {
-        return;
-    };
-    let Some(breaker) = ctx.tool_registry.shared_circuit_breaker() else {
-        return;
-    };
-    ctx.error_recovery
-        .write()
-        .await
-        .record_circuit_transition_from_snapshot(&breaker, tool_name, &before);
-}
-
 impl ValidatedToolCall<'_> {
     fn call_id(&self) -> &str {
         self.tool_call.call_id()
@@ -122,7 +92,7 @@ impl ValidatedToolCall<'_> {
     }
 }
 
-fn reject_expired_wall_clock(ctx: &mut TurnProcessingContext<'_>, call: &ValidatedToolCall<'_>) -> bool {
+fn reject_expired_wall_clock(ctx: &mut TurnContext<'_>, call: &ValidatedToolCall<'_>) -> bool {
     let Some(notice) = ctx.harness_state.record_wall_clock_exhaustion_notice() else {
         return false;
     };
@@ -155,7 +125,7 @@ fn planned_execution_layout(
     max_parallel: usize,
 ) -> Vec<(PreparedToolBatchKind, usize)> {
     let mut semantic_calls = std::collections::HashSet::new();
-    PreparedToolBatch::plan_layout_with_limit(
+    plan_batch_layout(
         validated_calls.iter().map(|call| {
             let semantic_key = format!("{}:{}", call.prepared.canonical_name, call.prepared.effective_args);
             call.can_parallelize() && semantic_calls.insert(semantic_key)
@@ -260,7 +230,7 @@ async fn execute_parallel_group_inner<'a, 'b>(
     let ctrl_c_state = std::sync::Arc::clone(t_ctx.ctx.ctrl_c_state);
     let ctrl_c_notify = std::sync::Arc::clone(t_ctx.ctx.ctrl_c_notify);
     let tool_result_cache = std::sync::Arc::clone(t_ctx.ctx.tool_result_cache);
-    let vt_cfg = t_ctx.ctx.vt_cfg;
+    let max_retries = resolve_max_tool_retries(t_ctx.ctx.vt_cfg.as_ref());
     let group_has_exec_sessions = validated_calls
         .iter()
         .any(|validated_call| exec_session_tool_active(&validated_call.prepared.canonical_name));
@@ -290,8 +260,6 @@ async fn execute_parallel_group_inner<'a, 'b>(
 
         let fut = async move {
             let start_time = std::time::Instant::now();
-            let max_retries = resolve_max_tool_retries(&name, vt_cfg);
-            let circuit_before = snapshot_circuit_diagnostics(&registry, &name);
             let status = execute_prevalidated_read_only_with_cache(
                 &registry,
                 &tool_result_cache,
@@ -326,7 +294,7 @@ async fn execute_parallel_group_inner<'a, 'b>(
                 &outcome.status,
             );
             emit_tool_outcome_observation(harness_emitter, &name, &outcome);
-            (call_id, name, args, outcome, start_time, circuit_before)
+            (call_id, name, args, outcome, start_time)
         };
         execution_futures.push(fut);
     }
@@ -383,12 +351,11 @@ async fn execute_parallel_group_inner<'a, 'b>(
             }
         };
 
-        let Some((call_id, name, args, outcome, start_time, circuit_before)) = next_result else {
+        let Some((call_id, name, args, outcome, start_time)) = next_result else {
             break;
         };
 
         batch_tracker.record(&outcome.status);
-        record_circuit_transition(t_ctx.ctx, &name, circuit_before).await;
 
         if update_repetition_tracker_for_registry(
             t_ctx.repeated_tool_attempts,
@@ -476,7 +443,7 @@ async fn execute_parallel_group_inner<'a, 'b>(
     Ok(None)
 }
 
-fn drain_validated_preflight_calls(ctx: &mut TurnProcessingContext<'_>, calls: &[ValidatedToolCall<'_>]) {
+fn drain_validated_preflight_calls(ctx: &mut TurnContext<'_>, calls: &[ValidatedToolCall<'_>]) {
     for call in calls {
         super::drain_preflight_circuit_responses(ctx, std::slice::from_ref(call.tool_call));
     }
@@ -559,6 +526,7 @@ pub(crate) async fn handle_tool_call_batch_prepared<'a, 'b>(
     let max_parallel_tool_calls = t_ctx
         .ctx
         .vt_cfg
+        .as_ref()
         .map(|config| config.agent.harness.max_parallel_tool_calls)
         .unwrap_or(DEFAULT_MAX_PARALLEL_TOOL_CALLS);
     let planned_layout = planned_execution_layout(&validated_calls, true, max_parallel_tool_calls);
@@ -625,7 +593,6 @@ pub(crate) async fn handle_tool_call_batch_prepared<'a, 'b>(
                         tool_call_id,
                         &tool_name,
                         args,
-                        None,
                         Some(&mut batch_tracker),
                     )
                     .await?
@@ -667,13 +634,12 @@ pub(crate) async fn handle_tool_call_batch_prepared<'a, 'b>(
 }
 
 pub(crate) fn execute_and_handle_tool_call<'a, 'b>(
-    ctx: &'b mut TurnProcessingContext<'a>,
+    ctx: &'b mut TurnContext<'a>,
     repeated_tool_attempts: &'b mut super::super::helpers::LoopTracker,
     turn_modified_files: &'b mut std::collections::BTreeSet<std::path::PathBuf>,
     tool_call_id: String,
     tool_name: &'b str,
     args_val: serde_json::Value,
-    _batch_progress_reporter: Option<&'b ProgressReporter>,
     batch_tracker: Option<&'b mut crate::agent::runloop::unified::tool_pipeline::ToolBatchOutcome>,
 ) -> futures::future::BoxFuture<'b, Result<Option<TurnHandlerOutcome>>> {
     Box::pin(execute_and_handle_tool_call_inner(
@@ -688,7 +654,7 @@ pub(crate) fn execute_and_handle_tool_call<'a, 'b>(
 }
 
 async fn execute_and_handle_tool_call_inner<'a>(
-    ctx: &mut TurnProcessingContext<'a>,
+    ctx: &mut TurnContext<'a>,
     repeated_tool_attempts: &mut super::super::helpers::LoopTracker,
     turn_modified_files: &mut std::collections::BTreeSet<std::path::PathBuf>,
     tool_call_id: String,
@@ -712,7 +678,6 @@ async fn execute_and_handle_tool_call_inner<'a>(
         )?;
     }
     let tool_execution_start = std::time::Instant::now();
-    let circuit_before = snapshot_circuit_diagnostics(ctx.tool_registry, tool_name);
     // Model-initiated computer turns run through the turn dispatcher, not
     // the registry: approval, review gates, and the isolated target live on
     // this side of the core/binary boundary. Everything downstream (batch
@@ -724,9 +689,9 @@ async fn execute_and_handle_tool_call_inner<'a>(
         let ctrl_c_notify = ctx.ctrl_c_notify;
         let default_placeholder = ctx.default_placeholder.clone();
         let lifecycle_hooks = ctx.lifecycle_hooks;
-        let vt_cfg = ctx.vt_cfg;
         let turn_index = ctx.working_history.len();
         let (mut run_loop_ctx, runtime_steering) = ctx.as_run_loop_context_with_steering();
+        let vt_cfg = run_loop_ctx.auto_permission.as_ref().and_then(|auto| auto.vt_cfg);
         let tool_future = run_tool_call_with_args(
             &mut run_loop_ctx,
             tool_call_id.clone(),
@@ -753,7 +718,6 @@ async fn execute_and_handle_tool_call_inner<'a>(
     if let Some(batch_tracker) = batch_tracker {
         batch_tracker.record(&pipeline_outcome.status);
     }
-    record_circuit_transition(ctx, tool_name, circuit_before).await;
 
     if update_repetition_tracker_for_registry(
         repeated_tool_attempts,

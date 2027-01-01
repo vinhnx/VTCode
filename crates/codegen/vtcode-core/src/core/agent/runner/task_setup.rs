@@ -139,7 +139,7 @@ impl AgentRunner {
             &self.model,
         );
 
-        let mut session_state = AgentSessionState::new(self.session_id.clone(), self.max_turns, max_context_tokens);
+        let mut session_state = AgentSessionState::new(self.max_turns, max_context_tokens);
         session_state.conversation = conversation;
         session_state.messages = Arc::new(conversation_messages);
         session_state.reconcile_token_count();

@@ -186,7 +186,7 @@ impl DesktopView {
         );
     }
 
-    pub(super) fn render_mode_button(&self, _cx: &Context<Self>) -> AnyElement {
+    pub(super) fn render_mode_button(&self) -> AnyElement {
         let mode = self
             .active_primary_agent_display
             .as_ref()

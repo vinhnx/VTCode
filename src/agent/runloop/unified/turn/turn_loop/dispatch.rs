@@ -2,7 +2,7 @@
 //! dispatch, and turn-outcome application.
 
 use super::*;
-use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnProcessingContext, TurnProcessingResult};
+use crate::agent::runloop::unified::turn::context::{TurnContext, TurnHandlerOutcome, TurnProcessingResult};
 use crate::agent::runloop::unified::turn::turn_processing::{
     HandleTurnProcessingResultParams, force_planning_interview_for_turn, handle_turn_processing_result,
 };
@@ -21,7 +21,7 @@ pub(super) enum PostResponseGates {
     reason = "post-response gates join the processing context, result, and loop state"
 )]
 pub(super) async fn run_post_response_gates(
-    turn_processing_ctx: &mut TurnProcessingContext<'_>,
+    turn_processing_ctx: &mut TurnContext<'_>,
     mut processing_result: TurnProcessingResult,
     response_has_tool_calls: bool,
     response_content: Option<&str>,
@@ -98,11 +98,11 @@ pub(super) async fn run_post_response_gates(
     clippy::too_many_arguments,
     reason = "tool dispatch mirrors the result-handler params"
 )]
-pub(super) async fn dispatch_tool_result<'a>(
-    turn_processing_ctx: &'a mut TurnProcessingContext<'a>,
+pub(super) async fn dispatch_tool_result(
+    turn_processing_ctx: &mut TurnContext<'_>,
     processing_result: TurnProcessingResult,
     response_streamed: bool,
-    state: &'a mut TurnLoopState,
+    state: &mut TurnLoopState,
     turn_config: &crate::agent::runloop::unified::turn::turn_loop_helpers::PrecomputedTurnConfig,
 ) -> Result<TurnHandlerOutcome> {
     handle_turn_processing_result(HandleTurnProcessingResultParams {
@@ -130,8 +130,7 @@ pub(super) enum DispatchOutcome {
     reason = "outcome application joins loop context, history, state, and usage"
 )]
 pub(super) async fn apply_turn_outcome(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
+    ctx: &mut TurnContext<'_>,
     outcome: TurnHandlerOutcome,
     state: &mut TurnLoopState,
     tool_free_recovery: bool,
@@ -164,7 +163,7 @@ pub(super) async fn apply_turn_outcome(
             Ok(DispatchOutcome::Break)
         }
         TurnHandlerOutcome::Break(outcome_result) => {
-            match normalize_recovery_break(ctx, working_history, outcome_result, tool_free_recovery).await {
+            match normalize_recovery_break(ctx, outcome_result, tool_free_recovery).await {
                 ControlFlow::Continue(()) => Ok(DispatchOutcome::Retry),
                 ControlFlow::Break(r) => {
                     state.result = r;

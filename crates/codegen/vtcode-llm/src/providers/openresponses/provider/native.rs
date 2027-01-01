@@ -102,8 +102,7 @@ impl OpenResponsesProvider {
             reasoning_details,
             tool_references,
             request_id: json.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()),
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 

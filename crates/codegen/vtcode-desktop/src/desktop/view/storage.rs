@@ -349,7 +349,7 @@ impl DesktopView {
                         rust_i18n::t!("app.settings.storage.device_description").to_string(),
                         &colors,
                     ))
-                    .intro(Self::render_storage_total_content(props, view.clone(), cx, &colors))
+                    .intro(Self::render_storage_total_content(props, view.clone(), &colors))
                     .intro(Self::render_storage_bar_content(props, view.clone(), cx, &colors)),
             ))
             .child(accessible_group_box(
@@ -391,7 +391,6 @@ impl DesktopView {
     fn render_storage_total_content(
         props: &StorageSettingsProps,
         view: Entity<Self>,
-        _cx: &mut App,
         colors: &gpui_kit::component::theme::ThemeColor,
     ) -> AnyElement {
         let total = match props.storage.summary.as_ref() {

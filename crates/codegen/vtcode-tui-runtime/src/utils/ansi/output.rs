@@ -39,13 +39,6 @@ pub(super) fn labeled_diagnostic_text<'a>(
 }
 
 impl AnsiRenderer {
-    pub fn set_table_max_width(&mut self, max_width: Option<usize>) {
-        if let Some(sink) = &mut self.sink {
-            sink.table_max_width = max_width;
-            sink.table_max_width_override = max_width;
-        }
-    }
-
     pub(super) fn should_render_style(&self, style: MessageStyle) -> bool {
         self.reasoning_visible || !matches!(style, MessageStyle::Reasoning | MessageStyle::ReasoningEmphasis)
     }
@@ -297,13 +290,14 @@ impl AnsiRenderer {
     }
 
     /// Push text into the buffer
-    pub fn push(&mut self, text: &str) {
+    #[cfg(test)]
+    pub(crate) fn push(&mut self, text: &str) {
         self.buffer.push_str(text);
     }
 
     /// Flush the buffer with the given style
     #[track_caller]
-    pub fn flush(&mut self, style: MessageStyle) -> Result<()> {
+    pub(crate) fn flush(&mut self, style: MessageStyle) -> Result<()> {
         self.flush_compact_command_group();
         if !self.should_render_style(style) {
             self.buffer.clear();
@@ -658,5 +652,12 @@ impl AnsiRenderer {
         }
         self.last_line_was_empty = false;
         Ok(())
+    }
+
+    pub fn set_table_max_width(&mut self, max_width: Option<usize>) {
+        if let Some(sink) = &mut self.sink {
+            sink.table_max_width = max_width;
+            sink.table_max_width_override = max_width;
+        }
     }
 }

@@ -73,13 +73,6 @@ pub(crate) fn contained_record_path(dir: &Path, key: &str, extension: &str) -> R
     Ok(canonical_storage_dir(dir)?.join(format!("{key}.{extension}")))
 }
 
-/// Like [`contained_record_path`] but never creates the store: read and
-/// delete paths resolve through this so they stay side-effect free.
-pub(crate) fn contained_existing_record_path(dir: &Path, key: &str, extension: &str) -> Result<PathBuf> {
-    validate_record_key(key)?;
-    Ok(canonical_existing_storage_dir(dir)?.join(format!("{key}.{extension}")))
-}
-
 /// Reject symlink (or non-regular) destinations before a write or lock.
 ///
 /// Rename-based publishing never follows a leaf symlink, but failing closed

@@ -67,7 +67,7 @@ impl ToolRegistry {
     }
 
     /// Return the shared per-tool circuit breaker when configured.
-    pub fn shared_circuit_breaker(&self) -> Option<Arc<crate::tools::circuit_breaker::CircuitBreaker>> {
+    pub(crate) fn shared_circuit_breaker(&self) -> Option<Arc<crate::tools::circuit_breaker::CircuitBreaker>> {
         self.shared_circuit_breaker.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
@@ -105,8 +105,8 @@ impl ToolRegistry {
         self.process_harness_command_session_output(value).await
     }
 
-    pub async fn read_harness_exec_session_output(&self, session_id: &str, drain: bool) -> Result<Option<String>> {
-        self.exec_sessions.read_session_output(session_id, drain).await
+    pub async fn read_harness_exec_session_output(&self, session_id: &str) -> Result<Option<String>> {
+        self.exec_sessions.read_session_output(session_id, true).await
     }
 
     /// Whether every byte the session's process wrote has reached the output

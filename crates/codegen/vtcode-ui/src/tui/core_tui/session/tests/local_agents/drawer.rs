@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn down_opens_local_agents_drawer_when_input_is_empty() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
     session.close_transient();
@@ -17,7 +17,7 @@ fn down_opens_local_agents_drawer_when_input_is_empty() {
 fn new_local_agent_auto_opens_drawer() {
     let mut session = app_session_with_input("", 0);
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
 
@@ -27,7 +27,7 @@ fn new_local_agent_auto_opens_drawer() {
 fn local_agents_window_captures_keys_but_keeps_status_line() {
     let mut session = app_session_with_input("draft command", "draft command".len());
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
     let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
@@ -47,7 +47,7 @@ fn local_agents_window_captures_keys_but_keeps_status_line() {
 fn closing_local_agents_drawer_restores_input_and_draft() {
     let mut session = app_session_with_input("draft command", "draft command".len());
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
     let _ = rendered_app_session_lines(&mut session, 20);
@@ -71,7 +71,7 @@ fn closing_local_agents_drawer_restores_input_and_draft() {
 fn local_agents_drawer_navigation_works_with_existing_draft() {
     let mut session = app_session_with_input("draft command", "draft command".len());
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry_with_id("agent-1", "rust-engineer", app_types::LocalAgentKind::Delegated),
             sample_local_agent_entry_with_id("agent-2", "qa-reviewer", app_types::LocalAgentKind::Delegated),
@@ -84,14 +84,14 @@ fn local_agents_drawer_navigation_works_with_existing_draft() {
     let enter = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         enter,
-        Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target))) if target.id == "agent-2"
+        Some(InlineEvent::WatchBackgroundTranscript(Some(target))) if target.id == "agent-2"
     ));
     assert_eq!(session.core.input_manager.content(), "draft command");
 }
 #[test]
 fn panel_shortcuts_leave_an_edited_draft_to_the_composer() {
     let mut session = app_session_with_input("draft command", "draft".len());
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry_with_id("agent-1", "rust-engineer", app_types::LocalAgentKind::Delegated),
             sample_local_agent_entry_with_id("agent-2", "qa-reviewer", app_types::LocalAgentKind::Delegated),
@@ -113,7 +113,7 @@ fn panel_shortcuts_leave_an_edited_draft_to_the_composer() {
 
     for key in ['x', 'n', 'p'] {
         let event = session.process_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL));
-        assert!(!matches!(event, Some(app_types::InlineEvent::Submit(_))), "Ctrl+{key}: {event:?}");
+        assert!(!matches!(event, Some(InlineEvent::Submit(_))), "Ctrl+{key}: {event:?}");
         assert!(session.core.input_enabled(), "Ctrl+{key} must not move the focus");
     }
 
@@ -121,13 +121,13 @@ fn panel_shortcuts_leave_an_edited_draft_to_the_composer() {
     let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
     assert!(hint(&mut session).contains("Ctrl+X stop"));
     let stop = session.process_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
-    assert!(matches!(stop, Some(app_types::InlineEvent::Submit(_))), "{stop:?}");
+    assert!(matches!(stop, Some(InlineEvent::Submit(_))), "{stop:?}");
 }
 #[test]
 fn new_background_local_agent_does_not_auto_open_drawer() {
     let mut session = app_session_with_input("", 0);
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Background)],
     });
 
@@ -137,7 +137,7 @@ fn new_background_local_agent_does_not_auto_open_drawer() {
 fn exec_session_entry_does_not_auto_open_drawer() {
     let mut session = app_session_with_input("", 0);
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::ExecSession)],
     });
 
@@ -146,15 +146,15 @@ fn exec_session_entry_does_not_auto_open_drawer() {
 #[test]
 fn mixed_local_agents_keep_exec_session_selection_when_snapshot_changes() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry_with_id("agent-1", "rust-engineer", app_types::LocalAgentKind::Delegated),
             sample_local_agent_entry_with_id("managed-1", "managed-worker", app_types::LocalAgentKind::Background),
             sample_local_agent_entry_with_id("exec-42", "cargo test", app_types::LocalAgentKind::ExecSession),
         ],
     });
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
             visible: Some(true),
         })),
     });
@@ -163,7 +163,7 @@ fn mixed_local_agents_keep_exec_session_selection_when_snapshot_changes() {
         assert!(session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)).is_none());
     }
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![
             sample_local_agent_entry_with_id("agent-1", "rust-engineer", app_types::LocalAgentKind::Delegated),
             sample_local_agent_entry_with_id("managed-1", "managed-worker", app_types::LocalAgentKind::Background),
@@ -183,15 +183,15 @@ fn mixed_local_agents_keep_exec_session_selection_when_snapshot_changes() {
     let open = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         open,
-        Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target)))
+        Some(InlineEvent::WatchBackgroundTranscript(Some(target)))
             if target.id == "exec-42" && target.kind == app_types::LocalAgentKind::ExecSession
     ));
 }
 fn open_panel_with(entries: Vec<LocalAgentEntry>) -> AppSession {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries });
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
+    session.handle_command(InlineCommand::SetLocalAgents { entries });
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
             visible: Some(true),
         })),
     });
@@ -201,8 +201,8 @@ fn open_panel_with(entries: Vec<LocalAgentEntry>) -> AppSession {
 /// What a key sends, in short: a submitted command, or a session action.
 fn sent(session: &mut AppSession, key: char) -> Option<String> {
     match session.process_key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::CONTROL)) {
-        Some(app_types::InlineEvent::Submit(value)) => Some(value.text.to_string()),
-        Some(app_types::InlineEvent::ExecSessionAction { id, action }) => Some(format!("{action:?} {id}")),
+        Some(InlineEvent::Submit(value)) => Some(value.text.to_string()),
+        Some(InlineEvent::ExecSessionAction { id, action }) => Some(format!("{action:?} {id}")),
         None => None,
         other => panic!("unexpected event: {other:?}"),
     }
@@ -236,12 +236,12 @@ fn ctrl_x_stops_then_forces_then_removes() {
             assert_eq!(sent(&mut session, key).as_deref(), Some(stop), "{kind:?}");
             assert!(screen(&mut session).contains("task · stopping"), "{kind:?}");
             // A refresh that still shows the row running keeps the request.
-            session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![entry.clone()] });
+            session.handle_command(InlineCommand::SetLocalAgents { entries: vec![entry.clone()] });
             assert_eq!(screen(&mut session).contains("Ctrl+X force stop"), kind != Delegated, "{kind:?}");
             assert_eq!(sent(&mut session, key).as_deref(), Some(force), "{kind:?}");
 
             entry.status = done;
-            session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![entry] });
+            session.handle_command(InlineCommand::SetLocalAgents { entries: vec![entry] });
             assert_eq!(screen(&mut session).contains("Ctrl+X remove"), remove.is_some(), "{kind:?}");
             assert_eq!(sent(&mut session, key).as_deref(), remove, "{kind:?}");
             assert!(session.local_agents_visible(), "{kind:?}: the panel stays open");
@@ -294,7 +294,7 @@ fn entries_are_grouped_with_live_work_first_and_headings_are_skipped() {
     for _ in 0..3 {
         let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
         visited.push(match session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)) {
-            Some(app_types::InlineEvent::WatchBackgroundTranscript(Some(target))) => target.id,
+            Some(InlineEvent::WatchBackgroundTranscript(Some(target))) => target.id,
             other => panic!("{other:?}"),
         });
         let _ = session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
@@ -320,7 +320,7 @@ fn a_long_label_does_not_hide_the_state_of_its_row() {
 #[test]
 fn ctrl_r_still_opens_history_picker_for_non_exec_local_agents() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
 
@@ -334,34 +334,34 @@ fn auto_opened_local_agents_window_closes_when_delegated_work_finishes() {
     let mut running = sample_local_agent_entry_with_id("a1", "running-agent", app_types::LocalAgentKind::Delegated);
     running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running.clone()] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![running.clone()] });
     assert!(session.local_agents_visible());
 
     let mut done = running;
     done.status = crate::tui::core_tui::types::LocalAgentStatus::Completed;
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![done] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![done] });
     assert!(!session.local_agents_visible(), "auto-opened window should close once live delegated work finishes");
 }
 #[test]
 fn auto_opened_local_agents_drawer_closes_after_last_delegated_entry_is_removed() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetLocalAgents {
+    session.handle_command(InlineCommand::SetLocalAgents {
         entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
     });
 
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![] });
 
     assert!(!session.local_agents_visible());
 }
 #[test]
 fn manually_opened_empty_local_agents_drawer_stays_open() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::LocalAgents(app_types::LocalAgentsTransientRequest {
             visible: Some(true),
         })),
     });
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![] });
 
     assert!(session.local_agents_visible());
 
@@ -386,10 +386,10 @@ fn settled_child_dismisses_the_auto_opened_panel_even_while_the_turn_runs() {
         done.status = settled;
         let mut session = app_session_with_input("", 0);
         set_app_session_busy_status(&mut session);
-        session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running] });
+        session.handle_command(InlineCommand::SetLocalAgents { entries: vec![running] });
         assert!(session.local_agents_visible());
 
-        session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![done] });
+        session.handle_command(InlineCommand::SetLocalAgents { entries: vec![done] });
         assert!(
             !session.local_agents_visible(),
             "settled child dismisses the auto-opened panel without waiting for the turn"
@@ -404,7 +404,7 @@ fn auto_open_blocked_by_a_palette_opens_once_the_palette_closes() {
 
     let mut running = sample_local_agent_entry_with_id("a1", "explorer", app_types::LocalAgentKind::Delegated);
     running.status = crate::tui::core_tui::types::LocalAgentStatus::Running;
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![running] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![running] });
     assert!(!session.local_agents_visible(), "auto-open must not steal the open picker");
 
     session.close_transient();
@@ -416,7 +416,7 @@ fn blocked_auto_open_is_dropped_when_the_child_already_finished() {
     let _ = session.process_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
     let mut done = sample_local_agent_entry_with_id("a1", "explorer", app_types::LocalAgentKind::Delegated);
     done.status = crate::tui::core_tui::types::LocalAgentStatus::Completed;
-    session.handle_command(app_types::InlineCommand::SetLocalAgents { entries: vec![done] });
+    session.handle_command(InlineCommand::SetLocalAgents { entries: vec![done] });
 
     session.close_transient();
     assert!(!session.local_agents_visible(), "no live child, no late auto-open");
@@ -441,7 +441,7 @@ fn typed_message_is_sent_while_the_auto_opened_panel_shows() {
     for (turn_active, text) in [(true, "look at b.rs too"), (false, "next task"), (true, "/quit")] {
         let mut session = app_session_with_input("", 0);
         session.core.turn_active = turn_active;
-        session.handle_command(app_types::InlineCommand::SetLocalAgents {
+        session.handle_command(InlineCommand::SetLocalAgents {
             entries: vec![sample_local_agent_entry(app_types::LocalAgentKind::Delegated)],
         });
         assert!(session.local_agents_visible());
@@ -454,9 +454,9 @@ fn typed_message_is_sent_while_the_auto_opened_panel_shows() {
 
         let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         match (turn_active, text, &event) {
-            (_, "/quit", Some(app_types::InlineEvent::Exit)) => {}
-            (true, _, Some(app_types::InlineEvent::Steer(value))) if value.text == text => {}
-            (false, _, Some(app_types::InlineEvent::Submit(value))) if value.text == text => {}
+            (_, "/quit", Some(InlineEvent::Exit)) => {}
+            (true, _, Some(InlineEvent::Steer(value))) if value.text == text => {}
+            (false, _, Some(InlineEvent::Submit(value))) if value.text == text => {}
             other => panic!("{text:?} was not sent: {other:?}"),
         }
         assert_eq!(session.core.input_manager.content(), "");

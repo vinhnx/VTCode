@@ -1,27 +1,23 @@
-#[path = "slash_commands/builtins.rs"]
-mod builtins;
 #[path = "slash_commands/dispatch.rs"]
 mod dispatch;
-#[path = "slash_commands/flow.rs"]
-mod flow;
-#[path = "slash_commands/management.rs"]
-mod management;
+#[path = "slash_commands/flags.rs"]
+mod flags;
+#[path = "slash_commands/help.rs"]
+mod help;
 #[path = "slash_commands/models.rs"]
 mod models;
-#[path = "slash_commands/parsing.rs"]
-mod parsing;
-#[path = "slash_commands/rendering.rs"]
-mod rendering;
+#[path = "slash_commands/parse.rs"]
+mod parse;
 
-pub(crate) use builtins::parse_live_slash_command;
-pub(crate) use dispatch::{execute_command_skill_by_name, handle_slash_command};
+pub(crate) use dispatch::{handle_slash_command, parse_command_skill};
+pub(crate) use help::{render_help, render_theme_list};
 pub(crate) use models::{
     AgentDefinitionScope, AgentManagerAction, ApprovalsCommandAction, CompactConversationCommand, LiveSlashCommand,
-    LocalServerAction, LogFormat, LogScope, McpCommandAction, OAuthProviderAction, SecretCommandAction,
+    LocalServerAction, LogFormat, LogScope, McpCommandAction, OAuthAction, PlanAction, SecretCommandAction,
     SessionLogExportFormat, SessionPaletteMode, SlashCommandOutcome, StatuslineTargetMode, SubprocessManagerAction,
-    ThemePaletteMode,
+    TerminalSetupAction, UpdateAction,
 };
-pub(crate) use rendering::render_theme_list;
+pub(crate) use parse::parse_live_slash_command;
 
 #[cfg(test)]
 #[path = "slash_commands/tests/mod.rs"]

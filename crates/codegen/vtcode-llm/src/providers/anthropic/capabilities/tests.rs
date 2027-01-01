@@ -5,8 +5,7 @@ fn opus_5_5_runs_adaptive_thinking_always_on_with_medium_default() {
     let profile = claude_thinking_profile(models::anthropic::CLAUDE_OPUS_5_5, "").expect("opus 5.5 profile");
     assert!(profile.adaptive_only);
     assert_eq!(profile.default_effort, reasoning::MEDIUM);
-    assert!(profile.supports_xhigh_effort);
-    assert!(profile.supports_max_effort);
+
     assert!(adaptive_thinking_always_on(models::anthropic::CLAUDE_OPUS_5_5, ""));
     assert_eq!(default_effort_for_model(models::anthropic::CLAUDE_OPUS_5_5, ""), Some(reasoning::MEDIUM));
 }
@@ -17,8 +16,7 @@ fn sonnet_5_5_keeps_default_thinking_but_rejects_disabled() {
     // win for the 5.5 id: `disabled` is a 400 there, `between_tools` is not.
     let profile = claude_thinking_profile(models::anthropic::CLAUDE_SONNET_5_5, "").expect("sonnet 5.5 profile");
     assert!(!profile.adaptive_only);
-    assert!(profile.default_thinking_enabled);
-    assert!(!profile.supports_manual_budget);
+
     assert!(profile.rejects_disabled_thinking);
     assert_eq!(profile.default_effort, reasoning::HIGH);
     assert!(profile.supports_task_budget);
@@ -121,9 +119,7 @@ fn forced_tool_choice_is_rejected_by_sonnet_5_5_opus_5_5_and_fable_5_1() {
 fn haiku_5_5_runs_adaptive_thinking_with_medium_default_and_no_fallback() {
     let profile = claude_thinking_profile(models::anthropic::CLAUDE_HAIKU_5_5, "").expect("haiku 5.5 profile");
     assert!(!profile.adaptive_only);
-    assert!(profile.default_thinking_enabled);
-    assert!(!profile.supports_manual_budget);
-    assert!(profile.supports_effort);
+
     assert_eq!(profile.default_effort, reasoning::MEDIUM);
     assert_eq!(default_effort_for_model(models::anthropic::CLAUDE_HAIKU_5_5, ""), Some(reasoning::MEDIUM));
     assert!(!profile.rejects_forced_tool_choice);

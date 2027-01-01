@@ -96,7 +96,7 @@ impl SubagentController {
     }
 
     /// Spawns a background subprocess for a subagent marked `background: true`.
-    pub async fn spawn_background_subprocess(
+    pub(crate) async fn spawn_background_subprocess(
         &self,
         request: SpawnBackgroundSubprocessRequest,
     ) -> Result<BackgroundSubprocessEntry> {
@@ -233,7 +233,7 @@ impl SubagentController {
     /// their prompts. Cascades recursively through child-scoped controllers so
     /// grandchildren closed by `close_tree` are resumed too, not merely
     /// un-gated.
-    pub async fn resume(&self, target: &str) -> Result<SubagentStatusEntry> {
+    pub(crate) async fn resume(&self, target: &str) -> Result<SubagentStatusEntry> {
         self.ensure_ordinary_delegation_allowed()?;
         self.resume_tree(target).await
     }
@@ -550,7 +550,7 @@ impl SubagentController {
         Ok(record.build_status_entry())
     }
 
-    pub(super) async fn find_spec(&self, candidate: &str) -> Option<SubagentSpec> {
+    async fn find_spec(&self, candidate: &str) -> Option<SubagentSpec> {
         self.state
             .read()
             .await
@@ -850,7 +850,7 @@ impl SubagentController {
         Ok(())
     }
 
-    pub(super) async fn restart_child(&self, target: &str) -> Result<()> {
+    async fn restart_child(&self, target: &str) -> Result<()> {
         let mut pending = self.shutdown_handles.lock().await;
         let finishing_handle = {
             let mut state = self.state.write().await;

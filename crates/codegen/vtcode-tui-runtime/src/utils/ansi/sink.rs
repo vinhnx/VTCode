@@ -32,7 +32,7 @@ pub(super) fn looks_like_diff(text: &str) -> bool {
 
 pub(super) struct InlineSink {
     pub(super) handle: InlineHandle,
-    pub(super) highlight_config: SyntaxHighlightingConfig,
+    highlight_config: SyntaxHighlightingConfig,
     pub(super) table_max_width: Option<usize>,
     pub(super) table_max_width_override: Option<usize>,
     /// Print rows beside the running turn (see `InlineHandle::append_aside`).
@@ -50,7 +50,7 @@ impl InlineSink {
         })
     }
 
-    pub(super) fn should_record_transcript(kind: InlineMessageKind) -> bool {
+    fn should_record_transcript(kind: InlineMessageKind) -> bool {
         kind != InlineMessageKind::Pty
     }
 
@@ -132,10 +132,9 @@ impl InlineSink {
             highlight_cfg,
             RenderMarkdownOptions {
                 preserve_code_indentation,
-                disable_code_block_table_reparse: false,
                 table_max_width,
                 code_block_weight: CodeBlockWeight::Primary,
-                on_terminal_background: false,
+                ..Default::default()
             },
         );
         if preserve_blank_lines {
@@ -417,11 +416,11 @@ impl InlineSink {
         dead_code,
         reason = "Intentional compatibility, platform, test, or API-shape suppression."
     )]
-    pub(super) fn clear_screen(&self) {
+    fn clear_screen(&self) {
         self.handle.clear_screen();
     }
 
-    pub(super) fn resolve_fallback_style(&self, style: Style) -> InlineTextStyle {
+    fn resolve_fallback_style(&self, style: Style) -> InlineTextStyle {
         let mut text_style = convert_to_inline_style(style);
         if text_style.color.is_none() {
             let active = theme::active_styles();
@@ -430,7 +429,7 @@ impl InlineSink {
         text_style
     }
 
-    pub(super) fn style_to_segment(&self, style: Style, text: &str) -> InlineSegment {
+    fn style_to_segment(&self, style: Style, text: &str) -> InlineSegment {
         let text_style = self.resolve_fallback_style(style);
         InlineSegment {
             text: text.to_string(),
@@ -712,7 +711,7 @@ impl InlineSink {
         Ok(())
     }
 
-    pub(super) fn convert_segments(&self, segments: &[MarkdownSegment]) -> Vec<InlineSegment> {
+    fn convert_segments(&self, segments: &[MarkdownSegment]) -> Vec<InlineSegment> {
         if segments.is_empty() {
             return Vec::new();
         }

@@ -7,7 +7,7 @@ use ratatui::{
 use tui_widget_list::{ListBuilder, ListState as WidgetListState, ListView};
 
 use super::layout_mode::LayoutMode;
-use super::panel::{PanelStyles, new_panel};
+use super::panel::Panel;
 use crate::tui::core_tui::types::{ActivePlanEntry, LocalAgentEntry};
 use crate::tui::ui::tui::session::styling::SessionStyles;
 
@@ -74,7 +74,7 @@ pub struct SidebarWidget<'a> {
     active_plan: Option<ActivePlanEntry>,
     context_info: Option<&'a str>,
     recent_tools: Vec<String>,
-    active_section: Option<SidebarSection>,
+
     mode: LayoutMode,
 }
 
@@ -88,7 +88,6 @@ impl<'a> SidebarWidget<'a> {
             active_plan: None,
             context_info: None,
             recent_tools: Vec::new(),
-            active_section: None,
             mode: LayoutMode::Wide,
         }
     }
@@ -127,10 +126,9 @@ impl<'a> SidebarWidget<'a> {
     }
 
     fn render_plan_section(&self, area: Rect, buf: &mut Buffer) {
-        let is_active = self.active_section == Some(SidebarSection::Plan);
-        let inner = new_panel(self.styles)
+        let inner = Panel::new(self.styles)
             .title("Plan")
-            .active(is_active)
+            .active(false)
             .mode(self.mode)
             .render_and_get_inner(area, buf);
 
@@ -139,7 +137,7 @@ impl<'a> SidebarWidget<'a> {
         }
 
         let Some(plan) = self.active_plan.as_ref() else {
-            let empty_text = Paragraph::new("No active plan").style(self.styles.muted_style());
+            let empty_text = Paragraph::new("No active plan").style(self.styles.muted_text_style());
             empty_text.render(inner, buf);
             return;
         };
@@ -147,7 +145,7 @@ impl<'a> SidebarWidget<'a> {
         let max_width = inner.width.saturating_sub(2) as usize;
         let mut lines = vec![
             Line::from(Span::styled(truncate_string(&plan.status, max_width), self.styles.accent_style())),
-            Line::from(Span::styled(truncate_string(&plan.file_path, max_width), self.styles.muted_style())),
+            Line::from(Span::styled(truncate_string(&plan.file_path, max_width), self.styles.muted_text_style())),
             Line::from(Span::styled(
                 if plan.total_steps == 1 {
                     "1 step".to_string()
@@ -166,17 +164,16 @@ impl<'a> SidebarWidget<'a> {
         }
         let remaining = plan.remaining_step_count();
         if remaining > 0 {
-            lines.push(Line::from(Span::styled(format!("+{remaining} more"), self.styles.muted_style())));
+            lines.push(Line::from(Span::styled(format!("+{remaining} more"), self.styles.muted_text_style())));
         }
 
         render_static_list(lines, inner, buf);
     }
 
     fn render_queue_section(&self, area: Rect, buf: &mut Buffer) {
-        let is_active = self.active_section == Some(SidebarSection::Queue);
-        let inner = new_panel(self.styles)
+        let inner = Panel::new(self.styles)
             .title("Queue")
-            .active(is_active)
+            .active(false)
             .mode(self.mode)
             .render_and_get_inner(area, buf);
 
@@ -185,7 +182,7 @@ impl<'a> SidebarWidget<'a> {
         }
 
         if self.queue_items.is_empty() {
-            let empty_text = Paragraph::new("No queued items").style(self.styles.muted_style());
+            let empty_text = Paragraph::new("No queued items").style(self.styles.muted_text_style());
             empty_text.render(inner, buf);
         } else {
             let lines = self
@@ -209,10 +206,9 @@ impl<'a> SidebarWidget<'a> {
     }
 
     fn render_local_agents_section(&self, area: Rect, buf: &mut Buffer) {
-        let is_active = self.active_section == Some(SidebarSection::LocalAgents);
-        let inner = new_panel(self.styles)
+        let inner = Panel::new(self.styles)
             .title("Background")
-            .active(is_active)
+            .active(false)
             .mode(self.mode)
             .render_and_get_inner(area, buf);
 
@@ -221,7 +217,7 @@ impl<'a> SidebarWidget<'a> {
         }
 
         if self.local_agents.is_empty() {
-            let empty_text = Paragraph::new("No background tasks").style(self.styles.muted_style());
+            let empty_text = Paragraph::new("No background tasks").style(self.styles.muted_text_style());
             empty_text.render(inner, buf);
         } else {
             let mut lines = self
@@ -243,7 +239,7 @@ impl<'a> SidebarWidget<'a> {
                 lines.push(Line::from(String::new()));
                 lines.push(Line::from(Span::styled(
                     truncate_string(&entry.preview, inner.width.saturating_sub(2) as usize),
-                    self.styles.muted_style(),
+                    self.styles.muted_text_style(),
                 )));
             }
 
@@ -252,10 +248,9 @@ impl<'a> SidebarWidget<'a> {
     }
 
     fn render_context_section(&self, area: Rect, buf: &mut Buffer) {
-        let is_active = self.active_section == Some(SidebarSection::Context);
-        let inner = new_panel(self.styles)
+        let inner = Panel::new(self.styles)
             .title("Context")
-            .active(is_active)
+            .active(false)
             .mode(self.mode)
             .render_and_get_inner(area, buf);
 
@@ -271,10 +266,9 @@ impl<'a> SidebarWidget<'a> {
     }
 
     fn render_tools_section(&self, area: Rect, buf: &mut Buffer) {
-        let is_active = self.active_section == Some(SidebarSection::Tools);
-        let inner = new_panel(self.styles)
+        let inner = Panel::new(self.styles)
             .title("Recent Tools")
-            .active(is_active)
+            .active(false)
             .mode(self.mode)
             .render_and_get_inner(area, buf);
 
@@ -283,7 +277,7 @@ impl<'a> SidebarWidget<'a> {
         }
 
         if self.recent_tools.is_empty() {
-            let empty_text = Paragraph::new("No recent tools").style(self.styles.muted_style());
+            let empty_text = Paragraph::new("No recent tools").style(self.styles.muted_text_style());
             empty_text.render(inner, buf);
         } else {
             let lines = self

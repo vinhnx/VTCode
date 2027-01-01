@@ -20,8 +20,8 @@ impl ReasoningEffortMapping {
 /// A pre-request block, distinct from a retryable transport failure.
 #[derive(Debug)]
 pub struct ReasoningEffortUnsupported {
-    pub requested: ReasoningEffortLevel,
-    pub supported: compact_str::CompactString,
+    requested: ReasoningEffortLevel,
+    supported: compact_str::CompactString,
 }
 
 impl std::fmt::Display for ReasoningEffortUnsupported {
@@ -164,7 +164,7 @@ impl ReasoningEffortMapper {
     /// Route-free variant for callers that already hold the supported levels.
     #[must_use]
     #[cfg(test)]
-    pub(crate) fn map_or_omit(
+    fn map_or_omit(
         requested: ReasoningEffortLevel,
         supported: &[&str],
         allow_downgrade: bool,
@@ -182,7 +182,7 @@ impl ReasoningEffortMapper {
         }
     }
 
-    pub fn map(
+    pub(crate) fn map(
         requested: ReasoningEffortLevel,
         supported: &[&str],
         allow_downgrade: bool,

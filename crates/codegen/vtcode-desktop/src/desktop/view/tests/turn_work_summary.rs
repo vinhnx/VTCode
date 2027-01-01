@@ -16,12 +16,9 @@ fn seed_turn(view: &mut DesktopView, with_changes: bool) {
         let mut diff = TranscriptItem::new("diff".into(), "diff".into(), "Diff".into(), "".into());
         diff.diff = Some(DiffCard {
             files: vec![DiffFile { path: "main.rs".into(), kind: DiffFileKind::Update }],
-            additions: None,
-            deletions: None,
-            incomplete: false,
-            failed: false,
             patch: "diff --git a/main.rs b/main.rs\n--- a/main.rs\n+++ b/main.rs\n@@ -1 +1,2 @@\n-old\n+new\n+extra\n"
                 .into(),
+            ..Default::default()
         });
         view.transcript.push(diff);
         view.transcript.set_item_turn("diff", "turn");

@@ -14,7 +14,7 @@ use vtcode_core::notifications::{CompletionStatus, NotificationEvent, send_globa
 /// Exhaustion/execution errors collapse to `Failure` (the user must act),
 /// and the forward-compat `Unknown` maps to `PartialSuccess` so the user is
 /// alerted to check the result without crying "failure".
-pub(super) fn session_completion_notification(subtype: ThreadCompletionSubtype, num_turns: usize) -> NotificationEvent {
+fn session_completion_notification(subtype: ThreadCompletionSubtype, num_turns: usize) -> NotificationEvent {
     let status = match subtype {
         ThreadCompletionSubtype::Success => CompletionStatus::Success,
         ThreadCompletionSubtype::Cancelled => CompletionStatus::Cancelled,

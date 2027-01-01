@@ -3,7 +3,7 @@ use vtcode_core::config::constants::tools;
 
 use super::{
     ToolPermissionPromptKind, build_permission_context_lines, build_tool_permission_options, cancelled_prompt_decision,
-    compact_justification_lines, extract_shell_approval_command_prefix_words, extract_shell_approval_justification,
+    extract_shell_approval_command_prefix_words, extract_shell_approval_justification,
     extract_shell_approval_scope_signature, extract_shell_command_text, extract_shell_persistent_approval_prefix_rule,
     format_command_preview_lines, lowercase_first_action, push_capped_context_line,
     render_shell_persistent_approval_prefix_entry, shell_allows_persistent_decisions, shell_command_preview_lines,
@@ -451,38 +451,8 @@ fn lowercase_first_action_preserves_leading_acronyms() {
 
 #[test]
 fn permission_context_lines_stay_empty_without_a_reason() {
-    assert!(build_permission_context_lines(None, None, None, None).is_empty());
-    assert!(build_permission_context_lines(Some("   \n  "), None, None, None).is_empty());
-}
-
-#[test]
-fn permission_context_lines_dedupes_shell_goal_with_justification_goal() {
-    let just = vtcode_core::tools::ToolJustification {
-        tool_name: "exec_command".to_string(),
-        reason: "List the workspace".to_string(),
-        expected_outcome: None,
-        risk_level: "Low".to_string(),
-        timestamp: "now".to_string(),
-    };
-    let lines = build_permission_context_lines(None, Some("List the workspace"), Some(&just), None);
-    let goals = lines.iter().filter(|line| line.starts_with(super::AGENT_GOAL_LABEL)).count();
-    assert_eq!(goals, 1, "shell and ledger goals must not duplicate: {lines:?}");
-    assert!(lines.iter().any(|line| line == "Risk: Low"));
-}
-
-#[test]
-fn permission_context_lines_keeps_risk_when_goal_comes_from_approval_reason() {
-    let just = vtcode_core::tools::ToolJustification {
-        tool_name: "exec_command".to_string(),
-        reason: "Ledger goal".to_string(),
-        expected_outcome: None,
-        risk_level: "High".to_string(),
-        timestamp: "now".to_string(),
-    };
-    let lines = build_permission_context_lines(Some("Explicit reason"), None, Some(&just), None);
-    assert_eq!(lines.len(), 2);
-    assert!(lines[0].starts_with(&format!("{}: Explicit reason", super::AGENT_GOAL_LABEL)));
-    assert_eq!(lines[1], "Risk: High");
+    assert!(build_permission_context_lines(None, None, None).is_empty());
+    assert!(build_permission_context_lines(Some("   \n  "), None, None).is_empty());
 }
 
 #[test]
@@ -500,8 +470,7 @@ fn load_skill_header_names_the_requested_skill() {
 
 #[test]
 fn permission_context_lines_shows_safety_reason_for_skill_content() {
-    let lines =
-        build_permission_context_lines(None, None, None, Some("Skill content may be executable or native-backed."));
+    let lines = build_permission_context_lines(None, None, Some("Skill content may be executable or native-backed."));
     assert_eq!(
         lines,
         vec![format!(
@@ -544,37 +513,6 @@ fn capped_context_line_keeps_first_logical_row_only() {
     let mut blank = Vec::new();
     push_capped_context_line(&mut blank, "Reason", "   \n  ", 160);
     assert!(blank.is_empty());
-}
-
-#[test]
-fn compact_justification_lines_keep_reason_and_risk_only() {
-    let just = vtcode_core::tools::ToolJustification {
-        tool_name: "exec_command".to_string(),
-        reason: "Build the project\nwith more detail on a second line".to_string(),
-        expected_outcome: Some("Binary compiles\nplus extra".to_string()),
-        risk_level: "High".to_string(),
-        timestamp: "now".to_string(),
-    };
-    let lines = compact_justification_lines(&just);
-    assert_eq!(lines.len(), 2);
-    assert!(lines[0].starts_with("What the agent is trying to do: Build the project"));
-    assert!(!lines[0].contains('\n'));
-    assert!(!lines.iter().any(|line| line.starts_with("Expected:")));
-    assert_eq!(lines[1], "Risk: High");
-}
-
-#[test]
-fn compact_justification_lines_truncate_long_reason() {
-    let just = vtcode_core::tools::ToolJustification {
-        tool_name: "exec_command".to_string(),
-        reason: "x".repeat(400),
-        expected_outcome: None,
-        risk_level: String::new(),
-        timestamp: "now".to_string(),
-    };
-    let lines = compact_justification_lines(&just);
-    assert_eq!(lines.len(), 1);
-    assert!(lines[0].chars().count() <= super::AGENT_GOAL_LABEL.len() + 2 + super::MAX_CONTEXT_LINE_CHARS);
 }
 
 #[test]
@@ -901,7 +839,7 @@ async fn learned_auto_approve_never_fires_for_safety_flagged_prompts() {
     let target = ApprovalLearningTarget::new("computer_use".to_string(), "Computer Use".to_string());
     for _ in 0..3 {
         recorder
-            .record_approval("computer_use", Some("Computer Use"), true, None)
+            .record_approval("computer_use", Some("Computer Use"), true)
             .await
             .expect("record");
     }

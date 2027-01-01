@@ -35,7 +35,7 @@ impl DesktopView {
                     .child(self.composer_trigger_pill(ComposerPill::Attach, self.render_attach_button(cx), cx))
                     .child(self.composer_trigger_pill(ComposerPill::Policy, self.render_policy_button(cx), cx))
                     .when(self.session_options_expected(), |options| {
-                        options.child(self.composer_trigger_pill(ComposerPill::Mode, self.render_mode_button(cx), cx))
+                        options.child(self.composer_trigger_pill(ComposerPill::Mode, self.render_mode_button(), cx))
                     })
                     .when(self.cli_handoff_available(), |options| {
                         let label = rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string();
@@ -103,7 +103,7 @@ impl DesktopView {
             .gap_2()
             .child(model_trigger)
             .when(self.session_options_expected(), |actions| {
-                actions.child(self.composer_trigger_pill(ComposerPill::Effort, self.render_effort_button(cx), cx))
+                actions.child(self.composer_trigger_pill(ComposerPill::Effort, self.render_effort_button(), cx))
             });
         if !single_row_footer {
             // A wrapped cluster restarts on the leading spine, but send keeps

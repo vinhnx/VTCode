@@ -13,35 +13,35 @@ use crate::agent::runloop::unified::tool_catalog::tool_catalog_change_notifier;
 use crate::agent::runloop::unified::turn::utils::{enforce_history_limits, truncate_message_content};
 use crate::agent::runloop::unified::ui_interaction::start_loading_status;
 
-use crate::agent::runloop::unified::turn::session::slash_commands::{SlashCommandContext, SlashCommandControl};
+use crate::agent::runloop::unified::turn::session::slash_commands::{Session, SlashCommandControl};
 
 pub(super) async fn apply_skill_command_outcome(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     outcome: SkillCommandOutcome,
 ) -> Result<SlashCommandControl> {
     match outcome {
         SkillCommandOutcome::Handled { message } => {
-            ctx.renderer.line(MessageStyle::Info, &message)?;
+            s.renderer.line(MessageStyle::Info, &message)?;
             Ok(SlashCommandControl::Continue)
         }
         SkillCommandOutcome::LoadSkill { skill, message } => {
-            if let Err(e) = skill_runtime(ctx).activate_skill(ctx.loaded_skills, skill).await {
-                ctx.renderer
+            if let Err(e) = skill_runtime(s).activate_skill(&s.loaded_skills, skill).await {
+                s.renderer
                     .line(MessageStyle::Error, &format!("Failed to activate skill: {e}"))?;
                 return Ok(SlashCommandControl::Continue);
             }
 
-            ctx.renderer.line(MessageStyle::Info, &message)?;
+            s.renderer.line(MessageStyle::Info, &message)?;
             Ok(SlashCommandControl::Continue)
         }
         SkillCommandOutcome::UnloadSkill { name } => {
-            let removed = skill_runtime(ctx).deactivate_skill(ctx.loaded_skills, &name).await?;
+            let removed = skill_runtime(s).deactivate_skill(&s.loaded_skills, &name).await?;
             let message = if removed {
                 format!("Unloaded skill: {name}")
             } else {
                 format!("Skill was not active: {name}")
             };
-            ctx.renderer.line(MessageStyle::Info, &message)?;
+            s.renderer.line(MessageStyle::Info, &message)?;
             Ok(SlashCommandControl::Continue)
         }
         SkillCommandOutcome::UseSkill { skill, input } => {
@@ -49,34 +49,33 @@ pub(super) async fn apply_skill_command_outcome(
 
             let skill_name = skill.name().to_string();
             let status_message = skill_invocation_status_message(&skill_name);
-            let available_tools = ctx.tools.read().await.clone();
-            let model = ctx.config.model.clone();
-            let loading_spinner = ctx
+            let available_tools = s.tools.read().await.clone();
+            let model = s.config.model.clone();
+            let loading_spinner = s
                 .renderer
                 .supports_inline_ui()
-                .then(|| start_loading_status(ctx.handle, ctx.input_status_state, status_message.clone()));
+                .then(|| start_loading_status(&s.handle, &s.input_status_state, status_message.clone()));
 
-            ctx.renderer.line(MessageStyle::Info, &status_message)?;
+            s.renderer.line(MessageStyle::Info, &status_message)?;
 
             let started = std::time::Instant::now();
             let run_result = execute_skill_with_sub_llm(
                 &skill,
                 input,
-                ctx.provider_client.as_ref(),
-                ctx.tool_registry,
+                s.provider_client.as_ref(),
+                &mut s.tool_registry,
                 available_tools,
                 model,
             )
             .await;
-            let collector = ctx.tool_registry.metrics_collector();
-            collector.record_skill_created(skill_name.clone(), skill.variety.as_str().to_string());
-            let duration_ms = started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
-            collector.record_skill_execution(skill_name.clone(), duration_ms, run_result.is_ok());
+            let usage = s.tool_registry.skill_usage();
+            usage.record_activated(&skill_name, skill.variety);
+            usage.record_run(&skill_name, started.elapsed(), run_result.is_ok());
 
             // The side loop runs outside any turn: record its outcome so a
             // `/skills use` run is never missing from the event log (session
             // 20261127T101930Z lost two queued skill runs without a trace).
-            if let Some(emitter) = ctx.harness_emitter {
+            if let Some(emitter) = s.harness_emitter.as_ref() {
                 let error = run_result.as_ref().err().map(|error| format!("{error:#}"));
                 if let Err(emit_error) = emitter.emit(skill_command_completed_event(&skill_name, error.as_deref())) {
                     tracing::warn!(error = %emit_error, skill = %skill_name, "failed to record skill command event");
@@ -85,64 +84,50 @@ pub(super) async fn apply_skill_command_outcome(
             match run_result {
                 Ok(result) => {
                     drop(loading_spinner);
-                    ctx.renderer.render_markdown_output(MessageStyle::Response, &result)?;
-                    ctx.conversation_history
+                    s.renderer.render_markdown_output(MessageStyle::Response, &result)?;
+                    s.runtime
+                        .state
+                        .messages_mut()
                         .push(uni::Message::user(format!("/skills use {skill_name} [executed]")));
 
                     let limited = truncate_message_content(&result);
-                    ctx.conversation_history.push(uni::Message::assistant(limited));
-                    enforce_history_limits(ctx.conversation_history);
+                    s.runtime.state.messages_mut().push(uni::Message::assistant(limited));
+                    enforce_history_limits(s.runtime.state.messages_mut());
                     Ok(SlashCommandControl::Continue)
                 }
                 Err(e) => {
                     drop(loading_spinner);
-                    ctx.renderer
-                        .line(MessageStyle::Error, &format!("Failed to execute skill: {e}"))?;
+                    s.renderer.line(MessageStyle::Error, &format!("Failed to execute skill: {e}"))?;
                     Ok(SlashCommandControl::Continue)
                 }
             }
         }
         SkillCommandOutcome::UseBuiltInCommand { name, slash_name, input } => {
             let status_message = skill_invocation_status_message(&name);
-            let loading_spinner = ctx
+            let loading_spinner = s
                 .renderer
                 .supports_inline_ui()
-                .then(|| start_loading_status(ctx.handle, ctx.input_status_state, status_message.clone()));
+                .then(|| start_loading_status(&s.handle, &s.input_status_state, status_message.clone()));
 
-            ctx.renderer.line(MessageStyle::Info, &status_message)?;
-            let outcome = crate::agent::runloop::slash_commands::execute_command_skill_by_name(
-                &slash_name,
-                &input,
-                ctx.renderer,
-                &ctx.config.workspace,
-            )
-            .await?;
+            s.renderer.line(MessageStyle::Info, &status_message)?;
+            let outcome =
+                crate::agent::runloop::slash_commands::parse_command_skill(&slash_name, &input, &mut s.renderer)?;
             drop(loading_spinner);
             let control =
-                crate::agent::runloop::unified::turn::session::slash_commands::handle_outcome(outcome, ctx.reborrow())
-                    .await?;
-            match control {
-                SlashCommandControl::Continue => Ok(SlashCommandControl::Continue),
-                SlashCommandControl::BackgroundCompletionHandled { completion_identity } => {
-                    Ok(SlashCommandControl::BackgroundCompletionHandled { completion_identity })
-                }
-                SlashCommandControl::SubmitPrompt(prompt) => Ok(SlashCommandControl::SubmitPrompt(prompt)),
-                SlashCommandControl::ReplaceInput(content) => Ok(SlashCommandControl::ReplaceInput(content)),
-                SlashCommandControl::BreakWithReason(reason) => {
-                    ctx.renderer
-                        .line(MessageStyle::Info, &format!("Built-in command skill '{name}' exited the session."))?;
-                    Ok(SlashCommandControl::BreakWithReason(reason))
-                }
-                SlashCommandControl::SelectAgent(name) => Ok(SlashCommandControl::SelectAgent(name)),
+                crate::agent::runloop::unified::turn::session::slash_commands::handle_outcome(outcome, s).await?;
+            if matches!(control, SlashCommandControl::BreakWithReason(_)) {
+                s.renderer
+                    .line(MessageStyle::Info, &format!("Built-in command skill '{name}' exited the session."))?;
             }
+            Ok(control)
         }
         SkillCommandOutcome::Doctor => {
-            let report = ctx.tool_registry.metrics_collector().get_skill_metrics().doctor_report();
-            ctx.renderer.line(MessageStyle::Info, &report)?;
+            let report = s.tool_registry.skill_usage().report();
+            s.renderer.line(MessageStyle::Info, &report)?;
             Ok(SlashCommandControl::Continue)
         }
         SkillCommandOutcome::Error { message } => {
-            ctx.renderer.line(MessageStyle::Error, &message)?;
+            s.renderer.line(MessageStyle::Error, &message)?;
             Ok(SlashCommandControl::Continue)
         }
     }
@@ -182,8 +167,8 @@ pub(super) fn skill_invocation_status_message(skill_name: &str) -> String {
     format!("Running {invocation_target}...")
 }
 
-fn skill_runtime(ctx: &SlashCommandContext<'_>) -> vtcode_core::tools::skills::SkillToolSessionRuntime {
-    skill_runtime_for_session(ctx.tool_registry, ctx.tools, ctx.tool_catalog, ctx.config, ctx.vt_cfg.as_ref())
+fn skill_runtime(s: &mut Session<'_>) -> vtcode_core::tools::skills::SkillToolSessionRuntime {
+    skill_runtime_for_session(&s.tool_registry, &s.tools, &s.tool_catalog, s.config, s.vt_cfg.as_ref())
 }
 
 pub(super) fn skill_runtime_for_session(

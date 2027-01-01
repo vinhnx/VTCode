@@ -16,7 +16,7 @@ pub enum ExecSettlementMode {
 
 impl ExecSettlementMode {
     #[must_use]
-    pub fn settle_noninteractive(self) -> bool {
+    pub(crate) fn settle_noninteractive(self) -> bool {
         matches!(self, Self::SettleNonInteractive)
     }
 }
@@ -25,7 +25,7 @@ impl ExecSettlementMode {
 #[derive(Debug, Clone)]
 pub struct ExecutionPolicySnapshot {
     /// Maximum retry attempts after the initial attempt.
-    pub max_retries: usize,
+    pub(crate) max_retries: usize,
     /// Base exponential backoff delay.
     pub retry_base_delay: Duration,
     /// Maximum retry backoff delay.
@@ -35,19 +35,19 @@ pub struct ExecutionPolicySnapshot {
     /// Retry jitter ratio in [0.0, 1.0].
     pub retry_jitter: f64,
     /// When true, caller already ran preflight validation.
-    pub prevalidated: bool,
+    pub(crate) prevalidated: bool,
     /// Optional invocation id for cross-surface correlation. A command this
     /// call starts can be stopped by it, see
     /// `ToolRegistry::stop_command_of_call_and_observe_cleanup`.
-    pub invocation_id: Option<String>,
+    pub(crate) invocation_id: Option<String>,
     /// Session id for the command this call starts, so that the caller can stop
     /// it without waiting for the result. It stays out of the arguments, whose
     /// equality is how repeated calls are recognized.
-    pub command_session_id: Option<String>,
+    pub(crate) command_session_id: Option<String>,
     /// How command_session should settle before returning.
-    pub exec_settlement_mode: ExecSettlementMode,
+    pub(crate) exec_settlement_mode: ExecSettlementMode,
     /// Whether caller already completed safety gateway admission.
-    pub safety_prevalidated: bool,
+    pub(crate) safety_prevalidated: bool,
 }
 
 impl Default for ExecutionPolicySnapshot {
@@ -108,9 +108,9 @@ impl ExecutionPolicySnapshot {
 /// Canonical tool execution request routed through ToolRegistry kernel.
 #[derive(Debug, Clone)]
 pub struct ToolExecutionRequest {
-    pub tool_name: String,
-    pub args: Value,
-    pub policy: ExecutionPolicySnapshot,
+    pub(crate) tool_name: String,
+    pub(crate) args: Value,
+    pub(crate) policy: ExecutionPolicySnapshot,
 }
 
 impl ToolExecutionRequest {
@@ -133,7 +133,6 @@ impl ToolExecutionRequest {
 /// Canonical execution result for shared runtime adapters.
 #[derive(Debug, Clone)]
 pub struct ToolExecutionOutcome {
-    pub tool_name: String,
     pub attempts: u32,
     pub total_duration: Duration,
     pub last_error_category: Option<ErrorCategory>,
@@ -143,9 +142,8 @@ pub struct ToolExecutionOutcome {
 
 impl ToolExecutionOutcome {
     #[must_use]
-    pub fn success(tool_name: impl Into<String>, attempts: u32, output: Value) -> Self {
+    pub(crate) fn success(attempts: u32, output: Value) -> Self {
         Self {
-            tool_name: tool_name.into(),
             attempts,
             total_duration: Duration::ZERO,
             last_error_category: None,
@@ -155,10 +153,9 @@ impl ToolExecutionOutcome {
     }
 
     #[must_use]
-    pub fn failure(tool_name: impl Into<String>, attempts: u32, error: ToolExecutionError) -> Self {
+    pub(crate) fn failure(attempts: u32, error: ToolExecutionError) -> Self {
         let last_error_category = Some(error.category);
         Self {
-            tool_name: tool_name.into(),
             attempts,
             total_duration: Duration::ZERO,
             last_error_category,
@@ -168,7 +165,7 @@ impl ToolExecutionOutcome {
     }
 
     #[must_use]
-    pub fn with_execution_metadata(
+    pub(crate) fn with_execution_metadata(
         mut self,
         total_duration: Duration,
         last_error_category: Option<ErrorCategory>,
@@ -181,7 +178,8 @@ impl ToolExecutionOutcome {
     }
 
     #[must_use]
-    pub fn is_success(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) fn is_success(&self) -> bool {
         self.error.is_none()
     }
 }

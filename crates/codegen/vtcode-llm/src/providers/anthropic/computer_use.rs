@@ -27,23 +27,24 @@ pub(super) fn unbound_route_error() -> crate::provider::LLMError {
     }
 }
 
-pub fn declaration() -> Value {
+pub(crate) fn declaration() -> Value {
     json!({"type": PROTOCOL})
 }
 
 /// An ephemeral native call. A malformed input retains its correlation ID so
 /// the runtime can return an error for that block and halt the batch.
-pub struct ComputerCall<'a> {
+pub(crate) struct ComputerCall<'a> {
     id: &'a str,
-    pub action: Result<Action>,
+    pub(crate) action: Result<Action>,
 }
 
 impl ComputerCall<'_> {
-    pub fn id(&self) -> &str {
+    pub(crate) fn id(&self) -> &str {
         self.id
     }
 
-    pub fn result(&self, outcome: ComputerOutcome<'_>) -> Value {
+    #[cfg(test)]
+    fn result(&self, outcome: ComputerOutcome<'_>) -> Value {
         computer_result(self.id, outcome)
     }
 }
@@ -97,14 +98,14 @@ pub fn screenshot_in_output(output: &Value) -> Option<Screenshot> {
     Screenshot::png(bytes).ok()
 }
 
-pub enum ComputerOutcome<'a> {
+enum ComputerOutcome<'a> {
     Executed(&'a Observation),
     Failed,
     Skipped,
 }
 
 /// Recognizes only toolset member calls. Ordinary tools can have the same name.
-pub fn decode_call(block: &Value) -> Result<Option<ComputerCall<'_>>> {
+pub(crate) fn decode_call(block: &Value) -> Result<Option<ComputerCall<'_>>> {
     if block["type"].as_str() != Some("tool_use") || block["toolset_name"].as_str() != Some(TOOLSET) {
         return Ok(None);
     }

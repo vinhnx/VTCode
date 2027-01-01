@@ -1,4 +1,4 @@
-pub(super) fn image_attachment_placeholders(content: &str) -> Vec<(usize, String)> {
+fn image_attachment_placeholders(content: &str) -> Vec<(usize, String)> {
     let marker = "[Image #";
     let mut placeholders = Vec::new();
     let mut search_start = 0;

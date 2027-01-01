@@ -26,7 +26,7 @@ async fn first_request_payload_census() {
     backing.add_tool_definition(named_tool("exec_command")).await;
     backing.add_tool_definition(named_tool("apply_patch")).await;
     backing.add_tool_definition(named_tool("write_stdin")).await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.context_manager.set_base_system_prompt(base);
     ctx.working_history.push(uni::Message::user("hello".to_string()));
     let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);

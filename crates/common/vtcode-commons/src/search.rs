@@ -79,7 +79,7 @@ impl FuzzyQuery {
     }
 
     /// Returns true when the candidate fuzzy-matches the compiled query.
-    pub fn matches(&mut self, candidate: &str) -> bool {
+    fn matches(&mut self, candidate: &str) -> bool {
         if self.empty {
             return true;
         }
@@ -91,42 +91,6 @@ impl FuzzyQuery {
 /// within the candidate text using nucleo-matcher.
 pub fn fuzzy_match(query: &str, candidate: &str) -> bool {
     FuzzyQuery::new(query).matches(candidate)
-}
-
-/// Returns true when the characters from `needle` can be found in order within
-/// `haystack`.
-///
-/// Kept for source compatibility with the published crate. New code should use
-/// [`fuzzy_match`] or [`FuzzyQuery`], which share the canonical nucleo-matcher
-/// behavior used by every other fuzzy-search surface.
-#[deprecated(note = "use vtcode_commons::search::fuzzy_match or FuzzyQuery")]
-pub fn fuzzy_subsequence(needle: &str, haystack: &str) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-
-    let mut needle_chars = needle.chars();
-    let mut current = match needle_chars.next() {
-        Some(value) => value,
-        None => return true,
-    };
-
-    for ch in haystack.chars() {
-        if ch == current {
-            match needle_chars.next() {
-                Some(next) => current = next,
-                None => return true,
-            }
-        }
-    }
-
-    false
-}
-
-/// Returns a score for the fuzzy match between query and candidate using nucleo-matcher.
-/// Returns None if no match is found, Some(score) if a match exists.
-pub fn fuzzy_score(query: &str, candidate: &str) -> Option<u32> {
-    FuzzyQuery::new(query).score(candidate)
 }
 
 /// Byte position of an already-normalized needle in `haystack` under ASCII
@@ -265,16 +229,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(
-        deprecated,
-        reason = "This test pins the behavior of the deprecated compatibility shim itself."
-    )]
-    fn fuzzy_subsequence_requires_in_order_match() {
-        assert!(fuzzy_subsequence("abc", "a_b_c"));
-        assert!(!fuzzy_subsequence("abc", "acb"));
-    }
-
-    #[test]
     fn fuzzy_match_supports_multiple_terms() {
         assert!(fuzzy_match("run cmd", "run command"));
         assert!(!fuzzy_match("missing", "run command"));
@@ -286,26 +240,6 @@ mod tests {
         assert!(fuzzy_match("src main", "src/main.rs"));
         assert!(fuzzy_match("main", "src/main.rs"));
         assert!(!fuzzy_match("xyz", "src/main.rs"));
-    }
-
-    #[test]
-    fn fuzzy_score_returns_some_for_matches() {
-        assert!(fuzzy_score("smr", "src/main.rs").is_some());
-        assert!(fuzzy_score("main", "src/main.rs").is_some());
-    }
-
-    #[test]
-    fn fuzzy_score_returns_none_for_non_matches() {
-        assert!(fuzzy_score("xyz", "src/main.rs").is_none());
-    }
-
-    #[test]
-    fn fuzzy_query_reuse_matches_one_shot() {
-        let candidates = ["src/main.rs", "src/lib.rs", "docs/readme.md", "xyz"];
-        let mut query = FuzzyQuery::new("main");
-        for candidate in candidates {
-            assert_eq!(query.score(candidate), fuzzy_score("main", candidate));
-        }
     }
 
     #[test]

@@ -55,7 +55,11 @@ impl ExecSessionManager {
     /// exit-driven teardown: it skips the `exit\n` courtesy and the SIGTERM
     /// grace window so a live PTY child cannot cost ~600 ms of shell-return
     /// latency per session. The OS reaps survivors at process exit.
-    pub async fn close_session_with_mode(&self, session_id: &str, mode: PtyCloseMode) -> Result<VTCodeExecSession> {
+    pub(crate) async fn close_session_with_mode(
+        &self,
+        session_id: &str,
+        mode: PtyCloseMode,
+    ) -> Result<VTCodeExecSession> {
         // Serialize removal with Ctrl+B promotion and new session creation so
         // a promotion cannot reserve a slot on a record that close has already
         // detached from the unified session map.
@@ -98,7 +102,7 @@ impl ExecSessionManager {
     /// this entire unit is time-bounded and the PTY close runs on
     /// `spawn_blocking` to keep the async worker responsive. Pipe close stays
     /// on the runtime (already async and internally timed).
-    pub(super) async fn close_session_backend_bounded(
+    async fn close_session_backend_bounded(
         &self,
         session_id: &str,
         record: &Arc<ExecSessionRecord>,
@@ -240,7 +244,7 @@ impl ExecSessionManager {
         self.terminate_all_sessions_with_mode_async(PtyCloseMode::Immediate).await
     }
 
-    pub(super) async fn terminate_all_sessions_with_mode_async(&self, mode: PtyCloseMode) -> Result<()> {
+    async fn terminate_all_sessions_with_mode_async(&self, mode: PtyCloseMode) -> Result<()> {
         let ids = {
             let sessions = self.sessions.read().await;
             sessions.keys().cloned().collect::<Vec<_>>()
@@ -285,7 +289,7 @@ impl ExecSessionManager {
         self.terminate_active_sessions_with_mode_async(PtyCloseMode::Immediate).await
     }
 
-    pub(super) async fn terminate_active_sessions_with_mode_async(&self, mode: PtyCloseMode) -> Result<()> {
+    async fn terminate_active_sessions_with_mode_async(&self, mode: PtyCloseMode) -> Result<()> {
         let ids = {
             let sessions = self.sessions.read().await;
             sessions
@@ -348,7 +352,7 @@ impl ExecSessionManager {
     /// session's bounded close (up to [`EXEC_SESSION_CLOSE_TIMEOUT`]) must
     /// not starve the terminate signals owed to the remaining sessions under
     /// the escalation's 5s budget. Returns `(stopped, closed, failed)` counts.
-    pub(super) async fn force_cancel_sessions_matching(&self, keep: impl Fn(bool) -> bool) -> (usize, usize, usize) {
+    async fn force_cancel_sessions_matching(&self, keep: impl Fn(bool) -> bool) -> (usize, usize, usize) {
         let sessions = self.sessions.read().await;
         let ids: Vec<_> = sessions
             .values()

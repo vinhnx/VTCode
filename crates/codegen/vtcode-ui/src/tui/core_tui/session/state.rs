@@ -166,7 +166,6 @@ impl Session {
         self.header_height_cache.clear();
         self.input_render_cache = None;
         self.queued_inputs_preview_cache = None;
-        self.subprocess_entries_preview_cache = None;
     }
 
     /// Mark a specific line as dirty to optimize reflow scans, without
@@ -193,9 +192,9 @@ impl Session {
     }
 
     /// Invalidate only the sidebar cache (e.g. when queue changes)
-    pub(crate) fn invalidate_sidebar_cache(&mut self) {
+    fn invalidate_sidebar_cache(&mut self) {
         self.queued_inputs_preview_cache = None;
-        self.subprocess_entries_preview_cache = None;
+
         self.render_state.request_redraw();
     }
 
@@ -306,8 +305,8 @@ impl Session {
         self.input_compact_mode
     }
 
-    pub(crate) fn set_input_compact_mode(&mut self, enabled: bool) {
-        self.input_compact_mode = enabled;
+    pub(crate) fn set_input_compact_mode(&mut self) {
+        self.input_compact_mode = false;
         self.input_render_cache = None;
     }
 
@@ -460,7 +459,7 @@ impl Session {
         self.show_copy_result_notification(false);
     }
 
-    pub(crate) fn show_copy_failure_notification(&mut self) {
+    fn show_copy_failure_notification(&mut self) {
         self.show_copy_result_notification(true);
     }
 

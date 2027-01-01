@@ -239,8 +239,7 @@ pub(crate) async fn render_tool_output(
             return Ok(());
         }
         Some(tools::LIST_FILES) => {
-            let ls_styles = LsStyles::from_env();
-            render_list_dir_output(renderer, val, &ls_styles)?;
+            render_list_dir_output(renderer, val)?;
             render_tool_follow_up_hints_for_value(renderer, val)?;
             return Ok(());
         }
@@ -258,7 +257,7 @@ pub(crate) async fn render_tool_output(
         _ => {}
     }
 
-    render_simple_tool_status(renderer, tool_name, val)?;
+    render_simple_tool_status(renderer, val)?;
 
     if let Some(notice) = val.get("security_notice").and_then(Value::as_str) {
         renderer.line(MessageStyle::ToolDetail, notice)?;
@@ -360,7 +359,7 @@ pub(crate) fn is_git_diff_payload(val: &Value) -> bool {
     ToolResultFacts::from_value(val).is_git_diff()
 }
 
-fn render_simple_tool_status(renderer: &mut AnsiRenderer, _tool_name: Option<&str>, val: &Value) -> Result<()> {
+fn render_simple_tool_status(renderer: &mut AnsiRenderer, val: &Value) -> Result<()> {
     let has_error = val.get("error").is_some() || val.get("error_type").is_some();
 
     if has_error {
@@ -549,7 +548,7 @@ pub(crate) fn collect_inline_output(
 
 /// Drain test-sink commands and return recorded diff-review anchors.
 #[cfg(test)]
-pub(crate) fn collect_inline_diff_review_anchors(
+fn collect_inline_diff_review_anchors(
     receiver: &mut tokio::sync::mpsc::UnboundedReceiver<vtcode_tui_runtime::ui::InlineCommand>,
 ) -> Vec<vtcode_commons::ui_protocol::DiffReviewAnchor> {
     let mut anchors = Vec::new();

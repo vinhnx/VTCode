@@ -21,7 +21,7 @@ pub(crate) struct SessionContinuation {
     loaded_skills: Vec<String>,
     intent: ArchivedSessionIntent,
     thread_label: String,
-    root_thread: bool,
+
     vt_cfg_override: Option<VTCodeConfig>,
 }
 
@@ -85,10 +85,10 @@ impl SessionContinuation {
     }
 
     pub(crate) fn is_root_thread(&self) -> bool {
-        self.root_thread
+        true
     }
 
-    pub(crate) fn vt_cfg_override(&self) -> Option<&VTCodeConfig> {
+    fn vt_cfg_override(&self) -> Option<&VTCodeConfig> {
         self.vt_cfg_override.as_ref()
     }
 
@@ -104,7 +104,6 @@ impl SessionContinuation {
             loaded_skills: loaded_skills_from_session_listing(listing),
             intent,
             thread_label: "main".to_string(),
-            root_thread: true,
             vt_cfg_override: None,
         }
     }

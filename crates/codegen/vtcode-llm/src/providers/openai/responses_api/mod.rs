@@ -565,8 +565,7 @@ pub(crate) fn parse_responses_payload(
                     .and_then(|value| value.as_str())
                     .map(ToOwned::to_owned)
             }),
-        organization_id: None,
-        compaction: None,
+        ..Default::default()
     })
 }
 

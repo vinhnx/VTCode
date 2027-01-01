@@ -1,4 +1,6 @@
 use super::*;
+use crate::scheduler::service::render_launchd_plist;
+use crate::scheduler::service::render_systemd_unit;
 use chrono::{Duration as ChronoDuration, Local, TimeZone, Timelike};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -293,17 +295,6 @@ fn service_rendering_mentions_schedule_serve() {
     assert!(launchd.contains("serve"));
     let systemd = render_systemd_unit(Path::new("/usr/local/bin/vtcode"));
     assert!(systemd.contains("schedule serve"));
-}
-
-#[test]
-fn schedule_create_arg_parser_supports_workspace() {
-    let parsed =
-        parse_schedule_create_args(r#"--prompt "check build" --every 15m --workspace /tmp/demo --name "Build watch""#)
-            .expect("parse");
-    assert_eq!(parsed.name.as_deref(), Some("Build watch"));
-    assert_eq!(parsed.prompt.as_deref(), Some("check build"));
-    assert_eq!(parsed.every.as_deref(), Some("15m"));
-    assert_eq!(parsed.workspace, Some(PathBuf::from("/tmp/demo")));
 }
 
 #[test]

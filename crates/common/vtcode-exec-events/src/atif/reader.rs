@@ -55,14 +55,6 @@ fn detect_format(first_line: &str) -> DetectedFormat {
     DetectedFormat::Unknown
 }
 
-/// Lenient integer read: JSON number or decimal string (`"1200"`), matching
-/// the protojson `int64` quoting the spec tells readers to accept.
-pub fn lenient_u64(value: &Value) -> Option<u64> {
-    value
-        .as_u64()
-        .or_else(|| value.as_str().and_then(|text| text.trim().parse::<u64>().ok()))
-}
-
 fn line_has_step_or_event(line: &str, format: DetectedFormat) -> bool {
     let Ok(value) = serde_json::from_str::<Value>(line) else {
         return false;
@@ -156,15 +148,6 @@ mod tests {
         assert_eq!(detect_format(r#"{"type":"event","event":{}}"#), DetectedFormat::V2Events);
         assert_eq!(detect_format("not json"), DetectedFormat::Unknown);
         assert_eq!(detect_format(r#"{"hello":1}"#), DetectedFormat::Unknown);
-    }
-
-    #[test]
-    fn lenient_u64_accepts_numbers_and_decimal_strings() {
-        assert_eq!(lenient_u64(&serde_json::json!(1200)), Some(1200));
-        assert_eq!(lenient_u64(&serde_json::json!("1200")), Some(1200));
-        assert_eq!(lenient_u64(&serde_json::json!(" 42 ")), Some(42));
-        assert_eq!(lenient_u64(&serde_json::json!("12.5")), None);
-        assert_eq!(lenient_u64(&serde_json::json!(true)), None);
     }
 
     #[test]

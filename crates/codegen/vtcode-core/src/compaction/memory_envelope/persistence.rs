@@ -10,8 +10,6 @@ pub async fn persist_memory_envelope_async(
     original_history: &[Message],
     touched_files: &[String],
     compacted: &mut Vec<Message>,
-    persistence: MemoryEnvelopePersistence,
-    placement: MemoryEnvelopePlacement,
     seed_envelope: Option<&SessionMemoryEnvelope>,
 ) -> anyhow::Result<Option<SessionMemoryEnvelope>> {
     persist_memory_envelope_async_with_update(
@@ -21,8 +19,8 @@ pub async fn persist_memory_envelope_async(
         original_history,
         touched_files,
         compacted,
-        persistence,
-        placement,
+        MemoryEnvelopePersistence::InMemoryOnly,
+        MemoryEnvelopePlacement::Start,
         seed_envelope,
         None,
     )
@@ -292,14 +290,6 @@ pub(super) fn parse_task_tracker_snapshot(content: &str) -> TaskTrackerSnapshot 
     }
 }
 
-pub fn read_task_tracker_snapshot(workspace_root: &Path) -> TaskTrackerSnapshot {
-    let tracker_path = current_task_path(workspace_root);
-    fs::read_to_string(&tracker_path)
-        .ok()
-        .map(|content| parse_task_tracker_snapshot(&content))
-        .unwrap_or_default()
-}
-
 /// Read the task tracker without blocking the async runtime.
 pub async fn read_task_tracker_snapshot_async(workspace_root: &Path) -> TaskTrackerSnapshot {
     let tracker_path = current_task_path(workspace_root);
@@ -496,47 +486,13 @@ pub fn load_latest_memory_envelope(workspace_root: &Path, session_id: &str) -> O
     locate_latest_memory_envelope(workspace_root, session_id).map(|located| located.envelope)
 }
 
-async fn memory_envelope_paths_for_session_async(workspace_root: &Path, session_id: &str) -> Vec<PathBuf> {
-    let history_dir = workspace_root.join(".vtcode").join("history");
-    let mut candidates = Vec::new();
-    let Ok(mut entries) = async_fs::read_dir(history_dir).await else {
-        return candidates;
-    };
-
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let path = entry.path();
-        let matches = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .is_some_and(|name| memory_envelope_file_matches_session(name, session_id));
-        if matches {
-            candidates.push(path);
-        }
-    }
-
-    let mut modified = Vec::with_capacity(candidates.len());
-    for path in candidates {
-        let timestamp = async_fs::metadata(&path)
-            .await
-            .ok()
-            .and_then(|metadata| metadata.modified().ok());
-        modified.push((timestamp, path));
-    }
-    newest_first(modified)
-}
-
-/// Find and deserialize the newest valid envelope without synchronously
-/// scanning historical candidates on the runtime thread.
+/// [`locate_latest_memory_envelope`] on a blocking worker.
 async fn locate_latest_memory_envelope_async(workspace_root: &Path, session_id: &str) -> Option<LocatedMemoryEnvelope> {
-    for path in memory_envelope_paths_for_session_async(workspace_root, session_id).await {
-        let Ok(content) = async_fs::read_to_string(&path).await else {
-            continue;
-        };
-        if let Some(envelope) = parse_session_envelope(&content, session_id) {
-            return Some(LocatedMemoryEnvelope { path, envelope });
-        }
-    }
-    None
+    let (workspace_root, session_id) = (workspace_root.to_path_buf(), session_id.to_owned());
+    tokio::task::spawn_blocking(move || locate_latest_memory_envelope(&workspace_root, &session_id))
+        .await
+        .ok()
+        .flatten()
 }
 
 pub async fn latest_memory_envelope_path_for_session_async(workspace_root: &Path, session_id: &str) -> Option<PathBuf> {
@@ -589,12 +545,6 @@ pub fn inject_latest_memory_envelope(workspace_root: &Path, session_id: &str, hi
     strip_existing_memory_envelope(history);
     insert_memory_envelope_message(history, &envelope, MemoryEnvelopePlacement::Start);
     true
-}
-
-pub fn write_memory_envelope_to_path(path: &Path, envelope: &SessionMemoryEnvelope) -> anyhow::Result<()> {
-    let serialized = serde_json::to_vec_pretty(envelope).context("serialize memory envelope")?;
-    vtcode_commons::VtCodePaths::write_private_file_atomic(path, &serialized)
-        .with_context(|| format!("write memory envelope {}", path.display()))
 }
 
 /// Write an envelope through the shared private-file policy on a blocking worker.

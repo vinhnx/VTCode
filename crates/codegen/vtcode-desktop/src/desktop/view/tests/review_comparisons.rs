@@ -123,11 +123,11 @@ fn the_picker_lists_refs_and_choosing_one_captures_it(cx: &mut TestAppContext) {
                 ]
             );
             let main = PaletteAction::SelectReviewComparison(WorkspaceReviewComparison::Branch { name: "main".into() });
-            assert!(view.palette_action_available(&main, cx));
+            assert!(view.palette_action_available(&main));
             assert!(!view.is_current_palette_action(&main));
             view.run_palette_action(main.clone(), window, cx);
             assert!(view.is_current_palette_action(&main));
-            assert!(!view.palette_action_available(&main, cx), "one capture at a time");
+            assert!(!view.palette_action_available(&main), "one capture at a time");
         });
         let (name, params) = next_request(&mut requests);
         assert_eq!(name, method::WORKSPACE_REVIEW);
@@ -179,7 +179,7 @@ fn a_failed_ref_list_still_offers_the_working_tree(cx: &mut TestAppContext) {
                 row.description.as_ref().map(|text| text.as_ref()),
                 Some("Branches and commits could not be read")
             );
-            assert!(view.palette_action_available(&row.action, cx));
+            assert!(view.palette_action_available(&row.action));
         });
     })
     .unwrap();
@@ -334,7 +334,7 @@ fn the_file_list_works_for_recorded_edits(cx: &mut TestAppContext) {
             view.open_workspace_review_file_palette(window, cx);
             let row = |path: &str| PaletteAction::SelectWorkspaceReviewFile(path.into());
             assert!(view.is_current_palette_action(&row("src/first.rs")));
-            assert!(view.palette_action_available(&row("src/second.rs"), cx));
+            assert!(view.palette_action_available(&row("src/second.rs")));
             view.run_palette_action(row("src/second.rs"), window, cx);
             assert_eq!(view.review_screen.shown_file(), Some("src/second.rs"));
         });

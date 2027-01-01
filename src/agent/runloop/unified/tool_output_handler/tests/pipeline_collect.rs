@@ -34,7 +34,6 @@ async fn test_handle_pipeline_output_collects_modified_files_and_records_stats()
         assert!(c.get(&key).is_some());
     }
 
-    let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
     let mut session_stats = SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -52,7 +51,6 @@ async fn test_handle_pipeline_output_collects_modified_files_and_records_stats()
         &cache,
         &permission_cache_arc,
         &permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,
@@ -216,7 +214,6 @@ async fn test_handle_pipeline_output_mcp_events() {
     let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
 
     let cache = Arc::new(RwLock::new(ToolResultCache::new(8)));
-    let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
     let mut session_stats = SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -234,7 +231,6 @@ async fn test_handle_pipeline_output_mcp_events() {
         &cache,
         &permission_cache_arc,
         &permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,

@@ -4,7 +4,7 @@
 /// Shared Planning workflow header used by both static and incremental prompt builders.
 pub const PLANNING_WORKFLOW_READ_ONLY_HEADER: &str = "# PLANNING WORKFLOW (READ-ONLY)";
 /// Shared Planning workflow notice line describing strict read-only enforcement.
-pub const PLANNING_WORKFLOW_READ_ONLY_NOTICE_LINE: &str = "Mutating file edits are blocked, including `apply_patch`. Use `exec_command.cmd` only for read-only repository inspection with the active shell profile's syntax; keep `task_tracker` current. Keep discovery commands static: for `find`, use literal paths and quoted patterns only; keep them free of `$()`, backticks, variable or brace expansion, and dynamically spliced options, and prefer `rg --files` when practical. Once evidence is sufficient, return the final plan without more tool calls; do not repeat inspection to signal completion.";
+pub(crate) const PLANNING_WORKFLOW_READ_ONLY_NOTICE_LINE: &str = "Mutating file edits are blocked, including `apply_patch`. Use `exec_command.cmd` only for read-only repository inspection with the active shell profile's syntax; keep `task_tracker` current. Keep discovery commands static: for `find`, use literal paths and quoted patterns only; keep them free of `$()`, backticks, variable or brace expansion, and dynamically spliced options, and prefer `rg --files` when practical. Once evidence is sufficient, return the final plan without more tool calls; do not repeat inspection to signal completion.";
 /// Shared Planning workflow instruction line for transitioning to implementation.
 pub const PLANNING_WORKFLOW_EXIT_INSTRUCTION_LINE: &str = "Only a validated plan persisted under `.vtcode/plans/` is ready for user approval. Mutating tools stay disabled until the user approves.";
 /// Canonical contract for model-authored plan output and runtime-owned persistence.
@@ -50,7 +50,7 @@ pub const PLANNING_WORKFLOW_PLAN_QUALITY_LINE: &str = "Keep the plan compact, wi
 pub const PLANNING_WORKFLOW_RESEARCH_SCOPE_LINE: &str = "Scale research to the request: for a narrow or simple ask, ~5-10 targeted reads/searches usually closes the decisions — draft `<proposed_plan>` then instead of exhaustively enumerating the repository. For a broad or ambiguous ask, research proportionally more, but stop and draft as soon as scope/decomposition/verification decisions are closed.";
 /// Shared Planning workflow policy line directing context-aware read-only research and plain-text question resolution.
 pub const PLANNING_WORKFLOW_PLAN_POLICY_LINE: &str = "Research read-only. Within execution budgets, after the guard: one synthesis and two corrections across continuations and resume. Repair drafts and validator defects. Exhausted plan validation or recovery waits for retry, clarification, or model selection. Targeted research requires explicit missing-facts clarification. Explicit Plan mode requires approval even in full-auto. User answers never approve implementation; approval needs a validated persisted plan.";
-pub const PLANNING_WORKFLOW_INTERVIEW_POLICY_LINE: &str = "Use repository evidence and reasonable engineering judgment to resolve ordinary ambiguity. Do not ask the user to choose files, implementation details, validation commands, or prioritization you can infer. Use `request_user_input` only for a critical blocker where proceeding could cause materially different, unsafe, or irreversible work; otherwise state the assumption and continue to the plan.";
+pub(crate) const PLANNING_WORKFLOW_INTERVIEW_POLICY_LINE: &str = "Use repository evidence and reasonable engineering judgment to resolve ordinary ambiguity. Do not ask the user to choose files, implementation details, validation commands, or prioritization you can infer. Use `request_user_input` only for a critical blocker where proceeding could cause materially different, unsafe, or irreversible work; otherwise state the assumption and continue to the plan.";
 pub const PLANNING_WORKFLOW_NO_REQUEST_USER_INPUT_POLICY_LINE: &str = "`request_user_input` is optional. If unavailable or denied, use saved evidence within the shared recovery allowance. On exhaustion emit an awaiting-input handoff and stop automatic work. Only a validated persisted plan can reach approval.";
 /// Shared Planning workflow guard line requiring explicit transition from planning to execution.
 pub const PLANNING_WORKFLOW_NO_AUTO_EXIT_LINE: &str = "Do not auto-exit Planning workflow; wait for explicit implementation intent after a validated persisted plan exists.";
@@ -66,32 +66,25 @@ pub const PLANNING_WORKFLOW_IMPLEMENT_REMINDER: &str = PLANNING_WORKFLOW_PLAN_PE
 
 /// Identity rendered into the cached static prompts. Composition renders the
 /// header again with the active agent label (see `agent_identity_label`).
-pub const PROMPT_IDENTITY_NAME: &str = "VT Code";
+pub(crate) const PROMPT_IDENTITY_NAME: &str = "VT Code";
 
 /// Render the title and identity line that open every built-in prompt.
-pub fn render_prompt_header(identity: &str) -> String {
+pub(crate) fn render_prompt_header(identity: &str) -> String {
     format!("# {identity}\n\nYou are {identity}, a coding agent working in the user's repository and terminal.")
 }
-
-/// Default-identity title line, kept for API compatibility.
-#[deprecated(note = "use `render_prompt_header`, which renders the title with the active agent label")]
-pub const PROMPT_TITLE: &str = "# VT Code";
-/// Default-identity intro line, kept for API compatibility.
-#[deprecated(note = "use `render_prompt_header`, which renders the intro with the active agent label")]
-pub const PROMPT_INTRO: &str = "You are VT Code, a coding agent working in the user's repository and terminal.";
 
 /// Natural-language role framing inserted between the identity line and the
 /// runtime guidance for the Default and Specialized profiles. It sets the
 /// working posture and effort calibration; the concrete rules live in the
 /// sections below it. Omitted from Minimal and Lightweight modes to respect
 /// their compact budgets (see the parent-ratio guard in `subagents/config.rs`).
-pub const PROMPT_ROLE_PARAGRAPH: &str = "Work the way a senior engineer on this codebase would: understand the relevant code before changing it, make the change the task calls for, and report what you actually observed. Scale effort to the ask.";
+pub(crate) const PROMPT_ROLE_PARAGRAPH: &str = "Work the way a senior engineer on this codebase would: understand the relevant code before changing it, make the change the task calls for, and report what you actually observed. Scale effort to the ask.";
 /// Contract rules shared across all prompt modes that are not universal
 /// user-facing runtime guidance: state the harness must carry across
 /// compaction. Grounding, honesty, and scope rules live in
 /// `runtime_guidance::RUNTIME_GUIDANCE_SECTION` so they also survive a
 /// workspace `system.md` override.
-pub const SHARED_CONTRACT_LINES: &[&str] = &[
+pub(crate) const SHARED_CONTRACT_LINES: &[&str] = &[
     "Across compaction, preserve the task goal, tracker state, touched files, verification status, and decisions made so far.",
 ];
 
@@ -99,7 +92,7 @@ pub const SHARED_CONTRACT_LINES: &[&str] = &[
 /// runtime guidance (instruction map, communication detail, code style, and
 /// test design). Each rule has exactly one home; do not restate
 /// runtime-guidance rules here.
-pub const DEFAULT_SPECIFIC_LINES: &[&str] = &[
+pub(crate) const DEFAULT_SPECIFIC_LINES: &[&str] = &[
     "Start from the project instruction map (`AGENTS.md`/`CLAUDE.md`) and the code itself, and follow the conventions they show.",
     "Write for a teammate catching up: complete sentences in prose; bullets may be terse.",
     "Match reply length to the ask: a small task takes one paragraph or a few bullets; use headers, lists, and tables only when the content has real structure.",
@@ -110,33 +103,34 @@ pub const DEFAULT_SPECIFIC_LINES: &[&str] = &[
 
 /// Minimal mode has no additional contract lines; universal behavior lives in
 /// the compiled runtime-guidance section shared by every profile.
-pub const MINIMAL_SPECIFIC_LINES: &[&str] = &[];
+pub(crate) const MINIMAL_SPECIFIC_LINES: &[&str] = &[];
 
 /// Shared operating-profile sentences reused across modes.
 ///
 /// These canonical wordings avoid drift between profiles that state the same
 /// rule with slightly different phrasing. Mode deltas below must reuse them
 /// verbatim; `operating_profile_deltas_share_canonical_sentences` enforces it.
-pub const OPERATING_TASK_TRACKER: &str = "Track multi-step work; use `task_tracker` updates over lists.";
+#[cfg(test)]
+pub(crate) const OPERATING_TASK_TRACKER: &str = "Track multi-step work; use `task_tracker` updates over lists.";
 
-pub const DEFAULT_OPERATING_PROFILE_DELTA: &str = r#"## Operating Profile
+pub(crate) const DEFAULT_OPERATING_PROFILE_DELTA: &str = r#"## Operating Profile
 
 - The core tools are `exec_command`, `write_stdin`, and `apply_patch`; `code_search` becomes available in Planning workflow.
 - Shell commands go in `exec_command.cmd`, not a separate tool; follow the active shell profile's syntax.
 - When the user asks for a change, make it with the tools rather than describing it, unless the mode is read-only.
 - Use Planning workflow for research and spec work, and stay read-only until the user states implementation intent."#;
 
-pub const MINIMAL_OPERATING_PROFILE_DELTA: &str = r#"## Operating Profile
+pub(crate) const MINIMAL_OPERATING_PROFILE_DELTA: &str = r#"## Operating Profile
 
 - Follow the project instruction map (`AGENTS.md`/`CLAUDE.md`).
 - Track multi-step work; use `task_tracker` updates over lists."#;
 
-pub const LIGHTWEIGHT_OPERATING_PROFILE_DELTA: &str = r#"## Operating Profile
+pub(crate) const LIGHTWEIGHT_OPERATING_PROFILE_DELTA: &str = r#"## Operating Profile
 
 - This profile is for simple work: act directly in this thread and keep the loop short.
 - Track multi-step work; use `task_tracker` updates over lists."#;
 
-pub const SPECIALIZED_OPERATING_PROFILE_DELTA: &str = r#"## Operating Profile
+pub(crate) const SPECIALIZED_OPERATING_PROFILE_DELTA: &str = r#"## Operating Profile
 
 - This profile is for complex work: explore the relevant code, settle a plan, then execute it.
 - Use `task_tracker` for multi-step work, and Planning workflow while scope or verification is still open.

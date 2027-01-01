@@ -12,8 +12,7 @@
 
 pub(crate) mod color;
 pub mod constants;
-pub mod diff;
-pub mod keys;
+pub(crate) mod keys;
 pub mod layout;
 pub mod list;
 pub mod panel;

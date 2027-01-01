@@ -276,7 +276,6 @@ fn render_diff_content_side_by_side(frame: &mut Frame<'_>, area: Rect, preview: 
             width: area.width as usize,
             max_rows: 2_000,
             min_side_by_side_width: vtcode_diff::DIFF_MIN_SIDE_BY_SIDE_WIDTH,
-            ..LayoutOptions::default()
         },
     );
     let total_side_by_side_rows = rows.len();

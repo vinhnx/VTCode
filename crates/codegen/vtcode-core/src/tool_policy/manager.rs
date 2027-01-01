@@ -11,8 +11,7 @@ use super::ToolPolicy;
 use super::alternative::AlternativeToolPolicyConfig;
 use super::mcp::{McpPolicyStore, parse_mcp_policy_key};
 use super::model::{
-    ApprovalCacheConfig, ApprovalCacheEntry, PermissionPromptHandler, ToolConstraints, ToolExecutionDecision,
-    ToolPolicyConfig, epoch_secs_now,
+    ApprovalCacheConfig, ApprovalCacheEntry, ToolConstraints, ToolExecutionDecision, ToolPolicyConfig, epoch_secs_now,
 };
 use super::shell_approval::{
     derived_shell_approval_prefixes, shell_command_words_match_prefix, shell_words_lossy, split_shell_approval_entry,
@@ -32,7 +31,7 @@ mod approval_cache;
 pub struct ToolPolicyManager {
     pub(crate) config_path: PathBuf,
     pub(crate) config: ToolPolicyConfig,
-    pub(crate) permission_handler: Option<Box<dyn PermissionPromptHandler>>,
+
     pub(crate) workspace_root: Option<PathBuf>,
     pub(crate) private_storage: bool,
 }
@@ -44,7 +43,7 @@ impl Clone for ToolPolicyManager {
         Self {
             config_path: self.config_path.clone(),
             config: self.config.clone(),
-            permission_handler: None, // Handler is not cloned
+            // Handler is not cloned
             workspace_root: self.workspace_root.clone(),
             private_storage: self.private_storage,
         }
@@ -53,56 +52,27 @@ impl Clone for ToolPolicyManager {
 
 impl ToolPolicyManager {
     /// Create a new tool policy manager
-    pub async fn new() -> Result<Self> {
+    pub(crate) async fn new() -> Result<Self> {
         let config_path = Self::get_config_path().await?;
         let config = Self::load_or_create_config_with_policy(&config_path, true).await?;
 
         Ok(Self {
             config_path,
             config,
-            permission_handler: None,
             workspace_root: None,
             private_storage: true,
         })
     }
 
     /// Create a new tool policy manager with workspace-specific config
-    pub async fn new_with_workspace(workspace_root: &Path) -> Result<Self> {
+    pub(crate) async fn new_with_workspace(workspace_root: &Path) -> Result<Self> {
         let config_path = Self::get_workspace_config_path(workspace_root).await?;
         let config = Self::load_or_create_config_with_policy(&config_path, false).await?;
 
         Ok(Self {
             config_path,
             config,
-            permission_handler: None,
             workspace_root: Some(workspace_root.to_path_buf()),
-            private_storage: false,
-        })
-    }
-
-    /// Create a new tool policy manager backed by a custom configuration path.
-    ///
-    /// This helper allows downstream consumers to store policy data alongside
-    /// their own configuration hierarchy instead of writing to the default
-    /// `.vtcode` directory.
-    pub async fn new_with_config_path<P: Into<PathBuf>>(config_path: P) -> Result<Self> {
-        let config_path = config_path.into();
-
-        if let Some(parent) = config_path.parent()
-            && !tokio::fs::try_exists(parent).await.unwrap_or(false)
-        {
-            ensure_dir_exists(parent)
-                .await
-                .with_context(|| format!("{} at {}", ERR_CREATE_POLICY_DIR, parent.display()))?;
-        }
-
-        let config = Self::load_or_create_config_with_policy(&config_path, false).await?;
-
-        Ok(Self {
-            config_path,
-            config,
-            permission_handler: None,
-            workspace_root: None,
             private_storage: false,
         })
     }
@@ -125,6 +95,33 @@ impl ToolPolicyManager {
         }
 
         Ok(workspace_vtcode_dir.join("tool-policy.json"))
+    }
+
+    /// Create a new tool policy manager backed by a custom configuration path.
+    ///
+    /// This helper allows downstream consumers to store policy data alongside
+    /// their own configuration hierarchy instead of writing to the default
+    /// `.vtcode` directory.
+    #[cfg(test)]
+    pub(crate) async fn new_with_config_path<P: Into<PathBuf>>(config_path: P) -> Result<Self> {
+        let config_path = config_path.into();
+
+        if let Some(parent) = config_path.parent()
+            && !tokio::fs::try_exists(parent).await.unwrap_or(false)
+        {
+            ensure_dir_exists(parent)
+                .await
+                .with_context(|| format!("{} at {}", ERR_CREATE_POLICY_DIR, parent.display()))?;
+        }
+
+        let config = Self::load_or_create_config_with_policy(&config_path, false).await?;
+
+        Ok(Self {
+            config_path,
+            config,
+            workspace_root: None,
+            private_storage: false,
+        })
     }
 
     pub(crate) async fn load_or_create_config_with_policy(
@@ -172,7 +169,7 @@ impl ToolPolicyManager {
             match serde_json::from_str(&content) {
                 Ok(mut config) => {
                     Self::apply_auto_allow_defaults(&mut config);
-                    Self::ensure_network_constraints(&mut config);
+                    Self::ensure_network_constraints();
                     // Expire remembered approvals past the TTL in memory;
                     // the pruned state persists on the next save.
                     let _ = config.approval_cache.prune_expired(epoch_secs_now());
@@ -191,7 +188,7 @@ impl ToolPolicyManager {
             // Create new config with empty tools list
             let mut config = ToolPolicyConfig::default();
             Self::apply_auto_allow_defaults(&mut config);
-            Self::ensure_network_constraints(&mut config);
+            Self::ensure_network_constraints();
             Ok(config)
         }
     }
@@ -205,10 +202,10 @@ impl ToolPolicyManager {
                 config.available_tools.push(tool.into());
             }
         }
-        Self::ensure_network_constraints(config);
+        Self::ensure_network_constraints();
     }
 
-    fn ensure_network_constraints(_config: &mut ToolPolicyConfig) {
+    fn ensure_network_constraints() {
         // Network constraints removed with curl tool removal
     }
 
@@ -296,7 +293,7 @@ impl ToolPolicyManager {
     /// Auto-allow defaults are NOT re-applied here — they are seeded once
     /// during `load_or_create_config`. Re-applying them after user overrides
     /// would silently revert explicit Deny/Prompt settings in vtcode.toml.
-    pub async fn apply_tools_config(&mut self, tools_config: &ToolsConfig) -> Result<()> {
+    pub(crate) async fn apply_tools_config(&mut self, tools_config: &ToolsConfig) -> Result<()> {
         if self.config.available_tools.is_empty() {
             return Ok(());
         }
@@ -313,7 +310,7 @@ impl ToolPolicyManager {
     }
 
     /// Update the tool list and save configuration
-    pub async fn update_available_tools(&mut self, tools: Vec<String>) -> Result<()> {
+    pub(crate) async fn update_available_tools(&mut self, tools: Vec<String>) -> Result<()> {
         // OPTIMIZATION: Use HashSet for deduplication, then convert to sorted Vec
         let mut canonical_tools = Vec::with_capacity(tools.len());
         let mut seen = HashSet::with_capacity(tools.len());
@@ -369,13 +366,13 @@ impl ToolPolicyManager {
             has_changes = true;
         }
 
-        Self::ensure_network_constraints(&mut self.config);
+        Self::ensure_network_constraints();
 
         if has_changes { self.save_config().await } else { Ok(()) }
     }
 
     /// Synchronize MCP provider tool lists with persisted policies
-    pub async fn update_mcp_tools(&mut self, provider_tools: &HashMap<String, Vec<String>>) -> Result<()> {
+    pub(crate) async fn update_mcp_tools(&mut self, provider_tools: &HashMap<String, Vec<String>>) -> Result<()> {
         let stored_providers: HashSet<String> = self.config.mcp.providers.keys().cloned().collect();
         let mut has_changes = false;
 
@@ -465,7 +462,7 @@ impl ToolPolicyManager {
     }
 
     /// Retrieve policy for a specific MCP tool
-    pub fn get_mcp_tool_policy(&self, provider: &str, tool: &str) -> ToolPolicy {
+    pub(crate) fn get_mcp_tool_policy(&self, provider: &str, tool: &str) -> ToolPolicy {
         self.config
             .mcp
             .providers
@@ -476,7 +473,7 @@ impl ToolPolicyManager {
     }
 
     /// Update policy for a specific MCP tool
-    pub async fn set_mcp_tool_policy(&mut self, provider: &str, tool: &str, policy: ToolPolicy) -> Result<()> {
+    pub(crate) async fn set_mcp_tool_policy(&mut self, provider: &str, tool: &str, policy: ToolPolicy) -> Result<()> {
         // OPTIMIZATION: Use into() for cleaner conversion
         let entry = self.config.mcp.providers.entry(provider.into()).or_default();
         entry.tools.insert(tool.into(), policy);
@@ -484,12 +481,12 @@ impl ToolPolicyManager {
     }
 
     /// Access the persisted MCP allow list configuration
-    pub fn mcp_allowlist(&self) -> &McpAllowListConfig {
+    pub(crate) fn mcp_allowlist(&self) -> &McpAllowListConfig {
         &self.config.mcp.allowlist
     }
 
     /// Get policy for a specific tool
-    pub fn get_policy(&self, tool_name: &str) -> ToolPolicy {
+    pub(crate) fn get_policy(&self, tool_name: &str) -> ToolPolicy {
         if let Some((provider, tool)) = parse_mcp_policy_key(tool_name) {
             return self.get_mcp_tool_policy(&provider, &tool);
         }
@@ -498,12 +495,12 @@ impl ToolPolicyManager {
     }
 
     /// Get optional constraints for a specific tool
-    pub fn get_constraints(&self, tool_name: &str) -> Option<&ToolConstraints> {
+    pub(crate) fn get_constraints(&self, tool_name: &str) -> Option<&ToolConstraints> {
         self.config.constraints.get(tool_name)
     }
 
     /// Check if tool should be executed based on policy
-    pub async fn should_execute_tool(&mut self, tool_name: &str) -> Result<ToolExecutionDecision> {
+    pub(crate) async fn should_execute_tool(&mut self, tool_name: &str) -> Result<ToolExecutionDecision> {
         if let Some((provider, tool)) = parse_mcp_policy_key(tool_name) {
             return match self.get_mcp_tool_policy(&provider, &tool) {
                 ToolPolicy::Allow => Ok(ToolExecutionDecision::Allowed),
@@ -514,14 +511,8 @@ impl ToolPolicyManager {
                         Ok(ToolExecutionDecision::Allowed)
                     } else {
                         // Use permission handler if available
-                        if let Some(ref mut handler) = self.permission_handler {
-                            handler.prompt_tool_permission(tool_name)
-                        } else {
-                            tracing::warn!(
-                                "Prompt policy for tool '{tool_name}' denied: no permission handler configured"
-                            );
-                            Ok(ToolExecutionDecision::Denied)
-                        }
+                        tracing::warn!("Prompt policy for tool '{tool_name}' denied: no permission handler configured");
+                        Ok(ToolExecutionDecision::Denied)
                     }
                 }
             };
@@ -537,27 +528,23 @@ impl ToolPolicyManager {
                     return Ok(ToolExecutionDecision::Allowed);
                 }
                 // Use permission handler if available
-                if let Some(ref mut handler) = self.permission_handler {
-                    handler.prompt_tool_permission(tool_name)
-                } else {
-                    tracing::warn!("Prompt policy for tool '{tool_name}' denied: no permission handler configured");
-                    Ok(ToolExecutionDecision::Denied)
-                }
+                tracing::warn!("Prompt policy for tool '{tool_name}' denied: no permission handler configured");
+                Ok(ToolExecutionDecision::Denied)
             }
         }
     }
 
-    pub fn is_auto_allow_tool(tool_name: &str) -> bool {
+    pub(crate) fn is_auto_allow_tool(tool_name: &str) -> bool {
         AUTO_ALLOW_TOOLS.contains(&tool_name)
     }
 
     /// Set policy for a specific tool
-    pub async fn set_policy(&mut self, tool_name: &str, policy: ToolPolicy) -> Result<()> {
+    pub(crate) async fn set_policy(&mut self, tool_name: &str, policy: ToolPolicy) -> Result<()> {
         self.set_policies(&[(tool_name.to_owned(), policy)]).await
     }
 
     /// Set several tool policies with one save of each backing file.
-    pub async fn set_policies(&mut self, policies: &[(String, ToolPolicy)]) -> Result<()> {
+    pub(crate) async fn set_policies(&mut self, policies: &[(String, ToolPolicy)]) -> Result<()> {
         if policies.is_empty() {
             return Ok(());
         }
@@ -584,7 +571,7 @@ impl ToolPolicyManager {
     }
 
     /// Reset all tools to prompt
-    pub async fn reset_all_to_prompt(&mut self) -> Result<()> {
+    pub(crate) async fn reset_all_to_prompt(&mut self) -> Result<()> {
         for policy in self.config.policies.values_mut() {
             *policy = ToolPolicy::Prompt;
         }
@@ -598,11 +585,11 @@ impl ToolPolicyManager {
     }
 
     /// Allow all tools
-    pub async fn allow_all_tools(&mut self) -> Result<()> {
+    pub(crate) async fn allow_all_tools(&mut self) -> Result<()> {
         self.allow_all_tools_for_tools(&[]).await
     }
 
-    pub async fn allow_all_tools_for_tools(&mut self, all_tools: &[String]) -> Result<()> {
+    pub(crate) async fn allow_all_tools_for_tools(&mut self, all_tools: &[String]) -> Result<()> {
         for policy in self.config.policies.values_mut() {
             *policy = ToolPolicy::Allow;
         }
@@ -620,7 +607,7 @@ impl ToolPolicyManager {
     }
 
     /// Deny all tools
-    pub async fn deny_all_tools(&mut self) -> Result<()> {
+    pub(crate) async fn deny_all_tools(&mut self) -> Result<()> {
         for policy in self.config.policies.values_mut() {
             *policy = ToolPolicy::Deny;
         }
@@ -634,7 +621,7 @@ impl ToolPolicyManager {
     }
 
     /// Get summary of current policies
-    pub fn get_policy_summary(&self) -> IndexMap<String, ToolPolicy> {
+    pub(crate) fn get_policy_summary(&self) -> IndexMap<String, ToolPolicy> {
         let mut summary = self.config.policies.clone();
         for (provider, policy) in &self.config.mcp.providers {
             for (tool, status) in &policy.tools {
@@ -679,7 +666,7 @@ impl ToolPolicyManager {
     }
 
     /// Print current policy status
-    pub fn print_status(&self) {
+    pub(crate) fn print_status(&self) {
         println!("{}", style("Tool Policy Status").cyan().bold());
         println!("Config file: {}", self.config_path.display());
         println!();

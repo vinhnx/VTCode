@@ -75,14 +75,7 @@ async fn startup_overlay_preserves_early_host_submissions_until_the_question_is_
         &mut host.session,
         TransientRequest::List(ListOverlayRequest {
             title: "Startup question".into(),
-            lines: Vec::new(),
-            footer_hint: None,
-            items: Vec::new(),
-            selected: None,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         }),
         &Arc::new(CtrlCState::new()),
         &Arc::new(Notify::new()),
@@ -117,14 +110,7 @@ async fn startup_overlay_defers_an_early_steer_instead_of_dropping_it() {
         &mut host.session,
         TransientRequest::List(ListOverlayRequest {
             title: "Startup question".into(),
-            lines: Vec::new(),
-            footer_hint: None,
-            items: Vec::new(),
-            selected: None,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         }),
         &Arc::new(CtrlCState::new()),
         &Arc::new(Notify::new()),
@@ -157,14 +143,7 @@ async fn an_agent_switch_asked_for_mid_turn_survives_a_prompt() {
         &mut host.session,
         TransientRequest::List(ListOverlayRequest {
             title: "Startup question".into(),
-            lines: Vec::new(),
-            footer_hint: None,
-            items: Vec::new(),
-            selected: None,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         }),
         &Arc::new(CtrlCState::new()),
         &Arc::new(Notify::new()),
@@ -287,17 +266,7 @@ async fn program_status_wait_restores_on_denial_cancellation_and_failed_deferral
         let (sender, mut receiver) = mpsc::unbounded_channel();
         let handle = InlineHandle::new_for_tests(sender);
         let mut session = FailingDeferralSession { handle: handle.clone(), event: Some(event) };
-        let request = TransientRequest::List(ListOverlayRequest {
-            title: "Approval".into(),
-            lines: vec![],
-            footer_hint: None,
-            items: vec![],
-            selected: None,
-            search: None,
-            hotkeys: vec![],
-            status: None,
-            plan_markdown: None,
-        });
+        let request = TransientRequest::List(ListOverlayRequest { title: "Approval".into(), ..Default::default() });
         let result = show_permission_and_wait(
             &handle,
             &mut session,
@@ -350,14 +319,7 @@ async fn question_waits_notify_once_but_generic_overlays_do_not() {
 
     let request = TransientRequest::List(ListOverlayRequest {
         title: "Choose a recovery option".into(),
-        lines: Vec::new(),
-        footer_hint: None,
-        items: Vec::new(),
-        selected: None,
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     });
     for question_wait in [true, false] {
         take_attention_events();
@@ -408,7 +370,7 @@ async fn question_waits_notify_once_but_generic_overlays_do_not() {
 #[tokio::test]
 async fn wizard_waits_notify_once_with_the_wizard_title() {
     use super::super::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
-    use vtcode_ui::tui::app::{InlineListSelection, WizardModalMode, WizardStep};
+    use vtcode_ui::tui::app::{Freeform, InlineListSelection, WizardStep};
 
     take_attention_events();
     let mut host = new_host_session();
@@ -418,17 +380,10 @@ async fn wizard_waits_notify_once_with_the_wizard_title() {
         >::new()))))
         .expect("wizard answer");
     let step = WizardStep {
-        multi_select: false,
         title: "Input".into(),
         question: "Private question body".into(),
-        items: Vec::new(),
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: None,
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
+        freeform: Some(Freeform::default()),
+        ..WizardStep::default()
     };
     let handle = host.session.handle.clone();
     let result = show_wizard_modal_and_wait(
@@ -436,9 +391,6 @@ async fn wizard_waits_notify_once_with_the_wizard_title() {
         &mut host.session,
         "Request user input".into(),
         vec![step],
-        0,
-        None,
-        WizardModalMode::MultiStep,
         &Arc::new(CtrlCState::new()),
         &Arc::new(Notify::new()),
     )
@@ -463,7 +415,7 @@ async fn wizard_waits_notify_once_with_the_wizard_title() {
 #[tokio::test]
 async fn wizard_wait_defers_early_submission_until_the_answer() {
     use super::super::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
-    use vtcode_ui::tui::app::{InlineListSelection, WizardModalMode, WizardStep};
+    use vtcode_ui::tui::app::{InlineListSelection, WizardStep};
 
     let mut host = new_host_session();
     let queued = SubmittedInput::new("the chart are too complex", Vec::new());
@@ -478,17 +430,13 @@ async fn wizard_wait_defers_early_submission_until_the_answer() {
         ]))))
         .expect("wizard answer");
     let step = WizardStep {
-        multi_select: false,
         title: "Diagram".into(),
         question: "Which style?".into(),
-        items: Vec::new(),
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some("Custom note".into()),
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
+        freeform: Some(vtcode_ui::tui::app::Freeform {
+            label: Some("Custom note".into()),
+            ..vtcode_ui::tui::app::Freeform::default()
+        }),
+        ..WizardStep::default()
     };
     let handle = host.session.handle.clone();
     let result = show_wizard_modal_and_wait(
@@ -496,9 +444,6 @@ async fn wizard_wait_defers_early_submission_until_the_answer() {
         &mut host.session,
         "Diagram".into(),
         vec![step],
-        0,
-        None,
-        WizardModalMode::MultiStep,
         &Arc::new(CtrlCState::new()),
         &Arc::new(Notify::new()),
     )
@@ -523,13 +468,7 @@ fn attention_events_use_sanitized_titles_without_prompt_contents() {
     let request = TransientRequest::List(ListOverlayRequest {
         title: "Review\u{1b}[2J changes".to_string(),
         lines: vec!["secret token and command arguments".to_string()],
-        footer_hint: None,
-        items: Vec::new(),
-        selected: None,
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     });
 
     let permission = OverlayAttention::Permission.event(&request);

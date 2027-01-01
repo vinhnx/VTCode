@@ -533,7 +533,7 @@ mod tests {
             path: "notes.md".to_string(),
             snippet: "X   Y".to_string(),
         });
-        let error = ToolExecutionError::from_anyhow("apply_patch", &source, 0, false, false, None);
+        let error = ToolExecutionError::from_anyhow("apply_patch", &source, 0, false, None);
         let payload = build_structured_error_content(&error, None, None, "execution");
         assert!(payload["error"]["message"].as_str().unwrap().contains("notes.md"));
         assert_eq!(payload["error"]["patch_failure"]["ContextMismatch"]["evidence"], "X   Y");
@@ -646,7 +646,7 @@ mod tests {
 
         // A non-denied execution failure gets no diagnostic noise.
         let runtime_error =
-            ToolExecutionError::from_anyhow("exec_command", &anyhow::anyhow!("process failed"), 0, false, false, None);
+            ToolExecutionError::from_anyhow("exec_command", &anyhow::anyhow!("process failed"), 0, false, None);
         let payload = build_structured_error_content(&runtime_error, None, None, "execution");
         assert!(payload.get("diagnostic").is_none(), "non-denial failures must not carry a denial diagnostic");
     }

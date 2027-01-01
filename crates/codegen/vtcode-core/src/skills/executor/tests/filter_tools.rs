@@ -1,4 +1,6 @@
 use super::*;
+use crate::skills::skill_policy::filter_tools_for_skill;
+use crate::skills::types::SkillNetworkPolicy;
 
 #[test]
 fn test_filter_tools_no_network_policy() {

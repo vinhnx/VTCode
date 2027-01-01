@@ -16,11 +16,11 @@ pub async fn handle_models_command(cli: &Cli, command: &ModelCommands) -> Result
         ModelCommands::SetProvider { provider } => handle_set_provider(cli, provider).await,
         ModelCommands::SetModel { model } => handle_set_model(cli, model).await,
         ModelCommands::Config { provider, api_key, base_url, model } => {
-            handle_config_provider(cli, provider, api_key.as_deref(), base_url.as_deref(), model.as_deref()).await
+            handle_config_provider(provider, api_key.as_deref(), base_url.as_deref(), model.as_deref()).await
         }
-        ModelCommands::Test { provider } => handle_test_provider(cli, provider).await,
-        ModelCommands::Compare => handle_compare_models(cli).await,
-        ModelCommands::Info { model } => handle_model_info(cli, model).await,
+        ModelCommands::Test { provider } => handle_test_provider(provider).await,
+        ModelCommands::Compare => handle_compare_models().await,
+        ModelCommands::Info { model } => handle_model_info(model).await,
     }
 }
 
@@ -223,7 +223,6 @@ async fn handle_set_model(cli: &Cli, model: &str) -> Result<()> {
 
 /// Configure provider settings
 async fn handle_config_provider(
-    _cli: &Cli,
     provider: &str,
     api_key: Option<&str>,
     base_url: Option<&str>,
@@ -304,7 +303,7 @@ fn configure_standard_provider(
 }
 
 /// Test provider connectivity
-async fn handle_test_provider(_cli: &Cli, provider: &str) -> Result<()> {
+async fn handle_test_provider(provider: &str) -> Result<()> {
     println!("{} Testing {}...", cyan("・"), bold(provider));
 
     let config = load_user_config().await?;
@@ -378,7 +377,7 @@ fn get_provider_credentials(
 }
 
 /// Compare model performance (placeholder)
-async fn handle_compare_models(_cli: &Cli) -> Result<()> {
+async fn handle_compare_models() -> Result<()> {
     println!("{}", underline(&bold("✦ Model Performance Comparison")));
     println!();
     println!("{} Coming soon! Will compare:", yellow("✦"));
@@ -390,7 +389,7 @@ async fn handle_compare_models(_cli: &Cli) -> Result<()> {
 }
 
 /// Show model information
-async fn handle_model_info(_cli: &Cli, model: &str) -> Result<()> {
+async fn handle_model_info(model: &str) -> Result<()> {
     let resolved = crate::llm::ModelResolver::resolve(None, model, &[], None);
     println!("{} Model Info: {}", cyan("・"), underline(&bold(model)));
     println!();

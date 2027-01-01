@@ -6,7 +6,8 @@ use super::*;
 impl ExecSessionManager {
     /// Return the number of currently live background process reservations.
     #[must_use]
-    pub fn active_background_processes(&self) -> usize {
+    #[cfg(test)]
+    pub(crate) fn active_background_processes(&self) -> usize {
         self.active_background_processes.load(Ordering::Acquire)
     }
 
@@ -160,7 +161,7 @@ impl ExecSessionManager {
         taken
     }
 
-    pub(super) fn take_foreground_promotion_request(&self, session_id: &str) -> bool {
+    fn take_foreground_promotion_request(&self, session_id: &str) -> bool {
         let mut request = self.background_request.lock();
         if request.as_deref() != Some(session_id) || request.take().is_none() {
             return false;
@@ -197,12 +198,7 @@ impl ExecSessionManager {
         }
     }
 
-    pub(super) async fn publish_completion_once(
-        &self,
-        record: &Arc<ExecSessionRecord>,
-        session_id: &str,
-        exit_code: i32,
-    ) {
+    async fn publish_completion_once(&self, record: &Arc<ExecSessionRecord>, session_id: &str, exit_code: i32) {
         record.completed_at.lock().get_or_insert_with(Utc::now);
         self.capture_background_completion_output(session_id).await;
         self.progress_updates.lock().remove(session_id);
@@ -239,7 +235,7 @@ impl ExecSessionManager {
         self.release_background_slot(record);
     }
 
-    pub(super) async fn maybe_publish_detached_progress(
+    async fn maybe_publish_detached_progress(
         &self,
         record: &Arc<ExecSessionRecord>,
         session_id: &str,
@@ -314,7 +310,7 @@ impl ExecSessionManager {
         }
     }
 
-    pub(super) async fn capture_background_completion_output(&self, session_id: &str) {
+    async fn capture_background_completion_output(&self, session_id: &str) {
         let deadline = tokio::time::Instant::now() + EXEC_SESSION_COMPLETION_DRAIN_TIMEOUT;
         loop {
             let _ = self.read_session_output(session_id, false).await;
@@ -382,7 +378,7 @@ impl ExecSessionManager {
         *self.foreground_session.lock() = Some(session_id);
     }
 
-    pub(super) fn clear_foreground_session(&self, session_id: &str) {
+    fn clear_foreground_session(&self, session_id: &str) {
         let mut foreground = self.foreground_session.lock();
         if foreground.as_deref() == Some(session_id) {
             *foreground = None;

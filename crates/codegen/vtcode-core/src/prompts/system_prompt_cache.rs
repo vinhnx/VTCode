@@ -34,7 +34,7 @@ impl<V: Clone> Default for SystemPromptCache<V> {
 }
 
 impl<V: Clone> SystemPromptCache<V> {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let shard_size = NonZeroUsize::new(MAX_SHARD_SIZE).unwrap_or(NonZeroUsize::MIN);
         let shard = || RwLock::new(LruCache::new(shard_size));
         Self { shards: [(); NUM_SHARDS].map(|_| shard()) }
@@ -48,13 +48,13 @@ impl<V: Clone> SystemPromptCache<V> {
     }
 
     /// Get cached value, returning None on miss.
-    pub fn get(&self, key: &str) -> Option<V> {
+    pub(crate) fn get(&self, key: &str) -> Option<V> {
         let shard = self.shards[Self::shard_index(key)].read();
         shard.peek(key).cloned()
     }
 
     /// Insert a value into the cache.
-    pub fn insert(&self, key: String, value: V) {
+    pub(crate) fn insert(&self, key: String, value: V) {
         let idx = Self::shard_index(&key);
         let mut shard = self.shards[idx].write();
         shard.put(key, value);

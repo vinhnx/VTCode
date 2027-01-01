@@ -4,7 +4,6 @@
 //! for shaped providers.
 
 use super::super::AgentRunner;
-use super::RuntimePromptBundle;
 use crate::config::models::Provider as ModelProvider;
 use crate::config::types::ReasoningEffortLevel;
 use crate::core::agent::events::ExecEventRecorder;
@@ -16,7 +15,6 @@ use anyhow::Result;
 /// Parameters for [`AgentRunner::resolve_turn_reasoning`].
 pub(super) struct ResolveReasoning<'a> {
     pub runtime: &'a mut AgentRuntime,
-    pub prompt_bundle: &'a RuntimePromptBundle,
     pub event_recorder: &'a mut ExecEventRecorder,
     pub turn_model: &'a str,
     pub turn_reasoning: Option<ReasoningEffortLevel>,
@@ -28,7 +26,6 @@ pub(super) struct ResolveReasoning<'a> {
 /// Resolved reasoning and sampling values for request assembly.
 pub(super) struct ReasoningSelection {
     pub reasoning_effort: Option<ReasoningEffortLevel>,
-    pub capability_prefix_hash: u64,
     pub temperature: Option<f32>,
     pub top_p_override: Option<f32>,
     pub top_k_override: Option<i32>,
@@ -44,7 +41,6 @@ impl AgentRunner {
     pub(super) async fn resolve_turn_reasoning(&self, params: ResolveReasoning<'_>) -> Result<ReasoningOutcome> {
         let ResolveReasoning {
             runtime,
-            prompt_bundle,
             event_recorder,
             turn_model,
             turn_reasoning,
@@ -99,14 +95,6 @@ impl AgentRunner {
         .filter(|effort| *effort != ReasoningEffortLevel::None);
         let reasoning_active = reasoning_effort
             .is_some_and(|effort| !matches!(effort, ReasoningEffortLevel::None | ReasoningEffortLevel::Unknown));
-        let capability_prefix_hash = crate::core::agent::hash_utils::PromptCapabilityIdentity::resolve(
-            self.provider_client.as_ref(),
-            turn_model,
-            reasoning_effort,
-            prompt_bundle.tool_snapshot.epoch,
-        )
-        .prefix_hash(prompt_bundle.request_envelope.prefix_hash());
-
         // Reasoning-effort-change advisory (Phase E4): a mid-task
         // change to the reasoning effort alters the request prefix,
         // which invalidates the provider prompt cache for the next
@@ -156,7 +144,6 @@ impl AgentRunner {
 
         Ok(ReasoningOutcome::Proceed(ReasoningSelection {
             reasoning_effort,
-            capability_prefix_hash,
             temperature,
             top_p_override,
             top_k_override,

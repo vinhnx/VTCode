@@ -8,7 +8,7 @@ mod retries;
 use continuation::ContinuationComputation;
 use prep::TextPreparationOutcome;
 
-impl<'a> TurnProcessingContext<'a> {
+impl<'a> TurnContext<'a> {
     pub(crate) async fn handle_text_response(
         &mut self,
         text: String,
@@ -99,10 +99,8 @@ impl<'a> TurnProcessingContext<'a> {
         }
 
         if let Some(hooks) = self.lifecycle_hooks {
-            let outcome = hooks
-                .run_stop(&prepared.final_text, self.harness_state.stop_hook_active)
-                .await?;
-            crate::agent::runloop::unified::turn::utils::render_hook_messages(self.renderer, &outcome.messages)?;
+            let outcome = hooks.run_stop(&prepared.final_text, self.harness_state.stop_hook_active).await;
+            crate::agent::runloop::unified::turn::utils::render_hook_messages(self.renderer, &outcome.messages);
             if let Some(reason) = outcome.block_reason {
                 if let Some(steering_outcome) = self.handle_final_boundary_steering().await? {
                     return Ok(steering_outcome);
@@ -154,7 +152,7 @@ impl<'a> TurnProcessingContext<'a> {
     }
 }
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     /// Replay steering before an early text-response exit so deferred controls
     /// cannot be cleared at the next turn boundary without taking effect.
     async fn steer_before_early_outcome(&mut self, outcome: TurnHandlerOutcome) -> anyhow::Result<TurnHandlerOutcome> {
@@ -171,15 +169,11 @@ impl TurnProcessingContext<'_> {
         loop {
             let history_len = self.working_history.len();
             let mut boundary_result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
-            let interrupted = {
-                let (mut loop_ctx, working_history) = self.as_turn_loop_context_with_history();
-                crate::agent::runloop::unified::turn::turn_loop_helpers::handle_steering_messages(
-                    &mut loop_ctx,
-                    working_history,
-                    &mut boundary_result,
-                )
-                .await?
-            };
+            let interrupted = crate::agent::runloop::unified::turn::turn_loop_helpers::handle_steering_messages(
+                self,
+                &mut boundary_result,
+            )
+            .await?;
             if interrupted {
                 return Ok(Some(TurnHandlerOutcome::Break(boundary_result)));
             }
@@ -220,7 +214,7 @@ impl TurnProcessingContext<'_> {
             .iter()
             .any(|message| matches!(message, vtcode_core::core::agent::steering::SteeringMessage::SteerStop));
         if stop_in_batch {
-            self.runtime_steering.set_cancellation_precedence(true);
+            self.runtime_steering.set_cancellation_precedence();
         }
         for message in pending {
             match message {
@@ -265,7 +259,7 @@ impl TurnProcessingContext<'_> {
             .iter()
             .any(|message| matches!(message, vtcode_core::core::agent::steering::SteeringMessage::SteerStop));
         if stop_in_batch {
-            self.runtime_steering.set_cancellation_precedence(true);
+            self.runtime_steering.set_cancellation_precedence();
         }
         for message in pending {
             match message {

@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 /// Including the file at compile time means the allowlist is always
 /// available — even in WASM / sandbox environments where reading a
 /// runtime file path would be a problem.
-pub(crate) const DEFAULT_ALLOWLIST_TOML: &str = include_str!("../data/network_allowlist.toml");
+const DEFAULT_ALLOWLIST_TOML: &str = include_str!("../data/network_allowlist.toml");
 
 /// Top-level allowlist document.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -218,13 +218,15 @@ impl NetworkAllowlist {
         out
     }
 
+    #[cfg(test)]
     /// Entries that the allowlist itself flags as `verify = true`. The
     /// agent can refuse to use these (or surface a warning) until the
     /// operator confirms.
-    pub fn unverified_entries(&self) -> Vec<&AllowlistEntry> {
+    fn unverified_entries(&self) -> Vec<&AllowlistEntry> {
         self.iter_entries().filter(|e| e.verify).collect()
     }
 
+    #[cfg(test)]
     /// All entries across every category, in source-file order. Local
     /// AI providers are excluded (no domain).
     fn iter_entries(&self) -> impl Iterator<Item = &AllowlistEntry> {

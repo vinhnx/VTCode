@@ -8,20 +8,20 @@ use vtcode_core::exec::events::VersionedThreadEvent;
 use vtcode_core::utils::file_utils::write_file_with_context_sync;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use crate::agent::runloop::slash_commands::{LogFormat, LogScope};
 
 const MAX_EVENTS_IN_MODAL: usize = 2000;
 const MAX_FIELD_DISPLAY_LEN: usize = 200;
 
 pub(crate) async fn handle_show_log_viewer(
-    ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     format: LogFormat,
     scope: LogScope,
     save: bool,
 ) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        ctx.renderer.line(
+    if !s.renderer.supports_inline_ui() {
+        s.renderer.line(
             MessageStyle::Error,
             "Log viewer requires inline UI mode. Run vtcode in a terminal to browse logs.",
         )?;
@@ -29,13 +29,13 @@ pub(crate) async fn handle_show_log_viewer(
     }
 
     let entries = match scope {
-        LogScope::Thread => read_from_memory(ctx.thread_handle)?,
+        LogScope::Thread => read_from_memory(&s.thread_handle)?,
         LogScope::All => {
             // The memory read is non-blocking; the disk scan does
             // `std::fs::read_dir` + per-file reads, so run it off the async
             // executor. See `# Blocking` docs in `src/agent/runloop/git.rs`.
-            let mut all_entries = read_from_memory(ctx.thread_handle)?;
-            let workspace = ctx.config.workspace.clone();
+            let mut all_entries = read_from_memory(&s.thread_handle)?;
+            let workspace = s.config.workspace.clone();
             let disk_entries = tokio::task::spawn_blocking(move || collect_disk_entries(&workspace))
                 .await
                 .context("log disk scan task panicked")?;
@@ -51,7 +51,7 @@ pub(crate) async fn handle_show_log_viewer(
     };
 
     if entries.is_empty() {
-        ctx.renderer.line(MessageStyle::Info, "No events recorded yet.")?;
+        s.renderer.line(MessageStyle::Info, "No events recorded yet.")?;
         return Ok(SlashCommandControl::Continue);
     }
 
@@ -61,8 +61,8 @@ pub(crate) async fn handle_show_log_viewer(
     };
 
     if save {
-        let path = save_log_file(&ctx.config.workspace, &formatted, format)?;
-        ctx.renderer
+        let path = save_log_file(&s.config.workspace, &formatted, format)?;
+        s.renderer
             .line(MessageStyle::Info, &format!("Session log saved to: {}", path.display()))?;
         return Ok(SlashCommandControl::Continue);
     }
@@ -96,7 +96,7 @@ pub(crate) async fn handle_show_log_viewer(
         }
     };
 
-    ctx.handle
+    s.handle
         .show_modal(format!("Session Log — {} events", entries.len()), vec![display_lines], None);
 
     Ok(SlashCommandControl::Continue)

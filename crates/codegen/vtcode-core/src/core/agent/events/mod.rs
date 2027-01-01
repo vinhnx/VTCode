@@ -7,10 +7,10 @@ pub use context::{ExecutionContextTracker, structured_item_completed_event, user
 pub use lifecycle::{
     SharedLifecycleEmitter, ToolOutputPayload, error_item_completed_event, file_change_completed_event,
     tool_invocation_completed_event, tool_invocation_updated_event, tool_output_completed_event,
-    tool_output_delta_event, tool_output_item_id, tool_output_payload_from_value, tool_output_started_event,
-    tool_output_updated_event, tool_started_event, with_subagent_ids,
+    tool_output_delta_event, tool_output_payload_from_value, tool_output_started_event, tool_output_updated_event,
+    tool_started_event, with_subagent_ids,
 };
-pub use recorder::{ActiveCommandHandle, ActiveToolHandle, ExecEventRecorder};
+pub(crate) use recorder::ExecEventRecorder;
 
 use crate::core::threads::{SubmissionId, ThreadRuntimeHandle};
 use crate::exec::events::{
@@ -18,7 +18,7 @@ use crate::exec::events::{
     EVENT_SCHEMA_VERSION, HarnessEventItem, HarnessEventKind, ItemCompletedEvent, ItemStartedEvent,
     ThreadCompactBoundaryEvent, ThreadCompletedEvent, ThreadCompletionSubtype, ThreadEvent, ThreadItem,
     ThreadItemDetails, ThreadStartedEvent, ToolOutcome, TurnBlockedEvent, TurnCompletedEvent, TurnFailedEvent,
-    TurnStartedEvent, Usage, VersionedThreadEvent, tool_outcome_from_status,
+    TurnStartedEvent, Usage, VersionedThreadEvent,
 };
 use anyhow::{Context, Result, anyhow};
 use parking_lot::Mutex;
@@ -286,7 +286,8 @@ impl SessionStoreSink {
     }
 
     /// Return the callback form used by the core event recorder.
-    pub fn event_sink(&self) -> EventSink {
+    #[cfg(test)]
+    pub(crate) fn event_sink(&self) -> EventSink {
         event_sink_for_state(Arc::clone(&self.state))
     }
 
@@ -860,7 +861,7 @@ fn serialized_event_size(event: &ThreadEvent, limit: usize) -> Result<usize> {
 }
 
 /// Combine two optional event sinks into one that fans out to both.
-pub fn combine_event_sinks(a: Option<EventSink>, b: Option<EventSink>) -> Option<EventSink> {
+pub(crate) fn combine_event_sinks(a: Option<EventSink>, b: Option<EventSink>) -> Option<EventSink> {
     match (a, b) {
         (None, None) => None,
         (Some(s), None) | (None, Some(s)) => Some(s),

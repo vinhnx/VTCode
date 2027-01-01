@@ -160,15 +160,8 @@ fn plan_synthesis_truncated_detects_unclosed_proposed_plan() {
     let truncated = uni::LLMResponse {
         content: Some("<proposed_plan>\n# Improve launch time\n## Steps\n1. Fix warmup -> src/main.rs".to_string()),
         model: "noop".to_string(),
-        tool_calls: None,
-        usage: None,
         finish_reason: uni::FinishReason::Length,
-        reasoning: None,
-        reasoning_details: None,
-        organization_id: None,
-        request_id: None,
-        tool_references: Vec::new(),
-        compaction: None,
+        ..Default::default()
     };
     assert!(
         plan_synthesis_was_truncated(&truncated),
@@ -178,15 +171,8 @@ fn plan_synthesis_truncated_detects_unclosed_proposed_plan() {
     let alternate_truncated = uni::LLMResponse {
         content: Some("<plan>\n# Improve launch time\n## Steps\n1. Fix warmup -> src/main.rs".to_string()),
         model: "noop".to_string(),
-        tool_calls: None,
-        usage: None,
         finish_reason: uni::FinishReason::Length,
-        reasoning: None,
-        reasoning_details: None,
-        organization_id: None,
-        request_id: None,
-        tool_references: Vec::new(),
-        compaction: None,
+        ..Default::default()
     };
     assert!(
         plan_synthesis_was_truncated(&alternate_truncated),
@@ -197,30 +183,16 @@ fn plan_synthesis_truncated_detects_unclosed_proposed_plan() {
     let complete = uni::LLMResponse {
         content: Some("<proposed_plan>\n# Title\n## Steps\n1. x\n</proposed_plan>".to_string()),
         model: "noop".to_string(),
-        tool_calls: None,
-        usage: None,
         finish_reason: uni::FinishReason::Length,
-        reasoning: None,
-        reasoning_details: None,
-        organization_id: None,
-        request_id: None,
-        tool_references: Vec::new(),
-        compaction: None,
+        ..Default::default()
     };
     assert!(!plan_synthesis_was_truncated(&complete), "closed <proposed_plan> must not be flagged as truncated");
 
     let alternate_complete = uni::LLMResponse {
         content: Some("<plan>\n# Title\n## Steps\n1. x\n</plan>".to_string()),
         model: "noop".to_string(),
-        tool_calls: None,
-        usage: None,
         finish_reason: uni::FinishReason::Length,
-        reasoning: None,
-        reasoning_details: None,
-        organization_id: None,
-        request_id: None,
-        tool_references: Vec::new(),
-        compaction: None,
+        ..Default::default()
     };
     assert!(!plan_synthesis_was_truncated(&alternate_complete), "closed <plan> must not be flagged as truncated");
 
@@ -228,15 +200,8 @@ fn plan_synthesis_truncated_detects_unclosed_proposed_plan() {
     let normal = uni::LLMResponse {
         content: Some("<proposed_plan>\n# Title\n</proposed_plan>".to_string()),
         model: "noop".to_string(),
-        tool_calls: None,
-        usage: None,
         finish_reason: uni::FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        organization_id: None,
-        request_id: None,
-        tool_references: Vec::new(),
-        compaction: None,
+        ..Default::default()
     };
     assert!(!plan_synthesis_was_truncated(&normal), "Stop-finished plan must not be flagged as truncated");
 }
@@ -285,15 +250,8 @@ async fn planning_synthesis_truncated_retries_with_compact_spec() {
             Ok(uni::LLMResponse {
                 content: Some(content),
                 model: request.model.clone(),
-                tool_calls: None,
-                usage: None,
                 finish_reason,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
         fn supported_models(&self) -> Vec<String> {
@@ -310,7 +268,7 @@ async fn planning_synthesis_truncated_retries_with_compact_spec() {
     backing.set_provider(Box::new(TruncateThenCompactProvider { calls: calls.clone() }));
 
     let mut history = vec![uni::Message::user("make a plan to improve launch time".to_string())];
-    run_turn_loop(&mut history, backing.turn_loop_context())
+    run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("turn loop must complete after condensing the truncated plan");
 

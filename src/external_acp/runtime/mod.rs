@@ -439,15 +439,8 @@ fn oneshot_json_payload(preset: &PresetSpec, turn: &OneShotTurn) -> serde_json::
     let response = LLMResponse {
         content: Some(turn.text.clone()),
         model: turn.model.clone(),
-        tool_calls: None,
-        usage: None,
         finish_reason: finish_reason(turn.stop_reason),
-        reasoning: None,
-        reasoning_details: None,
-        organization_id: None,
-        request_id: None,
-        tool_references: Vec::new(),
-        compaction: None,
+        ..Default::default()
     };
     json!({
         "response": response,

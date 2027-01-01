@@ -26,7 +26,7 @@ pub struct ItemTextDelta {
 }
 
 /// Borrowed text of an item that streams as plain text.
-pub(crate) fn streamed_text(item: &ThreadItem) -> Option<&String> {
+fn streamed_text(item: &ThreadItem) -> Option<&String> {
     match &item.details {
         ThreadItemDetails::AgentMessage(message) => Some(&message.text),
         ThreadItemDetails::Reasoning(reasoning) if reasoning.diagnostic.is_none() => Some(&reasoning.text),

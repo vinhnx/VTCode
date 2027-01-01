@@ -171,7 +171,7 @@ pub(super) async fn spool_output_if_needed(
     Ok(Some(path))
 }
 
-pub(super) fn tail_lines_streaming<'a>(text: &'a str, limit: usize) -> (SmallVec<[&'a str; 32]>, usize) {
+fn tail_lines_streaming<'a>(text: &'a str, limit: usize) -> (SmallVec<[&'a str; 32]>, usize) {
     if text.is_empty() {
         return (SmallVec::new(), 0);
     }

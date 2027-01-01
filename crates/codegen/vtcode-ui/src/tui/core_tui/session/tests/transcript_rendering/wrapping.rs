@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn wrap_line_keeps_explicit_blank_rows() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let line = make_styled_line(&session, "top\n\nbottom");
 
     let wrapped = session.wrap_line(line, 40);
@@ -12,7 +12,7 @@ fn wrap_line_keeps_explicit_blank_rows() {
 }
 #[test]
 fn wrap_line_prefers_word_boundaries_for_plain_text() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let line = make_styled_line(&session, "alpha beta gamma");
 
     let wrapped = session.wrap_line(line, 7);
@@ -22,7 +22,7 @@ fn wrap_line_prefers_word_boundaries_for_plain_text() {
 }
 #[test]
 fn wrap_line_keeps_words_intact_across_same_style_stream_chunks() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let style = ratatui_style_from_inline(&session.default_style(), None);
     let line = Line::from(vec![
         Span::styled("alpha be".to_string(), style),
@@ -36,7 +36,7 @@ fn wrap_line_keeps_words_intact_across_same_style_stream_chunks() {
 }
 #[test]
 fn wrap_line_keeps_list_continuation_aligned() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let line = make_styled_line(&session, "• alpha beta gamma");
 
     let wrapped = session.wrap_line(line, 8);
@@ -46,7 +46,7 @@ fn wrap_line_keeps_list_continuation_aligned() {
 }
 #[test]
 fn wrap_line_preserves_characters_wider_than_viewport() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let line = make_styled_line(&session, "你");
 
     let wrapped = session.wrap_line(line, 1);
@@ -56,7 +56,7 @@ fn wrap_line_preserves_characters_wider_than_viewport() {
 }
 #[test]
 fn wrap_line_discards_carriage_return_before_newline() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let line = make_styled_line(&session, "foo\r\nbar");
 
     let wrapped = session.wrap_line(line, 80);
@@ -66,7 +66,7 @@ fn wrap_line_discards_carriage_return_before_newline() {
 }
 #[test]
 fn tool_code_fence_markers_are_skipped() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.append_inline(
         InlineMessageKind::Tool,
         InlineSegment {

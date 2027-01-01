@@ -49,27 +49,6 @@ impl ErrorCode {
             Self::InitializationTimeout => "InitializationTimeout",
         }
     }
-
-    /// Returns a short, actionable guidance message suitable for display in the TUI.
-    pub fn user_guidance(&self) -> &'static str {
-        match self {
-            Self::ToolNotFound => "Check that the tool name is correct and the MCP provider is running.",
-            Self::ToolInvocationFailed => {
-                "The MCP tool returned an error. Check the tool's arguments and provider logs."
-            }
-            Self::ProviderNotFound => {
-                "Verify the provider name in vtcode.toml or .mcp.json matches a configured MCP server."
-            }
-            Self::ProviderUnavailable => "The MCP server may be down. Check that the command/endpoint is reachable.",
-            Self::SchemaInvalid => {
-                "The tool's input schema does not match expected format. Check the MCP server implementation."
-            }
-            Self::ConfigurationError => "Review the MCP section of vtcode.toml or .mcp.json for syntax errors.",
-            Self::InitializationTimeout => {
-                "The MCP server took too long to start. Increase startup_timeout_ms or check the server process."
-            }
-        }
-    }
 }
 
 impl fmt::Display for ErrorCode {
@@ -78,42 +57,11 @@ impl fmt::Display for ErrorCode {
     }
 }
 
-/// Helper to create a "tool not found" error
-///
-/// Error Code: MCP_E001
-pub fn tool_not_found(name: &str) -> anyhow::Error {
-    anyhow!("[{}] MCP tool '{}' not found", ErrorCode::ToolNotFound.code(), name)
-}
-
 /// Helper to create a "provider not found" error
 ///
 /// Error Code: MCP_E011
 pub fn provider_not_found(name: &str) -> anyhow::Error {
     anyhow!("[{}] MCP provider '{}' not found", ErrorCode::ProviderNotFound.code(), name)
-}
-
-/// Helper to create a "tool invocation failed" error
-///
-/// Error Code: MCP_E002
-pub fn tool_invocation_failed(provider: &str, tool: &str, reason: &str) -> anyhow::Error {
-    anyhow!(
-        "[{}] Failed to invoke tool '{}' on provider '{}': {}",
-        ErrorCode::ToolInvocationFailed.code(),
-        tool,
-        provider,
-        reason
-    )
-}
-
-/// Helper to create an "initialization timeout" error
-///
-/// Error Code: MCP_E032
-pub fn initialization_timeout(timeout_secs: u64) -> anyhow::Error {
-    anyhow!(
-        "[{}] MCP initialization timeout after {} seconds",
-        ErrorCode::InitializationTimeout.code(),
-        timeout_secs
-    )
 }
 
 #[cfg(test)]
@@ -136,31 +84,6 @@ mod tests {
         assert_eq!(ErrorCode::ToolNotFound.name(), "ToolNotFound");
         assert_eq!(ErrorCode::ProviderNotFound.name(), "ProviderNotFound");
         assert_eq!(ErrorCode::InitializationTimeout.name(), "InitializationTimeout");
-    }
-
-    #[test]
-    fn test_error_messages_with_codes() {
-        let err = tool_not_found("missing_tool");
-        let msg = err.to_string();
-        assert!(msg.contains("[MCP_E001]"));
-        assert!(msg.contains("missing_tool"));
-        assert!(msg.contains("not found"));
-
-        let err = provider_not_found("missing_provider");
-        let msg = err.to_string();
-        assert!(msg.contains("[MCP_E011]"));
-        assert!(msg.contains("missing_provider"));
-
-        let err = initialization_timeout(15);
-        let msg = err.to_string();
-        assert!(msg.contains("[MCP_E032]"));
-        assert!(msg.contains("15 seconds"));
-
-        let err = tool_invocation_failed("claude", vtcode_config::constants::tools::LIST_FILES, "timeout");
-        let msg = err.to_string();
-        assert!(msg.contains("[MCP_E002]"));
-        assert!(msg.contains(vtcode_config::constants::tools::LIST_FILES));
-        assert!(msg.contains("timeout"));
     }
 
     #[test]

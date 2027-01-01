@@ -125,7 +125,7 @@ async fn harness_preflight_rejects_non_allowlisted_hidden_tool() -> Result<()> {
 
     // `get_errors` is a registered, model-hidden builtin that is NOT in the
     // harness-dispatchable allowlist. Even the harness path must reject it,
-    // so registering a new `with_llm_visibility(false)` tool cannot silently
+    // so registering a new `hidden_from_llm(false)` tool cannot silently
     // widen the dispatchable surface.
     let err = registry
         .preflight_validate_harness_call(tools::GET_ERRORS, &json!({}))

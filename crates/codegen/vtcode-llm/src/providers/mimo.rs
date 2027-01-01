@@ -78,10 +78,6 @@ impl OpenAiCompatSpec for MimoSpec {
         }
     }
 
-    fn api_key_env(core: &OpenAiCompatCore<Self>) -> &'static str {
-        auth_method(core).env_key()
-    }
-
     fn listed_models(core: &OpenAiCompatCore<Self>) -> &'static [&'static str] {
         match auth_method(core) {
             MiMoAuthMethod::PayAsYouGo | MiMoAuthMethod::Unknown => models::mimo::PAYG_MODELS,

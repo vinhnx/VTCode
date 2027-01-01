@@ -121,7 +121,7 @@ pub(super) fn loading_marker_row(
     tone: gpui_kit::Hsla,
     cx: &App,
 ) -> AnyElement {
-    loading_marker_row_inner(id, text, tone, None, cx)
+    loading_marker_row_inner(id, text, tone, cx)
 }
 
 /// Full-width loading row with an explicit leading spinner, for rows
@@ -131,20 +131,16 @@ pub(super) fn loading_marker_row_inner(
     id: impl Into<gpui_kit::ElementId>,
     text: impl Into<gpui_kit::SharedString>,
     tone: gpui_kit::Hsla,
-    leading: Option<(Spinner, gpui_kit::Hsla)>,
     cx: &App,
 ) -> AnyElement {
     let (resting, highlight) = shimmer_tones(tone, cx);
     // `Marker` builds its own `ShimmerText`, so the band arrives through the
     // shimmer style and the glyph tone through `MarkerContent` (which is
     // `Styled`). Setting either on the outer marker alone would be dropped.
-    let mut marker = Marker::new()
+    let marker = Marker::new()
         .loading(true)
         .with_loading_style(MarkerLoadingStyle::Shimmer)
         .with_shimmer_style(ShimmerStyle::new().highlight_color(highlight));
-    if let Some((spinner, spinner_tone)) = leading {
-        marker = marker.icon(MarkerIcon::new().child(spinner)).text_color(spinner_tone);
-    }
     div()
         .id(id)
         .test_support()

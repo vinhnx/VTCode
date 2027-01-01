@@ -15,7 +15,6 @@ use crate::error::{ErrorCategory, VtCodeError};
 use crate::retry_after::retry_after_from_llm_metadata;
 use crate::tools::registry::ToolExecutionError;
 use crate::tools::tool_intent::is_command_tool;
-use crate::tools::unified_error::UnifiedToolError;
 use vtcode_commons::llm::LLMError;
 use vtcode_commons::misconfiguration::detect_misconfiguration;
 
@@ -48,7 +47,7 @@ pub fn retry_after_exceeds_limit(error: &anyhow::Error) -> bool {
 /// Longest task-retry count any surface honors: six sends in all, the cap the
 /// main turn loop applies to the same setting. An unbounded count turns a
 /// persistent rate limit into an hours-long retry loop.
-pub const MAX_TASK_RETRIES: u32 = 5;
+pub(crate) const MAX_TASK_RETRIES: u32 = 5;
 
 /// The backoff for resending work that failed on a transient provider error.
 ///
@@ -74,10 +73,6 @@ pub trait RetryPolicyCoreExt {
     fn decision_for_anyhow(&self, error: &anyhow::Error, attempt_index: u32, tool_name: Option<&str>) -> RetryDecision;
 
     fn decision_for_llm_error(&self, error: &LLMError, attempt_index: u32) -> RetryDecision;
-
-    fn decision_for_tool_error(&self, error: &UnifiedToolError, attempt_index: u32) -> RetryDecision;
-
-    fn decision_for_tool_execution_error(&self, error: &ToolExecutionError, attempt_index: u32) -> RetryDecision;
 
     /// Classify a `VtCodeError` failure into a typed [`RetryStep`].
     ///
@@ -116,22 +111,6 @@ impl RetryPolicyCoreExt for RetryPolicy {
         if let Some(llm_error) = error.downcast_ref::<LLMError>() {
             return self.decision_for_llm_error(llm_error, attempt_index);
         }
-        if let Some(tool_error) = error.downcast_ref::<UnifiedToolError>() {
-            let category = tool_error.category();
-            if detect_misconfiguration(category, &unified_tool_text(tool_error)).is_some() {
-                return misconfiguration_decision(category, None);
-            }
-            // Preserve fallback tool name for command-timeout rule.
-            let effective_tool = tool_name.or_else(|| {
-                tool_error
-                    .debug_context
-                    .as_ref()
-                    .map(|ctx| ctx.tool_name.as_str())
-                    .filter(|name| !name.is_empty())
-            });
-            return decision_for_category_with_tool(self, category, attempt_index, None, effective_tool);
-        }
-
         let category = vtcode_commons::classify_anyhow_error(error);
         let message = format!("{error:#}");
         if detect_misconfiguration(category, &message).is_some() {
@@ -147,40 +126,6 @@ impl RetryPolicyCoreExt for RetryPolicy {
             return misconfiguration_decision(category, retry_after);
         }
         decision_for_category_with_tool(self, category, attempt_index, retry_after, None)
-    }
-
-    fn decision_for_tool_error(&self, error: &UnifiedToolError, attempt_index: u32) -> RetryDecision {
-        let category = error.category();
-        if detect_misconfiguration(category, &unified_tool_text(error)).is_some() {
-            return misconfiguration_decision(category, None);
-        }
-        let tool_name = error
-            .debug_context
-            .as_ref()
-            .map(|ctx| ctx.tool_name.as_str())
-            .filter(|tool_name| !tool_name.is_empty());
-        decision_for_category_with_tool(self, category, attempt_index, None, tool_name)
-    }
-
-    fn decision_for_tool_execution_error(&self, error: &ToolExecutionError, attempt_index: u32) -> RetryDecision {
-        if error.patch_failure.is_some() {
-            return RetryDecision {
-                category: error.category,
-                retryable: false,
-                delay: None,
-                retry_after: None,
-            };
-        }
-        if detect_misconfiguration(error.category, &tool_execution_text(error)).is_some() {
-            return misconfiguration_decision(error.category, error.retry_after());
-        }
-        decision_for_category_with_tool(
-            self,
-            error.category,
-            attempt_index,
-            error.retry_after(),
-            Some(error.tool_name.as_str()),
-        )
     }
 
     fn step_for_vtcode_error(&self, error: VtCodeError, attempt_index: u32, tool_name: Option<&str>) -> RetryStep {
@@ -269,15 +214,6 @@ fn misconfiguration_decision(category: ErrorCategory, retry_after: Option<Durati
 /// retry can contend for locks or duplicate side effects.
 pub(crate) fn is_non_retryable_command_timeout(category: ErrorCategory, tool_name: Option<&str>) -> bool {
     matches!(category, ErrorCategory::Timeout) && tool_name.is_some_and(is_command_tool)
-}
-
-fn unified_tool_text(error: &UnifiedToolError) -> String {
-    let mut text = error.user_message.clone();
-    if let Some(source) = error.source.as_ref() {
-        text.push('\n');
-        text.push_str(&format!("{source:#}"));
-    }
-    text
 }
 
 fn tool_execution_text(error: &ToolExecutionError) -> String {
@@ -440,7 +376,7 @@ mod tests {
     #[test]
     fn non_retryable_categories_stop_immediately() {
         let policy = RetryPolicy::from_retries(2, Duration::from_secs(1), Duration::from_secs(8), 2.0);
-        let err = VtCodeError::security(ErrorCode::PermissionDenied, "blocked by policy");
+        let err = VtCodeError::new(ErrorCategory::PolicyViolation, ErrorCode::PermissionDenied, "blocked by policy");
 
         let decision = policy.decision_for_vtcode_error(&err, 0, None);
         assert_eq!(decision.category, ErrorCategory::PolicyViolation);
@@ -564,30 +500,6 @@ mod tests {
         ] {
             assert!(is_command_tool(alias), "expected {alias} to be a command tool");
         }
-    }
-
-    #[test]
-    fn typed_tool_timeout_for_command_tools_is_not_retryable() {
-        let policy = RetryPolicy::from_retries(2, Duration::from_secs(1), Duration::from_secs(8), 2.0);
-        let err = UnifiedToolError::new(crate::tools::unified_error::UnifiedErrorKind::Timeout, "timed out")
-            .with_tool_name(tools::RUN_PTY_CMD);
-
-        let decision = policy.decision_for_tool_error(&err, 0);
-        assert_eq!(decision.category, ErrorCategory::Timeout);
-        assert!(!decision.retryable);
-    }
-
-    #[test]
-    fn anyhow_typed_tool_timeout_uses_fallback_tool_name() {
-        let policy = RetryPolicy::from_retries(2, Duration::from_secs(1), Duration::from_secs(8), 2.0);
-        let err = anyhow::Error::new(UnifiedToolError::new(
-            crate::tools::unified_error::UnifiedErrorKind::Timeout,
-            "timed out",
-        ));
-
-        let decision = policy.decision_for_anyhow(&err, 0, Some(tools::RUN_PTY_CMD));
-        assert_eq!(decision.category, ErrorCategory::Timeout);
-        assert!(!decision.retryable);
     }
 
     #[test]

@@ -1,3 +1,5 @@
+use crate::instructions::discover_instruction_sources;
+use crate::instructions::instruction_source_label;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -9,8 +11,7 @@ use super::matching::{RulePattern, pattern_matches_candidate};
 use super::types::MatchCandidate;
 use super::{
     InstructionDiscoveryOptions, InstructionScope, InstructionSegment, InstructionSource, InstructionSourceKind,
-    discover_instruction_sources, extract_instruction_highlights, format_instruction_path, instruction_source_label,
-    read_instruction_bundle,
+    extract_instruction_highlights, format_instruction_path, read_instruction_bundle,
 };
 
 fn write_doc(dir: &Path, content: &str) -> Result<PathBuf> {

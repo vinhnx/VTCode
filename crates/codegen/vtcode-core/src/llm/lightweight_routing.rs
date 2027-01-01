@@ -275,7 +275,7 @@ pub fn resolve_api_key_for_model_route(route: &ModelRoute, runtime_config: &Runt
 }
 
 /// Resolve a lightweight route key using the configured secure-storage mode.
-pub fn resolve_api_key_for_model_route_with_mode(
+pub(crate) fn resolve_api_key_for_model_route_with_mode(
     route: &ModelRoute,
     runtime_config: &RuntimeAgentConfig,
     storage_mode: AuthCredentialsStoreMode,
@@ -377,7 +377,7 @@ fn catalog_lightweight_model(provider: Provider, active_model: &str) -> Option<S
         && let Some(target) = entry.lightweight_model
         && !target.trim().is_empty()
     {
-        return Some(normalize_catalog_target(provider, target));
+        return Some(normalize_catalog_target(target));
     }
 
     if let Ok(model_id) = active_model.parse::<ModelId>() {
@@ -395,7 +395,7 @@ fn catalog_lightweight_model(provider: Provider, active_model: &str) -> Option<S
     None
 }
 
-fn normalize_catalog_target(_provider: Provider, target: &str) -> String {
+fn normalize_catalog_target(target: &str) -> String {
     target.trim().to_string()
 }
 

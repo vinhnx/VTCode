@@ -4,7 +4,7 @@ use super::*;
 async fn plan_mode_pseudo_tool_call_markup_is_stripped_and_reprompts_once() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let outcome = ctx
         .handle_text_response(BROKEN_MARKUP_RESPONSE.to_string(), Vec::new(), None, None, false)
@@ -43,7 +43,7 @@ async fn plan_mode_pseudo_tool_call_markup_is_stripped_and_reprompts_once() {
 async fn plan_mode_pseudo_tool_call_reprompt_is_bounded() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     for _ in 0..crate::agent::runloop::unified::planning_workflow_state::MAX_PLAN_PSEUDO_TOOL_CALL_REPROMPTS {
         ctx.plan_session.mark_plan_pseudo_tool_call_reprompt_used();
     }
@@ -71,7 +71,7 @@ async fn plan_mode_pseudo_tool_call_reprompt_is_bounded() {
 #[tokio::test]
 async fn build_mode_pseudo_tool_call_markup_keeps_existing_behavior() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let outcome = ctx
         .handle_text_response(BROKEN_MARKUP_RESPONSE.to_string(), Vec::new(), None, None, false)

@@ -179,7 +179,7 @@ pub fn build_runtime_agent_config(
 
 /// Resolve the checkpointing storage directory, joining relative paths against
 /// the workspace root. Returns `None` if no storage directory is configured.
-pub fn resolve_checkpointing_storage_dir(workspace: &Path, storage_dir: Option<&str>) -> Option<PathBuf> {
+pub(crate) fn resolve_checkpointing_storage_dir(workspace: &Path, storage_dir: Option<&str>) -> Option<PathBuf> {
     storage_dir.map(PathBuf::from).map(|candidate| {
         if candidate.is_absolute() {
             candidate
@@ -383,9 +383,8 @@ mod tests {
         config.provider_overrides.insert(
             "openai".to_owned(),
             vtcode_config::core::ProviderOverrideConfig {
-                models: Vec::new(),
-                base_url: None,
                 api_key_env: Some("CORP_OPENAI_SECRET".to_owned()),
+                ..Default::default()
             },
         );
 

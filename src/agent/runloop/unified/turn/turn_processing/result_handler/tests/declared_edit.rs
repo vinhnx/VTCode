@@ -14,7 +14,7 @@ async fn drive_tool_calls(
     modified: &mut BTreeSet<std::path::PathBuf>,
     assistant_text: &str,
 ) {
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     handle_turn_processing_result(HandleTurnProcessingResultParams {
         ctx: &mut ctx,
         processing_result: TurnProcessingResult::ToolCalls {
@@ -39,7 +39,7 @@ async fn drive_text(
     modified: &mut BTreeSet<std::path::PathBuf>,
     text: &str,
 ) {
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     handle_turn_processing_result(HandleTurnProcessingResultParams {
         ctx: &mut ctx,
         processing_result: TurnProcessingResult::TextResponse {
@@ -67,17 +67,13 @@ async fn tool_calls_with_declaration_arms_declared_edit() {
 
     drive_tool_calls(&mut backing, &mut tracker, &mut modified, "mapping the card").await;
     assert!(
-        backing
-            .turn_processing_context()
-            .harness_state
-            .declared_edit_pending()
-            .is_none(),
+        backing.turn_context().harness_state.declared_edit_pending().is_none(),
         "research chatter must not arm enforcement"
     );
 
     drive_tool_calls(&mut backing, &mut tracker, &mut modified, "now applying the spacing fixes").await;
     let pending = backing
-        .turn_processing_context()
+        .turn_context()
         .harness_state
         .declared_edit_pending()
         .expect("declaration arms enforcement");
@@ -93,11 +89,7 @@ async fn declaration_arming_requires_approved_execution() {
 
     drive_tool_calls(&mut backing, &mut tracker, &mut modified, "now applying the spacing fixes").await;
     assert!(
-        backing
-            .turn_processing_context()
-            .harness_state
-            .declared_edit_pending()
-            .is_none(),
+        backing.turn_context().harness_state.declared_edit_pending().is_none(),
         "ordinary turns never arm declared-edit enforcement"
     );
 }
@@ -130,17 +122,13 @@ async fn recovery_synthesis_does_not_lend_the_valve() {
 
     drive_tool_calls(&mut backing, &mut tracker, &mut modified, "now applying the spacing fixes").await;
     {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.activate_recovery("loop detector");
         assert!(ctx.consume_recovery_pass());
     }
     drive_text(&mut backing, &mut tracker, &mut modified, "summary of gathered evidence").await;
     assert!(
-        backing
-            .turn_processing_context()
-            .harness_state
-            .declared_edit_pending()
-            .is_some(),
+        backing.turn_context().harness_state.declared_edit_pending().is_some(),
         "recovery synthesis must not launder a pending declaration"
     );
 }
@@ -153,22 +141,11 @@ async fn text_answer_without_declaration_clears_pending_edit() {
     let mut modified = BTreeSet::new();
 
     drive_text(&mut backing, &mut tracker, &mut modified, "now applying the spacing fixes").await;
-    assert!(
-        backing
-            .turn_processing_context()
-            .harness_state
-            .declared_edit_pending()
-            .is_some(),
-        "text-only declaration arms"
-    );
+    assert!(backing.turn_context().harness_state.declared_edit_pending().is_some(), "text-only declaration arms");
 
     drive_text(&mut backing, &mut tracker, &mut modified, "checking one more alignment detail first").await;
     assert!(
-        backing
-            .turn_processing_context()
-            .harness_state
-            .declared_edit_pending()
-            .is_none(),
+        backing.turn_context().harness_state.declared_edit_pending().is_none(),
         "a text-only answer without a declaration is the pressure valve"
     );
 }

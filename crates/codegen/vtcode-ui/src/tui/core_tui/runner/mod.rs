@@ -3,122 +3,15 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use ratatui::{Terminal, backend::CrosstermBackend};
-use tokio::sync::mpsc::{Receiver, UnboundedReceiver, UnboundedSender};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio_util::sync::CancellationToken;
 
 use crate::tui::config::types::UiSurfacePreference;
 use crate::tui::options::FullscreenInteractionSettings;
 use crate::tui::ui::tui::log::{LOG_QUEUE_CAPACITY, clear_tui_log_sender, register_tui_log_sender, set_log_theme_name};
 
-use crate::tui::core_tui::types::{EventCallback, EventCallbackRef};
-
-pub trait TuiCommand {
-    fn is_suspend_event_loop(&self) -> bool;
-    fn is_resume_event_loop(&self) -> bool;
-    fn is_clear_input_queue(&self) -> bool;
-    fn is_force_redraw(&self) -> bool;
-    fn is_stop_event_stream(&self) -> bool;
-    fn is_start_event_stream(&self) -> bool;
-
-    /// Merge `next` into `self` when both are adjacent transcript appends.
-    ///
-    /// The drain loop uses this to paint a burst of streamed lines in one frame
-    /// instead of one frame per `MAX_COMMANDS_PER_TURN` slice. Returns `Ok(())`
-    /// when `next` was absorbed, or `Err(next)` unchanged otherwise. The default
-    /// keeps every command distinct.
-    fn absorb_transcript_append(&mut self, next: Self) -> Result<(), Self>
-    where
-        Self: Sized,
-    {
-        Err(next)
-    }
-}
-
-pub trait TuiSessionDriver {
-    type Command: TuiCommand;
-    type Event;
-
-    fn handle_command(&mut self, command: Self::Command);
-    fn handle_event(
-        &mut self,
-        event: crossterm::event::Event,
-        events: &UnboundedSender<Self::Event>,
-        callback: Option<EventCallbackRef<'_, Self::Event>>,
-    );
-    fn handle_tick(&mut self);
-    /// Whether the session needs active-rate ticks (animations or transient
-    /// expiries pending). The drive loop uses this to extend active-mode
-    /// ticking independently of recent user input, so truly idle sessions rest
-    /// instead of polling. Input, commands, and crossterm events always render
-    /// immediately regardless of this flag. Hidden sessions (see
-    /// [`Self::is_terminal_visible`]) must return `false`: no frame can be
-    /// observed, so active-rate ticking only burns CPU.
-    fn needs_animation_tick(&self) -> bool;
-    fn render(&mut self, frame: &mut ratatui::Frame<'_>);
-    fn take_redraw(&mut self) -> bool;
-    /// Whether the terminal view may currently be observable.
-    ///
-    /// Fail-visible: sessions default to `true`. The drive loop skips frame
-    /// draws while this is `false` but keeps processing input and commands.
-    fn is_terminal_visible(&self) -> bool;
-    fn use_steady_cursor(&self) -> bool;
-    fn is_hovering_link(&self) -> bool;
-    fn is_selecting_text(&self) -> bool;
-    fn should_exit(&self) -> bool;
-    fn request_exit(&mut self);
-    fn mark_dirty(&mut self);
-    fn update_terminal_title(&mut self);
-    fn attach_program_status_terminal(&mut self);
-    fn flush_program_status(&mut self);
-    fn shutdown_program_status(&mut self);
-    fn attach_program_resume_terminal(&mut self);
-    fn flush_program_resume(&mut self);
-    fn reannounce_program_resume(&mut self);
-    fn forget_terminal_title(&mut self);
-    fn clear_terminal_title(&mut self);
-    fn is_running_activity(&self) -> bool;
-    fn has_status_spinner(&self) -> bool;
-    fn thinking_spinner_active(&self) -> bool;
-    fn has_active_navigation_ui(&self) -> bool;
-    fn apply_coalesced_scroll(&mut self, line_delta: i32);
-    fn set_show_logs(&mut self, show: bool);
-    fn set_active_pty_sessions(&mut self, sessions: Option<std::sync::Arc<std::sync::atomic::AtomicUsize>>);
-    fn set_workspace_root(&mut self, root: Option<std::path::PathBuf>);
-    fn set_log_receiver(&mut self, receiver: Receiver<crate::tui::core_tui::log::LogEntry>);
-    fn set_fullscreen_active(&mut self, active: bool);
-    fn set_fullscreen_interaction(&mut self, config: FullscreenInteractionSettings);
-    fn set_preview_callback(&mut self, callback: Option<PreviewCallback>);
-}
-
-impl TuiCommand for crate::tui::core_tui::types::InlineCommand {
-    fn is_suspend_event_loop(&self) -> bool {
-        matches!(self, crate::tui::core_tui::types::InlineCommand::SuspendEventLoop)
-    }
-
-    fn is_resume_event_loop(&self) -> bool {
-        matches!(self, crate::tui::core_tui::types::InlineCommand::ResumeEventLoop)
-    }
-
-    fn is_clear_input_queue(&self) -> bool {
-        matches!(self, crate::tui::core_tui::types::InlineCommand::ClearInputQueue)
-    }
-
-    fn is_force_redraw(&self) -> bool {
-        matches!(self, crate::tui::core_tui::types::InlineCommand::ForceRedraw)
-    }
-
-    fn is_stop_event_stream(&self) -> bool {
-        matches!(self, crate::tui::core_tui::types::InlineCommand::StopEventStream)
-    }
-
-    fn is_start_event_stream(&self) -> bool {
-        matches!(self, crate::tui::core_tui::types::InlineCommand::StartEventStream)
-    }
-
-    fn absorb_transcript_append(&mut self, next: Self) -> Result<(), Self> {
-        self.absorb_append(next)
-    }
-}
+use crate::tui::core_tui::app::AppSession;
+use crate::tui::core_tui::types::{InlineCommand, InlineEvent, InlineEventCallback};
 
 use super::types::FocusChangeCallback;
 pub(crate) use super::types::PreviewCallback;
@@ -234,8 +127,8 @@ impl TerminalModeRestoreGuard {
     }
 
     fn restore(&mut self) -> Result<()> {
-        if let Some(state) = self.state.take() {
-            restore_terminal_modes(&state)?;
+        if self.state.take().is_some() {
+            restore_terminal_modes()?;
         }
         Ok(())
     }
@@ -255,12 +148,12 @@ impl Drop for TerminalModeRestoreGuard {
     }
 }
 
-pub(crate) struct TuiOptions<E> {
+pub(crate) struct TuiOptions {
     pub(crate) surface_preference: UiSurfacePreference,
     pub(crate) inline_rows: u16,
     pub(crate) show_logs: bool,
     pub(crate) log_theme: Option<String>,
-    pub(crate) event_callback: Option<EventCallback<E>>,
+    pub(crate) event_callback: Option<InlineEventCallback>,
     pub(crate) focus_callback: Option<FocusChangeCallback>,
     pub(crate) active_pty_sessions: Option<std::sync::Arc<std::sync::atomic::AtomicUsize>>,
     pub(crate) input_activity_counter: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
@@ -270,16 +163,12 @@ pub(crate) struct TuiOptions<E> {
     pub(crate) preview_callback: Option<PreviewCallback>,
 }
 
-pub(crate) async fn run_tui<S, F>(
-    mut commands: UnboundedReceiver<S::Command>,
-    events: UnboundedSender<S::Event>,
-    options: TuiOptions<S::Event>,
-    make_session: F,
-) -> Result<()>
-where
-    S: TuiSessionDriver,
-    F: FnOnce(u16) -> S,
-{
+pub(crate) async fn run_tui(
+    mut commands: UnboundedReceiver<InlineCommand>,
+    events: UnboundedSender<InlineEvent>,
+    options: TuiOptions,
+    make_session: impl FnOnce(u16) -> AppSession,
+) -> Result<()> {
     // Create a guard to mark TUI as initialized during the session
     // This ensures the panic hook knows to restore terminal state
     let _panic_guard = crate::tui::ui::tui::panic_hook::TuiPanicGuard::new();
@@ -290,11 +179,11 @@ where
     let surface = TerminalSurface::detect(options.surface_preference, options.inline_rows)?;
     set_log_theme_name(options.log_theme.clone());
     let mut session = make_session(surface.rows());
-    session.attach_program_status_terminal();
-    session.attach_program_resume_terminal();
+    session.program_status.attach_terminal();
+    session.program_resume.attach_terminal();
     session.set_preview_callback(options.preview_callback);
-    session.set_show_logs(options.show_logs);
-    session.set_active_pty_sessions(options.active_pty_sessions);
+    session.show_logs = options.show_logs;
+    session.active_pty_sessions = options.active_pty_sessions;
     session.set_workspace_root(options.workspace_root.clone());
     session.set_fullscreen_active(surface.use_alternate());
     session.set_fullscreen_interaction(options.fullscreen);
@@ -394,7 +283,7 @@ where
     )
     .await;
 
-    session.shutdown_program_status();
+    session.program_status.shutdown();
 
     // Gracefully shutdown the event loop (may already be stopped by StopEventStream)
     event_stream.shutdown().await;

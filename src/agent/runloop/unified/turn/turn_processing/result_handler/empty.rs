@@ -5,7 +5,7 @@ use super::*;
 /// Handle a turn that produced no actionable output: advance or exhaust
 /// the recovery pass according to the classified failure shape.
 pub(super) async fn handle_empty_result(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     facts: crate::agent::runloop::unified::turn::context::NoOutputFacts,
 ) -> Result<TurnHandlerOutcome> {
     if ctx.is_recovery_active() && ctx.recovery_pass_used() {

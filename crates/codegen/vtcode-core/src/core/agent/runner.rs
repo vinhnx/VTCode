@@ -562,13 +562,13 @@ impl AgentRunner {
     }
 
     /// Enable or disable console output for this runner.
-    pub fn set_quiet(&mut self, quiet: bool) {
-        self.quiet = quiet;
+    pub fn set_quiet(&mut self) {
+        self.quiet = true;
     }
 
     /// Configure the loop detector for subagent mode with tighter read-only
     /// budgets and earlier navigation streak intervention.
-    pub fn set_subagent_mode(&self, is_subagent: bool) {
+    pub(crate) fn set_subagent_mode(&self, is_subagent: bool) {
         self.loop_detector.lock().set_subagent_mode(is_subagent);
     }
 
@@ -576,7 +576,7 @@ impl AgentRunner {
     /// so it needs the dedicated file-read tools, and its loop detector must
     /// not expect an edit or command between reads. Call this before building
     /// the child's tool definitions.
-    pub fn set_read_only_child(&mut self) {
+    pub(crate) fn set_read_only_child(&mut self) {
         self.session_tools_config.surface = crate::tools::handlers::SessionSurface::ReadOnlyChild;
         self.loop_detector.lock().set_read_only_agent();
     }
@@ -586,7 +586,7 @@ impl AgentRunner {
     /// the model. Used to enable nested delegation: the attached controller
     /// carries the child-scoped depth so the depth check in `spawn_with_spec`
     /// still governs grandchild spawns.
-    pub fn set_subagent_controller(&self, controller: Arc<crate::subagents::SubagentController>) {
+    pub(crate) fn set_subagent_controller(&self, controller: Arc<crate::subagents::SubagentController>) {
         self.tool_registry.set_subagent_controller(controller);
     }
 
@@ -597,14 +597,14 @@ impl AgentRunner {
 
     /// Opt in to publishing history at turn and tool-call boundaries, for an
     /// owner that reads [`Self::thread_handle`] while the run is in progress.
-    pub fn set_publish_live_history(&self, enabled: bool) {
-        self.publish_live_history.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    pub(crate) fn set_publish_live_history(&self) {
+        self.publish_live_history.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Publish in-run history to the thread handle when an owner opted in.
     /// Called at turn and tool-call boundaries; finalize always publishes
     /// the end of the run.
-    pub(crate) fn publish_history(&self, messages: &[crate::llm::provider::Message]) {
+    fn publish_history(&self, messages: &[crate::llm::provider::Message]) {
         if self.publish_live_history.load(std::sync::atomic::Ordering::Relaxed) {
             self.thread_handle.replace_messages(messages.to_vec());
         }
@@ -612,23 +612,23 @@ impl AgentRunner {
 
     /// Take back the steering receiver after a run so an embedding owner can
     /// drain steers that arrived after the final poll.
-    pub fn take_steering_receiver(&self) -> Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>> {
+    pub(crate) fn take_steering_receiver(&self) -> Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>> {
         self.steering_receiver.lock().take()
     }
 
     /// Take follow-ups the last run admitted but never applied to history,
     /// oldest first, so the owner can redeliver them exactly once.
-    pub fn take_undelivered_follow_ups(&self) -> Vec<String> {
+    pub(crate) fn take_undelivered_follow_ups(&self) -> Vec<String> {
         std::mem::take(&mut *self.undelivered_follow_ups.lock())
     }
 
     /// Clone the underlying thread handle so callers can capture snapshots.
-    pub fn thread_handle(&self) -> ThreadRuntimeHandle {
+    pub(crate) fn thread_handle(&self) -> ThreadRuntimeHandle {
         self.thread_handle.clone()
     }
 
     /// Workspace root this runner operates within.
-    pub fn workspace(&self) -> &Path {
+    pub(crate) fn workspace(&self) -> &Path {
         &self._workspace
     }
 
@@ -658,17 +658,17 @@ impl AgentRunner {
     }
 
     /// Override the tool definitions used for LLM requests instead of the default registry projection.
-    pub fn set_tool_definitions_override(&mut self, definitions: Vec<uni_provider::ToolDefinition>) {
+    pub(crate) fn set_tool_definitions_override(&mut self, definitions: Vec<uni_provider::ToolDefinition>) {
         *self.tool_definitions_override.write() = Some(definitions);
     }
 
     /// Set an argument transformer applied to tool calls before validation and execution.
-    pub fn set_tool_arg_transform(&mut self, transform: ToolArgTransform) {
+    pub(crate) fn set_tool_arg_transform(&mut self, transform: ToolArgTransform) {
         self.tool_arg_transform = Some(transform);
     }
 
     /// Restrict skill child execution using live trusted registration metadata.
-    pub fn restrict_to_local_tools(&mut self) {
+    pub(crate) fn restrict_to_local_tools(&mut self) {
         self.local_tools_only = true;
     }
 

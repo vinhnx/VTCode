@@ -55,11 +55,7 @@ impl ToolRegistry {
         // Seed default permissions from tool metadata when policy manager is present
         let policy_seeds = {
             let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-            assembly
-                .policy_seed_metadata()
-                .iter()
-                .map(|(name, metadata)| (name.clone(), metadata.clone()))
-                .collect::<Vec<_>>()
+            assembly.policy_seeds().to_vec()
         };
         let policy_arc = self.policy_gateway.tool_policy_arc();
         let mut seeds_to_apply: Vec<(String, ToolPolicy)> = Vec::new();
@@ -69,11 +65,9 @@ impl ToolRegistry {
                 Some(guard) => guard,
                 None => return,
             };
-            for (name, metadata) in &policy_seeds {
-                if let Some(default_policy) = metadata.default_permission() {
-                    if matches!(policy_guard.get_policy(name), ToolPolicy::Prompt) {
-                        seeds_to_apply.push((name.clone(), default_policy.clone()));
-                    }
+            for (name, default_policy) in policy_seeds {
+                if matches!(policy_guard.get_policy(&name), ToolPolicy::Prompt) {
+                    seeds_to_apply.push((name, default_policy));
                 }
             }
         }

@@ -1,9 +1,13 @@
-use super::cgp::{CanBuildProvider, CanDescribeProvider, register_builtin_cgp_providers};
-use super::model_resolver::{ModelResolver, heuristic_provider_from_model};
+use super::model_resolver::ModelResolver;
 use super::provider::{LLMError, LLMProvider};
+use super::providers::{
+    AnthropicProvider, CopilotProvider, DeepSeekProvider, GeminiProvider, HuggingFaceProvider, LlamaCppProvider,
+    LmStudioProvider, MergeGatewayProvider, MetaProvider, MiMoProvider, MinimaxProvider, MistralProvider,
+    MoonshotProvider, NvidiaProvider, OllamaProvider, OpenAIProvider, OpenResponsesProvider, OpenRouterProvider,
+    QwenProvider, StepFunProvider, VercelProvider, XAIProvider, ZAIProvider,
+};
 use hashbrown::HashMap;
 use vtcode_commons::ctx_err;
-use vtcode_config::core::{ModelConfig, PromptCachingConfig};
 use vtcode_config::models::Provider;
 use vtcode_llm::providers::CustomProviderBackendRouter;
 use vtcode_llm::providers::openai::CustomProviderAuthHandle;
@@ -33,31 +37,75 @@ fn resolve_custom_provider_api_key(
         .or_else(|| (!command_auth_configured).then(|| std::env::var(api_key_env).ok()).flatten())
 }
 
-const BUILTIN_PROVIDER_KEYS: &[&str] = &[
-    "openai",
-    "anthropic",
-    "gemini",
-    "copilot",
-    "deepseek",
-    "meta",
-    "openrouter",
-    "ollama",
-    "ollama-cloud",
-    "lmstudio",
-    "llamacpp",
-    "moonshot",
-    "zai",
-    "minimax",
-    "mimo",
-    "mistral",
-    "huggingface",
-    "openresponses",
-    "qwen",
-    "stepfun",
-    "xai",
-    "nvidia",
-    "merge-gateway",
-    "vercel",
+/// Build a provider whose `from_config` takes only the shared settings.
+macro_rules! standard {
+    ($provider:ty) => {
+        |config| {
+            Box::new(<$provider>::from_config(
+                config.api_key,
+                config.model,
+                config.base_url,
+                config.prompt_cache,
+                config.timeouts,
+                config.anthropic,
+                config.model_behavior,
+            ))
+        }
+    };
+}
+
+type ProviderConstructor = fn(ProviderConfig) -> Box<dyn LLMProvider>;
+
+/// Every built-in provider: registry key and constructor. This is the only
+/// place a built-in is registered.
+const BUILTIN_PROVIDERS: &[(&str, ProviderConstructor)] = &[
+    ("anthropic", standard!(AnthropicProvider)),
+    ("copilot", |config| {
+        Box::new(CopilotProvider::from_config(config.model, config.copilot_auth, config.workspace_root))
+    }),
+    ("deepseek", standard!(DeepSeekProvider)),
+    ("gemini", standard!(GeminiProvider)),
+    ("huggingface", standard!(HuggingFaceProvider)),
+    ("llamacpp", standard!(LlamaCppProvider)),
+    ("lmstudio", standard!(LmStudioProvider)),
+    ("merge-gateway", standard!(MergeGatewayProvider)),
+    ("meta", standard!(MetaProvider)),
+    ("mimo", standard!(MiMoProvider)),
+    ("minimax", standard!(MinimaxProvider)),
+    ("mistral", standard!(MistralProvider)),
+    ("moonshot", standard!(MoonshotProvider)),
+    ("nvidia", standard!(NvidiaProvider)),
+    ("ollama", standard!(OllamaProvider)),
+    ("ollama-cloud", standard!(OllamaProvider)),
+    ("openai", |config| {
+        Box::new(OpenAIProvider::from_config(
+            config.api_key,
+            config.model,
+            config.base_url,
+            config.prompt_cache,
+            config.timeouts,
+            config.anthropic,
+            config.openai,
+            config.model_behavior,
+        ))
+    }),
+    ("openresponses", standard!(OpenResponsesProvider)),
+    ("openrouter", |config| {
+        Box::new(OpenRouterProvider::from_config_with_attribution(
+            config.api_key,
+            config.model,
+            config.base_url,
+            config.prompt_cache,
+            config.timeouts,
+            config.model_behavior,
+            config.openrouter,
+        ))
+    }),
+    ("qwen", standard!(QwenProvider)),
+    ("stepfun", standard!(StepFunProvider)),
+    ("vercel", standard!(VercelProvider)),
+    ("xai", standard!(XAIProvider)),
+    ("zai", standard!(ZAIProvider)),
 ];
 
 /// LLM provider factory and registry
@@ -70,21 +118,15 @@ impl LLMFactory {
     pub fn new() -> Self {
         let mut factory = Self { providers: HashMap::new() };
 
-        register_builtin_cgp_providers(&mut factory);
+        for (key, build) in BUILTIN_PROVIDERS {
+            factory.register_provider(key, build);
+        }
 
         factory
     }
 
-    /// Register a provider discovered through the CGP (Context-Generic Provider) substrate.
-    pub fn register_cgp_provider<Ctx>(&mut self)
-    where
-        Ctx: CanDescribeProvider + CanBuildProvider + 'static,
-    {
-        self.register_provider(Ctx::PROVIDER_KEY, Ctx::build_provider);
-    }
-
     /// Register a new provider
-    pub fn register_provider<F>(&mut self, name: &str, factory_fn: F)
+    pub(crate) fn register_provider<F>(&mut self, name: &str, factory_fn: F)
     where
         F: Fn(ProviderConfig) -> Box<dyn LLMProvider> + Send + Sync + 'static,
     {
@@ -131,13 +173,8 @@ impl LLMFactory {
     }
 
     /// Remove a provider registration by name.
-    pub fn remove_provider(&mut self, name: &str) {
+    pub(crate) fn remove_provider(&mut self, name: &str) {
         self.providers.remove(name);
-    }
-
-    /// Determine provider name from model string
-    pub fn provider_from_model(&self, model: &str) -> Option<String> {
-        heuristic_provider_from_model(model).map(|provider| provider.to_string())
     }
 }
 
@@ -159,20 +196,11 @@ impl Default for LLMFactory {
 
 use std::sync::{LazyLock, Mutex};
 
-use crate::models_manager::ModelsManager;
-
 static FACTORY: LazyLock<Mutex<LLMFactory>> = LazyLock::new(|| Mutex::new(LLMFactory::new()));
-
-static MODELS_MANAGER: LazyLock<ModelsManager> = LazyLock::new(ModelsManager::new);
 
 /// Get global factory instance
 pub fn get_factory() -> &'static Mutex<LLMFactory> {
     &FACTORY
-}
-
-/// Get global models manager instance
-pub fn get_models_manager() -> &'static ModelsManager {
-    &MODELS_MANAGER
 }
 
 /// Infer provider from model slug.
@@ -183,17 +211,7 @@ pub fn get_models_manager() -> &'static ModelsManager {
 pub use vtcode_llm::factory_types::infer_provider_from_model;
 
 /// Create provider from model name and API key
-pub fn create_provider_for_model(
-    model: &str,
-    api_key: String,
-    prompt_cache: Option<PromptCachingConfig>,
-    model_behavior: Option<ModelConfig>,
-) -> Result<Box<dyn LLMProvider>, LLMError> {
-    // Validate model exists in ModelsManager (non-blocking check using local presets)
-    if !get_models_manager().model_exists_sync(model) {
-        tracing::warn!(model = model, "Model not found in ModelsManager presets, proceeding with factory heuristics");
-    }
-
+pub fn create_provider_for_model(model: &str, api_key: String) -> Result<Box<dyn LLMProvider>, LLMError> {
     let provider_name = infer_provider_from_model(model)
         .map(|provider| provider.to_string())
         .ok_or_else(|| LLMError::InvalidRequest {
@@ -212,12 +230,12 @@ pub fn create_provider_for_model(
             copilot_auth: None,
             base_url: None,
             model: Some(model.to_string()),
-            prompt_cache,
+            prompt_cache: None,
             timeouts: None,
             openai: None,
             anthropic: None,
             openrouter: None,
-            model_behavior,
+            model_behavior: None,
             workspace_root: None,
         },
         &[],
@@ -250,7 +268,7 @@ pub fn register_custom_providers(custom_providers: &[vtcode_config::core::Custom
     // Remove previously registered custom providers (anything not built-in)
     let registered: Vec<String> = factory.list_providers();
     for key in &registered {
-        if !BUILTIN_PROVIDER_KEYS.contains(&key.as_str()) {
+        if !BUILTIN_PROVIDERS.iter().any(|(builtin, _)| builtin == key) {
             factory.remove_provider(key);
         }
     }

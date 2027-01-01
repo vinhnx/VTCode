@@ -50,8 +50,7 @@ impl TaskManager {
         Self {
             state: Arc::new(RwLock::new(TaskManagerState {
                 tasks: HashMap::with_capacity(max_tasks.min(100)),
-                contexts: HashMap::new(),
-                webhook_configs: HashMap::new(),
+                ..Default::default()
             })),
             max_tasks,
         }
@@ -117,7 +116,7 @@ impl TaskManager {
 
     /// Get a task by ID, returning an error if not found
     #[cfg(test)]
-    pub(crate) async fn get_task_or_error(&self, task_id: &str) -> A2aResult<Task> {
+    async fn get_task_or_error(&self, task_id: &str) -> A2aResult<Task> {
         self.get_task(task_id)
             .await
             .ok_or_else(|| A2aError::TaskNotFound(task_id.to_string()))

@@ -5,13 +5,13 @@ use anyhow::Result;
 use super::ToolRegistry;
 
 impl ToolRegistry {
-    pub fn set_agent_type(&self, agent_type: impl Into<String>) {
+    pub(crate) fn set_agent_type(&self, agent_type: impl Into<String>) {
         if let Ok(mut guard) = self.agent_type.write() {
             *guard = agent_type.into();
         }
     }
 
-    pub fn check_shell_policy(
+    pub(crate) fn check_shell_policy(
         &self,
         command: &str,
         deny_regex_patterns: &[String],

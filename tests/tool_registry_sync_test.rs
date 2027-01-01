@@ -164,7 +164,7 @@ async fn wildcard_full_auto_tracks_late_tools_visible_to_the_effective_profile()
         .await;
     registry
         .register_tool(
-            ToolRegistration::new(profile_filtered_tool, CapabilityLevel::Basic, false, dynamic_tool_executor)
+            ToolRegistration::new(profile_filtered_tool, CapabilityLevel::Basic, dynamic_tool_executor)
                 .with_description("profile-filtered dynamic tool"),
         )
         .await
@@ -178,7 +178,7 @@ async fn wildcard_full_auto_tracks_late_tools_visible_to_the_effective_profile()
 
     registry
         .register_tool(
-            ToolRegistration::new(late_advanced_tool, CapabilityLevel::Basic, false, dynamic_tool_executor)
+            ToolRegistration::new(late_advanced_tool, CapabilityLevel::Basic, dynamic_tool_executor)
                 .with_description("late advanced dynamic tool"),
         )
         .await
@@ -188,7 +188,7 @@ async fn wildcard_full_auto_tracks_late_tools_visible_to_the_effective_profile()
     registry.enable_full_auto_permission(&[tools::EXEC_COMMAND.to_string()]).await;
     registry
         .register_tool(
-            ToolRegistration::new(post_explicit_tool, CapabilityLevel::Basic, false, dynamic_tool_executor)
+            ToolRegistration::new(post_explicit_tool, CapabilityLevel::Basic, dynamic_tool_executor)
                 .with_description("dynamic tool registered after an explicit allow-list"),
         )
         .await

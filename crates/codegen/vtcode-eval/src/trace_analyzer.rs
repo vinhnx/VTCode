@@ -1,12 +1,8 @@
 //! Privacy-preserving summaries for JSONL agent traces.
 
-use std::{
-    fs::File,
-    io::{BufRead, BufReader, Cursor},
-    path::Path,
-};
+use std::io::{BufRead, Cursor};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde_json::Value;
 
 mod metrics;
@@ -33,13 +29,6 @@ pub fn analyze_jsonl(input: &str) -> Result<HarnessTraceSummary> {
 /// Analyze a buffered JSONL source without loading the complete trace into memory.
 pub fn analyze_jsonl_reader<R: BufRead>(reader: R) -> Result<HarnessTraceSummary> {
     stream::analyze_jsonl_reader(reader)
-}
-
-/// Analyze a JSONL trace file and add path context to filesystem errors.
-pub fn analyze_jsonl_file(path: impl AsRef<Path>) -> Result<HarnessTraceSummary> {
-    let path = path.as_ref();
-    let file = File::open(path).with_context(|| format!("read trace file {}", path.display()))?;
-    analyze_jsonl_reader(BufReader::new(file)).with_context(|| format!("analyze trace file {}", path.display()))
 }
 
 fn record_value(

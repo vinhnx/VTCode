@@ -20,7 +20,7 @@ pub fn discover_plugin_mcp_providers(workspace_root: &Path) -> Vec<McpProviderCo
 /// launched automatically. Users can still configure an approved workspace
 /// server explicitly in trusted configuration.
 pub fn discover_trusted_plugin_mcp_providers(workspace_root: &Path) -> Vec<McpProviderConfig> {
-    let Some(root) = user_plugin_root() else {
+    let Ok(root) = user_plugin_root() else {
         return Vec::new();
     };
     let workspace_plugin_root = workspace_root.join(".agents/plugins");

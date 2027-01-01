@@ -263,7 +263,6 @@ impl ModelPickerState {
                     external_presets: &state.external_presets,
                     provider_order: &state.settings.provider_order,
                 },
-                current_reasoning,
                 state.preferred_model_selection(),
                 &state.settings.current_provider,
                 &state.settings.current_model,
@@ -272,7 +271,7 @@ impl ModelPickerState {
 
         if !inline_enabled {
             loop {
-                match state.run_ratatui_selection(renderer, current_reasoning).await? {
+                match state.run_ratatui_selection(renderer).await? {
                     RatatuiOutcome::Completed(result) => {
                         return Ok(ModelPickerStart::Completed { state, selection: result });
                     }
@@ -336,7 +335,6 @@ impl ModelPickerState {
                     external_presets: &self.external_presets,
                     provider_order: &self.settings.provider_order,
                 },
-                self.settings.current_reasoning,
                 self.preferred_model_selection(),
                 &self.settings.current_provider,
                 &self.settings.current_model,
@@ -380,7 +378,6 @@ impl ModelPickerState {
                     external_presets: &self.external_presets,
                     provider_order: &self.settings.provider_order,
                 },
-                self.settings.current_reasoning,
                 self.preferred_model_selection(),
                 &self.settings.current_provider,
                 &self.settings.current_model,
@@ -435,14 +432,9 @@ impl ModelPickerState {
         Ok(())
     }
 
-    async fn run_ratatui_selection(
-        &mut self,
-        renderer: &mut AnsiRenderer,
-        current_reasoning: ReasoningEffortLevel,
-    ) -> Result<RatatuiOutcome> {
+    async fn run_ratatui_selection(&mut self, renderer: &mut AnsiRenderer) -> Result<RatatuiOutcome> {
         match select_model_with_ratatui_list(
             &self.settings.options,
-            current_reasoning,
             &self.dynamic_models,
             &self.custom_providers,
             &self.external_presets,

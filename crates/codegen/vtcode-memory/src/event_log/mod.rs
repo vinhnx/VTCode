@@ -260,7 +260,8 @@ impl SessionEventLog {
     /// This is useful for hosts that keep derived memory in another store and
     /// for deterministic failure-path tests. The callback must persist its
     /// summary before returning `Ok(())`.
-    pub fn open_with_eviction_summary(
+    #[cfg(test)]
+    pub(crate) fn open_with_eviction_summary(
         workspace: &Path,
         session_id: &str,
         max_events: usize,

@@ -88,7 +88,6 @@ impl OpenAiCompatSpec for ZaiSpec {
                 return Ok(());
             }
 
-            use crate::rig_adapter::RigProviderCapabilities;
             use vtcode_config::models::Provider;
             let supported = crate::provider::catalog_or_explicit_reasoning_efforts(
                 Self::KEY,
@@ -98,9 +97,7 @@ impl OpenAiCompatSpec for ZaiSpec {
                     .and_then(|behavior| behavior.model_supports_reasoning_effort)
                     .unwrap_or(false),
             );
-            let reasoning_params = RigProviderCapabilities::new(Provider::ZAI, &request.model)
-                .reasoning_parameters_for_supported_efforts(effort, supported)
-                ?
+            let params = crate::rig_adapter::reasoning_parameters(Provider::ZAI, &request.model, effort, supported)?
                 .ok_or_else(|| LLMError::InvalidRequest {
                     message: format!(
                         "Reasoning effort `{effort}` is unsupported for Z.AI model `{}`; choose one of low, high, or max",
@@ -108,10 +105,8 @@ impl OpenAiCompatSpec for ZaiSpec {
                     ),
                     metadata: None,
                 })?;
-            if let Some(params_obj) = reasoning_params.as_object() {
-                for (k, v) in params_obj {
-                    payload.insert(k.clone(), v.clone());
-                }
+            if let Value::Object(params) = params {
+                payload.extend(params);
             }
         }
 

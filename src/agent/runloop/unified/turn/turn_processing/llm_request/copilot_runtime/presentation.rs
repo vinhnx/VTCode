@@ -31,7 +31,7 @@ impl CopilotPtyStream {
             format!("Running command: {command_display}"),
             Some(&progress_reporter),
         );
-        spinner.set_defer_restore(true);
+        spinner.set_defer_restore();
         // Copilot blocks freeze as final evidence instead of collapsing to
         // a compact activity row, so the header keeps the full wrapped form.
         let (runtime, callback) = PtyStreamRuntime::start(

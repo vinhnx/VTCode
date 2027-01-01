@@ -43,42 +43,6 @@ impl InlineTextStyle {
         self.effects |= Effects::ITALIC;
         self
     }
-
-    #[must_use]
-    pub fn underline(mut self) -> Self {
-        self.effects |= Effects::UNDERLINE;
-        self
-    }
-
-    #[must_use]
-    pub fn dim(mut self) -> Self {
-        self.effects |= Effects::DIMMED;
-        self
-    }
-
-    #[must_use]
-    pub fn to_ansi_style(&self, fallback: Option<AnsiColorEnum>) -> AnsiStyle {
-        let mut style = AnsiStyle::new();
-        if let Some(color) = self.color.or(fallback) {
-            style = style.fg_color(Some(color));
-        }
-        if let Some(bg) = self.bg_color {
-            style = style.bg_color(Some(bg));
-        }
-        if self.effects.contains(Effects::BOLD) {
-            style = style.bold();
-        }
-        if self.effects.contains(Effects::ITALIC) {
-            style = style.italic();
-        }
-        if self.effects.contains(Effects::UNDERLINE) {
-            style = style.underline();
-        }
-        if self.effects.contains(Effects::DIMMED) {
-            style = style.dimmed();
-        }
-        style
-    }
 }
 
 /// A styled text segment with shared style.

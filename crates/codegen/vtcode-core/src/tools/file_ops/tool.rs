@@ -4,7 +4,7 @@ use crate::config::constants::tools;
 use crate::tools::edited_file_monitor::EditedFileMonitor;
 use crate::tools::error_helpers::deserialize_tool_args;
 use crate::tools::grep_file::GrepSearchManager;
-use crate::tools::traits::{CacheableTool, FileTool, ModeTool, Tool};
+use crate::tools::traits::Tool;
 use crate::tools::types::{ListInput, PathArgs};
 use crate::tools::validation::paths::validate_non_root_listing_path;
 use crate::utils::path::canonicalize_workspace;
@@ -34,7 +34,7 @@ impl FileOpsTool {
         Self::new_with_monitor(workspace_root, grep_search, edited_file_monitor)
     }
 
-    pub fn new_with_monitor(
+    pub(crate) fn new_with_monitor(
         workspace_root: PathBuf,
         grep_search: Arc<GrepSearchManager>,
         edited_file_monitor: Arc<EditedFileMonitor>,
@@ -52,29 +52,14 @@ impl FileOpsTool {
         }
     }
 
-    fn normalize_list_mode(mode: &str) -> Option<&'static str> {
-        if mode.eq_ignore_ascii_case("list") || mode.eq_ignore_ascii_case("file") || mode.eq_ignore_ascii_case("files")
-        {
-            Some("list")
-        } else if mode.eq_ignore_ascii_case("recursive") {
-            Some("recursive")
-        } else if mode.eq_ignore_ascii_case("find_name") {
-            Some("find_name")
-        } else if mode.eq_ignore_ascii_case("find_content") {
-            Some("find_content")
-        } else if mode.eq_ignore_ascii_case("largest") {
-            Some("largest")
-        } else if mode.eq_ignore_ascii_case("tree") {
-            Some("tree")
-        } else {
-            None
-        }
-    }
-
     /// Get relative path as JSON value (for API responses)
     #[inline]
     pub(super) fn relative_path_json(&self, path: &Path) -> String {
         self.path_display.render(path)
+    }
+
+    pub(super) async fn should_exclude(&self, path: &Path) -> bool {
+        should_exclude_file(path).await
     }
 
     /// Ignore check for a path whose directory-ness the caller already proved.
@@ -149,50 +134,14 @@ impl Tool for FileOpsTool {
             input.mode = Some("recursive".to_string());
         }
 
-        let raw_mode = input
+        let mode = input
             .mode
             .as_deref()
             .map(str::trim)
             .filter(|mode| !mode.is_empty())
-            .unwrap_or("list")
-            .to_string();
-        let mode = Self::normalize_list_mode(&raw_mode).unwrap_or(raw_mode.as_str());
-        input.mode = Some(mode.to_string());
-
-        self.execute_mode(mode, serde_json::to_value(input)?).await
-    }
-
-    fn name(&self) -> &str {
-        tools::LIST_FILES
-    }
-
-    fn description(&self) -> &str {
-        "Enhanced file discovery tool with multiple modes: list (default), recursive, find_name, find_content, largest (size ranking), tree (visual directory structure)"
-    }
-}
-
-#[async_trait]
-impl FileTool for FileOpsTool {
-    fn workspace_root(&self) -> &PathBuf {
-        &self.workspace_root
-    }
-
-    async fn should_exclude(&self, path: &Path) -> bool {
-        should_exclude_file(path).await
-    }
-}
-
-#[async_trait]
-impl ModeTool for FileOpsTool {
-    fn supported_modes(&self) -> Vec<&'static str> {
-        vec!["list", "recursive", "find_name", "find_content", "largest", "tree"]
-    }
-
-    async fn execute_mode(&self, mode: &str, args: Value) -> Result<Value> {
-        let input: ListInput = serde_json::from_value(args)?;
-
-        match mode {
-            "list" => self.execute_basic_list(&input).await,
+            .unwrap_or("list");
+        match mode.to_ascii_lowercase().as_str() {
+            "list" | "file" | "files" => self.execute_basic_list(&input).await,
             "recursive" => self.execute_recursive_search(&input).await,
             "find_name" => self.execute_find_by_name(&input).await,
             "find_content" => self.execute_find_by_content(&input).await,
@@ -201,26 +150,13 @@ impl ModeTool for FileOpsTool {
             _ => Err(anyhow!("Unsupported file operation mode: {mode}")),
         }
     }
-}
 
-#[async_trait]
-impl CacheableTool for FileOpsTool {
-    fn cache_key(&self, args: &Value) -> String {
-        format!(
-            "files:{}:{}",
-            args.get("path").and_then(|p| p.as_str()).unwrap_or(""),
-            args.get("mode").and_then(|m| m.as_str()).unwrap_or("list")
-        )
+    fn name(&self) -> &str {
+        tools::LIST_FILES
     }
 
-    fn should_cache(&self, args: &Value) -> bool {
-        // Cache list and recursive modes, but not content-based searches
-        let mode = args.get("mode").and_then(|m| m.as_str()).unwrap_or("list");
-        matches!(mode, "list" | "recursive" | "largest")
-    }
-
-    fn cache_ttl(&self) -> u64 {
-        60 // 1 minute for file listings
+    fn description(&self) -> &str {
+        "Enhanced file discovery tool with multiple modes: list (default), recursive, find_name, find_content, largest (size ranking), tree (visual directory structure)"
     }
 }
 
@@ -268,7 +204,7 @@ mod tests {
         fs::write(temp_dir.path().join("src/nested/mod.rs"), "pub fn nested() {}\n").expect("write nested");
         fs::write(temp_dir.path().join("src/notes.md"), "# notes\n").expect("write notes");
 
-        let grep_manager = Arc::new(GrepSearchManager::new(temp_dir.path().to_path_buf()));
+        let grep_manager = Arc::new(GrepSearchManager::default());
         let file_ops = FileOpsTool::new(temp_dir.path().to_path_buf(), grep_manager);
 
         let result = file_ops
@@ -298,7 +234,7 @@ mod tests {
         fs::create_dir_all(temp_dir.path().join("src")).expect("create src");
         fs::write(temp_dir.path().join("src/lib.rs"), "pub fn lib() {}\n").expect("write lib");
 
-        let grep_manager = Arc::new(GrepSearchManager::new(temp_dir.path().to_path_buf()));
+        let grep_manager = Arc::new(GrepSearchManager::default());
         let file_ops = FileOpsTool::new(temp_dir.path().to_path_buf(), grep_manager);
 
         let result = file_ops
@@ -321,7 +257,7 @@ mod tests {
         fs::create_dir_all(temp_dir.path().join("src")).expect("create src");
         fs::write(temp_dir.path().join("src/lib.rs"), "pub fn lib() {}\n").expect("write lib");
 
-        let grep_manager = Arc::new(GrepSearchManager::new(temp_dir.path().to_path_buf()));
+        let grep_manager = Arc::new(GrepSearchManager::default());
         let file_ops = FileOpsTool::new(temp_dir.path().to_path_buf(), grep_manager);
 
         let result = file_ops
@@ -345,7 +281,7 @@ mod tests {
         fs::create_dir_all(temp_dir.path().join("src/nested")).expect("create nested src");
         fs::write(temp_dir.path().join("src/nested/lib.rs"), "pub fn lib() {}\n").expect("write lib");
 
-        let grep_manager = Arc::new(GrepSearchManager::new(temp_dir.path().to_path_buf()));
+        let grep_manager = Arc::new(GrepSearchManager::default());
         let file_ops = FileOpsTool::new(temp_dir.path().to_path_buf(), grep_manager);
 
         let result = file_ops

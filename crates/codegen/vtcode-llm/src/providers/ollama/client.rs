@@ -13,7 +13,7 @@ use serde_json::Value as JsonValue;
 
 use super::OLLAMA_CONNECTION_ERROR;
 use super::ollama_model_name_from_fields;
-use super::pull::{OllamaPullEvent, OllamaPullProgressReporter};
+use super::pull::{CliPullProgressReporter, OllamaPullEvent};
 use super::url::base_url_to_host_root;
 
 /// Client for interacting with a local or remote Ollama instance.
@@ -171,7 +171,7 @@ impl OllamaClient {
     pub(crate) async fn pull_with_reporter(
         &self,
         model: &str,
-        reporter: &mut (dyn OllamaPullProgressReporter + Send),
+        reporter: &mut CliPullProgressReporter,
     ) -> io::Result<()> {
         reporter.on_event(&OllamaPullEvent::Status(format!("Pulling model {model}...")))?;
         let mut stream = self.pull_model_stream(model).await?;

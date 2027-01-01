@@ -15,15 +15,9 @@ fn custom_providers_array_add_uses_valid_template() {
         let mut state = SettingsPaletteState {
             workspace: temp.path().to_path_buf(),
             source_path: temp.path().join("vtcode.toml"),
-            source_label: None,
             draft: VTCodeConfig::default(),
             view_path: Some("custom_providers".to_string()),
-            last_selection: None,
-            selection_by_view: BTreeMap::new(),
-            pending_edit_path: None,
-            pending_secret: None,
-            secret_config: None,
-            status: None,
+            ..Default::default()
         };
 
         let outcome = apply_settings_action(&mut state, "settings:array_add:custom_providers")
@@ -136,15 +130,8 @@ fn toggle_action_produces_change_feedback_message() {
     let mut state = SettingsPaletteState {
         workspace: temp.path().to_path_buf(),
         source_path: source_path.clone(),
-        source_label: None,
         draft: VTCodeConfig::default(),
-        view_path: None,
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
 
     let outcome = apply_settings_action(&mut state, "settings:set:agent.todo_planning_mode:toggle")

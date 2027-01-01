@@ -75,7 +75,7 @@ fn ansi_hue_variant(hue: &str, light: bool) -> Option<Color> {
 
 /// Parse a hex color string (e.g. `"#D99A4E"`) to a `ratatui` `Color`.
 /// Returns `None` if the string is not a valid `#rrggbb` value.
-pub(crate) fn hex_to_ratatui_color(hex: &str) -> Option<Color> {
+fn hex_to_ratatui_color(hex: &str) -> Option<Color> {
     let hex = hex.trim().trim_start_matches('#');
     if hex.len() != 6 {
         return None;

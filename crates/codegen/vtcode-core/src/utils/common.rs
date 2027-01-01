@@ -6,8 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub use vtcode_commons::project::{ProjectOverview, build_project_overview};
-pub use vtcode_commons::utils::{current_timestamp, extract_readme_excerpt, extract_toml_str, safe_replace_text};
+pub use vtcode_commons::utils::current_timestamp;
 
 /// Merge a base list of patterns with patterns loaded from an environment variable.
 /// The environment variable, if set, is expected to be a comma-separated list of values.
@@ -55,7 +54,7 @@ pub fn summarize_workspace_languages(root: &Path) -> Option<String> {
 }
 
 /// Detect the dominant workspace languages using file extension heuristics.
-pub fn detect_workspace_languages(root: &Path) -> Vec<String> {
+pub(crate) fn detect_workspace_languages(root: &Path) -> Vec<String> {
     let mut counts = collect_workspace_language_counts(root).into_iter().collect::<Vec<_>>();
     counts.sort_by(|(left_lang, left_count), (right_lang, right_count)| {
         right_count.cmp(left_count).then_with(|| left_lang.cmp(right_lang))
@@ -63,27 +62,9 @@ pub fn detect_workspace_languages(root: &Path) -> Vec<String> {
     counts.into_iter().map(|(language, _)| language).take(5).collect()
 }
 
-pub fn display_language_from_path(path: &Path) -> Option<&'static str> {
+pub(crate) fn display_language_from_path(path: &Path) -> Option<&'static str> {
     let extension = path.extension()?.to_str()?;
     display_language_from_extension(extension)
-}
-
-pub fn display_language_from_editor_language_id(language_id: &str) -> Option<&'static str> {
-    match language_id.trim().to_ascii_lowercase().as_str() {
-        "rust" => Some("Rust"),
-        "python" => Some("Python"),
-        "javascript" | "javascriptreact" => Some("JavaScript"),
-        "typescript" | "typescriptreact" => Some("TypeScript"),
-        "go" => Some("Go"),
-        "java" => Some("Java"),
-        "shellscript" | "bash" | "shell" | "zsh" | "sh" => Some("Bash"),
-        "swift" => Some("Swift"),
-        "c" => Some("C"),
-        "cpp" | "c++" => Some("C++"),
-        "ruby" => Some("Ruby"),
-        "php" => Some("PHP"),
-        _ => None,
-    }
 }
 
 fn collect_workspace_language_counts(root: &Path) -> BTreeMap<String, usize> {
@@ -131,12 +112,10 @@ fn display_language_from_extension(extension: &str) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        detect_workspace_languages, display_language_from_editor_language_id, display_language_from_path,
-        summarize_workspace_languages,
-    };
+    use super::*;
     use std::fs;
     use std::path::Path;
+
     use tempfile::TempDir;
 
     #[test]
@@ -164,10 +143,8 @@ mod tests {
     }
 
     #[test]
-    fn display_language_helpers_cover_paths_and_editor_language_ids() {
+    fn display_language_follows_the_file_extension() {
         assert_eq!(display_language_from_path(Path::new("src/lib.rs")), Some("Rust"));
-        assert_eq!(display_language_from_editor_language_id("typescriptreact"), Some("TypeScript"));
-        assert_eq!(display_language_from_editor_language_id("shellscript"), Some("Bash"));
-        assert_eq!(display_language_from_editor_language_id("unknown"), None);
+        assert_eq!(display_language_from_path(Path::new("notes.unknownext")), None);
     }
 }

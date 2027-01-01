@@ -215,7 +215,7 @@ fn powershell_option_near_misses_and_non_powershell_programs_stay_distinct() {
 #[test]
 fn git_reset_recoverable_modes_pass_preflight() {
     // Bare reset and --soft/--mixed only move HEAD or the index; the
-    // reflog restores them, matching exec_policy's validate_git_reset.
+    // reflog restores them.
     assert!(!is_dangerous_to_call_with_exec(&vec_str(&["git", "reset"])));
     assert!(!is_dangerous_to_call_with_exec(&vec_str(&["git", "reset", "--soft", "HEAD~1"])));
     assert!(!is_dangerous_to_call_with_exec(&vec_str(&["git", "reset", "--mixed", "HEAD~1"])));

@@ -21,7 +21,7 @@ impl SyntaxHighlightingDefaults {
     }
 
     /// Default syntax highlighting theme identifier.
-    pub(crate) fn theme() -> String {
+    fn theme() -> String {
         provider::with_config_defaults(|defaults| defaults.syntax_theme())
     }
 
@@ -46,7 +46,7 @@ impl SyntaxHighlightingDefaults {
     }
 
     /// Default list of enabled languages.
-    pub(crate) fn enabled_languages() -> Vec<String> {
+    fn enabled_languages() -> Vec<String> {
         provider::with_config_defaults(|defaults| defaults.syntax_languages())
     }
 }

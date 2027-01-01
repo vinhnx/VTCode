@@ -175,12 +175,7 @@ fn build_preview(
                     new: toml_value_display(&edit.value),
                 })
                 .collect();
-            SetupRepairPreview {
-                target_display,
-                changes,
-                creates: Vec::new(),
-                note: None,
-            }
+            SetupRepairPreview { target_display, changes, ..Default::default() }
         }
         SetupRepairKind::ScaffoldWorkspaceConfig => scaffold_preview(workspace),
         SetupRepairKind::ResetWorkspaceConfigWithBackup => reset_preview(workspace),
@@ -247,10 +242,9 @@ fn scaffold_preview(workspace: &Path) -> SetupRepairPreview {
         .map(|path| crate::agent::runloop::unified::settings_interactive::short_display_path(path, workspace))
         .collect();
     SetupRepairPreview {
-        target_display: String::new(),
-        changes: Vec::new(),
         creates,
         note: Some("Existing files are left untouched.".to_string()),
+        ..Default::default()
     }
 }
 
@@ -263,11 +257,10 @@ fn reset_preview(workspace: &Path) -> SetupRepairPreview {
             &workspace_file(workspace),
             workspace,
         ),
-        changes: Vec::new(),
-        creates: Vec::new(),
         note: Some(format!(
             "Current file is unparseable ({lines} lines). Original is backed up alongside vtcode.toml first."
         )),
+        ..Default::default()
     }
 }
 
@@ -277,9 +270,9 @@ fn reset_preview(workspace: &Path) -> SetupRepairPreview {
 /// rule (not reimplementing it) keeps detection and the `/doctor` verdict in
 /// lockstep.
 fn provider_has_credential(provider_key: &str, storage_mode: vtcode_config::auth::AuthCredentialsStoreMode) -> bool {
-    use vtcode_config::api_keys::{ApiKeySources, get_api_key_with_mode};
+    use vtcode_config::api_keys::get_api_key_with_mode;
 
-    get_api_key_with_mode(provider_key, &ApiKeySources::default(), storage_mode).is_ok()
+    get_api_key_with_mode(provider_key, storage_mode).is_ok()
 }
 
 /// Apply a directly-appliable repair. Guided repairs must be routed by the

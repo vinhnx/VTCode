@@ -45,7 +45,7 @@ impl McpEventStatus {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct McpEvent {
     /// Unique event ID
-    pub(crate) id: String,
+    id: String,
     /// Provider name
     pub(crate) provider: String,
     /// Method/tool name
@@ -55,11 +55,11 @@ pub(crate) struct McpEvent {
     /// Arguments preview (for debugging)
     pub(crate) args_preview: Option<String>,
     /// Full event data (only shown in full mode)
-    pub(crate) full_data: Option<serde_json::Value>,
+    full_data: Option<serde_json::Value>,
     /// Timestamp when event occurred
     pub(crate) timestamp: std::time::SystemTime,
     /// Duration in milliseconds (if completed)
-    pub(crate) duration_ms: Option<u64>,
+    duration_ms: Option<u64>,
 }
 
 impl McpEvent {

@@ -96,7 +96,7 @@ impl SharedLifecycleEmitter {
     }
 
     /// Emit a completed agent message event with the full text.
-    pub fn emit_completed_agent_message(&mut self, text: &str) {
+    pub(crate) fn emit_completed_agent_message(&mut self, text: &str) {
         if text.trim().is_empty() {
             return;
         }
@@ -111,19 +111,19 @@ impl SharedLifecycleEmitter {
     }
 
     /// Replace the current assistant streaming text. Returns `true` if the text changed.
-    pub fn replace_assistant_text(&mut self, text: &str) -> bool {
+    pub(crate) fn replace_assistant_text(&mut self, text: &str) -> bool {
         replace_stream_text(&mut self.assistant, text)
     }
 
     /// Whether the assistant text stream has been started.
     #[must_use]
-    pub fn assistant_started(&self) -> bool {
+    pub(crate) fn assistant_started(&self) -> bool {
         self.assistant.started
     }
 
     /// Length of the accumulated assistant text in bytes.
     #[must_use]
-    pub fn assistant_len(&self) -> usize {
+    pub(crate) fn assistant_len(&self) -> usize {
         self.assistant.text.len()
     }
 
@@ -141,14 +141,14 @@ impl SharedLifecycleEmitter {
     }
 
     /// Complete the assistant text stream, emitting a final completed event.
-    pub fn complete_assistant_stream(&mut self) -> bool {
+    pub(crate) fn complete_assistant_stream(&mut self) -> bool {
         complete_text_stream(&mut self.pending_events, &mut self.assistant, |text| {
             ThreadItemDetails::AgentMessage(AgentMessageItem { text })
         })
     }
 
     /// Replace the current reasoning streaming text. Returns `true` if the text changed.
-    pub fn replace_reasoning_text(&mut self, text: &str) -> bool {
+    pub(crate) fn replace_reasoning_text(&mut self, text: &str) -> bool {
         replace_stream_text(&mut self.reasoning, text)
     }
 
@@ -158,7 +158,7 @@ impl SharedLifecycleEmitter {
     }
 
     /// Update the reasoning stage label. Returns `true` if the stage changed.
-    pub fn set_reasoning_stage(&mut self, stage: Option<String>) -> bool {
+    pub(crate) fn set_reasoning_stage(&mut self, stage: Option<String>) -> bool {
         if self.reasoning_stage == stage {
             return false;
         }
@@ -168,13 +168,13 @@ impl SharedLifecycleEmitter {
 
     /// Length of the accumulated reasoning text in bytes.
     #[must_use]
-    pub fn reasoning_len(&self) -> usize {
+    pub(crate) fn reasoning_len(&self) -> usize {
         self.reasoning.text.len()
     }
 
     /// Whether the reasoning text stream has been started.
     #[must_use]
-    pub fn reasoning_started(&self) -> bool {
+    pub(crate) fn reasoning_started(&self) -> bool {
         self.reasoning.started
     }
 
@@ -188,7 +188,7 @@ impl SharedLifecycleEmitter {
     }
 
     /// Emit an update event reflecting the current reasoning stage.
-    pub fn emit_reasoning_stage_update(&mut self) -> bool {
+    pub(crate) fn emit_reasoning_stage_update(&mut self) -> bool {
         if !self.reasoning.started {
             return false;
         }
@@ -250,13 +250,7 @@ impl SharedLifecycleEmitter {
     }
 
     /// Append an argument delta to an in-progress tool call.
-    pub fn append_tool_call_delta(
-        &mut self,
-        call_id: &str,
-        delta: &str,
-        tool_name: Option<String>,
-        item_id: Option<String>,
-    ) -> bool {
+    pub(crate) fn append_tool_call_delta(&mut self, call_id: &str, delta: &str, item_id: Option<String>) -> bool {
         if delta.is_empty() {
             return false;
         }
@@ -277,7 +271,7 @@ impl SharedLifecycleEmitter {
         if !buffer.started {
             buffer.started = true;
             if buffer.name.is_none() {
-                buffer.name = tool_name;
+                buffer.name = None;
             }
             self.pending_events.push(tool_started_event(
                 buffer.item_id.clone(),
@@ -286,7 +280,7 @@ impl SharedLifecycleEmitter {
                 Some(call_id),
             ));
         } else if buffer.name.is_none() {
-            buffer.name = tool_name;
+            buffer.name = None;
         }
 
         buffer.arguments.push_str(delta);
@@ -307,7 +301,6 @@ impl SharedLifecycleEmitter {
                 buffer.name.as_deref().unwrap_or_default(),
                 Some(&arguments),
                 Some(call_id),
-                ToolCallStatus::InProgress,
             ));
         }
         true
@@ -343,14 +336,8 @@ impl SharedLifecycleEmitter {
         self.tool_calls.get(call_id).map(|buffer| buffer.item_id.as_str())
     }
 
-    pub fn sync_tool_call_arguments(
-        &mut self,
-        call_id: &str,
-        arguments: &str,
-        tool_name: Option<String>,
-        item_id: Option<String>,
-    ) -> bool {
-        let generated_item_id = item_id.unwrap_or_else(|| self.next_item_id());
+    pub fn sync_tool_call_arguments(&mut self, call_id: &str, arguments: &str, tool_name: Option<String>) -> bool {
+        let generated_item_id = self.next_item_id();
         let buffer = self
             .tool_calls
             .entry(call_id.to_string())
@@ -389,14 +376,13 @@ impl SharedLifecycleEmitter {
             buffer.name.as_deref().unwrap_or_default(),
             Some(&args),
             Some(call_id),
-            ToolCallStatus::InProgress,
         ));
         buffer.last_emitted_args_len = buffer.arguments.len();
         buffer.update_events = buffer.update_events.saturating_add(1);
         true
     }
 
-    pub fn complete_open_items(&mut self) {
+    pub(crate) fn complete_open_items(&mut self) {
         self.complete_open_text_items();
         self.complete_open_tool_calls_with_status(ToolCallStatus::Completed);
     }
@@ -411,7 +397,7 @@ impl SharedLifecycleEmitter {
         self.complete_open_tool_calls_with_status(status);
     }
 
-    pub fn complete_open_tool_calls_with_status(&mut self, status: ToolCallStatus) {
+    pub(crate) fn complete_open_tool_calls_with_status(&mut self, status: ToolCallStatus) {
         let call_ids = self.tool_calls.keys().cloned().collect::<Vec<_>>();
         for call_id in call_ids {
             let _ = self.complete_tool_call(&call_id, status.clone(), None);
@@ -429,7 +415,7 @@ impl SharedLifecycleEmitter {
     /// would carry the same length as the last emitted snapshot are skipped
     /// to avoid redundant events for large tool calls whose last intermediate
     /// update already captured the full arguments.
-    pub fn flush_open_tool_call_arguments(&mut self) {
+    pub(crate) fn flush_open_tool_call_arguments(&mut self) {
         let call_ids: Vec<String> = self.tool_calls.keys().cloned().collect();
         for call_id in call_ids {
             let Some(buffer) = self.tool_calls.get_mut(&call_id) else {
@@ -444,7 +430,6 @@ impl SharedLifecycleEmitter {
                 buffer.name.as_deref().unwrap_or_default(),
                 Some(&arguments),
                 Some(&call_id),
-                ToolCallStatus::InProgress,
             ));
             buffer.last_emitted_args_len = buffer.arguments.len();
         }
@@ -608,10 +593,9 @@ pub fn tool_invocation_updated_event(
     tool_name: &str,
     arguments: Option<&Value>,
     tool_call_id: Option<&str>,
-    status: ToolCallStatus,
 ) -> ThreadEvent {
     ThreadEvent::ItemUpdated(ItemUpdatedEvent {
-        item: tool_invocation_item(item_id, tool_name, arguments, tool_call_id, status, None),
+        item: tool_invocation_item(item_id, tool_name, arguments, tool_call_id, ToolCallStatus::InProgress, None),
     })
 }
 

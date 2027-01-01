@@ -119,7 +119,6 @@ async fn run_pty_command_captures_output() -> Result<()> {
             pixel_height: 0,
         },
         max_tokens: None,
-        output_callback: None,
     };
 
     let result = manager.run_command(request).await?;
@@ -237,18 +236,6 @@ async fn session_input_roundtrip_and_resize() -> Result<()> {
     let drained_again_text = drained_again.as_deref().expect("expected drained output after peek");
     assert!(drained_again_text.contains("got:world"));
 
-    let updated = manager.resize_session(
-        &session_id,
-        PtySize {
-            rows: 48,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        },
-    )?;
-    assert_eq!(updated.rows, 48);
-    assert_eq!(updated.cols, 120);
-
     let snapshot = manager.snapshot_session(&session_id)?;
     // With the GhosttyCore terminal, scrollback only contains lines that scrolled off
     // the visible screen. In a 3-row terminal with 2-3 lines of output, nothing
@@ -286,7 +273,6 @@ async fn run_pty_command_applies_max_tokens_truncation() -> Result<()> {
             pixel_height: 0,
         },
         max_tokens: Some(8),
-        output_callback: None,
     };
 
     let result = manager.run_command(request).await?;
@@ -318,7 +304,6 @@ async fn run_pty_command_returns_timeout_error() -> Result<()> {
             pixel_height: 0,
         },
         max_tokens: None,
-        output_callback: None,
     };
 
     let error = match manager.run_command(request).await {
@@ -417,7 +402,6 @@ async fn run_pty_command_timeout_kills_background_children() -> Result<()> {
             pixel_height: 0,
         },
         max_tokens: None,
-        output_callback: None,
     };
 
     // run_command should timeout and kill the process group

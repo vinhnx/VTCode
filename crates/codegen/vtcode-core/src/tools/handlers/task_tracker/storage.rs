@@ -4,7 +4,7 @@
 
 use super::*;
 
-pub(super) fn parse_plan_mirror_markdown(content: &str) -> Option<TaskChecklist> {
+fn parse_plan_mirror_markdown(content: &str) -> Option<TaskChecklist> {
     let mut title = String::new();
     let mut items: Vec<TaskItem> = Vec::new();
     let mut notes_lines = Vec::new();
@@ -81,7 +81,7 @@ pub(super) fn parse_plan_mirror_markdown(content: &str) -> Option<TaskChecklist>
     Some(TaskChecklist { title, items, notes })
 }
 
-pub(super) fn newer_source(
+fn newer_source(
     global_modified: Option<std::time::SystemTime>,
     plan_modified: Option<std::time::SystemTime>,
     planning_active: bool,
@@ -123,11 +123,11 @@ pub(super) enum TrackerSource {
 }
 
 impl TaskTrackerTool {
-    pub(super) fn tasks_dir(&self) -> PathBuf {
+    fn tasks_dir(&self) -> PathBuf {
         self.workspace_root.join(".vtcode").join("tasks")
     }
 
-    pub(super) fn task_file(&self) -> PathBuf {
+    fn task_file(&self) -> PathBuf {
         self.tasks_dir().join("current_task.md")
     }
 
@@ -137,16 +137,16 @@ impl TaskTrackerTool {
         self.display_path(&self.task_file())
     }
 
-    pub(super) fn display_path(&self, path: &Path) -> String {
+    fn display_path(&self, path: &Path) -> String {
         workspace_relative_display(&self.workspace_root, path)
     }
 
-    pub(super) async fn plan_task_file(&self) -> Option<PathBuf> {
+    async fn plan_task_file(&self) -> Option<PathBuf> {
         let plan_file = self.planning_workflow_state.get_plan_file()?;
         tracker_file_for_plan_file(&plan_file)
     }
 
-    pub(super) async fn save_checklist(&self, checklist: &TaskChecklist) -> Result<()> {
+    async fn save_checklist(&self, checklist: &TaskChecklist) -> Result<()> {
         let dir = self.tasks_dir();
         ensure_dir_exists(&dir)
             .await
@@ -172,14 +172,11 @@ impl TaskTrackerTool {
         }
     }
 
-    pub(super) async fn save_plan_mirror_to_file(&self, tracker_file: &Path, checklist: &TaskChecklist) -> Result<()> {
+    async fn save_plan_mirror_to_file(&self, tracker_file: &Path, checklist: &TaskChecklist) -> Result<()> {
         persist_tracker_artifacts(Self::plan_mirror_artifacts(tracker_file, checklist).await?).await
     }
 
-    pub(super) async fn plan_mirror_artifacts(
-        tracker_file: &Path,
-        checklist: &TaskChecklist,
-    ) -> Result<Vec<TrackerArtifact>> {
+    async fn plan_mirror_artifacts(tracker_file: &Path, checklist: &TaskChecklist) -> Result<Vec<TrackerArtifact>> {
         let markdown = checklist.to_plan_markdown();
         let mut artifacts =
             vec![TrackerArtifact::new(tracker_file.to_path_buf(), markdown.clone(), "plan task tracker file").await?];
@@ -191,7 +188,7 @@ impl TaskTrackerTool {
         Ok(artifacts)
     }
 
-    pub(super) async fn load_global_checklist(&self) -> Result<Option<TaskChecklist>> {
+    async fn load_global_checklist(&self) -> Result<Option<TaskChecklist>> {
         let file = self.task_file();
         if !tokio::fs::try_exists(&file).await.unwrap_or(false) {
             return Ok(None);
@@ -253,7 +250,7 @@ impl TaskTrackerTool {
         Ok(Some(TaskChecklist { title, items, notes }))
     }
 
-    pub(super) async fn load_plan_checklist_from(&self, tracker_file: &Path) -> Result<Option<TaskChecklist>> {
+    async fn load_plan_checklist_from(&self, tracker_file: &Path) -> Result<Option<TaskChecklist>> {
         if !tokio::fs::try_exists(tracker_file).await.unwrap_or(false) {
             return Ok(None);
         }
@@ -330,7 +327,7 @@ impl TaskTrackerTool {
         })
     }
 
-    pub(super) async fn persist_edit_mode_snapshot(&self, checklist: &TaskChecklist) -> Result<()> {
+    async fn persist_edit_mode_snapshot(&self, checklist: &TaskChecklist) -> Result<()> {
         let mut artifacts = vec![
             TrackerArtifact::new(self.task_file(), self.global_markdown(checklist).await, "task checklist").await?,
         ];

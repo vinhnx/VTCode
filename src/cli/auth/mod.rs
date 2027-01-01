@@ -11,7 +11,6 @@ use vtcode_auth::{
     start_auth_code_callback_server,
 };
 use vtcode_config::VTCodeConfig;
-use vtcode_core::config::api_keys::ApiKeySources;
 use vtcode_core::copilot::{
     COPILOT_AUTH_DOC_PATH, CopilotAuthEvent, CopilotAuthStatus, CopilotAuthStatusKind, login_with_events,
     logout_with_events, probe_auth_status,
@@ -61,7 +60,7 @@ pub(crate) struct StartedOpenRouterLogin {
     callback_server: AuthCodeCallbackServer,
 }
 
-pub(crate) fn supports_oauth_provider(provider: &str) -> bool {
+fn supports_oauth_provider(provider: &str) -> bool {
     provider.parse::<OAuthProvider>().is_ok()
 }
 
@@ -105,7 +104,7 @@ pub(crate) async fn begin_openrouter_login(prepared: PreparedOpenRouterLogin) ->
     Ok(StartedOpenRouterLogin { prepared, callback_server })
 }
 
-pub(crate) async fn complete_openrouter_login(started: StartedOpenRouterLogin) -> Result<String> {
+async fn complete_openrouter_login(started: StartedOpenRouterLogin) -> Result<String> {
     let StartedOpenRouterLogin { prepared, callback_server } = started;
 
     match callback_server.wait().await? {
@@ -179,7 +178,7 @@ async fn wait_for_ctrl_c_cancel(ctrl_c_state: &Arc<CtrlCState>, ctrl_c_notify: &
 struct OAuthFlowCancelled;
 
 #[cold]
-pub(crate) fn oauth_flow_cancelled_error() -> anyhow::Error {
+fn oauth_flow_cancelled_error() -> anyhow::Error {
     anyhow!(OAuthFlowCancelled)
 }
 

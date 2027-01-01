@@ -29,7 +29,7 @@ pub(crate) const GITHUB_CLI_AUTH_ENV_VARS: &[&str] = &[
 
 /// Return the inherited environment after removing credential, cloud,
 /// linker, and dynamic-loader variables.
-pub(crate) fn filtered_provider_environment(allowed_env_vars: &[&str]) -> Vec<(OsString, OsString)> {
+fn filtered_provider_environment(allowed_env_vars: &[&str]) -> Vec<(OsString, OsString)> {
     filter_provider_environment(std::env::vars_os(), allowed_env_vars)
 }
 
@@ -59,7 +59,7 @@ where
 /// cleared, so the standard library keeps launching it with `posix_spawn`
 /// rather than falling back to `fork` (see `vtcode_commons::spawn_program`).
 /// `cwd`, when given, is applied here because it affects that resolution.
-pub(crate) fn provider_std_command(
+fn provider_std_command(
     program: impl AsRef<OsStr>,
     cwd: Option<&Path>,
     allowed_env_vars: &[&str],

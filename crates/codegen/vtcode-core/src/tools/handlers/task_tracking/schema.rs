@@ -16,7 +16,7 @@ pub(crate) fn task_status_schema() -> Value {
 }
 
 /// Base `files` type schema without a description.
-pub(crate) fn task_files_schema() -> Value {
+fn task_files_schema() -> Value {
     json!({
         "type": "array",
         "items": { "type": "string" }
@@ -24,7 +24,7 @@ pub(crate) fn task_files_schema() -> Value {
 }
 
 /// Base `verify` type schema without a description (string or string list).
-pub(crate) fn task_verify_schema() -> Value {
+fn task_verify_schema() -> Value {
     json!({
         "anyOf": [
             { "type": "string" },
@@ -157,7 +157,7 @@ pub(crate) fn tracker_schema_allof(include_index_zero_rule: bool) -> Vec<Value> 
 
 /// Shared nested item-object schema (description + optional status/files/
 /// outcome/verify). Used inside the `items` array of both tracker schemas.
-pub(crate) fn task_item_object_schema() -> Value {
+fn task_item_object_schema() -> Value {
     json!({
         "type": "object",
         "properties": {

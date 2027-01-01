@@ -555,19 +555,6 @@ fn verb_callout_headlines_mirror_completed_rows() {
 }
 
 #[test]
-fn compact_command_headline_hides_arguments_and_directories() {
-    assert_eq!(compact_command_headline("sed -n '1,20p' /work/src/main.rs | head -c 99"), "sed main.rs");
-    assert_eq!(compact_command_headline("cargo check --locked"), "cargo");
-    assert_eq!(compact_command_headline("echo hello && cat secret.txt"), "echo");
-    assert_eq!(compact_command_headline("echo;cat secret.txt"), "echo");
-    assert_eq!(compact_command_headline("echo hi;cat secret.txt"), "echo");
-    assert_eq!(compact_command_headline("python3 -c 'unfinished"), "python3");
-    assert_eq!(compact_command_headline("python3 -c 'print(\"secret.txt\")'"), "python3");
-    assert_eq!(compact_command_headline(""), "command");
-    assert_eq!(command_text(&json!({"cmd": "echo first\necho second"})).as_deref(), Some("echo first\necho second"));
-}
-
-#[test]
 fn command_headline_with_args_preserves_arguments_and_shell_segments() {
     // Asymmetric fixtures: short command, long pipe, quoted pipe chars, and
     // script-runner prefix folding must all keep the actual arguments.

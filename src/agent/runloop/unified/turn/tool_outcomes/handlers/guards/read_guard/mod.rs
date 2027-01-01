@@ -18,7 +18,7 @@ use super::super::ValidationResult;
 use super::super::looping::low_signal_family_key;
 use super::common::{extract_read_path, is_read_action, push_guard_failure_messages};
 use crate::agent::runloop::git::normalize_workspace_path;
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::{find_duplicate_in_history, signature_key_for};
 use crate::agent::runloop::unified::turn::tool_outcomes::read_extent;
 use crate::agent::runloop::unified::turn::tool_outcomes::response_content::maybe_inline_spooled;
@@ -36,7 +36,7 @@ const MAX_SAME_FILE_PATH_READ_CALLS: usize = 6;
 /// Planning doubles both read caps, mirroring the generous planning research
 /// budget (120 calls/turn floor) and the wider blocked-call fuse in plan mode.
 /// Execution mode keeps the strict caps so genuine loops still converge.
-pub(crate) fn effective_read_family_cap(planning_active: bool) -> usize {
+fn effective_read_family_cap(planning_active: bool) -> usize {
     if planning_active {
         MAX_CONSECUTIVE_SAME_FILE_READ_FAMILY_CALLS.saturating_mul(2)
     } else {
@@ -45,7 +45,7 @@ pub(crate) fn effective_read_family_cap(planning_active: bool) -> usize {
 }
 
 /// Planning-aware per-file-path cap. See [`effective_read_family_cap`].
-pub(crate) fn effective_read_path_cap(planning_active: bool) -> usize {
+fn effective_read_path_cap(planning_active: bool) -> usize {
     if planning_active {
         MAX_SAME_FILE_PATH_READ_CALLS.saturating_mul(2)
     } else {
@@ -77,7 +77,7 @@ pub(crate) enum ReadFamilyCapDecision {
 ///   - `unified_file::read::<path>::off=N::lim=M::raw=bool`
 ///
 /// The slice-suffix segments (`off=`, `lim=`, `raw=`) are stripped.
-pub(crate) fn read_family_target(family_key: &str) -> String {
+fn read_family_target(family_key: &str) -> String {
     let mut segments = family_key.split("::");
     // Skip the leading tool name (`read_file`/`unified_file`).
     segments.next();
@@ -120,7 +120,7 @@ fn read_cap_recovery_hint(canonical_tool_name: &str) -> &'static str {
 }
 
 /// Pure decision: does this read-family streak trip the per-turn cap?
-pub(crate) fn check_read_family_cap(
+fn check_read_family_cap(
     canonical_tool_name: &str,
     effective_args: &Value,
     streak: usize,
@@ -162,7 +162,7 @@ pub(crate) fn check_read_family_cap(
 /// spin, and the durable `tool_output` event shares this string, so events and
 /// persistence must keep the full result.
 fn reuse_read_only_result(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     effective_args: &Value,
@@ -225,7 +225,7 @@ fn exec_read_slice_suffix(exec_read: &vtcode_core::tools::ExecReadTarget) -> Str
 
 /// Binary-crate alias over the shared core parser so guard and evidence
 /// consumers keep their stable import path without re-deriving the shape.
-pub(crate) fn parse_simple_exec_read_target(args: &Value) -> Option<vtcode_core::tools::ExecReadTarget> {
+fn parse_simple_exec_read_target(args: &Value) -> Option<vtcode_core::tools::ExecReadTarget> {
     vtcode_core::tools::parse_exec_read_target(args)
 }
 
@@ -292,7 +292,7 @@ pub(crate) fn record_spool_provenance(
 /// Without this, a path blocked by the cap stays readable through its spool
 /// (session 20261126T034753Z re-read one such copy six times after the block).
 fn enforce_spool_source_path_cap(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     effective_args: &Value,
@@ -417,7 +417,7 @@ fn build_read_after_write_error(path: &str) -> String {
 /// Returns `Some(ValidationResult::Blocked)` when the guard trips,
 /// or `None` when the guard passes.
 pub(crate) fn enforce_read_after_write_guard(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     effective_args: &Value,
@@ -532,7 +532,7 @@ fn duplicate_history_servable(raw_output: &str, effective_args: &Value, handler_
 /// Returns a blocked validation result when either guard trips,
 /// or `None` when both guards pass.
 pub(crate) fn enforce_repeated_read_only_call_guard(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     effective_args: &Value,
@@ -602,7 +602,7 @@ pub(crate) fn enforce_repeated_read_only_call_guard(
     if let Some(family_key) = repeated_file_read_family_key(canonical_tool_name, effective_args) {
         // The streak mutation is stateful and stays here; the cap *decision*
         // is delegated to the pure `check_read_family_cap` helper so it can be
-        // tested without the full TurnProcessingContext harness.
+        // tested without the full TurnContext harness.
         let streak = ctx.harness_state.record_file_read_family_call(family_key);
         if let ReadFamilyCapDecision::Tripped { target: _, block_reason, error_content } =
             check_read_family_cap(canonical_tool_name, effective_args, streak, family_cap, planning_active)
@@ -740,7 +740,7 @@ pub(crate) const DECLARED_EDIT_GRACE_INSPECTIONS: u8 = 3;
 /// persistent defiance escalates to the existing blocked handoff instead
 /// of looping.
 pub(crate) fn enforce_declared_edit_guard(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     effective_args: &Value,

@@ -10,7 +10,7 @@ use crate::slug::is_humanized_codename;
 
 /// Byte budget for fallback titles derived from the first checklist item,
 /// matching the header budget used at tracker creation.
-pub const TRACKER_TITLE_ITEM_BUDGET: usize = 60;
+const TRACKER_TITLE_ITEM_BUDGET: usize = 60;
 
 /// Humanize generated tracker titles (`1789108823046-kind-lagoon` → `Kind
 /// Lagoon`) so headers read as a name instead of a file-stem ID. Only

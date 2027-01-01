@@ -13,7 +13,7 @@ fn mcp_deferral_keeps_first_request_wire_payload_near_baseline() {
                 .with_description("Run a shell command in the workspace sandbox.")
                 .with_parameter_schema(empty_object_schema()),
             registration(tools::APPLY_PATCH)
-                .with_llm_visibility(false)
+                .hidden_from_llm()
                 .with_description("Apply a structured patch to files.")
                 .with_parameter_schema(apply_patch_parameters())
                 .with_behavior(ToolBehavior::apply_patch(ToolMutationModel::Mutating, false, true)),
@@ -170,7 +170,7 @@ fn planning_read_tools_stay_core_with_mcp_deferral() {
     .chain(std::iter::once(
         registration("mcp::context7::search")
             .with_catalog_source(ToolCatalogSource::Mcp)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("search docs")
             .with_parameter_schema(empty_object_schema())
             .with_aliases(["mcp__context7__search"]),

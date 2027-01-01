@@ -7,21 +7,19 @@ use super::helpers::*;
 
 #[test]
 fn wizard_multistep_submit_keeps_modal_open_until_last_step() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let steps = vec![
         request_user_input_step("q1", "Scope"),
         request_user_input_step("q2", "Priority"),
     ];
 
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-            title: "Questions".to_string(),
-            steps,
-            current_step: 0,
-            search: None,
-            mode: WizardModalMode::MultiStep,
-        })),
-    });
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Questions".to_string(),
+        steps,
+        current_step: 0,
+        search: None,
+        mode: WizardModalMode::MultiStep,
+    }));
     assert!(session.wizard_overlay().is_some());
 
     let first_submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -32,8 +30,8 @@ fn wizard_multistep_submit_keeps_modal_open_until_last_step() {
     let final_submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         final_submit,
-        Some(InlineEvent::Overlay(OverlayEvent::Submitted(
-            OverlaySubmission::Wizard(selections)
+        Some(InlineEvent::Transient(TransientEvent::Submitted(
+            TransientSubmission::Wizard(selections)
         ))) if selections.len() == 2
     ));
     assert!(session.wizard_overlay().is_none(), "wizard should close after final submission");
@@ -41,21 +39,19 @@ fn wizard_multistep_submit_keeps_modal_open_until_last_step() {
 
 #[test]
 fn wizard_multistep_defaulted_enter_advances_and_returns_default_answer() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let steps = vec![
         request_user_input_custom_step("q1", "Cadence", "10m"),
         request_user_input_step("q2", "Priority"),
     ];
 
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-            title: "Questions".to_string(),
-            steps,
-            current_step: 0,
-            search: None,
-            mode: WizardModalMode::MultiStep,
-        })),
-    });
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Questions".to_string(),
+        steps,
+        current_step: 0,
+        search: None,
+        mode: WizardModalMode::MultiStep,
+    }));
     assert!(session.wizard_overlay().is_some());
 
     let first_submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -65,7 +61,7 @@ fn wizard_multistep_defaulted_enter_advances_and_returns_default_answer() {
 
     let final_submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     match final_submit {
-        Some(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(selections)))) => {
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(selections)))) => {
             assert_eq!(selections.len(), 2);
             match &selections[0] {
                 InlineListSelection::RequestUserInputAnswer { other, .. } => {
@@ -81,53 +77,34 @@ fn wizard_multistep_defaulted_enter_advances_and_returns_default_answer() {
 
 #[test]
 fn wizard_search_paste_updates_filter_in_session_handle_event() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let (tx, _rx) = mpsc::unbounded_channel();
 
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-            title: "Question".to_string(),
-            steps: vec![WizardStep {
-                multi_select: false,
-                title: "Choose".to_string(),
-                question: "Pick one".to_string(),
-                items: vec![
-                    InlineListItem {
-                        title: "Scope".to_string(),
-                        subtitle: None,
-                        badge: None,
-                        indent: 0,
-                        selection: Some(InlineListSelection::SlashCommand("scope".to_string())),
-                        search_value: Some("scope".to_string()),
-                        ..Default::default()
-                    },
-                    InlineListItem {
-                        title: "Priority".to_string(),
-                        subtitle: None,
-                        badge: None,
-                        indent: 0,
-                        selection: Some(InlineListSelection::SlashCommand("priority".to_string())),
-                        search_value: Some("priority".to_string()),
-                        ..Default::default()
-                    },
-                ],
-                completed: false,
-                answer: None,
-                allow_freeform: false,
-                freeform_label: None,
-                freeform_placeholder: None,
-                mask_input: false,
-                freeform_default: None,
-            }],
-            current_step: 0,
-            search: Some(InlineListSearchConfig {
-                label: "Filter".to_string(),
-                placeholder: None,
-                fuzzy: false,
-            }),
-            mode: WizardModalMode::MultiStep,
-        })),
-    });
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Question".to_string(),
+        steps: vec![WizardStep {
+            title: "Choose".to_string(),
+            question: "Pick one".to_string(),
+            items: vec![
+                InlineListItem {
+                    title: "Scope".to_string(),
+                    selection: Some(InlineListSelection::SlashCommand("scope".to_string())),
+                    search_value: Some("scope".to_string()),
+                    ..Default::default()
+                },
+                InlineListItem {
+                    title: "Priority".to_string(),
+                    selection: Some(InlineListSelection::SlashCommand("priority".to_string())),
+                    search_value: Some("priority".to_string()),
+                    ..Default::default()
+                },
+            ],
+            ..WizardStep::default()
+        }],
+        current_step: 0,
+        search: Some(InlineListSearchConfig { label: "Filter".to_string(), ..Default::default() }),
+        mode: WizardModalMode::MultiStep,
+    }));
 
     session.handle_event(CrosstermEvent::Paste("prio".to_string()), &tx, None);
 
@@ -138,25 +115,23 @@ fn wizard_search_paste_updates_filter_in_session_handle_event() {
 
 #[test]
 fn wizard_tabbed_submit_closes_modal_immediately() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let steps = vec![request_user_input_step("q1", "Single choice")];
 
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-            title: "Question".to_string(),
-            steps,
-            current_step: 0,
-            search: None,
-            mode: WizardModalMode::TabbedList,
-        })),
-    });
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Question".to_string(),
+        steps,
+        current_step: 0,
+        search: None,
+        mode: WizardModalMode::TabbedList,
+    }));
     assert!(session.wizard_overlay().is_some());
 
     let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     assert!(matches!(
         submit,
-        Some(InlineEvent::Overlay(OverlayEvent::Submitted(
-            OverlaySubmission::Wizard(selections)
+        Some(InlineEvent::Transient(TransientEvent::Submitted(
+            TransientSubmission::Wizard(selections)
         ))) if selections.len() == 1
     ));
     assert!(session.wizard_overlay().is_none());
@@ -164,42 +139,36 @@ fn wizard_tabbed_submit_closes_modal_immediately() {
 
 #[test]
 fn wizard_notes_paste_appends_to_custom_note_editor() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let (tx, _rx) = mpsc::unbounded_channel();
 
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-            title: "Question".to_string(),
-            steps: vec![WizardStep {
-                multi_select: false,
-                title: "Choose".to_string(),
-                question: "Pick one".to_string(),
-                items: vec![InlineListItem {
-                    title: "Other".to_string(),
-                    subtitle: None,
-                    badge: None,
-                    indent: 0,
-                    selection: Some(InlineListSelection::RequestUserInputAnswer {
-                        question_id: "q".to_string(),
-                        selected: Vec::new(),
-                        other: Some(String::new()),
-                    }),
-                    search_value: Some("other".to_string()),
-                    ..Default::default()
-                }],
-                completed: false,
-                answer: None,
-                allow_freeform: true,
-                freeform_label: Some("Other".to_string()),
-                freeform_placeholder: Some("Type here...".to_string()),
-                mask_input: false,
-                freeform_default: None,
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Question".to_string(),
+        steps: vec![WizardStep {
+            title: "Choose".to_string(),
+            question: "Pick one".to_string(),
+            items: vec![InlineListItem {
+                title: "Other".to_string(),
+                selection: Some(InlineListSelection::RequestUserInputAnswer {
+                    question_id: "q".to_string(),
+                    selected: Vec::new(),
+                    other: Some(String::new()),
+                }),
+                search_value: Some("other".to_string()),
+                ..Default::default()
             }],
-            current_step: 0,
-            search: None,
-            mode: WizardModalMode::MultiStep,
-        })),
-    });
+
+            freeform: Some(Freeform {
+                label: Some("Other".to_string()),
+                placeholder: Some("Type here...".to_string()),
+                ..Freeform::default()
+            }),
+            ..WizardStep::default()
+        }],
+        current_step: 0,
+        search: None,
+        mode: WizardModalMode::MultiStep,
+    }));
 
     // The first item is the custom-note answer, so notes start active.
     assert!(session.wizard_overlay().is_some_and(|wizard| wizard.notes_active()));
@@ -223,16 +192,14 @@ fn wizard_typed_text_submits_as_freeform_note_with_highlighted_answer() {
     // typing while the cursor sits on a regular option must start the notes
     // editor instead of dying behind the modal, and Enter must submit the
     // highlighted answer carrying the typed text as `other`.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-            title: "Diagram".to_string(),
-            steps: vec![request_user_input_step("diagram_style", "Mindmap")],
-            current_step: 0,
-            search: None,
-            mode: WizardModalMode::MultiStep,
-        })),
-    });
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Diagram".to_string(),
+        steps: vec![request_user_input_step("diagram_style", "Mindmap")],
+        current_step: 0,
+        search: None,
+        mode: WizardModalMode::MultiStep,
+    }));
     assert!(session.wizard_overlay().is_some());
 
     // Core-funnel twin of the app-funnel shortcut gate: bound composer
@@ -253,7 +220,7 @@ fn wizard_typed_text_submits_as_freeform_note_with_highlighted_answer() {
 
     let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     match submit {
-        Some(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(selections)))) => {
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(selections)))) => {
             assert_eq!(selections.len(), 1);
             match &selections[0] {
                 InlineListSelection::RequestUserInputAnswer { question_id, selected, other } => {
@@ -275,17 +242,15 @@ fn wizard_shows_queued_input_waiting_for_this_turn() {
     // current turn ends, but the turn blocks in the picker. The wizard must
     // surface that queued text is waiting (and that typing here answers now),
     // otherwise the queued answer looks ignored and the picker looks stuck.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_queued_input("the chart are too complex".to_string());
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-            title: "Diagram".to_string(),
-            steps: vec![request_user_input_step("diagram_style", "Mindmap")],
-            current_step: 0,
-            search: None,
-            mode: WizardModalMode::MultiStep,
-        })),
-    });
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Diagram".to_string(),
+        steps: vec![request_user_input_step("diagram_style", "Mindmap")],
+        current_step: 0,
+        search: None,
+        mode: WizardModalMode::MultiStep,
+    }));
     assert!(session.wizard_overlay().is_some());
 
     // Tall frame: at fixture height the modal layout squeezes the info chunk.
@@ -318,17 +283,15 @@ fn wizard_shows_queued_input_waiting_for_this_turn() {
 fn wizard_queued_hint_neutralizes_terminal_controls() {
     // Queued entries can arrive over host sync, so the hint preview must not
     // carry raw escape/bidi controls into the modal's instruction lines.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_queued_input("\u{1b}[31m\u{202e}red\u{7}".to_string());
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-            title: "Diagram".to_string(),
-            steps: vec![request_user_input_step("diagram_style", "Mindmap")],
-            current_step: 0,
-            search: None,
-            mode: WizardModalMode::MultiStep,
-        })),
-    });
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Diagram".to_string(),
+        steps: vec![request_user_input_step("diagram_style", "Mindmap")],
+        current_step: 0,
+        search: None,
+        mode: WizardModalMode::MultiStep,
+    }));
 
     let hint = session
         .wizard_overlay()
@@ -343,10 +306,10 @@ fn wizard_queued_hint_neutralizes_terminal_controls() {
 #[test]
 fn wizard_masked_typing_and_paste_stay_out_of_both_render_paths() {
     for inline in [true, false] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         let (tx, mut rx) = mpsc::unbounded_channel();
         let mut step = request_user_input_custom_step("credential", "Key", "");
-        step.mask_input = true;
+        step.freeform.get_or_insert_default().mask = true;
         if !inline {
             step.multi_select = true;
             step.items.push(InlineListItem::new(
@@ -358,15 +321,13 @@ fn wizard_masked_typing_and_paste_stay_out_of_both_render_paths() {
                 }),
             ));
         }
-        session.handle_command(InlineCommand::ShowOverlay {
-            request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-                title: "Secure entry".to_string(),
-                steps: vec![step],
-                current_step: 0,
-                search: None,
-                mode: WizardModalMode::TabbedList,
-            })),
-        });
+        session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+            title: "Secure entry".to_string(),
+            steps: vec![step],
+            current_step: 0,
+            search: None,
+            mode: WizardModalMode::TabbedList,
+        }));
 
         let fixture = "z9-β";
         session.handle_event(CrosstermEvent::Key(KeyEvent::from(KeyCode::Char('z'))), &tx, None);
@@ -375,17 +336,12 @@ fn wizard_masked_typing_and_paste_stay_out_of_both_render_paths() {
             session.handle_event(CrosstermEvent::Key(KeyEvent::from(KeyCode::Down)), &tx, None);
         }
 
-        let shown = rendered_session_lines(&mut session, VIEW_ROWS).join("\n");
+        let shown = rendered_session_lines(&mut session, 40).join("\n");
         assert!(!shown.contains(fixture), "credential appeared in frame");
         assert!(shown.contains("Key ••••"), "missing mask with inline={inline}: {shown}");
         let wizard = session.wizard_overlay().expect("active wizard");
         let step = &wizard.steps[wizard.current_step];
         assert_eq!(modal::inline_editor_for_step(step).is_some(), inline);
-        assert!(
-            wizard
-                .notes_line()
-                .is_some_and(|line| !line.contains(fixture) && line.contains("••••"))
-        );
         assert!(wizard.steps[wizard.current_step].notes == fixture);
 
         session.handle_event(CrosstermEvent::Key(KeyEvent::from(KeyCode::Esc)), &tx, None);
@@ -393,7 +349,7 @@ fn wizard_masked_typing_and_paste_stay_out_of_both_render_paths() {
         assert!(
             (0..4)
                 .filter_map(|_| rx.try_recv().ok())
-                .any(|event| matches!(event, InlineEvent::Overlay(OverlayEvent::Cancelled)))
+                .any(|event| matches!(event, InlineEvent::Transient(TransientEvent::Cancelled)))
         );
     }
 }

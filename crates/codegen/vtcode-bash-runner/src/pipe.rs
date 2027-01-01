@@ -8,7 +8,6 @@
 
 use hashbrown::HashMap;
 use std::io::{self, ErrorKind};
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 
@@ -112,8 +111,6 @@ pub struct PipeSpawnOptions {
     cwd: std::path::PathBuf,
     /// Environment variables (if None, inherits from parent).
     env: Option<HashMap<String, String>>,
-    /// Override for `argv[0]` (Unix only).
-    arg0: Option<String>,
     /// Stdin mode.
     stdin_mode: PipeStdinMode,
     /// Enable the bounded lossless stream used by spoolers and
@@ -130,7 +127,6 @@ impl PipeSpawnOptions {
             args: Vec::new(),
             cwd: cwd.into(),
             env: None,
-            arg0: None,
             stdin_mode: PipeStdinMode::Piped,
             lossless_output: false,
         }
@@ -155,8 +151,8 @@ impl PipeSpawnOptions {
     }
 
     /// Enable the lossless output stream for a consumer that drains it.
-    pub fn lossless_output(mut self, enabled: bool) -> Self {
-        self.lossless_output = enabled;
+    pub fn lossless_output(mut self) -> Self {
+        self.lossless_output = true;
         self
     }
 }
@@ -280,70 +276,6 @@ async fn spawn_process_internal(opts: PipeSpawnOptions) -> Result<SpawnedProcess
     })
 }
 
-/// Spawn a process using regular pipes (no PTY), returning handles for stdin, output, and exit.
-///
-/// Copies the borrowed arguments, environment, and optional `arg0` into owned
-/// spawn options. `arg0` overrides Unix `argv[0]`; other platforms ignore it.
-///
-/// # Errors
-/// Returns launch or pipe setup failures with process context.
-///
-/// # Example
-/// ```ignore
-/// use vtcode_bash_runner::pipe::spawn_process;
-/// use hashbrown::HashMap;
-/// use std::path::Path;
-///
-/// let env: HashMap<String, String> = std::env::vars().collect();
-/// let spawned = spawn_process("echo", &["hello".into()], Path::new("."), &env, None).await?;
-/// let output_rx = spawned.output_rx;
-/// let exit_code = spawned.exit_rx.await?;
-/// ```
-pub async fn spawn_process(
-    program: &str,
-    args: &[String],
-    cwd: &Path,
-    env: &HashMap<String, String>,
-    arg0: Option<&str>,
-) -> Result<SpawnedProcess> {
-    let opts = PipeSpawnOptions {
-        program: program.to_string(),
-        args: args.to_vec(),
-        cwd: cwd.to_path_buf(),
-        env: Some(env.clone()),
-        arg0: arg0.map(str::to_owned),
-        stdin_mode: PipeStdinMode::Piped,
-        lossless_output: false,
-    };
-    spawn_process_internal(opts).await
-}
-
-/// Spawn a process using regular pipes, but close stdin immediately.
-///
-/// This is useful for commands that should see EOF on stdin immediately.
-/// Borrowed inputs and Unix `arg0` have the same semantics as [`spawn_process`].
-///
-/// # Errors
-/// Returns launch or pipe setup failures with process context.
-pub async fn spawn_process_no_stdin(
-    program: &str,
-    args: &[String],
-    cwd: &Path,
-    env: &HashMap<String, String>,
-    arg0: Option<&str>,
-) -> Result<SpawnedProcess> {
-    let opts = PipeSpawnOptions {
-        program: program.to_string(),
-        args: args.to_vec(),
-        cwd: cwd.to_path_buf(),
-        env: Some(env.clone()),
-        arg0: arg0.map(str::to_owned),
-        stdin_mode: PipeStdinMode::Null,
-        lossless_output: false,
-    };
-    spawn_process_internal(opts).await
-}
-
 /// Spawn a process with full options control.
 pub async fn spawn_process_with_options(opts: PipeSpawnOptions) -> Result<SpawnedProcess> {
     spawn_process_internal(opts).await
@@ -352,58 +284,6 @@ pub async fn spawn_process_with_options(opts: PipeSpawnOptions) -> Result<Spawne
 #[cfg(test)]
 mod tests {
     use super::*;
-    use assert_fs::TempDir;
-
-    fn find_echo_command() -> Option<(String, Vec<String>)> {
-        #[cfg(windows)]
-        {
-            Some(("cmd.exe".to_string(), vec!["/C".to_string(), "echo".to_string()]))
-        }
-        #[cfg(not(windows))]
-        {
-            Some(("echo".to_string(), vec![]))
-        }
-    }
-
-    #[tokio::test]
-    async fn test_spawn_process_echo() -> Result<()> {
-        let Some((program, mut base_args)) = find_echo_command() else {
-            return Ok(());
-        };
-
-        base_args.push("hello".to_string());
-
-        let env: HashMap<String, String> = std::env::vars().collect();
-        let spawned = spawn_process(&program, &base_args, Path::new("."), &env, None).await?;
-
-        let exit_code = spawned.exit_rx.await.unwrap_or(-1);
-        assert_eq!(exit_code, 0);
-        assert!(spawned.session.has_observed_exit(), "successful wait records the direct-child exit");
-
-        Ok(())
-    }
-
-    /// Mirrors the exec-session consumer: gate on `has_exited()`, then read
-    /// `exit_code()`. With the former three-field publication there was a
-    /// window where the first was true and the second still `None`, so a
-    /// just-finished session could be reported as "still running".
-    #[tokio::test]
-    async fn exit_code_is_present_as_soon_as_has_exited_flips() -> Result<()> {
-        let Some((program, mut base_args)) = find_echo_command() else {
-            return Ok(());
-        };
-        base_args.push("hello".to_string());
-
-        let env: HashMap<String, String> = std::env::vars().collect();
-        let spawned = spawn_process(&program, &base_args, Path::new("."), &env, None).await?;
-
-        while !spawned.session.has_exited() {
-            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
-        }
-        assert_eq!(spawned.session.exit_code(), Some(0));
-        assert_eq!(spawned.exit_rx.await.unwrap_or(-1), 0);
-        Ok(())
-    }
 
     #[tokio::test]
     async fn test_spawn_options_builder() {
@@ -414,19 +294,5 @@ mod tests {
         assert_eq!(opts.program, "echo");
         assert_eq!(opts.args, vec!["hello", "world"]);
         assert!(matches!(opts.stdin_mode, PipeStdinMode::Null));
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn test_spawn_process_detaches_from_tty() {
-        let dir = TempDir::new().expect("tempdir");
-        let env: HashMap<String, String> = HashMap::new();
-
-        let spawned = spawn_process("sh", &["-c".into(), "echo ok".into()], dir.path(), &env, None)
-            .await
-            .expect("spawn");
-
-        let exit_code = spawned.exit_rx.await.unwrap_or(-1);
-        assert_eq!(exit_code, 0);
     }
 }
