@@ -11,7 +11,6 @@ pub mod defaults;
 /// Diff preview controls for file operations
 pub mod diff;
 /// Environment variable names shared across the application.
-pub mod env;
 /// Environment variable names for overriding provider base URLs
 pub mod env_vars;
 /// Execution boundary constants (inspired by OpenAI Codex agent loop patterns)

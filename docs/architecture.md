@@ -226,7 +226,6 @@ New reusable logic belongs in an existing small crate (or a new one) rather than
 | `vtcode-ui`                 | Unified UI: design system, theme registry, TUI framework.                                   |
 | `vtcode-config`             | Config loading and schema.                                                                  |
 | `vtcode-bash-runner`        | Shell execution sandbox.                                                                    |
-| `vtcode-acp`                | Agent Client Protocol (Zed).                                                                |
 | `vtcode-auth`               | OAuth and credential storage.                                                               |
 | `vtcode-indexer`            | Code indexing and search.                                                                   |
 | `vtcode-exec-events`        | `ThreadEvent` contract and ATIF export.                                                     |

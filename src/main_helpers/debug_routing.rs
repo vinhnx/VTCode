@@ -26,7 +26,6 @@ fn resolve_mode_hint(args: &Cli, startup: &StartupContext, print_mode: Option<&s
             Some(Commands::Benchmark { .. }) => "benchmark",
             Some(Commands::Analyze { .. }) => "analyze",
             Some(Commands::Notify { .. }) => "notify",
-            Some(Commands::AgentClientProtocol { .. }) => "acp",
             Some(Commands::AppServer { .. }) => "app-server",
             Some(_) => "command",
             None => "chat",

@@ -655,7 +655,6 @@ initialization, and session setup through the first usable frame.
 The default binary links heavy subsystems that most invocations never use:
 
 - `vtcode-eval` — eval framework (only `vtcode eval` commands).
-- `vtcode-acp` — Agent Client Protocol (only `vtcode acp`).
 - transitively via `vtcode-core`: `vtcode-indexer`, `vtcode-mcp`, `vtcode-skills`.
 
 These are potential binary-size levers. Cutting them requires feature-gating them out of the default binary (and behind

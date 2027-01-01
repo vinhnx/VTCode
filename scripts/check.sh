@@ -119,7 +119,7 @@ run_headless_check() {
 		print_success "Headless vtcode-core compiles warning-free!"
 		return 0
 	else
-		print_error "Headless vtcode-core check failed. vtcode-acp depends on it."
+		print_error "Headless vtcode-core check failed. It must build without the terminal stack."
 		return 1
 	fi
 }
@@ -621,7 +621,7 @@ case "${1:-}" in
 	echo "Commands:"
 	echo "  fmt     - Check code formatting with rustfmt"
 	echo "  clippy  - Run clippy lints"
-	echo "  headless - Verify headless vtcode-core compiles (vtcode-acp contract)"
+	echo "  headless - Verify headless vtcode-core compiles"
 	echo "  features - Clippy vtcode-bash-runner across its feature subsets"
 	echo "  test    - Run tests"
 	echo "  harness - Run focused PTY/TUI harness regression tests"

@@ -78,7 +78,7 @@ fn mcp_server_tool_registration(server: &str, tool: &str, description: &str) -> 
         .with_aliases([alias])
 }
 
-mod advanced_acp;
+mod advanced;
 mod deferral_payloads;
 mod namespaces_tokens;
 mod profiles;

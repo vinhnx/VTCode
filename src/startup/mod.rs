@@ -97,7 +97,7 @@ pub(crate) enum StartupCommandKind {
 
 /// Whether provider auth may be missing for this invocation.
 ///
-/// Interactive and ACP sessions resolve auth later.
+/// Interactive sessions resolve auth later.
 /// `--print` with empty text and a TTY stdin cannot call the model (no piped
 /// prompt), so auth is irrelevant and `build_print_prompt` fails with "No
 /// prompt provided". A real `--print` prompt (inline or piped) still requires
@@ -106,8 +106,7 @@ fn allow_missing_provider_auth_for(print: Option<&str>, empty_print_on_tty: bool
     if matches!(command, Some(Commands::Setup)) {
         return true;
     }
-    let no_command = command.is_none() || matches!(command, Some(Commands::AgentClientProtocol { .. }));
-    if !no_command {
+    if command.is_some() {
         return false;
     }
     print.is_none() || empty_print_on_tty
@@ -144,7 +143,6 @@ impl StartupPolicy {
                     Commands::Chat
                     | Commands::ChatVerbose
                     | Commands::Continue
-                    | Commands::AgentClientProtocol { .. }
                     | Commands::Exec { .. }
                     | Commands::Review(_)
                     | Commands::Analyze { .. }

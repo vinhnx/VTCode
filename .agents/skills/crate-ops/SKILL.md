@@ -48,7 +48,7 @@ or joining with `;`/`||` hides the exit status). Run the isolated check first.
 | --- | --- | --- |
 | Isolated check (per affected crate) | `cargo check --locked -p <crate>` | exit 0 |
 | Lints (per affected crate) | `cargo clippy --locked -p <crate> --all-targets -- -D warnings` | exit 0 |
-| Headless contract | `cargo check --locked -p vtcode-acp`, then `cargo tree --locked -p vtcode-acp --prefix none \| grep -cE '^(vtcode-ui\|ratatui) '` | check passes and count is `0` (grep exits 1 on zero matches: that is the pass case, report the count) |
+| Headless contract | `cargo check --locked -p vtcode-core`, then `cargo tree --locked -p vtcode-core --prefix none \| grep -cE '^(vtcode-ui\|ratatui) '` | check passes and count is `0` (grep exits 1 on zero matches: that is the pass case, report the count) |
 | Packaging (per affected crate) | `cargo publish --dry-run -p <crate>` (add `--allow-dirty` only when the tree holds the uncommitted fix) | verification build succeeds |
 
 Skip a gate only with a stated reason. A skipped gate is reported as skipped, never as passed.

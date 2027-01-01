@@ -29,6 +29,7 @@ pub(in crate::loader) const REMOVED_CONFIG_KEY_PATHS: &[&[&str]] = &[
     // the Codex sidecar (`provider = "codex"`).
     &["auth", "openai"],
     &["desktop"],
+    &["acp"],
 ];
 
 pub(in crate::loader) fn removed_config_key_paths_present(value: &toml::Value) -> Vec<&'static [&'static str]> {

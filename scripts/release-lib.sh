@@ -396,7 +396,7 @@ trigger_docs_rs_rebuild() {
 		vtcode-diff vtcode-commons vtcode-auth vtcode-exec-events vtcode-webmcp vtcode-computer-use vtcode-memory vtcode-macros vtcode-threads
 		vtcode-config vtcode-indexer vtcode-bash-runner vtcode-utility-tool-specs vtcode-eval
 		vtcode-safety vtcode-llm vtcode-skills vtcode-agent-plugins vtcode-ui vtcode-mcp
-		vtcode-core vtcode-tui-runtime vtcode-acp vtcode
+		vtcode-core vtcode-tui-runtime vtcode
 	)
 	for crate in "${crates[@]}"; do
 		curl -s -o /dev/null "https://docs.rs/${crate}/${version}" || true

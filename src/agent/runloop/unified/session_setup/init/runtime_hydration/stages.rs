@@ -106,12 +106,9 @@ pub(super) async fn initialize_registry_tools_and_controller(
         maybe_attach_mcp_client(tool_registry, cfg, session_state.async_mcp_manager.as_ref()).await;
     }
 
-    let workspace_trust_level = match session_state.session_bootstrap.acp_workspace_trust {
-        Some(level) => Some(level.to_workspace_trust_level()),
-        None => load_workspace_trust_level(&config.workspace)
-            .await
-            .context("Failed to determine workspace trust level for tool policy")?,
-    };
+    let workspace_trust_level = load_workspace_trust_level(&config.workspace)
+        .await
+        .context("Failed to determine workspace trust level for tool policy")?;
     apply_workspace_trust_prompt_policy(tool_registry, full_auto, workspace_trust_level).await;
 
     let subagent_controller = if resume.is_none_or(ResumeSession::is_root_thread)

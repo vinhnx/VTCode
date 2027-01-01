@@ -457,11 +457,7 @@ async fn default_config_exposed_tool_count_within_cap() {
     let registry = ToolRegistry::new_for_schema(temp.path().to_path_buf()).await;
 
     let mut worst = 0usize;
-    for surface in [
-        SessionSurface::Interactive,
-        SessionSurface::AgentRunner,
-        SessionSurface::Acp,
-    ] {
+    for surface in [SessionSurface::Interactive, SessionSurface::AgentRunner] {
         for planning_active in [false, true] {
             for documentation_mode in [ToolDocumentationMode::Full, ToolDocumentationMode::Progressive] {
                 let config = SessionToolsConfig {
@@ -585,11 +581,7 @@ async fn model_surface_inventory_by_surface() {
 
     let workspace = tempfile::tempdir().expect("workspace");
     let registry = ToolRegistry::new_for_schema(workspace.path().to_path_buf()).await;
-    for surface in [
-        SessionSurface::Interactive,
-        SessionSurface::AgentRunner,
-        SessionSurface::Acp,
-    ] {
+    for surface in [SessionSurface::Interactive, SessionSurface::AgentRunner] {
         for planning in [false, true] {
             let config = SessionToolsConfig::full_public(
                 surface,

@@ -1,7 +1,7 @@
 # Bounded subprocess line framing
 
 `vtcode-commons::line_framing::read_bounded_line` is the shared byte reader for
-ACP and Copilot subprocess transports. It retains at most the supplied byte cap,
+the binary's JSON-RPC stdio transport (`src/stdio_rpc.rs`) and the Copilot transports. It retains at most the supplied byte cap,
 reuses the caller's buffer, and consumes the rest of an oversized physical line
 through LF or EOF before returning. A truncated frame cannot leave its suffix
 at the start of the next frame.
@@ -36,7 +36,7 @@ respective transports.
 ## Verification
 
 ```bash
-cargo nextest run --locked -p vtcode-commons -p vtcode-acp -p vtcode-llm --features vtcode-llm/copilot -E 'test(line_framing::tests) | test(transport::tests) | test(copilot::acp_client) | test(copilot::server_client)'
+cargo nextest run --locked -p vtcode-commons -p vtcode -p vtcode-llm --features vtcode-llm/copilot -E 'test(line_framing::tests) | test(stdio_rpc::tests) | test(transport::tests) | test(copilot::acp_client) | test(copilot::server_client)'
 ```
 
 The shared tests compare framing against an independent complete-input oracle

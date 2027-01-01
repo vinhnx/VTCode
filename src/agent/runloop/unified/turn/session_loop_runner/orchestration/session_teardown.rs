@@ -466,12 +466,7 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
         .and_then(|output| output.archive_path.as_ref())
         .and_then(|path| path.file_stem())
         .and_then(|stem| stem.to_str());
-    let trust_label = match s.session_bootstrap.acp_workspace_trust {
-        Some(vtcode_core::config::AgentClientProtocolZedWorkspaceTrustMode::FullAuto) => "full auto",
-        Some(vtcode_core::config::AgentClientProtocolZedWorkspaceTrustMode::ToolsPolicy) => "tools policy",
-        None if s.full_auto => "full auto",
-        None => "tools policy",
-    };
+    let trust_label = if s.full_auto { "full auto" } else { "tools policy" };
     let provider_label = {
         let label = crate::agent::runloop::unified::session_setup::resolve_provider_label(s.config, s.vt_cfg.as_ref());
         if label.is_empty() {

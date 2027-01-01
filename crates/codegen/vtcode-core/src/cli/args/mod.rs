@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use crate::config::models::ModelId;
 
-mod acp;
 mod ask;
 mod background;
 mod bench;
@@ -26,7 +25,6 @@ mod version;
 mod webmcp;
 pub use version::long_version;
 
-pub use acp::AgentClientProtocolTarget;
 pub use ask::{AskCommandOptions, AskOutputFormat};
 pub use background::BackgroundSubagentArgs;
 pub use bench::BenchAllocatorArgs;
@@ -53,14 +51,6 @@ pub enum Commands {
     Companion {
         #[command(subcommand)]
         command: CompanionCommand,
-    },
-
-    /// Start Agent Client Protocol bridge for IDE integrations
-    #[command(name = "acp")]
-    AgentClientProtocol {
-        /// Client to connect over ACP
-        #[arg(value_enum, default_value_t = AgentClientProtocolTarget::Zed)]
-        target: AgentClientProtocolTarget,
     },
 
     /// Unified per-session state store (single source of truth for state,

@@ -109,7 +109,6 @@ VT Code is an **AI coding agent** with:
 - **Multi-LLM:** OpenAI, Anthropic, Gemini, Ollama, LM Studio, etc.
 - **Semantic code understanding:** LLM-native analysis and navigation across all modern languages
 - **Context engineering:** Token budget tracking, dynamic context curation
-- **Editor integration:** Agent Client Protocol (ACP) for Zed, Cursor, etc.
 
 ### Why does VT Code use async/await extensively?
 

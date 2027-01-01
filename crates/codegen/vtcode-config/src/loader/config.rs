@@ -3,7 +3,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::str::FromStr;
 
-use crate::acp::AgentClientProtocolConfig;
 use crate::codex::{FileOpener, HistoryConfig, TuiConfig};
 use crate::computer_use::ComputerUseConfig;
 use crate::constants::defaults::DEFAULT_PRIMARY_AGENT_NAME;
@@ -227,10 +226,6 @@ pub struct VTCodeConfig {
     #[serde(default)]
     pub computer_use: ComputerUseConfig,
 
-    /// Agent Client Protocol configuration
-    #[serde(default)]
-    pub acp: AgentClientProtocolConfig,
-
     /// Lifecycle hooks configuration
     #[serde(default)]
     pub hooks: HooksConfig,
@@ -314,7 +309,6 @@ impl Default for VTCodeConfig {
             mcp: McpClientConfig::default(),
             webmcp: WebmcpConfig::default(),
             computer_use: ComputerUseConfig::default(),
-            acp: AgentClientProtocolConfig::default(),
             hooks: HooksConfig::default(),
             model: ModelConfig::default(),
             provider: ProviderConfig::default(),

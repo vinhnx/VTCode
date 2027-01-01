@@ -11,15 +11,14 @@ use std::process::Stdio;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+pub(crate) use crate::stdio_rpc::{INTERNAL_ERROR, RpcError};
+use crate::stdio_rpc::{StdioTransport, VersionMember};
 use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
 use serde_json::Value;
 use tokio::process::Command;
 use tokio::sync::{mpsc, oneshot};
-use vtcode_acp::{AcpError, StdioTransport, StdioTransportOptions};
 
-/// JSON-RPC "internal error": the client could not accept a request.
-pub(crate) const INTERNAL_ERROR: i32 = -32603;
 /// JSON-RPC "method not found".
 pub(crate) const METHOD_NOT_FOUND: i32 = -32601;
 /// JSON-RPC "invalid params".
@@ -61,43 +60,6 @@ pub(crate) enum Inbound {
 impl From<Incoming> for Inbound {
     fn from(message: Incoming) -> Self {
         Self::Message(message)
-    }
-}
-
-/// Error from a client-to-agent call.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum RpcError {
-    /// The agent answered with a JSON-RPC error object.
-    #[error("{message} (JSON-RPC {code})")]
-    Remote { code: i32, message: String },
-    /// The call did not get a reply in time.
-    #[error("{0}")]
-    Timeout(String),
-    /// The connection failed: EOF, closed writer, or a local refusal.
-    #[error("{0}")]
-    Transport(String),
-}
-
-impl RpcError {
-    /// The JSON-RPC error code when the agent returned one.
-    #[must_use]
-    pub(crate) fn code(&self) -> Option<i32> {
-        match self {
-            Self::Remote { code, .. } => Some(*code),
-            Self::Timeout(_) | Self::Transport(_) => None,
-        }
-    }
-}
-
-impl From<AcpError> for RpcError {
-    fn from(error: AcpError) -> Self {
-        match error {
-            AcpError::RemoteError { message, code, .. } => {
-                Self::Remote { code: code.unwrap_or(INTERNAL_ERROR), message }
-            }
-            AcpError::Timeout(message) => Self::Timeout(message),
-            other => Self::Transport(other.to_string()),
-        }
     }
 }
 
@@ -158,19 +120,19 @@ impl StdioConnection {
 #[async_trait]
 impl AcpConnection for StdioConnection {
     async fn call(&self, method: &str, params: Value, deadline: Option<Duration>) -> Result<Value, RpcError> {
-        Ok(self.transport.call_with_timeout(method, params, deadline).await?)
+        self.transport.call_with_timeout(method, params, deadline).await
     }
 
     fn notify(&self, method: &str, params: Value) -> Result<(), RpcError> {
-        Ok(self.transport.notify(method, params)?)
+        self.transport.notify(method, params)
     }
 
     fn respond(&self, id: Value, result: Value) -> Result<(), RpcError> {
-        Ok(self.transport.respond_value(id, result)?)
+        self.transport.respond_value(id, result)
     }
 
     fn respond_error(&self, id: Value, code: i32, message: &str) -> Result<(), RpcError> {
-        Ok(self.transport.respond_error_value(id, code, message)?)
+        self.transport.respond_error_value(id, code, message)
     }
 
     async fn barrier(&self) {
@@ -227,14 +189,7 @@ pub(crate) fn spawn_agent(launch: AgentLaunch<'_>) -> Result<StdioTransport> {
     let stdin = child.stdin.take().context("agent stdin was not piped")?;
     let stdout = child.stdout.take().context("agent stdout was not piped")?;
     let stderr = child.stderr.take().context("agent stderr was not piped")?;
-    Ok(StdioTransport::from_child_with_options(
-        child,
-        stdin,
-        stdout,
-        stderr,
-        launch.rpc_timeout,
-        StdioTransportOptions { include_jsonrpc_version: true },
-    ))
+    Ok(StdioTransport::from_child(child, stdin, stdout, stderr, launch.rpc_timeout, VersionMember::Include))
 }
 
 #[cfg(test)]

@@ -59,7 +59,6 @@ absolute-paths-allowed-crates = [
     "vtcode-indexer",
     "vtcode-bash-runner",
     "vtcode-exec-events",
-    "vtcode-acp",
     "vtcode-auth",
     "vtcode-mcp",
     "vtcode-llm",

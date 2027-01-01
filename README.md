@@ -169,7 +169,7 @@ Use the [documentation index](./docs/index.md) for a repo-wide map, or the
 | **Start** | [Installation](./docs/installation/README.md) · [Getting started](./docs/user-guide/getting-started.md) · [Providers](./docs/providers/provider_guides.md) · [OAuth login](./docs/guides/oauth-authentication.md) · [FAQ](./docs/faq.md) · [Compatibility](./docs/compatibility.md) |
 | **Use** | [Interactive mode](./docs/user-guide/interactive-mode.md) · [Commands](./docs/user-guide/commands.md) · [Configuration](./docs/config/config_field_reference.md) · [Security model](./docs/security/security_model.md) · [Computer Use](./docs/user-guide/computer-use.md) |
 | **Automate** | [Full automation](./docs/guides/full-automation.md) · [Scheduled tasks](./docs/user-guide/scheduled-tasks.md) · [Hooks](./docs/guides/hooks-guide.md) · [Decisions probe](./docs/guides/decisions-probe.md) |
-| **Extend** | [Skills](./docs/skills/skills_guide.md) · [Plugins](./docs/guides/agent-plugins.md) · [MCP](./docs/guides/mcp-integration.md) · [Editors (ACP)](./docs/guides/zed-acp.md) · [WebMCP](./docs/user-guide/webmcp.md) · [Companion](./docs/user-guide/vtcode-companion.md) |
+| **Extend** | [Skills](./docs/skills/skills_guide.md) · [Plugins](./docs/guides/agent-plugins.md) · [MCP](./docs/guides/mcp-integration.md) · [External agents (ACP)](./docs/acp/external-agents.md) · [WebMCP](./docs/user-guide/webmcp.md) · [Companion](./docs/user-guide/vtcode-companion.md) |
 | **Develop** | [Architecture](./docs/architecture.md) · [Loop engineering](./docs/loop-engineering.md) · [Protocols](./docs/protocols/open_responses.md) · [Development](./docs/development/README.md) · [Testing](./docs/development/testing.md) · [Evals](./docs/guides/eval.md) |
 
 ## Development

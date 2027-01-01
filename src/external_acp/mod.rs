@@ -4,8 +4,7 @@
 //! speaks the Agent Client Protocol to it as the *client*: the vendor binary
 //! owns the loop, tools, auth and quota, while VT Code renders the session
 //! through `ThreadEvent`s, answers permission requests and enforces its own
-//! launch policy. This is distinct from `vtcode-acp`, where VT Code is the
-//! *agent* for editors. Design: `docs/project/external-acp-agents-plan.md`.
+//! launch policy. Design: `docs/project/external-acp-agents-plan.md`.
 
 mod client;
 mod connection;

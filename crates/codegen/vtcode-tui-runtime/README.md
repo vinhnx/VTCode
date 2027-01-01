@@ -6,8 +6,7 @@ This crate owns the terminal-rendering code that used to sit behind
 `vtcode-core`'s `tui` feature: theme resolution, markdown-to-ANSI rendering,
 transcript presentation, the inline-session protocol, and the terminal setup
 wizard. `vtcode-core` has no `tui` feature and no dependency on `vtcode-ui`,
-so headless consumers (for example `vtcode-acp`) compile a genuinely UI-free
-dependency graph.
+so it compiles without the UI stack.
 
 ## Usage
 

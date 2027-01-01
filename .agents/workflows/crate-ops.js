@@ -14,7 +14,7 @@
 //     "crates": ["vtcode-core", "vtcode"],
 //     "scope_paths": ["crates/codegen/vtcode-core/Cargo.toml"],  // optional
 //     "publish_dry_run": true,  // default true: cargo publish --dry-run per crate
-//     "headless": true          // default true: vtcode-acp headless contract
+//     "headless": true          // default true: vtcode-core headless contract
 //   }
 //
 // Returns a parent report: {status, verdict, task, crates, implementation,
@@ -128,9 +128,9 @@ export default async function workflow(host) {
     verifyRequests.push({
       label: "headless-contract",
       input: [
-        "Verify the vtcode-acp headless contract with two standalone commands:",
-        "  cargo check --locked -p vtcode-acp",
-        "  cargo tree --locked -p vtcode-acp --prefix none | grep -cE '^(vtcode-ui|ratatui) '",
+        "Verify the vtcode-core headless contract with two standalone commands:",
+        "  cargo check --locked -p vtcode-core",
+        "  cargo tree --locked -p vtcode-core --prefix none | grep -cE '^(vtcode-ui|ratatui) '",
         "The tree count must be 0 (headless builds skip the TUI subtree entirely). Note: grep exits 1 on zero matches, which is the PASS case here; report the count, not the exit code.",
         "Evidence schema: complete=true only if the check passes AND the count is 0; evidence holds both results; unresolved describes any failure.",
       ].join("\n"),

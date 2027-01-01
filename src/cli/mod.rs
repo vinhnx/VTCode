@@ -3,7 +3,6 @@ use anyhow::Result;
 use crate::startup::StartupContext;
 use vtcode_core::cli::args::{Cli, Commands};
 
-mod acp;
 mod action_resolution;
 mod adapters;
 mod anthropic_api;
@@ -63,14 +62,6 @@ pub struct SkillsCommandOptions {
 pub async fn dispatch(args: &Cli, startup: &StartupContext, print_mode: Option<String>) -> Result<()> {
     let cfg = &startup.config;
     let core_cfg = &startup.agent_config;
-
-    if args.ide
-        && args.command.is_none()
-        && let Some(ide_target) = crate::main_helpers::detect_available_ide()?
-    {
-        acp::handle_acp_command(core_cfg, cfg, ide_target).await?;
-        return Ok(());
-    }
 
     match resolve_action(args, startup, print_mode)? {
         ResolvedCliAction::Ask { prompt, options } => {

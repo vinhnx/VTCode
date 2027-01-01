@@ -22,14 +22,6 @@ fn default_public_tool_names() -> Vec<String> {
     ]
 }
 
-fn default_acp_tool_names() -> Vec<String> {
-    vec![
-        tools::EXEC_COMMAND.to_string(),
-        tools::WRITE_STDIN.to_string(),
-        tools::APPLY_PATCH.to_string(),
-    ]
-}
-
 /// The public catalog order derives from rig's `ToolSet` (HashMap-backed), so
 /// it is not a stable contract. Compare the tool set order-insensitively.
 fn assert_same_tool_set(actual: &[String], expected: &[String]) {
@@ -52,27 +44,21 @@ async fn public_catalog_uses_canonical_names_only() {
     let public_tools = registry.available_tools().await;
 
     assert_same_tool_set(&public_tools, &default_public_tool_names());
-    assert!(!public_tools.contains(&tools::CODE_SEARCH.to_string()));
-    assert!(!public_tools.contains(&tools::UNIFIED_SEARCH.to_string()));
-    assert!(!public_tools.contains(&tools::UNIFIED_FILE.to_string()));
-    assert!(!public_tools.contains(&tools::UNIFIED_EXEC.to_string()));
-    assert!(!public_tools.contains(&tools::READ_FILE.to_string()));
-    assert!(!public_tools.contains(&tools::WRITE_FILE.to_string()));
-    assert!(!public_tools.contains(&tools::RUN_PTY_CMD.to_string()));
-    assert!(!public_tools.contains(&tools::SEND_PTY_INPUT.to_string()));
-}
-
-#[tokio::test]
-async fn acp_surface_matches_canonical_local_subset() {
-    let temp = TempDir::new().expect("tempdir");
-    let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
-
-    let acp_tools = registry
-        .public_tool_names(SessionSurface::Acp, CapabilityLevel::CodeSearch)
-        .await;
-
-    assert_same_tool_set(&acp_tools, &default_acp_tool_names());
-    assert!(!acp_tools.contains(&tools::CODE_SEARCH.to_string()));
+    for hidden in [
+        tools::CODE_SEARCH,
+        tools::READ_FILE,
+        tools::WRITE_FILE,
+        tools::EDIT_FILE,
+        tools::DELETE_FILE,
+        tools::RUN_PTY_CMD,
+        tools::SEND_PTY_INPUT,
+        tools::LIST_PTY_SESSIONS,
+        tools::UNIFIED_SEARCH,
+        tools::UNIFIED_FILE,
+        tools::UNIFIED_EXEC,
+    ] {
+        assert!(!public_tools.iter().any(|name| name == hidden), "{hidden} leaked into the public catalog");
+    }
 }
 
 #[tokio::test]

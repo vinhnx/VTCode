@@ -58,6 +58,7 @@ mod harness_session;
 mod main_helpers;
 mod process_hardening;
 pub(crate) mod startup;
+mod stdio_rpc;
 mod updater;
 
 use main_helpers::{

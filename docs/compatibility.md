@@ -46,7 +46,6 @@ it.
 | `vtcode-webmcp`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Authenticated browser bridge and bounded workspace adapter |
 | `vtcode-memory`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Session memory and retention                               |
 | `vtcode-eval`               | 0.192.3  | 1.100.1 | 2024    | Yes       | Agent evaluation framework                                 |
-| `vtcode-acp`                | 0.192.3  | 1.100.1 | 2024    | Yes       | Agent Communication Protocol                               |
 | `vtcode-auth`               | 0.192.3  | 1.100.1 | 2024    | Yes       | OAuth/PKCE                                                 |
 | `vtcode-macros`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Proc macros                                                |
 | `vtcode-threads`            | 0.192.3  | 1.100.1 | 2024    | Yes       | Thread identifiers and lifecycle types                     |

@@ -36,8 +36,6 @@ pub enum SessionSurface {
     /// Read-only delegated child. It has no `exec_command`, so it is the only
     /// surface that receives the dedicated file-read tools.
     ReadOnlyChild,
-    /// Agent Client Protocol (ACP) session.
-    Acp,
 }
 
 impl SessionSurface {

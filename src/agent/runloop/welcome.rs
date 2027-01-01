@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use hashbrown::HashMap;
 use tracing::warn;
 use vtcode_commons::terminal_detection::{TerminalFeature, TerminalType};
-use vtcode_core::config::AgentClientProtocolZedWorkspaceTrustMode;
 use vtcode_core::config::constants::{prompt_budget as prompt_budget_constants, ui as ui_constants};
 use vtcode_core::config::core::AgentOnboardingConfig;
 use vtcode_core::config::loader::VTCodeConfig;
@@ -21,7 +20,6 @@ pub(crate) struct SessionBootstrap {
     pub mcp_providers: Option<Vec<vtcode_core::config::mcp::McpProviderConfig>>,
     pub mcp_error: Option<String>,
     pub header_highlights: Vec<InlineHeaderHighlight>,
-    pub acp_workspace_trust: Option<AgentClientProtocolZedWorkspaceTrustMode>,
     pub release_highlights: Option<(semver::Version, Vec<String>)>,
     /// Legacy dot-file bindings retained as a separate layer so live VT Code
     /// config reloads do not discard them.
@@ -126,7 +124,6 @@ pub(crate) async fn prepare_session_bootstrap_with_mode(
         // Regular terminal sessions are not launched through the ACP bridge, so
         // ACP-specific workspace trust must not leak into the runtime header or
         // tool prompt policy.
-        acp_workspace_trust: None,
         release_highlights: None,
         legacy_key_bindings: HashMap::new(),
         system_prompt_report: Default::default(),

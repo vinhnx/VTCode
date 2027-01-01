@@ -55,7 +55,7 @@ Do not edit by hand — regenerate after dependency changes.
 --------------------------------------------------------------------------------
 License Overview
 --------------------------------------------------------------------------------
-  Apache License 2.0 (563 crates) — SPDX: Apache-2.0
+  Apache License 2.0 (542 crates) — SPDX: Apache-2.0
   MIT License (205 crates) — SPDX: MIT
   Unicode License v3 (19 crates) — SPDX: Unicode-3.0
   ISC License (7 crates) — SPDX: ISC
@@ -163,9 +163,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-core 0.101.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows-core 0.57.0
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows-core 0.62.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
@@ -178,16 +175,10 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-implement 0.101.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows-implement 0.57.0
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows-implement 0.60.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-interface 0.101.0
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
-  windows-interface 0.57.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-interface 0.59.3
@@ -211,9 +202,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-registry 0.6.1
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows-result 0.1.2
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows-result 0.101.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
@@ -232,9 +220,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-sys 0.42.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows-sys 0.48.0
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows-sys 0.52.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
@@ -242,9 +227,6 @@ Apache License 2.0 — SPDX: Apache-2.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-sys 0.61.2
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
-  windows-targets 0.48.5
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-targets 0.52.6
@@ -271,25 +253,16 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows_aarch64_gnullvm 0.42.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows_aarch64_gnullvm 0.48.5
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows_aarch64_gnullvm 0.52.6
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_aarch64_msvc 0.42.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows_aarch64_msvc 0.48.5
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows_aarch64_msvc 0.52.6
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_i686_gnu 0.42.2
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
-  windows_i686_gnu 0.48.5
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_i686_gnu 0.52.6
@@ -301,16 +274,10 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows_i686_msvc 0.42.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows_i686_msvc 0.48.5
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows_i686_msvc 0.52.6
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_x86_64_gnu 0.42.2
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
-  windows_x86_64_gnu 0.48.5
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_x86_64_gnu 0.52.6
@@ -319,16 +286,10 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows_x86_64_gnullvm 0.42.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows_x86_64_gnullvm 0.48.5
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows_x86_64_gnullvm 0.52.6
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_x86_64_msvc 0.42.2
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
-  windows_x86_64_msvc 0.48.5
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows_x86_64_msvc 0.52.6
@@ -745,12 +706,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   arc-swap 1.9.5
     Source: https://github.com/vorner/arc-swap
     License: MIT OR Apache-2.0
-  async-channel 2.5.0
-    Source: https://github.com/smol-rs/async-channel
-    License: Apache-2.0 OR MIT
-  async-task 4.8.0
-    Source: https://github.com/smol-rs/async-task
-    License: Apache-2.0 OR MIT
   atomic-waker 1.1.2
     Source: https://github.com/smol-rs/atomic-waker
     License: Apache-2.0 OR MIT
@@ -772,9 +727,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   bitflags 2.13.2
     Source: https://github.com/bitflags/bitflags
     License: MIT OR Apache-2.0
-  blocking 1.6.2
-    Source: https://github.com/smol-rs/blocking
-    License: Apache-2.0 OR MIT
   bstr 1.13.0
     Source: https://github.com/BurntSushi/bstr
     License: MIT OR Apache-2.0
@@ -799,9 +751,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   color-spantrace 0.3.0
     Source: https://github.com/eyre-rs/eyre
     License: MIT OR Apache-2.0
-  concurrent-queue 2.5.0
-    Source: https://github.com/smol-rs/concurrent-queue
-    License: Apache-2.0 OR MIT
   core-foundation-sys 0.8.7
     Source: https://github.com/servo/core-foundation-rs
     License: MIT OR Apache-2.0
@@ -847,12 +796,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   errno 0.3.14
     Source: https://github.com/lambda-fairy/rust-errno
     License: MIT OR Apache-2.0
-  event-listener-strategy 0.5.4
-    Source: https://github.com/smol-rs/event-listener-strategy
-    License: Apache-2.0 OR MIT
-  event-listener 5.4.2
-    Source: https://github.com/smol-rs/event-listener
-    License: Apache-2.0 OR MIT
   eyre 0.6.12
     Source: https://github.com/eyre-rs/eyre
     License: MIT OR Apache-2.0
@@ -1029,9 +972,6 @@ Apache License 2.0 — SPDX: Apache-2.0
     License: MIT OR Apache-2.0
   petgraph 0.8.3
     Source: https://github.com/petgraph/petgraph
-    License: MIT OR Apache-2.0
-  piper 0.2.5
-    Source: https://github.com/smol-rs/piper
     License: MIT OR Apache-2.0
   pkg-config 0.3.33
     Source: https://github.com/rust-lang/pkg-config-rs
@@ -1432,9 +1372,6 @@ Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
 Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
-  vtcode-acp 0.196.0
-    Source: https://github.com/vinhnx/vtcode
-    License: MIT OR Apache-2.0
   vtcode-auth 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0

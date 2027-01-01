@@ -196,10 +196,7 @@ fn refresh_header_from_active_agent(s: &mut Session<'_>) {
 }
 
 async fn sync_workspace_trust_prompt_policy(s: &mut Session<'_>) -> Result<()> {
-    let workspace_trust_level = match s.session_bootstrap.acp_workspace_trust {
-        Some(level) => Some(level.to_workspace_trust_level()),
-        None => load_workspace_trust_level(&s.config.workspace).await?,
-    };
+    let workspace_trust_level = load_workspace_trust_level(&s.config.workspace).await?;
     let enforce_safe_mode_prompts = should_enforce_safe_mode_prompts(s.full_auto, false, workspace_trust_level);
     s.tool_registry.set_enforce_safe_mode_prompts(enforce_safe_mode_prompts).await;
     Ok(())

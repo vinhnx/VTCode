@@ -11,8 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::process::Command;
 use tokio::sync::broadcast;
-use vtcode_acp::{AcpError, StdioTransport, StdioTransportOptions};
 use vtcode_config::{AgentCodexAppServerConfig, VTCodeConfig};
+
+use crate::stdio_rpc::{RpcError, StdioTransport, VersionMember};
 
 pub(crate) const CODEX_PROVIDER: &str = "codex";
 const STDIO_LISTEN_TARGET: &str = "stdio://";
@@ -77,13 +78,13 @@ impl CodexAppServerClient {
             .stderr
             .take()
             .ok_or_else(|| anyhow!("codex app-server stderr was not piped"))?;
-        let transport = Arc::new(StdioTransport::from_child_with_options(
+        let transport = Arc::new(StdioTransport::from_child(
             child,
             stdin,
             stdout,
             stderr,
             Duration::from_secs(DEFAULT_RPC_TIMEOUT_SECS),
-            StdioTransportOptions { include_jsonrpc_version: false },
+            VersionMember::Omit,
         ));
         let refresh_handler = Arc::new(Mutex::new(None));
         let (event_tx, _) = broadcast::channel(256);
@@ -496,8 +497,8 @@ fn validate_listen_target(listen: &str) -> Result<&str> {
     Ok(listen)
 }
 
-fn is_server_overloaded_error(err: &AcpError) -> bool {
-    matches!(err, AcpError::RemoteError { code: Some(SERVER_OVERLOADED_ERROR_CODE), .. })
+fn is_server_overloaded_error(err: &RpcError) -> bool {
+    err.code() == Some(SERVER_OVERLOADED_ERROR_CODE)
 }
 
 fn idempotent_retry_delay(attempt: usize) -> Duration {

@@ -919,12 +919,6 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about VT Code user data directories?", "How does Find the active paths
     work?", "How does Directory categories work?"
 
-- **File**: `docs/guides/zed-acp.md`
-  - **Content**: Zed Agent Client Protocol Integration
-  - **Topics**: Setup overview, Build VT Code, Configure VT Code for ACP, Manual smoke test, Register VT Code in Zed
-  - **User Questions**: "What can you tell me about Zed Agent Client Protocol Integration?", "How does Setup overview
-    work?", "How does Build VT Code work?"
-
 - **File**: `docs/guides/deedpage-mcp.md`
   - **Content**: deed.page MCP
   - **Topics**: Configure the provider, Verify and use, Troubleshooting and removal
@@ -1114,12 +1108,6 @@ below based on the topic area.
     work?"
 
 ### Other
-
-- **File**: `docs/acp/acp_integration.md`
-  - **Content**: ACP (Agent Client Protocol) Integration
-  - **Topics**: VT Code Lifecycle Extensions
-  - **User Questions**: "What can you tell me about ACP (Agent Client Protocol) Integration?", "How does VT Code
-    Lifecycle Extensions work?"
 
 - **File**: `docs/reference/README.md`
   - **Content**: ANSI Escape Sequences Documentation Index
@@ -1382,12 +1370,6 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about vtcode Development Roadmap?", "How does **Recently Completed - Major
     Breakthroughs** work?", "How does **High Priority - SWE-bench Performance Optimization** work?"
 
-- **File**: `docs/development/maintainer-notes/vtcode-acp.md`
-  - **Content**: vtcode-acp maintainer notes
-  - **Topics**: Modules, Rules, Gotchas
-  - **User Questions**: "What can you tell me about vtcode-acp maintainer notes?", "How does Modules work?", "How does
-    Rules work?"
-
 - **File**: `docs/development/maintainer-notes/vtcode-auth.md`
   - **Content**: vtcode-auth maintainer notes
   - **Topics**: Modules, Rules, Gotchas
@@ -1628,8 +1610,7 @@ below based on the topic area.
 
 ### Integrations & Protocols
 
-- "How do I use VT Code inside the Zed editor?"
-- "What is the Agent Client Protocol (ACP) and how is it used?"
+- "How do I drive an external ACP agent from VT Code?"
 - "How does VT Code conform to the Open Responses specification?"
 - "How do I configure Model Context Protocol (MCP) servers?"
 - "What are lifecycle hooks and how do I configure them?"

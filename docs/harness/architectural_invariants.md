@@ -32,7 +32,6 @@ Side crates with no upstream dependents:
 - `vtcode-bash-runner` — used by core/exec
 - `vtcode-indexer` — used for workspace file indexing (includes merged markdown storage and file search)
 - `vtcode-exec-events` — event definitions, used by core
-- `vtcode-acp` — Zed integration, used by agent
 
 **Violation**: a lower-layer crate imports from a higher-layer crate. **Remediation**: move the shared type/function
 down to the lowest common layer (usually `vtcode-commons` or `vtcode-config`). Never add a reverse dependency.

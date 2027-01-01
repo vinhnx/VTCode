@@ -95,7 +95,6 @@ static CURATED_GROUPS: &[CuratedSettingsGroup] = &[
             "tools.web_search.provider",
             "mcp.enabled",
             "mcp.providers",
-            "acp.enabled",
         ],
     },
     CuratedSettingsGroup {

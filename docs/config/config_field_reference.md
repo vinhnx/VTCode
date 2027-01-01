@@ -12,15 +12,6 @@ python3 scripts/generate_config_field_reference.py
 
 | Field | Type | Required | Default | Description |
 | ------- | ------ | ---------- | --------- | ------------- |
-| `acp.enabled` | `boolean` | no | `false` | Globally enable the ACP bridge |
-| `acp.zed.auth.auth_url` | `null \| string` | no | `null` | URL where users can get their API key (optional, for UI display) |
-| `acp.zed.auth.default_method` | `string` | no | `"agent"` | Default authentication method for ACP agents Options: "agent" (default - agent handles auth), "env_var", "terminal" |
-| `acp.zed.auth.env_var_name` | `null \| string` | no | `null` | Environment variable name for auth (used when default_method is "env_var") Examples: "OPENAI_API_KEY", "ANTHROPIC_API_KEY" |
-| `acp.zed.enabled` | `boolean` | no | `false` | Enable Zed integration |
-| `acp.zed.tools.list_files` | `boolean` | no | `true` | Toggle the list_files function bridge |
-| `acp.zed.tools.read_file` | `boolean` | no | `true` | Toggle the read_file function bridge |
-| `acp.zed.transport` | `string` | no | `"stdio"` | Transport used to communicate with the Zed client |
-| `acp.zed.workspace_trust` | `string` | no | `"full_auto"` | Desired workspace trust level when running under ACP |
 | `agent.allow_reasoning_effort_downgrade` | `boolean` | no | `false` | Permit a lower supported effort with an explicit harness diagnostic. |
 | `agent.api_key_env` | `string` | no | `"ANTHROPIC_API_KEY"` | Environment variable that stores the API key for the active provider |
 | `agent.checkpointing.enabled` | `boolean` | no | `true` | Enable automatic checkpoints after each successful turn |
