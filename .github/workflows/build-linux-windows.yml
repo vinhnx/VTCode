@@ -107,7 +107,7 @@ jobs:
       # cache (full match: false) and recompiles its whole dependency tree.
       # Namespace per target so each job owns its own cache entry and saves win.
       - name: Cache cargo
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@40880b8e0c0c94957362ab1608d2c2b424e2f026 # v2
         with:
           key: ${{ matrix.target }}
 
@@ -119,7 +119,7 @@ jobs:
       # artifacts stay scannable with `cargo audit bin`, trivy, grype, and
       # osv-scanner. Inert data section: no runtime overhead.
       - name: Install cargo-auditable
-        uses: taiki-e/install-action@v2.90.13
+        uses: taiki-e/install-action@v2.91.8
         with:
           # Pinned: unpinned tools resolve to latest at CI time. Bump
           # deliberately; the action verifies SHA-256 and attestations.
@@ -308,13 +308,13 @@ jobs:
       # cache (full match: false) and recompiles its whole dependency tree.
       # Namespace per target so each job owns its own cache entry and saves win.
       - name: Cache cargo
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@40880b8e0c0c94957362ab1608d2c2b424e2f026 # v2
         with:
           key: ${{ matrix.target }}
 
       - name: Install Cross
         if: matrix.builder == 'cross'
-        uses: taiki-e/install-action@v2.90.13
+        uses: taiki-e/install-action@v2.91.8
         with:
           # Pinned: unpinned tools resolve to latest at CI time. Bump
           # deliberately; the action verifies SHA-256 and attestations.
@@ -322,7 +322,7 @@ jobs:
 
       - name: Install cargo-auditable
         if: matrix.builder == 'native'
-        uses: taiki-e/install-action@v2.90.13
+        uses: taiki-e/install-action@v2.91.8
         with:
           # Keep in sync with build-linux-gnu and build-windows: 0.7.8 is the
           # first release that parses Rust 1.100's rustc @argfiles.
@@ -479,7 +479,7 @@ jobs:
           targets: x86_64-pc-windows-msvc
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@40880b8e0c0c94957362ab1608d2c2b424e2f026 # v2
         with:
           key: x86_64-pc-windows-msvc
 
