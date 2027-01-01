@@ -255,14 +255,7 @@ async fn prompt_for_secret(s: &mut Session<'_>, name: &str, key_name: Option<&st
     if let Some(hint) = target.static_key_hint() {
         return s.renderer.line(MessageStyle::Info, &format!("{} • {hint}.", target.label));
     }
-    if !s.renderer.supports_inline_ui() {
-        let command = if delete { "delete" } else { "add" };
-        let explicit_key = key_name.map(|key| format!(" --key-name {key}")).unwrap_or_default();
-        return s.renderer.line(
-            MessageStyle::Info,
-            &format!("Use VT Code Desktop Settings → VT Code or run `vtcode secret {command} {}{explicit_key}` in a terminal.", target.provider_name),
-        );
-    }
+
     if !super::ui::ensure_selection_ui_available(s, "managing secrets")? {
         return Ok(());
     }
@@ -416,11 +409,7 @@ pub(super) fn render_secret_status_table(
         }
     }
 
-    let guidance = if s.renderer.supports_inline_ui() {
-        "Use Settings → Secrets (/secret) to manage keys."
-    } else {
-        "Use VT Code Desktop Settings → VT Code or run `vtcode secret` in a terminal to manage keys."
-    };
+    let guidance = "Use Settings → Secrets (/secret) to manage keys.";
     s.renderer.line(MessageStyle::Info, guidance)
 }
 

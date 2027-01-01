@@ -90,13 +90,6 @@ impl BusyGoal {
             .ok_or_else(|| anyhow::anyhow!("goal state is not ready yet"))?;
         let tracker = goal.tracker.lock().await;
         if matches!(command, GoalSlashCommand::Set { .. }) && goal_replacement_needs_confirmation(&tracker) {
-            if !renderer.supports_inline_ui() {
-                renderer.line(
-                    MessageStyle::Info,
-                    "Replacing an unfinished goal needs inline UI confirmation; run `/goal clear` first, then set the new goal.",
-                )?;
-                return Ok(());
-            }
             let goal_id = tracker
                 .goal_id()
                 .ok_or_else(|| anyhow::anyhow!("active goal has no identity; cannot confirm replacement"))?
@@ -138,7 +131,7 @@ impl BusyGoal {
             consent,
         )?;
         let toggles_panel = matches!(command, GoalSlashCommand::Status);
-        let mut lines = present_goal_status(&tracker, toggles_panel, effect.lines, effect.status, renderer, handle);
+        let mut lines = present_goal_status(&tracker, toggles_panel, effect.lines, effect.status, handle);
         if effect.mutated
             && let Some(emitter) = &goal.emitter
             && let Err(error) = emitter.emit(tracker.to_goal_updated_event())

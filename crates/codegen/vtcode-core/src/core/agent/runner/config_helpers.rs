@@ -29,7 +29,7 @@ impl AgentRunner {
     }
 
     pub(super) fn config(&self) -> &VTCodeConfig {
-        self.session_config.effective()
+        &self.session_config
     }
 
     /// The effort to send `model`: the provider's sampling override, else the

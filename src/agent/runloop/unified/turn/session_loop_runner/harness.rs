@@ -4,7 +4,6 @@ use std::time::{Duration, SystemTime};
 
 use tokio::task::spawn_blocking;
 use vtcode_config::loader::VTCodeConfig;
-use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::exec::events::{ThreadEvent, ThreadStartedEvent};
 use vtcode_memory::RetentionPolicy;
 
@@ -47,12 +46,11 @@ pub(super) async fn initialize_harness(
 
     if persistence_enabled {
         let session_derived = vtcode_memory::session_directory(workspace, &turn_run_id.0).join("derived");
-        let features = FeatureSet::from_config(vt_cfg);
-        if features.open_responses.emit_events {
-            let open_responses_config = vt_cfg.map(|cfg| cfg.agent.open_responses.clone()).unwrap_or_default();
+        let open_responses = vt_cfg.map(|cfg| &cfg.agent.open_responses);
+        if let Some(open_responses) = open_responses.filter(|cfg| cfg.enabled && cfg.emit_events) {
             let output_path = session_derived.join("open-responses.jsonl");
             if let Err(error) = emitter
-                .enable_open_responses_async(open_responses_config, model, Some(output_path.clone()))
+                .enable_open_responses_async(open_responses.clone(), model, Some(output_path.clone()))
                 .await
             {
                 tracing::warn!(target: "vtcode.harness", phase = "open_responses_setup", path = %output_path.display(), error = %error, "Open Responses setup failed");

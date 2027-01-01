@@ -13,9 +13,7 @@ use vtcode_ui::tui::app::{InlineHandle, InlineHeaderContext};
 
 use crate::agent::runloop::unified::model_switch_compaction::{ModelRouteSwitch, apply_model_switch_compaction};
 
-use crate::agent::runloop::model_picker::{
-    ModelPickerProgress, ModelPickerStart, ModelPickerState, ModelSelectionResult,
-};
+use crate::agent::runloop::model_picker::{ModelPickerProgress, ModelPickerState, ModelSelectionResult};
 use crate::agent::runloop::unified::turn::Session;
 
 // Re-exported so call sites can keep importing `ModelSwitchCompactionTargets`
@@ -66,9 +64,7 @@ pub(crate) async fn open_model_picker(s: &mut Session<'_>) -> Result<()> {
     )
     .await;
     match started {
-        Ok(ModelPickerStart::InProgress(picker)) => s.model_picker_state = Some(picker),
-        Ok(ModelPickerStart::Completed { state, selection }) => apply_picked_model(s, &state, selection).await?,
-        Ok(ModelPickerStart::Exit) => {}
+        Ok(picker) => s.model_picker_state = Some(picker),
         Err(err) => s
             .renderer
             .line(MessageStyle::Error, &format!("Failed to start model picker: {err}"))?,

@@ -122,11 +122,6 @@ pub(super) async fn apply_manual_mcp_refresh(s: &mut Session<'_>, reason: &'stat
 }
 
 async fn run_interactive_mcp_manager(s: &mut Session<'_>) -> Result<()> {
-    if !s.renderer.supports_inline_ui() {
-        execute_mcp_action(s, McpCommandAction::Overview).await?;
-        return Ok(());
-    }
-
     loop {
         show_mcp_actions_modal(s);
         let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {

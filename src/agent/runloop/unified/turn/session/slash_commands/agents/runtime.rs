@@ -15,10 +15,10 @@ use crate::agent::runloop::unified::session_setup::refresh_local_agents;
 
 use super::actions::{agent_closed_message, subprocess_completion_identity};
 use super::{
-    ACTIVE_AGENT_INSPECTOR_REFRESH_MS, SUBAGENT_CONTROLLER_INACTIVE_MESSAGE, SUBPROCESS_ARCHIVE_PREFIX,
-    SUBPROCESS_CANCEL_PREFIX, SUBPROCESS_STOP_PREFIX, SUBPROCESS_TRANSCRIPT_PREFIX, Session, SlashCommandControl,
-    THREAD_CANCEL_PREFIX, THREAD_INSPECT_PREFIX, THREAD_TRANSCRIPT_PREFIX, render_missing_subagent_controller,
-    selection_config_action, selection_path, status_label, wait_for_list_modal_selection,
+    ACTIVE_AGENT_INSPECTOR_REFRESH_MS, SUBPROCESS_ARCHIVE_PREFIX, SUBPROCESS_CANCEL_PREFIX, SUBPROCESS_STOP_PREFIX,
+    SUBPROCESS_TRANSCRIPT_PREFIX, Session, SlashCommandControl, THREAD_CANCEL_PREFIX, THREAD_INSPECT_PREFIX,
+    THREAD_TRANSCRIPT_PREFIX, render_missing_subagent_controller, selection_config_action, selection_path,
+    status_label, wait_for_list_modal_selection,
 };
 
 fn background_completion_control(entry: &BackgroundSubprocessEntry) -> SlashCommandControl {
@@ -648,49 +648,6 @@ async fn confirm_list_action(s: &mut Session<'_>, title: &str, message: &str, co
     ))
 }
 
-pub(super) fn render_background_setup_guidance(s: &mut Session<'_>) -> Result<()> {
-    s.renderer.line(
-        MessageStyle::Info,
-        "Background subagents are opt-in. VT Code will not launch one until it is explicitly configured.",
-    )?;
-    s.renderer.line(
-        MessageStyle::Output,
-        r#"Add `[subagents.background] enabled = true` and `default_agent = "<agent-name>"`, then use `Ctrl+B` or `/config subprocess toggle`."#,
-    )?;
-    s.renderer.line(
-        MessageStyle::Info,
-        "Use `/agent` to browse available agent names. `/config subprocess` opens the Background panel.",
-    )?;
-    Ok(())
-}
-
-pub(super) fn render_active_agent_status_text(
-    s: &mut Session<'_>,
-    entry: &SubagentStatusEntry,
-    snapshot: &vtcode_core::subagents::SubagentThreadSnapshot,
-) -> Result<()> {
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "{} {} {}",
-            entry.display_label,
-            entry.status.as_str(),
-            if entry.background {
-                "(background)"
-            } else {
-                "(delegated)"
-            }
-        ),
-    )?;
-    s.renderer
-        .line(MessageStyle::Output, &format!("Summary: {}", active_agent_summary(entry, snapshot)))?;
-    if let Some(path) = entry.transcript_path.as_ref() {
-        s.renderer
-            .line(MessageStyle::Info, &format!("Transcript: {}", path.display()))?;
-    }
-    Ok(())
-}
-
 pub(super) fn render_background_subprocess_status_text(
     renderer: &mut AnsiRenderer,
     snapshot: &vtcode_core::subagents::BackgroundSubprocessSnapshot,
@@ -725,59 +682,6 @@ pub(super) fn render_subprocess_status(renderer: &mut AnsiRenderer, entry: &Back
     Ok(())
 }
 
-pub(super) async fn handle_list_subprocesses_text(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    let Some(controller) = s.tool_registry.subagent_controller() else {
-        s.renderer.line(MessageStyle::Info, SUBAGENT_CONTROLLER_INACTIVE_MESSAGE)?;
-        return Ok(SlashCommandControl::Continue);
-    };
-
-    let entries = controller.refresh_background_processes().await?;
-    if entries.is_empty() {
-        s.renderer.line(MessageStyle::Info, "No managed background subprocesses.")?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
-    for entry in entries {
-        render_subprocess_status(&mut s.renderer, &entry)?;
-    }
-
-    Ok(SlashCommandControl::Continue)
-}
-
 async fn launch_editor_path(s: &mut Session<'_>, path: String) -> Result<SlashCommandControl> {
     super::super::apps::launch_editor_from_context(s, Some(path)).await
-}
-
-pub(super) async fn handle_list_threads_text(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    let Some(controller) = s.tool_registry.subagent_controller() else {
-        s.renderer.line(MessageStyle::Info, SUBAGENT_CONTROLLER_INACTIVE_MESSAGE)?;
-        return Ok(SlashCommandControl::Continue);
-    };
-
-    let threads = visible_subagent_entries(controller.status_entries().await);
-    if threads.is_empty() {
-        s.renderer
-            .line(MessageStyle::Info, &format!("No delegated agents in main thread {}.", s.turn_run_id.0))?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
-    let active_count = threads.iter().filter(|entry| !entry.status.is_terminal()).count();
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!("Delegated agents for main thread {} ({} active):", s.turn_run_id.0, active_count),
-    )?;
-    for entry in threads {
-        let summary = entry.summary.unwrap_or_default();
-        let summary = summary.trim();
-        let suffix = if summary.is_empty() {
-            String::new()
-        } else {
-            format!(" - {summary}")
-        };
-        s.renderer.line(
-            MessageStyle::Output,
-            &format!("{} {} {}{}", entry.id, entry.agent_name, status_label(entry.status), suffix),
-        )?;
-    }
-    Ok(SlashCommandControl::Continue)
 }

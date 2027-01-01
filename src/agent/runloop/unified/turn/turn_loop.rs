@@ -185,8 +185,7 @@ pub(crate) async fn run_turn_loop(mut ctx: TurnContext<'_>) -> Result<TurnLoopOu
     }
 
     // Optimization: Extract all frequently accessed config values once
-    let mut turn_config =
-        extract_turn_config(ctx.vt_cfg.as_ref(), ctx.is_planning_active(), ctx.renderer.supports_inline_ui());
+    let mut turn_config = extract_turn_config(ctx.vt_cfg.as_ref());
     if ctx.is_planning_active() {
         ctx.plan_session.start_turn();
         // Planning work starts now: the user request exists, so promote to

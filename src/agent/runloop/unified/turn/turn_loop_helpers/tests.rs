@@ -315,7 +315,7 @@ fn extract_turn_config_honors_request_user_input_setting_in_planning_workflow() 
     let mut cfg = VTCodeConfig::default();
     cfg.chat.ask_questions.enabled = false;
 
-    let turn_cfg = extract_turn_config(Some(&cfg), true, true);
+    let turn_cfg = extract_turn_config(Some(&cfg));
     assert!(!turn_cfg.request_user_input_enabled);
 }
 

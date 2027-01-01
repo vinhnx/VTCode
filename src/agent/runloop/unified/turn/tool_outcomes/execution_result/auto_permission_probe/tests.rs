@@ -218,8 +218,8 @@ async fn decisions_tui_probe_reevaluates_provider_and_settings_without_spending_
 }
 
 #[tokio::test]
-async fn decisions_tui_probe_headless_planning_and_stopped_paths_do_not_consume_budget() {
-    for boundary in ["headless", "planning", "cancelled", "handled", "exit", "missing_config"] {
+async fn decisions_probe_planning_and_stopped_paths_do_not_consume_budget() {
+    for boundary in ["planning", "cancelled", "handled", "exit", "missing_config"] {
         let calls = Arc::new(AtomicUsize::new(0));
         let mut backing = TestTurnProcessingBacking::new().await;
         backing.set_provider(Box::new(CountingProvider { calls: calls.clone(), eligible: true }));
@@ -233,7 +233,6 @@ async fn decisions_tui_probe_headless_planning_and_stopped_paths_do_not_consume_
         }
         let mut ctx = backing.turn_context();
         match boundary {
-            "headless" => *ctx.renderer = vtcode_tui_runtime::utils::ansi::AnsiRenderer::stdout(),
             "cancelled" => ctx.ctrl_c_state.request_local_cancel(),
             "handled" => {
                 ctx.ctrl_c_state.request_local_cancel();

@@ -8,7 +8,7 @@ use vtcode_commons::resolve_editor_target;
 use vtcode_core::config::EditorToolConfig;
 use vtcode_core::config::loader::ConfigManager;
 use vtcode_tui_runtime::terminal_setup::terminal_app::{EditorLaunchConfig, TerminalAppLauncher};
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
+use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{
     InlineListItem, InlineListSelection, ListOverlayRequest, TransientRequest, TransientSubmission, WizardStep,
 };
@@ -54,24 +54,6 @@ pub(crate) async fn handle_new_session(s: &mut Session<'_>) -> Result<SlashComma
     Ok(SlashCommandControl::BreakWithReason(SessionEndReason::NewSession))
 }
 
-/// Headless browser open for an explicitly typed command: there is no surface to
-/// confirm on, and waiting on the guard modal would wedge the turn until
-/// cancel. The slash command itself is the user intent, so open directly and
-/// report the outcome as text.
-fn report_direct_url_open(renderer: &mut AnsiRenderer, url: &str, opened: &str) -> Result<()> {
-    match open_external_url(url) {
-        Ok(()) => {
-            renderer.line(MessageStyle::Info, &format!("{opened}: {url}"))?;
-        }
-        Err(err) => {
-            renderer.line(MessageStyle::Error, &format!("Failed to open browser: {err}"))?;
-            renderer.line(MessageStyle::Info, &format!("Please visit: {url}"))?;
-        }
-    }
-    renderer.line_if_not_empty(MessageStyle::Output)?;
-    Ok(())
-}
-
 pub(crate) async fn handle_open_docs(s: &mut Session<'_>) -> Result<SlashCommandControl> {
     open_link(s, DOCS_URL, "Opening documentation in browser", "documentation").await
 }
@@ -81,10 +63,6 @@ pub(crate) async fn handle_open_feedback(s: &mut Session<'_>) -> Result<SlashCom
 }
 
 async fn open_link(s: &mut Session<'_>, url: &str, opening: &str, name: &str) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        report_direct_url_open(&mut s.renderer, url, opening)?;
-        return Ok(SlashCommandControl::Continue);
-    }
     let outcome = request_external_url_open(
         ExternalUrlGuardContext::new(&s.handle, &mut s.session, &s.ctrl_c_state, &s.ctrl_c_notify),
         url,
@@ -116,15 +94,6 @@ pub(crate) async fn handle_open_donate_links(s: &mut Session<'_>) -> Result<Slas
         MessageStyle::Info,
         "I build VT Code in my spare time. It supports open-weight models and will stay open source, no matter what. If it has saved you some time, you can buy me a coffee:",
     )?;
-    // Two link targets and no picker: print both instead of opening either
-    // unprompted or wedging the turn on a selection modal.
-    if !s.renderer.supports_inline_ui() {
-        s.renderer.line(MessageStyle::Info, "Support VT Code in your browser:")?;
-        s.renderer.line(MessageStyle::Output, &format!("Coffee: {DONATE_URL}"))?;
-        s.renderer.line(MessageStyle::Output, &format!("Project: {PROJECT_URL}"))?;
-        s.renderer.line_if_not_empty(MessageStyle::Output)?;
-        return Ok(SlashCommandControl::Continue);
-    }
     let request = TransientRequest::List(ListOverlayRequest {
         title: "Support VT Code".to_string(),
         lines: vec![

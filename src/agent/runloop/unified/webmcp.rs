@@ -425,7 +425,7 @@ pub(crate) fn display_turn_handoff(renderer: &mut AnsiRenderer, message: &str) -
     let styled = styled_turn_handoff_with(
         message,
         renderer.capabilities().supports_color(),
-        &GitStyles::for_renderer(renderer),
+        &GitStyles::new(),
         &LsStyles::from_env(),
     );
     renderer.line(MessageStyle::User, styled.as_deref().unwrap_or(message))

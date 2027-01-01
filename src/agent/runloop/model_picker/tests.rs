@@ -232,8 +232,6 @@ fn custom_provider_picker_shows_each_model_with_provider_identity() {
     assert_eq!(rendering::custom_provider_picker_title(&selections[1]), "reasoning-model");
     assert_eq!(rendering::custom_provider_picker_subtitle(&selections[0], "", ""), "MyCorporateName");
     assert_eq!(rendering::custom_provider_picker_subtitle(&selections[1], "", ""), "MyCorporateName");
-    assert_eq!(interaction::custom_provider_description(&selections[0]), "MyCorporateName • gpt-5-mini");
-    assert_eq!(interaction::custom_provider_description(&selections[1]), "MyCorporateName • reasoning-model");
 }
 
 #[test]
@@ -360,7 +358,6 @@ fn base_picker_state(current_provider: &str, current_model: &str) -> ModelPicker
     ModelPickerState {
         settings: PickerSettings {
             options: Cow::Borrowed(MODEL_OPTIONS.as_slice()),
-            inline_enabled: true,
             vt_cfg: None,
             workspace: None,
             provider_order: picker_provider_order().to_vec(),
@@ -382,7 +379,6 @@ fn base_picker_state(current_provider: &str, current_model: &str) -> ModelPicker
         selected_decisions_probe: None,
         pending_api_key: None,
         pending_credential_source: None,
-        plain_mode_active: false,
         status_wait: None,
     }
 }
@@ -590,7 +586,6 @@ fn build_result_uses_selected_service_tier() {
         context_window: None,
         reasoning_supported: true,
         reasoning_effort_supported: true,
-        reasoning_optional: false,
         reasoning_off_model: None,
         service_tier_supported: true,
         requires_api_key: false,
@@ -619,7 +614,6 @@ fn build_result_uses_selected_flex_service_tier() {
         context_window: None,
         reasoning_supported: true,
         reasoning_effort_supported: true,
-        reasoning_optional: false,
         reasoning_off_model: None,
         service_tier_supported: true,
         requires_api_key: false,
@@ -648,7 +642,6 @@ fn available_service_tiers_hides_ultrafast_outside_native_openai() {
             context_window: None,
             reasoning_supported: false,
             reasoning_effort_supported: false,
-            reasoning_optional: false,
             reasoning_off_model: None,
             service_tier_supported: supported,
             requires_api_key: false,
@@ -702,7 +695,6 @@ fn build_result_clears_inherited_reasoning_for_structured_only_route() {
         context_window: Some(1_048_576),
         reasoning_supported: true,
         reasoning_effort_supported: false,
-        reasoning_optional: false,
         reasoning_off_model: None,
         service_tier_supported: false,
         requires_api_key: false,
@@ -734,7 +726,6 @@ fn build_result_maps_inherited_reasoning_to_supported_level_on_model_switch() {
         context_window: None,
         reasoning_supported: true,
         reasoning_effort_supported: true,
-        reasoning_optional: false,
         reasoning_off_model: None,
         service_tier_supported: false,
         requires_api_key: false,
@@ -852,7 +843,6 @@ fn openai_api_key_detail() -> SelectionDetail {
         context_window: None,
         reasoning_supported: true,
         reasoning_effort_supported: true,
-        reasoning_optional: false,
         reasoning_off_model: None,
         service_tier_supported: false,
         requires_api_key: false,

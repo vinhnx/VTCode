@@ -79,11 +79,6 @@ pub(crate) async fn pick_subagent_model(
     current_model: &str,
     current_reasoning_effort: Option<&str>,
 ) -> Result<Option<SubagentModelSelection>> {
-    if !renderer.supports_inline_ui() {
-        renderer.line(MessageStyle::Info, "Interactive subagent model selection requires inline UI.")?;
-        return Ok(None);
-    }
-
     let options = build_filtered_options(vt_cfg);
 
     let mut dynamic_models = DynamicModelRegistry::open(&options, workspace, vt_cfg).await;

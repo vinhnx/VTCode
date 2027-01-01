@@ -112,7 +112,6 @@ impl AgentRunner {
         self.append_active_primary_agent_context(&mut system_prompt);
 
         let planning_active = self.tool_registry.is_planning_active();
-        let request_user_input_enabled = self.features().request_user_input_enabled(planning_active, false);
         let full_auto_active = self.tool_registry.current_full_auto_allowlist().await.is_some();
 
         append_runtime_mode_sections(
@@ -120,7 +119,7 @@ impl AgentRunner {
             RuntimePromptContract {
                 full_auto: full_auto_active,
                 planning_active,
-                request_user_input_enabled,
+                request_user_input_enabled: false,
             },
         );
         append_fresh_harness_limits_section(
@@ -231,12 +230,11 @@ impl AgentRunner {
             |runner| Box::pin((*runner).build_runtime_prompt_bundle(is_simple_task)),
             |runner, bundle| {
                 let planning_active = runner.tool_registry.is_planning_active();
-                let request_user_input_enabled = runner.features().request_user_input_enabled(planning_active, false);
                 prompt_alignment::validate_prompt_catalog_alignment(
                     bundle.request_envelope.system_prompt().as_ref(),
                     &bundle.tool_snapshot,
                     planning_active,
-                    request_user_input_enabled,
+                    false,
                     bundle.runtime_sections_boundary,
                 )
             },

@@ -5,8 +5,6 @@ use crate::config::constants::tools;
 use crate::config::models::{ModelId, Provider};
 use crate::config::types::{ReasoningEffortLevel, VerbosityLevel};
 use crate::core::agent::events::EventSink;
-use crate::core::agent::features::FeatureSet;
-use crate::core::agent::session_config::ResolvedSessionConfig;
 use crate::core::agent::steering::SteeringMessage;
 use crate::core::threads::{ThreadBootstrap, ThreadRuntimeHandle, build_thread_archive_metadata};
 use std::path::Path;
@@ -81,10 +79,10 @@ mod workspace_overview;
 /// manager, so MCP tools would otherwise remain invisible for the whole run.
 async fn attach_mcp_client(
     tool_registry: &ToolRegistry,
-    session_config: &ResolvedSessionConfig,
+    session_config: &VTCodeConfig,
     workspace: &Path,
 ) -> Result<()> {
-    let config = session_config.effective();
+    let config = session_config;
     let sandbox_context = if config.sandbox.enabled
         && !matches!(config.sandbox.default_policy, vtcode_config::SandboxPolicy::DangerFullAccess)
     {
@@ -142,7 +140,7 @@ pub struct AgentRunner {
     /// Workspace path
     _workspace: PathBuf,
     /// Frozen session-scoped configuration snapshot
-    session_config: Arc<ResolvedSessionConfig>,
+    session_config: Arc<VTCodeConfig>,
     /// Tool catalogue configuration used for this runner's model surface.
     session_tools_config: crate::tools::handlers::SessionToolsConfig,
     /// Model identifier
@@ -312,19 +310,19 @@ impl AgentRunner {
     ) -> Result<Self> {
         // Load configuration once to seed system prompt and runtime policies
         let session_config = if let Some(vt_cfg) = vt_cfg {
-            ResolvedSessionConfig::from_config(vt_cfg)
+            vt_cfg
         } else {
-            match ResolvedSessionConfig::load_from_workspace(&workspace) {
-                Ok(session_config) => session_config,
+            match crate::config::loader::ConfigManager::load_from_workspace(&workspace) {
+                Ok(manager) => manager.config().clone(),
                 Err(err) => {
                     warn!("Failed to load vtcode configuration for system prompt composition: {err:#}");
-                    ResolvedSessionConfig::from_config(VTCodeConfig::default())
+                    VTCodeConfig::default()
                 }
             }
         };
         let session_config = Arc::new(session_config);
         let provider_name = {
-            let configured = session_config.effective().agent.provider.trim();
+            let configured = session_config.agent.provider.trim();
             if configured.is_empty() {
                 infer_provider_from_model(&model.as_str())
                     .map(|provider| provider.to_string())
@@ -336,11 +334,11 @@ impl AgentRunner {
         let provider_config = ProviderConfig {
             api_key: Some(api_key.clone()),
             model: Some(model.to_string()),
-            prompt_cache: Some(session_config.effective().prompt_cache.clone()),
+            prompt_cache: Some(session_config.prompt_cache.clone()),
             workspace_root: Some(workspace.clone()),
             ..Default::default()
         }
-        .with_settings(&provider_name, session_config.effective());
+        .with_settings(&provider_name, &session_config);
 
         let client: AnyClient = Box::new(ProviderClientAdapter::new(
             create_provider_with_config(&provider_name, provider_config.clone())
@@ -357,16 +355,16 @@ impl AgentRunner {
                 model
             );
         }
-        let max_repeated_tool_calls = session_config.effective().tools.max_repeated_tool_calls.max(1);
+        let max_repeated_tool_calls = session_config.tools.max_repeated_tool_calls.max(1);
         let deferred_tool_policy = crate::tools::handlers::deferred_tool_policy_for_runtime(
-            crate::llm::factory::infer_provider(Some(&session_config.effective().agent.provider), &model.as_str()),
+            crate::llm::factory::infer_provider(Some(&session_config.agent.provider), &model.as_str()),
             provider_client.supports_responses_compaction(&model.as_str()),
-            Some(session_config.effective()),
+            Some(session_config.as_ref()),
         );
         let anthropic_native_memory_enabled = crate::tools::handlers::anthropic_native_memory_enabled_for_runtime(
             Provider::from_str(provider_client.name()).ok(),
             &model.as_str(),
-            Some(session_config.effective()),
+            Some(session_config.as_ref()),
         );
         let tool_registry = ToolRegistry::new(workspace.clone()).await;
         // `max_parallel_tool_calls` already bounds local reads, so the default
@@ -374,36 +372,34 @@ impl AgentRunner {
         tool_registry
             .safety_gateway()
             .set_local_read_pacing(crate::tools::rate_limit_config::tool_calls_per_second_from_env().is_some());
-        tool_registry.set_inspection_mode(session_config.effective().agent.harness.inspection.mode);
+        tool_registry.set_inspection_mode(session_config.agent.harness.inspection.mode);
         tool_registry.set_harness_session(session_id.clone());
         tool_registry.set_matrix_coordinator(
-            session_config.effective().default_primary_agent
-                == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
+            session_config.default_primary_agent == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME,
         );
         tool_registry.set_agent_type(agent_type.to_string());
         tool_registry.initialize_async().await?;
         if let Err(err) = tool_registry
             .apply_session_runtime_config(
-                &session_config.effective().commands,
-                &session_config.effective().permissions,
-                &session_config.effective().sandbox,
-                &session_config.effective().timeouts,
-                &session_config.effective().tools,
+                &session_config.commands,
+                &session_config.permissions,
+                &session_config.sandbox,
+                &session_config.timeouts,
+                &session_config.tools,
             )
             .await
         {
             warn!("Failed to apply tool policies from config: {}", err);
         }
-        if session_config.effective().mcp.enabled {
-            if let Err(err) = crate::mcp::validate_mcp_config(&session_config.effective().mcp) {
+        if session_config.mcp.enabled {
+            if let Err(err) = crate::mcp::validate_mcp_config(&session_config.mcp) {
                 warn!("MCP configuration validation error: {err}");
             }
             if let Err(err) = attach_mcp_client(&tool_registry, &session_config, &workspace).await {
                 warn!("Failed to attach MCP client: {err:#}");
             }
         }
-        if let Err(err) =
-            crate::context::initialize_dynamic_context(&workspace, &session_config.effective().context.dynamic).await
+        if let Err(err) = crate::context::initialize_dynamic_context(&workspace, &session_config.context.dynamic).await
         {
             warn!("Failed to initialize dynamic context directories: {}", err);
         }
@@ -412,9 +408,9 @@ impl AgentRunner {
             &workspace,
             &model,
             api_key.clone(),
-            Some(session_config.effective().clone()),
-            session_config.effective().agent.tool_documentation_mode,
-            session_config.effective().tools.profile,
+            Some(session_config.as_ref().clone()),
+            session_config.agent.tool_documentation_mode,
+            session_config.tools.profile,
             &deferred_tool_policy,
             anthropic_native_memory_enabled,
         )
@@ -422,13 +418,13 @@ impl AgentRunner {
         let session_tools_config = crate::tools::handlers::SessionToolsConfig {
             surface: crate::tools::handlers::SessionSurface::AgentRunner,
             capability_level: crate::config::types::CapabilityLevel::CodeSearch,
-            documentation_mode: session_config.effective().agent.tool_documentation_mode,
+            documentation_mode: session_config.agent.tool_documentation_mode,
             planning_active: tool_registry.is_planning_active(),
             request_user_input_enabled: false,
             model_capabilities: crate::tools::handlers::ToolModelCapabilities::for_model_name(&model.as_str()),
             deferred_tool_policy,
             anthropic_native_memory_enabled,
-            tool_profile: session_config.effective().tools.profile,
+            tool_profile: session_config.tools.profile,
             computer_use_enabled: false,
         };
         let available_tools = tool_registry
@@ -440,12 +436,8 @@ impl AgentRunner {
         let mut prompt_context = PromptContext::from_workspace_tools(&workspace, available_tools);
         prompt_context.set_current_directory(workspace.clone());
         prompt_context.load_available_skills_async().await;
-        let (system_prompt, system_prompt_report) = helpers::compose_system_prompt_with_appendix(
-            workspace.as_path(),
-            session_config.effective(),
-            &prompt_context,
-        )
-        .await?;
+        let (system_prompt, system_prompt_report) =
+            helpers::compose_system_prompt_with_appendix(workspace.as_path(), &session_config, &prompt_context).await?;
         let mut loop_detector = LoopDetector::with_max_repeated_calls(max_repeated_tool_calls);
         loop_detector.enable_read_pause();
         let bootstrap_messages = bootstrap.messages.clone();
@@ -454,17 +446,17 @@ impl AgentRunner {
             bootstrap.metadata = Some(build_thread_archive_metadata(
                 workspace.as_path(),
                 &model.as_str(),
-                &session_config.effective().agent.provider,
-                &session_config.effective().agent.theme,
+                &session_config.agent.provider,
+                &session_config.agent.theme,
                 settings
                     .reasoning_effort
-                    .unwrap_or(session_config.effective().agent.reasoning_effort)
+                    .unwrap_or(session_config.agent.reasoning_effort)
                     .as_str(),
             ));
         }
         let thread_handle =
             crate::core::threads::ThreadManager::new().start_thread_with_identifier(session_id.clone(), bootstrap);
-        let max_turns = session_config.effective().automation.full_auto.max_turns.max(1);
+        let max_turns = session_config.automation.full_auto.max_turns.max(1);
         // Root runners attach a subagent controller whenever subagents are
         // enabled, mirroring TUI session hydration's root-thread rule, so
         // headless runs can delegate like interactive ones. A coordinator
@@ -474,7 +466,7 @@ impl AgentRunner {
         // child loop attaches its own depth-scoped controller instead.
         // Like hydration, a controller failure (e.g. a malformed custom
         // agent file) disables delegation only; it must not abort the run.
-        let effective_cfg = session_config.effective();
+        let effective_cfg = &session_config;
         if (effective_cfg.subagents.enabled
             || effective_cfg.default_primary_agent == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME)
             && matches!(agent_type, AgentType::Single | AgentType::Orchestrator)
@@ -485,14 +477,11 @@ impl AgentRunner {
                     parent_session_id: session_id.clone(),
                     parent_model: model.to_string(),
                     parent_provider: provider_name,
-                    parent_reasoning_effort: settings
-                        .reasoning_effort
-                        .unwrap_or(session_config.effective().agent.reasoning_effort),
+                    parent_reasoning_effort: settings.reasoning_effort.unwrap_or(session_config.agent.reasoning_effort),
                     api_key: api_key.clone(),
-                    vt_cfg: session_config.effective().clone(),
+                    vt_cfg: session_config.as_ref().clone(),
                     depth: 0,
                     workspace_gated: session_config
-                        .effective()
                         .workspace_lifecycle_hooks
                         .as_ref()
                         .is_some_and(|hooks| !hooks.is_empty()),
@@ -511,7 +500,7 @@ impl AgentRunner {
         }
 
         let traj = {
-            let cfg = session_config.effective();
+            let cfg = &session_config;
             if cfg.telemetry.trajectory_enabled && cfg.history.persistence == crate::config::HistoryPersistence::File {
                 crate::core::trajectory::TrajectoryLogger::with_retention_async(
                     &workspace,
@@ -527,7 +516,7 @@ impl AgentRunner {
             }
         };
 
-        let request_retries = session_config.effective().agent.max_task_retries;
+        let request_retries = session_config.agent.max_task_retries;
         Ok(Self {
             agent_type,
             client,
@@ -721,9 +710,5 @@ impl AgentRunner {
             })
             .cloned()
             .collect()
-    }
-
-    fn features(&self) -> FeatureSet {
-        self.session_config.features().clone()
     }
 }

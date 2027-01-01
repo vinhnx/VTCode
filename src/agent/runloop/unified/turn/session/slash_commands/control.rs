@@ -47,19 +47,6 @@ pub(crate) async fn handle_show_permissions(s: &mut Session<'_>) -> Result<Slash
     if !ui::ensure_selection_ui_available(s, "changing permissions")? {
         return Ok(SlashCommandControl::Continue);
     }
-    // The mode switcher is a confirmation modal; without inline UI it would
-    // wedge the turn until cancel. Report the effective mode as text instead.
-    if !s.renderer.supports_inline_ui() {
-        let mode = if s.vt_cfg.as_ref().is_some_and(|config| config.sandbox.is_full_access()) {
-            "Full access (this session)"
-        } else {
-            "Configured"
-        };
-        s.renderer.line(MessageStyle::Info, &format!("Permission mode: {mode}"))?;
-        s.renderer
-            .line(MessageStyle::Info, "Change it from the permissions picker in your client.")?;
-        return Ok(SlashCommandControl::Continue);
-    }
     let active = s.vt_cfg.as_ref().is_some_and(|config| config.sandbox.is_full_access());
     let request = permission_choices(active, false);
     let choice = show_overlay_and_wait(
@@ -225,24 +212,6 @@ async fn show_settings_at_path_from_context_with_reset(
         return Ok(SlashCommandControl::Continue);
     }
 
-    if !s.renderer.supports_inline_ui() {
-        if view_path.map(str::trim) == Some(crate::agent::runloop::unified::settings_interactive::secrets::SECRETS_VIEW)
-        {
-            super::secrets::render_secret_status_table(s, None, None)?;
-            return Ok(SlashCommandControl::Continue);
-        }
-        // Reset is destructive and has no text-driven confirm path; the
-        // desktop config page documents the same terminal command instead of
-        // offering the call.
-        let guidance = if reset_confirmation {
-            "Run `vtcode config reset` in a terminal to clear one configuration layer."
-        } else {
-            "Interactive settings need the terminal UI; run vtcode in a terminal to browse and edit them."
-        };
-        s.renderer.line(MessageStyle::Info, guidance)?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
     let workspace_path = s.config.workspace.clone();
     let vt_snapshot = s.vt_cfg.clone();
     let mut settings_state = create_settings_palette_state(&workspace_path, vt_snapshot.as_ref())?;
@@ -295,13 +264,6 @@ pub(crate) async fn handle_clear_conversation(s: &mut Session<'_>) -> Result<Sla
 }
 
 pub(crate) async fn handle_clear_screen(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        s.renderer.line(
-            MessageStyle::Info,
-            "This surface keeps the full transcript; nothing was cleared. Conversation context is preserved.",
-        )?;
-        return Ok(SlashCommandControl::Continue);
-    }
     clear_screen(&mut s.renderer)?;
     Ok(SlashCommandControl::Continue)
 }
@@ -316,11 +278,6 @@ pub(crate) fn clear_screen(renderer: &mut AnsiRenderer) -> Result<()> {
 pub(crate) async fn handle_show_transcript_stats(s: &mut Session<'_>) -> Result<SlashCommandControl> {
     let disk_event_count = transcript::len();
 
-    if !s.renderer.supports_inline_ui() {
-        s.renderer
-            .line(MessageStyle::Info, &format!("Transcript: {disk_event_count} disk events."))?;
-        return Ok(SlashCommandControl::Continue);
-    }
     s.renderer.line(
         MessageStyle::Info,
         &format!("Transcript: {disk_event_count} disk events (TUI-only memory is bounded and evicts oldest lines)."),

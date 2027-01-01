@@ -202,6 +202,14 @@ pub(super) fn assert_tool_free(requests: &Arc<Mutex<Vec<uni::LLMRequest>>>, coun
     }
 }
 
+/// The test session has no one to answer, so its approval dialog ends cancelled.
+fn plan_was_approved(events: &[ThreadEvent]) -> bool {
+    events.iter().any(|event| {
+        matches!(event, ThreadEvent::PlanApprovalResolved(resolved)
+            if resolved.decision != vtcode_core::exec::events::PlanApprovalDecision::Cancel)
+    })
+}
+
 #[tokio::test]
 async fn planning_recovery_mixed_failures_share_three_requests_and_one_input_handoff() {
     let mut backing = TestTurnProcessingBacking::new().await;
@@ -311,7 +319,7 @@ async fn planning_recovery_repaired_plan_persists_before_approval_publication() 
                     && snapshot.response_class == Some(response_class))
         );
     }
-    assert!(!events.iter().any(|event| matches!(event, ThreadEvent::PlanApprovalResolved(_))));
+    assert!(!plan_was_approved(&events));
     let ready = events
         .iter()
         .position(|event| {
@@ -487,11 +495,7 @@ async fn planning_recovery_transport_retries_share_the_three_actual_dispatch_all
         assert!(saved.iter().any(|snapshot| snapshot.requests_used == 3));
         if repaired_on_last_dispatch {
             assert!(!outcome.plan_approved_execution_pending);
-            assert!(
-                !events(&harness)
-                    .iter()
-                    .any(|event| matches!(event, ThreadEvent::PlanApprovalResolved(_)))
-            );
+            assert!(!plan_was_approved(&events(&harness)));
             assert_eq!(backing.turn_context().plan_session.recovery.outcome, PlanningOutcome::AwaitingApproval);
             assert!(
                 events(&harness)

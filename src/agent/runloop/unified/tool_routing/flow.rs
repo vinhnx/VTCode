@@ -125,10 +125,7 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
     // classified as an ordinary `Other` request and stopped by a second
     // generic permission prompt. Explicit policy/permission denies and the
     // full-auto allowlist have already been enforced above.
-    if data.normalized_tool_name == tools::REQUEST_USER_INPUT
-        && renderer.supports_inline_ui()
-        && data.policy_decision == ToolPermissionDecision::Allow
-    {
+    if data.normalized_tool_name == tools::REQUEST_USER_INPUT && data.policy_decision == ToolPermissionDecision::Allow {
         return Ok(approve_tool_permission_no_cache(tool_registry, tool_name).await);
     }
     let flags = compute_permission_prompt_flags(

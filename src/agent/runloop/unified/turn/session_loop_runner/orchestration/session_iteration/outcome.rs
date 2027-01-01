@@ -354,13 +354,6 @@ fn settle_turn_status(
                 .as_deref()
                 .unwrap_or("Turn blocked due to repeated failing tool behavior.");
             s.session_stats.mark_turn_stalled(true, Some(reason.to_owned()));
-            if !s.renderer.supports_inline_ui()
-                && s.session_stats.auto_permission_prompt_fallback_active()
-                && s.session_stats.last_auto_permission_denial().is_some()
-            {
-                s.session_end_reason = SessionEndReason::Error;
-                return Err(TurnExit::EndSession);
-            }
         }
         TurnLoopResult::Cancelled | TurnLoopResult::Exit => {
             // Cancelled/Exit ends the stall episode: a later verification block

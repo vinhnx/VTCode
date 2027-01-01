@@ -20,14 +20,6 @@ pub(crate) async fn handle_show_log_viewer(
     scope: LogScope,
     save: bool,
 ) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        s.renderer.line(
-            MessageStyle::Error,
-            "Log viewer requires inline UI mode. Run vtcode in a terminal to browse logs.",
-        )?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
     let entries = match scope {
         LogScope::Thread => read_from_memory(&s.thread_handle)?,
         LogScope::All => {

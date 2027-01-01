@@ -534,9 +534,6 @@ fn describe_forget_selection(candidates: &[MemoryOpCandidate], plan: &MemoryOpPl
 
 /// Memory questions need the inline UI with no other picker open.
 fn can_ask_about_memory(s: &mut Session<'_>, purpose: &str) -> Result<bool> {
-    if !s.renderer.supports_inline_ui() {
-        return Ok(false);
-    }
     if s.model_picker_state.is_some() || s.palette_state.is_some() {
         s.renderer
             .line(MessageStyle::Info, &format!("Close the active picker before {purpose}."))?;

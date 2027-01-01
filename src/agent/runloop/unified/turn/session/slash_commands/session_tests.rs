@@ -1,23 +1,9 @@
-//! Headless fallbacks for interactive slash commands.
-//!
-//! The desktop service runs the shared runloop without inline UI. Every
-//! handler that opens a modal, picker, or confirmation must degrade to text
-//! instead of parking state or waiting forever: a parked palette wedges later
-//! modal commands, and a wait wedges the turn until cancel. Each test below
-//! races the handler against a timeout, so a regression fails fast instead of
-//! hanging the suite.
+//! Slash commands run against a whole test session.
 
 use super::SlashCommandControl;
-use super::oauth::handle_oauth_login;
 use super::planning::set_planning;
-use super::secrets::handle_manage_secrets;
-use super::{
-    handle_clear_screen, handle_goal_command, handle_manage_skills, handle_open_donate_links,
-    handle_run_instruction_audit, handle_show_log_viewer, handle_show_memory_config, handle_show_permissions,
-    handle_show_settings_reset, handle_show_transcript_stats, handle_start_code_theme_palette,
-    handle_start_mode_palette, handle_start_session_palette, handle_start_theme_palette,
-};
-use crate::agent::runloop::slash_commands::{LogFormat, LogScope, PlanAction, SecretCommandAction, SessionPaletteMode};
+use super::{handle_manage_skills, handle_run_instruction_audit};
+use crate::agent::runloop::slash_commands::PlanAction;
 use crate::agent::runloop::unified::palettes::ActivePalette;
 use crate::agent::runloop::unified::turn::Session;
 use crate::agent::runloop::unified::turn::turn_processing::test_support::TestTurnProcessingBacking;
@@ -25,22 +11,17 @@ use std::time::Duration;
 use tokio::time::timeout;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::llm::provider as uni;
-use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 
-const HEADLESS_TEST_TIMEOUT: Duration = Duration::from_secs(10);
+const TEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// A session whose renderer has no inline UI, as the desktop service runs it.
-struct HeadlessHarness {
+struct Harness {
     backing: TestTurnProcessingBacking,
 }
 
-impl HeadlessHarness {
+impl Harness {
     async fn new() -> Self {
-        let mut backing = TestTurnProcessingBacking::new().await;
-        backing.session.renderer = AnsiRenderer::stdout();
-        assert!(!backing.session.renderer.supports_inline_ui(), "fixture renderer must be headless");
-        Self { backing }
+        Self { backing: TestTurnProcessingBacking::new().await }
     }
 
     fn session(&mut self) -> &mut Session<'static> {
@@ -57,68 +38,27 @@ async fn expect_continue(
     what: &str,
 ) {
     let control = outcome
-        .unwrap_or_else(|_| panic!("{what} must not wait on a headless modal"))
+        .unwrap_or_else(|_| panic!("{what} must not wait on a modal"))
         .expect(what);
     assert!(matches!(control, SlashCommandControl::Continue), "{what} must continue");
-}
-
-#[tokio::test]
-async fn headless_goal_replacement_refuses_without_parking_a_modal() {
-    let mut harness = HeadlessHarness::new().await;
-    harness.session().goal_tracker.lock().await.create_goal(
-        "goal-1".into(),
-        "Ship it".into(),
-        None,
-        0,
-        "2026-01-01T00:00:00Z".into(),
-    );
-
-    let control = timeout(
-        HEADLESS_TEST_TIMEOUT,
-        handle_goal_command(harness.session(), GoalSlashCommand::Set { objective: "Write docs".into() }),
-    )
-    .await
-    .unwrap_or_else(|_| panic!("headless goal replacement must not wait on a modal"))
-    .expect("goal command");
-    assert!(matches!(control, SlashCommandControl::Continue));
-    assert_eq!(
-        harness.session().goal_tracker.lock().await.objective(),
-        Some("Ship it"),
-        "unconfirmed headless replace must fail closed"
-    );
-}
-
-#[tokio::test]
-async fn headless_mode_palette_lists_without_parking_modal_state() {
-    let mut harness = HeadlessHarness::new().await;
-    let control = timeout(HEADLESS_TEST_TIMEOUT, handle_start_mode_palette(harness.session()))
-        .await
-        .unwrap_or_else(|_| panic!("mode list must not wait headless"))
-        .expect("mode handler");
-    assert!(matches!(control, SlashCommandControl::Continue));
-    assert!(harness.palette_state().is_none(), "mode list must not park modal state");
 }
 
 #[tokio::test]
 async fn explicit_plan_on_promotes_existing_suggested_planning() {
     use vtcode_core::core::interfaces::session::PlanningEntrySource;
 
-    let mut harness = HeadlessHarness::new().await;
+    let mut harness = Harness::new().await;
     harness.backing.enable_planning();
     harness.session().plan_session.enter(PlanningEntrySource::AgentSuggestion);
     assert!(!harness.session().plan_session.requires_explicit_plan_approval());
 
-    expect_continue(
-        timeout(HEADLESS_TEST_TIMEOUT, set_planning(harness.session(), true, true)).await,
-        "explicit plan on",
-    )
-    .await;
+    expect_continue(timeout(TEST_TIMEOUT, set_planning(harness.session(), true, true)).await, "explicit plan on").await;
     assert!(harness.session().plan_session.requires_explicit_plan_approval());
 }
 
 #[tokio::test]
 async fn plan_task_is_not_an_approval() {
-    let mut harness = HeadlessHarness::new().await;
+    let mut harness = Harness::new().await;
     harness.backing.enable_planning();
     let event_path = harness.backing.enable_harness_emitter();
     harness.backing.persist_plan_for_test(
@@ -169,77 +109,10 @@ async fn plan_task_is_not_an_approval() {
 }
 
 #[tokio::test]
-async fn headless_oauth_login_directs_browser_flows_to_a_terminal() {
-    for provider in ["openai", "openrouter"] {
-        let mut harness = HeadlessHarness::new().await;
-        expect_continue(
-            timeout(HEADLESS_TEST_TIMEOUT, handle_oauth_login(harness.session(), provider)).await,
-            "oauth login",
-        )
-        .await;
-    }
-}
-
-#[tokio::test]
-async fn headless_permissions_reports_effective_mode() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(timeout(HEADLESS_TEST_TIMEOUT, handle_show_permissions(harness.session())).await, "permissions")
-        .await;
-}
-
-#[tokio::test]
-async fn headless_clear_reports_nothing_cleared() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(timeout(HEADLESS_TEST_TIMEOUT, handle_clear_screen(harness.session())).await, "clear").await;
-}
-
-#[tokio::test]
-async fn headless_transcript_stats_omits_tui_memory_note() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(
-        timeout(HEADLESS_TEST_TIMEOUT, handle_show_transcript_stats(harness.session())).await,
-        "transcript",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn headless_donate_lists_both_links_without_a_picker() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(timeout(HEADLESS_TEST_TIMEOUT, handle_open_donate_links(harness.session())).await, "donate").await;
-}
-
-#[tokio::test]
-async fn headless_config_reset_points_to_the_terminal_command() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(timeout(HEADLESS_TEST_TIMEOUT, handle_show_settings_reset(harness.session())).await, "reset").await;
-}
-
-#[tokio::test]
-async fn headless_config_memory_renders_lines_without_a_modal() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(timeout(HEADLESS_TEST_TIMEOUT, handle_show_memory_config(harness.session())).await, "memory").await;
-}
-
-#[tokio::test]
-async fn headless_config_log_names_the_terminal_alternative() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(
-        timeout(
-            HEADLESS_TEST_TIMEOUT,
-            handle_show_log_viewer(harness.session(), LogFormat::Text, LogScope::Thread, false),
-        )
-        .await,
-        "log viewer",
-    )
-    .await;
-}
-
-#[tokio::test]
-async fn headless_skills_doctor_renders_populated_report_without_waiting() {
+async fn skills_doctor_renders_a_populated_report() {
     use crate::agent::runloop::SkillCommandAction;
 
-    let mut harness = HeadlessHarness::new().await;
+    let mut harness = Harness::new().await;
     {
         let ctx = harness.session();
         let usage = ctx.tool_registry.skill_usage();
@@ -247,7 +120,7 @@ async fn headless_skills_doctor_renders_populated_report_without_waiting() {
         usage.record_run("drill", Duration::from_millis(42), true);
     }
     expect_continue(
-        timeout(HEADLESS_TEST_TIMEOUT, handle_manage_skills(harness.session(), SkillCommandAction::Doctor)).await,
+        timeout(TEST_TIMEOUT, handle_manage_skills(harness.session(), SkillCommandAction::Doctor)).await,
         "/skills doctor",
     )
     .await;
@@ -255,77 +128,14 @@ async fn headless_skills_doctor_renders_populated_report_without_waiting() {
 }
 
 #[tokio::test]
-async fn headless_doctor_prompt_audit_renders_without_waiting() {
-    let mut harness = HeadlessHarness::new().await;
+async fn doctor_prompt_audit_renders_without_waiting() {
+    let mut harness = Harness::new().await;
     expect_continue(
-        timeout(HEADLESS_TEST_TIMEOUT, handle_run_instruction_audit(harness.session())).await,
+        timeout(TEST_TIMEOUT, handle_run_instruction_audit(harness.session())).await,
         "/doctor prompt-audit",
     )
     .await;
     assert!(harness.palette_state().is_none(), "/doctor prompt-audit must not park modal state");
-}
-
-#[tokio::test]
-async fn headless_secret_add_points_to_settings_or_terminal_without_waiting() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(
-        timeout(
-            HEADLESS_TEST_TIMEOUT,
-            handle_manage_secrets(
-                harness.session(),
-                SecretCommandAction::Add { provider: "openai".to_string(), key_name: None },
-            ),
-        )
-        .await,
-        "/secret add",
-    )
-    .await;
-    assert!(harness.palette_state().is_none(), "/secret add must not park modal state");
-}
-
-#[tokio::test]
-async fn headless_secret_delete_points_to_terminal_without_waiting() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(
-        timeout(
-            HEADLESS_TEST_TIMEOUT,
-            handle_manage_secrets(
-                harness.session(),
-                SecretCommandAction::Delete { provider: "openai".to_string(), key_name: None },
-            ),
-        )
-        .await,
-        "/secret delete",
-    )
-    .await;
-    assert!(harness.palette_state().is_none(), "/secret delete must not park modal state");
-}
-
-#[tokio::test]
-async fn headless_theme_palette_lists_without_parking_modal_state() {
-    let mut harness = HeadlessHarness::new().await;
-    expect_continue(
-        timeout(HEADLESS_TEST_TIMEOUT, async { handle_start_theme_palette(harness.session()) }).await,
-        "theme list",
-    )
-    .await;
-    assert!(harness.palette_state().is_none(), "theme list must not park modal state");
-
-    handle_start_code_theme_palette(harness.session()).expect("code theme list");
-    assert!(harness.palette_state().is_none(), "code theme list must not park modal state");
-}
-
-#[tokio::test]
-async fn headless_session_palette_reports_guidance_without_parking_modal_state() {
-    for mode in [SessionPaletteMode::Resume, SessionPaletteMode::Fork] {
-        let mut harness = HeadlessHarness::new().await;
-        expect_continue(
-            timeout(HEADLESS_TEST_TIMEOUT, handle_start_session_palette(harness.session(), mode, 5, false)).await,
-            "session list",
-        )
-        .await;
-        assert!(harness.palette_state().is_none(), "session list must not park modal state");
-    }
 }
 
 #[tokio::test]
@@ -335,17 +145,9 @@ async fn settings_secrets_slash_routes_share_palette_and_refuse_conflicts() {
     use crate::agent::runloop::unified::settings_interactive::secrets::SECRETS_VIEW;
     use vtcode_ui::tui::app::{InlineCommand, InlineHandle, TransientRequest};
 
-    let mut harness = HeadlessHarness::new().await;
+    let mut harness = Harness::new().await;
     let workspace = tempfile::tempdir().expect("temporary workspace");
     harness.session().config.workspace = workspace.path().to_path_buf();
-
-    for command in ["secret", "config secrets"] {
-        let outcome = handle_slash_command(command, &mut harness.session().renderer, workspace.path())
-            .await
-            .expect("parse Secrets route");
-        expect_continue(timeout(HEADLESS_TEST_TIMEOUT, route_outcome(outcome, harness.session())).await, command).await;
-        assert!(harness.palette_state().is_none(), "headless Secrets should finish without a palette");
-    }
 
     let (tx, mut commands) = tokio::sync::mpsc::unbounded_channel();
     harness.session().renderer = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(tx), Default::default());
@@ -386,7 +188,7 @@ async fn secret_migration_and_deletion_refresh_the_active_credential() {
     const ENV_KEY: &str = "VTCODE_TEST_ACTIVE_PROVIDER_KEY";
     const MIGRATED_KEY: &str = "disposable-migration-fixture";
     const FALLBACK_KEY: &str = "disposable-workspace-fallback";
-    let mut harness = HeadlessHarness::new().await;
+    let mut harness = Harness::new().await;
     let workspace = tempfile::tempdir().expect("temporary workspace");
     let env = vtcode_commons::env_lock::lock();
     let previous_config = std::env::var_os("VTCODE_CONFIG");
@@ -470,7 +272,7 @@ async fn every_agent_switch_replaces_the_permission_snapshot() {
         assert_eq!(snapshot, Some(&active.permissions), "{agent} runs with another agent's permissions");
     }
 
-    let mut harness = HeadlessHarness::new().await;
+    let mut harness = Harness::new().await;
     let s = harness.session();
     *s.vt_cfg = Some(VTCodeConfig::default());
     select_primary_agent(s, Some("build")).await.expect("select build");

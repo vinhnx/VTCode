@@ -112,17 +112,6 @@ pub(crate) fn open(renderer: &mut AnsiRenderer, original: CodeThemeSelection) ->
     ActivePalette::CodeTheme { original }
 }
 
-/// The text form of the picker, for sessions without inline UI.
-pub(crate) fn render_list(renderer: &mut AnsiRenderer) -> Result<()> {
-    renderer.line(MessageStyle::Info, "Available code themes:")?;
-    renderer.line(MessageStyle::Info, &format!("  /theme code {AUTO_CODE_THEME} – Auto (follows the UI theme)"))?;
-    for theme in code_themes() {
-        let scheme = scheme_name(theme.light);
-        renderer.line(MessageStyle::Info, &format!("  /theme code {} – {} ({scheme})", theme.id, theme.label))?;
-    }
-    Ok(())
-}
-
 pub(super) fn preview(original: CodeThemeSelection, selection: &InlineListSelection, handle: &InlineHandle) {
     if let Some(choice) = CodeThemeChoice::from_selection(selection) {
         apply(original.with_theme(choice.light, choice.theme), handle);

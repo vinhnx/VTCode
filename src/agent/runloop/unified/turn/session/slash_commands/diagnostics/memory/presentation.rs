@@ -5,7 +5,6 @@ use vtcode_core::llm::{
     resolve_lightweight_route,
 };
 use vtcode_core::persistent_memory::PersistentMemoryStatus;
-use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{InlineListItem, InlineListSelection};
 
 use super::{MEMORY_ACTION_BACK, MEMORY_ACTION_PREFIX, MEMORY_LIGHTWEIGHT_MODEL_PREFIX, Session};
@@ -16,77 +15,6 @@ pub(super) struct MemoryLightweightRouteInfo {
     pub(super) warning: Option<String>,
     choices: Vec<String>,
     main_model: String,
-}
-
-pub(super) fn render_common_memory_status(
-    s: &mut Session<'_>,
-    memory_status: &PersistentMemoryStatus,
-) -> anyhow::Result<()> {
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "Persistent memory: {} (auto-write: {})",
-            if memory_status.enabled { "enabled" } else { "disabled" },
-            if memory_status.auto_write { "on" } else { "off" }
-        ),
-    )?;
-    s.renderer
-        .line(MessageStyle::Info, &format!("Memory directory: {}", memory_status.directory.display()))?;
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "Summary: {} ({})",
-            memory_status.summary_file.display(),
-            if memory_status.summary_exists {
-                "present"
-            } else {
-                "missing"
-            }
-        ),
-    )?;
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "Registry: {} ({})",
-            memory_status.memory_file.display(),
-            if memory_status.registry_exists {
-                "present"
-            } else {
-                "missing"
-            }
-        ),
-    )?;
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "Rollouts: {} (pending: {})",
-            memory_status.rollout_summaries_dir.display(),
-            memory_status.pending_rollout_summaries
-        ),
-    )?;
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "Cleanup required: {} (facts: {}, summary lines: {})",
-            if memory_status.cleanup_status.needed {
-                "yes"
-            } else {
-                "no"
-            },
-            memory_status.cleanup_status.suspicious_facts,
-            memory_status.cleanup_status.suspicious_summary_lines,
-        ),
-    )?;
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "Memory files: `{}`, `{}`, or `{}`",
-            memory_status.summary_file.display(),
-            memory_status.memory_file.display(),
-            memory_status.directory.display()
-        ),
-    )?;
-    Ok(())
 }
 
 pub(super) fn memory_lightweight_route_info(

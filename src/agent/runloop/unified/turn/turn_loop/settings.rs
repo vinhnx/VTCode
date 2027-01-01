@@ -85,8 +85,7 @@ pub(super) async fn apply_mid_turn_settings(
         // Re-derive the cached turn config so the next request uses the
         // effective settings; the in-flight request already finished with
         // its original settings.
-        *turn_config =
-            extract_turn_config(ctx.vt_cfg.as_ref(), ctx.is_planning_active(), ctx.renderer.supports_inline_ui());
+        *turn_config = extract_turn_config(ctx.vt_cfg.as_ref());
         // Compaction may have shrunk history and injected a resume note;
         // rebase the turn baseline so later slicing (final response,
         // verification, TUI) cannot index into compacted-away messages.
@@ -122,7 +121,7 @@ pub(super) fn apply_mid_turn_mode_switch(
                 ctx.handle,
             );
         }
-        *turn_config = extract_turn_config(ctx.vt_cfg.as_ref(), planning_now, ctx.renderer.supports_inline_ui());
+        *turn_config = extract_turn_config(ctx.vt_cfg.as_ref());
         if ctx.plan_session.is_interview_denied() {
             turn_config.request_user_input_enabled = false;
         }

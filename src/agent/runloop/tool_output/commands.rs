@@ -110,8 +110,7 @@ pub(crate) async fn render_terminal_command_panel(
     // Keep inline streaming behavior only while the PTY is still running.
     // Once completed, always render the final captured output.
     let inline_streaming = is_pty_session && renderer.prefers_untruncated_output() && !is_completed;
-    let compact_completed_pipe =
-        renderer.supports_inline_ui() && renderer.is_compact_display() && is_completed && !is_pty_session;
+    let compact_completed_pipe = renderer.is_compact_display() && is_completed && !is_pty_session;
     let render_spool_reference_only =
         is_completed && tool_intent::should_use_spool_reference_only(None, unwrapped_payload);
 

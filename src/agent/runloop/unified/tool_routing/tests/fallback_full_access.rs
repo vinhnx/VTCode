@@ -1,12 +1,13 @@
 use super::*;
 
 #[tokio::test]
-async fn auto_permission_headless_fallback_returns_blocked_summary() {
+async fn full_auto_fallback_blocks_with_the_last_denial() {
     let temp_dir = tempfile::TempDir::new().expect("temp dir");
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    registry.enable_full_auto_permission(&[tools::UNIFIED_EXEC.to_string()]).await;
     let mut session = create_headless_session();
     let handle = session.clone_inline_handle();
-    let mut renderer = AnsiRenderer::stdout();
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
     let ctrl_c_state = Arc::new(CtrlCState::new());
     let ctrl_c_notify = Arc::new(Notify::new());
     let mut provider = StaticProvider {
@@ -27,6 +28,27 @@ async fn auto_permission_headless_fallback_returns_blocked_summary() {
     let agent_permissions = AgentPermissionsConfig::new(PermissionDefault::Auto);
     let history = vec![uni::Message::user("clean up the PR".to_string())];
     let mut session_stats = SessionStats::default();
+
+    let first = ensure_tool_permission(
+        PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
+            .with_permissions_config(&permissions)
+            .with_active_agent_permissions(&agent_permissions)
+            .with_auto_permission_runtime(AutoPermissionRuntimeContext {
+                config: &config,
+                vt_cfg: None,
+                provider_client: &mut provider,
+                working_history: &history,
+            })
+            .with_session_stats(&mut session_stats)
+            .with_approval_prompts(ApprovalPrompts::Ask)
+            .with_skip_confirmations(false)
+            .build(),
+        tools::UNIFIED_EXEC,
+        Some(&json!({"action": "run", "command": "git push --force"})),
+    )
+    .await
+    .expect("permission flow");
+    assert_eq!(first, ToolPermissionFlow::Denied);
 
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)

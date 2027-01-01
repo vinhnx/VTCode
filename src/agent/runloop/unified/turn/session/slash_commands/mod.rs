@@ -187,4 +187,4 @@ async fn route_outcome(outcome: SlashCommandOutcome, s: &mut Session<'_>) -> Res
 }
 
 #[cfg(test)]
-mod headless_tests;
+mod session_tests;

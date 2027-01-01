@@ -216,7 +216,7 @@ pub(crate) async fn render_stream_section(
         } else {
             HiddenLinesNoticeKind::Generic
         };
-        let notice = hidden_lines_notice_with(hidden, notice_kind, renderer.supports_inline_ui());
+        let notice = hidden_lines_notice(hidden, notice_kind);
         if is_exec_session {
             // Tag the notice with the recorded capture so the TUI can open the
             // tool-output viewer on this session's complete stdin/stdout body.

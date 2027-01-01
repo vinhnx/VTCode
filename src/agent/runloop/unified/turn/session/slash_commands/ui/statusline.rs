@@ -30,12 +30,6 @@ use persistence::{
 use preview::build_statusline_preview;
 
 pub(crate) async fn handle_start_statusline_setup(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        s.renderer
-            .line(MessageStyle::Info, "Status line setup is available in inline UI only.")?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
     if !ensure_selection_ui_available(s, "configuring the status line")? {
         return Ok(SlashCommandControl::Continue);
     }

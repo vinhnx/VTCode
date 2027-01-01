@@ -552,34 +552,28 @@ pub(super) async fn resolve_auto_permission(
     session_stats: Option<&mut SessionStats>,
     allow_prompt_fallback: bool,
 ) -> Result<AutoPermissionPermissionOutcome> {
+    // Full auto has nobody to ask, so it blocks where other modes prompt.
+    let ask_or_block = |reason: String| {
+        if allow_prompt_fallback {
+            AutoPermissionPermissionOutcome::PromptFallback
+        } else {
+            AutoPermissionPermissionOutcome::AbortHeadless { reason }
+        }
+    };
     let Some(stats) = session_stats else {
         tracing::warn!(tool = %tool_name, "auto permission review reviewer missing session stats");
-        if !allow_prompt_fallback {
-            return Ok(AutoPermissionPermissionOutcome::AbortHeadless {
-                reason: full_auto_unavailable_reason(tool_name),
-            });
-        }
-        return Ok(AutoPermissionPermissionOutcome::PromptFallback);
+        return Ok(ask_or_block(full_auto_unavailable_reason(tool_name)));
     };
 
     if stats.auto_permission_prompt_fallback_active() {
         tracing::trace!(tool = %tool_name, "auto permission review prompt fallback active");
-        if !allow_prompt_fallback || !renderer.supports_inline_ui() {
-            return Ok(AutoPermissionPermissionOutcome::AbortHeadless {
-                reason: headless_auto_permission_fallback_reason(tool_name, stats.last_auto_permission_denial()),
-            });
-        }
-        return Ok(AutoPermissionPermissionOutcome::PromptFallback);
+        let denial = stats.last_auto_permission_denial();
+        return Ok(ask_or_block(headless_auto_permission_fallback_reason(tool_name, denial)));
     }
 
     let Some(auto_permission_runtime) = auto_permission_runtime else {
         tracing::warn!(tool = %tool_name, "auto permission review reviewer missing runtime context");
-        if !allow_prompt_fallback {
-            return Ok(AutoPermissionPermissionOutcome::AbortHeadless {
-                reason: full_auto_unavailable_reason(tool_name),
-            });
-        }
-        return Ok(AutoPermissionPermissionOutcome::PromptFallback);
+        return Ok(ask_or_block(full_auto_unavailable_reason(tool_name)));
     };
 
     match review_tool_call(
@@ -617,14 +611,6 @@ pub(super) async fn resolve_auto_permission(
             );
 
             if fallback && !fallback_was_active {
-                if !renderer.supports_inline_ui() {
-                    return Ok(AutoPermissionPermissionOutcome::AbortHeadless {
-                        reason: headless_auto_permission_fallback_reason(
-                            tool_name,
-                            stats.last_auto_permission_denial(),
-                        ),
-                    });
-                }
                 renderer.line(
                     MessageStyle::Info,
                     "Auto permission review fell back to manual prompts after repeated classifier denials.",
@@ -635,12 +621,7 @@ pub(super) async fn resolve_auto_permission(
         }
         Err(err) => {
             tracing::warn!(tool = %tool_name, error = %err, "auto permission review reviewer failed");
-            if !allow_prompt_fallback {
-                return Ok(AutoPermissionPermissionOutcome::AbortHeadless {
-                    reason: full_auto_unavailable_reason(tool_name),
-                });
-            }
-            Ok(AutoPermissionPermissionOutcome::PromptFallback)
+            Ok(ask_or_block(full_auto_unavailable_reason(tool_name)))
         }
     }
 }

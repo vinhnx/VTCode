@@ -3,10 +3,9 @@ use crate::agent::runloop::unified::plan_blocks::{
     looks_like_attempted_plan, looks_like_clarifying_question, strip_plan_persistence_policy_line,
 };
 use crate::agent::runloop::unified::planning_workflow::{
-    PlanApprovalRoute, PlanArtifactError, ValidatedPlanArtifact, allocate_plan_file_if_missing,
-    build_plan_repair_directive, emit_plan_ready_events, emit_plan_rejected_events, persist_plan_draft,
-    persisted_plan_is_ready, plan_approval_route, plan_rejection_history_feedback, plan_repair_directive_for_error,
-    validate_plan_content,
+    PlanArtifactError, ValidatedPlanArtifact, allocate_plan_file_if_missing, build_plan_repair_directive,
+    emit_plan_ready_events, emit_plan_rejected_events, persist_plan_draft, persisted_plan_is_ready,
+    plan_rejection_history_feedback, plan_repair_directive_for_error, validate_plan_content,
 };
 use crate::agent::runloop::unified::turn::turn_processing::resolve_effective_request_model;
 use crate::agent::runloop::unified::ui_interaction_stream_helpers::render_compact_reasoning_block;

@@ -14,7 +14,7 @@ use std::time::Duration;
 use anyhow::Result;
 use tokio::sync::Notify;
 use vtcode_tui_runtime::interfaces::ui::UiSession;
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
+use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineListSelection, ListOverlayRequest, TransientRequest};
 
 use super::overlay_prompt::{OverlayWaitOutcome, show_overlay_and_wait};
@@ -205,12 +205,10 @@ fn quit_action_from_submission(submission: vtcode_ui::tui::app::TransientSubmiss
 /// Records (or coalesces onto) the pending gate intent first, so a
 /// callback-recorded intent and this funnel share one generation.
 /// Idle commits immediately; otherwise the confirmation dialog decides.
-/// Without inline UI the text equivalent applies: warn once, and a
-/// repeated quit intent commits. Returns whether the session quits.
+/// Returns whether the session quits.
 pub(crate) async fn run_quit_guard<S>(
     handle: &InlineHandle,
     session: &mut S,
-    renderer: &mut AnsiRenderer,
     ctrl_c_state: &Arc<CtrlCState>,
     ctrl_c_notify: &Arc<Notify>,
     assessment: QuitAssessment,
@@ -229,29 +227,8 @@ where
     }
 
     if !assessment.needs_confirmation() {
-        ctrl_c_state.clear_quit_text_warned();
         let _ = ctrl_c_state.confirm_quit(generation);
         return Ok(true);
-    }
-
-    if !renderer.supports_inline_ui() {
-        // Text equivalent of the dialog: the first intent warns and
-        // stays (pending cleared so queued work keeps flowing); a
-        // later quit intent commits. A callback-recorded intent alone
-        // never commits here because the warning has not shown yet.
-        if ctrl_c_state.quit_text_ever_warned() {
-            let _ = ctrl_c_state.confirm_quit(generation);
-            return Ok(true);
-        }
-        ctrl_c_state.mark_quit_text_warned(generation);
-        let _ = ctrl_c_state.cancel_quit(generation);
-        renderer
-            .line(MessageStyle::Warning, "VT Code still has unfinished work. Quitting now may lose its results.")?;
-        for line in assessment_lines(&assessment) {
-            renderer.line(MessageStyle::Warning, &line)?;
-        }
-        renderer.line(MessageStyle::Info, "Run exit again to stop the work and quit, or keep working.")?;
-        return Ok(false);
     }
 
     ctrl_c_state.set_quit_dialog_open(true);
@@ -304,9 +281,7 @@ pub(crate) async fn confirm_quit(s: &mut Session<'_>) -> Result<bool> {
     let _ = s.ctrl_c_state.request_quit_intent();
     s.flush_queue();
     let assessment = assess_quit_work(Some(&s.tool_registry), false, s.ctrl_c_state.visible_queued_count()).await;
-    let quit =
-        run_quit_guard(&s.handle, &mut s.session, &mut s.renderer, &s.ctrl_c_state, &s.ctrl_c_notify, assessment)
-            .await?;
+    let quit = run_quit_guard(&s.handle, &mut s.session, &s.ctrl_c_state, &s.ctrl_c_notify, assessment).await?;
     if quit {
         s.renderer.line(MessageStyle::Info, "✓")?;
     }
@@ -322,15 +297,6 @@ pub(crate) fn redeliver_quit(handle: &InlineHandle, ctrl_c_state: &CtrlCState) {
         tracing::warn!(%error, "could not redeliver a quit request; press the quit key again");
         if let Some(generation) = ctrl_c_state.pending_quit_generation() {
             let _ = ctrl_c_state.cancel_quit(generation);
-        }
-    }
-}
-
-fn assessment_lines(assessment: &QuitAssessment) -> Vec<String> {
-    match assessment {
-        QuitAssessment::Known(summary) => summary.lines(),
-        QuitAssessment::Unknown { .. } => {
-            vec!["VT Code could not confirm whether work is still running.".to_string()]
         }
     }
 }

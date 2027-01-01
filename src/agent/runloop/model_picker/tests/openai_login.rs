@@ -13,7 +13,6 @@ fn openai_api_key_selection() -> SelectionDetail {
         context_window: None,
         reasoning_supported: true,
         reasoning_effort_supported: true,
-        reasoning_optional: false,
         reasoning_off_model: None,
         service_tier_supported: true,
         requires_api_key: true,

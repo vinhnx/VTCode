@@ -10,7 +10,7 @@ mod models;
 mod parse;
 
 pub(crate) use dispatch::{handle_slash_command, parse_command_skill};
-pub(crate) use help::{render_help, render_theme_list};
+pub(crate) use help::render_help;
 pub(crate) use models::{
     AgentDefinitionScope, AgentManagerAction, ApprovalsCommandAction, CompactConversationCommand, LiveSlashCommand,
     LocalServerAction, LogFormat, LogScope, McpCommandAction, OAuthAction, PlanAction, SecretCommandAction,

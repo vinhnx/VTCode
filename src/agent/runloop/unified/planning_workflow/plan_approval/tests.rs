@@ -3,9 +3,9 @@ use std::sync::Arc;
 use tokio::sync::{Notify, mpsc};
 
 use super::{
-    PlanApprovalRoute, PlanConfirmationOutcome, build_plan_confirmation_request_with_context,
-    execute_plan_confirmation, execute_plan_confirmation_with_context, plan_approval_route,
-    plan_confirmation_submission_to_outcome, render_plan_summary, render_structured_plan,
+    PlanConfirmationOutcome, build_plan_confirmation_request_with_context, execute_plan_confirmation,
+    execute_plan_confirmation_with_context, plan_confirmation_submission_to_outcome, render_plan_summary,
+    render_structured_plan,
 };
 use crate::agent::runloop::unified::overlay_prompt::take_attention_events;
 use crate::agent::runloop::unified::state::CtrlCState;
@@ -50,14 +50,6 @@ fn sample_plan() -> PlanContent {
 }
 
 // --- B: render_structured_plan ----------------------------------------
-
-#[test]
-fn approval_route_separates_inline_headless_and_automatic_policies() {
-    assert_eq!(plan_approval_route(true, true, false, false), PlanApprovalRoute::Inline);
-    assert_eq!(plan_approval_route(true, false, false, false), PlanApprovalRoute::Headless);
-    assert_eq!(plan_approval_route(true, false, true, false), PlanApprovalRoute::Automatic);
-    assert_eq!(plan_approval_route(false, true, false, false), PlanApprovalRoute::Automatic);
-}
 
 #[test]
 fn render_structured_plan_prefers_phases_over_raw() {

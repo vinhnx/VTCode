@@ -318,12 +318,11 @@ mod suggestions {
     }
 
     #[test]
-    fn fast_mode_suggestion_requires_tui_and_native_api_key_auth() {
+    fn fast_mode_suggestion_requires_native_api_key_auth() {
         let cfg = native_config();
         let config = api_key_config();
         let mut stats = SessionStats::default();
         let mut ui = SuggestionUi::new();
-        maybe_render_fast_mode_suggestion(&mut AnsiRenderer::stdout(), &config, Some(&cfg), &mut stats).unwrap();
         maybe_render_fast_mode_suggestion(&mut ui.renderer, &config, None, &mut stats).unwrap();
         assert!(ui.lines().is_empty());
 

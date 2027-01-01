@@ -89,7 +89,7 @@ fn run_parser(
     args: &str,
     renderer: &mut AnsiRenderer,
 ) -> Result<SlashCommandOutcome> {
-    parse_command(spec.slash_name, name, args, renderer.supports_inline_ui()).or_else(|reply| {
+    parse_command(spec.slash_name, name, args).or_else(|reply| {
         reply.print(spec.usage, renderer)?;
         Ok(SlashCommandOutcome::Handled)
     })

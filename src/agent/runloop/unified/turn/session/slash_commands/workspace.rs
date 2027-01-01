@@ -376,9 +376,6 @@ async fn run_guided_agents_generation(s: &mut Session<'_>, plan: &GuidedInitPlan
 }
 
 fn can_use_inline_wizard(s: &mut Session<'_>, activity: &str) -> Result<bool> {
-    if !s.renderer.supports_inline_ui() {
-        return Ok(false);
-    }
     ui::ensure_selection_ui_available(s, activity)
 }
 

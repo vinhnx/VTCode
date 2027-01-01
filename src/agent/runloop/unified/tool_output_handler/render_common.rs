@@ -98,7 +98,7 @@ pub(super) async fn render_tool_output_common(
     vt_config: Option<&VTCodeConfig>,
     workspace_root: Option<&Path>,
 ) -> Result<()> {
-    let inline_run_tool = renderer.supports_inline_ui() && streams_pty_output(name, args_val);
+    let inline_run_tool = streams_pty_output(name, args_val);
     let git_diff_payload = is_git_diff_payload(output);
     let status = ToolDisplayStatus::from_command_output(output, command_success);
     // Inline warning/stderr/critical-note rows beyond the owning tool row are
@@ -135,10 +135,7 @@ pub(super) async fn render_tool_output_common(
         }
     };
     let has_spool_path = vtcode_core::tools::spool_reference::result_has_spool_reference(output);
-    let complete_capture = if renderer.supports_inline_ui()
-        && is_command_output_call(name, args_val)
-        && (inline_run_tool || has_spool_path)
-    {
+    let complete_capture = if is_command_output_call(name, args_val) && (inline_run_tool || has_spool_path) {
         load_complete_output(output, workspace_root).await
     } else {
         None
@@ -333,8 +330,7 @@ pub(super) async fn render_tool_output_common(
     // Drop any unused expand anchor from a prior call that did not overflow.
     let _ = renderer.take_session_expand_anchor();
     renderer.set_session_body(is_session_followup);
-    let viewer_id = if renderer.supports_inline_ui() && (is_command_output_call(name, args_val) || is_session_followup)
-    {
+    let viewer_id = if is_command_output_call(name, args_val) || is_session_followup {
         let mut viewer_lines = if is_session_followup {
             build_pipe_command_output_lines(name, args_val, output, workspace_root, status)
         } else if inline_run_tool || has_spool_path {
@@ -357,13 +353,11 @@ pub(super) async fn render_tool_output_common(
         None
     };
 
-    let compact_command = renderer.supports_inline_ui()
-        && is_command_output_call(name, args_val)
+    let compact_command = is_command_output_call(name, args_val)
         && renderer.is_compact_display()
         && matches!(status, ToolDisplayStatus::Success)
         && !git_diff_payload;
-    let compact_file_diff = renderer.supports_inline_ui()
-        && renderer.is_compact_display()
+    let compact_file_diff = renderer.is_compact_display()
         && matches!(status, ToolDisplayStatus::Success)
         && crate::agent::runloop::unified::tool_summary::is_file_modification_tool(name, args_val)
         && has_file_operation_diff(output);

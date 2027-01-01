@@ -12,9 +12,9 @@ pub(super) use super::diff_blocks::wrap_pane_line;
 pub(super) use super::{
     EXEC_SESSION_OUTPUT_MAX_LINES, HiddenLinesNoticeKind, MAX_LINE_LENGTH, RowSyntax, collect_run_command_preview,
     format_diff_line_with_gutter, format_diff_line_with_gutter_to_width, format_side_by_side_row_ansi,
-    hidden_lines_notice, hidden_lines_notice_with, highlight_diff_content, is_exec_session_tool,
-    render_diff_content_block, render_preview_line, render_stream_section, resolve_diff_review_path,
-    select_render_line_style, should_show_diff_gutter, strip_ansi_codes, trim_to_tail,
+    hidden_lines_notice, highlight_diff_content, is_exec_session_tool, render_diff_content_block, render_preview_line,
+    render_stream_section, resolve_diff_review_path, select_render_line_style, should_show_diff_gutter,
+    strip_ansi_codes, trim_to_tail,
 };
 pub(super) use smallvec::SmallVec;
 pub(super) use vtcode_core::config::ToolOutputMode;

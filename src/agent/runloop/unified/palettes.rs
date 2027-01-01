@@ -640,21 +640,14 @@ pub(crate) fn handle_palette_cancel(
             {
                 tracing::warn!(theme = %original_theme_id, error = %err, "Failed to restore the previewed theme");
             }
-            if !renderer.supports_inline_ui() {
-                renderer.line(MessageStyle::Info, "Theme selection cancelled.")?;
-            }
+
             Ok(None)
         }
         ActivePalette::CodeTheme { original } => {
             code_theme::restore(original, handle);
             Ok(None)
         }
-        ActivePalette::Sessions { .. } => {
-            if !renderer.supports_inline_ui() {
-                renderer.line(MessageStyle::Info, "Closed session browser.")?;
-            }
-            Ok(None)
-        }
+        ActivePalette::Sessions { .. } => Ok(None),
         ActivePalette::ForkMode { listings, limit, show_all, .. } => {
             if show_sessions_palette(renderer, SessionPaletteMode::Fork, &listings)? {
                 Ok(Some(ActivePalette::Sessions {
@@ -673,9 +666,6 @@ pub(crate) fn handle_palette_cancel(
             }
 
             let Some(current_path) = state.view_path.clone() else {
-                if !renderer.supports_inline_ui() {
-                    renderer.line(MessageStyle::Info, "Closed interactive settings.")?;
-                }
                 return Ok(None);
             };
 

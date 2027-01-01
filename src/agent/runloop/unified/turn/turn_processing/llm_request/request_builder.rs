@@ -64,7 +64,6 @@ fn is_collapsed_tool_output_notice(message: &uni::Message) -> bool {
 }
 
 fn should_add_collapsed_tool_output_notice(
-    supports_inline_ui: bool,
     tool_display_mode: ToolDisplayMode,
     tool_output_mode: Option<ToolOutputMode>,
     history: &[uni::Message],
@@ -98,7 +97,7 @@ fn should_add_collapsed_tool_output_notice(
     // `None` uses the renderer's compact default, and unknown config values
     // fail closed to the bounded display path.
     let compact_output = !matches!(tool_output_mode, Some(ToolOutputMode::Full));
-    let compact_display = supports_inline_ui && matches!(tool_display_mode, ToolDisplayMode::Compact);
+    let compact_display = matches!(tool_display_mode, ToolDisplayMode::Compact);
     compact_output || compact_display || command_output_is_bounded
 }
 
@@ -128,12 +127,7 @@ fn append_collapsed_tool_output_notice(ctx: &mut TurnContext<'_>) {
     // prefix that later turns were produced against. Earlier turns' copies are
     // cleared by the provider (`clear_at`) or collapsed to one copy per
     // request on other routes; see `keep_latest_collapsed_tool_output_notice`.
-    if should_add_collapsed_tool_output_notice(
-        ctx.renderer.supports_inline_ui(),
-        ctx.renderer.tool_display_mode(),
-        output_mode,
-        ctx.working_history,
-    ) {
+    if should_add_collapsed_tool_output_notice(ctx.renderer.tool_display_mode(), output_mode, ctx.working_history) {
         // One typed marker per user turn in canonical history. Provider/model
         // routes that advertise native support serialize it with `clear_at`;
         // all other routes receive the same text as an ordinary

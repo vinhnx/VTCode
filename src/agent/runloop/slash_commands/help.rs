@@ -9,7 +9,6 @@ use vtcode_commons::terminal_detection::TerminalType;
 use vtcode_core::prompts::{discover_prompt_templates, find_prompt_template};
 use vtcode_core::skills::{CommandSkillSpec, find_command_skill_by_slash_name};
 use vtcode_skills::command_slash::{find_command, visible_commands};
-use vtcode_tui_runtime::ui::theme;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 pub(super) const MCP_HELP: &str = "\
@@ -75,16 +74,6 @@ const SHELL_HELP: &str = "  Ctrl+J – Line feed character for multiline
 
 Shell mode:
   !command – Run shell commands directly (e.g., !ls -la)";
-
-pub(crate) fn render_theme_list(renderer: &mut AnsiRenderer) -> Result<()> {
-    renderer.line(MessageStyle::Info, "Available themes:")?;
-    for id in theme::available_themes() {
-        let label = theme::theme_label(id).unwrap_or(id);
-        renderer.line(MessageStyle::Info, &format!("  /theme {id} – {label}"))?;
-    }
-    renderer.line(MessageStyle::Info, "")?;
-    renderer.line(MessageStyle::Info, &format!("Current theme: {}", theme::active_theme_label()))
-}
 
 pub(crate) async fn render_help(renderer: &mut AnsiRenderer, command: Option<&str>, workspace: &Path) -> Result<()> {
     let text = match command {

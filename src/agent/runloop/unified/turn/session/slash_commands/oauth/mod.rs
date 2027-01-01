@@ -58,11 +58,7 @@ async fn pick_oauth_provider(s: &mut Session<'_>, action: OAuthAction) -> Result
         OAuthAction::Login => "login",
         OAuthAction::Logout => "logout",
     };
-    if !s.renderer.supports_inline_ui() {
-        let usage = format!("Usage: /{verb} <{OPENAI_PROVIDER}|{OPENROUTER_PROVIDER}|{COPILOT_PROVIDER}>");
-        s.renderer.line(MessageStyle::Info, &usage)?;
-        return Ok(None);
-    }
+
     if !ui::ensure_selection_ui_available(s, &format!("opening authentication {verb}"))? {
         return Ok(None);
     }
@@ -81,16 +77,6 @@ pub(crate) async fn handle_oauth_login(s: &mut Session<'_>, provider: &str) -> R
     // terminal (`vtcode login openai`); VT Code has no in-session ChatGPT login.
     if provider == OPENAI_PROVIDER {
         s.renderer.line(MessageStyle::Info, OPENAI_LOGIN_TUI_HINT)?;
-        return Ok(SlashCommandControl::Continue);
-    }
-    // The OpenRouter browser flow needs a round-trip plus modal input, neither
-    // of which exists without inline UI. Copilot stays available: it shells
-    // out to the `copilot` CLI with text-driven events.
-    if !s.renderer.supports_inline_ui() && provider != COPILOT_PROVIDER {
-        s.renderer.line(
-            MessageStyle::Info,
-            &format!("OAuth login for {provider} needs a browser flow. Run `vtcode login {provider}` in a terminal."),
-        )?;
         return Ok(SlashCommandControl::Continue);
     }
     let vt_cfg = s.vt_cfg.as_ref();

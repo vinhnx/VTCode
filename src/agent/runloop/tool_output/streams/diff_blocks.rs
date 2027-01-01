@@ -56,7 +56,7 @@ pub(crate) fn render_diff_content_block(
     }
     let lines_slice = bounded_lines.as_slice();
     let syntax = if renderer.capabilities().supports_color() && has_row_background {
-        visible_syntax(lines_slice, &review_path, git_styles)
+        visible_syntax(lines_slice, &review_path)
     } else {
         DiffSyntax::default()
     };
@@ -102,15 +102,11 @@ pub(crate) fn render_diff_content_block(
 }
 
 /// Syntax of the rows about to be printed.
-fn visible_syntax(lines: &[DiffDisplayLine], file_path: &str, git_styles: &GitStyles) -> DiffSyntax {
+fn visible_syntax(lines: &[DiffDisplayLine], file_path: &str) -> DiffSyntax {
     if lines.iter().map(|line| line.text.len()).sum::<usize>() > MAX_DIFF_SYNTAX_BYTES {
         return DiffSyntax::default();
     }
-    let mut syntax = DiffSyntax::highlight(lines, file_path);
-    if !git_styles.context_syntax {
-        syntax.retain(|index| lines[index].kind == DiffDisplayKind::Addition);
-    }
-    syntax
+    DiffSyntax::highlight(lines, file_path)
 }
 
 /// Turns the omission row into the notice that opens the full review.

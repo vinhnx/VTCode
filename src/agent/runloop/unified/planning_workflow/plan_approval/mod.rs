@@ -53,30 +53,6 @@ pub(crate) enum PlanConfirmationOutcome {
     SwitchAuto,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PlanApprovalRoute {
-    Inline,
-    Headless,
-    Automatic,
-}
-
-pub(crate) fn plan_approval_route(
-    require_confirmation: bool,
-    supports_inline_ui: bool,
-    skip_confirmations: bool,
-    full_auto: bool,
-) -> PlanApprovalRoute {
-    if require_confirmation && !skip_confirmations && !full_auto {
-        if supports_inline_ui {
-            PlanApprovalRoute::Inline
-        } else {
-            PlanApprovalRoute::Headless
-        }
-    } else {
-        PlanApprovalRoute::Automatic
-    }
-}
-
 /// Event identity carried through the approval overlay so all outcomes are
 /// recorded against the same planning turn without widening the function API.
 pub(crate) struct PlanApprovalTelemetryContext<'a> {

@@ -100,11 +100,6 @@ async fn execute_plugin_action(s: &mut Session<'_>, action: PluginCommandAction)
 }
 
 async fn run_interactive_plugins_manager(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        execute_plugin_action(s, PluginCommandAction::Help).await?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
     loop {
         show_plugins_manager_actions_modal(s);
         let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {

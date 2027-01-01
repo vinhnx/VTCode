@@ -1,12 +1,9 @@
 use super::{
-    DEFAULT_AGENT_TOOL_IDS, active_subagent_entries, background_subprocess_summary, scaffold_agent_markdown,
-    subprocess_action_prompt, summarize_thread_event_preview, visible_subagent_entries,
+    active_subagent_entries, background_subprocess_summary, subprocess_action_prompt, summarize_thread_event_preview,
+    visible_subagent_entries,
 };
 use chrono::Utc;
 use std::path::PathBuf;
-use tempfile::TempDir;
-use vtcode_config::core::permissions::PermissionDefault;
-use vtcode_config::{SubagentSource, load_subagent_from_file};
 use vtcode_core::subagents::{
     BackgroundSubprocessEntry, BackgroundSubprocessStatus, SubagentStatus, SubagentStatusEntry,
 };
@@ -177,20 +174,6 @@ fn subprocess_stop_identifies_only_its_matching_completion() {
         super::actions::subprocess_completion_identity(&test_background_entry()),
         "background-rust-engineer:exec-session-123"
     );
-}
-
-#[test]
-fn scaffold_agent_markdown_generates_valid_permission_rules() {
-    let rendered = scaffold_agent_markdown("reviewer");
-    assert!(rendered.contains("permissions:\n  default: deny\n"));
-
-    let temp = TempDir::new().expect("temp dir");
-    let path = temp.path().join("reviewer.md");
-    std::fs::write(&path, rendered).expect("write scaffold");
-
-    let spec = load_subagent_from_file(&path, SubagentSource::ProjectVtcode).expect("load scaffold");
-    assert_eq!(spec.permissions.default, PermissionDefault::Deny);
-    assert_eq!(spec.permissions.allow, DEFAULT_AGENT_TOOL_IDS);
 }
 
 /// Input deferred before the inspector opened belongs to the idle loop. The

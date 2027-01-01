@@ -198,9 +198,6 @@ pub(crate) struct CtrlCState {
     /// True only while the quit-confirmation overlay owns input; lets
     /// overlay waits tell the quit dialog apart from unrelated modals.
     quit_dialog_open: AtomicBool,
-    /// Generation already warned about in no-inline-UI text mode, so a
-    /// callback-recorded intent cannot commit without the warning.
-    quit_text_warned_generation: AtomicU64,
     /// Input ownership for a quit confirmation shown while a turn runs.
     mid_turn_quit: mid_turn_quit::MidTurnQuit,
 }
@@ -225,7 +222,6 @@ impl Default for CtrlCState {
             quit_requested: AtomicBool::default(),
             next_quit_generation: AtomicU64::new(1),
             quit_dialog_open: AtomicBool::default(),
-            quit_text_warned_generation: AtomicU64::default(),
             mid_turn_quit: Default::default(),
         }
     }

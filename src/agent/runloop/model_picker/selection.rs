@@ -32,7 +32,6 @@ pub(super) fn selection_from_external_preset(preset: ExternalAcpPresetId) -> Sel
         context_window: None,
         reasoning_supported: false,
         reasoning_effort_supported: false,
-        reasoning_optional: false,
         reasoning_off_model: None,
         service_tier_supported: false,
         requires_api_key: false,
@@ -101,26 +100,11 @@ pub(super) struct SelectionDetail {
     pub(super) context_window: Option<usize>,
     pub(super) reasoning_supported: bool,
     pub(super) reasoning_effort_supported: bool,
-    pub(super) reasoning_optional: bool,
     pub(super) reasoning_off_model: Option<ModelId>,
     pub(super) service_tier_supported: bool,
     pub(super) requires_api_key: bool,
     pub(super) env_key: String,
     pub(super) mimo_auth_method: Option<MiMoAuthMethod>,
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum ReasoningChoice {
-    Level(ReasoningEffortLevel),
-    Disable,
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum ServiceTierChoice {
-    ProjectDefault,
-    Flex,
-    Priority,
-    Ultrafast,
 }
 
 #[derive(Clone)]
@@ -245,7 +229,6 @@ pub(super) fn select_model(
                 .as_ref()
                 .and_then(|profile| profile.supports_reasoning_effort)
                 .unwrap_or(false),
-            reasoning_optional: true,
             reasoning_off_model: None,
             service_tier_supported: false,
             requires_api_key: !uses_command_auth,
@@ -266,15 +249,7 @@ pub(super) fn select_model(
         .ok_or_else(|| {
             anyhow::anyhow!("unable to resolve model `{}` for provider `{}`", model_token, provider.as_ref())
         })?;
-        return Ok(selection_from_resolved(
-            provider_lower,
-            provider_label,
-            Some(provider),
-            resolved,
-            true,
-            None,
-            env_key,
-        ));
+        return Ok(selection_from_resolved(provider_lower, provider_label, Some(provider), resolved, None, env_key));
     }
 
     Ok(SelectionDetail {
@@ -287,7 +262,6 @@ pub(super) fn select_model(
         context_window: None,
         reasoning_supported: false,
         reasoning_effort_supported: false,
-        reasoning_optional: true,
         reasoning_off_model: None,
         service_tier_supported: false,
         requires_api_key: true,
@@ -330,7 +304,6 @@ pub(super) fn selection_from_option_with_mode(
         option.provider.label().to_string(),
         Some(option.provider),
         resolved,
-        false,
         option.reasoning_alternative.clone(),
         option.api_key_env.clone(),
     )
@@ -417,15 +390,7 @@ pub(super) fn selection_from_dynamic_with_api_key_env(
             availability: ModelAvailability::MissingCredential,
         }
     });
-    selection_from_resolved(
-        provider.to_string(),
-        provider.label().to_string(),
-        Some(provider),
-        resolved,
-        true,
-        None,
-        env_key,
-    )
+    selection_from_resolved(provider.to_string(), provider.label().to_string(), Some(provider), resolved, None, env_key)
 }
 
 fn storage_mode(vt_cfg: Option<&VTCodeConfig>) -> AuthCredentialsStoreMode {
@@ -452,7 +417,6 @@ pub(super) fn selections_from_custom_provider(provider: &CustomProviderConfig) -
             context_window: provider.resolved_profile(&model_id).context_window,
             reasoning_supported: provider.resolved_profile(&model_id).supports_reasoning.unwrap_or(false),
             reasoning_effort_supported: provider.resolved_profile(&model_id).supports_reasoning_effort.unwrap_or(false),
-            reasoning_optional: true,
             reasoning_off_model: None,
             service_tier_supported: false,
             requires_api_key: !provider.uses_command_auth(),
@@ -467,7 +431,6 @@ fn selection_from_resolved(
     provider_label: String,
     provider_enum: Option<Provider>,
     resolved: ResolvedModel,
-    reasoning_optional: bool,
     reasoning_off_model: Option<ModelId>,
     env_key: String,
 ) -> SelectionDetail {
@@ -481,7 +444,6 @@ fn selection_from_resolved(
         context_window: resolved.context_window(),
         reasoning_supported: resolved.reasoning_supported(),
         reasoning_effort_supported: resolved.reasoning_effort_supported(),
-        reasoning_optional,
         reasoning_off_model,
         service_tier_supported: resolved.service_tier_supported(),
         requires_api_key: resolved.availability.requires_api_key(),

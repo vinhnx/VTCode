@@ -262,10 +262,7 @@ pub(crate) use exit_trigger::{PlanningExitContext, maybe_handle_planning_exit_tr
 pub(crate) use intent::{
     PlanningIntent, assistant_recently_prompted_implementation, detect_enter_planning_intent, detect_planning_intent,
 };
-pub(crate) use plan_approval::{
-    PlanApprovalRequestContext, PlanApprovalRoute, PlanApprovalTelemetryContext, load_plan_text_for_approval,
-    plan_approval_route,
-};
+pub(crate) use plan_approval::{PlanApprovalRequestContext, PlanApprovalTelemetryContext, load_plan_text_for_approval};
 pub(crate) use recovery::maybe_condense_truncated_plan;
 pub(crate) use task_tracker::{TaskTrackerHandoff, create_task_tracker_from_active_plan};
 

@@ -38,7 +38,7 @@ fn required(text: &str) -> Parsed<String> {
 }
 
 /// `name` is the command as typed: an alias of `/config` names its section.
-pub(super) fn parse_command(command: &str, name: &str, args: &str, inline: bool) -> Parsed {
+pub(super) fn parse_command(command: &str, name: &str, args: &str) -> Parsed {
     use SlashCommandOutcome as O;
 
     Ok(match command {
@@ -58,25 +58,22 @@ pub(super) fn parse_command(command: &str, name: &str, args: &str, inline: bool)
         },
         "compact" => O::CompactConversation { command: parse_compact_command(args)? },
         "config" => match name {
-            "config" | "settings" | "setttings" => parse_config(args, inline)?,
-            section => parse_config(&format!("{section} {args}"), inline)?,
+            "config" | "settings" | "setttings" => parse_config(args)?,
+            section => parse_config(&format!("{section} {args}"))?,
         },
         "copy" => without_args(args, O::CopyLatestAssistantReply)?,
         "desktop" => without_args(args, O::OpenDesktop)?,
         "docs" => O::OpenDocs,
         "doctor" => match split_verb(args) {
             (verb, "") if verb == "prompt-audit" => O::AuditInstructions,
-            _ => parse_checkup(args, inline)?,
+            _ => parse_checkup(args)?,
         },
         "donate" => O::OpenDonateLinks,
         "exit" => O::Exit,
         "explain" => O::Explain { args: args.to_owned() },
         "fast" => O::ToggleFastMode { enable: parse_toggle(args)? },
         "feedback" => without_args(args, O::OpenFeedback)?,
-        "files" if inline => O::StartFileBrowser { initial_filter: non_empty(args) },
-        "files" => {
-            return Err(Reply::Error("File browser requires inline UI mode. Use @ symbol instead.".to_string()));
-        }
+        "files" => O::StartFileBrowser { initial_filter: non_empty(args) },
         "fork" => parse_session_palette(SessionPaletteMode::Fork, args)?,
         "goal" => O::GoalCommand {
             command: parse_goal_slash_command(args).or(Err(Reply::Usage))?,
@@ -119,7 +116,7 @@ pub(super) fn parse_command(command: &str, name: &str, args: &str, inline: bool)
                 prompt: build_review_prompt(&parse_review_input(args)?),
             },
         },
-        "rewind" => parse_rewind(args, inline)?,
+        "rewind" => parse_rewind(args)?,
         "secret" => O::ManageSecrets { action: parse_secret(args)? },
         "share" => O::ShareLog { format: parse_session_log_export_format(args)? },
         "skills" => O::ManageSkills { action: parse_skill_command(args)? },
@@ -180,7 +177,7 @@ fn parse_toggle(args: &str) -> Parsed<Option<bool>> {
     }
 }
 
-fn parse_config(args: &str, inline: bool) -> Parsed {
+fn parse_config(args: &str) -> Parsed {
     use SlashCommandOutcome as O;
 
     let (section, rest) = split_verb(args);
@@ -191,7 +188,7 @@ fn parse_config(args: &str, inline: bool) -> Parsed {
         "notify" => Ok(O::Notify {
             message: non_empty(rest).unwrap_or_else(|| "Manual notification from /config notify".to_string()),
         }),
-        "checkup" | "doctor" => parse_checkup(rest, inline),
+        "checkup" | "doctor" => parse_checkup(rest),
         "reset" | "clear" => without_args(rest, O::ShowSettingsReset),
         "memory" | "agent.persistent_memory" => without_args(rest, O::ShowMemoryConfig),
         "permissions" => without_args(rest, O::ShowPermissions),
@@ -218,7 +215,7 @@ fn parse_log(args: &str) -> Parsed {
     Ok(SlashCommandOutcome::ShowLogViewer { format, scope, save })
 }
 
-fn parse_checkup(args: &str, inline: bool) -> Parsed {
+fn parse_checkup(args: &str) -> Parsed {
     let (mut quick, mut full) = (false, false);
     for flag in args.split_whitespace() {
         match flag.to_ascii_lowercase().as_str() {
@@ -229,7 +226,7 @@ fn parse_checkup(args: &str, inline: bool) -> Parsed {
     }
     match (quick, full) {
         (true, true) => Err("Use either --quick or --full, not both.".to_string().into()),
-        (false, false) if inline => Ok(SlashCommandOutcome::StartCheckupInteractive),
+        (false, false) => Ok(SlashCommandOutcome::StartCheckupInteractive),
         _ => Ok(SlashCommandOutcome::RunCheckup { quick }),
     }
 }
@@ -263,8 +260,8 @@ fn parse_session_palette(mode: SessionPaletteMode, args: &str) -> Parsed {
     Ok(SlashCommandOutcome::StartSessionPalette { mode, limit, show_all })
 }
 
-fn parse_rewind(args: &str, inline: bool) -> Parsed {
-    if args.is_empty() && inline {
+fn parse_rewind(args: &str) -> Parsed {
+    if args.is_empty() {
         return Ok(SlashCommandOutcome::OpenRewindPicker);
     }
     let (mut turn, mut scope) = (None, RevertScope::Both);

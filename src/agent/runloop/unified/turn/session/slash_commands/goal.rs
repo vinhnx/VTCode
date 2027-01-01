@@ -289,20 +289,10 @@ fn budget_lines(tracker: &GoalTracker) -> Vec<(MessageStyle, String)> {
 /// Ask the user before discarding a goal that is still being pursued.
 ///
 /// Mirrors `confirm_delete_agent`: a two-option list modal with Cancel
-/// preselected, so Enter and Escape both preserve the current goal. When no
-/// selection UI is available (headless), this fails closed.
+/// preselected, so Enter and Escape both preserve the current goal. It fails
+/// closed while another picker is open.
 async fn confirm_goal_replacement(s: &mut Session<'_>, command: &GoalSlashCommand) -> Result<bool> {
     if !super::ui::ensure_selection_ui_available(s, "replace an unfinished goal")? {
-        return Ok(false);
-    }
-    // The desktop service runs the shared runloop without inline UI. Parking
-    // a modal there would wedge the turn waiting for a selection nobody can
-    // make, so fail closed with a text path to the same outcome.
-    if !s.renderer.supports_inline_ui() {
-        s.renderer.line(
-            MessageStyle::Info,
-            "Replacing an unfinished goal needs inline UI confirmation; run `/goal clear` first, then set the new goal.",
-        )?;
         return Ok(false);
     }
     let current = {
@@ -394,7 +384,7 @@ pub(crate) async fn handle_goal_command(s: &mut Session<'_>, command: GoalSlashC
         }
     }
     let toggles_panel = matches!(command, GoalSlashCommand::Status);
-    let lines = present_goal_status(&tracker, toggles_panel, effect.lines, effect.status, &s.renderer, &s.handle);
+    let lines = present_goal_status(&tracker, toggles_panel, effect.lines, effect.status, &s.handle);
     drop(tracker);
     for (style, line) in lines.into_iter().chain(extra) {
         s.renderer.line(style, &line)?;

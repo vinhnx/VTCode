@@ -30,7 +30,7 @@ use self::config_persistence::{
     set_workspace_small_model_for_memory, set_workspace_small_model_model,
 };
 use self::navigation::handle_memory_navigation_action;
-use self::presentation::{memory_lightweight_route_info, render_common_memory_status, show_memory_actions_modal};
+use self::presentation::show_memory_actions_modal;
 use super::super::ui::wait_for_list_modal_selection;
 use super::{Session, SlashCommandControl};
 
@@ -66,42 +66,6 @@ pub(super) async fn run_memory_modal(s: &mut Session<'_>) -> Result<SlashCommand
     }
 }
 
-pub(super) async fn render_memory_config_lines(s: &mut Session<'_>) -> Result<()> {
-    let agent_config = s.vt_cfg.as_ref().map(|cfg| cfg.agent.clone()).unwrap_or_default();
-    let cfg = agent_config.persistent_memory.clone();
-    let ws = s.config.workspace.clone();
-    let memory_status = tokio::task::spawn_blocking(move || persistent_memory_status(&cfg, &ws))
-        .await
-        .context("Persistent memory status task panicked")??;
-    let lightweight_route = memory_lightweight_route_info(s.config, s.vt_cfg.as_ref());
-
-    s.renderer.line(MessageStyle::Info, "Memory Settings")?;
-    render_common_memory_status(s, &memory_status)?;
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "Startup budgets: {} lines, {} bytes",
-            agent_config.persistent_memory.startup_line_limit, agent_config.persistent_memory.startup_byte_limit
-        ),
-    )?;
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "Import depth: {} | instruction excludes: {}",
-            agent_config.instruction_import_max_depth,
-            agent_config.instruction_excludes.len()
-        ),
-    )?;
-    s.renderer
-        .line(MessageStyle::Info, &format!("Memory triage model: {}", lightweight_route.configured_label))?;
-    s.renderer
-        .line(MessageStyle::Info, &format!("Effective route: {}", lightweight_route.effective_label))?;
-    if let Some(warning) = lightweight_route.warning {
-        s.renderer.line(MessageStyle::Warning, &format!("Route warning: {warning}"))?;
-    }
-
-    Ok(())
-}
 async fn handle_memory_action(
     s: &mut Session<'_>,
     action_key: &str,

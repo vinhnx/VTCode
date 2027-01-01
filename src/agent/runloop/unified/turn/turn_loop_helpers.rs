@@ -18,7 +18,6 @@ use crate::agent::runloop::unified::turn::turn_helpers::{display_error, display_
 use vtcode_core::config::constants::defaults::DEFAULT_MAX_REPEATED_TOOL_CALLS;
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::core::agent::steering::{FollowUpProvenance, FollowUpSteer, SteerRejection, SteeringMessage};
 use vtcode_core::exec::events::InterjectionSource;
 use vtcode_core::llm::provider as uni;
@@ -31,25 +30,14 @@ pub(super) struct PrecomputedTurnConfig {
 }
 
 #[inline]
-pub(super) fn extract_turn_config(
-    vt_cfg: Option<&VTCodeConfig>,
-    planning_active: bool,
-    interactive_session: bool,
-) -> PrecomputedTurnConfig {
-    let features = FeatureSet::from_config(vt_cfg);
-    vt_cfg
-        .map(|cfg| PrecomputedTurnConfig {
-            tool_repeat_limit: if cfg.tools.max_repeated_tool_calls > 0 {
-                cfg.tools.max_repeated_tool_calls
-            } else {
-                DEFAULT_MAX_REPEATED_TOOL_CALLS
-            },
-            request_user_input_enabled: features.request_user_input_enabled(planning_active, interactive_session),
-        })
-        .unwrap_or(PrecomputedTurnConfig {
-            tool_repeat_limit: DEFAULT_MAX_REPEATED_TOOL_CALLS,
-            request_user_input_enabled: features.request_user_input_enabled(planning_active, interactive_session),
-        })
+pub(super) fn extract_turn_config(vt_cfg: Option<&VTCodeConfig>) -> PrecomputedTurnConfig {
+    PrecomputedTurnConfig {
+        tool_repeat_limit: vt_cfg
+            .map(|cfg| cfg.tools.max_repeated_tool_calls)
+            .filter(|limit| *limit > 0)
+            .unwrap_or(DEFAULT_MAX_REPEATED_TOOL_CALLS),
+        request_user_input_enabled: vt_cfg.is_none_or(|cfg| cfg.chat.ask_questions.enabled),
+    }
 }
 
 /// Detects a stale recovery status response that incorrectly carries the

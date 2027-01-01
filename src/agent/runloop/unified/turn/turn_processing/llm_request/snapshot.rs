@@ -11,7 +11,6 @@
 
 use vtcode_core::ActivePrimaryAgent;
 use vtcode_core::config::{OpenAIPromptCacheKeyMode, PromptCachingConfig, session_affinity_key_enabled};
-use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::llm::provider::{self as uni};
 
 use super::super::resolve_effective_request_model;
@@ -95,8 +94,7 @@ pub(super) fn capture_turn_request_snapshot(
         prompt_cache_config.providers.openai.enabled,
     );
     let prompt_cache_shaping_mode = resolve_prompt_cache_shaping_mode(&provider_name, prompt_cache_config);
-    let request_user_input_enabled = FeatureSet::from_config(ctx.vt_cfg.as_ref())
-        .request_user_input_enabled(planning_active, ctx.renderer.supports_inline_ui())
+    let request_user_input_enabled = ctx.vt_cfg.as_ref().is_none_or(|cfg| cfg.chat.ask_questions.enabled)
         // After a permanent `request_user_input` denial (e.g. non-interactive
         // runtime), suppress the tool from the catalog so the model stops
         // seeing and retrying it. `mark_interview_denied()` is set from both

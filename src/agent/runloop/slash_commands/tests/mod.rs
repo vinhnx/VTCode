@@ -13,15 +13,10 @@ use super::dispatch::Reply;
 use super::parse::{parse_command, split_verb};
 use super::*;
 
-/// Parse `input` as the inline UI does.
 fn parse(input: &str) -> Result<O, Reply> {
-    parse_in(input, true)
-}
-
-fn parse_in(input: &str, inline: bool) -> Result<O, Reply> {
     let (name, args) = split_verb(input);
     let spec = find_command_skill_by_slash_name(&name).unwrap_or_else(|| panic!("/{name} is not registered"));
-    parse_command(spec.slash_name, &name, args, inline)
+    parse_command(spec.slash_name, &name, args)
 }
 
 fn assert_parses<const N: usize>(cases: [(&str, O); N]) {
@@ -128,7 +123,6 @@ fn config_sections_and_their_aliases_agree() {
 fn checkup_runs_or_opens_its_picker() {
     for name in ["doctor", "checkup", "config checkup", "config doctor"] {
         assert_eq!(parse(name), Ok(O::StartCheckupInteractive), "{name}");
-        assert_eq!(parse_in(name, false), Ok(O::RunCheckup { quick: false }), "{name}");
         for flag in ["--quick", "-q", "QUICK"] {
             assert_eq!(parse(&format!("{name} {flag}")), Ok(O::RunCheckup { quick: true }), "{name} {flag}");
         }
@@ -246,9 +240,7 @@ fn session_commands() {
         ("share", O::ShareLog { format: SessionLogExportFormat::Both }),
         ("share --format=md", O::ShareLog { format: SessionLogExportFormat::Markdown }),
     ]);
-    assert_eq!(parse_in("rewind", false), Ok(O::RewindLatest { scope: RevertScope::Both }));
     assert!(matches!(parse("rewind everything"), Err(Reply::Error(_))));
-    assert!(matches!(parse_in("files", false), Err(Reply::Error(_))));
     assert_usage(&["resume --bogus", "clear x", "transcript x", "init x"]);
 }
 

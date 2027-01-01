@@ -1,5 +1,16 @@
 use super::*;
 
+/// Who decides on a ready plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlanApprovalRoute {
+    /// Ask the user now.
+    Ask,
+    /// Leave the plan for the user's next message.
+    Hold,
+    /// The policy approves it.
+    Automatic,
+}
+
 impl TurnContext<'_> {
     /// Persist and route a completed plan through the approval handoff.
     /// Every branch returns a terminal outcome for the enclosing turn.
@@ -122,38 +133,29 @@ impl TurnContext<'_> {
                 .as_ref()
                 .map(|cfg| cfg.agent.require_plan_confirmation)
                 .unwrap_or(true);
-        let supports_inline = self.renderer.supports_inline_ui();
-        tracing::info!(
-            target: "vtcode.planning_workflow",
-            plan_ready = true,
-            require_confirmation,
-            supports_inline_ui = supports_inline,
-            "plan approval overlay condition check"
-        );
+        let ask_user =
+            require_confirmation && (explicit_approval_required || !(self.skip_confirmations || self.full_auto));
         let approval_route = if approved_execution_revision && self.plan_session.allow_automatic_plan_revision() {
             PlanApprovalRoute::Automatic
         } else {
             self.plan_session.reset_automatic_plan_revisions();
-            let route = plan_approval_route(
-                require_confirmation,
-                supports_inline,
-                self.skip_confirmations && !explicit_approval_required,
-                self.full_auto && !explicit_approval_required,
-            );
-            // Too many revisions in a row: no policy may approve this one, or
-            // an unattended run would plan forever instead of implementing.
-            if approved_execution_revision && route == PlanApprovalRoute::Automatic {
-                PlanApprovalRoute::Headless
+            if ask_user {
+                PlanApprovalRoute::Ask
+            } else if approved_execution_revision {
+                // Too many revisions in a row: no policy may approve this one, or
+                // an unattended run would plan forever instead of implementing.
+                PlanApprovalRoute::Hold
             } else {
-                route
+                PlanApprovalRoute::Automatic
             }
         };
         tracing::info!(
             target: "vtcode.planning_workflow",
+            require_confirmation,
             ?approval_route,
             "plan approval route selected"
         );
-        if approval_route == PlanApprovalRoute::Inline {
+        if approval_route == PlanApprovalRoute::Ask {
             use crate::agent::runloop::unified::planning_workflow::{
                 PlanApprovalRequestContext, PlanApprovalTelemetryContext, execute_plan_approval,
             };
@@ -234,7 +236,7 @@ impl TurnContext<'_> {
         for warning in display_warnings {
             self.renderer.line(MessageStyle::Warning, &warning)?;
         }
-        if approval_route == PlanApprovalRoute::Headless {
+        if approval_route == PlanApprovalRoute::Hold {
             self.session_stats.set_plan_left_for_user(true);
             self.handle_assistant_response(
                 PLAN_APPROVAL_WAITING_NOTICE.to_string(),

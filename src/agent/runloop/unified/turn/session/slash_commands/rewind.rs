@@ -67,13 +67,6 @@ fn restore_prompt_input_and_report(
 
 pub(crate) async fn handle_open_rewind_picker(s: &mut Session<'_>) -> Result<SlashCommandControl> {
     maybe_auto_recover_pending_rewind(s).await?;
-    if !s.renderer.supports_inline_ui() {
-        s.renderer.line(
-            MessageStyle::Info,
-            "Interactive rewind picker is available in inline UI only. Use `/rewind <turn> [conversation|code|both]`.",
-        )?;
-        return Ok(SlashCommandControl::Continue);
-    }
 
     if !ui::ensure_selection_ui_available(s, "opening rewind picker")? {
         return Ok(SlashCommandControl::Continue);

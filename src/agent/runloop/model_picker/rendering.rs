@@ -7,7 +7,7 @@ use vtcode_core::config::constants::ui;
 use vtcode_core::config::models::{ModelId, Provider};
 use vtcode_core::config::validation::effective_model_context_window;
 use vtcode_tui_runtime::ui::{InlineListItem, InlineListSearchConfig, InlineListSelection};
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
+use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 
 use super::dynamic_models::DynamicModelRegistry;
 use super::options::{ModelOption, option_indexes_for_provider};
@@ -17,10 +17,9 @@ use crate::external_acp::{PresetSpec, PresetStatus};
 mod prompts;
 pub(super) use prompts::{
     DECISIONS_PROBE_DISABLE_ACTION, DECISIONS_PROBE_ENABLE_ACTION, DECISIONS_PROBE_SKIP_ACTION, back_to_model_list_row,
-    is_openai_login_request, prompt_api_key_plain, prompt_custom_model_entry, prompt_decisions_probe_plain,
-    prompt_mimo_auth_method_plain, prompt_reasoning_plain, prompt_service_tier_plain, render_decisions_probe_inline,
-    render_mimo_auth_method_inline, render_openai_login_hint, render_reasoning_inline, render_service_tier_inline,
-    show_secure_api_modal,
+    is_openai_login_request, prompt_api_key_plain, prompt_custom_model_entry, prompt_service_tier_plain,
+    render_decisions_probe_inline, render_mimo_auth_method_inline, render_openai_login_hint, render_reasoning_inline,
+    render_service_tier_inline, show_secure_api_modal,
 };
 
 pub(super) const CLOSE_THEME_MESSAGE: &str = "Close the active model picker before selecting a theme.";
@@ -518,153 +517,11 @@ pub(super) fn render_step_one_inline(
     Ok(())
 }
 
-pub(super) fn render_step_one_plain(
-    renderer: &mut AnsiRenderer,
-    lists: StepOneLists<'_>,
-    current_provider: &str,
-) -> Result<()> {
-    let StepOneLists {
-        options,
-        dynamic_models,
-        custom_providers,
-        external_presets,
-        provider_order,
-    } = lists;
-    renderer.line(MessageStyle::Info, "Model picker: select the model you want to use.")?;
-    renderer.line(MessageStyle::Info, "Type '<provider> <model-id>' to select a model.")?;
-    renderer.line(MessageStyle::Info, "Type 'cancel' to exit the picker at any time.")?;
-    renderer.line(MessageStyle::Info, "Type 'refresh' to re-query LM Studio and Ollama servers.")?;
-    if should_show_codex_runtime_note(current_provider) {
-        renderer.line(MessageStyle::Info, CODEX_RUNTIME_NOTE)?;
-    }
-
-    let mut first_section = true;
-    for &provider in provider_order {
-        let provider_model_indexes = option_indexes_for_provider(provider);
-        if provider.is_local() {
-            if !first_section {
-                renderer.line(MessageStyle::Info, &provider_group_divider_line())?;
-            }
-            first_section = false;
-            renderer.line(MessageStyle::Info, &format!("[{}]", provider.label()))?;
-            for option_index in provider_model_indexes {
-                let Some(option) = options.get(*option_index) else {
-                    continue;
-                };
-                renderer.line(MessageStyle::Info, &format!("  {}", option.display))?;
-                if let Some(subtitle) = static_model_subtitle(option, "", "") {
-                    renderer.line(MessageStyle::Info, &format!("      {subtitle}"))?;
-                }
-                renderer.line(MessageStyle::Info, &format!("      {}", option.description))?;
-            }
-
-            if let Some(warning) = dynamic_models.warning_for(provider) {
-                renderer.line(MessageStyle::Info, &format!("      note: {warning}"))?;
-            }
-            let dynamic_indexes = dynamic_models.indexes_for(provider);
-            let provider_label = provider.label();
-            if dynamic_indexes.is_empty() {
-                if let Some(error) = dynamic_models.error_for(provider) {
-                    renderer.line(
-                        MessageStyle::Warning,
-                        &format!("{provider_label} server not reachable ({error}) • Setup instructions:"),
-                    )?;
-                    for line in provider.local_install_instructions().unwrap_or("").lines() {
-                        renderer.line(MessageStyle::Info, &format!("      {line}"))?;
-                    }
-                }
-            } else {
-                for entry_index in dynamic_indexes {
-                    if let Some(detail) = dynamic_models.detail(*entry_index) {
-                        renderer.line(MessageStyle::Info, &format!("  {}", detail.model_display))?;
-                        if let Some(subtitle) =
-                            dynamic_model_subtitle(provider, &detail.model_id, detail.reasoning_supported, "", "")
-                        {
-                            renderer.line(MessageStyle::Info, &format!("      {subtitle}"))?;
-                        }
-                        renderer
-                            .line(MessageStyle::Info, &format!("      Locally available {provider_label} model"))?;
-                    }
-                }
-            }
-        } else if provider == Provider::HuggingFace {
-            if !first_section {
-                renderer.line(MessageStyle::Info, &provider_group_divider_line())?;
-            }
-            first_section = false;
-            renderer.line(MessageStyle::Info, &format!("[{}]", provider.label()))?;
-            renderer.line(MessageStyle::Info, &format!("      Docs: {HUGGINGFACE_DOCS_URL}"))?;
-            for option_index in provider_model_indexes {
-                let Some(option) = options.get(*option_index) else {
-                    continue;
-                };
-                renderer.line(MessageStyle::Info, &format!("  {}", option.display))?;
-                if let Some(subtitle) = static_model_subtitle(option, "", "") {
-                    renderer.line(MessageStyle::Info, &format!("      {subtitle}"))?;
-                }
-                renderer.line(MessageStyle::Info, &format!("      {}", option.description))?;
-            }
-        } else {
-            if provider_model_indexes.is_empty() {
-                continue;
-            }
-            if !first_section {
-                renderer.line(MessageStyle::Info, &provider_group_divider_line())?;
-            }
-            first_section = false;
-            renderer.line(MessageStyle::Info, &format!("[{}]", provider.label()))?;
-            for option_index in provider_model_indexes {
-                let Some(option) = options.get(*option_index) else {
-                    continue;
-                };
-                renderer.line(MessageStyle::Info, &format!("  {}", option.display))?;
-                if let Some(subtitle) = static_model_subtitle(option, "", "") {
-                    renderer.line(MessageStyle::Info, &format!("      {subtitle}"))?;
-                }
-                renderer.line(MessageStyle::Info, &format!("      {}", option.description))?;
-            }
-        }
-    }
-
-    if !custom_providers.is_empty() {
-        if !first_section {
-            renderer.line(MessageStyle::Info, &provider_group_divider_line())?;
-        }
-        renderer.line(MessageStyle::Info, "[Custom providers]")?;
-        for selection in custom_providers {
-            renderer.line(MessageStyle::Info, &format!("  {}", custom_provider_picker_title(selection)))?;
-            let subtitle = custom_provider_picker_subtitle(selection, "", "");
-            renderer.line(MessageStyle::Info, &format!("      {subtitle}"))?;
-        }
-    }
-
-    if !external_presets.is_empty() {
-        renderer.line(MessageStyle::Info, "")?;
-        renderer.line(MessageStyle::Info, "[External agents]")?;
-        for selection in external_presets {
-            renderer.line(MessageStyle::Info, &format!("  {}", external_preset_picker_title(selection)))?;
-            let subtitle = external_preset_picker_subtitle(selection);
-            renderer.line(MessageStyle::Info, &format!("      {subtitle}"))?;
-        }
-    }
-
-    Ok(())
-}
-
-const HUGGINGFACE_DOCS_URL: &str = "https://huggingface.co/docs/inference-providers";
-
 /// Full-width, non-selectable separator between the provider list and the
 /// trailing action rows. An empty title is the canonical untitled divider:
 /// `is_divider_title` accepts it and the renderer expands it to content width.
 pub(super) fn divider_item() -> InlineListItem {
     vtcode_ui::design::list::group_divider()
-}
-
-fn provider_group_divider_line() -> String {
-    let modal_width = usize::from(ui::MODAL_MIN_WIDTH);
-    let title_width = STEP_ONE_TITLE.chars().count();
-    let divider_width = modal_width.max(title_width);
-    ui::INLINE_USER_MESSAGE_DIVIDER_SYMBOL.repeat(divider_width)
 }
 
 #[cfg(test)]

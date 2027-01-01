@@ -6,7 +6,6 @@ use serde_json::Value;
 use tokio::sync::Notify;
 use vtcode_core::config::constants::tools;
 use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::exec::events::ToolCallStatus;
 use vtcode_core::hooks::LifecycleHookEngine;
 use vtcode_core::tools::ToolInvocationId;
@@ -417,8 +416,7 @@ async fn run_tool_call_with_args_inner(
     // pipeline has run it.
     let safety_prevalidated = prevalidated || ctx.safety_validator.is_some();
 
-    let request_user_input_enabled = FeatureSet::from_config(vt_cfg)
-        .request_user_input_enabled(ctx.tool_registry.is_planning_active(), ctx.renderer.supports_inline_ui())
+    let request_user_input_enabled = vt_cfg.is_none_or(|cfg| cfg.chat.ask_questions.enabled)
         // Also reject if the interview was permanently denied this session
         // (prevents a hallucinated tool call from reaching the HITL path).
         && !ctx.plan_session.is_interview_denied();

@@ -543,14 +543,7 @@ fn render_setup_repair_section(renderer: &mut AnsiRenderer, workspace: &std::pat
             renderer.line(MessageStyle::Info, &format!("    {line}"))?;
         }
     }
-    if renderer.supports_inline_ui() {
-        renderer.line(MessageStyle::Info, "Run `/doctor` (no flags) to apply these from the repairs menu.")?;
-    } else {
-        renderer.line(
-            MessageStyle::Info,
-            "Headless session: apply these from a terminal with `/doctor`, or fix manually.",
-        )?;
-    }
+    renderer.line(MessageStyle::Info, "Run `/doctor` (no flags) to apply these from the repairs menu.")?;
     Ok(())
 }
 

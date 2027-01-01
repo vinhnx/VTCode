@@ -64,13 +64,6 @@ pub(crate) async fn handle_start_webmcp(
             return Ok(SlashCommandControl::Continue);
         }
 
-        if !s.renderer.supports_inline_ui() {
-            s.renderer.line(
-                MessageStyle::Error,
-                "Replacing the WebMCP bridge requires an interactive terminal confirmation.",
-            )?;
-            return Ok(SlashCommandControl::Continue);
-        }
         if !super::ui::ensure_selection_ui_available(s, "confirming WebMCP replacement")? {
             return Ok(SlashCommandControl::Continue);
         }
@@ -170,13 +163,6 @@ pub(crate) async fn handle_stop_webmcp(s: &mut Session<'_>) -> Result<SlashComma
         .line(MessageStyle::Info, "WebMCP is listening in the active VT Code session.")?;
     render_bridge_details(s, &endpoint, &pairing_origin, &pairing_code, expires_in_secs)?;
 
-    if !s.renderer.supports_inline_ui() {
-        s.renderer.line(
-            MessageStyle::Error,
-            "Disconnecting the WebMCP bridge requires an interactive terminal confirmation.",
-        )?;
-        return Ok(SlashCommandControl::Continue);
-    }
     if !super::ui::ensure_selection_ui_available(s, "confirming WebMCP disconnect")? {
         return Ok(SlashCommandControl::Continue);
     }

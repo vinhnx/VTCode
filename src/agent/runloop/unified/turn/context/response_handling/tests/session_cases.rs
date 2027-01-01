@@ -97,32 +97,6 @@ async fn explicit_plan_mode_requires_approval_with_full_auto_enabled() {
 }
 
 #[tokio::test]
-async fn explicit_plan_mode_waits_without_inline_approval_ui() {
-    let mut backing = TestTurnProcessingBacking::new().await;
-    backing.activate_planning_for_test();
-    let events_path = backing.enable_harness_emitter();
-    let mut renderer = AnsiRenderer::stdout();
-    let mut ctx = backing.turn_context();
-    ctx.renderer = &mut renderer;
-    ctx.plan_session.mark_explicit_plan_request();
-    ctx.skip_confirmations = true;
-    ctx.full_auto = true;
-    let outcome = ctx
-        .handle_text_response(String::new(), Vec::new(), None, Some(EXECUTION_REVISION_PLAN.into()), false)
-        .await
-        .expect("wait for explicit approval");
-    assert!(matches!(
-        outcome,
-        TurnHandlerOutcome::Break(TurnLoopResult::Completed { plan_approved_execution_pending: false })
-    ));
-    assert!(ctx.tool_registry.is_planning_active());
-    assert!(last_final_answer_text(&ctx).contains("awaiting approval"));
-    let events = tokio::fs::read_to_string(events_path).await.expect("approval events");
-    assert_eq!(events.matches("\"type\":\"plan.approval.requested\"").count(), 1);
-    assert!(!events.contains("\"type\":\"plan.approval.resolved\""));
-}
-
-#[tokio::test]
 async fn session_161453_draft_reaches_repair_then_persisted_approval_request() {
     use vtcode_ui::tui::app::{
         InlineCommand, InlineEvent, InlineHandle, InlineListSelection, InlineSession, TransientEvent, TransientRequest,

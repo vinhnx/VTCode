@@ -173,8 +173,6 @@ pub(super) async fn poll_inline_action_phase(
         &mut s.session_stats,
     )?;
     let applicable = crate::agent::runloop::unified::auto_permission::decisions_suggestion_applicable(
-        s.renderer.supports_inline_ui(),
-        true,
         s.tool_registry.is_planning_active(),
         s.provider_client.as_ref(),
         s.vt_cfg.as_ref(),

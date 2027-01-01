@@ -194,22 +194,6 @@ pub(super) async fn handle_create_agent(
     scope: Option<AgentDefinitionScope>,
     name: Option<&str>,
 ) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        let Some(scope) = scope else {
-            s.renderer.line(
-                MessageStyle::Info,
-                "Interactive agent authoring requires inline UI. Use `/agent create project <name>` or `/agent create user <name>` when inline UI is unavailable.",
-            )?;
-            return Ok(SlashCommandControl::Continue);
-        };
-        let Some(name) = name else {
-            s.renderer
-                .line(MessageStyle::Info, "Provide an agent name when inline UI is unavailable.")?;
-            return Ok(SlashCommandControl::Continue);
-        };
-        return super::legacy_create_agent_scaffold(s, scope, name).await;
-    }
-
     if !ensure_selection_ui_available(s, "opening guided agent authoring")? {
         return Ok(SlashCommandControl::Continue);
     }
@@ -219,17 +203,6 @@ pub(super) async fn handle_create_agent(
 }
 
 pub(super) async fn handle_edit_agent(s: &mut Session<'_>, name: Option<&str>) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        let Some(name) = name else {
-            s.renderer.line(
-                MessageStyle::Info,
-                "Interactive agent editing requires inline UI. Provide an agent name to open its file directly.",
-            )?;
-            return Ok(SlashCommandControl::Continue);
-        };
-        return super::legacy_open_agent_editor(s, name).await;
-    }
-
     if !ensure_selection_ui_available(s, "opening guided agent editing")? {
         return Ok(SlashCommandControl::Continue);
     }

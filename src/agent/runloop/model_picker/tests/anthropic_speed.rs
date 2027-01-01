@@ -74,21 +74,6 @@ fn anthropic_speed_picker_inline_and_typed_choices_share_validation() {
     }
 }
 
-#[test]
-fn anthropic_speed_ratatui_cancellation_exits_instead_of_retaining_picker_state() {
-    let state = speed_picker("claude-opus-5-5");
-    let original = toml::Value::try_from(state.settings.vt_cfg.as_ref().unwrap()).unwrap();
-    let mut renderer = AnsiRenderer::stdout();
-
-    // A dismissed follow-up must take new()'s Exit branch, whose callers drop
-    // the state, rather than reinstalling an AwaitAnthropicSpeed picker.
-    let cancelled = RatatuiOutcome::from_progress(&mut renderer, ModelPickerProgress::Cancelled).unwrap();
-    assert!(matches!(cancelled, RatatuiOutcome::Exit));
-    let pending = RatatuiOutcome::from_progress(&mut renderer, ModelPickerProgress::InProgress).unwrap();
-    assert!(matches!(pending, RatatuiOutcome::InProgress));
-    assert_eq!(toml::Value::try_from(state.settings.vt_cfg.as_ref().unwrap()).unwrap(), original);
-}
-
 #[tokio::test]
 async fn anthropic_speed_picker_back_and_cancel_do_not_change_preferences() {
     let mut state = speed_picker("claude-opus-5-5");

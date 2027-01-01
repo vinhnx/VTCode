@@ -29,9 +29,6 @@ python3 scripts/generate_config_field_reference.py
 | `agent.checkpointing.storage_dir` | `null \| string` | no | `null` | Optional custom directory for storing checkpoints (relative to workspace or absolute) |
 | `agent.circuit_breaker.enabled` | `boolean` | no | `true` | Enable circuit breaker functionality |
 | `agent.circuit_breaker.failure_threshold` | `integer` | no | `7` | Number of consecutive failures before opening circuit |
-| `agent.circuit_breaker.max_open_circuits` | `integer` | no | `3` | Number of open circuits before triggering pause |
-| `agent.circuit_breaker.pause_on_open` | `boolean` | no | `true` | Pause and ask user when circuit opens (vs auto-backoff) |
-| `agent.circuit_breaker.recovery_cooldown` | `integer` | no | `60` | Cooldown period between recovery prompts (seconds) |
 | `agent.codex_app_server.args` | `array` | no | `["app-server"]` | Arguments passed before VT Code appends `--listen stdio://`. |
 | `agent.codex_app_server.args[]` | `string` | no | `-` | - |
 | `agent.codex_app_server.command` | `string` | no | `"codex"` | Executable used to launch the official Codex app-server sidecar. |
@@ -181,23 +178,6 @@ python3 scripts/generate_config_field_reference.py
 | `agent.ui_surface` | `string` | no | `"inline"` | Preferred rendering surface for the interactive chat UI (inline by default; auto, alternate, inline) |
 | `agent.user_instructions` | `null \| string` | no | `null` | Custom instructions provided by the user via configuration to guide agent behavior |
 | `agent.verbosity` | `string` | no | `"medium"` | Output verbosity for supported models (low to high). Options: "low", "medium", "high". |
-| `agent.vibe_coding.enable_conversation_memory` | `boolean` | no | `true` | Enable conversation memory for pronoun resolution |
-| `agent.vibe_coding.enable_entity_resolution` | `boolean` | no | `true` | Enable fuzzy entity resolution |
-| `agent.vibe_coding.enable_proactive_context` | `boolean` | no | `true` | Enable proactive context gathering |
-| `agent.vibe_coding.enable_pronoun_resolution` | `boolean` | no | `true` | Enable pronoun resolution (it, that, this) |
-| `agent.vibe_coding.enable_relative_value_inference` | `boolean` | no | `true` | Enable relative value inference (by half, double, etc.) |
-| `agent.vibe_coding.enabled` | `boolean` | no | `false` | Enable vibe coding support |
-| `agent.vibe_coding.entity_index_cache` | `string` | no | `".vtcode/entity_index.json"` | Entity index cache file path (relative to workspace) |
-| `agent.vibe_coding.max_context_files` | `integer` | no | `3` | Maximum files to gather for context (default: 3) |
-| `agent.vibe_coding.max_context_snippets_per_file` | `integer` | no | `20` | Maximum code snippets per file (default: 20 lines) |
-| `agent.vibe_coding.max_entity_matches` | `integer` | no | `5` | Maximum entity matches to return (default: 5) |
-| `agent.vibe_coding.max_memory_turns` | `integer` | no | `50` | Maximum conversation turns to remember (default: 50) |
-| `agent.vibe_coding.max_recent_files` | `integer` | no | `20` | Maximum recent files to track (default: 20) |
-| `agent.vibe_coding.max_search_results` | `integer` | no | `5` | Maximum search results to include (default: 5) |
-| `agent.vibe_coding.min_prompt_length` | `integer` | no | `5` | Minimum prompt length for refinement (default: 5 chars) |
-| `agent.vibe_coding.min_prompt_words` | `integer` | no | `2` | Minimum prompt words for refinement (default: 2 words) |
-| `agent.vibe_coding.track_value_history` | `boolean` | no | `true` | Track value history for inference |
-| `agent.vibe_coding.track_workspace_state` | `boolean` | no | `true` | Track workspace state (file activity, value changes) |
 | `auth.copilot.auth_timeout_secs` | `integer` | no | `300` | - |
 | `auth.copilot.available_tools` | `array` | no | `["view", "glob", "grep"]` | - |
 | `auth.copilot.available_tools[]` | `string` | no | `-` | - |
@@ -326,19 +306,11 @@ python3 scripts/generate_config_field_reference.py
 | `debug.trace_targets[]` | `string` | no | `-` | - |
 | `default_primary_agent` | `string` | no | `"build"` | Primary agent selected at startup when no session override is active. |
 | `desktop.suggest-install` | `boolean` | no | `true` | Suggest installing the desktop app at startup when it is missing. Shown at most once per day; set to `false` to mute permanently. |
-| `dotfile_protection.additional_protected_patterns` | `array` | no | `[]` | Additional dotfile patterns to protect (beyond defaults). |
+| `dotfile_protection.additional_protected_patterns` | `array` | no | `[]` | Additional file patterns to protect. Hidden files are always protected. |
 | `dotfile_protection.additional_protected_patterns[]` | `string` | no | `-` | - |
 | `dotfile_protection.audit_log_path` | `string` | no | `"~/Library/Application Support/com.vinhnx.vtcode/state/audit/dotfiles.log"` | Path to the audit log file. |
 | `dotfile_protection.audit_logging_enabled` | `boolean` | no | `true` | Enable immutable audit logging of all dotfile access attempts. |
-| `dotfile_protection.backup_directory` | `string` | no | `"~/Library/Application Support/com.vinhnx.vtcode/state/backups/dotfiles"` | Directory for storing dotfile backups. |
-| `dotfile_protection.block_during_automation` | `boolean` | no | `true` | Block modifications during automated operations. |
-| `dotfile_protection.blocked_operations` | `array` | no | `["dependency_installation", "code_formatting", "git_operations", "project_initialization", "build_operations", "test_...` | Operations that trigger extra protection. NOTE: reserved for future use — no enforcement reads this list yet. |
-| `dotfile_protection.blocked_operations[]` | `string` | no | `-` | - |
-| `dotfile_protection.create_backups` | `boolean` | no | `true` | Create backup before any permitted modification. |
 | `dotfile_protection.enabled` | `boolean` | no | `true` | Enable dotfile protection globally. |
-| `dotfile_protection.max_backups_per_file` | `integer` | no | `10` | Maximum number of backups to retain per file. |
-| `dotfile_protection.preserve_permissions` | `boolean` | no | `true` | Preserve original file permissions and ownership. NOTE: reserved for future use — restore currently always preserves permissions on Unix regardless of this setting. |
-| `dotfile_protection.prevent_cascading_modifications` | `boolean` | no | `true` | Prevent cascading modifications (one dotfile change triggering others). |
 | `dotfile_protection.require_explicit_confirmation` | `boolean` | no | `true` | Require explicit user confirmation for any dotfile modification. |
 | `dotfile_protection.require_secondary_auth_for_whitelist` | `boolean` | no | `true` | Secondary authentication required for whitelisted files. |
 | `dotfile_protection.whitelist` | `array` | no | `[]` | Whitelisted dotfiles that can be modified (after secondary confirmation). |
@@ -513,7 +485,7 @@ python3 scripts/generate_config_field_reference.py
 | `mcp.server.name` | `string` | no | `"vtcode-mcp-server"` | Server identifier |
 | `mcp.server.port` | `integer` | no | `3000` | Port for the MCP server |
 | `mcp.server.transport` | `string` | no | `"sse"` | Server transport type |
-| `mcp.server.version` | `string` | no | `"0.195.3"` | Server version |
+| `mcp.server.version` | `string` | no | `"0.196.0"` | Server version |
 | `mcp.startup_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) when starting providers |
 | `mcp.tool_cache_capacity` | `integer` | no | `100` | Accepted for compatibility but has no effect: discovered tools are cached per provider |
 | `mcp.tool_timeout_seconds` | `integer \| null` | no | `null` | Optional timeout (seconds) for tool execution |
@@ -530,55 +502,12 @@ python3 scripts/generate_config_field_reference.py
 | `model.skip_loop_detection` | `boolean` | no | `false` | Enable loop hang detection to identify when model is stuck in repetitive behavior |
 | `notify` | `array` | no | `[]` | External notification command invoked for supported events. |
 | `notify[]` | `string` | no | `-` | - |
-| `optimization.agent_execution.enable_performance_prediction` | `boolean` | no | `false` | Enable performance prediction |
-| `optimization.agent_execution.idle_backoff_ms` | `integer` | no | `100` | Back-off duration in milliseconds when no work is pending This reduces CPU usage during idle periods |
-| `optimization.agent_execution.idle_timeout_ms` | `integer` | no | `5000` | Idle detection timeout in milliseconds (0 to disable) When the agent is idle for this duration, it will enter a low-power state |
 | `optimization.agent_execution.max_execution_time_secs` | `integer` | no | `600` | Maximum execution time in seconds |
-| `optimization.agent_execution.max_idle_cycles` | `integer` | no | `10` | Maximum consecutive idle cycles before entering deep sleep |
-| `optimization.agent_execution.max_memory_mb` | `integer` | no | `1024` | Maximum memory usage in MB |
-| `optimization.agent_execution.resource_monitor_interval_ms` | `integer` | no | `100` | Resource monitoring interval in milliseconds |
-| `optimization.agent_execution.state_history_size` | `integer` | no | `1000` | State transition history size |
-| `optimization.agent_execution.use_optimized_loop` | `boolean` | no | `true` | Enable optimized agent execution loop |
-| `optimization.async_pipeline.batch_timeout_ms` | `integer` | no | `100` | Batch timeout in milliseconds |
-| `optimization.async_pipeline.cache_size` | `integer` | no | `100` | Result cache size |
-| `optimization.async_pipeline.enable_batching` | `boolean` | no | `false` | Enable request batching |
-| `optimization.async_pipeline.enable_caching` | `boolean` | no | `true` | Enable result caching |
-| `optimization.async_pipeline.max_batch_size` | `integer` | no | `5` | Maximum batch size for tool requests |
-| `optimization.command_cache.allowlist` | `array` | no | `["rg", "ls", "git status", "git diff --stat"]` | Allowlist of command prefixes eligible for caching |
-| `optimization.command_cache.allowlist[]` | `string` | no | `-` | - |
-| `optimization.command_cache.enabled` | `boolean` | no | `true` | Enable command caching |
-| `optimization.command_cache.max_entries` | `integer` | no | `128` | Maximum number of cached entries |
-| `optimization.command_cache.ttl_ms` | `integer` | no | `2000` | Cache TTL in milliseconds |
 | `optimization.file_read_cache.enabled` | `boolean` | no | `true` | Enable file read caching |
-| `optimization.file_read_cache.max_entries` | `integer` | no | `128` | Maximum number of cached entries |
 | `optimization.file_read_cache.max_read_lines` | `integer` | no | `400` | Absolute ceiling (in lines) for a single line-based `read_file` call. Any read requesting more lines is clamped to this value and the response exposes a `next_read_args` continuation to read the remainder. |
 | `optimization.file_read_cache.max_size_bytes` | `integer` | no | `10485760` | Maximum cached file size (bytes) |
 | `optimization.file_read_cache.min_size_bytes` | `integer` | no | `262144` | Minimum file size (bytes) before caching |
 | `optimization.file_read_cache.ttl_secs` | `integer` | no | `300` | Cache TTL in seconds |
-| `optimization.llm_client.cache_ttl_secs` | `integer` | no | `300` | Response cache TTL in seconds |
-| `optimization.llm_client.connection_pool_size` | `integer` | no | `4` | Connection pool size |
-| `optimization.llm_client.enable_connection_pooling` | `boolean` | no | `false` | Enable connection pooling |
-| `optimization.llm_client.enable_request_batching` | `boolean` | no | `false` | Enable request batching |
-| `optimization.llm_client.enable_response_caching` | `boolean` | no | `true` | Enable response caching |
-| `optimization.llm_client.rate_limit_burst` | `integer` | no | `20` | Rate limit burst capacity |
-| `optimization.llm_client.rate_limit_rps` | `number` | no | `10.0` | Rate limit: requests per second |
-| `optimization.llm_client.response_cache_size` | `integer` | no | `50` | Response cache size |
-| `optimization.memory_pool.enabled` | `boolean` | no | `true` | Enable memory pool (can be disabled for debugging) |
-| `optimization.memory_pool.max_string_pool_size` | `integer` | no | `64` | Maximum number of strings to pool |
-| `optimization.memory_pool.max_value_pool_size` | `integer` | no | `32` | Maximum number of Values to pool |
-| `optimization.memory_pool.max_vec_pool_size` | `integer` | no | `16` | Maximum number of `Vec<String>` to pool |
-| `optimization.profiling.auto_export_results` | `boolean` | no | `false` | Auto-export results to file |
-| `optimization.profiling.enable_regression_testing` | `boolean` | no | `false` | Enable regression testing |
-| `optimization.profiling.enabled` | `boolean` | no | `false` | Enable performance profiling |
-| `optimization.profiling.export_file_path` | `string` | no | `"benchmark_results.json"` | Export file path |
-| `optimization.profiling.max_history_size` | `integer` | no | `1000` | Maximum benchmark history size |
-| `optimization.profiling.max_regression_percent` | `number` | no | `10.0` | Maximum allowed performance regression percentage |
-| `optimization.profiling.monitor_interval_ms` | `integer` | no | `100` | Resource monitoring interval in milliseconds |
-| `optimization.tool_registry.default_timeout_secs` | `integer` | no | `180` | Deprecated and unused for enforcement. The authoritative tool deadline is `[timeouts] default_ceiling_seconds`. Kept as a private field so existing files keep parsing; it is not read by the tool registry. |
-| `optimization.tool_registry.hot_cache_size` | `integer` | no | `16` | Hot cache size for frequently used tools |
-| `optimization.tool_registry.max_concurrent_tools` | `integer` | no | `4` | Maximum concurrent tool executions |
-| `optimization.tool_registry.middleware_fail_open` | `boolean` | no | `false` | When `true`, middleware `before_execute` failures are logged but do not block the tool call (fail-open). When `false` (the default), middleware errors deny execution (fail-closed). |
-| `optimization.tool_registry.use_optimized_registry` | `boolean` | no | `true` | Enable optimized registry |
 | `output_style.active_style` | `string` | no | `"default"` | - |
 | `permissions.allow` | `array` | no | `[]` | Rules that allow matching tool calls without prompting. |
 | `permissions.allow[]` | `string` | no | `-` | - |
@@ -804,8 +733,6 @@ python3 scripts/generate_config_field_reference.py
 | `syntax_highlighting.max_file_size_mb` | `integer` | no | `10` | Maximum file size for syntax highlighting (in MB) |
 | `syntax_highlighting.theme` | `string` | no | `"base16-ocean.dark"` | Older single setting. Another value than its default replaces the default of `light_theme` or `dark_theme`, whichever lightness it suits. |
 | `telemetry.atif_enabled` | `boolean` | no | `false` | Enable ATIF (Agent Trajectory Interchange Format) trajectory export. When enabled, sessions write an ATIF v2.0 `atif-trajectory.jsonl` alongside the existing `.jsonl` trajectory log. |
-| `telemetry.dashboards_enabled` | `boolean` | no | `true` | Enable real-time dashboards |
-| `telemetry.perf_events` | `boolean` | no | `true` | Emit performance events for file I/O, spawns, and UI latency |
 | `telemetry.trajectory_enabled` | `boolean` | no | `true` | - |
 | `telemetry.trajectory_max_age_days` | `integer` | no | `14` | Maximum age in days for rotated trajectory log files |
 | `telemetry.trajectory_max_files` | `integer` | no | `50` | Maximum number of rotated trajectory log files to keep per workspace |
@@ -831,8 +758,6 @@ python3 scripts/generate_config_field_reference.py
 | `tools.editor.enabled` | `boolean` | no | `true` | Enable external editor support for `/edit` and keyboard shortcuts |
 | `tools.editor.preferred_editor` | `string` | no | `""` | Preferred editor command override (supports arguments, e.g. "code --wait") |
 | `tools.editor.suspend_tui` | `boolean` | no | `true` | Suspend the TUI event loop while editor is running |
-| `tools.loop_thresholds` | `object` | no | `{}` | Tool-specific loop thresholds (Adaptive Loop Detection) Allows setting higher loop limits for read-only tools (e.g., ls, grep) and lower limits for mutating tools. |
-| `tools.loop_thresholds.*` | `integer` | no | `-` | - |
 | `tools.max_consecutive_blocked_tool_calls_per_turn` | `integer` | no | `8` | Maximum consecutive blocked tool calls allowed per turn before forcing a turn break. The total fuse is 2x this value in normal mode, 4x in Plan Mode, and this value in recovery mode, unless overridden by `max_total_blocked_tool_calls_per_turn`. |
 | `tools.max_repeated_tool_calls` | `integer` | no | `2` | Maximum number of times the same tool invocation can be retried with the identical arguments within a single turn. |
 | `tools.max_sequential_spool_chunk_reads` | `integer` | no | `6` | Maximum sequential spool-chunk `read_file` calls allowed per turn before nudging the agent to switch to targeted extraction/summarization. |

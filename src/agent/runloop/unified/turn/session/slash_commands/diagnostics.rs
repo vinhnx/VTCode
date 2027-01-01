@@ -181,13 +181,6 @@ pub(crate) async fn handle_show_splash(s: &mut Session<'_>) -> Result<SlashComma
 }
 
 pub(crate) async fn handle_show_memory_config(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        memory::render_memory_config_lines(s).await?;
-        s.renderer
-            .line(MessageStyle::Info, "Run vtcode in a terminal for memory quick actions.")?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
     if !super::ui::ensure_selection_ui_available(s, "opening memory settings")? {
         return Ok(SlashCommandControl::Continue);
     }
@@ -220,11 +213,6 @@ pub(crate) async fn handle_run_instruction_audit(s: &mut Session<'_>) -> Result<
 }
 
 pub(crate) async fn handle_start_checkup_interactive(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        run_checkup(s, false).await?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
     if !super::ui::ensure_selection_ui_available(s, "opening checkup")? {
         return Ok(SlashCommandControl::Continue);
     }

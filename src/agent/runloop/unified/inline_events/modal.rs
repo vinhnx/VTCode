@@ -137,9 +137,7 @@ async fn submit(s: &mut Session<'_>, selection: InlineListSelection) -> Result<I
 pub(super) fn cancel(s: &mut Session<'_>) -> Result<()> {
     if s.model_picker_state.is_some() && !matches!(s.palette_state, Some(ActivePalette::UrlGuard { .. })) {
         s.model_picker_state = None;
-        if !s.renderer.supports_inline_ui() {
-            s.renderer.line(MessageStyle::Info, "Model picker cancelled.")?;
-        }
+
         return Ok(());
     }
     match s.palette_state.take() {

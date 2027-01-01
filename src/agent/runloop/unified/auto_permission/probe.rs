@@ -45,15 +45,11 @@ pub(crate) fn recent_user_context(history: &[uni::Message]) -> String {
 }
 
 pub(crate) fn decisions_suggestion_applicable(
-    interactive: bool,
-    idle: bool,
     planning: bool,
     provider: &dyn uni::LLMProvider,
     config: Option<&VTCodeConfig>,
 ) -> bool {
-    interactive
-        && idle
-        && !planning
+    !planning
         && config.is_some_and(|cfg| !cfg.permissions.auto_permission.use_decisions_probe)
         && provider.supports_decisions()
 }

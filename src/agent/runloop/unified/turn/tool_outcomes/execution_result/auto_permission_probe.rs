@@ -24,10 +24,7 @@ async fn auto_permission_probe_warning(
         return None;
     }
     let permissions = ctx.vt_cfg.as_ref().map(|cfg| &cfg.permissions)?;
-    if !ctx.full_auto
-        && !(ctx.renderer.supports_inline_ui()
-            && permissions.auto_permission.use_decisions_probe
-            && ctx.provider_client.supports_decisions())
+    if !ctx.full_auto && !(permissions.auto_permission.use_decisions_probe && ctx.provider_client.supports_decisions())
     {
         return None;
     }
@@ -44,10 +41,7 @@ async fn auto_permission_probe_warning(
     // instead of cloning the whole conversation for every tool result.
     let user_context = recent_user_context(ctx.working_history);
     ctx.harness_state.record_auto_permission_probe_model_call();
-    let status = ctx
-        .renderer
-        .supports_inline_ui()
-        .then(|| status::ProbeStatus::new(ctx.handle, ctx.input_status_state, ctx.ctrl_c_state, batch_spinner));
+    let status = Some(status::ProbeStatus::new(ctx.handle, ctx.input_status_state, ctx.ctrl_c_state, batch_spinner));
     let span = tracing::info_span!(
         "tool_output_probe",
         session_id = crate::main_helpers::runtime_archive_session_id().as_deref().unwrap_or("unarchived"),

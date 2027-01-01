@@ -51,10 +51,7 @@ pub(super) async fn apply_skill_command_outcome(
             let status_message = skill_invocation_status_message(&skill_name);
             let available_tools = s.tools.read().await.clone();
             let model = s.config.model.clone();
-            let loading_spinner = s
-                .renderer
-                .supports_inline_ui()
-                .then(|| start_loading_status(&s.handle, &s.input_status_state, status_message.clone()));
+            let loading_spinner = Some(start_loading_status(&s.handle, &s.input_status_state, status_message.clone()));
 
             s.renderer.line(MessageStyle::Info, &status_message)?;
 
@@ -104,10 +101,7 @@ pub(super) async fn apply_skill_command_outcome(
         }
         SkillCommandOutcome::UseBuiltInCommand { name, slash_name, input } => {
             let status_message = skill_invocation_status_message(&name);
-            let loading_spinner = s
-                .renderer
-                .supports_inline_ui()
-                .then(|| start_loading_status(&s.handle, &s.input_status_state, status_message.clone()));
+            let loading_spinner = Some(start_loading_status(&s.handle, &s.input_status_state, status_message.clone()));
 
             s.renderer.line(MessageStyle::Info, &status_message)?;
             let outcome =

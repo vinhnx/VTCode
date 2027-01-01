@@ -81,15 +81,6 @@ async fn run_interactive_local_manager(s: &mut Session<'_>) -> Result<()> {
         return Ok(());
     }
 
-    if !s.renderer.supports_inline_ui() {
-        // Non-inline fallback: show all statuses as text
-        let statuses = local_server::probe_all().await;
-        for status in &statuses {
-            render_provider_status_text(s, status)?;
-        }
-        return Ok(());
-    }
-
     loop {
         let statuses = local_server::probe_all().await;
         show_local_providers_modal(s, &statuses);
@@ -389,16 +380,6 @@ async fn execute_guide(s: &mut Session<'_>, provider: Option<LocalProvider>) -> 
     // Non-inline terminals cannot answer a list modal; mirror the /local
     // manager's text fallback instead of waiting on an overlay that can
     // never receive a submission.
-    if !s.renderer.supports_inline_ui() {
-        for line in &lines {
-            s.renderer.line(MessageStyle::Info, line)?;
-        }
-        s.renderer.line(
-            MessageStyle::Info,
-            "This terminal cannot prompt interactively. Continue with /local configure <provider> here, or open VT Code Desktop → Settings → Local Models.",
-        )?;
-        return Ok(None);
-    }
 
     let items = vec![
         ui_list::action(

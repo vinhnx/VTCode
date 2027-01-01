@@ -2,8 +2,6 @@ use crate::agent::runloop::ui_list;
 use crate::agent::runloop::ui_list::Tone;
 use anyhow::{Result, anyhow, bail};
 use std::path::{Path, PathBuf};
-use vtcode_commons::VtCodePaths;
-use vtcode_commons::fs::write_private_file_atomic;
 use vtcode_core::constants::tools;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{AgentPaletteItem, InlineListItem, InlineListSearchConfig, InlineListSelection};
@@ -26,11 +24,7 @@ use crate::agent::runloop::unified::session_setup::summarize_thread_event_previe
 use runtime::{
     active_subagent_entries, background_subprocess_summary, subprocess_action_prompt, visible_subagent_entries,
 };
-use runtime::{
-    handle_list_subprocesses_text, handle_list_threads_text, render_active_agent_status_text,
-    render_background_setup_guidance, show_active_agent_inspector, show_background_subprocess_inspector,
-    show_threads_modal,
-};
+use runtime::{show_active_agent_inspector, show_background_subprocess_inspector, show_threads_modal};
 
 pub(super) fn selection_config_action<'a>(selection: Option<&'a InlineListSelection>, prefix: &str) -> Option<&'a str> {
     match selection {
@@ -70,24 +64,16 @@ pub(crate) async fn handle_manage_agents(
 ) -> Result<SlashCommandControl> {
     match action {
         AgentManagerAction::List => {
-            if s.renderer.supports_inline_ui() {
-                if !ensure_selection_ui_available(s, "opening subagent manager")? {
-                    return Ok(SlashCommandControl::Continue);
-                }
-                show_agents_manager(s).await
-            } else {
-                handle_list_agents_text(s).await
+            if !ensure_selection_ui_available(s, "opening subagent manager")? {
+                return Ok(SlashCommandControl::Continue);
             }
+            show_agents_manager(s).await
         }
         AgentManagerAction::Threads => {
-            if s.renderer.supports_inline_ui() {
-                if !ensure_selection_ui_available(s, "browsing subagent threads")? {
-                    return Ok(SlashCommandControl::Continue);
-                }
-                show_threads_modal(s).await
-            } else {
-                handle_list_threads_text(s).await
+            if !ensure_selection_ui_available(s, "browsing subagent threads")? {
+                return Ok(SlashCommandControl::Continue);
             }
+            show_threads_modal(s).await
         }
         AgentManagerAction::Create { scope, name } => authoring::handle_create_agent(s, scope, name.as_deref()).await,
         AgentManagerAction::Inspect { id } => {
@@ -95,13 +81,7 @@ pub(crate) async fn handle_manage_agents(
                 return render_missing_subagent_controller(s);
             };
             let entry = controller.status_for(&id).await?;
-            if s.renderer.supports_inline_ui() {
-                show_active_agent_inspector(s, entry).await
-            } else {
-                let snapshot = controller.snapshot_for_thread(&id).await?;
-                render_active_agent_status_text(s, &entry, &snapshot)?;
-                Ok(SlashCommandControl::Continue)
-            }
+            show_active_agent_inspector(s, entry).await
         }
         AgentManagerAction::Close { id } => {
             close_agent(&mut s.renderer, &s.handle, &s.tool_registry, &id).await?;
@@ -116,20 +96,8 @@ pub(crate) async fn handle_manage_subprocesses(
     s: &mut Session<'_>,
     action: SubprocessManagerAction,
 ) -> Result<SlashCommandControl> {
-    let inline_ui = s.renderer.supports_inline_ui();
     match action {
-        SubprocessManagerAction::List if !inline_ui => handle_list_subprocesses_text(s).await,
-        SubprocessManagerAction::ToggleDefault
-            if !inline_ui
-                && s.tool_registry.subagent_controller().is_some_and(|controller| {
-                    !controller.background_subagents_enabled()
-                        || controller.configured_default_background_agent().is_none()
-                }) =>
-        {
-            render_background_setup_guidance(s)?;
-            Ok(SlashCommandControl::Continue)
-        }
-        SubprocessManagerAction::Inspect { id } if inline_ui => {
+        SubprocessManagerAction::Inspect { id } => {
             let Some(controller) = s.tool_registry.subagent_controller() else {
                 return render_missing_subagent_controller(s);
             };
@@ -305,90 +273,6 @@ async fn show_agent_catalog(s: &mut Session<'_>) -> Result<SlashCommandControl> 
     Ok(SlashCommandControl::Continue)
 }
 
-async fn handle_list_agents_text(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    let Some(controller) = s.tool_registry.subagent_controller() else {
-        s.renderer
-            .line(MessageStyle::Info, "Subagent controller is not active in this session.")?;
-        return Ok(SlashCommandControl::Continue);
-    };
-
-    let specs = controller.effective_specs().await;
-    let shadowed = controller.shadowed_specs().await;
-    let threads = controller.status_entries().await;
-
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!("Loaded {} effective agent definitions ({} shadowed definitions).", specs.len(), shadowed.len()),
-    )?;
-    for spec in specs {
-        s.renderer
-            .line(MessageStyle::Output, &format!("{} {}", spec.name, agent_subtitle(&spec, false)))?;
-    }
-
-    if threads.is_empty() {
-        s.renderer.line(MessageStyle::Info, "No subagent threads yet.")?;
-    } else {
-        s.renderer
-            .line(MessageStyle::Info, &format!("{} subagent thread(s):", threads.len()))?;
-        for entry in threads {
-            s.renderer.line(
-                MessageStyle::Output,
-                &format!("{} {} {}", entry.id, entry.agent_name, status_label(entry.status)),
-            )?;
-        }
-    }
-
-    Ok(SlashCommandControl::Continue)
-}
-
-async fn legacy_create_agent_scaffold(
-    s: &mut Session<'_>,
-    scope: AgentDefinitionScope,
-    name: &str,
-) -> Result<SlashCommandControl> {
-    validate_agent_name(name)?;
-    let path = match scope {
-        AgentDefinitionScope::Project => s.config.workspace.join(".vtcode/agents").join(format!("{name}.md")),
-        AgentDefinitionScope::User => VtCodePaths::resolve()
-            .and_then(|paths| paths.config_path(format!("agents/{name}.md")))
-            .map_err(|error| anyhow!("Cannot resolve user-scope agent path: {error}"))?,
-    };
-
-    match tokio::fs::symlink_metadata(&path).await {
-        Ok(metadata) if metadata.file_type().is_symlink() => {
-            bail!("Refusing to use symlinked agent file {}", path.display());
-        }
-        Ok(metadata) if !metadata.is_file() => {
-            bail!("Agent path is not a regular file: {}", path.display());
-        }
-        Ok(_) => bail!("Agent file already exists at {}", path.display()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
-
-    VtCodePaths::ensure_user_dir(
-        path.parent()
-            .ok_or_else(|| anyhow!("Invalid agent destination {}", path.display()))?,
-    )?;
-    let contents = scaffold_agent_markdown(name);
-    if matches!(scope, AgentDefinitionScope::User) {
-        write_private_file_atomic(&path, contents.as_bytes()).await?;
-    } else {
-        tokio::fs::write(&path, contents).await?;
-    }
-
-    if let Some(controller) = s.tool_registry.subagent_controller() {
-        let _ = controller.reload().await;
-        refresh_agent_palette(&s.handle, controller.as_ref()).await;
-    }
-
-    s.renderer.line(
-        MessageStyle::Info,
-        &format!("Created agent scaffold at {} with VT Code-native subagent frontmatter.", path.display()),
-    )?;
-    Ok(SlashCommandControl::Continue)
-}
-
 async fn legacy_open_agent_editor(s: &mut Session<'_>, name: &str) -> Result<SlashCommandControl> {
     let path = resolve_custom_agent_path(s, name).await?;
     super::apps::handle_launch_editor(s, Some(path.display().to_string())).await
@@ -551,17 +435,6 @@ fn validate_agent_name(name: &str) -> Result<()> {
         bail!("Agent name must use lowercase letters, digits, or hyphens");
     }
     Ok(())
-}
-
-fn scaffold_agent_markdown(name: &str) -> String {
-    format!(
-        "---\nname: {name}\ndescription: {description}\ntools:\n  - {exec_command}\n  - {apply_patch}\n  - {code_search}\nmodel: inherit\ncolor: blue\nreasoning_effort: medium\npermissions:\n  default: deny\n  allow:\n    - {exec_command}\n    - {apply_patch}\n    - {code_search}\n---\n{body}",
-        description = DEFAULT_AGENT_DESCRIPTION_TEXT,
-        exec_command = DEFAULT_AGENT_TOOL_IDS[0],
-        apply_patch = DEFAULT_AGENT_TOOL_IDS[1],
-        code_search = DEFAULT_AGENT_TOOL_IDS[2],
-        body = DEFAULT_AGENT_BODY_TEXT,
-    )
 }
 
 fn action_item(title: &str, subtitle: &str, badge: Option<&str>, search_value: &str, action: &str) -> InlineListItem {

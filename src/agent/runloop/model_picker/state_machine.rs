@@ -28,93 +28,36 @@ impl ModelPickerState {
                 MessageStyle::Error,
                 "Unknown reasoning option. Use none, low, medium, high, xhigh, max, skip, or off.",
             )?;
-            if let Some(progress) = self.prompt_reasoning_step(renderer)? {
-                return Ok(progress);
-            }
+            self.prompt_reasoning_step(renderer)?;
             return Ok(ModelPickerProgress::InProgress);
         };
 
         self.apply_reasoning_choice(renderer, selected)
     }
 
-    fn prompt_reasoning_step(&mut self, renderer: &mut AnsiRenderer) -> Result<Option<ModelPickerProgress>> {
+    fn prompt_reasoning_step(&mut self, renderer: &mut AnsiRenderer) -> Result<()> {
         let Some(selection) = self.selection.as_ref() else {
             return Err(anyhow!("Reasoning requested before selecting a model"));
         };
-        if self.settings.inline_enabled {
-            render_reasoning_inline(renderer, selection, self.settings.current_reasoning)?;
-            return Ok(None);
-        }
-
-        match select_reasoning_with_ratatui(selection, self.settings.current_reasoning) {
-            Ok(Some(ReasoningChoice::Level(level))) => self.apply_reasoning_choice(renderer, level).map(Some),
-            Ok(Some(ReasoningChoice::Disable)) => self.apply_reasoning_off_choice(renderer).map(Some),
-            Ok(None) => {
-                prompt_reasoning_plain(renderer, selection, self.settings.current_reasoning)?;
-                Ok(None)
-            }
-            Err(err) => {
-                if err.is::<SelectionInterrupted>() {
-                    return Err(err);
-                }
-                renderer.line(
-                    MessageStyle::Info,
-                    &format!("Interactive reasoning selector unavailable ({err}). Falling back to manual input."),
-                )?;
-                prompt_reasoning_plain(renderer, selection, self.settings.current_reasoning)?;
-                Ok(None)
-            }
-        }
+        render_reasoning_inline(renderer, selection, self.settings.current_reasoning)?;
+        Ok(())
     }
 
     fn prompt_api_key_step(&mut self, renderer: &mut AnsiRenderer) -> Result<()> {
         let Some(selection) = self.selection.as_ref() else {
             return Err(anyhow!("API key requested before selecting a model"));
         };
-        if self.settings.inline_enabled {
-            self.status_wait = renderer.program_status_wait(vtcode_commons::program_status::InteractionKind::Auth);
-            show_secure_api_modal(renderer, selection);
-            return Ok(());
-        }
-        prompt_api_key_plain(renderer, selection)
+        self.status_wait = renderer.program_status_wait(vtcode_commons::program_status::InteractionKind::Auth);
+        show_secure_api_modal(renderer, selection);
+        Ok(())
     }
 
-    fn prompt_service_tier_step(&mut self, renderer: &mut AnsiRenderer) -> Result<Option<ModelPickerProgress>> {
+    fn prompt_service_tier_step(&mut self, renderer: &mut AnsiRenderer) -> Result<()> {
         let Some(selection) = self.selection.as_ref() else {
             return Err(anyhow!("Service tier requested before selecting a model"));
         };
-        if self.settings.inline_enabled {
-            render_service_tier_inline(renderer, selection, self.settings.current_service_tier)?;
-            return Ok(None);
-        }
-
-        match select_service_tier_with_ratatui(selection, self.settings.current_service_tier) {
-            Ok(Some(ServiceTierChoice::ProjectDefault)) => self.apply_service_tier_choice(renderer, None).map(Some),
-            Ok(Some(ServiceTierChoice::Flex)) => self
-                .apply_service_tier_choice(renderer, Some(OpenAIServiceTier::Flex))
-                .map(Some),
-            Ok(Some(ServiceTierChoice::Priority)) => self
-                .apply_service_tier_choice(renderer, Some(OpenAIServiceTier::Priority))
-                .map(Some),
-            Ok(Some(ServiceTierChoice::Ultrafast)) => self
-                .apply_service_tier_choice(renderer, Some(OpenAIServiceTier::Ultrafast))
-                .map(Some),
-            Ok(None) => {
-                prompt_service_tier_plain(renderer, selection, self.settings.current_service_tier)?;
-                Ok(None)
-            }
-            Err(err) => {
-                if err.is::<SelectionInterrupted>() {
-                    return Err(err);
-                }
-                renderer.line(
-                    MessageStyle::Info,
-                    &format!("Interactive service tier selector unavailable ({err}). Falling back to manual input."),
-                )?;
-                prompt_service_tier_plain(renderer, selection, self.settings.current_service_tier)?;
-                Ok(None)
-            }
-        }
+        render_service_tier_inline(renderer, selection, self.settings.current_service_tier)?;
+        Ok(())
     }
 
     fn continue_after_reasoning(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
@@ -127,9 +70,7 @@ impl ModelPickerState {
             && self.selected_mimo_auth.is_none()
         {
             self.step = PickerStep::AwaitMiMoAuthMethod;
-            if let Some(progress) = self.prompt_mimo_auth_method_step(renderer)? {
-                return Ok(progress);
-            }
+            self.prompt_mimo_auth_method_step(renderer)?;
             return Ok(ModelPickerProgress::InProgress);
         }
 
@@ -140,9 +81,7 @@ impl ModelPickerState {
             .unwrap_or(false)
         {
             self.step = PickerStep::AwaitServiceTier;
-            if let Some(progress) = self.prompt_service_tier_step(renderer)? {
-                return Ok(progress);
-            }
+            self.prompt_service_tier_step(renderer)?;
             return Ok(ModelPickerProgress::InProgress);
         }
 
@@ -163,11 +102,7 @@ impl ModelPickerState {
                     MessageStyle::Error,
                     "Unknown auth method. Use 'token-plan' or 'pay-as-you-go', or type 'skip' for default.",
                 )?;
-                if self.settings.inline_enabled {
-                    render_mimo_auth_method_inline(renderer)?;
-                } else {
-                    prompt_mimo_auth_method_plain(renderer)?;
-                }
+                render_mimo_auth_method_inline(renderer)?;
                 return Ok(ModelPickerProgress::InProgress);
             }
         };
@@ -202,23 +137,16 @@ impl ModelPickerState {
             .unwrap_or(false)
         {
             self.step = PickerStep::AwaitServiceTier;
-            if let Some(progress) = self.prompt_service_tier_step(renderer)? {
-                return Ok(progress);
-            }
+            self.prompt_service_tier_step(renderer)?;
             return Ok(ModelPickerProgress::InProgress);
         }
 
         self.finish_after_service_tier(renderer)
     }
 
-    fn prompt_mimo_auth_method_step(&mut self, renderer: &mut AnsiRenderer) -> Result<Option<ModelPickerProgress>> {
-        if self.settings.inline_enabled {
-            render_mimo_auth_method_inline(renderer)?;
-            return Ok(None);
-        }
-
-        prompt_mimo_auth_method_plain(renderer)?;
-        Ok(None)
+    fn prompt_mimo_auth_method_step(&mut self, renderer: &mut AnsiRenderer) -> Result<()> {
+        render_mimo_auth_method_inline(renderer)?;
+        Ok(())
     }
 
     fn finish_after_service_tier(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
@@ -263,38 +191,16 @@ impl ModelPickerState {
             return Ok(ModelPickerProgress::Completed(result?));
         }
         self.step = PickerStep::AwaitDecisionsProbe;
-        if let Some(progress) = self.prompt_decisions_probe_step(renderer)? {
-            return Ok(progress);
-        }
+        self.prompt_decisions_probe_step(renderer)?;
         Ok(ModelPickerProgress::InProgress)
     }
 
-    fn prompt_decisions_probe_step(&mut self, renderer: &mut AnsiRenderer) -> Result<Option<ModelPickerProgress>> {
+    fn prompt_decisions_probe_step(&mut self, renderer: &mut AnsiRenderer) -> Result<()> {
         let Some(selection) = self.selection.as_ref() else {
             return Err(anyhow!("Decisions probe requested before selecting a model"));
         };
-        if self.settings.inline_enabled {
-            render_decisions_probe_inline(renderer, selection)?;
-            return Ok(None);
-        }
-        match select_decisions_probe_with_ratatui() {
-            Ok(Some(enabled)) => self.apply_decisions_probe_choice(enabled).map(Some),
-            Ok(None) => {
-                prompt_decisions_probe_plain(renderer, selection)?;
-                Ok(None)
-            }
-            Err(err) => {
-                if err.is::<SelectionInterrupted>() {
-                    return Err(err);
-                }
-                renderer.line(
-                    MessageStyle::Info,
-                    &format!("Interactive Decisions selector unavailable ({err}). Falling back to manual input."),
-                )?;
-                prompt_decisions_probe_plain(renderer, selection)?;
-                Ok(None)
-            }
-        }
+        render_decisions_probe_inline(renderer, selection)?;
+        Ok(())
     }
 
     pub(super) fn handle_decisions_probe(
@@ -311,9 +217,7 @@ impl ModelPickerState {
             "skip" => self.apply_decisions_probe_choice(None),
             _ => {
                 renderer.line(MessageStyle::Error, "Unknown Decisions option. Use 'yes', 'no', or 'skip'.")?;
-                if let Some(progress) = self.prompt_decisions_probe_step(renderer)? {
-                    return Ok(progress);
-                }
+                self.prompt_decisions_probe_step(renderer)?;
                 Ok(ModelPickerProgress::InProgress)
             }
         }
@@ -357,11 +261,7 @@ impl ModelPickerState {
                     selection.model_display, selection.model_id, supported
                 ),
             )?;
-            if self.settings.inline_enabled {
-                render_reasoning_inline(renderer, selection, self.settings.current_reasoning)?;
-            } else {
-                prompt_reasoning_plain(renderer, selection, self.settings.current_reasoning)?;
-            }
+            render_reasoning_inline(renderer, selection, self.settings.current_reasoning)?;
             return Ok(ModelPickerProgress::InProgress);
         }
         self.selected_reasoning = Some(level);
@@ -387,11 +287,7 @@ impl ModelPickerState {
 
         let Some(ref target_model) = current_selection.reasoning_off_model else {
             renderer.line(MessageStyle::Error, "This model does not have a non-reasoning variant.")?;
-            if self.settings.inline_enabled {
-                render_reasoning_inline(renderer, current_selection, self.settings.current_reasoning)?;
-            } else {
-                prompt_reasoning_plain(renderer, current_selection, self.settings.current_reasoning)?;
-            }
+            render_reasoning_inline(renderer, current_selection, self.settings.current_reasoning)?;
             return Ok(ModelPickerProgress::InProgress);
         };
 
@@ -405,11 +301,7 @@ impl ModelPickerState {
                 MessageStyle::Error,
                 &format!("Unable to locate the non-reasoning variant {}.", target_model.as_str()),
             )?;
-            if self.settings.inline_enabled {
-                render_reasoning_inline(renderer, current_selection, self.settings.current_reasoning)?;
-            } else {
-                prompt_reasoning_plain(renderer, current_selection, self.settings.current_reasoning)?;
-            }
+            render_reasoning_inline(renderer, current_selection, self.settings.current_reasoning)?;
             return Ok(ModelPickerProgress::InProgress);
         };
 
@@ -563,9 +455,7 @@ impl ModelPickerState {
             .unwrap_or(false)
         {
             self.step = PickerStep::AwaitReasoning;
-            if let Some(progress) = self.prompt_reasoning_step(renderer)? {
-                return Ok(progress);
-            }
+            self.prompt_reasoning_step(renderer)?;
             return Ok(ModelPickerProgress::InProgress);
         }
 
@@ -654,9 +544,7 @@ impl ModelPickerState {
         renderer: &mut AnsiRenderer,
         selection: SelectionDetail,
     ) -> Result<ModelPickerProgress> {
-        if self.settings.inline_enabled {
-            renderer.close_modal();
-        }
+        renderer.close_modal();
         let mut selection = selection;
         match self.resolve_selection_credential(&selection)? {
             Some(resolved) => {

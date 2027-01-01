@@ -69,11 +69,6 @@ enum TerminalTitleSetupAction {
 }
 
 pub(crate) async fn handle_start_terminal_title_setup(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        s.renderer
-            .line(MessageStyle::Info, "Terminal title setup is available in inline UI only.")?;
-        return Ok(SlashCommandControl::Continue);
-    }
     if !ensure_selection_ui_available(s, "configuring the terminal title")? {
         return Ok(SlashCommandControl::Continue);
     }

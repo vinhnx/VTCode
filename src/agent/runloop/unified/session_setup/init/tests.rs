@@ -116,7 +116,7 @@ async fn planning_transition_exposes_planning_tools_from_attached_base() {
     // absent until planning enables it. `code_search` is a read-only tool and
     // is intentionally exposed in both modes (planning-inactive exposes every
     // non-gated tool; planning keeps read-only tools) — see
-    // `FeatureSet::tool_enabled_for_mode`.
+    // `tool_enabled_for_mode`.
     assert!(inactive_names.iter().any(|name| name == tools::CODE_SEARCH));
     assert!(!inactive_names.iter().any(|name| name == tools::REQUEST_USER_INPUT));
     assert!(inactive_names.iter().any(|name| name == tools::APPLY_PATCH));
@@ -485,7 +485,7 @@ async fn hydrated_interactive_catalog_offers_execution_tools_outside_planning() 
     // alone, so the default profile lost every execution-only tool and the
     // terminal app could not edit files with any provider.
     use vtcode_core::config::constants::tools;
-    use vtcode_core::core::agent::features::FeatureSet;
+    use vtcode_core::core::agent::harness_kernel::tool_enabled_for_mode;
 
     for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
         let mut cfg = VTCodeConfig::default();
@@ -504,11 +504,8 @@ async fn hydrated_interactive_catalog_offers_execution_tools_outside_planning() 
             );
         }
         for mutating in [tools::APPLY_PATCH, tools::WRITE_STDIN] {
-            assert!(FeatureSet::tool_enabled_for_mode(mutating, false, true));
-            assert!(
-                !FeatureSet::tool_enabled_for_mode(mutating, true, true),
-                "{mutating} must stay hidden in planning"
-            );
+            assert!(tool_enabled_for_mode(mutating, false, true));
+            assert!(!tool_enabled_for_mode(mutating, true, true), "{mutating} must stay hidden in planning");
         }
     }
 }

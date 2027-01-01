@@ -1,10 +1,9 @@
 use anyhow::Result;
 use tokio::task;
 use vtcode_core::core::threads::{SessionQueryScope, list_recent_sessions_in_scope};
-use vtcode_core::utils::session_archive::SessionListing;
 use vtcode_tui_runtime::ui::inline_theme_from_core_styles;
 use vtcode_tui_runtime::ui::theme;
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
+use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{InlineListItem, InlineListSelection, TransientSubmission};
 use vtcode_ui::tui::ui::code_theme::code_theme_selection;
 
@@ -94,9 +93,7 @@ pub(crate) fn handle_code_theme_changed(s: &mut Session<'_>, choice: CodeThemeCh
 }
 
 pub(crate) fn handle_start_code_theme_palette(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        code_theme::render_list(&mut s.renderer)?;
-    } else if ensure_selection_ui_available(s, "selecting a code theme")? {
+    if ensure_selection_ui_available(s, "selecting a code theme")? {
         s.palette_state = Some(code_theme::open(&mut s.renderer, code_theme_selection()));
     }
     Ok(SlashCommandControl::Continue)
@@ -108,11 +105,7 @@ pub(crate) fn handle_start_theme_palette(s: &mut Session<'_>) -> Result<SlashCom
     }
     // The palette parks modal state that nothing can dismiss without inline
     // UI; list the ids as text instead so the choice stays expressible.
-    if !s.renderer.supports_inline_ui() {
-        s.renderer.line(MessageStyle::Info, "Provide a theme name to switch themes")?;
-        crate::agent::runloop::slash_commands::render_theme_list(&mut s.renderer)?;
-        return Ok(SlashCommandControl::Continue);
-    }
+
     if show_theme_palette(&mut s.renderer)? {
         s.palette_state = Some(ActivePalette::Theme {
             original_theme_id: theme::active_theme_id(),
@@ -142,10 +135,6 @@ pub(crate) async fn handle_start_session_palette(
     };
 
     match list_recent_sessions_in_scope(limit, &scope).await {
-        // Without inline UI nothing could dismiss a picker.
-        Ok(listings) if !s.renderer.supports_inline_ui() => {
-            render_session_list(&mut s.renderer, mode, &listings)?;
-        }
         Ok(listings) => {
             if show_sessions_palette(&mut s.renderer, mode, &listings)? {
                 s.palette_state = Some(ActivePalette::Sessions { mode, listings, limit, show_all });
@@ -159,56 +148,7 @@ pub(crate) async fn handle_start_session_palette(
     Ok(SlashCommandControl::Continue)
 }
 
-fn render_session_list(
-    renderer: &mut AnsiRenderer,
-    mode: SessionPaletteMode,
-    listings: &[SessionListing],
-) -> Result<()> {
-    if listings.is_empty() {
-        return renderer.line(MessageStyle::Info, "No archived sessions found.");
-    }
-    let verb = match mode {
-        SessionPaletteMode::Resume => "resume",
-        SessionPaletteMode::Fork => "fork",
-    };
-    renderer.line(MessageStyle::Info, &format!("Recent sessions available to {verb}:"))?;
-    for listing in listings {
-        let snapshot = &listing.snapshot;
-        let elapsed = (snapshot.ended_at - snapshot.started_at).to_std().unwrap_or_default();
-        let mut lines = vec![
-            format!(
-                "- (ID: {}) {} · Model: {} · Workspace: {}",
-                listing.identifier(),
-                snapshot.ended_at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M"),
-                snapshot.metadata.model,
-                snapshot.metadata.workspace_label,
-            ),
-            format!(
-                "    Duration: {} · {} msgs · {} tools",
-                vtcode_commons::message_timestamp::format_turn_elapsed(elapsed),
-                snapshot.total_messages,
-                snapshot.distinct_tools.len(),
-            ),
-        ];
-        lines.extend(listing.first_prompt_preview().map(|prompt| format!("    Prompt: {prompt}")));
-        lines.extend(listing.first_reply_preview().map(|reply| format!("    Reply: {reply}")));
-        lines.push(format!("    File: {}", listing.path.display()));
-        for line in &lines {
-            renderer.line(MessageStyle::Info, line)?;
-        }
-    }
-    Ok(())
-}
-
 pub(crate) async fn handle_start_history_picker(s: &mut Session<'_>) -> Result<SlashCommandControl> {
-    if !s.renderer.supports_inline_ui() {
-        s.renderer.line(
-            MessageStyle::Info,
-            "Command history picker is available in inline UI only. Use /resume for archived sessions.",
-        )?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
     if !ensure_selection_ui_available(s, "opening command history")? {
         return Ok(SlashCommandControl::Continue);
     }
@@ -283,40 +223,11 @@ pub(crate) async fn handle_start_mode_palette(s: &mut Session<'_>) -> Result<Sla
     };
 
     let current_name = s.active_primary_agent.active().identity.name.clone();
-    if !s.renderer.supports_inline_ui() {
-        render_mode_list_headless(&mut s.renderer, &specs, &current_name)?;
-        return Ok(SlashCommandControl::Continue);
-    }
+
     if show_mode_palette(&mut s.renderer, &specs, &current_name)? {
         s.palette_state = Some(ActivePalette::Mode);
     }
     Ok(SlashCommandControl::Continue)
-}
-
-fn render_mode_list_headless(
-    renderer: &mut AnsiRenderer,
-    specs: &[vtcode_config::SubagentSpec],
-    current_name: &str,
-) -> Result<()> {
-    let primary: Vec<_> = specs.iter().filter(|spec| spec.is_primary()).collect();
-    if primary.is_empty() {
-        renderer.line(MessageStyle::Info, "No primary agents available.")?;
-        return Ok(());
-    }
-    renderer.line(MessageStyle::Info, "Agent modes (switch with /mode <name>):")?;
-    for spec in primary {
-        let marker = if spec.name.eq_ignore_ascii_case(current_name) {
-            " (active)"
-        } else {
-            ""
-        };
-        renderer.line(
-            MessageStyle::Output,
-            &format!("  {} [{}]{marker} — {}", spec.display_name(), spec.name, spec.description),
-        )?;
-    }
-    renderer.line_if_not_empty(MessageStyle::Output)?;
-    Ok(())
 }
 
 pub(crate) async fn handle_select_primary_agent_from_slash(name: &str) -> Result<SlashCommandControl> {
@@ -324,18 +235,4 @@ pub(crate) async fn handle_select_primary_agent_from_slash(name: &str) -> Result
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn headless_mode_list_renders_empty_and_populated_catalogs() {
-        let mut renderer = AnsiRenderer::stdout();
-        render_mode_list_headless(&mut renderer, &[], "build").expect("empty catalog must render");
-
-        let mut build = vtcode_config::builtin_primary_build_agent();
-        build.description = "Build & ship".to_string();
-        let mut renderer = AnsiRenderer::stdout();
-        render_mode_list_headless(&mut renderer, std::slice::from_ref(&build), "BUILD")
-            .expect("populated catalog must render");
-    }
-}
+mod tests {}

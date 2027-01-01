@@ -30,7 +30,7 @@ fn get_u64(val: &Value, key: &str) -> Option<u64> {
 }
 
 fn compact_file_glance_enabled(renderer: &AnsiRenderer) -> bool {
-    renderer.supports_inline_ui() && renderer.is_compact_display()
+    renderer.is_compact_display()
 }
 
 fn render_file_heading(renderer: &mut AnsiRenderer, heading: &str) -> Result<()> {

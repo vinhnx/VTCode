@@ -175,7 +175,7 @@ pub(super) fn profile_allows_tool(
     // visibility is not decided here: interactive sessions build their base
     // catalog as a planning-inclusive superset, so hiding a tool here removes
     // it from every turn. The per-turn mode filter
-    // (`FeatureSet::tool_enabled_for_mode`) and the planning dispatch gate
+    // (`tool_enabled_for_mode`) and the planning dispatch gate
     // own planning behaviour.
     if tool_name == tools::MATRIX || tool_name == tools::AGENT {
         return true;

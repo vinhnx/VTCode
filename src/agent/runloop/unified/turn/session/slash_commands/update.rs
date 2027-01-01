@@ -41,15 +41,6 @@ pub(crate) async fn handle_update(s: &mut Session<'_>, action: UpdateAction) -> 
                 return Ok(SlashCommandControl::Continue);
             }
 
-            // The install prompt is a modal: without inline UI it would wedge the
-            // turn until cancel, and replacing the serving binary mid-session
-            // is not something a headless turn should do unprompted.
-            if !s.renderer.supports_inline_ui() {
-                s.renderer
-                    .line(MessageStyle::Info, "Run `vtcode update install` in a terminal to apply this release.")?;
-                return Ok(SlashCommandControl::Continue);
-            }
-
             let notice = updater.notice_for_version(update.version.clone());
             run_inline_update_prompt(
                 &mut s.renderer,

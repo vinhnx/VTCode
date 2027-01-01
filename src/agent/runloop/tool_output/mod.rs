@@ -175,7 +175,7 @@ async fn render_terminal_tool_output(
     vt_config: Option<&VTCodeConfig>,
     allow_tool_ansi: bool,
 ) -> Result<()> {
-    let git_styles = GitStyles::for_renderer(renderer);
+    let git_styles = GitStyles::new();
     let ls_styles = LsStyles::from_env();
     render_terminal_command_panel(renderer, val, &git_styles, &ls_styles, vt_config, allow_tool_ansi).await
 }
@@ -191,25 +191,25 @@ pub(crate) async fn render_tool_output(
 
     match tool_name {
         Some(tools::WRITE_FILE) | Some(tools::CREATE_FILE) => {
-            let git_styles = GitStyles::for_renderer(renderer);
+            let git_styles = GitStyles::new();
             let ls_styles = LsStyles::from_env();
             return render_write_file_preview(renderer, val, &git_styles, &ls_styles);
         }
         Some(tools::EDIT_FILE) | Some(tools::SEARCH_REPLACE) | Some(tools::DELETE_FILE)
             if val.get("diff").is_some() || val.get("diff_preview").is_some() =>
         {
-            let git_styles = GitStyles::for_renderer(renderer);
+            let git_styles = GitStyles::new();
             let ls_styles = LsStyles::from_env();
             return render_write_file_preview(renderer, val, &git_styles, &ls_styles);
         }
         Some(tools::APPLY_PATCH) => {
-            let git_styles = GitStyles::for_renderer(renderer);
+            let git_styles = GitStyles::new();
             let ls_styles = LsStyles::from_env();
             return render_apply_patch_diff_preview(renderer, val, &git_styles, &ls_styles);
         }
         Some(tools::UNIFIED_FILE) => {
             if val.get("diff").is_some() || val.get("diff_preview").is_some() {
-                let git_styles = GitStyles::for_renderer(renderer);
+                let git_styles = GitStyles::new();
                 let ls_styles = LsStyles::from_env();
                 return render_write_file_preview(renderer, val, &git_styles, &ls_styles);
             }
@@ -282,7 +282,7 @@ pub(crate) async fn render_tool_output(
 
     let output_mode = vt_config.map(|cfg| cfg.ui.tool_output_mode).unwrap_or(ToolOutputMode::Compact);
     let tail_limit = resolve_stdout_tail_limit(vt_config);
-    let git_styles = GitStyles::for_renderer(renderer);
+    let git_styles = GitStyles::new();
     let ls_styles = LsStyles::from_env();
     let disable_spool = val.get("no_spool").and_then(Value::as_bool).unwrap_or(false);
 

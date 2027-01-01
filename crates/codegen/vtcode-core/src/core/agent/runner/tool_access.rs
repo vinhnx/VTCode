@@ -1,6 +1,7 @@
 use super::AgentRunner;
 use crate::config::constants::tools;
 use crate::core::agent::harness_kernel::PreparedToolCall;
+use crate::core::agent::harness_kernel::tool_enabled_for_mode;
 use crate::core::agent::session::AgentSessionState;
 use crate::permissions::{
     PermissionRequest, ResolvedPermissionDecision, build_advertised_permission_requests, build_permission_request,
@@ -158,10 +159,7 @@ impl AgentRunner {
     /// (see `build_exposed_tool_snapshot`): advertisement only, never
     /// execution admission, which must keep honoring the allowlist.
     pub(super) async fn tool_exposed_inner(&self, tool_name: &str, honor_full_auto_deny: bool) -> bool {
-        if !self
-            .features()
-            .allows_tool_name(tool_name, self.tool_registry.is_planning_active(), false)
-        {
+        if !tool_enabled_for_mode(tool_name, self.tool_registry.is_planning_active(), false) {
             return false;
         }
 

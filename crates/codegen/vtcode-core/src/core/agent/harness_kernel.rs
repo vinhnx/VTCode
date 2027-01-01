@@ -2,9 +2,23 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::core::agent::features::FeatureSet;
+use crate::config::constants::tools;
 use crate::llm::provider::ToolDefinition;
-use crate::tools::tool_intent;
+use crate::tools::tool_intent::{self, ToolMutationModel, builtin_tool_behavior};
+
+/// Whether a specific tool is allowed in the current planning mode.
+pub fn tool_enabled_for_mode(tool_name: &str, planning_active: bool, request_user_input_enabled: bool) -> bool {
+    match tool_name {
+        tools::REQUEST_USER_INPUT => request_user_input_enabled,
+        tools::WRITE_STDIN | tools::APPLY_PATCH if planning_active => false,
+        _ if !planning_active => true,
+        _ => {
+            builtin_tool_behavior(tool_name)
+                .map(|behavior| !matches!(behavior.mutation_model, ToolMutationModel::Mutating))
+                .unwrap_or(false) // fail-closed: deny unknown tools in planning mode
+        }
+    }
+}
 
 pub(crate) fn should_expose_tool_in_mode(
     tool: &ToolDefinition,
@@ -15,7 +29,7 @@ pub(crate) fn should_expose_tool_in_mode(
         return true;
     };
 
-    FeatureSet::tool_enabled_for_mode(name, planning_active, request_user_input_enabled)
+    tool_enabled_for_mode(name, planning_active, request_user_input_enabled)
 }
 
 /// Whether a tool is on the wire in a cache-stable catalog (union of planning
@@ -508,5 +522,22 @@ mod tests {
 
         let action_strings: Vec<&str> = action_enum.iter().filter_map(|v| v.as_str()).collect();
         assert_eq!(action_strings, vec!["read"]);
+    }
+
+    #[test]
+    fn planning_workflow_hides_mutating_only_tools_but_keeps_conditional_tools() {
+        assert!(!tool_enabled_for_mode(tools::WRITE_STDIN, true, true));
+        assert!(!tool_enabled_for_mode(tools::APPLY_PATCH, true, true));
+        assert!(tool_enabled_for_mode(tools::EXEC_COMMAND, true, true));
+        assert!(tool_enabled_for_mode(tools::WRITE_STDIN, false, true));
+        assert!(tool_enabled_for_mode(tools::APPLY_PATCH, false, true));
+        assert!(!tool_enabled_for_mode(tools::WRITE_FILE, true, true));
+        assert!(!tool_enabled_for_mode(tools::COMPUTER_USE, true, true));
+        assert!(tool_enabled_for_mode(tools::UNIFIED_FILE, true, true));
+        assert!(tool_enabled_for_mode(tools::UNIFIED_EXEC, true, true));
+        assert!(tool_enabled_for_mode(tools::TASK_TRACKER, true, true));
+        // Web research is read-only and must survive the planning mode gate.
+        assert!(tool_enabled_for_mode(tools::WEB_FETCH, true, true));
+        assert!(tool_enabled_for_mode(tools::WEB_SEARCH, true, true));
     }
 }

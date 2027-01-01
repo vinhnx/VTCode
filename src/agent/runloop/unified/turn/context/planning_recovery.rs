@@ -205,7 +205,6 @@ impl TurnContext<'_> {
             self.renderer.diagnostic(&diagnostic)?;
         }
         if !already_shown
-            && self.renderer.supports_inline_ui()
             && !self.plan_session.is_interview_denied()
             && crate::agent::runloop::unified::stop_requests::stop_outcome(self.ctrl_c_state).is_none()
         {
