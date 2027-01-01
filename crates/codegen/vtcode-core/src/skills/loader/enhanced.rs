@@ -96,20 +96,7 @@ impl EnhancedSkillLoader {
     /// Bundled system skills resolve to the unified VT Code home and are
     /// installed/discovered only when ask-first consent permits.
     pub fn new(workspace_root: PathBuf) -> Self {
-        let permitted = crate::skills::bundled_skills_install_permitted_for_workspace(&workspace_root);
-        let codex_home = default_codex_home();
-        let include_bundled_system_skills = permitted && home_is_usable(&codex_home);
-        let discovery = SkillDiscovery::with_config(discovery_config_for_codex_home(
-            &workspace_root,
-            &codex_home,
-            include_bundled_system_skills,
-        ));
-        Self {
-            workspace_root,
-            codex_home,
-            discovery,
-            include_bundled_system_skills,
-        }
+        Self::with_codex_home(workspace_root, default_codex_home())
     }
 
     /// Create a loader pinned to a specific home directory.

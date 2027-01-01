@@ -570,16 +570,21 @@ impl ToolPolicyManager {
         self.save_config().await
     }
 
+    fn set_known_policies(&mut self, policy: ToolPolicy) {
+        let mcp = self
+            .config
+            .mcp
+            .providers
+            .values_mut()
+            .flat_map(|provider| provider.tools.values_mut());
+        for known in self.config.policies.values_mut().chain(mcp) {
+            *known = policy.clone();
+        }
+    }
+
     /// Reset all tools to prompt
     pub(crate) async fn reset_all_to_prompt(&mut self) -> Result<()> {
-        for policy in self.config.policies.values_mut() {
-            *policy = ToolPolicy::Prompt;
-        }
-        for provider in self.config.mcp.providers.values_mut() {
-            for policy in provider.tools.values_mut() {
-                *policy = ToolPolicy::Prompt;
-            }
-        }
+        self.set_known_policies(ToolPolicy::Prompt);
         self.config.approval_cache.clear();
         self.save_config().await
     }
@@ -590,14 +595,7 @@ impl ToolPolicyManager {
     }
 
     pub(crate) async fn allow_all_tools_for_tools(&mut self, all_tools: &[String]) -> Result<()> {
-        for policy in self.config.policies.values_mut() {
-            *policy = ToolPolicy::Allow;
-        }
-        for provider in self.config.mcp.providers.values_mut() {
-            for policy in provider.tools.values_mut() {
-                *policy = ToolPolicy::Allow;
-            }
-        }
+        self.set_known_policies(ToolPolicy::Allow);
         for tool in all_tools {
             if !self.config.policies.contains_key(tool) {
                 self.config.policies.insert(tool.to_owned(), ToolPolicy::Allow);
@@ -608,14 +606,7 @@ impl ToolPolicyManager {
 
     /// Deny all tools
     pub(crate) async fn deny_all_tools(&mut self) -> Result<()> {
-        for policy in self.config.policies.values_mut() {
-            *policy = ToolPolicy::Deny;
-        }
-        for provider in self.config.mcp.providers.values_mut() {
-            for policy in provider.tools.values_mut() {
-                *policy = ToolPolicy::Deny;
-            }
-        }
+        self.set_known_policies(ToolPolicy::Deny);
         self.config.approval_cache.clear();
         self.save_config().await
     }

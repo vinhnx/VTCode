@@ -680,12 +680,10 @@ pub async fn plan_remember_persistent_memory(
     supplemental_answer: Option<&str>,
     prior_assistant_reply: Option<&str>,
 ) -> Result<Option<MemoryOpPlan>> {
-    let config = effective_persistent_memory_config(vt_cfg);
-    if !config.enabled {
+    if !effective_persistent_memory_config(vt_cfg).enabled {
         return Ok(None);
     }
-
-    let plan = plan_memory_operation(
+    plan_memory_operation(
         runtime_config,
         vt_cfg,
         runtime_config.workspace.as_path(),
@@ -695,8 +693,8 @@ pub async fn plan_remember_persistent_memory(
         prior_assistant_reply,
         &[],
     )
-    .await?;
-    Ok(Some(plan))
+    .await
+    .map(Some)
 }
 
 pub async fn persist_remembered_memory_plan(
@@ -728,12 +726,10 @@ pub async fn plan_forget_persistent_memory(
     request: &str,
     candidates: &[MemoryOpCandidate],
 ) -> Result<Option<MemoryOpPlan>> {
-    let config = effective_persistent_memory_config(vt_cfg);
-    if !config.enabled {
+    if !effective_persistent_memory_config(vt_cfg).enabled {
         return Ok(None);
     }
-
-    let plan = plan_memory_operation(
+    plan_memory_operation(
         runtime_config,
         vt_cfg,
         runtime_config.workspace.as_path(),
@@ -743,8 +739,8 @@ pub async fn plan_forget_persistent_memory(
         None,
         candidates,
     )
-    .await?;
-    Ok(Some(plan))
+    .await
+    .map(Some)
 }
 
 pub async fn forget_planned_persistent_memory_matches(

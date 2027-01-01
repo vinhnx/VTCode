@@ -174,8 +174,8 @@ impl VtCodePaths {
             cache_dir,
             runtime_dir,
             executable_dir: executable_dir(environment, native.executable_dir),
-            system_config_dirs: system_config_dirs(environment),
-            system_data_dirs: system_data_dirs(environment),
+            system_config_dirs: system_dirs(environment, "XDG_CONFIG_DIRS", &["/etc/xdg"]),
+            system_data_dirs: system_dirs(environment, "XDG_DATA_DIRS", &["/usr/local/share", "/usr/share"]),
             legacy_home_dir,
         })
     }
@@ -369,7 +369,7 @@ impl VtCodePaths {
             .parent()
             .ok_or_else(|| anyhow!("private file {} has no parent", destination.display()))?;
         let stem = destination.file_name().unwrap_or_else(|| OsStr::new("file"));
-        let (temporary, mut file) = unique_private_file(parent, stem)?;
+        let (temporary, mut file) = unique_private_file(parent, stem, "tmp")?;
         let result: io::Result<()> = (|| {
             file.write_all(contents)?;
             file.sync_all()?;
@@ -402,7 +402,7 @@ impl VtCodePaths {
             .parent()
             .ok_or_else(|| anyhow!("private file {} has no parent", destination.display()))?;
         let stem = destination.file_name().unwrap_or_else(|| OsStr::new("file"));
-        let (temporary, mut file) = unique_private_file(parent, stem)?;
+        let (temporary, mut file) = unique_private_file(parent, stem, "tmp")?;
         let result: io::Result<bool> = (|| {
             file.write_all(contents)?;
             file.sync_all()?;
@@ -485,35 +485,22 @@ fn executable_dir(environment: &BTreeMap<OsString, OsString>, native: PathBuf) -
     }
     native
 }
-fn system_config_dirs(environment: &BTreeMap<OsString, OsString>) -> Vec<PathBuf> {
+/// The absolute directories listed in an XDG search variable, or `defaults`.
+fn system_dirs(environment: &BTreeMap<OsString, OsString>, variable: &str, defaults: &[&str]) -> Vec<PathBuf> {
     if !is_xdg_platform() {
         return Vec::new();
     }
-    let configured = environment.get(OsStr::new("XDG_CONFIG_DIRS")).map(OsString::as_os_str);
-    let mut paths = configured
+    let paths: Vec<PathBuf> = environment
+        .get(OsStr::new(variable))
         .into_iter()
         .flat_map(std::env::split_paths)
         .filter(|path| path.is_absolute())
-        .collect::<Vec<_>>();
+        .collect();
     if paths.is_empty() {
-        paths.push(PathBuf::from("/etc/xdg"));
+        defaults.iter().map(PathBuf::from).collect()
+    } else {
+        paths
     }
-    paths
-}
-fn system_data_dirs(environment: &BTreeMap<OsString, OsString>) -> Vec<PathBuf> {
-    if !is_xdg_platform() {
-        return Vec::new();
-    }
-    let configured = environment.get(OsStr::new("XDG_DATA_DIRS")).map(OsString::as_os_str);
-    let mut paths = configured
-        .into_iter()
-        .flat_map(std::env::split_paths)
-        .filter(|path| path.is_absolute())
-        .collect::<Vec<_>>();
-    if paths.is_empty() {
-        paths.extend([PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
-    }
-    paths
 }
 fn validate_absolute(name: &str, path: &Path) -> Result<()> {
     if path.is_absolute() {
@@ -718,13 +705,15 @@ fn validate_file_destination(path: &Path) -> Result<()> {
     }
 }
 
-fn unique_private_file(parent: &Path, stem: &OsStr) -> Result<(PathBuf, File)> {
+/// Create a new private file beside the final one, named
+/// `.{stem}.{process}.{time}.{attempt}.{suffix}`.
+pub(crate) fn unique_private_file(parent: &Path, stem: &OsStr, suffix: &str) -> Result<(PathBuf, File)> {
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or_default(|duration| duration.as_nanos());
     let stem = stem.to_string_lossy();
     for attempt in 0..32u8 {
-        let temporary = parent.join(format!(".{stem}.{}.{}.{}.tmp", std::process::id(), timestamp, attempt));
+        let temporary = parent.join(format!(".{stem}.{}.{}.{}.{suffix}", std::process::id(), timestamp, attempt));
         match create_private_new_file(&temporary) {
             Ok(file) => return Ok((temporary, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,

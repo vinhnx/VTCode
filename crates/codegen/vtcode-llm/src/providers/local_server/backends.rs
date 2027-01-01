@@ -278,19 +278,20 @@ pub(super) async fn start_llamacpp() -> Result<String> {
 // ---------------------------------------------------------------------------
 
 pub(super) async fn stop_ollama() -> Result<String> {
-    if let Some(mut child) = take_managed_child(LocalProvider::Ollama) {
+    stop_managed(LocalProvider::Ollama, "Ollama", "Ollama server").await
+}
+
+/// Stop a server that VT Code started. One that runs on its own is left alone.
+async fn stop_managed(provider: LocalProvider, name: &str, server: &str) -> Result<String> {
+    if let Some(mut child) = take_managed_child(provider) {
         child.kill().await.ok();
-        return Ok("Ollama server stopped.".to_string());
+        return Ok(format!("{server} stopped."));
     }
-
-    // No managed process; check if it's running externally
-    let status = probe(LocalProvider::Ollama).await;
-    if !status.running {
-        return Ok("Ollama is not running.".to_string());
+    if !probe(provider).await.running {
+        return Ok(format!("{server} is not running."));
     }
-
     anyhow::bail!(
-        "Ollama is running but was not started by VT Code.\n\
+        "{name} is running but was not started by VT Code.\n\
          Stop it manually or kill the process."
     )
 }
@@ -323,22 +324,7 @@ pub(super) async fn stop_lmstudio() -> Result<String> {
 }
 
 pub(super) async fn stop_llamacpp() -> Result<String> {
-    // Try our own managed child first
-    if let Some(mut child) = take_managed_child(LocalProvider::LlamaCpp) {
-        child.kill().await.ok();
-        return Ok("llama.cpp server stopped.".to_string());
-    }
-
-    // Check if running externally
-    let status = probe(LocalProvider::LlamaCpp).await;
-    if !status.running {
-        return Ok("llama.cpp server is not running.".to_string());
-    }
-
-    anyhow::bail!(
-        "llama.cpp is running but was not started by VT Code.\n\
-         Stop it manually or kill the process."
-    )
+    stop_managed(LocalProvider::LlamaCpp, "llama.cpp", "llama.cpp server").await
 }
 
 // ---------------------------------------------------------------------------

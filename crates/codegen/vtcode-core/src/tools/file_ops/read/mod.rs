@@ -2,6 +2,7 @@ use super::FileOpsTool;
 use super::is_image_path;
 use super::path_policy::PathSuggestionKind;
 use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
+use vtcode_commons::serde_helpers::maybe_quoted_usize;
 mod legacy;
 mod logging;
 mod segments;
@@ -156,9 +157,9 @@ fn build_read_handler_args(args: &Value, canonical_path: &Path) -> Value {
         }
 
         // Map start_line/end_line to offset/limit when offset is not already set.
-        if let Some(start) = obj.get("start_line").and_then(parse_usize_value) {
+        if let Some(start) = obj.get("start_line").and_then(maybe_quoted_usize) {
             obj.entry("offset".to_string()).or_insert(json!(start));
-            if let Some(end) = obj.get("end_line").and_then(parse_usize_value)
+            if let Some(end) = obj.get("end_line").and_then(maybe_quoted_usize)
                 && end >= start
                 && !obj.contains_key("limit")
             {
@@ -168,10 +169,10 @@ fn build_read_handler_args(args: &Value, canonical_path: &Path) -> Value {
             }
         }
 
-        if obj.get("offset").and_then(parse_usize_value) == Some(0) {
+        if obj.get("offset").and_then(maybe_quoted_usize) == Some(0) {
             obj.insert("offset".to_string(), json!(1));
         }
-        if obj.get("limit").and_then(parse_usize_value) == Some(0) {
+        if obj.get("limit").and_then(maybe_quoted_usize) == Some(0) {
             obj.remove("limit");
         }
     }
@@ -213,7 +214,7 @@ pub(crate) fn bounded_line_read_path(args: &Value, max_lines: usize) -> Option<S
     if is_new_read_request(args) || !is_legacy_read_request(args, false) {
         let normalized = build_read_handler_args(args, path);
         // A missing/zero bound uses the handler default, not a targeted range.
-        normalized.get("limit").and_then(parse_usize_value)?;
+        normalized.get("limit").and_then(maybe_quoted_usize)?;
         let read: ReadFileArgs = serde_json::from_value(normalized).ok()?;
         if !(1..=max_lines).contains(&read.limit)
             || read.effective_line_limit() > max_lines
@@ -232,13 +233,6 @@ pub(crate) fn bounded_line_read_path(args: &Value, max_lines: usize) -> Option<S
         }
     }
     Some(path_args.path)
-}
-
-fn parse_usize_value(value: &Value) -> Option<usize> {
-    value
-        .as_u64()
-        .and_then(|n| usize::try_from(n).ok())
-        .or_else(|| value.as_str().and_then(|s| s.parse::<usize>().ok()))
 }
 
 fn has_explicit_limit(args: &Value) -> bool {
@@ -272,7 +266,7 @@ fn apply_spool_chunk_defaults(handler_args_json: &mut Value, raw_args: &Value) -
     let mut limit = SPOOL_CHUNK_DEFAULT_LIMIT_LINES;
 
     if let Some(obj) = handler_args_json.as_object_mut() {
-        offset = obj.get("offset").and_then(parse_usize_value).unwrap_or(1).max(1);
+        offset = obj.get("offset").and_then(maybe_quoted_usize).unwrap_or(1).max(1);
 
         let requested_limit = if has_explicit_limit(raw_args) {
             raw_args
@@ -281,7 +275,7 @@ fn apply_spool_chunk_defaults(handler_args_json: &mut Value, raw_args: &Value) -
                 .or_else(|| raw_args.get("page_size_lines"))
                 .or_else(|| raw_args.get("max_lines"))
                 .or_else(|| raw_args.get("chunk_lines"))
-                .and_then(parse_usize_value)
+                .and_then(maybe_quoted_usize)
                 .unwrap_or(SPOOL_CHUNK_DEFAULT_LIMIT_LINES)
         } else {
             SPOOL_CHUNK_DEFAULT_LIMIT_LINES

@@ -106,46 +106,25 @@ pub(crate) struct PendingPlanApproval {
 
 impl PlanningWorkflowSessionState {
     pub(crate) fn enter(&mut self, entry_source: PlanningEntrySource) {
-        self.recovery = Default::default();
-        self.interview_shown = false;
-        self.interview_pending = false;
-        self.turns = 0;
-        self.interview_cycles_completed = 0;
-        self.last_interview_cancelled = false;
-        self.entry_source = Some(entry_source);
-        self.budget_exhausted = false;
-        self.recovery_exhausted = false;
-        self.interview_denied = false;
-        self.plan_synthesis_retry_used = false;
-        self.empty_synthesis_salvage_used = false;
-        self.plan_validation_repair_reprompts = 0;
-        self.bounded_planning_follow_ups_pending = 0;
-        self.pseudo_tool_call_reprompts = 0;
-        self.previous_primary_agent = None;
-        self.fallback_primary_agent = None;
-        self.pending_approval = None;
-        self.plan_entry_agent_switch_pending = false;
-        self.recovery_input_pending = false;
-        self.execution_plan_rejection_pending = false;
+        *self = Self {
+            entry_source: Some(entry_source),
+            model_picker_opened: self.model_picker_opened,
+            automatic_plan_revisions: self.automatic_plan_revisions,
+            ..Self::default()
+        };
     }
 
     fn exit(&mut self) {
-        self.recovery = Default::default();
-        self.entry_source = None;
-        self.budget_exhausted = false;
-        self.recovery_exhausted = false;
-        self.interview_denied = false;
-        self.plan_synthesis_retry_used = false;
-        self.empty_synthesis_salvage_used = false;
-        self.plan_validation_repair_reprompts = 0;
-        self.bounded_planning_follow_ups_pending = 0;
-        self.pseudo_tool_call_reprompts = 0;
-        self.previous_primary_agent = None;
-        self.fallback_primary_agent = None;
-        self.pending_approval = None;
-        self.plan_entry_agent_switch_pending = false;
-        self.recovery_input_pending = false;
-        self.execution_plan_rejection_pending = false;
+        *self = Self {
+            interview_shown: self.interview_shown,
+            interview_pending: self.interview_pending,
+            turns: self.turns,
+            interview_cycles_completed: self.interview_cycles_completed,
+            last_interview_cancelled: self.last_interview_cancelled,
+            model_picker_opened: self.model_picker_opened,
+            automatic_plan_revisions: self.automatic_plan_revisions,
+            ..Self::default()
+        };
     }
 
     /// Leave Planning after the artifact/tracker handoff while retaining the

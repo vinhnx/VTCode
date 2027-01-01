@@ -55,31 +55,19 @@ impl ManifestStore {
     /// malformed, rather than erroring — the caller can fall back to scanning
     /// the event log.
     pub(crate) fn load_manifest(&self) -> Result<Option<SessionManifest>, SessionStoreError> {
-        let path = self.manifest_path();
-        let Some(bytes) = read_optional_private_file(&path)? else {
-            return Ok(None);
-        };
-        Ok(serde_json::from_slice(&bytes).ok())
+        read_optional_json(&self.manifest_path())
     }
 
     /// Load the turn index if it exists and is parseable.
     ///
     /// Returns `Ok(None)` when the file is missing or malformed.
     pub(crate) fn load_turn_index(&self) -> Result<Option<TurnIndex>, SessionStoreError> {
-        let path = self.turns_path();
-        let Some(bytes) = read_optional_private_file(&path)? else {
-            return Ok(None);
-        };
-        Ok(serde_json::from_slice(&bytes).ok())
+        read_optional_json(&self.turns_path())
     }
 
     /// Load a pending cap-rewrite marker when it is present and valid.
     pub(crate) fn load_pending_cap_rewrite(&self) -> Result<Option<PendingCapRewrite>, SessionStoreError> {
-        let path = self.pending_cap_rewrite_path();
-        let Some(bytes) = read_optional_private_file(&path)? else {
-            return Ok(None);
-        };
-        Ok(serde_json::from_slice(&bytes).ok())
+        read_optional_json(&self.pending_cap_rewrite_path())
     }
 
     /// Persist a cap-rewrite marker before replacing the canonical event file.
@@ -126,4 +114,9 @@ fn read_optional_private_file(path: &Path) -> Result<Option<Vec<u8>>, SessionSto
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(SessionStoreError::io(path.to_path_buf(), error)),
     }
+}
+
+/// `None` when the file is missing or is not a valid `T`.
+fn read_optional_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, SessionStoreError> {
+    Ok(read_optional_private_file(path)?.and_then(|bytes| serde_json::from_slice(&bytes).ok()))
 }

@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use vtcode_commons::serde_helpers::maybe_quoted_usize;
 
 pub const NEXT_CONTINUE_PROMPT: &str = "Still running — check again for more output.";
 pub const NEXT_READ_PROMPT: &str = "More output available — read the next chunk.";
@@ -71,7 +72,7 @@ impl ReadChunkContinuationArgs {
 
         // Byte-based continuation
         let offset_bytes = value.get(OFFSET_BYTES_KEY).and_then(Value::as_u64);
-        let page_size_bytes = value.get(PAGE_SIZE_BYTES_KEY).and_then(value_to_usize);
+        let page_size_bytes = value.get(PAGE_SIZE_BYTES_KEY).and_then(maybe_quoted_usize);
 
         if offset_bytes.is_some() || page_size_bytes.is_some() {
             return Some(Self {
@@ -87,12 +88,12 @@ impl ReadChunkContinuationArgs {
         let offset = value
             .get(OFFSET_KEY)
             .or_else(|| value.get(COMPACT_OFFSET_KEY))
-            .and_then(value_to_usize)?
+            .and_then(maybe_quoted_usize)?
             .max(1);
         let limit = value
             .get(LIMIT_KEY)
             .or_else(|| value.get(COMPACT_LIMIT_KEY))
-            .and_then(value_to_usize)
+            .and_then(maybe_quoted_usize)
             .unwrap_or(DEFAULT_NEXT_READ_LIMIT)
             .max(1);
         Some(Self {
@@ -136,13 +137,6 @@ pub(crate) fn read_chunk_progress_from_result(result: &Value) -> Option<(usize, 
         .get("next_read_args")
         .and_then(ReadChunkContinuationArgs::from_value)
         .map(|next_read_args| (next_read_args.offset, next_read_args.limit))
-}
-
-fn value_to_usize(value: &Value) -> Option<usize> {
-    value
-        .as_u64()
-        .and_then(|n| usize::try_from(n).ok())
-        .or_else(|| value.as_str().and_then(|s| s.parse::<usize>().ok()))
 }
 
 #[cfg(test)]

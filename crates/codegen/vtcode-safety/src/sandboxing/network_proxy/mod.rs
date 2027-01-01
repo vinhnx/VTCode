@@ -134,44 +134,29 @@ pub async fn start_proxy(policy: DomainPolicy) -> Result<NetworkProxy> {
         socks5: socks_listener.local_addr().context("SOCKS5 proxy local address")?,
     };
     let policy = Arc::new(policy);
-    let http_policy = Arc::clone(&policy);
-    let http_task = tokio::spawn(async move { serve_http(http_listener, http_policy).await });
-    let socks_task = tokio::spawn(async move { serve_socks(socks_listener, policy).await });
+    let http_task = tokio::spawn(serve("HTTP", http_listener, Arc::clone(&policy), handle_http));
+    let socks_task = tokio::spawn(serve("SOCKS5", socks_listener, policy, handle_socks));
     Ok(NetworkProxy { endpoints, http_task, socks_task })
 }
 
-async fn serve_http(listener: TcpListener, policy: Arc<DomainPolicy>) {
+/// Accept connections until the listener fails, each on its own task.
+async fn serve<H, F>(protocol: &'static str, listener: TcpListener, policy: Arc<DomainPolicy>, handle: H)
+where
+    H: Fn(TcpStream, Arc<DomainPolicy>) -> F,
+    F: Future<Output = Result<()>> + Send + 'static,
+{
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
-                let policy = Arc::clone(&policy);
+                let request = handle(stream, Arc::clone(&policy));
                 tokio::spawn(async move {
-                    if let Err(error) = handle_http(stream, policy).await {
-                        warn!(%error, "HTTP proxy request failed");
+                    if let Err(error) = request.await {
+                        warn!(%error, protocol, "proxy request failed");
                     }
                 });
             }
             Err(error) => {
-                warn!(%error, "HTTP proxy accept failed");
-                return;
-            }
-        }
-    }
-}
-
-async fn serve_socks(listener: TcpListener, policy: Arc<DomainPolicy>) {
-    loop {
-        match listener.accept().await {
-            Ok((stream, _)) => {
-                let policy = Arc::clone(&policy);
-                tokio::spawn(async move {
-                    if let Err(error) = handle_socks(stream, policy).await {
-                        warn!(%error, "SOCKS5 proxy request failed");
-                    }
-                });
-            }
-            Err(error) => {
-                warn!(%error, "SOCKS5 proxy accept failed");
+                warn!(%error, protocol, "proxy accept failed");
                 return;
             }
         }

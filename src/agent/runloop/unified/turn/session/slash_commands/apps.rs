@@ -385,16 +385,7 @@ impl EditorPreset {
     }
 
     fn from_value(value: &str) -> Option<Self> {
-        match value {
-            "auto" => Some(Self::Auto),
-            "vscode" => Some(Self::Vscode),
-            "zed" => Some(Self::Zed),
-            "neovim" => Some(Self::Neovim),
-            "vim" => Some(Self::Vim),
-            "sublime_text" => Some(Self::SublimeText),
-            "custom" => Some(Self::Custom),
-            _ => None,
-        }
+        EDITOR_PRESET_CHOICES.iter().copied().find(|preset| preset.value() == value)
     }
 
     fn default_command(self) -> Option<&'static str> {

@@ -57,21 +57,10 @@ impl TerminalModeState {
     /// [`crate::tui::core_tui::panic_hook`] state flag.
     #[cfg(unix)]
     fn enable_color_scheme_reports(&mut self, stderr: &mut io::Stderr) {
-        use std::io::Write as _;
+        use crate::tui::ui::tui::panic_hook::mark_color_scheme_reports_enabled;
         use vtcode_commons::ansi_codes::COLOR_SCHEME_REPORTS_ENABLE;
 
-        match stderr
-            .write_all(COLOR_SCHEME_REPORTS_ENABLE.as_bytes())
-            .and_then(|()| stderr.flush())
-        {
-            Ok(()) => {
-                crate::tui::ui::tui::panic_hook::mark_color_scheme_reports_enabled();
-                crate::tui::ui::tui::panic_hook::mark_terminal_modified();
-            }
-            Err(error) => {
-                tracing::debug!(%error, "failed to enable color-scheme change reports");
-            }
-        }
+        enable_reports(stderr, COLOR_SCHEME_REPORTS_ENABLE, mark_color_scheme_reports_enabled);
     }
 
     /// Enable unsolicited terminal visibility reports (`CSI ? 2033 h`).
@@ -82,21 +71,10 @@ impl TerminalModeState {
     /// disables the mode via the [`crate::tui::core_tui::panic_hook`] state flag.
     #[cfg(unix)]
     fn enable_visibility_reports(&mut self, stderr: &mut io::Stderr) {
-        use std::io::Write as _;
+        use crate::tui::ui::tui::panic_hook::mark_visibility_reports_enabled;
         use vtcode_commons::ansi_codes::VISIBILITY_REPORTS_ENABLE;
 
-        match stderr
-            .write_all(VISIBILITY_REPORTS_ENABLE.as_bytes())
-            .and_then(|()| stderr.flush())
-        {
-            Ok(()) => {
-                crate::tui::ui::tui::panic_hook::mark_visibility_reports_enabled();
-                crate::tui::ui::tui::panic_hook::mark_terminal_modified();
-            }
-            Err(error) => {
-                tracing::debug!(%error, "failed to enable terminal visibility reports");
-            }
-        }
+        enable_reports(stderr, VISIBILITY_REPORTS_ENABLE, mark_visibility_reports_enabled);
     }
 
     pub(super) fn push_keyboard_enhancement_flags(
@@ -227,4 +205,18 @@ pub(super) fn enable_terminal_modes(
 pub(super) fn restore_terminal_modes() -> Result<()> {
     crate::tui::ui::tui::panic_hook::restore_tui_keep_raw_mode()?;
     Ok(())
+}
+
+/// Switch on a terminal report mode, and record it for the restore path.
+#[cfg(unix)]
+fn enable_reports(stderr: &mut io::Stderr, sequence: &str, mark_enabled: fn()) {
+    use std::io::Write as _;
+
+    match stderr.write_all(sequence.as_bytes()).and_then(|()| stderr.flush()) {
+        Ok(()) => {
+            mark_enabled();
+            crate::tui::ui::tui::panic_hook::mark_terminal_modified();
+        }
+        Err(error) => tracing::debug!(%error, ?sequence, "failed to enable terminal reports"),
+    }
 }

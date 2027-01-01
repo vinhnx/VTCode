@@ -1,15 +1,14 @@
 //! Rollback-safe migration from the pre-XDG `~/.vtcode` layout.
 
 use std::ffi::OsStr;
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, anyhow};
 use serde::Serialize;
 
-use super::{VtCodePaths, create_private_new_file, ensure_migration_dir, ensure_private_dir, open_no_follow};
+use super::{VtCodePaths, ensure_migration_dir, ensure_private_dir, open_no_follow, unique_private_file};
 
 /// Performs one idempotent migration using an immutable path-policy snapshot.
 #[derive(Debug, Clone)]
@@ -479,7 +478,8 @@ fn copy_regular_file(source: &Path, destination: &Path, report: &mut MigrationRe
         .parent()
         .ok_or_else(|| anyhow!("migration destination {} has no parent", destination.display()))?;
     ensure_migration_dir(parent)?;
-    let (temporary, mut output) = unique_private_file(parent, destination.file_name().unwrap_or(OsStr::new("file")))?;
+    let (temporary, mut output) =
+        unique_private_file(parent, destination.file_name().unwrap_or(OsStr::new("file")), "migration")?;
     let mut input =
         open_no_follow(source).with_context(|| format!("could not safely open legacy file {}", source.display()))?;
     let result: Result<()> = (|| {
@@ -528,7 +528,8 @@ fn write_private_atomic(destination: &Path, contents: &[u8]) -> Result<()> {
         .parent()
         .ok_or_else(|| anyhow!("private file {} has no parent", destination.display()))?;
     ensure_private_dir(parent)?;
-    let (temporary, mut file) = unique_private_file(parent, destination.file_name().unwrap_or(OsStr::new("file")))?;
+    let (temporary, mut file) =
+        unique_private_file(parent, destination.file_name().unwrap_or(OsStr::new("file")), "migration")?;
     let result: io::Result<()> = (|| {
         file.write_all(contents)?;
         file.sync_all()?;
@@ -559,22 +560,6 @@ fn valid_migration_marker(path: &Path) -> io::Result<bool> {
     let mut contents = Vec::new();
     let _bytes_read = file.read_to_end(&mut contents)?;
     Ok(contents == b"legacy migration completed\n")
-}
-
-fn unique_private_file(parent: &Path, stem: &OsStr) -> Result<(PathBuf, File)> {
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or_default(|duration| duration.as_nanos());
-    let stem = stem.to_string_lossy();
-    for attempt in 0..32u8 {
-        let temporary = parent.join(format!(".{stem}.{}.{}.{}.migration", std::process::id(), timestamp, attempt));
-        match create_private_new_file(&temporary) {
-            Ok(file) => return Ok((temporary, file)),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error).with_context(|| format!("could not create {}", temporary.display())),
-        }
-    }
-    bail!("could not allocate a unique migration temporary file in {}", parent.display())
 }
 
 fn remove_temporary_file(path: &Path) {

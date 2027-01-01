@@ -238,13 +238,17 @@ pub(super) fn filled_surface(
 /// Strongest readable hover step: unlike resting fills, a state change must
 /// stay visible, so hover maximizes within its cap instead of minimizing.
 pub(super) fn hover_surface(background: Hsla, foreground: Hsla) -> Hsla {
-    for step in (4_u8..=HOVER_FILL_MAX_STEP).rev() {
-        let candidate = mix(background, foreground, f32::from(step) / 100.0);
-        if contrast_ratio(foreground, candidate) >= 4.5 {
-            return candidate;
-        }
-    }
-    background
+    strongest_step(background, foreground, foreground, 4..=HOVER_FILL_MAX_STEP)
+}
+
+/// The largest step from `base` toward `toward` that keeps `text` at WCAG AA,
+/// or `base` when none does.
+fn strongest_step(base: Hsla, toward: Hsla, text: Hsla, steps: std::ops::RangeInclusive<u8>) -> Hsla {
+    steps
+        .rev()
+        .map(|step| mix(base, toward, f32::from(step) / 100.0))
+        .find(|candidate| contrast_ratio(text, *candidate) >= 4.5)
+        .unwrap_or(base)
 }
 
 /// The shared hover tone for lists, menus, and chrome. It keeps the canvas
@@ -285,26 +289,14 @@ fn state_surface_past(background: Hsla, foreground: Hsla, state: Hsla, layer: Hs
 /// adds candidates to the scan, so it can never pick a shallower step than a
 /// narrower one: the rest -> hover -> press ramp never runs backwards.
 pub(super) fn primary_state_surface(accent: Hsla, toward: Hsla, text: Hsla, maximum_step: u8) -> Hsla {
-    for step in (1_u8..=maximum_step).rev() {
-        let candidate = mix(accent, toward, f32::from(step) / 100.0);
-        if contrast_ratio(text, candidate) >= 4.5 {
-            return candidate;
-        }
-    }
-    accent
+    strongest_step(accent, toward, text, 1..=maximum_step)
 }
 
 /// Strongest readable press step: one band deeper than hover so a press reads
 /// as a deeper state, never a repeat of resting. Shares hover's step range, so
 /// on palettes without headroom it degrades to exactly the hover fill.
 fn active_surface(background: Hsla, foreground: Hsla) -> Hsla {
-    for step in (4_u8..=ACTIVE_FILL_MAX_STEP).rev() {
-        let candidate = mix(background, foreground, f32::from(step) / 100.0);
-        if contrast_ratio(foreground, candidate) >= 4.5 {
-            return candidate;
-        }
-    }
-    background
+    strongest_step(background, foreground, foreground, 4..=ACTIVE_FILL_MAX_STEP)
 }
 
 pub(super) fn apply_unified_hover_surface(colors: &mut ThemeColor) {
