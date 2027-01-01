@@ -31,6 +31,13 @@ struct NativeRoots {
     executable_dir: PathBuf,
 }
 
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "windows")),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "macOS and Windows look up system folders, which can fail"
+    )
+)]
 fn native_roots(
     #[cfg_attr(
         target_os = "windows",

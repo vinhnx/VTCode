@@ -170,9 +170,10 @@ fn primary_rules(profile: &SeccompProfile) -> Result<BTreeMap<i64, Vec<SeccompRu
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
 
     for name in profile.blocked_syscalls() {
-        match syscall_number(name) {
-            Some(nr) => insert_rule(&mut rules, nr, unconditional_rule()?),
-            None => tracing::debug!(syscall = %name, "syscall absent on this architecture; not blocking"),
+        if let Some(nr) = syscall_number(name) {
+            insert_rule(&mut rules, nr, unconditional_rule()?);
+        } else {
+            tracing::debug!(syscall = %name, "syscall absent on this architecture; not blocking");
         }
     }
 
@@ -236,6 +237,10 @@ fn set_no_new_privs() -> Result<()> {
     nix::sys::prctl::set_no_new_privs().map_err(|error| anyhow!("PR_SET_NO_NEW_PRIVS failed: {error}"))
 }
 
+#[cfg_attr(
+    any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "riscv64"),
+    expect(clippy::unnecessary_wraps, reason = "other architectures have no seccomp target")
+)]
 fn target_arch() -> Option<TargetArch> {
     #[cfg(target_arch = "x86_64")]
     {

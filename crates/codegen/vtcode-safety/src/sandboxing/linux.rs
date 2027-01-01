@@ -271,7 +271,7 @@ fn compute_read_rule_paths(policy: &SandboxPolicy, policy_cwd: &Path) -> Result<
     {
         roots.push(home);
     }
-    let mut grants = enumerate_read_grants(&roots, &exclusions)?;
+    let mut grants = enumerate_read_grants(&roots, &exclusions);
     restrict_dev_grants(&mut grants);
     if grants.len() > MAX_LANDLOCK_RULES {
         bail!(
@@ -315,7 +315,7 @@ fn path_within(path: &Path, ancestor: &Path) -> bool {
 /// `O_PATH`, which follows symlinks, so a grant on a link is a grant on its
 /// target — and an ancestor grant would re-admit the excluded subtree beneath
 /// it, since Landlock allows access granted by any ancestor rule).
-fn enumerate_read_grants(roots: &[PathBuf], sensitive: &[PathBuf]) -> Result<Vec<PathBuf>> {
+fn enumerate_read_grants(roots: &[PathBuf], sensitive: &[PathBuf]) -> Vec<PathBuf> {
     let mut grants = Vec::new();
     let mut queued: HashSet<PathBuf> = HashSet::new();
     let mut queue: VecDeque<PathBuf> = VecDeque::new();
@@ -359,7 +359,7 @@ fn enumerate_read_grants(roots: &[PathBuf], sensitive: &[PathBuf]) -> Result<Vec
             }
         }
     }
-    Ok(grants)
+    grants
 }
 
 /// Compute the write-grant rule paths for `policy`.
@@ -404,7 +404,7 @@ mod tests {
             root.join(".npmrc"),
             root.join("deep/with/.config/gcloud"),
         ];
-        let grants = sorted(enumerate_read_grants(&[root.to_path_buf()], &sensitive).unwrap());
+        let grants = sorted(enumerate_read_grants(&[root.to_path_buf()], &sensitive));
 
         assert!(grants.iter().any(|g| g.ends_with("src")), "wholesale dir grant: {grants:?}");
         assert!(grants.iter().any(|g| g.ends_with("readme.md")));
@@ -429,7 +429,7 @@ mod tests {
         std::os::unix::fs::symlink(root.join("work"), root.join("work-link")).unwrap();
 
         let sensitive = vec![root.join(".ssh")];
-        let grants = sorted(enumerate_read_grants(&[root.to_path_buf()], &sensitive).unwrap());
+        let grants = sorted(enumerate_read_grants(&[root.to_path_buf()], &sensitive));
 
         assert!(
             !grants.iter().any(|g| g.ends_with("ssh-link")),
@@ -455,7 +455,7 @@ mod tests {
         std::os::unix::fs::symlink(root.join("work"), root.join("work-link")).unwrap();
 
         let sensitive = vec![root.join(".ssh")];
-        let grants = sorted(enumerate_read_grants(&[root.to_path_buf()], &sensitive).unwrap());
+        let grants = sorted(enumerate_read_grants(&[root.to_path_buf()], &sensitive));
 
         assert!(
             !grants.iter().any(|g| g.ends_with("root-link") || g.ends_with("parent-link")),
