@@ -1,9 +1,9 @@
 {
   "dependencies": {
-    "@openai/codex-security": "^0.12.1"
+    "@openai/codex-security": "^0.17.0"
   },
   "devDependencies": {
-    "markdownlint-cli2": "0.24.2"
+    "markdownlint-cli2": "0.25.0"
   },
   "overrides": {
     "fast-uri": "^3.1.9",
