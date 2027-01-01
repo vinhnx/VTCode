@@ -649,6 +649,10 @@ async fn planner_and_replanner_see_the_projects_files() {
             "{system}"
         );
         assert!(system.contains("may also name a branch that the task asks to create"), "{system}");
+        assert!(
+            system.contains("If the line says `more branches not listed`, a branch that the task names"),
+            "{system}"
+        );
         // A plan that guessed a file's role from its name had it deleted.
         assert!(system.contains("A file name does not show what the file is for"), "{system}");
         assert!(system.contains("unless the user's request names it"), "{system}");

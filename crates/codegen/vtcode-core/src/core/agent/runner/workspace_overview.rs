@@ -138,6 +138,18 @@ mod tests {
         let expected = "\nGit: on branch docs, which has no commits. Branches: heads/release/1, trunk\n";
         assert!(overview.contains(expected), "{overview}");
 
+        // The guidance quotes this marker: a branch may exist without being listed.
+        let many: Vec<String> = (0..40).map(|index| format!("a/{index}")).collect();
+        for branch in &many {
+            git(&["branch", branch, "trunk"]);
+        }
+        let overview = render_overview(dir.path());
+        assert!(!overview.contains(", trunk") && overview.contains(" (more branches not listed)\n"), "{overview}");
+        for branch in &many {
+            git(&["branch", "-q", "-D", branch]);
+        }
+        assert!(!render_overview(dir.path()).contains("more branches"));
+
         git(&["checkout", "-q", "--detach", "trunk"]);
         git(&["branch", "-q", "-D", "release/1", "trunk"]);
         let overview = render_overview(dir.path());
