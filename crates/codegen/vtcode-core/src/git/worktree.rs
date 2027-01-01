@@ -6,6 +6,7 @@
 
 use anyhow::{Context, Result, anyhow};
 use fs2::FileExt;
+use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -40,6 +41,21 @@ pub(super) fn git_command_at(directory: &Path) -> Result<((), Command)> {
     let mut command = Command::new("git");
     command.current_dir(directory);
     Ok(((), command))
+}
+
+// ─── WorktreeInfo ────────────────────────────────────────────────────────────
+
+/// Information about a discovered worktree.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WorktreeInfo {
+    /// The worktree name (directory name under `.vtcode/worktrees/`).
+    pub name: String,
+    /// Absolute path to the worktree working directory.
+    pub(crate) path: PathBuf,
+    /// The HEAD commit hash of the worktree.
+    pub head: Option<String>,
+    /// Whether the worktree has uncommitted changes.
+    pub is_dirty: bool,
 }
 
 // ─── WorktreeManager ─────────────────────────────────────────────────────────
@@ -121,7 +137,7 @@ impl WorktreeManager {
             .with_context(|| format!("revalidate created worktree {}", worktree_path.display()))?;
         let result = self.apply_current_snapshot(&workspace_root, &worktree_path);
         if let Err(error) = result {
-            if let Err(cleanup_error) = self.remove_locked(&workspace_root, &sanitized) {
+            if let Err(cleanup_error) = self.remove_locked(&workspace_root, &sanitized, true) {
                 tracing::debug!(
                     error = %cleanup_error,
                     worktree = %sanitized,
@@ -243,16 +259,112 @@ impl WorktreeManager {
         Err(anyhow!("handle-bound worktree snapshots are unavailable on this platform"))
     }
 
+    /// List all worktrees managed by this instance (under `.vtcode/worktrees/`).
+    pub fn list(&self) -> Result<Vec<WorktreeInfo>> {
+        let (_lock, workspace_root) = self.acquire_operation_lock()?;
+        self.list_locked(&workspace_root)
+    }
+
+    fn list_locked(&self, workspace_root: &Path) -> Result<Vec<WorktreeInfo>> {
+        let Some(worktrees_dir) = self.validate_worktrees_dir_at(workspace_root)? else {
+            return Ok(Vec::new());
+        };
+
+        let (_workspace_handle, mut command) = git_command_at(workspace_root)?;
+        let output = command
+            .args(["worktree", "list", "--porcelain"])
+            .output()
+            .context("Failed to run git worktree list")?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(anyhow!("git worktree list failed: {}", stderr.trim()));
+        }
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut worktrees = Vec::new();
+        let mut current_path: Option<PathBuf> = None;
+        let mut current_head: Option<String> = None;
+
+        /// Build a WorktreeInfo if the path is under the managed directory.
+        fn try_build_info(path: PathBuf, head: &mut Option<String>, managed_dir: &Path) -> Option<WorktreeInfo> {
+            if !path.starts_with(managed_dir) {
+                return None;
+            }
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            Some(WorktreeInfo { name, path, head: head.take(), is_dirty: false })
+        }
+
+        for line in stdout.lines() {
+            if let Some(rest) = line.strip_prefix("worktree ") {
+                // If we have a pending entry, check if it's managed
+                if let Some(path) = current_path.take() {
+                    if let Some(info) = try_build_info(path, &mut current_head, &worktrees_dir) {
+                        worktrees.push(info);
+                    }
+                }
+                current_path = Some(PathBuf::from(rest));
+                current_head = None;
+            } else if let Some(rest) = line.strip_prefix("HEAD ") {
+                current_head = Some(rest.to_string());
+            } else if line == "detached" {
+                // Detached HEAD state, head already set
+            }
+        }
+
+        // Handle last entry
+        if let Some(path) = current_path {
+            if let Some(info) = try_build_info(path, &mut current_head, &worktrees_dir) {
+                worktrees.push(info);
+            }
+        }
+
+        // Check dirty status for each worktree
+        for wt in &mut worktrees {
+            let relative = wt
+                .path
+                .strip_prefix(workspace_root)
+                .with_context(|| format!("worktree path escapes workspace: {}", wt.path.display()))?;
+            bound_file::validate_directory_beneath(workspace_root, relative)
+                .with_context(|| format!("revalidate listed worktree {}", wt.path.display()))?;
+            let (_worktree_handle, mut command) =
+                git_command_at(&wt.path).with_context(|| format!("open listed worktree {}", wt.path.display()))?;
+            let output = command
+                .args(["status", "--porcelain"])
+                .output()
+                .with_context(|| format!("inspect worktree status {}", wt.path.display()))?;
+            if !output.status.success() {
+                return Err(anyhow!(
+                    "git status failed for {}: {}",
+                    wt.path.display(),
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+            wt.is_dirty = !output.stdout.is_empty();
+        }
+
+        Ok(worktrees)
+    }
+
+    /// Remove a worktree by name. Runs `git worktree remove` with `--force`
+    /// to handle worktrees with modified tracked files. Use
+    /// [`Self::remove_disposable`] for agent-owned scratch worktrees whose
+    /// untracked output must never block cleanup.
+    pub fn remove(&self, name: &str) -> Result<()> {
+        let (_lock, workspace_root) = self.acquire_operation_lock()?;
+        self.remove_locked(&workspace_root, name, false)
+    }
+
     /// Remove a disposable managed worktree, including untracked files
     /// (double `--force`). Only for worktrees the caller owns outright
     /// (eval attempts, post-merge reconciler cleanup, snapshot rollback) —
     /// never for user-facing removal where untracked files may matter.
     pub fn remove_disposable(&self, name: &str) -> Result<()> {
         let (_lock, workspace_root) = self.acquire_operation_lock()?;
-        self.remove_locked(&workspace_root, name)
+        self.remove_locked(&workspace_root, name, true)
     }
 
-    fn remove_locked(&self, workspace_root: &Path, name: &str) -> Result<()> {
+    fn remove_locked(&self, workspace_root: &Path, name: &str, disposable: bool) -> Result<()> {
         let sanitized = sanitize_worktree_name(name);
         if sanitized.is_empty() {
             return Err(anyhow!("Worktree name cannot be empty after sanitization"));
@@ -281,9 +393,16 @@ impl WorktreeManager {
             .with_context(|| format!("revalidate managed worktree directory {}", worktrees_dir.display()))?;
 
         let (_worktrees_handle, mut command) = git_command_at(&worktrees_dir)?;
-        // One --force overrides modified tracked files, a second untracked files.
+        // One --force overrides modified tracked files; a second is
+        // required for untracked files and is reserved for disposable
+        // removals (see `remove_disposable`).
+        let mut remove_args: Vec<&str> = vec!["worktree", "remove", "--force"];
+        if disposable {
+            remove_args.push("--force");
+        }
+        remove_args.push(&sanitized);
         let output = command
-            .args(["worktree", "remove", "--force", "--force", &sanitized])
+            .args(&remove_args)
             .output()
             .context("Failed to run git worktree remove")?;
 
@@ -436,6 +555,21 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn create_then_list_returns_managed_worktree() {
+        let repo = init_temp_git_repo();
+        let mgr = manager_for(&repo);
+
+        let path = mgr.create("loop-a").expect("create");
+        assert!(path.exists(), "worktree directory must exist after create");
+
+        let worktrees = mgr.list().expect("list");
+        let found = worktrees.iter().find(|w| w.name == "loop-a");
+        assert!(found.is_some(), "created worktree should be listed");
+        assert_eq!(found.unwrap().path, path);
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn create_is_idempotency_safe() {
         let repo = init_temp_git_repo();
         let mgr = manager_for(&repo);
@@ -443,23 +577,6 @@ mod tests {
 
         let err = mgr.create("loop-b");
         assert!(err.is_err(), "re-creating an existing worktree must fail");
-    }
-
-    /// Disposable removal (eval attempts, reconciler cleanup) must succeed
-    /// with untracked output present: the original eval cleanup failure
-    /// (`failed to delete ...: Directory not empty`) showed single-`--force`
-    /// removal is not reliable for agent scratch worktrees.
-    #[cfg(unix)]
-    #[test]
-    fn remove_disposable_succeeds_with_untracked_files_present() {
-        let repo = init_temp_git_repo();
-        let mgr = manager_for(&repo);
-        let path = mgr.create("loop-dirty").expect("create");
-        std::fs::write(path.join("untracked-output.txt"), "leftover\n").expect("write untracked file");
-
-        mgr.remove_disposable("loop-dirty")
-            .expect("disposable remove must override untracked files");
-        assert!(!path.exists(), "worktree directory must be gone after disposable remove");
     }
 
     #[cfg(unix)]
@@ -477,7 +594,7 @@ mod tests {
             std::fs::read_to_string(path.join("nested").join("fixture.txt")).expect("read untracked snapshot"),
             "untracked\n"
         );
-        mgr.remove_disposable("loop-snapshot").expect("remove snapshot");
+        mgr.remove("loop-snapshot").expect("remove snapshot");
     }
 
     /// Regression: the first eval run under concurrency died with
@@ -507,8 +624,25 @@ mod tests {
         }
         let mgr = manager_for(&repo);
         for index in 0..8 {
-            mgr.remove_disposable(&format!("loop-concurrent-{index}")).expect("cleanup");
+            mgr.remove(&format!("loop-concurrent-{index}")).expect("cleanup");
         }
+    }
+
+    /// Disposable removal (eval attempts, reconciler cleanup) must succeed
+    /// with untracked output present: the original eval cleanup failure
+    /// (`failed to delete ...: Directory not empty`) showed single-`--force`
+    /// removal is not reliable for agent scratch worktrees.
+    #[cfg(unix)]
+    #[test]
+    fn remove_disposable_succeeds_with_untracked_files_present() {
+        let repo = init_temp_git_repo();
+        let mgr = manager_for(&repo);
+        let path = mgr.create("loop-dirty").expect("create");
+        std::fs::write(path.join("untracked-output.txt"), "leftover\n").expect("write untracked file");
+
+        mgr.remove_disposable("loop-dirty")
+            .expect("disposable remove must override untracked files");
+        assert!(!path.exists(), "worktree directory must be gone after disposable remove");
     }
 
     #[cfg(unix)]
@@ -516,10 +650,13 @@ mod tests {
     fn remove_deletes_worktree_and_orphan_branch() {
         let repo = init_temp_git_repo();
         let mgr = manager_for(&repo);
-        let path = mgr.create("loop-c").expect("create");
+        mgr.create("loop-c").expect("create");
 
-        mgr.remove_disposable("loop-c").expect("remove");
-        assert!(!path.exists(), "worktree directory must be gone after removal");
+        mgr.remove("loop-c").expect("remove");
+        assert!(
+            mgr.list().expect("list").iter().all(|w| w.name != "loop-c"),
+            "worktree should no longer be listed after removal"
+        );
 
         // The orphan `loop/{name}` branch created by `create()` must be GC'd too.
         let branch_check = ProcCommand::new("git")
@@ -535,7 +672,7 @@ mod tests {
     fn remove_missing_worktree_errors() {
         let repo = init_temp_git_repo();
         let mgr = manager_for(&repo);
-        assert!(mgr.remove_disposable("does-not-exist").is_err(), "removing a non-existent worktree must error");
+        assert!(mgr.remove("does-not-exist").is_err(), "removing a non-existent worktree must error");
     }
 
     #[cfg(unix)]
@@ -551,7 +688,7 @@ mod tests {
         let mgr = manager_for(&repo);
 
         assert!(mgr.create("loop-symlink").is_err());
-        assert!(mgr.remove_disposable("loop-symlink").is_err());
+        assert!(mgr.list().is_err());
         assert!(
             std::fs::read_dir(outside.path())
                 .expect("read outside directory")

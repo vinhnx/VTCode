@@ -3,8 +3,9 @@
 //! `vtcode-core::tools::tool_intent` owns intent classification for dispatch,
 //! security, and execution. The probes here are the pure JSON subset a
 //! transcript needs to route display — session-action routing for the
-//! exec-session labels ([`crate::tool_headlines`]) — so crates
-//! below `vtcode-core` share them instead of mirroring them. Core re-exports the probes, so every existing import path keeps
+//! exec-session labels ([`crate::tool_headlines`]) — so the desktop app,
+//! which must not depend on `vtcode-core`, shares them instead of mirroring
+//! them. Core re-exports the probes, so every existing import path keeps
 //! working and dispatch call sites are untouched.
 
 use std::path::Path;

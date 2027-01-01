@@ -13,13 +13,17 @@ directly from the TUI.
 ```text
 /local                          Open interactive server manager
 /local status                   Check all local servers
-/local guide                    Check config, then set up a server
+/local guide                    Check config, explain setup, ask CLI or Desktop
 /local start ollama             Start a specific server
 /local troubleshoot             Diagnose issues
 ```
 
 `/local guide` is the interactive entry point: it probes each backend, prints what is missing,
-then opens the server manager. Use `/local status` for live server state.
+then asks whether to continue in the CLI (`/local`) or in **VT Code Desktop → Settings → Local
+Models**. The Desktop choice opens the app directly on that tab via a
+`vtcode://settings/local-models` link. Both surfaces render the same setup catalog, so install
+commands, model downloads, endpoints, and environment variables cannot drift. The Desktop
+settings section is a static guide; use `/local status` for live server state.
 
 ## Supported Providers
 
@@ -368,7 +372,7 @@ Opens an inline modal showing all providers with status. Select a provider to se
 /local stop ollama                     Stop Ollama
 /local configure                       Show setup steps and env vars for all backends
 /local configure llamacpp              Show llama.cpp setup and config
-/local guide [provider]                Check config and open the server manager
+/local guide [provider]                Check config and choose CLI or Desktop setup
 /local troubleshoot                    Diagnose all servers
 /local troubleshoot ollama             Diagnose Ollama
 ```

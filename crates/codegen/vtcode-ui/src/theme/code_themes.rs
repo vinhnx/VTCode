@@ -1,7 +1,7 @@
-//! Code themes: the syntax palettes offered by VT Code.
+//! Code themes: the syntax palettes offered by the CLI and the desktop app.
 //!
-//! One color per syntax role, which becomes a set of TextMate
-//! scopes. The source colors are
+//! One color per syntax role, so the CLI can turn a theme into TextMate scopes
+//! and the desktop app into its editor's highlight names. The source colors are
 //! the published ones (see `THIRD-PARTY-NOTICES`); text that is too faint for
 //! WCAG AA on the theme's own background is shaded when the catalog is built.
 
@@ -18,21 +18,21 @@ pub const AUTO_CODE_THEME: &str = "auto";
 /// The colors of a code theme, by syntax role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CodeThemeColors {
-    pub(crate) background: RgbColor,
-    pub(crate) foreground: RgbColor,
-    pub(crate) comment: RgbColor,
-    pub(crate) keyword: RgbColor,
-    pub(crate) string: RgbColor,
-    pub(crate) number: RgbColor,
-    pub(crate) constant: RgbColor,
-    pub(crate) function: RgbColor,
-    pub(crate) type_name: RgbColor,
-    pub(crate) variable: RgbColor,
-    pub(crate) property: RgbColor,
-    pub(crate) operator: RgbColor,
-    pub(crate) punctuation: RgbColor,
-    pub(crate) tag: RgbColor,
-    pub(crate) attribute: RgbColor,
+    pub background: RgbColor,
+    pub foreground: RgbColor,
+    pub comment: RgbColor,
+    pub keyword: RgbColor,
+    pub string: RgbColor,
+    pub number: RgbColor,
+    pub constant: RgbColor,
+    pub function: RgbColor,
+    pub type_name: RgbColor,
+    pub variable: RgbColor,
+    pub property: RgbColor,
+    pub operator: RgbColor,
+    pub punctuation: RgbColor,
+    pub tag: RgbColor,
+    pub attribute: RgbColor,
 }
 
 /// A selectable code theme.
@@ -42,7 +42,7 @@ pub struct CodeTheme {
     pub label: &'static str,
     /// Made for a light background.
     pub light: bool,
-    pub(crate) colors: CodeThemeColors,
+    pub colors: CodeThemeColors,
 }
 
 /// Every code theme, light ones first.

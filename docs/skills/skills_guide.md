@@ -155,8 +155,8 @@ VT Code also exposes the interactive slash-command surface as skills.
 ## Bundled Skills Consent
 
 VT Code ships three bundled skills (`cmd-review`, `skill-creator`, `skill-installer`) inside the binary and
-extracts them to `<data-dir>/skills/.system` only after you allow it. The first-run wizard asks
-once and records the answer as `skills.bundled.enabled` in your user
+extracts them to `<data-dir>/skills/.system` only after you allow it. The CLI first-run wizard and the Desktop
+consent card ask the same question once and record the answer as `skills.bundled.enabled` in your user
 configuration; MCP servers are never installed automatically.
 
 - While the key is unset, nothing is installed. Caches written by releases before ask-first consent keep

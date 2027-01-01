@@ -31,6 +31,9 @@ pub struct DotConfig {
     /// Per-workspace approvals for workspace-controlled lifecycle hooks.
     #[serde(default)]
     pub(crate) lifecycle_hook_approvals: HashMap<String, LifecycleHookApprovalRecord>,
+    /// Desktop install-suggestion display state.
+    #[serde(default)]
+    pub desktop_notice: DesktopNoticeStore,
 }
 
 /// User preference settings for the application.
@@ -105,11 +108,11 @@ pub struct WorkspaceTrustRecord {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceTrustEntry {
     /// Canonical workspace path used as the store key.
-    pub(crate) workspace: String,
+    pub workspace: String,
     /// Trust level assigned to the workspace.
-    pub(crate) level: WorkspaceTrustLevel,
+    pub level: WorkspaceTrustLevel,
     /// Unix timestamp when trust was granted.
-    pub(crate) trusted_at: u64,
+    pub trusted_at: u64,
 }
 
 /// Per-workspace approval record for workspace-controlled lifecycle hooks.
@@ -124,6 +127,14 @@ pub struct LifecycleHookApprovalRecord {
     pub config_digest: String,
     /// Unix timestamp when the approval was granted.
     pub(crate) approved_at: u64,
+}
+
+/// Display state for the desktop install suggestion (shown at most once per day).
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct DesktopNoticeStore {
+    /// Unix timestamp of when the suggestion was last shown, if ever.
+    #[serde(default)]
+    pub last_shown_unix_secs: Option<u64>,
 }
 
 /// Configuration for an individual LLM provider.
@@ -182,6 +193,7 @@ impl Default for DotConfig {
             ui: UiConfig::default(),
             workspace_trust: WorkspaceTrustStore::default(),
             lifecycle_hook_approvals: HashMap::new(),
+            desktop_notice: DesktopNoticeStore::default(),
         }
     }
 }

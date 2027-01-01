@@ -32,7 +32,7 @@ use nix::sys::signal::{self, Signal};
 use nix::unistd::{self, Pid};
 
 /// Default grace period for graceful termination (milliseconds).
-pub(crate) const DEFAULT_GRACEFUL_TIMEOUT_MS: u64 = 500;
+pub const DEFAULT_GRACEFUL_TIMEOUT_MS: u64 = 500;
 
 /// Signal to send when killing process groups.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -68,7 +68,7 @@ fn nix_err_to_io(err: Errno) -> io::Error {
 /// This is useful for spawning background processes that should not receive
 /// signals from the controlling terminal.
 #[cfg(unix)]
-pub(crate) fn detach_from_tty() -> io::Result<()> {
+pub fn detach_from_tty() -> io::Result<()> {
     match unistd::setsid() {
         Ok(_) => Ok(()),
         // EPERM means we're already a session leader, fall back to setpgid.
@@ -87,7 +87,7 @@ pub fn detach_from_tty() -> io::Result<()> {
 ///
 /// Intended for use in `pre_exec` so the child becomes the group leader.
 #[cfg(unix)]
-pub(crate) fn set_process_group() -> io::Result<()> {
+pub fn set_process_group() -> io::Result<()> {
     unistd::setpgid(Pid::from_raw(0), Pid::from_raw(0)).map_err(nix_err_to_io)
 }
 
@@ -107,7 +107,7 @@ pub fn kill_process_group_by_pid(pid: u32) -> io::Result<()> {
 
 /// Kill the process group for the given PID with a specific signal.
 #[cfg(unix)]
-pub(crate) fn kill_process_group_by_pid_with_signal(pid: u32, signal: KillSignal) -> io::Result<()> {
+pub fn kill_process_group_by_pid_with_signal(pid: u32, signal: KillSignal) -> io::Result<()> {
     use std::io::ErrorKind;
 
     let target_pid = Pid::from_raw(pid as libc::pid_t);
@@ -270,7 +270,7 @@ pub fn is_process_running(_pid: u32) -> bool {
 /// * `initial_signal` - Signal to try first (SIGINT, SIGTERM)
 /// * `grace_period` - How long to wait before SIGKILL
 #[cfg(unix)]
-pub(crate) fn graceful_kill_process_group(
+pub fn graceful_kill_process_group(
     pid: u32,
     initial_signal: KillSignal,
     grace_period: std::time::Duration,

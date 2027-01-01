@@ -354,7 +354,7 @@ async fn terminal_planning_rejection_retains_draft_and_rearms_explicit_retry() {
 
     // Session session-vtcode-20261101T022006Z_758272-55771: the in-turn repair
     // budget burned out, the terminal rejection showed the draft through
-    // renderer lines only (invisible in the event log), and every `retry` re-hit
+    // renderer lines only (invisible in desktop), and every `retry` re-hit
     // the exhausted budget and terminally rejected the first invalid draft
     // again with the identical error.
     let mut backing = TestTurnProcessingBacking::new().await;
@@ -380,7 +380,7 @@ async fn terminal_planning_rejection_retains_draft_and_rearms_explicit_retry() {
 
     // The rejected draft must be retained for the explicit retry: recovery
     // snapshot (model context and forensics) plus canonical thread events
-    // (whose readers never see renderer lines).
+    // (desktop transcript, which never sees renderer lines).
     assert_eq!(ctx.plan_session.recovery.outcome, PlanningOutcome::AwaitingInput);
     assert!(
         ctx.plan_session.recovery.input_prompt_shown,

@@ -263,17 +263,19 @@ missing sources do not fail the handoff) and write `retention-pin.json` under th
 retention cannot evict forensics while the blocker is unresolved. Resolving the archive unpins only when no other
 unresolved archive still references that session.
 
-## Setup repairs share one core
+## Setup repairs share one core across CLI and Desktop
 
 `unified/setup_repairs.rs` owns detection (`compute_setup_repairs`) and direct apply for bypassed-wizard config
 (missing/broken workspace file, unknown provider, invalid model, missing key, unasked consent). The CLI `/doctor`
-repairs section and the `/config` "Diagnose & fix setup" launcher (submits `/doctor` via the palette redirect) are thin renderers over it. Picker and secret kinds route
+repairs section, the `/config` "Diagnose & fix setup" launcher (submits `/doctor` via the palette redirect), and the
+desktop `diagnostics/checkup` + `diagnostics/apply` methods are thin renderers over it. Picker and secret kinds route
 to native UI and must never reach `apply_setup_repair`, which bails on them. Detection fails closed (unknown states
 yield no repairs); file repairs skip symlinks and explicit-override sessions.
 
 ## First-run wizard commits last and flags stay session-only
 
-`maybe_run_first_run_setup` gates on an explicit provider choice in the *workspace* layer only , not on choices in the user layer or the mere existence of a user
+`maybe_run_first_run_setup` gates on an explicit provider choice in the *workspace* layer only (the same
+signal Desktop receives as `setupCompleted`), not on choices in the user layer or the mere existence of a user
 config file: a user-layer provider is the wizard's preselected suggestion for a fresh workspace, never a
 suppressor. The auxiliary `config.toml` `[preferences]` provider/model is not a default layer either — startup
 migrates a legacy non-default choice into the canonical user layer once and clears it, and the `/model` picker

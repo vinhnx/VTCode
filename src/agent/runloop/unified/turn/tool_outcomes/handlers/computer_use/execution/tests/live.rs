@@ -72,13 +72,16 @@ async fn computer_use_turn_executes_over_real_container() {
     .unwrap();
     let report = super::super::super::report::turn_report_lines(&outcome).join("\n");
     assert!(!report.contains("base64"), "report must stay redacted");
-    let ComputerTurnOutcomeKind::Completed { results, summary } = outcome.kind else {
+    let ComputerTurnOutcomeKind::Completed { results, summary, preview } = outcome.kind else {
         panic!(
             "expected completion, got {:?}; build the image first: docker build --tag {} browser",
             outcome.kind,
             e2e_config().image,
         );
     };
+    let preview = preview.expect("completed turn with screenshots must carry a preview reference");
+    assert!(preview.uri.starts_with("computer-preview://"), "{}", preview.uri);
+    assert_eq!(preview.mime_type.as_deref(), Some("image/png"));
     assert_eq!(summary.action_count, 2);
     assert_eq!(summary.executed_units, 2);
     assert!(summary.review.is_none());
@@ -215,9 +218,10 @@ async fn computer_use_live_turn_executes_over_real_container() {
     .unwrap();
     let report = super::super::super::report::turn_report_lines(&outcome).join("\n");
     assert!(!report.contains("base64"), "report must stay redacted");
-    let ComputerTurnOutcomeKind::Completed { results, summary } = outcome.kind else {
+    let ComputerTurnOutcomeKind::Completed { results, summary, preview } = outcome.kind else {
         panic!("live turn must complete, got {:?}", outcome.kind);
     };
+    assert!(preview.is_some(), "live turn with screenshots must carry a preview reference");
     assert!(summary.executed_units >= 1, "live turn executed nothing: {summary:?}");
     assert!(
         matches!(summary.teardown, TeardownOutcome::Removed | TeardownOutcome::AlreadyGone),
@@ -361,7 +365,9 @@ async fn launch_failure_message_preserves_error_chain() {
     // "could not be canonicalized".
     use tokio_util::sync::CancellationToken;
 
-    let target = PathBuf::from("/nonexistent-cua-build-dir-xyz");
+    let target = ComputerUseTarget::Browser {
+        build_dir: PathBuf::from("/nonexistent-cua-build-dir-xyz"),
+    };
     let summary = NativeCallSummary {
         call_ids: vec!["call_1".to_string()],
         kinds: vec!["screenshot".to_string()],

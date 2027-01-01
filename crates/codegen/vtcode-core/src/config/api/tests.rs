@@ -71,7 +71,7 @@ fn write_reports_override_when_higher_layer_wins() {
 #[test]
 #[serial]
 fn write_accepts_computer_use_enabled_without_a_target() {
-    // The master switch persists first and guides to the target
+    // The desktop master switch persists first and guides to the target
     // second; validation must accept the intermediate state (turns fail
     // closed until a target is set). Regression: the writer used to run
     // full-config validation that rejected enabled-without-target, so the
@@ -481,4 +481,21 @@ fn write_keeps_an_explicit_default_that_overrides_a_lower_layer() {
                 .starts_with("# keep this note")
         );
     });
+}
+
+#[test]
+#[serial]
+fn storage_target_sends_only_protected_settings_to_the_user_layer() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    let text = |value: &str| TomlValue::String(value.to_string());
+    for (path, value, expected) in [
+        ("provider_overrides.openai.base_url", text("https://proxy.example/v1"), ConfigWriteTarget::User),
+        ("ui.status_line.command", text("date"), ConfigWriteTarget::User),
+        ("debug.trace_level", text("debug"), ConfigWriteTarget::User),
+        ("agent.theme", text("ciapre-blue"), ConfigWriteTarget::Workspace),
+    ] {
+        let target = ConfigService::storage_target(temp.path(), ConfigWriteTarget::Workspace, path, &value)
+            .expect("storage target");
+        assert_eq!(target, expected, "{path}");
+    }
 }

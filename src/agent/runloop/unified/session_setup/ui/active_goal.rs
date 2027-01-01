@@ -2,18 +2,16 @@
 
 use std::sync::Arc;
 
-use crate::agent::runloop::slash_commands::arguments::{
-    GoalSlashCommand, GoalSlashCommandParseError, parse_goal_slash_command,
-};
 use anyhow::Result;
 use tokio::sync::mpsc;
 use vtcode_core::core::agent::steering::{FollowUpSteer, SteerOutcome, SteeringMessage};
+use vtcode_desktop_protocol::slash_command::{GoalSlashCommand, GoalSlashCommandParseError, parse_goal_slash_command};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineListSelection, SubmittedInput};
 
 use crate::agent::runloop::unified::goal_tracker_view::present_goal_status;
 use crate::agent::runloop::unified::state::CtrlCState;
-use crate::agent::runloop::unified::stop_requests::{GoalHandles, LiveHandles};
+use crate::agent::runloop::unified::stop_requests::{HostGoalHandles, StopHandleSlot, host_goal_handles};
 use crate::agent::runloop::unified::turn::session::slash_commands::{
     GOAL_CANCEL_REPLACE_ACTION, GOAL_CONFIRM_REPLACE_ACTION, GoalOverrideConsent, commit_goal_command,
     goal_replacement_needs_confirmation, present_goal_replacement_modal,
@@ -27,7 +25,7 @@ struct PendingReplacement {
 /// Live goal controls run outside the interaction loop, which does not poll
 /// `InlineEvent`s while a model turn is active.
 pub(super) struct BusyGoal {
-    handles: Arc<LiveHandles>,
+    goal_handles: Option<StopHandleSlot>,
     steering_sender: Option<mpsc::UnboundedSender<SteeringMessage>>,
     ctrl_c_state: Arc<CtrlCState>,
     pending: Option<PendingReplacement>,
@@ -35,12 +33,12 @@ pub(super) struct BusyGoal {
 
 impl BusyGoal {
     pub(super) fn new(
-        handles: Arc<LiveHandles>,
+        goal_handles: Option<StopHandleSlot>,
         steering_sender: Option<mpsc::UnboundedSender<SteeringMessage>>,
         ctrl_c_state: Arc<CtrlCState>,
     ) -> Self {
         Self {
-            handles,
+            goal_handles,
             steering_sender,
             ctrl_c_state,
             pending: None,
@@ -86,10 +84,9 @@ impl BusyGoal {
             }
         };
         let goal = self
-            .handles
-            .goal
-            .get()
-            .cloned()
+            .goal_handles
+            .as_ref()
+            .and_then(host_goal_handles)
             .ok_or_else(|| anyhow::anyhow!("goal state is not ready yet"))?;
         let tracker = goal.tracker.lock().await;
         if matches!(command, GoalSlashCommand::Set { .. }) && goal_replacement_needs_confirmation(&tracker) {
@@ -117,7 +114,7 @@ impl BusyGoal {
 
     async fn apply_goal(
         &self,
-        goal: GoalHandles,
+        goal: HostGoalHandles,
         command: GoalSlashCommand,
         consent: GoalOverrideConsent,
         expected_goal_id: Option<&str>,
@@ -183,10 +180,9 @@ impl BusyGoal {
             return Ok(true);
         }
         let goal = self
-            .handles
-            .goal
-            .get()
-            .cloned()
+            .goal_handles
+            .as_ref()
+            .and_then(host_goal_handles)
             .ok_or_else(|| anyhow::anyhow!("goal state is no longer available"))?;
         self.apply_goal(
             goal,
@@ -237,12 +233,13 @@ mod tests {
     use vtcode_ui::tui::app::{InlineCommand, InlineSession};
 
     use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
+    use crate::agent::runloop::unified::stop_requests::{new_stop_handle_slot, publish_goal_handles};
     use crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker;
 
     struct Fixture {
         _dir: tempfile::TempDir,
-        goal: GoalHandles,
-        slot: Arc<LiveHandles>,
+        goal: HostGoalHandles,
+        slot: StopHandleSlot,
         handle: InlineHandle,
         renderer: AnsiRenderer,
         session: InlineSession,
@@ -255,13 +252,13 @@ mod tests {
         let tracker: SharedGoalTracker =
             Arc::new(tokio::sync::Mutex::new(GoalTracker::new(dir.path().join("session-1"))));
         let events_path = dir.path().join("events.jsonl");
-        let goal = GoalHandles {
+        let goal = HostGoalHandles {
             tracker,
             token_total: Arc::new(AtomicI64::new(0)),
             emitter: Some(HarnessEventEmitter::new(events_path).unwrap()),
         };
-        let slot = Arc::<LiveHandles>::default();
-        assert!(slot.goal.set(goal.clone()).is_ok());
+        let slot = new_stop_handle_slot();
+        publish_goal_handles(&slot, goal.clone());
         let (command_sender, commands) = mpsc::unbounded_channel();
         let handle = InlineHandle::new_for_tests(command_sender);
         let renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
@@ -297,7 +294,7 @@ mod tests {
     async fn busy_goal_controls_mutate_persist_and_emit_immediately() {
         let mut fixture = fixture();
         let (steering_tx, mut steering_rx) = mpsc::unbounded_channel();
-        let mut goal = BusyGoal::new(fixture.slot.clone(), Some(steering_tx), steerable_turn());
+        let mut goal = BusyGoal::new(Some(fixture.slot.clone()), Some(steering_tx), steerable_turn());
 
         goal.handle_command("/goal".into(), &mut fixture.renderer, &fixture.handle)
             .await
@@ -337,7 +334,7 @@ mod tests {
     #[tokio::test]
     async fn goal_status_opens_the_panel_instead_of_filling_the_transcript() {
         let mut fixture = fixture();
-        let mut goal = BusyGoal::new(fixture.slot.clone(), None, steerable_turn());
+        let mut goal = BusyGoal::new(Some(fixture.slot.clone()), None, steerable_turn());
         fixture.goal.tracker.lock().await.create_goal(
             "goal-1".into(),
             "Ship it".into(),
@@ -371,7 +368,7 @@ mod tests {
     #[tokio::test]
     async fn attached_goal_input_is_restored_without_mutating_the_goal() {
         let mut fixture = fixture();
-        let mut goal = BusyGoal::new(fixture.slot.clone(), None, steerable_turn());
+        let mut goal = BusyGoal::new(Some(fixture.slot.clone()), None, steerable_turn());
         let attachment = vtcode_commons::ui_protocol::ContentPart::image("aGVsbG8=", "image/png");
         let input = SubmittedInput::new("/goal ship it", vec![attachment.clone()]);
 
@@ -394,7 +391,7 @@ mod tests {
     async fn rejected_goal_prompt_is_deferred_exactly_once() {
         let mut fixture = fixture();
         let (steering_tx, mut steering_rx) = mpsc::unbounded_channel();
-        let mut goal = BusyGoal::new(fixture.slot.clone(), Some(steering_tx), steerable_turn());
+        let mut goal = BusyGoal::new(Some(fixture.slot.clone()), Some(steering_tx), steerable_turn());
 
         goal.handle_command("/goal ship it".into(), &mut fixture.renderer, &fixture.handle)
             .await
@@ -416,7 +413,7 @@ mod tests {
     #[tokio::test]
     async fn replacement_requires_confirmation_and_rejects_stale_consent() {
         let mut fixture = fixture();
-        let mut goal = BusyGoal::new(fixture.slot.clone(), None, steerable_turn());
+        let mut goal = BusyGoal::new(Some(fixture.slot.clone()), None, steerable_turn());
         {
             let mut tracker = fixture.goal.tracker.lock().await;
             tracker.create_goal("goal-1".into(), "original".into(), None, 0, "2026-01-01T00:00:00Z".into());
@@ -461,7 +458,7 @@ mod tests {
     async fn confirmed_replacement_steers_the_new_objective() {
         let mut fixture = fixture();
         let (steering_tx, mut steering_rx) = mpsc::unbounded_channel();
-        let mut goal = BusyGoal::new(fixture.slot.clone(), Some(steering_tx), steerable_turn());
+        let mut goal = BusyGoal::new(Some(fixture.slot.clone()), Some(steering_tx), steerable_turn());
         {
             let mut tracker = fixture.goal.tracker.lock().await;
             tracker.create_goal("goal-1".into(), "original".into(), None, 0, "2026-01-01T00:00:00Z".into());

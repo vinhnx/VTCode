@@ -22,6 +22,7 @@ use vtcode_ui::tui::app::{
     WizardStep,
 };
 
+use docs::FIELD_DOCS;
 use items::build_settings_items;
 pub(crate) use mutations::reload_state_from_disk;
 use mutations::{
@@ -105,6 +106,129 @@ pub(crate) struct SettingsApplyOutcome {
     pub(crate) saved: bool,
     /// Tone for the in-modal status strip (`None` maps to Success when saved).
     pub(crate) tone: Option<vtcode_commons::ui_protocol::InlineTone>,
+}
+
+/// CLI-owned metadata used by native clients to render the same `/config` catalog.
+#[derive(Clone, Debug)]
+pub(crate) struct DesktopConfigField {
+    pub(crate) path: String,
+    pub(crate) label: String,
+    pub(crate) type_name: String,
+    pub(crate) default_value: String,
+    pub(crate) description: String,
+    pub(crate) options: Vec<String>,
+    pub(crate) group: String,
+    pub(crate) group_description: String,
+    pub(crate) editable: bool,
+}
+
+/// Build the native client's catalog from the exact field docs and paths used by `/config`.
+pub(crate) fn desktop_config_catalog(config: &VTCodeConfig) -> Result<Vec<DesktopConfigField>> {
+    let draft = TomlValue::try_from(config.clone()).context("Failed to serialize effective configuration")?;
+    let mut fields = Vec::new();
+
+    for path in items::advanced_paths(&draft) {
+        // The native editor edits an array as one typed JSON value, matching its
+        // CLI behavior without inventing a second indexed-path writer.
+        if path.contains('[') || path.contains(']') {
+            continue;
+        }
+
+        let doc = FIELD_DOCS.lookup(&path);
+        let group = items::curated_group_for_path(&path);
+        let type_name = doc
+            .map(|entry| entry.type_name.clone())
+            .filter(|value| !value.is_empty())
+            .or_else(|| get_node(&draft, &path).map(config_value_type))
+            .unwrap_or_else(|| "documented setting".to_string());
+        let options = doc
+            .map(|entry| entry.options.clone())
+            .filter(|options| !options.is_empty())
+            .unwrap_or_else(|| {
+                get_node(&draft, &path)
+                    .and_then(TomlValue::as_str)
+                    .map(|current| mutations::resolve_cycle_options(Some(&draft), &path, current))
+                    .filter(|options| options.len() > 1)
+                    .unwrap_or_default()
+            });
+        let editable = items::path_is_editable(&path, &draft)
+            || (!items::is_schema_path(&path)
+                && get_node(&draft, &path).is_none()
+                && desktop_type_is_editable(&type_name));
+
+        fields.push(DesktopConfigField {
+            label: catalog_label(&path),
+            editable,
+            default_value: doc.map_or_else(String::new, |entry| entry.default_value.clone()),
+            description: doc.map_or_else(String::new, |entry| entry.description.clone()),
+            options,
+            group: group.map_or_else(|| "Advanced settings".to_string(), |group| group.title.to_string()),
+            group_description: group.map_or_else(
+                || "Search all documented CLI settings.".to_string(),
+                |group| group.description.to_string(),
+            ),
+            path,
+            type_name,
+        });
+    }
+
+    Ok(fields)
+}
+
+fn config_value_type(value: &TomlValue) -> String {
+    match value {
+        TomlValue::String(_) => "string",
+        TomlValue::Integer(_) => "integer",
+        TomlValue::Float(_) => "number",
+        TomlValue::Boolean(_) => "boolean",
+        TomlValue::Array(_) => "array",
+        TomlValue::Table(_) => "table",
+        TomlValue::Datetime(_) => "datetime",
+    }
+    .to_string()
+}
+
+fn desktop_type_is_editable(type_name: &str) -> bool {
+    let type_name = type_name.to_ascii_lowercase();
+    type_name
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .any(|token| {
+            matches!(
+                token,
+                "bool"
+                    | "boolean"
+                    | "int"
+                    | "integer"
+                    | "i8"
+                    | "i16"
+                    | "i32"
+                    | "i64"
+                    | "i128"
+                    | "u8"
+                    | "u16"
+                    | "u32"
+                    | "u64"
+                    | "u128"
+                    | "isize"
+                    | "usize"
+                    | "float"
+                    | "f32"
+                    | "f64"
+                    | "number"
+                    | "string"
+                    | "str"
+                    | "path"
+                    | "pathbuf"
+                    | "array"
+                    | "vec"
+                    | "list"
+                    | "table"
+                    | "object"
+                    | "map"
+                    | "hashmap"
+                    | "btreemap"
+            )
+        })
 }
 
 pub(crate) fn create_settings_palette_state(
@@ -522,6 +646,18 @@ pub(crate) fn resolve_settings_view_path(path: &str) -> String {
 
 /// Leaf names that say nothing without their section.
 const GENERIC_BOOL_LEAVES: &[&str] = &["Enabled", "Disabled", "Show", "Hide", "On", "Off"];
+
+/// Label for a flat catalog, where no heading names the section: a generic
+/// leaf carries its parent ("Zed Enabled").
+fn catalog_label(path: &str) -> String {
+    let leaf = items::advanced_label(path);
+    match path.rsplit_once('.') {
+        Some((parent, _)) if GENERIC_BOOL_LEAVES.contains(&leaf.as_str()) => {
+            format!("{} {leaf}", items::advanced_label(parent))
+        }
+        _ => leaf,
+    }
+}
 
 /// Human-readable label for a settings path, used in change feedback messages.
 ///

@@ -13,6 +13,12 @@ url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 [policy.crossterm]
 audit-as-crates-io = true
 
+[policy."gpui-component:1.0.0"]
+audit-as-crates-io = false
+
+[policy.mac-notification-sys]
+audit-as-crates-io = true
+
 [policy.openai-harmony]
 audit-as-crates-io = true
 
@@ -47,6 +53,9 @@ audit-as-crates-io = false
 audit-as-crates-io = false
 
 [policy.vtcode-core]
+audit-as-crates-io = false
+
+[policy.vtcode-desktop-protocol]
 audit-as-crates-io = false
 
 [policy.vtcode-diff]
@@ -94,12 +103,64 @@ audit-as-crates-io = false
 [policy.vtcode-webmcp]
 audit-as-crates-io = false
 
+[[exemptions.accesskit]]
+version = "0.24.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit]]
+version = "0.25.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_atspi_common]]
+version = "0.19.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_atspi_common]]
+version = "0.21.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_consumer]]
+version = "0.38.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_consumer]]
+version = "0.39.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_macos]]
+version = "0.26.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_macos]]
+version = "0.27.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_unix]]
+version = "0.22.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_unix]]
+version = "0.24.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_windows]]
+version = "0.34.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.accesskit_windows]]
+version = "0.35.3"
+criteria = "safe-to-deploy"
+
 [[exemptions.addr2line]]
 version = "0.25.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.aes]]
 version = "0.8.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.aes]]
+version = "0.9.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.agent-client-protocol]]
@@ -120,6 +181,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.aho-corasick]]
 version = "1.1.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.aligned]]
+version = "0.4.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.aligned-vec]]
+version = "0.6.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.alloca]]
@@ -182,6 +251,10 @@ criteria = "safe-to-deploy"
 version = "0.5.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.arbitrary]]
+version = "1.4.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.arboard]]
 version = "3.7.0"
 criteria = "safe-to-deploy"
@@ -190,8 +263,32 @@ criteria = "safe-to-deploy"
 version = "1.9.5"
 criteria = "safe-to-deploy"
 
+[[exemptions.arg_enum_proc_macro]]
+version = "0.3.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.arrayref]]
+version = "0.3.9"
+criteria = "safe-to-deploy"
+
+[[exemptions.arrayvec]]
+version = "0.7.8"
+criteria = "safe-to-deploy"
+
 [[exemptions.as-any]]
 version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.as-raw-xcb-connection]]
+version = "1.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.ashpd]]
+version = "0.13.13"
+criteria = "safe-to-deploy"
+
+[[exemptions.ashpd]]
+version = "0.14.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.assert-json-diff]]
@@ -210,8 +307,44 @@ criteria = "safe-to-run"
 version = "0.0.4"
 criteria = "safe-to-deploy"
 
+[[exemptions.async-broadcast]]
+version = "0.7.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.async-channel]]
 version = "2.5.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.async-executor]]
+version = "1.14.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.async-fs]]
+version = "2.2.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.async-io]]
+version = "2.6.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.async-lock]]
+version = "3.4.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.async-net]]
+version = "2.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.async-process]]
+version = "2.6.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.async-recursion]]
+version = "1.1.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.async-signal]]
+version = "0.2.14"
 criteria = "safe-to-deploy"
 
 [[exemptions.async-stream]]
@@ -230,12 +363,40 @@ criteria = "safe-to-deploy"
 version = "0.1.92"
 criteria = "safe-to-deploy"
 
+[[exemptions.atomic]]
+version = "0.5.3"
+criteria = "safe-to-deploy"
+
 [[exemptions.atomic-waker]]
 version = "1.1.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.atspi]]
+version = "0.29.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.atspi-common]]
+version = "0.13.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.atspi-proxies]]
+version = "0.13.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.autocfg]]
 version = "1.5.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.av-scenechange]]
+version = "0.14.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.av1-grain]]
+version = "0.2.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.avif-serialize]]
+version = "0.8.9"
 criteria = "safe-to-deploy"
 
 [[exemptions.aws-lc-rs]]
@@ -262,6 +423,10 @@ criteria = "safe-to-deploy"
 version = "0.3.76"
 criteria = "safe-to-deploy"
 
+[[exemptions.base62]]
+version = "2.2.6"
+criteria = "safe-to-deploy"
+
 [[exemptions.base64]]
 version = "0.23.1"
 criteria = "safe-to-deploy"
@@ -274,8 +439,16 @@ criteria = "safe-to-deploy"
 version = "1.3.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.bit_field]]
+version = "0.10.3"
+criteria = "safe-to-deploy"
+
 [[exemptions.bitflags]]
 version = "2.13.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.bitstream-io]]
+version = "4.10.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.block-buffer]]
@@ -288,6 +461,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.block-padding]]
 version = "0.3.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.block-padding]]
+version = "0.4.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.block2]]
+version = "0.5.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.blocking]]
@@ -314,6 +495,10 @@ criteria = "safe-to-deploy"
 version = "1.13.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.built]]
+version = "0.8.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.bumpalo]]
 version = "3.20.3"
 criteria = "safe-to-deploy"
@@ -330,12 +515,28 @@ criteria = "safe-to-deploy"
 version = "1.25.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.bytemuck_derive]]
+version = "1.12.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.byteorder-lite]]
 version = "0.1.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.bytes]]
 version = "1.12.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.c-enum]]
+version = "0.2.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.calloop]]
+version = "0.14.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.calloop-wayland-source]]
+version = "0.4.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.cast]]
@@ -352,6 +553,18 @@ criteria = "safe-to-deploy"
 
 [[exemptions.cbc]]
 version = "0.1.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.cbc]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.cbindgen]]
+version = "0.28.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.cbindgen]]
+version = "0.29.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.cc]]
@@ -390,6 +603,10 @@ criteria = "safe-to-deploy"
 version = "0.4.4"
 criteria = "safe-to-deploy"
 
+[[exemptions.cipher]]
+version = "0.5.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.clap]]
 version = "4.6.10"
 criteria = "safe-to-deploy"
@@ -424,6 +641,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.cmake]]
 version = "0.1.58"
+criteria = "safe-to-deploy"
+
+[[exemptions.cmov]]
+version = "0.5.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.codespan-reporting]]
+version = "0.13.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.color-eyre]]
@@ -466,8 +691,20 @@ criteria = "safe-to-deploy"
 version = "0.16.4"
 criteria = "safe-to-deploy"
 
+[[exemptions.console_error_panic_hook]]
+version = "0.1.7"
+criteria = "safe-to-deploy"
+
 [[exemptions.const-oid]]
 version = "0.10.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.const-random]]
+version = "0.1.18"
+criteria = "safe-to-deploy"
+
+[[exemptions.const-random-macro]]
+version = "0.1.16"
 criteria = "safe-to-deploy"
 
 [[exemptions.constant_time_eq]]
@@ -476,6 +713,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.convert_case]]
 version = "0.10.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.convert_case]]
+version = "0.11.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.cookie]]
@@ -492,6 +733,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.core-foundation]]
 version = "0.10.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.cosmic-text]]
+version = "0.19.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.cpubits]]
+version = "0.1.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.cpufeatures]]
@@ -530,6 +779,10 @@ criteria = "safe-to-deploy"
 version = "0.9.20"
 criteria = "safe-to-deploy"
 
+[[exemptions.crossbeam-queue]]
+version = "0.3.14"
+criteria = "safe-to-deploy"
+
 [[exemptions.crossbeam-utils]]
 version = "0.8.22"
 criteria = "safe-to-deploy"
@@ -556,6 +809,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.csscolorparser]]
 version = "0.6.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.ctor]]
+version = "1.0.13"
+criteria = "safe-to-deploy"
+
+[[exemptions.ctutils]]
+version = "0.4.9"
 criteria = "safe-to-deploy"
 
 [[exemptions.cursor-icon]]
@@ -588,6 +849,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.data-encoding]]
 version = "2.11.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.data-url]]
+version = "0.3.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.dbus-secret-service]]
@@ -651,11 +916,19 @@ version = "0.11.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.dirs]]
+version = "5.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.dirs]]
 version = "6.0.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.dirs]]
 version = "7.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.dirs-sys]]
+version = "0.4.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.dirs-sys]]
@@ -668,6 +941,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.displaydoc]]
 version = "0.2.6"
+criteria = "safe-to-deploy"
+
+[[exemptions.dlib]]
+version = "0.5.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.document-features]]
@@ -698,6 +975,10 @@ criteria = "safe-to-deploy"
 version = "0.2.9"
 criteria = "safe-to-deploy"
 
+[[exemptions.embed-resource]]
+version = "3.0.12"
+criteria = "safe-to-deploy"
+
 [[exemptions.encode_unicode]]
 version = "1.0.0"
 criteria = "safe-to-deploy"
@@ -710,6 +991,14 @@ criteria = "safe-to-deploy"
 version = "1.1.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.enum-iterator]]
+version = "2.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.enum-iterator-derive]]
+version = "1.5.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.enumflags2]]
 version = "0.7.12"
 criteria = "safe-to-deploy"
@@ -718,12 +1007,36 @@ criteria = "safe-to-deploy"
 version = "0.7.12"
 criteria = "safe-to-deploy"
 
+[[exemptions.enumn]]
+version = "0.1.14"
+criteria = "safe-to-deploy"
+
+[[exemptions.env_filter]]
+version = "2.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.env_logger]]
+version = "0.11.13"
+criteria = "safe-to-deploy"
+
+[[exemptions.equator]]
+version = "0.4.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.equator-macro]]
+version = "0.4.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.errno]]
 version = "0.3.14"
 criteria = "safe-to-deploy"
 
 [[exemptions.error-code]]
 version = "3.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.etagere]]
+version = "0.3.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.event-listener]]
@@ -738,8 +1051,16 @@ criteria = "safe-to-deploy"
 version = "0.2.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.exr]]
+version = "1.74.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.eyre]]
 version = "0.6.12"
+criteria = "safe-to-deploy"
+
+[[exemptions.fallible-iterator]]
+version = "0.3.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.fancy-regex]]
@@ -772,6 +1093,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.fastrand]]
 version = "2.5.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.fax]]
+version = "0.2.7"
 criteria = "safe-to-deploy"
 
 [[exemptions.filedescriptor]]
@@ -807,15 +1132,51 @@ version = "1.1.11"
 criteria = "safe-to-deploy"
 
 [[exemptions.float-cmp]]
+version = "0.9.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.float-cmp]]
 version = "0.10.0"
 criteria = "safe-to-run"
+
+[[exemptions.float-ord]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.fluent-uri]]
+version = "0.1.4"
+criteria = "safe-to-deploy"
 
 [[exemptions.fluent-uri]]
 version = "0.4.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.flume]]
+version = "0.12.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.font-types]]
+version = "0.11.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.fontconfig-parser]]
+version = "0.5.8"
+criteria = "safe-to-deploy"
+
+[[exemptions.fontdb]]
+version = "0.23.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.fontdb]]
+version = "0.24.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.foreign-types]]
 version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.foreign-types-macros]]
+version = "0.2.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.foreign-types-shared]]
@@ -826,12 +1187,20 @@ criteria = "safe-to-deploy"
 version = "1.2.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.freetype-sys]]
+version = "0.20.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.fs2]]
 version = "0.4.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.fs_extra]]
 version = "1.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.futf]]
+version = "0.1.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.futures]]
@@ -892,6 +1261,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.gethostname]]
 version = "1.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.getopts]]
+version = "0.2.24"
 criteria = "safe-to-deploy"
 
 [[exemptions.getrandom]]
@@ -964,6 +1337,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.gix-error]]
 version = "0.5.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.gix-features]]
+version = "0.49.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.gix-filter]]
@@ -1094,6 +1471,10 @@ criteria = "safe-to-deploy"
 version = "0.4.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.gl_generator]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.glob]]
 version = "0.3.4"
 criteria = "safe-to-deploy"
@@ -1103,11 +1484,171 @@ version = "0.4.22"
 criteria = "safe-to-deploy"
 
 [[exemptions.globwalk]]
+version = "0.8.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.globwalk]]
 version = "0.9.1"
 criteria = "safe-to-run"
 
 [[exemptions.gloo-timers]]
 version = "0.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.glow]]
+version = "0.18.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.glutin_wgl_sys]]
+version = "0.6.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-base]]
+version = "1.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-component-macros]]
+version = "1.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-apple]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-d3d11]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-ios]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-linux]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-macos]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-macros]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-platform]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-scheduler]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-web]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-wgpu]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-fast-windows]]
+version = "0.1.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-kit]]
+version = "1.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-kit-assets]]
+version = "1.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-macros]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui-pre-macros]]
+version = "0.3.16"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_bench_metrics]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_derive_refineable]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_http_client]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_platform]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_platform_apple]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_platform_ios]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_platform_linux]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_platform_macos]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_platform_web]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_platform_windows]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_refineable]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_renderer_d3d11]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_renderer_wgpu]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_scheduler]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_shared_string]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_sum_tree]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.gpui_util]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.granit-parser]]
+version = "1.3.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.granit-parser]]
@@ -1122,8 +1663,20 @@ criteria = "safe-to-deploy"
 version = "2.7.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.harfrust]]
+version = "0.5.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.harfrust]]
+version = "0.12.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.hash32]]
 version = "0.3.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.hashbrown]]
+version = "0.14.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.hashbrown]]
@@ -1134,6 +1687,10 @@ criteria = "safe-to-deploy"
 version = "0.17.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.hashlink]]
+version = "0.12.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.hdrhistogram]]
 version = "7.6.0"
 criteria = "safe-to-deploy"
@@ -1141,6 +1698,11 @@ criteria = "safe-to-deploy"
 [[exemptions.heapless]]
 version = "0.8.0"
 criteria = "safe-to-deploy"
+
+[[exemptions.heapless]]
+version = "0.9.4"
+criteria = "safe-to-deploy"
+notes = "Security update for RUSTSEC-2026-0574 through RUSTSEC-2026-0582; upstream audit coverage pending."
 
 [[exemptions.heck]]
 version = "0.5.0"
@@ -1154,8 +1716,16 @@ criteria = "safe-to-deploy"
 version = "0.12.4"
 criteria = "safe-to-deploy"
 
+[[exemptions.hkdf]]
+version = "0.13.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.hmac]]
 version = "0.12.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.hmac]]
+version = "0.13.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.hostname]]
@@ -1172,6 +1742,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.hotpath-macros]]
 version = "0.33.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.html5ever]]
+version = "0.27.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.http]]
@@ -1226,6 +1800,14 @@ criteria = "safe-to-deploy"
 version = "2.4.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.icu_locale_fallback]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_locale_fallback_data]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.icu_normalizer]]
 version = "2.4.0"
 criteria = "safe-to-deploy"
@@ -1243,6 +1825,14 @@ version = "2.4.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.icu_provider]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_segmenter]]
+version = "2.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.icu_segmenter_data]]
 version = "2.4.0"
 criteria = "safe-to-deploy"
 
@@ -1268,6 +1858,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.image-webp]]
 version = "0.2.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.imagesize]]
+version = "0.15.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.imgref]]
+version = "1.12.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.include_dir]]
@@ -1306,6 +1904,10 @@ criteria = "safe-to-deploy"
 version = "0.1.4"
 criteria = "safe-to-deploy"
 
+[[exemptions.inout]]
+version = "0.2.6"
+criteria = "safe-to-deploy"
+
 [[exemptions.insta]]
 version = "1.49.0"
 criteria = "safe-to-run"
@@ -1314,12 +1916,24 @@ criteria = "safe-to-run"
 version = "0.3.12"
 criteria = "safe-to-deploy"
 
+[[exemptions.interpolate_name]]
+version = "0.2.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.inventory]]
+version = "0.3.25"
+criteria = "safe-to-deploy"
+
 [[exemptions.ipnet]]
 version = "2.12.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.is_terminal_polyfill]]
 version = "1.70.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.itertools]]
+version = "0.11.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.itertools]]
@@ -1362,8 +1976,16 @@ criteria = "safe-to-deploy"
 version = "0.1.8"
 criteria = "safe-to-deploy"
 
+[[exemptions.jiff-tzdb]]
+version = "1.0.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.jiff-tzdb-platform]]
 version = "0.1.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.jiff-tzdb-platform]]
+version = "1.0.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.jni]]
@@ -1372,6 +1994,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.jni-macros]]
 version = "0.22.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.jni-sys]]
+version = "0.3.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.jni-sys]]
@@ -1414,6 +2040,14 @@ criteria = "safe-to-deploy"
 version = "1.1.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.khronos-egl]]
+version = "6.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.khronos_api]]
+version = "3.1.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.kqueue]]
 version = "1.2.0"
 criteria = "safe-to-deploy"
@@ -1422,12 +2056,20 @@ criteria = "safe-to-deploy"
 version = "1.1.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.kurbo]]
+version = "0.13.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.lab]]
 version = "0.11.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.landlock]]
 version = "0.4.8"
+criteria = "safe-to-deploy"
+
+[[exemptions.lebe]]
+version = "0.5.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.left-right]]
@@ -1442,6 +2084,18 @@ criteria = "safe-to-deploy"
 version = "0.2.7"
 criteria = "safe-to-deploy"
 
+[[exemptions.libfuzzer-sys]]
+version = "0.4.13"
+criteria = "safe-to-deploy"
+
+[[exemptions.libloading]]
+version = "0.8.9"
+criteria = "safe-to-deploy"
+
+[[exemptions.libloading]]
+version = "0.9.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.libm]]
 version = "0.2.16"
 criteria = "safe-to-deploy"
@@ -1454,8 +2108,24 @@ criteria = "safe-to-deploy"
 version = "0.1.18"
 criteria = "safe-to-deploy"
 
+[[exemptions.libsqlite3-sys]]
+version = "0.40.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.line-clipping]]
 version = "0.3.8"
+criteria = "safe-to-deploy"
+
+[[exemptions.linebender_resource_handle]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.link-section]]
+version = "0.19.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.linktime-proc-macro]]
+version = "0.2.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.linux-raw-sys]]
@@ -1486,6 +2156,10 @@ criteria = "safe-to-deploy"
 version = "0.7.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.loop9]]
+version = "0.1.5"
+criteria = "safe-to-deploy"
+
 [[exemptions.lru]]
 version = "0.18.5"
 criteria = "safe-to-deploy"
@@ -1498,12 +2172,56 @@ criteria = "safe-to-deploy"
 version = "0.1.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.lsp-types]]
+version = "0.97.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.lyon_geom]]
+version = "1.0.20"
+criteria = "safe-to-deploy"
+
+[[exemptions.lyon_path]]
+version = "1.0.19"
+criteria = "safe-to-deploy"
+
+[[exemptions.mac]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.mac-notification-sys]]
-version = "0.6.16"
+version = "0.6.15"
 criteria = "safe-to-deploy"
 
 [[exemptions.mac_address]]
 version = "1.1.8"
+criteria = "safe-to-deploy"
+
+[[exemptions.mach2]]
+version = "0.6.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.mach2]]
+version = "0.8.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.macro_rules_attribute]]
+version = "0.2.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.macro_rules_attribute-proc_macro]]
+version = "0.2.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.markdown]]
+version = "1.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.markup5ever]]
+version = "0.12.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.markup5ever_rcdom]]
+version = "0.3.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.matchers]]
@@ -1512,6 +2230,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.matchit]]
 version = "0.8.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.maybe-rayon]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.md-5]]
+version = "0.11.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.memchr]]
@@ -1574,8 +2300,24 @@ criteria = "safe-to-deploy"
 version = "0.8.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.naga]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.naga-types]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.ndk-context]]
 version = "0.1.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.ndk-sys]]
+version = "0.6.0+11769913"
+criteria = "safe-to-deploy"
+
+[[exemptions.new_debug_unreachable]]
+version = "1.0.6"
 criteria = "safe-to-deploy"
 
 [[exemptions.nix]]
@@ -1584,6 +2326,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.nix]]
 version = "0.32.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.no_std_io2]]
+version = "0.9.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.nohash-hasher]]
@@ -1596,6 +2342,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.nonempty]]
 version = "0.12.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.noop_proc_macro]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.normpath]]
+version = "1.5.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.notify]]
@@ -1630,6 +2384,10 @@ criteria = "safe-to-deploy"
 version = "0.4.8"
 criteria = "safe-to-deploy"
 
+[[exemptions.num-bigint-dig]]
+version = "0.9.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.num-cmp]]
 version = "0.1.0"
 criteria = "safe-to-deploy"
@@ -1654,7 +2412,39 @@ criteria = "safe-to-deploy"
 version = "0.1.7"
 criteria = "safe-to-deploy"
 
+[[exemptions.objc-sys]]
+version = "0.3.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2]]
+version = "0.5.3"
+criteria = "safe-to-deploy"
+
 [[exemptions.objc2-app-kit]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-app-kit]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-cloud-kit]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-core-data]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-core-data]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-core-image]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-core-image]]
 version = "0.3.2"
 criteria = "safe-to-deploy"
 
@@ -1662,8 +2452,52 @@ criteria = "safe-to-deploy"
 version = "0.3.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.objc2-core-text]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-core-video]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-foundation]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.objc2-io-kit]]
 version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-metal]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-quartz-core]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-security]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-service-management]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-ui-kit]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-uniform-type-identifiers]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-user-notifications]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.objc2-web-kit]]
+version = "0.3.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.object]]
@@ -1682,8 +2516,16 @@ criteria = "safe-to-deploy"
 version = "1.70.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.oo7]]
+version = "0.7.3"
+criteria = "safe-to-deploy"
+
 [[exemptions.oorandom]]
 version = "11.1.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.open]]
+version = "5.4.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.openai-harmony]]
@@ -1704,6 +2546,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.openssl-sys]]
 version = "0.9.118"
+criteria = "safe-to-deploy"
+
+[[exemptions.opentelemetry]]
+version = "0.33.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.ordered-float]]
@@ -1762,12 +2608,48 @@ criteria = "safe-to-deploy"
 version = "0.10.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.paste]]
+version = "1.0.15"
+criteria = "safe-to-deploy"
+
+[[exemptions.pastey]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.pastey]]
 version = "0.2.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.path-clean]]
+version = "1.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.pathfinder_geometry]]
+version = "0.5.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.pathfinder_simd]]
+version = "0.5.6"
+criteria = "safe-to-deploy"
+
+[[exemptions.pbkdf2]]
+version = "0.13.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.percent-encoding]]
 version = "2.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.perf-event-data]]
+version = "0.1.8"
+criteria = "safe-to-deploy"
+
+[[exemptions.perf-event-open-sys2]]
+version = "5.0.6"
+criteria = "safe-to-deploy"
+
+[[exemptions.perf-event2]]
+version = "0.7.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.pest]]
@@ -1798,6 +2680,10 @@ criteria = "safe-to-deploy"
 version = "0.13.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.phf]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.phf_codegen]]
 version = "0.11.3"
 criteria = "safe-to-deploy"
@@ -1806,8 +2692,24 @@ criteria = "safe-to-deploy"
 version = "0.11.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.phf_generator]]
+version = "0.13.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.phf_generator]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.phf_macros]]
 version = "0.11.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.phf_macros]]
+version = "0.13.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.phf_macros]]
+version = "0.14.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.phf_shared]]
@@ -1816,6 +2718,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.phf_shared]]
 version = "0.13.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.phf_shared]]
+version = "0.14.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.pico-args]]
+version = "0.5.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.pin-project]]
@@ -1858,6 +2768,26 @@ criteria = "safe-to-deploy"
 version = "0.18.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.polling]]
+version = "3.11.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.pollster]]
+version = "0.2.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.pollster]]
+version = "0.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.pollster]]
+version = "1.0.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.polycool]]
+version = "0.4.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.portable-atomic]]
 version = "1.14.0"
 criteria = "safe-to-deploy"
@@ -1870,12 +2800,20 @@ criteria = "safe-to-deploy"
 version = "0.9.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.postage]]
+version = "0.5.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.potential_utf]]
 version = "0.1.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.ppv-lite86]]
 version = "0.2.21"
+criteria = "safe-to-deploy"
+
+[[exemptions.presser]]
+version = "0.3.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.pretty_assertions]]
@@ -1902,8 +2840,20 @@ criteria = "safe-to-deploy"
 version = "31.0.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.profiling]]
+version = "1.0.18"
+criteria = "safe-to-deploy"
+
+[[exemptions.profiling-procmacros]]
+version = "1.0.18"
+criteria = "safe-to-deploy"
+
 [[exemptions.proptest]]
 version = "1.12.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.proptest-macro]]
+version = "0.6.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.pulldown-cmark]]
@@ -1914,8 +2864,20 @@ criteria = "safe-to-deploy"
 version = "0.11.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.pulp]]
+version = "0.22.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.pulp-wasm-simd-flag]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.pxfm]]
 version = "0.1.30"
+criteria = "safe-to-deploy"
+
+[[exemptions.qoi]]
+version = "0.4.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.quanta]]
@@ -1986,6 +2948,14 @@ criteria = "safe-to-deploy"
 version = "0.5.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.range-alloc]]
+version = "0.1.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.rangemap]]
+version = "1.8.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.ratatui]]
 version = "0.30.2"
 criteria = "safe-to-deploy"
@@ -2022,6 +2992,14 @@ criteria = "safe-to-deploy"
 version = "0.3.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.rav1e]]
+version = "0.8.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.ravif]]
+version = "0.13.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.raw-cpuid]]
 version = "11.6.0"
 criteria = "safe-to-deploy"
@@ -2034,12 +3012,24 @@ criteria = "safe-to-deploy"
 version = "1.13.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.read-fonts]]
+version = "0.37.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.reborrow]]
+version = "0.5.5"
+criteria = "safe-to-deploy"
+
 [[exemptions.redox_syscall]]
 version = "0.5.18"
 criteria = "safe-to-deploy"
 
 [[exemptions.redox_syscall]]
 version = "0.9.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.redox_users]]
+version = "0.4.6"
 criteria = "safe-to-deploy"
 
 [[exemptions.redox_users]]
@@ -2074,12 +3064,24 @@ criteria = "safe-to-deploy"
 version = "0.8.12"
 criteria = "safe-to-deploy"
 
+[[exemptions.renderdoc-sys]]
+version = "1.1.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.reqwest]]
 version = "0.12.28"
 criteria = "safe-to-deploy"
 
 [[exemptions.reqwest]]
 version = "0.13.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.resvg]]
+version = "0.49.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.rgb]]
+version = "0.8.53"
 criteria = "safe-to-deploy"
 
 [[exemptions.rig-core]]
@@ -2118,6 +3120,50 @@ criteria = "safe-to-deploy"
 version = "1.1.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.ropey]]
+version = "2.0.0-beta.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.roxmltree]]
+version = "0.20.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.roxmltree]]
+version = "0.21.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.rsqlite-vfs]]
+version = "0.2.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.rusqlite]]
+version = "0.43.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.rust-embed]]
+version = "8.13.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.rust-embed-impl]]
+version = "8.13.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.rust-embed-utils]]
+version = "8.13.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.rust-i18n]]
+version = "4.2.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.rust-i18n-macro]]
+version = "4.2.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.rust-i18n-support]]
+version = "4.2.4"
+criteria = "safe-to-deploy"
+
 [[exemptions.rustc-demangle]]
 version = "0.1.28"
 criteria = "safe-to-deploy"
@@ -2132,6 +3178,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.rustix]]
 version = "1.1.6"
+criteria = "safe-to-deploy"
+
+[[exemptions.rustls]]
+version = "0.23.46"
 criteria = "safe-to-deploy"
 
 [[exemptions.rustls-native-certs]]
@@ -2214,6 +3264,10 @@ criteria = "safe-to-deploy"
 version = "1.5.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.self_cell]]
+version = "1.3.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.semver]]
 version = "1.0.28"
 criteria = "safe-to-deploy"
@@ -2222,8 +3276,28 @@ criteria = "safe-to-deploy"
 version = "0.6.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.serde]]
+version = "1.0.229"
+criteria = "safe-to-deploy"
+
+[[exemptions.serde-saphyr]]
+version = "1.3.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.serde-saphyr]]
 version = "2.2.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.serde_bytes]]
+version = "0.11.19"
+criteria = "safe-to-deploy"
+
+[[exemptions.serde_core]]
+version = "1.0.229"
+criteria = "safe-to-deploy"
+
+[[exemptions.serde_derive]]
+version = "1.0.229"
 criteria = "safe-to-deploy"
 
 [[exemptions.serde_derive_internals]]
@@ -2240,6 +3314,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.serde_repr]]
 version = "0.1.21"
+criteria = "safe-to-deploy"
+
+[[exemptions.serde_spanned]]
+version = "0.6.9"
 criteria = "safe-to-deploy"
 
 [[exemptions.serde_urlencoded]]
@@ -2274,6 +3352,14 @@ criteria = "safe-to-deploy"
 version = "0.11.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.sha1-checked]]
+version = "0.10.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.sha1_smol]]
+version = "1.0.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.sha1dc]]
 version = "0.1.5"
 criteria = "safe-to-deploy"
@@ -2294,8 +3380,16 @@ criteria = "safe-to-deploy"
 version = "0.1.9"
 criteria = "safe-to-deploy"
 
+[[exemptions.shell-escape]]
+version = "0.1.5"
+criteria = "safe-to-deploy"
+
 [[exemptions.shell-words]]
 version = "1.1.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.shellexpand]]
+version = "3.1.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.shlex]]
@@ -2326,6 +3420,10 @@ criteria = "safe-to-deploy"
 version = "1.2.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.simd_helpers]]
+version = "0.1.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.simdutf]]
 version = "0.7.0"
 criteria = "safe-to-deploy"
@@ -2338,20 +3436,60 @@ criteria = "safe-to-deploy"
 version = "3.2.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.simplecss]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
 [[exemptions.siphasher]]
 version = "1.0.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.skrifa]]
+version = "0.40.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.slab]]
 version = "0.4.12"
 criteria = "safe-to-deploy"
 
+[[exemptions.slotmap]]
+version = "1.1.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.smallvec]]
 version = "1.16.6"
 criteria = "safe-to-deploy"
 
+[[exemptions.smawk]]
+version = "0.3.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.smol]]
+version = "2.0.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.smol_str]]
+version = "0.3.7"
+criteria = "safe-to-deploy"
+
 [[exemptions.socket2]]
 version = "0.6.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.spin]]
+version = "0.9.9"
+criteria = "safe-to-deploy"
+
+[[exemptions.spin]]
+version = "0.10.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.spirv]]
+version = "0.4.0+sdk-1.4.341.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.sqlite-wasm-rs]]
+version = "0.6.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.sse-stream]]
@@ -2362,8 +3500,24 @@ criteria = "safe-to-deploy"
 version = "1.2.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.str_indices]]
+version = "0.4.4"
+criteria = "safe-to-deploy"
+
 [[exemptions.streaming-iterator]]
 version = "0.1.9"
+criteria = "safe-to-deploy"
+
+[[exemptions.strict-num]]
+version = "0.1.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.string_cache]]
+version = "0.8.9"
+criteria = "safe-to-deploy"
+
+[[exemptions.string_cache_codegen]]
+version = "0.5.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.strum]]
@@ -2376,6 +3530,18 @@ criteria = "safe-to-deploy"
 
 [[exemptions.subtle]]
 version = "2.6.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.svg_fmt]]
+version = "0.4.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.svgtypes]]
+version = "0.16.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.swash]]
+version = "0.2.10"
 criteria = "safe-to-deploy"
 
 [[exemptions.syn]]
@@ -2398,6 +3564,14 @@ criteria = "safe-to-deploy"
 version = "5.3.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.sys-locale]]
+version = "0.3.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.sysinfo]]
+version = "0.31.4"
+criteria = "safe-to-deploy"
+
 [[exemptions.sysinfo]]
 version = "0.38.4"
 criteria = "safe-to-deploy"
@@ -2408,6 +3582,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.system-configuration-sys]]
 version = "0.6.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.taffy]]
+version = "0.16.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.tar]]
@@ -2424,6 +3602,14 @@ criteria = "safe-to-deploy"
 
 [[exemptions.tempfile]]
 version = "3.27.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.tendril]]
+version = "0.4.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.termcolor]]
+version = "1.4.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.termina]]
@@ -2446,6 +3632,10 @@ criteria = "safe-to-deploy"
 version = "0.23.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.textwrap]]
+version = "0.16.4"
+criteria = "safe-to-deploy"
+
 [[exemptions.thiserror]]
 version = "1.0.69"
 criteria = "safe-to-deploy"
@@ -2464,6 +3654,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.thread_local]]
 version = "1.1.10"
+criteria = "safe-to-deploy"
+
+[[exemptions.tiff]]
+version = "0.11.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.tiktoken]]
@@ -2492,6 +3686,18 @@ criteria = "safe-to-deploy"
 
 [[exemptions.time-macros]]
 version = "0.2.32"
+criteria = "safe-to-deploy"
+
+[[exemptions.tiny-keccak]]
+version = "2.0.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.tiny-skia]]
+version = "0.12.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.tiny-skia-path]]
+version = "0.12.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.tinystr]]
@@ -2539,7 +3745,23 @@ version = "0.7.20"
 criteria = "safe-to-deploy"
 
 [[exemptions.toml]]
+version = "0.8.23"
+criteria = "safe-to-deploy"
+
+[[exemptions.toml]]
+version = "0.9.12+spec-1.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.toml]]
 version = "1.1.6+spec-1.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.toml_datetime]]
+version = "0.6.11"
+criteria = "safe-to-deploy"
+
+[[exemptions.toml_edit]]
+version = "0.22.27"
 criteria = "safe-to-deploy"
 
 [[exemptions.toml_edit]]
@@ -2548,6 +3770,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.toml_parser]]
 version = "1.1.3+spec-1.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.toml_write]]
+version = "0.1.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.toml_writer]]
@@ -2618,8 +3844,16 @@ criteria = "safe-to-deploy"
 version = "3.2.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.triomphe]]
+version = "0.1.17"
+criteria = "safe-to-deploy"
+
 [[exemptions.try-lock]]
 version = "0.2.5"
+criteria = "safe-to-deploy"
+
+[[exemptions.ttf-parser]]
+version = "0.25.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.tui-shimmer]]
@@ -2640,6 +3874,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.tungstenite]]
 version = "0.30.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.two-face]]
+version = "0.4.5"
 criteria = "safe-to-deploy"
 
 [[exemptions.twox-hash]]
@@ -2678,12 +3916,28 @@ criteria = "safe-to-deploy"
 version = "1.1.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.unicode-id]]
+version = "0.3.7"
+criteria = "safe-to-deploy"
+
 [[exemptions.unicode-ident]]
 version = "1.0.24"
 criteria = "safe-to-deploy"
 
+[[exemptions.unicode-properties]]
+version = "0.1.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.unicode-script]]
+version = "0.5.8"
+criteria = "safe-to-deploy"
+
 [[exemptions.unicode-truncate]]
 version = "2.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.unicode-vo]]
+version = "0.1.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.unicode-width]]
@@ -2710,6 +3964,10 @@ criteria = "safe-to-deploy"
 version = "2.1.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.usvg]]
+version = "0.49.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.utf-8]]
 version = "0.7.6"
 criteria = "safe-to-deploy"
@@ -2724,6 +3982,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.uuid-simd]]
 version = "0.8.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.v_frame]]
+version = "0.3.9"
 criteria = "safe-to-deploy"
 
 [[exemptions.valuable]]
@@ -2742,12 +4004,24 @@ criteria = "safe-to-deploy"
 version = "0.8.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.vswhom]]
+version = "0.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.vswhom-sys]]
+version = "0.1.3"
+criteria = "safe-to-deploy"
+
 [[exemptions.vtparse]]
 version = "0.6.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.wait-timeout]]
 version = "0.2.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.waker-fn]]
+version = "1.2.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.walkdir]]
@@ -2794,6 +4068,10 @@ criteria = "safe-to-deploy"
 version = "0.5.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.wasm_thread]]
+version = "0.3.3"
+criteria = "safe-to-deploy"
+
 [[exemptions.wayland-backend]]
 version = "0.3.16"
 criteria = "safe-to-deploy"
@@ -2802,8 +4080,16 @@ criteria = "safe-to-deploy"
 version = "0.31.15"
 criteria = "safe-to-deploy"
 
+[[exemptions.wayland-cursor]]
+version = "0.31.14"
+criteria = "safe-to-deploy"
+
 [[exemptions.wayland-protocols]]
 version = "0.32.13"
+criteria = "safe-to-deploy"
+
+[[exemptions.wayland-protocols-plasma]]
+version = "0.3.12"
 criteria = "safe-to-deploy"
 
 [[exemptions.wayland-protocols-wlr]]
@@ -2866,6 +4152,50 @@ criteria = "safe-to-deploy"
 version = "0.1.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.wgpu]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-core]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-core-deps-apple]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-core-deps-emscripten]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-core-deps-linux-android-bsd]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-core-deps-wasm]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-core-deps-windows]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-hal]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-naga-bridge]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-sync]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.wgpu-types]]
+version = "31.0.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.which]]
 version = "8.0.6"
 criteria = "safe-to-deploy"
@@ -2887,11 +4217,27 @@ version = "0.4.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows]]
+version = "0.57.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows]]
+version = "0.61.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows]]
 version = "0.62.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows]]
 version = "0.101.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-capture]]
+version = "1.5.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-collections]]
+version = "0.2.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-collections]]
@@ -2907,11 +4253,19 @@ version = "0.57.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-core]]
+version = "0.61.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-core]]
 version = "0.62.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-core]]
 version = "0.101.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-future]]
+version = "0.2.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-future]]
@@ -2947,6 +4301,10 @@ version = "0.101.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-link]]
+version = "0.1.3"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-link]]
 version = "0.2.1"
 criteria = "safe-to-deploy"
 
@@ -2956,6 +4314,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.windows-native-keyring-store]]
 version = "1.1.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-numerics]]
+version = "0.2.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-numerics]]
@@ -2979,11 +4341,19 @@ version = "0.1.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-result]]
+version = "0.3.4"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-result]]
 version = "0.4.1"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-result]]
 version = "0.101.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-strings]]
+version = "0.4.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-strings]]
@@ -3024,6 +4394,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.windows-targets]]
 version = "0.52.6"
+criteria = "safe-to-deploy"
+
+[[exemptions.windows-threading]]
+version = "0.1.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.windows-threading]]
@@ -3131,6 +4505,10 @@ version = "0.52.6"
 criteria = "safe-to-deploy"
 
 [[exemptions.winnow]]
+version = "0.7.15"
+criteria = "safe-to-deploy"
+
+[[exemptions.winnow]]
 version = "1.0.4"
 criteria = "safe-to-deploy"
 
@@ -3140,6 +4518,10 @@ criteria = "safe-to-deploy"
 
 [[exemptions.winreg]]
 version = "0.56.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.wio]]
+version = "0.2.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.wiremock]]
@@ -3158,6 +4540,10 @@ criteria = "safe-to-deploy"
 version = "0.6.4"
 criteria = "safe-to-deploy"
 
+[[exemptions.x11]]
+version = "2.21.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.x11rb]]
 version = "0.13.2"
 criteria = "safe-to-deploy"
@@ -3170,8 +4556,52 @@ criteria = "safe-to-deploy"
 version = "1.7.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.xcb]]
+version = "1.7.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.xcursor]]
+version = "0.3.11"
+criteria = "safe-to-deploy"
+
+[[exemptions.xim-ctext]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.xim-parser]]
+version = "0.2.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.xkbcommon]]
+version = "0.8.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.xkbcommon]]
+version = "0.9.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.xkeysym]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.xml-rs]]
+version = "0.8.29"
+criteria = "safe-to-deploy"
+
+[[exemptions.xml5ever]]
+version = "0.18.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.xmlwriter]]
+version = "0.1.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.xxhash-rust]]
 version = "0.8.21"
+criteria = "safe-to-deploy"
+
+[[exemptions.y4m]]
+version = "0.8.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.yaml-rust]]
@@ -3182,6 +4612,14 @@ criteria = "safe-to-deploy"
 version = "1.0.1"
 criteria = "safe-to-run"
 
+[[exemptions.yazi]]
+version = "0.2.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.yeslogic-fontconfig-sys]]
+version = "6.0.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.yoke]]
 version = "0.8.4"
 criteria = "safe-to-deploy"
@@ -3191,19 +4629,75 @@ version = "0.8.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus]]
+version = "5.19.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.zbus]]
 version = "6.10.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.zbus-lockstep]]
+version = "0.5.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.zbus-lockstep-macros]]
+version = "0.5.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.zbus_macros]]
+version = "5.19.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.zbus_macros]]
 version = "6.10.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.zbus_names]]
+version = "4.3.5"
+criteria = "safe-to-deploy"
+
 [[exemptions.zbus_utils]]
 version = "6.2.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.zbus_xml]]
+version = "5.2.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.zcheapstr]]
 version = "1.4.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.zed-font-kit]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.zed-font-kit]]
+version = "0.14.1-zed"
+criteria = "safe-to-deploy"
+
+[[exemptions.zed-scap]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.zed-xim]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.zed-xim]]
+version = "0.4.0-zed"
+criteria = "safe-to-deploy"
+
+[[exemptions.zed-xim-ctext]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.zed-xim-parser]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.zeno]]
+version = "0.3.3"
 criteria = "safe-to-deploy"
 
 [[exemptions.zerocopy]]
@@ -3242,6 +4736,14 @@ criteria = "safe-to-deploy"
 version = "0.11.7"
 criteria = "safe-to-deploy"
 
+[[exemptions.zgvariant]]
+version = "2.0.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.zgvariant_derive]]
+version = "2.0.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.zip]]
 version = "9.9.0"
 criteria = "safe-to-deploy"
@@ -3262,6 +4764,10 @@ criteria = "safe-to-deploy"
 version = "0.8.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.zoter]]
+version = "0.3.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.zruntime]]
 version = "0.3.0"
 criteria = "safe-to-deploy"
@@ -3270,7 +4776,22 @@ criteria = "safe-to-deploy"
 version = "0.5.1"
 criteria = "safe-to-deploy"
 
+[[exemptions.zune-inflate]]
+version = "0.2.54"
+criteria = "safe-to-deploy"
+
 [[exemptions.zune-jpeg]]
 version = "0.5.15"
 criteria = "safe-to-deploy"
 
+[[exemptions.zvariant]]
+version = "5.15.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.zvariant_derive]]
+version = "5.15.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.zvariant_utils]]
+version = "4.2.1"
+criteria = "safe-to-deploy"

@@ -1,0 +1,198 @@
+//! Zen floating chrome: a compact top-right action band whose toggle never jumps.
+
+use super::*;
+
+#[gpui_kit::test]
+fn zen_floating_chrome_keeps_the_toggle_slot_and_exposes_navigation(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    // Zen hides the navigation rail, which resizes the center column. Keep
+    // navigation hidden here so the comparison isolates the chrome anchoring
+    // from that separate column-width change.
+    view.update(cx, |view, _| view.preferences.navigation_visible = Some(false));
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let docked = window.find("zen-mode-toggle").bounds();
+
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        window.render_frame(cx);
+        let floating = window.find("zen-mode-toggle").bounds();
+        assert_eq!(
+            floating.origin.y, docked.origin.y,
+            "toggle keeps its top y across the mode switch: docked={docked:?} floating={floating:?}"
+        );
+        assert_eq!(
+            floating.origin.x, docked.origin.x,
+            "toggle keeps its trailing x across the mode switch: docked={docked:?} floating={floating:?}"
+        );
+
+        let brand = window.find("zen-brand-mark").bounds();
+        let new_thread = window.find("nav-new-thread").bounds();
+        assert!(brand.right() <= new_thread.origin.x, "brand mark leads the zen chrome: {brand:?} {new_thread:?}");
+        assert!(brand.origin.x > px(640.), "brand mark stays in the top-right zen chrome: {brand:?}");
+        assert!(
+            window.try_find("navigation-brand-mark").is_none(),
+            "zen chrome carries the mark instead of the hidden rail"
+        );
+        let back = window.find("navigate-back").bounds();
+        let forward = window.find("navigate-forward").bounds();
+        assert!(new_thread.right() <= back.origin.x, "New thread precedes Back: {new_thread:?} {back:?}");
+        assert!(back.right() <= forward.origin.x, "Back precedes Forward left-to-right: {back:?} {forward:?}");
+        assert!(
+            forward.right() <= floating.origin.x,
+            "Forward sits before the trailing toggle: {forward:?} {floating:?}"
+        );
+        assert!(window.try_find("nav-home").is_none(), "Home stays out of the zen chrome");
+        assert!(window.try_find("nav-browse-threads").is_none(), "Browse threads stays out of the zen chrome");
+
+        // The group is right-anchored: changing navigation availability must
+        // not shift the trailing toggle.
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        window.render_frame(cx);
+        assert_ne!(window.find("navigate-back").disabled(), Some(true), "Back is live with a route open");
+        assert_eq!(window.find("zen-mode-toggle").bounds(), floating, "toggle stays pinned as arrows become live");
+        window.click("navigate-back", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).current_route(), Route::Workspace);
+        assert_eq!(window.find("zen-mode-toggle").bounds(), floating, "toggle stays pinned after navigation");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn zen_chrome_removes_workspace_and_browse_threads_but_the_rail_keeps_them(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("nav-home").is_some(), "the normal rail keeps Home");
+        assert!(window.try_find("nav-browse-threads").is_some(), "the normal rail keeps Browse threads");
+
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("nav-home").is_none(), "zen drops the Home button");
+        assert!(window.try_find("nav-browse-threads").is_none(), "zen drops the Browse threads button");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn zen_home_action_returns_to_workspace_without_changing_the_sidebar(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    view.update(cx, |view, _| view.preferences.navigation_visible = Some(false));
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        window.render_frame(cx);
+
+        let back = window.find("navigate-back").bounds();
+        let forward = window.find("navigate-forward").bounds();
+        let toggle = window.find("zen-mode-toggle").bounds();
+        assert!(back.right() <= forward.origin.x, "Back precedes Forward");
+        assert!(forward.right() <= toggle.origin.x, "Forward precedes the trailing toggle");
+
+        // Open a route the way the palette would, then let Home bring the
+        // workspace landing page back without touching rail/sidebar state.
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).current_route(), Route::Settings);
+        let before = view.read(cx).pane_layout.sidebar_open;
+        // The top-right Home button is gone; the documented ⌘⇧H path must
+        // still reach the same handler from inside Zen.
+        window.press("cmd-shift-h", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).current_route(), Route::Workspace);
+        assert!(view.read(cx).pane_layout.zen_mode);
+        assert_eq!(view.read(cx).pane_layout.sidebar_open, before);
+        assert!(!view.read(cx).preferences.navigation_visible());
+        assert!(window.try_find("primary-navigation").is_none());
+        assert_eq!(window.find("zen-mode-toggle").bounds(), toggle, "toggle stays pinned after Home");
+
+        // Already home, Home is a no-op rather than opening a route.
+        window.press("cmd-shift-h", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).current_route(), Route::Workspace);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn fullscreen_zen_browser_keeps_the_browser_header_reachable(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop_sized(cx, 600., 700.);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.toggle_zen_mode(window, cx));
+        window.dispatch_action(Box::new(super::super::ToggleFullScreen), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.is_fullscreen());
+        // The top-right Browse threads button is gone; ⌘T is the documented
+        // replacement and must still open the browser from inside Zen.
+        window.press("cmd-t", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).current_route(), Route::Browser);
+
+        let dismiss = window.find("browser-dismiss").bounds();
+        let floating = window.find("zen-mode-toggle").bounds();
+        assert!(
+            dismiss.top() >= floating.bottom(),
+            "browser actions clear floating chrome: dismiss={dismiss:?} floating={floating:?}"
+        );
+        window.click("browser-dismiss", cx);
+        window.render_frame(cx);
+        assert_eq!(view.read(cx).current_route(), Route::Workspace);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn zen_new_thread_button_starts_a_thread(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(2);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.workspace = Some(std::env::temp_dir());
+            view.toggle_zen_mode(window, cx);
+        });
+        window.render_frame(cx);
+        let button = window.find("nav-new-thread");
+        assert_eq!(button.role(), Some(gpui_kit::Role::Button));
+        assert_eq!(button.label(), Some("New thread"));
+        assert_ne!(button.disabled(), Some(true), "new thread is available in Zen");
+        window.click("nav-new-thread", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).pane_layout.zen_mode);
+    })
+    .unwrap();
+}
+
+/// The mark holds the window's bottom corner on the navigation side, and stays
+/// there when the sidebar opens or closes.
+#[gpui_kit::test]
+fn the_brand_mark_holds_the_bottom_corner_on_the_navigation_side(cx: &mut TestAppContext) {
+    for on_right in [false, true] {
+        let (window, view) = open_desktop(cx);
+        let mut marks = Vec::new();
+        for sidebar_open in [false, true] {
+            view.update(cx, |view, cx| {
+                view.preferences.navigation_on_right = Some(on_right);
+                view.pane_layout.sidebar_open = sidebar_open;
+                cx.notify();
+            });
+            cx.update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                let rail = window.find("navigation-rail").bounds();
+                let mark = window.find("navigation-brand-mark").bounds();
+                assert!((mark.center().x - rail.center().x).abs() <= px(1.), "{mark:?} {rail:?}");
+                assert!(mark.bottom() <= rail.bottom() && mark.bottom() > rail.bottom() - px(24.));
+                let width = window.viewport_size().width;
+                let edge = if on_right { width - mark.right() } else { mark.left() };
+                assert!(edge >= px(0.) && edge < px(24.), "mark sits {edge:?} from its window edge");
+                assert_eq!(window.try_find("project-thread-sidebar").is_some(), sidebar_open);
+                marks.push(mark);
+            })
+            .unwrap();
+        }
+        assert_eq!(marks[0], marks[1], "opening the sidebar must not move the mark");
+    }
+}

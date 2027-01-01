@@ -131,8 +131,8 @@ At `static` and above, app results render in the terminal as a disclosure block 
 `[app: <name>] <uri>` row, the served MIME type and byte count, the declared permissions and CSP domains when the
 resource was fetched successfully, and a `not rendered` footer naming the clients that can run the app. Fetches are
 best-effort and bounded (four URIs, five seconds total per tool result); when a fetch fails the linkage row stands
-alone. At `off`, no app rows render; the refusal surfaces as an `[APP DENIED]` terminal line (or an
-ATIF step) instead. All server-originated strings in the block are control- and bidi-neutralized before display.
+alone. At `off`, no app rows render; the refusal surfaces as an `[APP DENIED]` terminal line (or a desktop notice and
+an ATIF step) instead. All server-originated strings in the block are control- and bidi-neutralized before display.
 
 ### Provider transports
 

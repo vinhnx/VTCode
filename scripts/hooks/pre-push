@@ -4,7 +4,7 @@
 # Runs check-dev.sh (rustfmt, clippy, cargo check, governance gates) in quiet
 # mode, workspace-wide. The Linux test suite is not repeated here: CI runs it.
 #
-# On a Mac, changes to the sandbox, terminal or TUI code also run the
+# On a Mac, changes to the desktop app, sandbox or terminal code also run the
 # macOS checks. CI does not run those for each change, because GitHub has few
 # free macOS runners.
 #

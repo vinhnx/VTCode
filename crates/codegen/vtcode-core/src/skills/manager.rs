@@ -8,7 +8,7 @@ use crate::skills::loader::{SkillLoaderConfig, discover_skill_metadata_lightweig
 use crate::skills::model::SkillLoadOutcome;
 use crate::skills::system::{install_system_skills, uninstall_system_skills};
 
-pub(crate) struct SkillsManager {
+pub struct SkillsManager {
     codex_home: PathBuf,
     bundled_skills_enabled: bool,
 }

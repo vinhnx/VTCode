@@ -220,6 +220,7 @@ async fn test_session(
         active_thread_label: "main".to_string(),
         session_started_at: std::time::Instant::now(),
         full_auto: false,
+        terminal_enabled: false,
         next_session_primary_agent: leak(None),
         pending_session_start_trigger: leak(None),
         vt_cfg: leak(None),

@@ -3,6 +3,11 @@ package = "vtcode"
 bin = "vtcode"
 reason = "shipped terminal coding agent binary"
 
+[[production]]
+package = "vtcode-desktop"
+bin = "vtcode-desktop"
+reason = "shipped macOS desktop application"
+
 [[feature-profile]]
 name = "all"
 all-features = true

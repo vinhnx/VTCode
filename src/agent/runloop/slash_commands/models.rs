@@ -99,6 +99,7 @@ pub(crate) enum LocalServerAction {
     Stop(LocalProvider),
     Configure(Option<LocalProvider>),
     /// Check local config, explain the setup, and ask which surface to use.
+    Guide(Option<LocalProvider>),
     Troubleshoot(Option<LocalProvider>),
 }
 
@@ -166,6 +167,7 @@ pub(crate) enum SlashCommandOutcome {
     OpenDocs,
     OpenFeedback,
     OpenDonateLinks,
+    OpenDesktop,
     StartModelSelection,
     ToggleFastMode {
         enable: Option<bool>,
@@ -214,7 +216,7 @@ pub(crate) enum SlashCommandOutcome {
         message: String,
     },
     GoalCommand {
-        command: crate::agent::runloop::slash_commands::arguments::GoalSlashCommand,
+        command: vtcode_desktop_protocol::slash_command::GoalSlashCommand,
     },
     StopAgent,
     ManageMcp {

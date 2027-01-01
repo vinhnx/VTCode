@@ -50,6 +50,14 @@ fn visible_commands_for_terminal(terminal: TerminalType) -> Vec<&'static SlashCo
         .collect()
 }
 
+/// Return slash commands supported by the native desktop surface.
+///
+/// Desktop shares the CLI command dispatcher, but terminal configuration commands
+/// cannot be acted on by the native composer and should not be suggested there.
+pub fn visible_commands_for_desktop() -> Vec<&'static SlashCommandInfo> {
+    SLASH_COMMANDS.iter().filter(|command| command.category != "terminal").collect()
+}
+
 /// Find a visible slash command by exact name for the auto-detected terminal.
 pub fn find_visible_command(name: &str) -> Option<&'static SlashCommandInfo> {
     let terminal = detected_terminal_for_visibility();
@@ -73,6 +81,10 @@ mod tests {
         for name in ["docs", "donate", "feedback", "rewind", "redo"] {
             assert!(visible.iter().any(|command| command.name == name), "/{name} must be visible");
         }
+        assert!(
+            visible_commands_for_desktop().iter().any(|command| command.name == "donate"),
+            "desktop catalog must retain /donate"
+        );
         assert!(find_command("rewind-recover").is_none(), "rewind-recover must be removed; /rewind auto-recovers");
     }
 
@@ -95,6 +107,19 @@ mod tests {
             .map(|info| info.name)
             .collect();
         assert!(!names.contains(&"terminal-setup"));
+    }
+
+    #[test]
+    fn desktop_catalog_excludes_terminal_only_commands() {
+        let commands = visible_commands_for_desktop();
+        let names = commands.iter().map(|command| command.name).collect::<Vec<_>>();
+        for name in ["terminal-setup", "statusline"] {
+            assert!(!names.contains(&name), "desktop catalog must not suggest /{name}");
+        }
+        for name in ["config", "model", "files", "review", "webmcp", "resume", "rewind"] {
+            assert!(names.contains(&name), "desktop catalog must retain /{name}");
+        }
+        assert!(commands.iter().all(|command| command.category != "terminal"));
     }
 
     #[test]
@@ -122,6 +147,10 @@ mod tests {
     fn doctor_is_visible_while_checkup_stays_a_hidden_alias() {
         assert!(find_command("doctor").is_some(), "/doctor must be registered");
         assert!(find_command("checkup").is_none(), "/checkup must stay a hidden alias for /doctor");
+        assert!(
+            visible_commands_for_desktop().iter().any(|command| command.name == "doctor"),
+            "desktop catalog must retain /doctor"
+        );
     }
 
     #[test]

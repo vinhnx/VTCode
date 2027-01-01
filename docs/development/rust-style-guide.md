@@ -101,7 +101,7 @@ The lint was previously documented as active while the March 2026 manifest clean
 (`eaca32a6e`), leaving only the dead threshold in `clippy.toml`. Re-enabled 2026-11-15 with a 24-site `#[expect]`
 ledger, so the doc and the build now agree.
 
-Repeat offenders for cohesion review: runloop `turn/*` and `tool_routing`, `vtcode-llm` providers,
+Repeat offenders for cohesion review: desktop `view/*`, runloop `turn/*` and `tool_routing`, `vtcode-llm` providers,
 `vtcode-ui` widgets.
 
 Gate commands:

@@ -56,7 +56,7 @@ pub struct PreparedToolCall {
 }
 
 impl PreparedToolCall {
-    pub(crate) fn new(
+    pub fn new(
         canonical_name: String,
         readonly_classification: bool,
         parallel_safe_after_preflight: bool,

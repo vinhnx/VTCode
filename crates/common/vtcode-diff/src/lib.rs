@@ -17,14 +17,16 @@ mod format;
 mod intraline;
 mod layout;
 mod parse;
+mod reverse;
 mod types;
 
 pub use display::{count_diff_changes, display_lines_from_hunks, display_lines_from_unified_diff, side_by_side_rows};
 pub use format::{
     diff_display_line_number_width, format_numbered_unified_diff, format_unified_diff, format_unified_hunks,
 };
-pub use intraline::annotate_word_level_diffs;
+pub use intraline::{annotate_word_level_diffs, word_level_changed_ranges};
 pub use layout::{bounded_display_lines, layout_display_lines};
+pub use reverse::{MAX_REVERSE_FILE_BYTES, ReverseApplyError, UnifiedFile, reverse_apply_hunks, split_unified_files};
 pub use types::*;
 
 #[cfg(test)]

@@ -8,18 +8,30 @@ impl InlineHandle {
     }
 
     fn new(sender: UnboundedSender<InlineCommand>) -> Self {
-        Self::new_with_transient_signal_and_ownership(sender, Arc::new(TransientActivitySignal::default()), false)
+        Self::new_with_transient_signal_and_ownership(
+            InlineCommandSender::Unbounded(sender),
+            Arc::new(TransientActivitySignal::default()),
+            false,
+        )
+    }
+
+    pub(crate) fn new_bounded_host(sender: SyncSender<InlineCommand>, receiver_closed: Arc<AtomicBool>) -> Self {
+        Self::new_with_transient_signal_and_ownership(
+            InlineCommandSender::Bounded { sender, receiver_closed },
+            Arc::new(TransientActivitySignal::default()),
+            false,
+        )
     }
 
     pub(crate) fn new_with_transient_signal(
-        sender: UnboundedSender<InlineCommand>,
+        sender: InlineCommandSender,
         transient_activity: Arc<TransientActivitySignal>,
     ) -> Self {
         Self::new_with_transient_signal_and_ownership(sender, transient_activity, true)
     }
 
     fn new_with_transient_signal_and_ownership(
-        sender: UnboundedSender<InlineCommand>,
+        sender: InlineCommandSender,
         transient_activity: Arc<TransientActivitySignal>,
         ui_owned_transient_activity: bool,
     ) -> Self {
@@ -33,6 +45,7 @@ impl InlineHandle {
             ui_owned_transient_activity,
             next_tool_output_id: Arc::new(AtomicU64::new(0)),
             progress_operation: Arc::new(Mutex::new(None)),
+            submission_open: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -112,6 +125,36 @@ impl InlineHandle {
     /// the draft was taken is kept below it.
     pub fn apply_edited_draft(&self, draft: String, edited: String) {
         self.send_command(InlineCommand::ApplyEditedDraft { draft, edited });
+    }
+
+    pub fn set_submission_phase(&self, phase: SubmissionPhase) {
+        self.submission_open
+            .store(phase == SubmissionPhase::Accepted, Ordering::Release);
+        self.send_command(InlineCommand::SetSubmissionPhase(phase));
+    }
+
+    /// Send a host one printed text of a submission that has not started a turn.
+    ///
+    /// A host renders turns from their events, so its renderer sends no
+    /// transcript lines. A slash command has no events; without this its output
+    /// would be lost.
+    pub fn report_submission_output(&self, kind: InlineMessageKind, text: &str) {
+        if !self.submission_open.load(Ordering::Acquire) {
+            return;
+        }
+        let text = vtcode_commons::sanitizer::redact_secrets(vtcode_commons::ansi::strip_ansi(text));
+        let lines = text
+            .split('\n')
+            .map(|line| InlineTranscriptLine {
+                kind,
+                segments: vec![InlineSegment { text: line.to_owned(), style: Arc::default() }],
+            })
+            .collect();
+        self.send_command(InlineCommand::AppendLines { lines });
+    }
+
+    pub fn set_context_usage(&self, used_tokens: u64, limit_tokens: u64) {
+        self.send_command(InlineCommand::SetContextUsage { used_tokens, limit_tokens });
     }
 
     pub(crate) async fn wait_for_transient_activity_change(&self) {

@@ -1,11 +1,11 @@
 //! Turns the arguments of each built-in command into a [`SlashCommandOutcome`].
 
-use crate::agent::runloop::slash_commands::arguments::{
-    WEBMCP_ROOTS_HELP, WEBMCP_TOOLS_HELP, WebmcpSlashCommand, parse_goal_slash_command, parse_webmcp_slash_command,
-};
 use vtcode_core::core::agent::snapshots::RevertScope;
 use vtcode_core::llm::providers::local_server::LocalProvider;
 use vtcode_core::review::build_review_prompt;
+use vtcode_desktop_protocol::slash_command::{
+    WEBMCP_ROOTS_HELP, WEBMCP_TOOLS_HELP, WebmcpSlashCommand, parse_goal_slash_command, parse_webmcp_slash_command,
+};
 use vtcode_tui_runtime::terminal_setup::parse_terminal_icon_command;
 
 use super::dispatch::Reply;
@@ -62,6 +62,7 @@ pub(super) fn parse_command(command: &str, name: &str, args: &str, inline: bool)
             section => parse_config(&format!("{section} {args}"), inline)?,
         },
         "copy" => without_args(args, O::CopyLatestAssistantReply)?,
+        "desktop" => without_args(args, O::OpenDesktop)?,
         "docs" => O::OpenDocs,
         "doctor" => match split_verb(args) {
             (verb, "") if verb == "prompt-audit" => O::AuditInstructions,
@@ -345,7 +346,7 @@ fn parse_local(args: &str) -> Parsed<LocalServerAction> {
         "start" => Action::Start(provider.ok_or(Reply::Usage)?),
         "stop" => Action::Stop(provider.ok_or(Reply::Usage)?),
         "configure" | "config" => Action::Configure(provider),
-        "guide" | "setup" => provider.map_or(Action::Interactive, Action::Provider),
+        "guide" | "setup" => Action::Guide(provider),
         "troubleshoot" | "diagnose" | "fix" => Action::Troubleshoot(provider),
         _ => return Err(Reply::Info(LOCAL_HELP.into())),
     })

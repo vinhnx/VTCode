@@ -1,0 +1,856 @@
+//! Command palette domain: entry types, search builders, and action dispatch.
+
+use super::context_format::format_token_total;
+use super::*;
+use vtcode_commons::provider::Provider;
+
+mod provider_identity;
+use provider_identity::{model_route_matches, provider_display_label, provider_group_key, provider_picker_rank};
+mod icons;
+pub(super) mod options_search;
+mod search;
+pub(super) use icons::palette_action_icon;
+mod model_helpers;
+pub(super) use model_helpers::*;
+
+/// One executable entry in the command palette.
+///
+/// Displayed text is retained as `SharedString`: the palette re-renders on every
+/// query keystroke and passes labels into `'static` row closures, so cloning an
+/// entry must bump a refcount rather than copy message/config text per frame.
+#[derive(Debug)]
+pub(super) struct PaletteCommand {
+    pub(super) label: gpui_kit::SharedString,
+    pub(super) description: Option<gpui_kit::SharedString>,
+    /// `label · description`, materialized once at ingestion so a render frame
+    /// clones a shared handle instead of formatting every visible row again.
+    pub(super) accessible_label: gpui_kit::SharedString,
+    pub(super) keywords: Vec<String>,
+    pub(super) shared_keywords: Vec<gpui_kit::SharedString>,
+    pub(super) action: PaletteAction,
+}
+
+/// Immutable entries shared by the owning palette and its rendered callbacks.
+/// Group labels are shared too — [`crate::desktop::view::palette_render`] clones
+/// the whole table on each render frame.
+pub(super) type PaletteGroups = Vec<(gpui_kit::SharedString, Vec<Rc<PaletteCommand>>)>;
+
+/// Conversation-search entries per group. Each entry clones full message text
+/// into its keywords, so the palette keeps the newest rows instead of cloning
+/// all 2,000 transcript items on every open and refresh.
+pub(super) const MAX_CONVERSATION_SEARCH_ROWS: usize = 200;
+
+/// Workspace file rows per palette section. Each row clones its path (and the
+/// Commands palette translates a label), so file sections keep the sorted
+/// prefix of the shared snapshot instead of materializing all 5,000 rows on
+/// every open.
+pub(super) const MAX_FILE_ROWS: usize = 200;
+
+/// The one ingestion boundary for palette groups: builders keep owning plain
+/// `String`s, while the table retained by the view holds shared text so the
+/// render path never copies it.
+pub(super) fn share_palette_commands(groups: Vec<(String, Vec<PaletteCommand>)>) -> PaletteGroups {
+    groups
+        .into_iter()
+        .map(|(label, entries)| {
+            let entries = entries
+                .into_iter()
+                .map(|mut entry| {
+                    // The palette rebuilds its row closures on every query
+                    // keystroke. Derive the combined a11y label here, where the
+                    // description is final, rather than formatting it per row
+                    // per frame.
+                    let accessible_label = entry
+                        .description
+                        .as_ref()
+                        .map(|details| format!("{} · {}", entry.label, details).into())
+                        .unwrap_or_else(|| entry.label.clone());
+                    entry.accessible_label = accessible_label;
+                    Rc::new(entry)
+                })
+                .collect();
+            (label.into(), entries)
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PaletteKind {
+    Commands,
+    OptionsSearch,
+    GoTo,
+    ConversationSearch,
+    ConfigSettings,
+    Models,
+    ModelOptions,
+    AddContext,
+    FileMentions,
+    SlashCommands,
+    PromptHistory,
+    Permissions,
+    Modes,
+    Fonts(FontTarget),
+    SettingsSearch,
+    ReviewFiles,
+    ReviewComparison,
+}
+
+/// What confirming a palette entry does. Executed through existing methods so
+/// palette and toolbar stay behaviorally identical.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum PaletteAction {
+    OpenOptionsSearch,
+    NewSession,
+    CloseSession,
+    CopyThreadTitle,
+    CloseOtherTabs,
+    OpenInCli,
+    OpenConversationSearch {
+        session_id: String,
+    },
+    CopyLatestMessage,
+    JumpToTranscriptItem {
+        session_id: String,
+        item_id: String,
+        from_search: bool,
+    },
+    ShowActivityOutput {
+        session_id: String,
+        item_id: String,
+    },
+    ChooseModel,
+    ChooseWorkspace,
+    RefreshSessions,
+    BrowseThreads,
+    ToggleTheme,
+    ToggleComputerUse,
+    SelectFont {
+        target: FontTarget,
+        family: Option<String>,
+    },
+    SelectSettingsTab(settings::SettingsTab),
+    EditConfigSetting(String),
+    LoadSession(String),
+    SelectModel {
+        provider: String,
+        model: String,
+    },
+    SelectSessionOptions(protocol::SessionOptionsSelectParams),
+    ToggleZenMode,
+    OpenSidePane(SidePaneTab),
+    AttachFiles,
+    AttachFile(String),
+    InsertFileMention(String),
+    CompleteSlashCommand(String),
+    InsertHistoryPrompt(String),
+    InsertDraft(String),
+    SelectWorkspaceReviewFile(String),
+    SelectReviewComparison(protocol::WorkspaceReviewComparison),
+    RunCommand(shortcuts::CommandId),
+    OpenGoTo,
+}
+
+impl DesktopView {
+    /// Build and open the ⌘K command palette over the current state.
+    pub(super) fn open_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.toggle_palette_kind(PaletteKind::Commands, window, cx) {
+            return;
+        }
+        let mut groups: Vec<(String, Vec<PaletteCommand>)> = Vec::new();
+        groups.push((
+            rust_i18n::t!("app.palette.sections.session").to_string(),
+            vec![
+                command(rust_i18n::t!("app.palette.command.new_session").to_string(), PaletteAction::NewSession),
+                command(rust_i18n::t!("app.palette.command.close_session").to_string(), PaletteAction::CloseSession),
+                // English literals match the thread-menu precedent: new
+                // user-visible strings stay untranslated until full
+                // native-quality translations ship for every locale.
+                command("Copy thread title".to_string(), PaletteAction::CopyThreadTitle),
+                command("Close other tabs".to_string(), PaletteAction::CloseOtherTabs),
+                command(rust_i18n::t!(i18n::SETTINGS_CONNECTIONS_TERMINAL).to_string(), PaletteAction::OpenInCli),
+                command(
+                    rust_i18n::t!(i18n::PALETTE_COMMAND_SWITCH_WORKSPACE).to_string(),
+                    PaletteAction::ChooseWorkspace,
+                ),
+                command(
+                    rust_i18n::t!("app.palette.command.refresh_recent_threads").to_string(),
+                    PaletteAction::RefreshSessions,
+                ),
+                command(rust_i18n::t!(i18n::PALETTE_COMMAND_CHOOSE_MODEL).to_string(), PaletteAction::ChooseModel),
+            ],
+        ));
+        groups.push((
+            rust_i18n::t!("app.palette.sections.view").to_string(),
+            vec![
+                suggested_shortcut(shortcuts::CommandId::GoHome, &self.preferences.shortcuts),
+                command(rust_i18n::t!(i18n::BROWSER_BROWSE_THREADS).to_string(), PaletteAction::BrowseThreads),
+                command(rust_i18n::t!("app.palette.command.toggle_zen_mode").to_string(), PaletteAction::ToggleZenMode),
+                command(
+                    if self.theme_mode == ThemeMode::Light {
+                        rust_i18n::t!("app.palette.command.switch_dark_theme").to_string()
+                    } else {
+                        rust_i18n::t!("app.palette.command.switch_light_theme").to_string()
+                    },
+                    PaletteAction::ToggleTheme,
+                ),
+                suggested_shortcut(shortcuts::CommandId::Sidebar, &self.preferences.shortcuts),
+                suggested_shortcut(shortcuts::CommandId::StatusBar, &self.preferences.shortcuts),
+                suggested_shortcut(shortcuts::CommandId::PromptHistory, &self.preferences.shortcuts),
+                suggested_shortcut(shortcuts::CommandId::NavigateBack, &self.preferences.shortcuts),
+                suggested_shortcut(shortcuts::CommandId::NavigateForward, &self.preferences.shortcuts),
+                {
+                    // English literal until full translations ship (see the
+                    // session-group precedent above).
+                    let mut toggle = command(
+                        if self.computer_use_enabled() {
+                            "Computer use: Turn off"
+                        } else {
+                            "Computer use: Turn on"
+                        }
+                        .to_string(),
+                        PaletteAction::ToggleComputerUse,
+                    );
+                    toggle.keywords = vec![
+                        "computer use".to_string(),
+                        "computer-use".to_string(),
+                        "cua".to_string(),
+                        "browser".to_string(),
+                    ];
+                    toggle
+                },
+                {
+                    let mut goto =
+                        command(rust_i18n::t!(i18n::PALETTE_COMMAND_GO_TO).to_string(), PaletteAction::OpenGoTo);
+                    goto.keywords = vec![
+                        "go".to_string(),
+                        "goto".to_string(),
+                        "navigate".to_string(),
+                        "deeplink".to_string(),
+                    ];
+                    goto
+                },
+            ],
+        ));
+        groups.push(self.side_pane_palette_group());
+        groups.push((
+            rust_i18n::t!("app.settings.search.group_settings").to_string(),
+            vec![
+                {
+                    // English literal until full translations ship, matching
+                    // the command-palette precedent above.
+                    let mut entry = command("Search all options…".to_string(), PaletteAction::OpenOptionsSearch);
+                    entry.description =
+                        Some("Find models, agent modes, permissions, reasoning effort, and CLI settings.".into());
+                    entry.keywords = vec![
+                        "options".to_string(),
+                        "search".to_string(),
+                        "settings".to_string(),
+                        "config".to_string(),
+                        "model".to_string(),
+                        "permission".to_string(),
+                        "mode".to_string(),
+                        "effort".to_string(),
+                    ];
+                    entry
+                },
+                {
+                    let mut entry = command(
+                        settings::SettingsTab::Shortcuts.label(),
+                        PaletteAction::SelectSettingsTab(settings::SettingsTab::Shortcuts),
+                    );
+                    entry.description = Some(rust_i18n::t!("app.shortcuts.group_label").to_string().into());
+                    entry.keywords = settings::SettingsTab::Shortcuts
+                        .search_keywords()
+                        .iter()
+                        .map(|keyword| (*keyword).to_string())
+                        .collect();
+                    entry
+                        .keywords
+                        .push(rust_i18n::t!("app.settings.search.group_settings").to_string());
+                    entry
+                },
+                suggested_shortcut(shortcuts::CommandId::SettingsSearch, &self.preferences.shortcuts),
+            ],
+        ));
+        if self.workspace.is_some() {
+            let workspace_rows = vec![suggested_shortcut(
+                shortcuts::CommandId::RefreshWorkspace,
+                &self.preferences.shortcuts,
+            )];
+            groups.push((rust_i18n::t!(i18n::WORKSPACE_SECTION).to_string(), workspace_rows));
+        }
+        if let Some(session_id) = self.selected_session_id.clone()
+            && self.has_searchable_conversation_content()
+        {
+            groups.push((
+                rust_i18n::t!("app.palette.sections.conversation").to_string(),
+                vec![
+                    command(
+                        rust_i18n::t!("app.palette.command.find_in_conversation").to_string(),
+                        PaletteAction::OpenConversationSearch { session_id },
+                    ),
+                    command(
+                        rust_i18n::t!("app.palette.command.copy_latest_message").to_string(),
+                        PaletteAction::CopyLatestMessage,
+                    ),
+                ],
+            ));
+        }
+        let slash_commands = self
+            .composer_panel
+            .slash_commands
+            .iter()
+            .map(|entry| {
+                let mut item =
+                    command(format!("/{}", entry.name), PaletteAction::InsertDraft(format!("/{} ", entry.name)));
+                item.description = Some(entry.description.clone().into());
+                item.keywords = vec![entry.name.clone(), format!("/{}", entry.name)];
+                item
+            })
+            .collect::<Vec<_>>();
+        if !slash_commands.is_empty() {
+            groups.push((rust_i18n::t!(i18n::PALETTE_SECTIONS_VTCODE_COMMANDS).to_string(), slash_commands));
+        }
+        let sessions: Vec<PaletteCommand> = self
+            .palette_sessions()
+            .iter()
+            .map(|session| {
+                let label = session_display_title(&session.session_id, session.title.as_deref());
+                command(
+                    rust_i18n::t!("app.palette.command.open_session", label = label.as_str()).to_string(),
+                    PaletteAction::LoadSession(session.session_id.clone()),
+                )
+            })
+            .collect();
+        if !sessions.is_empty() {
+            groups.push((rust_i18n::t!("app.palette.sections.recent_sessions").to_string(), sessions));
+        }
+        groups.push(self.command_palette_files());
+
+        self.show_palette(PaletteKind::Commands, groups, window, cx);
+        self.ensure_mention_scan(cx);
+    }
+
+    /// The palette's last group. An empty group is not drawn.
+    fn command_palette_files(&self) -> (String, Vec<PaletteCommand>) {
+        let files = self
+            .mention_files
+            .iter()
+            .take(MAX_FILE_ROWS)
+            .map(|rel_path| {
+                command(
+                    rust_i18n::t!("app.palette.command.open_file", path = rel_path.as_str()).to_string(),
+                    PaletteAction::AttachFile(rel_path.clone()),
+                )
+            })
+            .collect();
+        (rust_i18n::t!("app.palette.sections.files").to_string(), files)
+    }
+
+    /// Show a finished file scan in an open command palette.
+    pub(super) fn refresh_command_palette_files(&mut self) {
+        if self.palette_panel.palette.is_none() || self.palette_panel.palette_kind != PaletteKind::Commands {
+            return;
+        }
+        let files = share_palette_commands(vec![self.command_palette_files()]);
+        let _previous = self.palette_panel.palette_groups.pop();
+        self.palette_panel.palette_groups.extend(files);
+    }
+
+    pub(super) fn open_model_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.toggle_palette_kind(PaletteKind::Models, window, cx) {
+            return;
+        }
+        if !self.session_change_allowed(None) || self.attachment_panel.attachments_picker_open {
+            return;
+        }
+        let mut groups = std::collections::BTreeMap::<String, Vec<PaletteCommand>>::new();
+        let active_model = self.active_model_fallback();
+        for model in self.models.iter().chain(active_model.iter()) {
+            let entry = model_palette_command(model, self.model_is_current(&model.provider, &model.id));
+            groups.entry(provider_group_key(&model.provider)).or_default().push(entry);
+        }
+        let mut groups = groups.into_iter().collect::<Vec<_>>();
+        for (_, entries) in &mut groups {
+            entries.sort_by_key(|entry| !self.is_current_palette_action(&entry.action));
+        }
+        // Groups follow the CLI picker's provider order: frontier labs
+        // (OpenAI, Anthropic), then the open-source/local family, then the
+        // rest. The active provider is highlighted in place instead of being
+        // hoisted so the frontier-first order stays stable. Unknown codes rank
+        // after every known provider; the sort is stable so they keep arrival
+        // order. Headers show human-readable labels.
+        let display_order = Provider::picker_display_order();
+        groups.sort_by_key(|(code, _)| provider_picker_rank(code, &display_order));
+        let groups = groups
+            .into_iter()
+            .map(|(code, entries)| (provider_display_label(&code), entries))
+            .collect();
+        self.show_palette(PaletteKind::Models, groups, window, cx);
+    }
+
+    fn active_model_fallback(&self) -> Option<protocol::ModelInfo> {
+        self.configuration
+            .as_ref()
+            .filter(|configuration| {
+                !self.models.iter().any(|model| {
+                    model_route_matches(&model.provider, &model.id, &configuration.provider, &configuration.model)
+                })
+            })
+            .map(|configuration| protocol::ModelInfo {
+                provider: configuration.provider.clone(),
+                id: configuration.model.clone(),
+                display_name: configuration.model.clone(),
+                context_window: configuration.context_window,
+                current: true,
+                recommended_rank: None,
+                capabilities: None,
+            })
+    }
+
+    pub(super) fn model_is_current(&self, provider: &str, model: &str) -> bool {
+        if let Some(configuration) = self.configuration.as_ref() {
+            model_route_matches(provider, model, &configuration.provider, &configuration.model)
+        } else {
+            self.models
+                .iter()
+                .any(|entry| model_route_matches(&entry.provider, &entry.id, provider, model) && entry.current)
+        }
+    }
+
+    /// Human-readable display name for the active model route, when the
+    /// catalog knows it. Provider aliases and model-id casing still resolve.
+    pub(super) fn model_display_name(&self, provider: &str, model: &str) -> Option<&str> {
+        self.models
+            .iter()
+            .find(|entry| model_route_matches(&entry.provider, &entry.id, provider, model))
+            .map(|entry| entry.display_name.as_str())
+    }
+
+    pub(super) fn is_current_palette_action(&self, action: &PaletteAction) -> bool {
+        match action {
+            PaletteAction::SelectModel { provider, model } => self.model_is_current(provider, model),
+            PaletteAction::SelectSessionOptions(options) => self.session_option_is_current(options),
+            PaletteAction::SelectFont { target, family } => {
+                let typography = self.preferences.typography_for(self.theme_mode);
+                let selected = match target {
+                    FontTarget::Ui => typography.ui_font_family,
+                    FontTarget::Code => typography.code_font_family,
+                };
+                family.as_deref() == selected
+            }
+            PaletteAction::SelectSettingsTab(tab) => {
+                !self.config_page.config_page_open && self.settings_page.settings_tab == *tab
+            }
+            PaletteAction::RunCommand(_) => false,
+            PaletteAction::SelectWorkspaceReviewFile(path) => self.review_screen.shown_file() == Some(path),
+            PaletteAction::SelectReviewComparison(comparison) => self
+                .review_screen
+                .workspace_review
+                .as_ref()
+                .is_some_and(|review| review.compare == *comparison),
+            _ => false,
+        }
+    }
+
+    /// Open-state predicate for palette triggers: the popup is up and belongs
+    /// to one of the trigger's kinds. `open` is state metadata only (the
+    /// vendored Kit no longer paints it as a selection), so the visible open
+    /// indicator is the popup itself and the trigger stays quiet while its
+    /// popup is up. Triggers whose popup closes their own route (settings
+    /// rows) unmount with it and need no mark; Kit-owned popovers mark their
+    /// trigger themselves.
+    pub(super) fn palette_open_for(&self, kinds: &[PaletteKind]) -> bool {
+        self.palette_panel.palette.is_some() && kinds.contains(&self.palette_panel.palette_kind)
+    }
+
+    /// Close the palette when the same kind is already open, so a second
+    /// click on its trigger dismisses it. Returns true when it closed.
+    pub(super) fn toggle_palette_kind(
+        &mut self,
+        kind: PaletteKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.palette_panel.palette.is_some() && self.palette_panel.palette_kind == kind {
+            self.close_palette(window, cx);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn show_palette(
+        &mut self,
+        kind: PaletteKind,
+        groups: Vec<(String, Vec<PaletteCommand>)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // Composer-anchored transients are mutually exclusive: a palette
+        // opening over the picker drops it first, mirroring
+        // `open_attachment_picker` closing the palette.
+        if self.palette_panel.palette.is_some() {
+            self.close_palette(window, cx);
+        }
+        if self.current_route() == Route::Settings && kind != PaletteKind::SettingsSearch {
+            self.close_settings(window, cx);
+        }
+        // These menus hang from the composer and render only with it.
+        if kind.is_composer_popup() {
+            self.show_conversation(window, cx);
+        }
+        self.palette_panel.palette_return_focus = window.focused(cx);
+        self.disarm_double_escape();
+        let state = cx.new(|cx| CommandState::new(window, cx));
+        self.palette_panel.palette = Some(state.clone());
+        self.palette_panel.palette_kind = kind;
+        self.palette_panel.palette_query = gpui_kit::SharedString::default();
+        self.palette_panel.palette_groups = share_palette_commands(groups);
+        // The palette installs its input state during its first render, so
+        // focusing has to wait for that frame.
+        cx.on_next_frame(window, |this, window, cx| this.focus_palette_state(window, cx));
+        cx.notify();
+    }
+
+    pub(super) fn focus_palette_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette_panel.palette.is_some()
+            && self.palette_panel.palette_kind == PaletteKind::ModelOptions
+            && self.appearance_controls.effort_slider.is_some()
+        {
+            self.appearance_controls.effort_focus.focus(window, cx);
+            return;
+        }
+        if matches!(
+            self.palette_panel.palette_kind,
+            PaletteKind::FileMentions | PaletteKind::SlashCommands | PaletteKind::PromptHistory
+        ) {
+            let has_suggestions = self
+                .palette_panel
+                .palette_groups
+                .first()
+                .is_some_and(|(_, entries)| !entries.is_empty());
+            if has_suggestions && let Some(state) = self.palette_panel.palette.clone() {
+                // Never clobber a live selection: with a prefilled query the
+                // model already highlights the first match, whose row is not
+                // necessarily row 0 (forcing row 0 would collapse to None).
+                let needs_select = state.read(cx).selected_index().is_none() && state.read(cx).matched_count() > 0;
+                if needs_select {
+                    state.update(cx, |state, cx| {
+                        state.set_selected_index(Some(gpui_kit::component::IndexPath::new(0)), window, cx);
+                    });
+                }
+            }
+            return;
+        }
+        if let Some(state) = self.palette_panel.palette.clone() {
+            let current = (matches!(
+                self.palette_panel.palette_kind,
+                PaletteKind::Models
+                    | PaletteKind::Permissions
+                    | PaletteKind::Modes
+                    | PaletteKind::OptionsSearch
+                    | PaletteKind::Fonts(_)
+                    | PaletteKind::SettingsSearch
+                    | PaletteKind::ReviewFiles
+                    | PaletteKind::ReviewComparison
+            ))
+            .then(|| {
+                self.palette_panel
+                    .palette_groups
+                    .iter()
+                    .enumerate()
+                    .find_map(|(section, (_, entries))| {
+                        entries
+                            .iter()
+                            .position(|entry| self.is_current_palette_action(&entry.action))
+                            .map(|row| gpui_kit::component::IndexPath::new(row).section(section))
+                    })
+            })
+            .flatten();
+            state.update(cx, |state, cx| {
+                if let Some(current) = current {
+                    state.set_selected_index(Some(current), window, cx);
+                }
+                state.focus(window, cx);
+            });
+        }
+    }
+
+    pub(super) fn run_palette_action(&mut self, action: PaletteAction, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.palette_action_available(&action) {
+            cx.notify();
+            return;
+        }
+        // An explicit effort choice in the model panel is a complete task:
+        // commit it and dismiss the panel, like the compact knob does. A
+        // blocked choice leaves the panel open so the user can retry.
+        if let PaletteAction::SelectSessionOptions(options) = &action
+            && self.palette_panel.palette_kind == PaletteKind::ModelOptions
+            && options.reasoning_effort.is_some()
+        {
+            if self.select_session_options(options.clone(), cx) {
+                self.close_palette(window, cx);
+            } else {
+                cx.notify();
+            }
+            return;
+        }
+        // Close clears the query, so search jumps capture it first.
+        let palette_query = self.palette_panel.palette_query.clone();
+        self.close_palette(window, cx);
+        match action {
+            PaletteAction::OpenOptionsSearch => self.open_options_search(window, cx),
+            PaletteAction::NewSession => {
+                self.close_active_route(window, cx);
+                let _ = self.create_session_from_ui(window, cx);
+            }
+            PaletteAction::CloseSession => {
+                self.close_active_route(window, cx);
+                let _ = self.close_session_from_ui(window, cx);
+            }
+            PaletteAction::CopyThreadTitle => {
+                if let Some(session_id) = self.selected_session_id.clone() {
+                    self.copy_thread_title(&session_id, cx);
+                }
+            }
+            PaletteAction::CloseOtherTabs => {
+                if let Some(session_id) = self.selected_session_id.clone() {
+                    self.close_other_tabs(&session_id, cx);
+                }
+            }
+            PaletteAction::OpenInCli => self.open_cli_handoff(cx),
+            PaletteAction::OpenConversationSearch { session_id } => {
+                self.open_conversation_search(session_id, window, cx);
+            }
+            PaletteAction::CopyLatestMessage => self.copy_latest_message(window, cx),
+            PaletteAction::JumpToTranscriptItem { session_id, item_id, from_search } => {
+                if self.selected_session_id.as_deref() != Some(session_id.as_str()) {
+                    return;
+                }
+                if self.jump_to_transcript_item(&item_id, window, cx) && from_search {
+                    self.remember_filter_matches(palette_query.as_str(), &item_id);
+                }
+            }
+            PaletteAction::ShowActivityOutput { session_id, item_id } => {
+                if self.selected_session_id.as_deref() == Some(session_id.as_str()) {
+                    self.select_activity_output(item_id, window, cx);
+                }
+            }
+            PaletteAction::ChooseModel => self.open_model_palette(window, cx),
+            PaletteAction::ChooseWorkspace => self.choose_workspace(window, cx),
+            PaletteAction::RefreshSessions => {
+                // Refresh keeps the expanded depth: collapsing an explicit
+                // "show more" would discard rows the user asked to see.
+                let limit = self.session_list.session_list_limit;
+                let _queued = self.request_session_list(limit);
+            }
+            PaletteAction::BrowseThreads => self.open_thread_browser(window, cx),
+            PaletteAction::ToggleZenMode => self.toggle_zen_mode(window, cx),
+            PaletteAction::OpenSidePane(tab) => self.open_side_pane_tab(tab, window, cx),
+            PaletteAction::ToggleTheme => self.toggle_theme(window, cx),
+            PaletteAction::ToggleComputerUse => self.toggle_computer_use(cx),
+            PaletteAction::RunCommand(id) => {
+                window.dispatch_action(shortcuts::action(id), cx);
+            }
+            PaletteAction::OpenGoTo => self.open_goto_palette(window, cx),
+            PaletteAction::SelectFont { target, family } => self.select_font(target, family, cx),
+            PaletteAction::SelectSettingsTab(tab) => self.open_settings_tab(tab, window, cx),
+            PaletteAction::EditConfigSetting(path) => self.open_cli_config_editor(path, window, cx),
+            PaletteAction::SelectSessionOptions(options) => {
+                if options.permission_mode == Some(protocol::PermissionMode::FullAccess)
+                    && options.full_access_confirmed != Some(true)
+                    && !self.session_option_is_current(&options)
+                {
+                    self.open_full_access_confirm(options, window, cx);
+                } else {
+                    let _selected = self.select_session_options(options, cx);
+                }
+            }
+            PaletteAction::AttachFiles => self.attach_files(cx),
+            PaletteAction::AttachFile(path) => self.attach_context_file(path, cx),
+            PaletteAction::InsertDraft(text) => {
+                let current = self.composer_panel.composer.read(cx).value().to_string();
+                let separator = if current.is_empty() || current.ends_with(char::is_whitespace) {
+                    ""
+                } else {
+                    " "
+                };
+                self.replace_composer_text(format!("{current}{separator}{text} "), window, cx);
+                self.reset_history_recall();
+                self.focus_composer(window, cx);
+            }
+            PaletteAction::InsertHistoryPrompt(prompt) => {
+                self.replace_composer_text(prompt, window, cx);
+                self.reset_history_recall();
+                self.focus_composer(window, cx);
+            }
+            PaletteAction::InsertFileMention(path) => self.complete_composer_trigger(
+                composer_controls::ComposerTriggerKind::FileMention,
+                match vtcode_commons::at_pattern::file_mention_token(&path) {
+                    Some(mention) => mention,
+                    None => return,
+                },
+                window,
+                cx,
+            ),
+            PaletteAction::CompleteSlashCommand(name) => self.complete_composer_trigger(
+                composer_controls::ComposerTriggerKind::SlashCommand,
+                format!("/{name}"),
+                window,
+                cx,
+            ),
+            PaletteAction::LoadSession(session_id) => {
+                let _ = self.load_session_from_ui(session_id, window, cx);
+            }
+            PaletteAction::SelectWorkspaceReviewFile(path) => self.select_workspace_review_file(path, cx),
+            PaletteAction::SelectReviewComparison(comparison) => self.select_review_comparison(comparison, cx),
+            PaletteAction::SelectModel { provider, model } => {
+                if !self.model_is_current(&provider, &model) {
+                    self.select_model(provider, model, cx);
+                }
+            }
+        }
+    }
+
+    pub(super) fn palette_action_available(&self, action: &PaletteAction) -> bool {
+        match action {
+            PaletteAction::OpenOptionsSearch => true,
+            PaletteAction::NewSession => self.new_thread_available(),
+            PaletteAction::ChooseModel => self.session_change_allowed(None),
+            PaletteAction::OpenConversationSearch { session_id } => {
+                self.selected_session_id.as_deref() == Some(session_id.as_str())
+                    && self.has_searchable_conversation_content()
+            }
+            PaletteAction::CopyLatestMessage => self.latest_copyable_message().is_some(),
+            PaletteAction::JumpToTranscriptItem { session_id, item_id, .. } => {
+                self.selected_session_id.as_deref() == Some(session_id.as_str())
+                    && self.transcript.position_by_id(item_id).is_some_and(|index| {
+                        self.transcript
+                            .get(index)
+                            .is_some_and(|item| is_searchable_conversation_role(&item.role))
+                    })
+            }
+            PaletteAction::ShowActivityOutput { session_id, item_id } => {
+                self.selected_session_id.as_deref() == Some(session_id.as_str())
+                    && (self
+                        .restored_history
+                        .restored_activity
+                        .iter()
+                        .any(|item| item.id == *item_id && item.is_tool() && item.has_output())
+                        || self
+                            .transcript
+                            .position_by_id(item_id)
+                            .and_then(|index| self.transcript.get(index))
+                            .is_some_and(|item| item.is_tool() && item.has_output()))
+            }
+            PaletteAction::SelectSessionOptions(_) => self.can_select_session_options(),
+            PaletteAction::AttachFiles | PaletteAction::AttachFile(_) => {
+                self.workspace.is_some()
+                    && !self.attachment_panel.attachments_picker_open
+                    && self.session_load.session_request.is_none()
+            }
+            PaletteAction::InsertDraft(_)
+            | PaletteAction::InsertFileMention(_)
+            | PaletteAction::CompleteSlashCommand(_)
+            | PaletteAction::InsertHistoryPrompt(_) => true,
+            PaletteAction::CloseSession => self.close_thread_available(),
+            PaletteAction::CopyThreadTitle => self.selected_session_id.is_some(),
+            PaletteAction::CloseOtherTabs => {
+                self.selected_session_id
+                    .as_deref()
+                    .is_some_and(|id| self.session_list.open_tabs.iter().any(|tab| tab == id))
+                    && self.session_list.open_tabs.len() > 1
+            }
+            PaletteAction::OpenInCli => self.selected_session_id.is_some(),
+            PaletteAction::LoadSession(session_id) => self.load_session_available(session_id),
+            PaletteAction::SelectWorkspaceReviewFile(_) => {
+                self.side_pane_shows(&SidePaneTab::Changes) && self.review_screen.shown_viewer().is_some()
+            }
+            PaletteAction::SelectReviewComparison(_) => {
+                self.side_pane_shows(&SidePaneTab::Changes)
+                    && self
+                        .review_screen
+                        .workspace_review
+                        .as_ref()
+                        .is_some_and(|review| !review.pending)
+            }
+            PaletteAction::ChooseWorkspace => {
+                self.submissions.retained_submission.is_none()
+                    && self.workspace_switch_idle()
+                    && !self.workspace_selection.workspace_picker_open
+            }
+            PaletteAction::RefreshSessions => self.backend.is_some(),
+            PaletteAction::BrowseThreads
+            | PaletteAction::ToggleZenMode
+            | PaletteAction::OpenSidePane(_)
+            | PaletteAction::ToggleTheme
+            | PaletteAction::SelectFont { .. }
+            | PaletteAction::SelectSettingsTab(_)
+            | PaletteAction::OpenGoTo => true,
+            PaletteAction::ToggleComputerUse => self.can_edit_cli_settings(),
+            PaletteAction::RunCommand(_) => true,
+            PaletteAction::EditConfigSetting(path) => {
+                self.can_edit_cli_settings()
+                    && self
+                        .config_page
+                        .cli_config_settings
+                        .as_ref()
+                        .is_some_and(|snapshot| snapshot.settings.iter().any(|setting| setting.path == *path))
+            }
+            PaletteAction::SelectModel { provider, model } => {
+                self.session_change_allowed(None)
+                    && (self.model_is_current(provider, model)
+                        || self
+                            .models
+                            .iter()
+                            .any(|entry| model_route_matches(&entry.provider, &entry.id, provider, model)))
+            }
+        }
+    }
+}
+
+pub(super) fn command(label: impl Into<String>, action: PaletteAction) -> PaletteCommand {
+    let label: gpui_kit::SharedString = label.into().into();
+    PaletteCommand {
+        accessible_label: label.clone(),
+        label,
+        description: None,
+        keywords: Vec::new(),
+        shared_keywords: Vec::new(),
+        action,
+    }
+}
+
+/// Suggested ⌘K row for a configurable command. The label and description
+/// come from the shortcut table, and the `RunCommand` action inherits
+/// the command's badge through `palette_action_command_id`, so a suggested
+/// row can never imply a chord that runs something else.
+pub(super) fn suggested_shortcut(
+    id: shortcuts::CommandId,
+    overrides: &std::collections::BTreeMap<String, String>,
+) -> PaletteCommand {
+    let shortcut = shortcuts::lookup(id);
+    let mut entry = command(shortcut.label(), PaletteAction::RunCommand(id));
+    entry.description = Some(shortcut.description().into());
+    entry.keywords = vec![id.as_str().to_string()];
+    let staged = shortcuts::staged_value(overrides, shortcut);
+    if !staged.is_empty() {
+        entry.keywords.push(staged.to_string());
+    }
+    entry
+}
+
+/// Shield mode for permission-picker rows (Commands rows use icons instead).
+pub(super) fn permission_palette_mode(kind: PaletteKind, action: &PaletteAction) -> Option<protocol::PermissionMode> {
+    if kind != PaletteKind::Permissions {
+        return None;
+    }
+    match action {
+        PaletteAction::SelectSessionOptions(params) => params.permission_mode,
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests;

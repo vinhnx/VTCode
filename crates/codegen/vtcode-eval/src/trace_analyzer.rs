@@ -27,7 +27,7 @@ pub fn analyze_jsonl(input: &str) -> Result<HarnessTraceSummary> {
 }
 
 /// Analyze a buffered JSONL source without loading the complete trace into memory.
-pub(crate) fn analyze_jsonl_reader<R: BufRead>(reader: R) -> Result<HarnessTraceSummary> {
+pub fn analyze_jsonl_reader<R: BufRead>(reader: R) -> Result<HarnessTraceSummary> {
     stream::analyze_jsonl_reader(reader)
 }
 

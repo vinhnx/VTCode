@@ -1,0 +1,4 @@
+_version: 2
+app:
+  file_preview:
+    copy: {en: "Copy", sv: "Kopiera", uk: "Копіювати", hi: "कॉपी करें", pl: "Kopiuj", tr: "Kopyala", vi: "Sao chép", es: "Copiar", fr: "Copier", ja: "コピー", de: "Kopieren", it: "Copia", zh-CN: "复制", zh-TW: "複製", zh-HK: "複製", pt-BR: "Copiar", ko: "복사", nl: "Kopiëren", ru: "Копировать", id: "Salin"}

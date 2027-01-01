@@ -173,6 +173,8 @@ it — it becomes the wizard's preselected suggestion instead, so a new folder a
 the route. Cancelling with Ctrl+C pauses setup without writing workspace state, so the next launch offers it
 again; run `vtcode setup` to resume immediately. One-shot flags such as `--full-auto` and
 `--skip-confirmations` apply to that run only — they never change your persisted permission or trust defaults.
+Desktop reads the same per-workspace setup-completion signal from the CLI and will not repeat the wizard's
+questions in a workspace already set up there.
 
 The `/model` picker saves your choice to the current workspace only, so experimenting with a model in one
 project never changes the default in others. The remembered home default changes only through this wizard

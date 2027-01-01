@@ -19,7 +19,8 @@ use crate::agent::runloop::unified::session_settings::{
     SharedSettingsSnapshot, read_settings_snapshot, tool_display_mode_notice,
 };
 use crate::agent::runloop::unified::session_setup::refresh_local_agents;
-use crate::agent::runloop::unified::stop_requests::LiveHandles;
+use crate::agent::runloop::unified::state::CtrlCState;
+use crate::agent::runloop::unified::stop_requests::{StopHandleSlot, host_exec_registry, host_goal_handles};
 use crate::agent::runloop::unified::text_editor::{edit_draft, open_tool_output, scroll_tool_output};
 use crate::agent::runloop::unified::turn::session::slash_commands::{
     clear_screen, close_agent, run_subprocess_action, show_agents_drawer,
@@ -44,7 +45,8 @@ pub(crate) enum LiveAction {
 #[derive(Clone)]
 pub(super) struct LiveActionContext {
     pub(super) handle: InlineHandle,
-    pub(super) handles: Arc<LiveHandles>,
+    pub(super) state: Arc<CtrlCState>,
+    pub(super) handles: Option<StopHandleSlot>,
     pub(super) settings: SharedSettingsSnapshot,
     pub(super) workspace: PathBuf,
     pub(super) display_mode: SharedToolDisplayMode,
@@ -90,7 +92,9 @@ impl LiveActionContext {
                 refresh_local_agents(handle, registry.subagent_controller().as_ref(), exec_sessions).await
             }
             LiveAction::ForceCancel => match self.ready_registry(renderer)? {
-                Some(registry) => exec_session_actions::force_cancel(renderer, &registry).await,
+                Some(registry) => {
+                    exec_session_actions::force_cancel(renderer, &registry, self.state.is_force_kill()).await
+                }
                 None => Ok(()),
             },
             LiveAction::ReportBackground(result) => {
@@ -119,8 +123,12 @@ impl LiveActionContext {
                 edit_draft(renderer, handle, self.config().as_deref(), &self.workspace, &draft).await
             }
             LiveAction::ReviewEvidence(reference) => {
-                let emitter = self.handles.goal.get().and_then(|goal| goal.emitter.as_ref());
-                review_evidence(renderer, handle, emitter, &reference).await
+                let emitter = self
+                    .handles
+                    .as_ref()
+                    .and_then(host_goal_handles)
+                    .and_then(|handles| handles.emitter);
+                review_evidence(renderer, handle, emitter.as_ref(), &reference).await
             }
             LiveAction::ToggleToolDisplayMode => {
                 renderer.line(MessageStyle::Status, tool_display_mode_notice(self.display_mode.toggle()))
@@ -138,7 +146,7 @@ impl LiveActionContext {
     }
 
     fn registry(&self) -> Option<ToolRegistry> {
-        self.handles.registry.get().cloned()
+        self.handles.as_ref().and_then(host_exec_registry)
     }
 
     /// The registry, or a notice that the session is still starting.

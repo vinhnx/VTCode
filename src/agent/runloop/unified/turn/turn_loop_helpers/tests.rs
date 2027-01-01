@@ -13,8 +13,8 @@ use vtcode_core::core::agent::steering::{FollowUpSteer, SteerOutcome, SteerRejec
 use vtcode_core::llm::provider::MessageRole;
 
 fn set_test_goal(tracker: &mut vtcode_memory::GoalTracker) -> String {
-    use crate::agent::runloop::slash_commands::arguments::GoalSlashCommand;
     use crate::agent::runloop::unified::turn::session::slash_commands::{GoalOverrideConsent, commit_goal_command};
+    use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 
     commit_goal_command(
         tracker,
@@ -29,7 +29,7 @@ fn set_test_goal(tracker: &mut vtcode_memory::GoalTracker) -> String {
 
 fn apply_test_goal_control(
     tracker: &mut vtcode_memory::GoalTracker,
-    control: &crate::agent::runloop::slash_commands::arguments::GoalSlashCommand,
+    control: &vtcode_desktop_protocol::slash_command::GoalSlashCommand,
 ) {
     use crate::agent::runloop::unified::turn::session::slash_commands::{GoalOverrideConsent, commit_goal_command};
 
@@ -464,7 +464,7 @@ async fn mid_block_stop_is_replayed_at_boundary() {
 
 #[tokio::test]
 async fn mid_turn_goal_activation_is_revalidated_after_control_commands() {
-    use crate::agent::runloop::slash_commands::arguments::GoalSlashCommand;
+    use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 
     for control in [GoalSlashCommand::Clear, GoalSlashCommand::Pause] {
         let mut backing = TestTurnProcessingBacking::new().await;

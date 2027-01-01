@@ -480,6 +480,7 @@ fn line_function_no_trailing_empty_line() {
         buffer: String::new(),
         color: false,
         sink: None,
+        silent: false,
         last_line_was_empty: false,
         highlight_config: SyntaxHighlightingConfig::default(),
         capabilities: AnsiCapabilities::detect(),
@@ -947,6 +948,8 @@ pub(super) fn is_timestamp_footer(text: &str) -> bool {
 }
 
 mod turn_footer;
+
+mod silent_host;
 
 #[test]
 fn convert_plain_lines_keeps_a_foreground_chosen_for_its_own_background() {

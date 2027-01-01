@@ -2,7 +2,7 @@
 //!
 //! Every successful `task_tracker` mutation publishes a [`TrackerSnapshot`]
 //! through [`ThreadEvent::TrackerUpdated`](crate::ThreadEvent::TrackerUpdated)
-//! so timeline consumers (task panel, session archives) replay typed
+//! so timeline consumers (desktop Tasks viewer, session archives) replay typed
 //! checklist state instead of re-parsing rendered tool output. The snapshot
 //! carries the user-facing surface only — title, progress counts, and the
 //! compact item tree — mirroring the CLI transcript/panel split; structured

@@ -70,7 +70,7 @@ impl CredentialSource {
 
 /// Get an API key for a provider using the platform-default storage backend.
 #[cfg(test)]
-pub(crate) fn get_api_key(provider: &str) -> Result<String> {
+pub fn get_api_key(provider: &str) -> Result<String> {
     get_api_key_with_mode(provider, crate::auth::AuthCredentialsStoreMode::default())
 }
 

@@ -5,6 +5,7 @@ use vtcode_core::dotfile_protection::init_global_guardian;
 use vtcode_core::utils::validation::validate_path_exists;
 
 mod config_loading;
+mod desktop_notice;
 mod first_run;
 pub(crate) mod first_run_prompts;
 mod provider_selection;
@@ -22,6 +23,7 @@ use provider_selection::{apply_codex_experimental_override, maybe_apply_codex_si
 mod workspace_trust;
 
 use config_loading::load_startup_config;
+pub(crate) use desktop_notice::{DesktopSuggestNotice, take_desktop_suggest_notice};
 pub(crate) use first_run::run_setup_wizard;
 use resume::{resolve_session_resume, validate_resume_all_usage};
 use theme::determine_theme;
@@ -42,7 +44,8 @@ use vtcode_core::core::agent::config::{
 use vtcode_core::core::interfaces::session::PlanningEntrySource;
 use vtcode_core::{initialize_dot_folder, update_theme_preference};
 pub(crate) use workspace_trust::{
-    auto_grant_tui_full_auto_workspace_trust, ensure_full_auto_workspace_trust, require_full_auto_workspace_trust,
+    EnvTrustOverride, TRUST_OVERRIDE_ENV, auto_grant_tui_full_auto_workspace_trust, ensure_full_auto_workspace_trust,
+    env_trust_override, require_full_auto_workspace_trust,
 };
 
 /// Aggregated data required for CLI command execution after startup.
@@ -51,6 +54,11 @@ pub(crate) struct StartupContext {
     pub(crate) workspace: PathBuf,
     pub(crate) config: VTCodeConfig,
     pub(crate) agent_config: CoreAgentConfig,
+    /// Provider-auth failure tolerated at startup. Set only when the startup
+    /// policy allows missing auth (interactive shells, ACP, desktop service)
+    /// and credential resolution failed; `agent_config.api_key` is then empty
+    /// and the command resolves or reports auth later.
+    pub(crate) provider_auth_error: Option<String>,
     pub(crate) skip_confirmations: bool,
     pub(crate) full_auto_requested: bool,
     pub(crate) automation_prompt: Option<String>,
@@ -97,13 +105,16 @@ pub(crate) enum StartupCommandKind {
 
 /// Whether provider auth may be missing for this invocation.
 ///
-/// Interactive and ACP sessions resolve auth later.
+/// Interactive and ACP sessions resolve auth later. The desktop service also
+/// boots without credentials so the app stays connected and can guide
+/// recovery (Reload CLI settings) or switch to an authenticated provider;
+/// `StartupContext::provider_auth_error` records the tolerated failure.
 /// `--print` with empty text and a TTY stdin cannot call the model (no piped
 /// prompt), so auth is irrelevant and `build_print_prompt` fails with "No
 /// prompt provided". A real `--print` prompt (inline or piped) still requires
 /// credentials.
 fn allow_missing_provider_auth_for(print: Option<&str>, empty_print_on_tty: bool, command: Option<&Commands>) -> bool {
-    if matches!(command, Some(Commands::Setup)) {
+    if matches!(command, Some(Commands::DesktopServer | Commands::Setup)) {
         return true;
     }
     let no_command = command.is_none() || matches!(command, Some(Commands::AgentClientProtocol { .. }));
@@ -136,10 +147,11 @@ impl StartupPolicy {
         } else {
             match args.command.as_ref() {
                 Some(Commands::Ask { .. }) => StartupCommandKind::Ask,
-                Some(Commands::Schema { .. } | Commands::Models { .. } | Commands::Man { .. }) => {
-                    StartupCommandKind::Metadata
-                }
+                Some(
+                    Commands::Schema { .. } | Commands::Models { .. } | Commands::Man { .. } | Commands::Desktop { .. },
+                ) => StartupCommandKind::Metadata,
                 Some(Commands::AppServer { .. }) => StartupCommandKind::AppServer,
+                Some(Commands::DesktopServer) => StartupCommandKind::ToolCapable,
                 Some(
                     Commands::Chat
                     | Commands::ChatVerbose
@@ -335,6 +347,9 @@ impl StartupContext {
             if loaded.full_auto_requested {
                 bail!("--full-access cannot be combined with Full auto");
             }
+            if matches!(args.command.as_ref(), Some(Commands::DesktopServer)) {
+                bail!("Select Full access in the desktop session instead of passing --full-access to desktop-server");
+            }
             config.sandbox.enable_full_access();
         }
         apply_codex_experimental_override(&mut config, args.codex_experimental_override());
@@ -349,12 +364,16 @@ impl StartupContext {
         // Validate configuration against models database
         let validation_phase = vtcode_commons::startup_trace::phase_started();
         if startup_policy.validate_startup_configuration() {
+            // The desktop service runs the prompt-size check itself, beside
+            // the client's first request.
+            let defer_prompt_size_check =
+                uses_interactive_ui || matches!(args.command.as_ref(), Some(Commands::DesktopServer));
             validate_startup_configuration(
                 &config,
                 &loaded.workspace,
                 args.quiet,
                 startup_policy.resolve_provider_auth() && !startup_policy.allow_missing_provider_auth(),
-                uses_interactive_ui,
+                defer_prompt_size_check,
             )
             .await?;
         }
@@ -433,22 +452,23 @@ impl StartupContext {
         };
         let auth_fut = async {
             if skip_auth {
-                return Ok::<_, anyhow::Error>(String::new());
+                return Ok::<_, anyhow::Error>((String::new(), None));
             }
-            let resolved = resolve_runtime_provider_auth(
+            match resolve_runtime_provider_auth(
                 &config,
                 &loaded.workspace,
                 &selection,
                 loaded.first_run_occurred,
                 args.command.as_ref(),
             )
-            .await;
-            match resolved {
+            .await
+            {
+                Ok(api_key) => Ok((api_key, None)),
                 Err(err) if startup_policy.allow_missing_provider_auth() => {
                     tracing::warn!("starting VT Code without provider auth: {err}");
-                    Ok(String::new())
+                    Ok((String::new(), Some(format!("{err:#}"))))
                 }
-                resolved => resolved,
+                Err(err) => Err(err),
             }
         };
 
@@ -477,7 +497,7 @@ impl StartupContext {
             None
         });
 
-        let api_key = auth_res?;
+        let (api_key, provider_auth_error) = auth_res?;
         vtcode_commons::startup_trace::record_phase("auth", auth_phase);
         tracing::debug!(
             target = "vtcode.startup",
@@ -522,6 +542,7 @@ impl StartupContext {
             workspace: loaded.workspace,
             config,
             agent_config,
+            provider_auth_error,
             skip_confirmations,
             full_auto_requested: loaded.full_auto_requested,
             automation_prompt: loaded.automation_prompt,

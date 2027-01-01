@@ -15,5 +15,5 @@ pub mod constants;
 pub(crate) mod keys;
 pub mod layout;
 pub mod list;
-pub(crate) mod panel;
+pub mod panel;
 pub(crate) mod style;

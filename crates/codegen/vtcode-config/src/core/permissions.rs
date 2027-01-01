@@ -19,8 +19,9 @@ pub enum PermissionDefault {
 
 /// Persisted default permission mode, chosen during first-run setup.
 ///
-/// Full access is not a mode: it stays a per-invocation grant (`--full-access`
-/// / `--yolo`) and is never persisted.
+/// Mirrors the desktop permission picker minus Full access: Full access stays
+/// a per-invocation grant (`--full-access` / `--yolo`) and is never persisted,
+/// matching the desktop behavior of resetting it on session create.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

@@ -44,6 +44,12 @@ else
     print_error "✗ Missing Homebrew tap clone command"
 fi
 
+if grep -q "Casks/vtcode-desktop.rb" "$homebrew_tap_script"; then
+    print_success "✓ Found desktop cask publication"
+else
+    print_error "✗ Missing desktop cask publication"
+fi
+
 if grep -q "HOMEBREW_TAP_TOKEN" "$homebrew_tap_script" && grep -q "x-access-token:.*github.com/vinhnx/homebrew-tap.git" "$homebrew_tap_script"; then
     print_success "✓ Found token-authenticated HTTPS push to tap repo"
 else
@@ -66,6 +72,7 @@ print_info ""
 print_info "The updated release script changes are in place:"
 print_info "  - homebrew-tap.sh owns Homebrew tap publishing"
 print_info "  - Tap clone/push uses authenticated HTTPS"
+print_info "  - The tap publishes both the CLI formula and the desktop cask"
 print_info "  - Release summary reflects the new tap"
 print_info "  - GitHub CLI switches to vinhnx before publishing"
 print_info ""

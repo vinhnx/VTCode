@@ -1,5 +1,5 @@
 //! Canonical dotted config keys shared by the settings editor, config loader,
-//! and misconfiguration diagnostics.
+//! desktop settings bridge, and misconfiguration diagnostics.
 //!
 //! These keys cross crate boundaries: a typo in one surface silently misses a
 //! setting on another (the value still loads, it just never matches). Keep the

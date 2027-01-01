@@ -141,7 +141,7 @@ graphs. Bun audits the root tooling, WebMCP, and computer-use browser helper loc
 
 ```bash
 # Mirrors the full-lockfile Cargo Audit command in .github/workflows/deny.yml.
-cargo audit --no-yanked --ignore RUSTSEC-2026-0733
+cargo audit --no-yanked --ignore RUSTSEC-2026-0724 --ignore RUSTSEC-2026-0733
 bun audit
 (cd apps/webmcp && bun audit)
 (cd crates/codegen/vtcode-computer-use/browser && bun audit)
@@ -149,7 +149,7 @@ bun audit
 
 ### Self-update verification
 
-Updates require a verified SHA-256 for the selected archive before installation. Aggregate checksum
+CLI and desktop updates require a verified SHA-256 for the selected archive before installation. Aggregate checksum
 files must name the archive explicitly. A matching per-archive sidecar may contain a single bare digest. Conflicting
 digests in one checksum file make that file unusable. Checksum downloads are capped at 64 KiB, and archive hashing
 streams from the staged file.

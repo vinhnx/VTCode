@@ -2,6 +2,8 @@ use std::io::Write as _;
 
 use anyhow::Result;
 
+use vtcode_ui::tui::app::InlineSession;
+
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::core::agent::steering::SteeringMessage;
@@ -12,11 +14,11 @@ use crate::agent::runloop::ResumeSession;
 #[path = "session_loop_runner/mod.rs"]
 mod session_loop_runner;
 
-pub(crate) use session_loop_runner::Session;
 pub(crate) use session_loop_runner::{
     BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX, MONITOR_CONTINUATION_PROMPT_PREFIX,
     VERIFICATION_AUTO_RECOVERY_PREFIX,
 };
+pub(crate) use session_loop_runner::{Session, exec_task_description, is_harness_authored_prompt, load_recent_prompts};
 
 const RECENT_MESSAGE_LIMIT: usize = 16;
 
@@ -40,6 +42,47 @@ pub(crate) async fn run_single_agent_loop_unified(
         planning_entry_source,
         resume,
         &mut steering_receiver,
+        None,
+        None,
+        None,
+    )
+    .await
+}
+
+/// Run the unified agent loop through a host-owned event session.
+///
+/// The session transports user input and presentation commands without
+/// initializing a terminal. Runtime execution, policy, persistence, and
+/// verification remain owned by the unified runloop. When `stop_slot` is set,
+/// the runloop publishes its stop handles there after shell setup so the host
+/// can cancel a running turn out-of-band.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Preserve the unified runloop's established typed startup inputs while replacing only its session and event endpoints."
+)]
+pub(crate) async fn run_single_agent_loop_unified_with_host(
+    config: &CoreAgentConfig,
+    vt_cfg: Option<VTCodeConfig>,
+    skip_confirmations: bool,
+    primary_agent_explicitly_configured: bool,
+    planning_entry_source: PlanningEntrySource,
+    resume: Option<ResumeSession>,
+    session: InlineSession,
+    event_sender: vtcode_desktop_protocol::LiveEventSender,
+    stop_slot: Option<crate::agent::runloop::unified::stop_requests::StopHandleSlot>,
+) -> Result<()> {
+    session_loop_runner::run_single_agent_loop_unified_impl(
+        config,
+        vt_cfg,
+        skip_confirmations,
+        false,
+        primary_agent_explicitly_configured,
+        planning_entry_source,
+        resume,
+        &mut None,
+        Some(session),
+        Some(event_sender),
+        stop_slot,
     )
     .await
 }
@@ -51,6 +94,12 @@ pub(crate) async fn run_single_agent_loop_unified(
 /// emits each escape sequence once and never leaks alternate-buffer frames
 /// into the shell scrollback.
 struct TerminalCleanupGuard;
+
+impl TerminalCleanupGuard {
+    fn new(terminal_enabled: bool) -> Option<Self> {
+        terminal_enabled.then_some(Self)
+    }
+}
 
 impl Drop for TerminalCleanupGuard {
     fn drop(&mut self) {

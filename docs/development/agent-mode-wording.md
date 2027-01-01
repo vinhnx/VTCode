@@ -1,6 +1,6 @@
 # Agent modes and permissions
 
-The CLI and ACP use `SubagentSpec::display_name()` for built-in names.
+CLI, Desktop, and ACP use `SubagentSpec::display_name()` for built-in names.
 Canonical IDs remain stable for saved sessions, configuration, and selection payloads.
 Custom agents retain their own names and take precedence over built-in aliases.
 
@@ -15,7 +15,8 @@ Custom agents retain their own names and take precedence over built-in aliases.
 `ask` and `autonomous` are selection aliases. Build and Autonomous retain their distinct
 prompts and permission defaults; changing their display names does not migrate permissions.
 
-`PermissionMode` owns the shared English labels and descriptions.
+`PermissionMode` owns the shared English labels, descriptions, and localization keys.
+Desktop tests enforce English translation parity while preserving all translated strings.
 The separate command permission selector offers:
 
 - **Ask before protected actions:** confirm protected commands through the approval flow.

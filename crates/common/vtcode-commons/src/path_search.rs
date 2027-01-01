@@ -1,4 +1,5 @@
-//! Ranked path search behind the `@` file palette.
+//! Ranked path search behind the CLI `@` file palette and the desktop app's file
+//! mentions and Files tab, so one query ranks the same way everywhere.
 
 use std::cmp::Reverse;
 

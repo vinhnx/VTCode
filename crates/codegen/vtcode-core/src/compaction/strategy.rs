@@ -33,7 +33,7 @@ pub enum CompactionStrategy {
 /// custom endpoints (which report it but cannot serve an Anthropic
 /// `compact_20260112` edit) would otherwise be misrouted to `NativeInline` and
 /// waste a rejected `generate` call before falling back to `Local`.
-pub(crate) fn manual_compaction_strategy(provider: &dyn LLMProvider, model: &str) -> CompactionStrategy {
+pub fn manual_compaction_strategy(provider: &dyn LLMProvider, model: &str) -> CompactionStrategy {
     if provider.supports_manual_openai_compaction(model) {
         CompactionStrategy::NativeStandalone
     } else if provider.supports_native_inline_compaction(model) {
@@ -59,7 +59,7 @@ pub(crate) fn manual_compaction_strategy(provider: &dyn LLMProvider, model: &str
 /// in user-facing progress (`86 -> 12`) and harness `compact_boundary`
 /// events, so the persisted history must never exceed it.
 #[must_use]
-pub(crate) fn compacted_history_shrinks(original_len: usize, compacted_len: usize, mode: CompactionMode) -> bool {
+pub fn compacted_history_shrinks(original_len: usize, compacted_len: usize, mode: CompactionMode) -> bool {
     // Local mode injects one envelope message into the returned history during
     // persistence; account for it here so the *final* history is what shrinks.
     // Provider-native windows (and the `Unknown` catch-all, which never arises
@@ -160,7 +160,7 @@ pub(crate) async fn compact_history_manual_with_budget(
 /// Pass the live request envelope's system prompt + ordered tools as `parent`
 /// so the local-summary fork (`summarize_locally`) hits the provider prompt
 /// cache instead of re-paying full input cost for the entire history.
-pub(crate) async fn compact_history_manual_with_parent_context(
+pub async fn compact_history_manual_with_parent_context(
     provider: &dyn LLMProvider,
     model: &str,
     history: &[Message],

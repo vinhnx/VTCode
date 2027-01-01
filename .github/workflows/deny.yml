@@ -101,12 +101,16 @@ jobs:
 
       # Graph-based checks can omit optional packages recorded in Cargo.lock.
       # cargo-deny already checks yanks on the configured release targets.
+      # RUSTSEC-2026-0724: zbus 5.19.1 backports the fix for the 5.x branch the
+      # Linux GPUI stack pins, but the advisory's patched range lists only
+      # >=6.9.0 (the notify-rust path is on 6.9.0). Mirrors deny.toml; drop once
+      # the advisory includes 5.19.1 or GPUI moves to zbus 6.
       # RUSTSEC-2026-0733: eventsource-stream panics on a BOM-prefixed SSE
       # stream. VT Code uses rig-core's types and tools, not its HTTP client;
       # no fixed release exists. Keep aligned with deny.toml and remove when
       # upstream publishes a fix.
       - name: Audit the complete Cargo lockfile
-        run: cargo audit --no-yanked --ignore RUSTSEC-2026-0733
+        run: cargo audit --no-yanked --ignore RUSTSEC-2026-0724 --ignore RUSTSEC-2026-0733
 
   bun-audit:
     name: Bun lockfile advisories

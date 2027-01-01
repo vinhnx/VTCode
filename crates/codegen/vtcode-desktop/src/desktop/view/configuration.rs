@@ -1,0 +1,784 @@
+//! Searchable, typed edits for the CLI configuration shared with Desktop.
+
+use super::config_search::{ConfigSearchCorpus, config_search_terms, haystack_matches_terms, setting_matches_query};
+use super::*;
+use gpui_kit::Action;
+use gpui_kit::component::IndexPath;
+use gpui_kit::component::searchable_list::SearchableListItem;
+use gpui_kit::component::select::{SearchableVec, SelectState};
+
+#[derive(Action, Clone, PartialEq, Debug)]
+#[action(namespace = desktop, no_json)]
+pub(super) struct CopyConfigPath {
+    pub path: gpui_kit::SharedString,
+}
+
+#[derive(Action, Clone, PartialEq, Debug)]
+#[action(namespace = desktop, no_json)]
+pub(super) struct CopyConfigValue {
+    pub path: gpui_kit::SharedString,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct ConfigOption {
+    value: String,
+}
+
+impl SearchableListItem for ConfigOption {
+    type Value = String;
+
+    fn title(&self) -> gpui_kit::SharedString {
+        if self.value.is_empty() {
+            rust_i18n::t!("app.configuration.use_cli_default").to_string().into()
+        } else {
+            self.value.clone().into()
+        }
+    }
+
+    fn render(&self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        super::super::accessible_select_option("config-option", self.value.clone(), self.title())
+    }
+
+    fn value(&self) -> &Self::Value {
+        &self.value
+    }
+}
+
+pub(super) type ConfigOptionSelectState = SelectState<SearchableVec<ConfigOption>>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ConfigValueKind {
+    Boolean,
+    String,
+    Integer,
+    Float,
+    Array,
+    Object,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct ConfigEditor {
+    pub(super) path: String,
+    pub(super) kind: ConfigValueKind,
+    target: protocol::ConfigTarget,
+    expected_layer_version: Option<String>,
+    options: Vec<String>,
+    pub(super) option_select: Option<Entity<ConfigOptionSelectState>>,
+    /// Value text the editor opened with; scrim dismissal compares the live
+    /// input or selection against it to decide clean-close vs confirm.
+    pub(super) initial: String,
+}
+
+impl ConfigValueKind {
+    fn for_value(value: &Value) -> Option<Self> {
+        match value {
+            Value::Bool(_) => Some(Self::Boolean),
+            Value::String(_) => Some(Self::String),
+            Value::Number(number) if number.is_i64() || number.is_u64() => Some(Self::Integer),
+            Value::Number(_) => Some(Self::Float),
+            Value::Array(_) => Some(Self::Array),
+            Value::Object(_) => Some(Self::Object),
+            Value::Null => None,
+        }
+    }
+
+    fn for_setting(setting: &protocol::ConfigSetting) -> Option<Self> {
+        Self::for_value(&setting.value).or_else(|| {
+            if !setting.options.is_empty() {
+                return Some(Self::String);
+            }
+            let type_name = setting.type_name.as_deref()?.to_ascii_lowercase();
+            let has_type = |types: &[&str]| {
+                type_name
+                    .split(|character: char| !character.is_ascii_alphanumeric())
+                    .any(|token| types.contains(&token))
+            };
+            if has_type(&["bool", "boolean"]) {
+                Some(Self::Boolean)
+            } else if has_type(&[
+                "int", "integer", "i8", "i16", "i32", "i64", "i128", "u8", "u16", "u32", "u64", "u128", "isize",
+                "usize",
+            ]) {
+                Some(Self::Integer)
+            } else if has_type(&["float", "number", "f32", "f64"]) {
+                Some(Self::Float)
+            } else if has_type(&["array", "vec", "list"]) {
+                Some(Self::Array)
+            } else if has_type(&["table", "object", "map", "hashmap", "btreemap"]) {
+                Some(Self::Object)
+            } else if has_type(&["string", "str", "path", "pathbuf", "enum"]) {
+                Some(Self::String)
+            } else {
+                None
+            }
+        })
+    }
+
+    fn editor_value(self, value: &Value) -> String {
+        match self {
+            Self::Boolean => value.as_bool().unwrap_or(false).to_string(),
+            Self::String => value.as_str().unwrap_or_default().to_owned(),
+            Self::Integer | Self::Float => value.to_string(),
+            Self::Array | Self::Object => serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string()),
+        }
+    }
+
+    fn parse(self, text: &str) -> Result<Value, String> {
+        match self {
+            Self::Boolean => {
+                let value = serde_json::from_str::<Value>(text).map_err(|error| error.to_string())?;
+                if value.is_boolean() {
+                    Ok(value)
+                } else {
+                    Err(rust_i18n::t!("app.configuration.enter_bool").to_string())
+                }
+            }
+            Self::String => Ok(Value::String(text.to_owned())),
+            Self::Integer => {
+                let value = serde_json::from_str::<Value>(text).map_err(|error| error.to_string())?;
+                if value.as_number().is_some_and(|number| number.is_i64() || number.is_u64()) {
+                    Ok(value)
+                } else {
+                    Err(rust_i18n::t!("app.configuration.enter_integer").to_string())
+                }
+            }
+            Self::Float => {
+                let value = serde_json::from_str::<Value>(text).map_err(|error| error.to_string())?;
+                if value.as_number().is_some_and(serde_json::Number::is_f64) {
+                    Ok(value)
+                } else {
+                    Err(rust_i18n::t!("app.configuration.enter_float").to_string())
+                }
+            }
+            Self::Array | Self::Object => {
+                let value = serde_json::from_str::<Value>(text).map_err(|error| error.to_string())?;
+                let matches = match self {
+                    Self::Array => value.is_array(),
+                    Self::Object => value.is_object(),
+                    _ => false,
+                };
+                if matches {
+                    Ok(value)
+                } else {
+                    Err(match self {
+                        Self::Array => rust_i18n::t!("app.configuration.enter_array").to_string(),
+                        Self::Object => rust_i18n::t!("app.configuration.enter_object").to_string(),
+                        _ => rust_i18n::t!("app.configuration.unsupported_value").to_string(),
+                    })
+                }
+            }
+        }
+    }
+}
+
+impl DesktopView {
+    pub(super) fn interrupt_cli_config_write(&mut self) {
+        if self.config_page.config_write_pending {
+            self.config_page.config_write_pending = false;
+            let message = rust_i18n::t!("app.configuration.save_disconnected").to_string();
+            self.config_page.config_editor_error = Some(message.clone());
+            self.error = Some(match self.error.take() {
+                Some(error) => format!("{error}\n\n{message}"),
+                None => message,
+            });
+        }
+    }
+    /// Current configuration search text, trimmed. The Kit input owns the
+    /// editing state; render reads it directly so there is a single source.
+    pub(super) fn config_search_query(&self, cx: &App) -> String {
+        self.config_page.config_search_input.read(cx).value().trim().to_string()
+    }
+
+    pub(super) fn set_config_search_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.config_page
+            .config_search_input
+            .update(cx, |input, cx| input.set_value(query, window, cx));
+        self.refresh_config_catalog(cx);
+        cx.notify();
+    }
+
+    /// Rebuild the memoized catalog grouping for the current search query and
+    /// reset row paging to the first page. Called on every snapshot/query
+    /// change: read responses, keystrokes via the search subscription, and
+    /// programmatic query sets. The search corpus is rebuilt only when the
+    /// snapshot epoch changed, so keystrokes filter without allocation.
+    pub(super) fn refresh_config_catalog(&mut self, cx: &App) {
+        let query = self.config_search_query(cx);
+        let epoch = self.config_page.config_catalog_epoch;
+        let corpus_fresh = self.config_page.cli_config_settings.as_ref().is_some_and(|snapshot| {
+            self.config_page
+                .config_search_corpus
+                .as_ref()
+                .is_some_and(|corpus| corpus.is_fresh(snapshot, epoch))
+        });
+        if !corpus_fresh {
+            self.config_page.config_search_corpus = self
+                .config_page
+                .cli_config_settings
+                .as_ref()
+                .map(|snapshot| ConfigSearchCorpus::build(snapshot, epoch));
+        }
+        self.config_page.config_catalog_cache =
+            match (self.config_page.cli_config_settings.as_ref(), self.config_page.config_search_corpus.as_ref()) {
+                (Some(snapshot), Some(corpus)) => Some(build_config_catalog_cache(snapshot, corpus, &query, epoch)),
+                _ => None,
+            };
+        self.config_page.config_visible_row_limit = CONFIG_GROUP_PAGE_SIZE;
+    }
+
+    /// Resolve a `/config <target>` deep link against the loaded catalog.
+    /// Exact setting paths narrow the search to that setting, exact group
+    /// names select the group, and anything else becomes a search query so
+    /// the page shows the closest matches with a clear path back.
+    pub(super) fn resolve_config_deep_link(&mut self, target: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if target.trim().eq_ignore_ascii_case(curated::CURATED_GROUP_NAME) {
+            self.config_page.config_page_group = Some(curated::CURATED_GROUP_NAME.to_string());
+            self.set_config_search_query("", window, cx);
+            return;
+        }
+        let settings = self
+            .config_page
+            .cli_config_settings
+            .as_ref()
+            .map(|snapshot| snapshot.settings.as_slice())
+            .unwrap_or(&[]);
+        match resolve_config_target(settings, target) {
+            ConfigTargetResolution::Setting { group, path } => {
+                self.config_page.config_page_group = Some(group);
+                self.set_config_search_query(&path, window, cx);
+            }
+            ConfigTargetResolution::Group { name } => {
+                self.config_page.config_page_group = Some(name);
+                self.set_config_search_query("", window, cx);
+            }
+            ConfigTargetResolution::Search { query } => {
+                self.set_config_search_query(&query, window, cx);
+            }
+        }
+    }
+
+    pub(super) fn can_edit_cli_settings(&self) -> bool {
+        self.workspace.is_some()
+            && self.backend.is_some()
+            && self.config_page.cli_config_settings.is_some()
+            && !self.config_page.config_write_pending
+            && self.can_reload_cli_settings()
+    }
+
+    pub(super) fn set_cli_config_target(&mut self, target: protocol::ConfigTarget, cx: &mut Context<Self>) {
+        if self.can_edit_cli_settings() {
+            self.config_page.config_target = target;
+            cx.notify();
+        }
+    }
+
+    pub(super) fn open_cli_config_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_edit_cli_settings() {
+            return;
+        }
+        let groups = self
+            .config_page
+            .cli_config_settings
+            .as_ref()
+            .map(|snapshot| config_palette_groups(snapshot))
+            .unwrap_or_default();
+        self.show_palette(PaletteKind::ConfigSettings, groups, window, cx);
+    }
+
+    pub(super) fn open_cli_config_editor(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_edit_cli_settings() {
+            return;
+        }
+        if self.current_route() != Route::Settings {
+            self.open_settings(window, cx);
+        }
+        let Some(setting) = self
+            .config_page
+            .cli_config_settings
+            .as_ref()
+            .and_then(|snapshot| snapshot.settings.iter().find(|setting| setting.path == path))
+        else {
+            return;
+        };
+
+        if !setting.editable {
+            self.error =
+                Some(rust_i18n::t!("app.configuration.schema_reference", path = setting.path.as_str()).to_string());
+            cx.notify();
+            return;
+        }
+
+        let Some(kind) = ConfigValueKind::for_setting(setting) else {
+            return;
+        };
+        if kind == ConfigValueKind::Boolean {
+            self.save_cli_config_value(path, Value::Bool(!setting.value.as_bool().unwrap_or(false)), cx);
+            return;
+        }
+
+        let current_value = if setting.value.is_null() {
+            setting
+                .default_value
+                .as_deref()
+                .and_then(|default| serde_json::from_str::<Value>(default).ok())
+                .unwrap_or_else(|| Value::String(String::new()))
+        } else {
+            setting.value.clone()
+        };
+        let text = kind.editor_value(&current_value);
+        let options = setting.options.clone();
+        let option_select = (kind == ConfigValueKind::String && !options.is_empty()).then(|| {
+            let items = options.iter().cloned().map(|value| ConfigOption { value }).collect::<Vec<_>>();
+            let selected = items.iter().position(|option| option.value == text).map(IndexPath::new);
+            let items = SearchableVec::new(items);
+            cx.new(|cx| SelectState::new(items, selected, window, cx).searchable(options.len() > 8))
+        });
+        if option_select.is_none() {
+            self.config_page
+                .config_value_input
+                .update(cx, |input, cx| input.set_value(text.clone(), window, cx));
+        }
+        self.config_page.config_editor_error = None;
+        self.config_page.config_editor = Some(ConfigEditor {
+            path,
+            kind,
+            target: self.config_page.config_target,
+            expected_layer_version: self.target_version(self.config_page.config_target),
+            options,
+            option_select,
+            initial: text,
+        });
+        self.config_page.config_editor_return_focus = Some(self.settings_page.settings_navigation_focus.clone());
+        cx.on_next_frame(window, |view, window, cx| {
+            let option_select = view
+                .config_page
+                .config_editor
+                .as_ref()
+                .and_then(|editor| editor.option_select.clone());
+            if let Some(option_select) = option_select {
+                option_select.update(cx, |state, cx| state.focus(window, cx));
+            } else {
+                view.config_page.config_value_input.read(cx).focus_handle(cx).focus(window, cx);
+            }
+        });
+        cx.notify();
+    }
+
+    pub(super) fn submit_cli_config_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.config_page.config_write_pending {
+            return;
+        }
+        let Some(editor) = self.config_page.config_editor.as_ref() else {
+            return;
+        };
+        let raw = if let Some(state) = self
+            .config_page
+            .config_editor
+            .as_ref()
+            .and_then(|editor| editor.option_select.as_ref())
+        {
+            let Some(value) = state.read(cx).selected_value().cloned() else {
+                self.config_page.config_editor_error =
+                    Some(rust_i18n::t!("app.configuration.choose_value_before_saving").to_string());
+                let state = state.clone();
+                state.update(cx, |state, cx| state.focus(window, cx));
+                cx.notify();
+                return;
+            };
+            value
+        } else {
+            self.config_page.config_value_input.read(cx).value().to_string()
+        };
+        match editor.parse(&raw) {
+            Ok(value) => self.save_cli_config_value_at(
+                editor.path.clone(),
+                value,
+                editor.target,
+                editor.expected_layer_version.clone(),
+                cx,
+            ),
+            Err(error) => {
+                self.config_page.config_editor_error = Some(error);
+                self.config_page.config_editor_focus.focus(window, cx);
+                cx.notify();
+            }
+        }
+    }
+
+    pub(super) fn save_cli_config_value(&mut self, path: String, value: Value, cx: &mut Context<Self>) {
+        let target = self.config_page.config_target;
+        let expected_layer_version = self.target_version(target);
+        self.save_cli_config_value_at(path, value, target, expected_layer_version, cx);
+    }
+
+    fn save_cli_config_value_at(
+        &mut self,
+        path: String,
+        value: Value,
+        target: protocol::ConfigTarget,
+        expected_layer_version: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.can_edit_cli_settings() {
+            return;
+        }
+        let params = protocol::ConfigSettingsWriteParams { target, path, value, expected_layer_version };
+        if self.request(protocol::method::CONFIG_SETTINGS_WRITE, json!(params)) {
+            self.config_page.config_write_pending = true;
+            self.session_load.session_request = Some(protocol::method::CONFIG_SETTINGS_WRITE);
+            self.config_page.config_editor_error = None;
+            self.status = rust_i18n::t!("app.configuration.saving_settings").to_string();
+            self.error = None;
+        } else {
+            self.config_page.config_editor_error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
+        }
+        cx.notify();
+    }
+
+    fn target_version(&self, target: protocol::ConfigTarget) -> Option<String> {
+        self.config_page
+            .cli_config_settings
+            .as_ref()?
+            .target_versions
+            .iter()
+            .find(|version| version.target == target)
+            .and_then(|version| version.version.clone())
+    }
+
+    pub(super) fn close_cli_config_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.config_page.config_write_pending {
+            return;
+        }
+        self.config_page.config_editor = None;
+        self.config_page.config_editor_error = None;
+        if let Some(focus) = self.config_page.config_editor_return_focus.take() {
+            focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Whether the open editor holds an edited value: the text input or the
+    /// enum selection differs from the opening snapshot.
+    fn config_editor_has_unsaved_changes(&self, cx: &App) -> bool {
+        let Some(editor) = self.config_page.config_editor.as_ref() else {
+            return false;
+        };
+        if let Some(select) = editor.option_select.as_ref() {
+            // Untouched selects hold no selection yet (the submit path asks
+            // for one explicitly), so only a differing pick counts as dirt.
+            return select.read(cx).selected_value().is_some_and(|value| value != &editor.initial);
+        }
+        self.config_page.config_value_input.read(cx).value() != editor.initial
+    }
+
+    /// Dismiss the editor through its scrim: edited values confirm first,
+    /// untouched editors close. A write in flight pins the editor.
+    pub(super) fn request_config_editor_dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.config_page.config_editor.is_none() || self.config_page.config_write_pending {
+            return;
+        }
+        if !self.config_editor_has_unsaved_changes(cx) {
+            self.close_cli_config_editor(window, cx);
+            return;
+        }
+        let path = self.config_page.config_editor.as_ref().map(|editor| editor.path.clone());
+        let Some(path) = path else {
+            return;
+        };
+        self.prompt_discard_changes(DiscardIntent::CloseConfigEditor(path), window, cx);
+    }
+
+    /// Run a confirmed editor discard after verifying the same editor is
+    /// still open — the prompt answer arrives async.
+    pub(super) fn discard_config_editor_after_confirm(
+        &mut self,
+        path: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .config_page
+            .config_editor
+            .as_ref()
+            .is_some_and(|editor| editor.path == path)
+        {
+            self.close_cli_config_editor(window, cx);
+        }
+    }
+
+    /// The layer file can be opened whenever a backend is attached outside a
+    /// settings write or reload.
+    pub(super) fn can_open_config_file(&self) -> bool {
+        self.backend.is_some()
+            && self.workspace.is_some()
+            && self.pending_workspace.is_none()
+            && !self.config_page.config_write_pending
+    }
+
+    /// Open the selected write-target layer file in the platform default
+    /// editor. The service resolves the path itself, so no filesystem path
+    /// crosses the protocol boundary.
+    pub(super) fn open_config_target_file(&mut self, cx: &mut Context<Self>) {
+        if !self.can_open_config_file() {
+            return;
+        }
+        let params = protocol::ConfigOpenFileParams { target: self.config_page.config_target };
+        if self.request(protocol::method::CONFIG_OPEN_FILE, json!(params)) {
+            self.status = rust_i18n::t!("app.configuration.opening_file").to_string();
+            self.error = None;
+        } else {
+            self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
+        }
+        cx.notify();
+    }
+
+    /// Opening can create a never-written layer file, so refresh the catalog
+    /// versions that guard the next write.
+    pub(super) fn handle_config_open_file_response(&mut self, cx: &mut Context<Self>) {
+        self.status = rust_i18n::t!("app.configuration.opened_editor").to_string();
+        if !self.request(protocol::method::CONFIG_SETTINGS_READ, json!({})) {
+            self.error = Some(rust_i18n::t!(i18n::REQUEST_QUEUE_UNAVAILABLE).to_string());
+        }
+        cx.notify();
+    }
+
+    /// Flip network egress between allow-all and allowlist-only. The toggle
+    /// is only offered for an enabled workspace-write sandbox.
+    pub(super) fn set_network_access(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.save_cli_config_value(
+            curated::NETWORK_POLICY_PATH.to_string(),
+            curated::network_toggle_value(enabled),
+            cx,
+        );
+    }
+
+    /// Show or hide one reasoning effort level in model controls. The stored
+    /// preference stays in canonical order no matter which switch moved.
+    pub(super) fn set_available_effort(&mut self, level: &str, enabled: bool, cx: &mut Context<Self>) {
+        let mut visible = self.preferences.available_efforts();
+        if enabled {
+            if !visible.iter().any(|entry| entry == level) {
+                visible.push(level.to_string());
+            }
+        } else {
+            visible.retain(|entry| entry != level);
+        }
+        let allowed = vtcode_commons::reasoning::ReasoningEffortLevel::allowed_values();
+        visible.sort_by_key(|entry| allowed.iter().position(|known| known == entry).unwrap_or(usize::MAX));
+        visible.dedup();
+        self.preferences.available_efforts = Some(visible);
+        self.preferences.save();
+        cx.notify();
+    }
+
+    /// Effort levels currently shown in model controls: the saved selection
+    /// intersected with route support, plus the active effort when supported.
+    pub(super) fn visible_effort_levels(&self) -> Vec<String> {
+        let Some(options) = self.session_options() else {
+            return Vec::new();
+        };
+        curated::visible_effort_levels(
+            &options.supported_efforts,
+            &self.preferences.available_efforts(),
+            &options.reasoning_effort,
+        )
+    }
+
+    pub(super) fn approval_policy_label(&self) -> String {
+        self.session_options().map_or_else(
+            || rust_i18n::t!(i18n::CONFIGURATION_LOADING_VALUE).to_string(),
+            |options| session_options::permission_mode_label(options.permission_mode),
+        )
+    }
+
+    pub(super) fn handle_cli_config_write_response(&mut self, result: Value, cx: &mut Context<Self>) {
+        match serde_json::from_value::<protocol::ConfigSettingsWriteResult>(result) {
+            Ok(result) => {
+                self.config_page.config_write_pending = false;
+                self.config_page.config_editor = None;
+                self.config_page.config_editor_error = None;
+                let layer = config_target_label(result.target);
+                self.config_page.config_write_notice = Some(if result.overridden {
+                    rust_i18n::t!(
+                        "app.configuration.saved_overridden",
+                        setting = result.path.as_str(),
+                        layer = layer.as_str()
+                    )
+                    .to_string()
+                } else {
+                    rust_i18n::t!(
+                        "app.configuration.saved_simple",
+                        setting = result.path.as_str(),
+                        layer = layer.as_str()
+                    )
+                    .to_string()
+                });
+                self.reload_cli_settings(cx);
+            }
+            Err(_) => {
+                self.config_page.config_write_pending = false;
+                self.config_page.config_editor_error =
+                    Some(rust_i18n::t!("app.configuration.invalid_settings_response").to_string());
+                self.error = self.config_page.config_editor_error.clone();
+                cx.notify();
+            }
+        }
+    }
+
+    pub(super) fn handle_cli_config_read_response(&mut self, result: Value, cx: &App) {
+        match serde_json::from_value::<protocol::ConfigSettingsSnapshot>(result) {
+            Ok(snapshot) => {
+                self.config_page.cli_config_settings = Some(Rc::new(snapshot));
+                self.config_page.config_catalog_epoch = self.config_page.config_catalog_epoch.wrapping_add(1);
+                // Keep the reader's page across reloads (post-write refresh
+                // included); new queries and group switches reset via refresh.
+                let limit = self.config_page.config_visible_row_limit;
+                self.refresh_config_catalog(cx);
+                self.config_page.config_visible_row_limit = limit.max(CONFIG_GROUP_PAGE_SIZE);
+                if let Some(notice) = self.config_page.config_write_notice.take() {
+                    self.status =
+                        rust_i18n::t!("app.configuration.settings_reloaded", notice = notice.as_str()).to_string();
+                }
+            }
+            Err(_) => {
+                self.config_page.cli_config_settings = None;
+                self.config_page.config_catalog_cache = None;
+                self.config_page.config_search_corpus = None;
+                self.error = Some(rust_i18n::t!("app.configuration.invalid_catalog").to_string());
+            }
+        }
+    }
+}
+
+impl ConfigEditor {
+    fn parse(&self, text: &str) -> Result<Value, String> {
+        let value = self.kind.parse(text)?;
+        if !self.options.is_empty() {
+            let Some(selected) = value.as_str() else {
+                return Err(rust_i18n::t!("app.configuration.choose_string_option").to_string());
+            };
+            if !self.options.iter().any(|option| option == selected) {
+                let options = self.options.join(", ");
+                return Err(
+                    rust_i18n::t!("app.configuration.choose_documented_values", options = options.as_str()).to_string()
+                );
+            }
+        }
+        Ok(value)
+    }
+}
+
+impl DesktopView {
+    /// Copy one setting's dotted path for terminal and docs use.
+    pub(super) fn copy_config_path(&self, path: &str, cx: &mut App) {
+        cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(path.to_string()));
+    }
+
+    /// Copy one setting's effective value as JSON. Missing rows
+    /// write nothing rather than a stale or empty string.
+    pub(super) fn copy_config_value(&self, path: &str, cx: &mut App) {
+        let value = self
+            .config_page
+            .cli_config_settings
+            .as_ref()
+            .and_then(|snapshot| snapshot.settings.iter().find(|setting| setting.path == path))
+            .map(|setting| value_summary(&setting.value));
+        if let Some(value) = value {
+            cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string(value));
+        }
+    }
+}
+
+/// The value as a settings row reads it: "On" for a switch, a word for a
+/// documented choice, and other text without its JSON quotes. An empty string
+/// keeps them, so it stays visible.
+pub(super) fn setting_value_label(setting: &protocol::ConfigSetting) -> String {
+    match &setting.value {
+        Value::Bool(true) => rust_i18n::t!("app.configuration.value_on").to_string(),
+        Value::Bool(false) => rust_i18n::t!("app.configuration.value_off").to_string(),
+        Value::String(value) if !value.is_empty() => {
+            // Provider and model values are names with their own spelling.
+            let leaf = setting.path.rsplit('.').next().unwrap_or_default();
+            let named = leaf.contains("provider") || leaf.contains("model");
+            let word = value
+                .chars()
+                .all(|character| character.is_ascii_lowercase() || character == '_');
+            if word && !named && setting.options.contains(value) {
+                curated::humanize_config_value(value)
+            } else {
+                shorten(printable(value))
+            }
+        }
+        value => value_summary(value),
+    }
+}
+
+/// The value as JSON, for search and the clipboard.
+pub(super) fn value_summary(value: &Value) -> String {
+    shorten(match value {
+        Value::Null => rust_i18n::t!(i18n::CONFIGURATION_UNSET).to_string(),
+        Value::String(value) => format!("\"{}\"", printable(value)),
+        _ => value.to_string(),
+    })
+}
+
+fn printable(text: &str) -> String {
+    text.chars()
+        .map(|character| if character.is_control() { ' ' } else { character })
+        .collect()
+}
+
+fn shorten(rendered: String) -> String {
+    if rendered.chars().count() <= 96 {
+        rendered
+    } else {
+        let mut shortened = rendered.chars().take(93).collect::<String>();
+        shortened.push('…');
+        shortened
+    }
+}
+
+mod catalog;
+pub(super) use catalog::*;
+
+#[cfg(test)]
+mod tests;
+
+/// Cloned render inputs for the CLI configuration summary group (see
+/// `NotificationSettingsProps` for the Kit-hosting rationale). Only counts
+/// and flags cross into props — never the settings snapshot.
+#[derive(Clone)]
+pub(super) struct CliConfigurationProps {
+    pub(super) setting_count: usize,
+    pub(super) editable_count: usize,
+    pub(super) omitted_sensitive: usize,
+    pub(super) omitted_large: usize,
+    pub(super) omitted_limit: usize,
+    pub(super) read_only_count: usize,
+    pub(super) has_snapshot: bool,
+    pub(super) has_workspace: bool,
+    pub(super) target: protocol::ConfigTarget,
+    pub(super) can_edit: bool,
+}
+
+impl CliConfigurationProps {
+    /// Snapshot the view fields the summary builder reads. Both the legacy
+    /// shell wrapper and the Kit adapter build props here.
+    pub(super) fn capture(view: &DesktopView) -> Self {
+        let snapshot = view.config_page.cli_config_settings.as_ref();
+        Self {
+            setting_count: snapshot.map_or(0, |snapshot| snapshot.settings.len()),
+            editable_count: snapshot
+                .map_or(0, |snapshot| snapshot.settings.iter().filter(|setting| setting.editable).count()),
+            omitted_sensitive: snapshot.map_or(0, |snapshot| snapshot.omitted_sensitive),
+            omitted_large: snapshot.map_or(0, |snapshot| snapshot.omitted_large),
+            omitted_limit: snapshot.map_or(0, |snapshot| snapshot.omitted_limit),
+            read_only_count: snapshot
+                .map_or(0, |snapshot| snapshot.settings.iter().filter(|setting| !setting.editable).count()),
+            has_snapshot: snapshot.is_some(),
+            has_workspace: view.workspace.is_some(),
+            target: view.config_page.config_target,
+            can_edit: view.can_edit_cli_settings(),
+        }
+    }
+}

@@ -14,6 +14,7 @@ use vtcode_config::{
 
 use crate::config::{ReasoningEffortLevel, VTCodeConfig};
 use crate::llm::provider::ToolDefinition;
+use crate::permissions::{PermissionRequest, ResolvedPermissionDecision, evaluate_effective_permissions};
 use crate::prompts::PromptContext;
 use crate::subagents::{ResolvedAgentRuntimeView, inline_mcp_provider};
 use tracing::warn;
@@ -188,7 +189,7 @@ impl fmt::Display for PrimaryAgentResolutionError {
     }
 }
 
-pub(crate) fn resolve_primary_agent(
+pub fn resolve_primary_agent(
     specs: &[SubagentSpec],
     requested: &str,
 ) -> PrimaryAgentResolutionResult<ActivePrimaryAgent> {
@@ -350,6 +351,27 @@ pub fn build_primary_agent_hook_config(global: &HooksConfig, agent: &ActivePrima
 
 pub fn apply_primary_agent_prompt_context(context: &mut PromptContext, agent: &ActivePrimaryAgent) {
     context.replace_available_skills_with_named(agent.skills.as_slice());
+}
+
+#[must_use]
+pub fn active_primary_agent_permissions(agent: &ActivePrimaryAgent) -> &AgentPermissionsConfig {
+    &agent.permissions
+}
+
+pub fn evaluate_active_primary_agent_permissions(
+    config: &VTCodeConfig,
+    agent: &ActivePrimaryAgent,
+    workspace_root: &std::path::Path,
+    current_dir: &std::path::Path,
+    request: &PermissionRequest,
+) -> ResolvedPermissionDecision {
+    evaluate_effective_permissions(
+        &config.permissions,
+        active_primary_agent_permissions(agent),
+        workspace_root,
+        current_dir,
+        request,
+    )
 }
 
 fn merge_primary_mcp_servers(config: &mut VTCodeConfig, servers: &[SubagentMcpServer]) {

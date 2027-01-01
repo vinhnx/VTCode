@@ -1,5 +1,5 @@
-//! Prompt tokens decorated by the composer: slash commands, `@` references and
-//! inline code. The caller supplies the styles.
+//! Prompt tokens decorated by the terminal and desktop composers: slash
+//! commands, `@` references and inline code. Each shell supplies the styles.
 
 use std::ops::Range;
 

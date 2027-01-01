@@ -12,7 +12,7 @@ pub struct SkillLoaderConfig {
     pub(crate) include_bundled_system_skills: bool,
 }
 
-pub(crate) struct SkillRoot {
+pub struct SkillRoot {
     pub(crate) path: PathBuf,
     pub(crate) scope: SkillScope,
     pub(crate) kind: SkillRootKind,
@@ -50,7 +50,7 @@ use self::cache::{LightweightSkillCacheKey, cache_lightweight_skill_outcome, get
 /// Lightweight metadata discovery that avoids parsing SKILL.md files.
 /// Returns skill stubs with only name, description, and path (no manifest parsing).
 /// This is much faster for listing available skills.
-pub(crate) fn discover_skill_metadata_lightweight(config: &SkillLoaderConfig) -> SkillLoadOutcome {
+pub fn discover_skill_metadata_lightweight(config: &SkillLoaderConfig) -> SkillLoadOutcome {
     let home_dir = dirs::home_dir();
     discover_skill_metadata_lightweight_with_home_dir(config, home_dir.as_deref())
 }

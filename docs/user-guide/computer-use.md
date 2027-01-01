@@ -1,5 +1,9 @@
 # Computer Use
 
+In VT Code Desktop, the agent can work on live pages in the app's own browser; see the
+[desktop browser guide](../development/desktop-browser.md). The rest of this page describes the isolated preview, which
+is all the command line has. The desktop app uses it when no page is open and none is named.
+
 VT Code can drive an isolated, offline browser preview on your behalf. The model proposes
 actions (clicks, typing, scrolling, screenshots) over a provider-native computer-use tool;
 VT Code proposes the batch to you for approval, executes it against a disposable container,
@@ -29,6 +33,11 @@ and records only a redacted summary in the conversation.
   awaiting approval, launching, executing, teardown — and the completion names the
   target, action kinds, and teardown. The chat input shows a Computer Use badge while
   the switch is on and paints its border in the theme accent while a turn runs.
+- **Screenshot preview on desktop.** Expanding a completed computer turn shows the
+  screenshot it captured. Previews resolve while the bytes are still retained in
+  memory and read as expired afterwards; pixels are never written to conversation
+  history, session archives, or logs. The terminal shows the capture metadata
+  instead of the image.
 
 ## Enabling it
 
@@ -46,10 +55,14 @@ max_actions_per_turn = 50
 turn_timeout_secs = 300
 ```
 
-See the [configuration reference](../config/config_field_reference.md) for every field. Docker must
-be available for the browser target.
+See the [configuration reference](../config/config_field_reference.md) for every field.
+The Desktop app exposes the same switches under Settings › Computer Use, with a ⌘K entry
+and `settings/computer-use` deeplink. Docker must be available for the browser target.
 
 With `enabled = true` the tool is offered in every tool profile, except while planning.
+
+In the desktop app, live pages need only that setting: no Docker, image, or `browser_build`. The action and time
+limits apply to them as well, and so does `decisions_review`.
 
 ## Privacy properties
 

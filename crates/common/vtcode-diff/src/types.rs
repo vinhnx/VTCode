@@ -79,11 +79,11 @@ pub struct DiffHunk {
     /// One-based old-side start line.
     pub old_start: usize,
     /// Number of represented old-side lines.
-    pub(crate) old_lines: usize,
+    pub old_lines: usize,
     /// One-based new-side start line.
     pub new_start: usize,
     /// Number of represented new-side lines.
-    pub(crate) new_lines: usize,
+    pub new_lines: usize,
     /// Lines contained in the hunk.
     pub lines: Vec<DiffLine>,
 }
@@ -101,6 +101,28 @@ impl DiffHunk {
         let old_side = self.lines.iter().filter(|line| line.kind != DiffLineKind::Addition).count();
         let new_side = self.lines.iter().filter(|line| line.kind != DiffLineKind::Deletion).count();
         old_side == old_count && new_side == new_count
+    }
+
+    /// Concatenated old-side text (context plus deletions), terminators
+    /// preserved. Total: single pass over `lines`.
+    #[must_use]
+    pub fn old_side_text(&self) -> String {
+        self.lines
+            .iter()
+            .filter(|line| line.kind != DiffLineKind::Addition)
+            .map(|line| line.text.as_str())
+            .collect()
+    }
+
+    /// Concatenated new-side text (context plus additions), terminators
+    /// preserved. Total: single pass over `lines`.
+    #[must_use]
+    pub fn new_side_text(&self) -> String {
+        self.lines
+            .iter()
+            .filter(|line| line.kind != DiffLineKind::Deletion)
+            .map(|line| line.text.as_str())
+            .collect()
     }
 }
 

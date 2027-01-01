@@ -4,8 +4,8 @@
 //! Each completed turn carries one short local-time footer (e.g. `· 3:12 PM`,
 //! optionally `· 3:12 PM · 13m 24s`) after its final agent message, so the
 //! clock marks the turn's summary point instead of repeating on every
-//! intermediate response. Formatting lives here so the TUI transcript, and plain
-//! CLI output share one shape.
+//! intermediate response. Formatting lives here so the TUI transcript, plain
+//! CLI output, and future desktop/export surfaces share one shape.
 
 use std::time::Duration;
 
@@ -21,13 +21,16 @@ fn format_message_time(now: DateTime<Local>) -> String {
 
 /// Elapsed tier decomposition, canonical home in `vtcode-exec-events`
 /// alongside the goal counter so every live surface shares one boundary
-/// ladder (`42s`, `16m 38s`, `1h 5m`, `1d 1h`).
+/// ladder (`42s`, `16m 38s`, `1h 5m`, `1d 1h`); the desktop app maps these
+/// units to its locale catalogs.
 pub use vtcode_exec_events::goal::{ElapsedUnit, elapsed_tiers};
 
 /// Format a turn duration the way footers and outcome lines display it.
 ///
 /// Delegates to the canonical two-tier label in `vtcode-exec-events`: `42s`,
-/// `13m 24s`, `1h 5m`, `1d 1h`.
+/// `13m 24s`, `1h 5m`, `1d 1h`. The desktop app renders the same tiers
+/// through its locale catalogs; this plain-symbol shape serves the CLI
+/// surfaces that have no i18n layer.
 #[must_use]
 pub fn format_turn_elapsed(duration: Duration) -> String {
     vtcode_exec_events::goal::format_elapsed_secs(duration.as_secs())

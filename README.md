@@ -11,12 +11,22 @@
 [![License](https://img.shields.io/badge/License-MIT_OR_Apache--2.0-BFB38F?style=flat-square)](#license)
 [![GitHub release](https://img.shields.io/github/release/vinhnx/vtcode.svg)](https://github.com/vinhnx/vtcode/releases)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask_DeepWiki-007ec6?style=flat-square)](https://deepwiki.com/vinhnx/vtcode)
+[![Desktop: macOS 15+](https://img.shields.io/badge/Desktop-macOS_15%2B-383B73?style=flat-square&logo=apple)](#desktop-app)
+[![Desktop: Apple Silicon cask](https://img.shields.io/badge/Desktop-Apple_Silicon_cask-30363D?style=flat-square)](#desktop-app)
 
 </div>
 
 <!-- markdownlint-disable MD033 -->
 <table align="center" border="0" cellpadding="8" cellspacing="0">
   <tr>
+    <td align="center" valign="top">
+      <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-mac-film.mp4">
+        <img src="./resources/screenshots/vtcode-mac-film-poster.png" width="480"
+          alt="Watch VT Code Desktop run an agent coding task" loading="lazy" />
+      </a>
+      <br />
+      <sub>Desktop app</sub>
+    </td>
     <td align="center" valign="top">
       <a href="https://raw.githubusercontent.com/vinhnx/vtcode/main/resources/videos/vtcode-cli-film.mp4">
         <img src="./resources/screenshots/vtcode-cli-film-poster.png" width="480"
@@ -30,7 +40,7 @@
 <!-- markdownlint-enable MD033 -->
 
 **Jump to:** [Quick start](#quick-start) · [Usage](#usage) ·
-[Evaluation results](#evaluation-results) ·
+[Desktop app](#desktop-app) · [Evaluation results](#evaluation-results) ·
 [Documentation](#documentation) · [Development](#development) ·
 [Contributing](#contributing) · [Security](#security) ·
 [Community](#community) · [Support](#support-vt-code) · [License](#license)
@@ -141,6 +151,28 @@ before committing. See
 [exec mode](./docs/user-guide/exec-mode.md), and
 [full automation](./docs/guides/full-automation.md).
 
+## Desktop app
+
+The native app supports macOS 15+ on Apple Silicon and Intel, and uses the same
+configuration, credentials, and sandboxing as the CLI. Configure a provider first
+([Quick start](#quick-start)).
+
+```bash
+brew install --cask vinhnx/tap/vtcode-desktop
+```
+
+Update with `brew upgrade --cask vinhnx/tap/vtcode-desktop`. Without
+Homebrew, run `vtcode update --with-desktop` or `vtcode desktop --install` to
+install the latest release in place. Launch with `vtcode desktop` or from
+Finder. The release asset and cask are Apple Silicon builds; Intel Macs must
+build from source. See the
+[installation guide](./docs/installation/README.md).
+
+> [!WARNING]
+> **One-time approval on first launch** (ad hoc-signed builds, cask included): open the app from
+> Applications, then **System Settings › Privacy & Security › Open Anyway**, then reopen it.
+> Notarized releases skip this. Details: [desktop workspace](./docs/development/desktop-workspace.md).
+
 ## Evaluation results
 
 ![DeepSWE, same 12 tasks. Solved: 0.191.1 none, 0.195.3 ten, unreleased build eleven. Cost: $2.12 for 0.195.3, $1.14 for the unreleased build.](./docs/benchmarks/assets/deepswe-summary.svg)
@@ -170,7 +202,7 @@ Use the [documentation index](./docs/index.md) for a repo-wide map, or the
 | **Use** | [Interactive mode](./docs/user-guide/interactive-mode.md) · [Commands](./docs/user-guide/commands.md) · [Configuration](./docs/config/config_field_reference.md) · [Security model](./docs/security/security_model.md) · [Computer Use](./docs/user-guide/computer-use.md) |
 | **Automate** | [Full automation](./docs/guides/full-automation.md) · [Scheduled tasks](./docs/user-guide/scheduled-tasks.md) · [Hooks](./docs/guides/hooks-guide.md) · [Decisions probe](./docs/guides/decisions-probe.md) |
 | **Extend** | [Skills](./docs/skills/skills_guide.md) · [Plugins](./docs/guides/agent-plugins.md) · [MCP](./docs/guides/mcp-integration.md) · [Editors (ACP)](./docs/guides/zed-acp.md) · [WebMCP](./docs/user-guide/webmcp.md) · [A2A](./docs/a2a/README.md) · [Companion](./docs/user-guide/vtcode-companion.md) |
-| **Develop** | [Architecture](./docs/architecture.md) · [Loop engineering](./docs/loop-engineering.md) · [Protocols](./docs/protocols/open_responses.md) · [Development](./docs/development/README.md) · [Testing](./docs/development/testing.md) · [Evals](./docs/guides/eval.md) |
+| **Develop** | [Architecture](./docs/architecture.md) · [Desktop workspace](./docs/development/desktop-workspace.md) · [Loop engineering](./docs/loop-engineering.md) · [Protocols](./docs/protocols/open_responses.md) · [Development](./docs/development/README.md) · [Testing](./docs/development/testing.md) · [Evals](./docs/guides/eval.md) |
 
 ## Development
 

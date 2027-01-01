@@ -1,5 +1,5 @@
 //! Turn and thread lifecycle events the host adds around the agent's own
-//! events, so the event log shows every submission end.
+//! events, so a desktop host sees every submission end.
 
 use agent_client_protocol::v1::schema::StopReason;
 use vtcode_core::exec::events::{

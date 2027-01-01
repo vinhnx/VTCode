@@ -201,7 +201,7 @@ fn is_git_ref_list_mode(subcommand: Option<&str>, command_words: &[String], sub_
 /// action: the first non-read-only segment, or that the shell syntax itself
 /// (globs, expansions, redirections, background jobs) cannot be proven static.
 #[must_use]
-pub(crate) fn planning_rejected_shell_detail(args: &Value) -> Option<String> {
+pub fn planning_rejected_shell_detail(args: &Value) -> Option<String> {
     let command = shell_command_text_with_args(args)?;
     let Some(segments) = static_shell_command_words(&command) else {
         return Some(
@@ -591,7 +591,7 @@ pub(crate) fn is_parallel_safe_command_session_command(args: &Value) -> bool {
 /// Returns `true` when a safe shell inspection command reads the internal tool
 /// output spool directory. Such reads must stay inline: spooling their output
 /// again would create a recursive chain of spool references.
-pub(crate) fn is_spool_file_read_command(tool_name: &str, args: &Value) -> bool {
+pub fn is_spool_file_read_command(tool_name: &str, args: &Value) -> bool {
     if super::classify::canonical_command_session_tool_name(tool_name).is_none() {
         return false;
     }

@@ -1,0 +1,24 @@
+[package]
+name = "vtcode-browser-policy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors = ["Vinh Nguyen"]
+description = "URL, site-grant, and network egress policy for the VT Code desktop browser"
+license.workspace = true
+publish = false
+
+[dependencies]
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tracing = { workspace = true }
+url = { workspace = true }
+vtcode-commons = { workspace = true }
+
+[dev-dependencies]
+regex = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

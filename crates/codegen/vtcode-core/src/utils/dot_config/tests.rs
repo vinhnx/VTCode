@@ -11,6 +11,17 @@ fn test_manager(temp_dir: &TempDir) -> DotManager {
     }
 }
 
+#[test]
+fn desktop_notice_defaults_when_missing_from_stored_config() {
+    // Pre-feature config files lack the section entirely.
+    let mut stored = serde_json::to_value(DotConfig::default()).expect("serialize default");
+    stored.as_object_mut().expect("object").remove("desktop_notice");
+
+    let config: DotConfig = serde_json::from_value(stored).expect("old config parses");
+
+    assert_eq!(config.desktop_notice.last_shown_unix_secs, None);
+}
+
 #[tokio::test]
 async fn test_dot_manager_initialization() {
     let temp_dir = TempDir::new().unwrap();

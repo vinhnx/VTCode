@@ -26,7 +26,7 @@ use vtcode_ui::tui::app::InlineHandle;
 use crate::agent::runloop::unified::goal_tracker_view::spawn_goal_tracker_view;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::state::SessionStats;
-use crate::agent::runloop::unified::stop_requests::{GoalHandles, LiveHandles};
+use crate::agent::runloop::unified::stop_requests::{HostGoalHandles, StopHandleSlot, publish_goal_handles};
 use crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker;
 
 /// Model tool reading the thread goal loop state.
@@ -180,8 +180,8 @@ impl Tool for UpdateGoalTool {
 
     fn default_permission(&self) -> ToolPolicy {
         // Session-local state only: visible in the goal bar and events, and
-        // recoverable by re-setting. Prompting here would wedge headless
-        // loops that complete autonomously.
+        // recoverable by re-setting. Prompting here would wedge headless and
+        // desktop loops that complete autonomously.
         ToolPolicy::Allow
     }
 
@@ -192,15 +192,16 @@ impl Tool for UpdateGoalTool {
 
 /// Restore the tracker, wire its model tools, publish the same state to the
 /// host, and start the live tracker row when a terminal `view` is attached.
-/// `continuation_limit` is the configured allowance.
+/// Host sessions (Desktop) pass no view: they render their own goal bar from
+/// `goal.updated` events. `continuation_limit` is the configured allowance.
 pub(crate) async fn prepare_goal_runtime(
     session_dir: PathBuf,
     session_stats: &mut SessionStats,
     tool_registry: &mut ToolRegistry,
     emitter: Option<HarnessEventEmitter>,
-    live_handles: &LiveHandles,
+    stop_slot: Option<&StopHandleSlot>,
     continuation_limit: u8,
-    view: InlineHandle,
+    view: Option<InlineHandle>,
 ) -> Result<SharedGoalTracker> {
     let mut tracker = match vtcode_memory::GoalTracker::restore(session_dir.clone()) {
         Ok(tracker) => tracker,
@@ -219,10 +220,12 @@ pub(crate) async fn prepare_goal_runtime(
     let tracker = Arc::new(tokio::sync::Mutex::new(tracker));
     let token_total = session_stats.share_goal_token_total();
     register_goal_tools(tool_registry, tracker.clone(), token_total.clone(), emitter.clone()).await?;
-    spawn_goal_tracker_view(&tracker, token_total.clone(), view);
-    let _kept_first = live_handles
-        .goal
-        .set(GoalHandles { tracker: tracker.clone(), token_total, emitter });
+    if let Some(view) = view {
+        spawn_goal_tracker_view(&tracker, token_total.clone(), view);
+    }
+    if let Some(slot) = stop_slot {
+        publish_goal_handles(slot, HostGoalHandles { tracker: tracker.clone(), token_total, emitter });
+    }
     Ok(tracker)
 }
 
@@ -264,7 +267,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn goal_runtime_shares_restored_state_between_live_controls_and_registered_tools() {
+    async fn goal_runtime_shares_restored_state_between_host_and_registered_tools() {
+        use crate::agent::runloop::unified::stop_requests::{host_goal_handles, new_stop_handle_slot};
+
         let dir = tempfile::tempdir().unwrap();
         let session_dir = dir.path().join("session-1");
         let mut prior = vtcode_memory::GoalTracker::new(session_dir.clone());
@@ -274,16 +279,14 @@ mod tests {
 
         let mut registry = ToolRegistry::new_for_schema(dir.path().to_path_buf()).await;
         let mut stats = SessionStats::default();
-        let live_handles = LiveHandles::default();
-        let (commands, _command_receiver) = tokio::sync::mpsc::unbounded_channel();
-        let view = InlineHandle::new_for_tests(commands);
+        let slot = new_stop_handle_slot();
         let events = dir.path().join("restored-goal.jsonl");
         let emitter = HarnessEventEmitter::new(events.clone()).unwrap();
         let tracker =
-            prepare_goal_runtime(session_dir, &mut stats, &mut registry, Some(emitter), &live_handles, 12, view)
+            prepare_goal_runtime(session_dir, &mut stats, &mut registry, Some(emitter), Some(&slot), 12, None)
                 .await
                 .unwrap();
-        let host = live_handles.goal.get().unwrap();
+        let host = host_goal_handles(&slot).unwrap();
         assert!(Arc::ptr_eq(&host.tracker, &tracker));
         assert!(registry.get_tool(tool_constants::UPDATE_GOAL).is_some());
         let get = registry.get_tool(tool_constants::GET_GOAL).unwrap();

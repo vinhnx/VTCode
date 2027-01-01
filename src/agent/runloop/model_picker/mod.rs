@@ -13,7 +13,7 @@
 //! | `list_selection` | Inline list selection on the picker state: which entry to preselect, and how a submitted selection advances the picker | `ModelPickerState::handle_list_selection`, `ModelPickerState::preferred_model_selection` |
 //! | `state_machine` | Step-transition logic: model → reasoning → MiMo auth → service tier → Claude speed → API key → Decisions probe | `process_model_selection`, `handle_reasoning`, `handle_mimo_auth_method`, `handle_service_tier`, `handle_api_key`, `handle_decisions_probe`, `build_result` |
 //! | `anthropic_speed` | Native Claude speed eligibility, prompts, and typed/inline/ratatui choices | `prompt_anthropic_speed`, `handle_anthropic_speed` |
-//! | `catalog` | Which providers and presets the workspace can select | `provider_allowed`, `external_preset_choices` |
+//! | `catalog` | Rows and selection rules shared with the desktop service | `model_choices`, `resolve_model_choice` |
 //! | `config_persistence` | Persisting completed selection to `vtcode.toml` | `persist_selection` |
 //!
 //! ## State machine contract
@@ -51,6 +51,10 @@ use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::ui::interactive_list::SelectionInterrupted;
 
 use catalog::custom_provider_selections;
+pub(crate) use catalog::{
+    ModelChoice, cached_models, discover_models, external_preset_choices, model_choices, resolve_model_choice,
+    supported_reasoning_efforts,
+};
 pub(crate) use config_persistence::persist_selection;
 use interaction::{
     ModelSelectionListOutcome, select_decisions_probe_with_ratatui, select_model_with_ratatui_list,

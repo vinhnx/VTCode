@@ -9,7 +9,7 @@ pub use vtcode_commons::ui_protocol::{convert_style, theme_from_color_fields};
 
 use super::types::{InlineTextStyle, InlineTheme};
 
-pub(crate) fn theme_from_styles(styles: &theme::ThemeStyles) -> InlineTheme {
+pub fn theme_from_styles(styles: &theme::ThemeStyles) -> InlineTheme {
     theme_from_color_fields(
         styles.foreground,
         styles.background,

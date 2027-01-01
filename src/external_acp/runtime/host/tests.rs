@@ -1,10 +1,9 @@
 //! Host tests: overlay and palette policy directly; the driver against the
-//! fake agent through a host session, which carries the same
-//! commands the TUI paints.
+//! fake agent through a desktop host session, which carries the same
+//! commands the TUI paints plus the live `ThreadEvent` stream.
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::v1::schema::{
@@ -12,7 +11,7 @@ use agent_client_protocol::v1::schema::{
     ToolCallUpdateFields,
 };
 use serial_test::serial;
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::mpsc;
 use vtcode_commons::ui_protocol::{InlineSegment, SubmittedInput};
 use vtcode_core::config::core::PromptCachingConfig;
 use vtcode_core::config::models::Provider;
@@ -20,16 +19,16 @@ use vtcode_core::config::types::{
     AgentConfig as CoreAgentConfig, ModelSelectionSource, ReasoningEffortLevel, UiSurfacePreference,
 };
 use vtcode_core::exec::events::{PermissionDecision, ThreadEvent, ThreadItemDetails};
+use vtcode_desktop_protocol::{LiveEventReceiver, live_event_channel};
 use vtcode_ui::tui::app::{
     InlineCommand, InlineEvent, InlineListSelection, TransientEvent, TransientRequest, TransientSubmission,
     new_host_session,
 };
 
-use super::Host;
 use super::chrome::slash_palette;
 use super::permission::{PermissionOverlay, selection_for_kind};
-use crate::agent::runloop::unified::state::CtrlCState;
-use crate::agent::runloop::unified::stop_requests::{request_local_cancel, request_local_exit};
+use super::{HostSurface, run_hosted_session};
+use crate::agent::runloop::unified::stop_requests::{fire_exit_signal, fire_stop_signal, new_stop_handle_slot};
 use crate::external_acp::permissions::PermissionVerdict;
 use crate::external_acp::preset::PresetSpec;
 use crate::external_acp::runtime::tests::{fake_agent_settings, python_available};
@@ -164,13 +163,13 @@ impl Drop for IsolatedSessions {
     }
 }
 
-/// A host running the fake agent, with its command and event streams.
+/// A desktop-surface host running the fake agent, with its command and
+/// live-event streams.
 struct Harness {
     input: mpsc::UnboundedSender<InlineEvent>,
     commands: mpsc::UnboundedReceiver<InlineCommand>,
-    published: mpsc::UnboundedReceiver<ThreadEvent>,
-    state: Arc<CtrlCState>,
-    notify: Arc<Notify>,
+    live: LiveEventReceiver,
+    stop: crate::agent::runloop::unified::stop_requests::StopHandleSlot,
     task: tokio::task::JoinHandle<anyhow::Result<()>>,
     painted: Vec<String>,
     events: Vec<ThreadEvent>,
@@ -179,20 +178,29 @@ struct Harness {
 impl Harness {
     fn start(workspace: &Path) -> Self {
         let host = new_host_session();
-        let (observer, published) = mpsc::unbounded_channel();
-        let state = Arc::new(CtrlCState::new());
-        let notify = Arc::new(Notify::new());
-        let preset = PresetSpec::for_id(ExternalAcpPresetId::Antigravity);
-        let mut driver = Host::new(preset, host.session, Arc::clone(&state), Arc::clone(&notify));
-        driver.painter.with(|painter| painter.observer = Some(observer));
+        let (command_sender, commands) = mpsc::unbounded_channel();
+        let receiver = host.commands;
+        // The host command queue is a blocking channel.
+        std::thread::spawn(move || {
+            while let Ok(command) = receiver.recv() {
+                if command_sender.send(command).is_err() {
+                    break;
+                }
+            }
+        });
+        let (live_sender, live) = live_event_channel(1024);
+        let stop = new_stop_handle_slot();
+        let surface = HostSurface::desktop(host.session, live_sender, stop.clone());
         let config = agent_config(workspace);
-        let task = tokio::spawn(async move { driver.run(&config, None, &fake_agent_settings(&[]), None).await });
+        let task = tokio::spawn(async move {
+            let preset = PresetSpec::for_id(ExternalAcpPresetId::Antigravity);
+            run_hosted_session(preset, &config, None, &fake_agent_settings(&[]), None, surface).await
+        });
         Self {
             input: host.input,
-            commands: host.commands,
-            published,
-            state,
-            notify,
+            commands,
+            live,
+            stop,
             task,
             painted: Vec::new(),
             events: Vec::new(),
@@ -229,11 +237,11 @@ impl Harness {
         .expect("a permission overlay is shown")
     }
 
-    /// Wait for an event matching `done`, keeping every event.
+    /// Wait for a live event matching `done`, keeping every event.
     async fn events_until(&mut self, done: impl Fn(&ThreadEvent) -> bool) {
         tokio::time::timeout(DEADLINE, async {
             loop {
-                let event = self.published.recv().await.expect("host is running");
+                let event = self.live.recv().await.expect("live stream open").event().clone();
                 let finished = done(&event);
                 self.events.push(event);
                 if finished {
@@ -242,7 +250,7 @@ impl Harness {
             }
         })
         .await
-        .expect("the expected event arrives");
+        .expect("the expected live event arrives");
     }
 
     fn drain_painted(&mut self) {
@@ -267,14 +275,14 @@ impl Harness {
 
     async fn exit(mut self) -> (Vec<ThreadEvent>, Vec<String>) {
         let _ = self.input.send(InlineEvent::Exit);
-        request_local_exit(&self.state, &self.notify);
+        fire_exit_signal(&self.stop);
         tokio::time::timeout(DEADLINE, &mut self.task)
             .await
             .expect("host exits")
             .expect("host task")
             .expect("host session");
-        while let Some(event) = self.published.recv().await {
-            self.events.push(event);
+        while let Some(event) = self.live.recv().await {
+            self.events.push(event.event().clone());
         }
         self.drain_painted();
         (self.events, self.painted)
@@ -356,8 +364,9 @@ async fn external_acp_host_streams_a_turn_and_answers_the_permission_overlay() {
     let workspace = tempfile::tempdir().expect("workspace");
     let mut harness = Harness::start(workspace.path());
 
-    // A command VT Code answers itself is not a turn.
+    // A local command still closes its turn for the desktop host.
     harness.submit("/help");
+    harness.events_until(is_turn_end).await;
     harness.submit("create notes");
     let overlay = harness.next_overlay().await;
     let titles: Vec<&str> = overlay.items.iter().map(|item| item.title.as_str()).collect();
@@ -371,6 +380,8 @@ async fn external_acp_host_streams_a_turn_and_answers_the_permission_overlay() {
         kinds(&events),
         [
             "thread.started",
+            "turn.started",
+            "turn.completed",
             "turn.started",
             "permission.requested",
             "permission.resolved",
@@ -415,7 +426,8 @@ async fn external_acp_host_stop_cancels_the_turn_and_closes_its_permission_overl
 
     harness.submit("create notes");
     harness.next_overlay().await;
-    request_local_cancel(&harness.state, &harness.notify);
+    // The desktop stop button: published handles, turns marked ready.
+    assert!(fire_stop_signal(&harness.stop), "the host published its stop handles");
     harness.events_until(is_turn_end).await;
     let closed = tokio::time::timeout(DEADLINE, async {
         loop {

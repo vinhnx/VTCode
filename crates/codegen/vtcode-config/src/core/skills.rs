@@ -118,7 +118,7 @@ fn default_render_mode() -> SkillsRenderMode {
 
 fn default_bundled_skills_enabled() -> bool {
     // Ask-first: an unset key means "never asked", and installs stay forbidden
-    // until the first-run wizard records an explicit answer (or a
+    // until the CLI wizard or Desktop card records an explicit answer (or a
     // pre-consent cache grandfathers the install). See `crate::consent`.
     false
 }

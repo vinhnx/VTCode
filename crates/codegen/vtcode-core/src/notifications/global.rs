@@ -1,11 +1,24 @@
 //! Process-wide notification state: the global manager, the hook-engine slot,
-//! and the convenience senders built on them.
+//! the frontend-ownership flag, and the convenience senders built on them.
 
 use super::*;
 
 /// Global notification manager instance for easy access
 static GLOBAL_NOTIFICATION_MANAGER: OnceLock<NotificationManager> = OnceLock::new();
 static GLOBAL_NOTIFICATION_HOOK_ENGINE: OnceLock<RwLock<Option<LifecycleHookEngine>>> = OnceLock::new();
+pub(super) static GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP: AtomicBool = AtomicBool::new(false);
+
+/// Declare which notification event types an embedded frontend owns.
+///
+/// This is a process runtime policy, not a config rewrite: session config
+/// reloads preserve it, and it also applies to managers initialized later.
+/// Events outside the frontend's projection continue through backend delivery.
+pub fn set_global_frontend_notification_ownership() {
+    GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP.store(true, Ordering::Relaxed);
+    if let Some(manager) = get_global_notification_manager() {
+        manager.frontend_owned_notifications.store(true, Ordering::Relaxed);
+    }
+}
 
 /// Initialize the global notification manager
 pub fn init_global_notification_manager() -> Result<()> {

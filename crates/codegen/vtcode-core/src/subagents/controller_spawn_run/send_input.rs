@@ -21,7 +21,7 @@ impl SubagentController {
     /// Each target is handled independently: an unknown or closed target
     /// reports an error entry without blocking the others. The call fails as
     /// a whole only for request-level problems or when every target failed.
-    pub(crate) async fn send_input(&self, request: SendInputRequest) -> Result<SendInputResult> {
+    pub async fn send_input(&self, request: SendInputRequest) -> Result<SendInputResult> {
         self.ensure_ordinary_delegation_allowed()?;
         let prompt = request_prompt(request.message.as_deref(), &request.items)
             .ok_or_else(|| anyhow!("send_input requires a message or items"))?;

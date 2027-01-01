@@ -45,6 +45,7 @@ impl AnsiRenderer {
             buffer: String::with_capacity(1024),
             color,
             sink: None,
+            silent: false,
             last_line_was_empty: false,
             highlight_config: SyntaxHighlightingConfig::default(),
             capabilities,
@@ -75,11 +76,20 @@ impl AnsiRenderer {
 
     /// Create a renderer that forwards output to the inline UI session handle
     pub fn with_inline_ui(handle: InlineHandle, highlight_config: SyntaxHighlightingConfig) -> Self {
-        let mut renderer = Self::stdout();
-        renderer.highlight_config = highlight_config.clone();
-        renderer.sink = Some(InlineSink::new(handle, highlight_config));
-        renderer.last_line_was_empty = false;
-        renderer
+        Self::with_inline_ui_mode(handle, highlight_config, false)
+    }
+
+    /// Create a renderer for a host-driven session whose transcript is rendered
+    /// from lifecycle events by the host.
+    ///
+    /// Interaction commands (modals, transient prompts, program status) still
+    /// reach the inline handle, and canonical diagnostic persistence is
+    /// retained, while line/markdown rendering, transcript line commands, and
+    /// direct stdout writes are suppressed. Markdown streaming is disabled so
+    /// callers batch deltas and emit at most one final body instead of
+    /// re-rendering every accumulated snapshot on each chunk.
+    pub fn with_inline_ui_silent(handle: InlineHandle, highlight_config: SyntaxHighlightingConfig) -> Self {
+        Self::with_inline_ui_mode(handle, highlight_config, true)
     }
 
     /// Create a renderer for a task that prints while a turn may be running.
@@ -90,6 +100,26 @@ impl AnsiRenderer {
             sink.aside = true;
         }
         renderer
+    }
+
+    fn with_inline_ui_mode(handle: InlineHandle, highlight_config: SyntaxHighlightingConfig, silent: bool) -> Self {
+        let mut renderer = Self::stdout();
+        renderer.highlight_config = highlight_config.clone();
+        renderer.sink = Some(InlineSink::new(handle, highlight_config));
+        renderer.silent = silent;
+        renderer.last_line_was_empty = false;
+        renderer
+    }
+
+    /// Record a raw entry in the bounded transcript log without parsing or
+    /// rendering markdown. Used only by silent host-driven renderers. Text that
+    /// belongs to no turn also goes to the host, which has no event for it.
+    pub(super) fn record_silent_transcript(&self, kind: InlineMessageKind, text: &str) {
+        let text = vtcode_commons::ansi::strip_ansi(text);
+        transcript::append(&text);
+        if let Some(sink) = &self.sink {
+            sink.handle.report_submission_output(kind, &text);
+        }
     }
 
     /// Own a presentation-only authentication wait on the interactive terminal.
@@ -105,6 +135,9 @@ impl AnsiRenderer {
     /// Used by transcript reloads (resume, rewind) so the viewport paints the
     /// final state once instead of scrolling through intermediate frames.
     pub(crate) fn begin_transcript_batch(&mut self) {
+        if self.silent {
+            return;
+        }
         if let Some(sink) = &mut self.sink {
             sink.begin_transcript_batch();
         }
@@ -112,6 +145,9 @@ impl AnsiRenderer {
 
     /// Flush buffered transcript lines as a single UI command.
     pub(crate) fn end_transcript_batch(&mut self) {
+        if self.silent {
+            return;
+        }
         if let Some(sink) = &mut self.sink {
             sink.end_transcript_batch();
         }
@@ -211,7 +247,7 @@ impl AnsiRenderer {
     }
 
     pub fn supports_streaming_markdown(&self) -> bool {
-        self.sink.is_some()
+        self.sink.is_some() && !self.silent
     }
 
     /// Determine whether the renderer is connected to the inline UI.
@@ -289,9 +325,10 @@ impl AnsiRenderer {
     }
 
     /// How much routine agent-internal failure chatter reaches the transcript.
-    /// Sessions apply `ui.communication_style` through this setter.
+    /// Sessions apply `ui.communication_style` through this setter; unknown
+    /// future values resolve to `Balanced` via [`CommunicationStyle::resolve`](vtcode_commons::ui_protocol::CommunicationStyle::resolve).
     pub fn set_communication_style(&mut self, style: vtcode_commons::ui_protocol::CommunicationStyle) {
-        self.communication_style = style;
+        self.communication_style = style.resolve();
     }
 
     pub fn communication_style(&self) -> vtcode_commons::ui_protocol::CommunicationStyle {
@@ -325,10 +362,12 @@ impl AnsiRenderer {
     /// failed-result evidence uses [`Self::failure_evidence_visible`] instead.
     pub fn inline_failure_extras_visible(&self, is_command_tool: bool) -> bool {
         use vtcode_commons::ui_protocol::CommunicationStyle;
-        match self.communication_style {
+        match self.communication_style.resolve() {
             CommunicationStyle::Verbose => true,
             CommunicationStyle::Balanced => is_command_tool,
-            CommunicationStyle::Quiet => false,
+            // `resolve` maps `Unknown` to `Balanced`; the arm below only
+            // keeps the decision total.
+            CommunicationStyle::Quiet | CommunicationStyle::Unknown => false,
         }
     }
 
@@ -347,6 +386,9 @@ impl AnsiRenderer {
 
     /// Attach a completed-edit review payload so the TUI can expand on demand.
     pub fn record_diff_review(&self, anchor: vtcode_commons::ui_protocol::DiffReviewAnchor) {
+        if self.silent {
+            return;
+        }
         if let Some(sink) = &self.sink {
             sink.handle.record_diff_review(anchor);
         }

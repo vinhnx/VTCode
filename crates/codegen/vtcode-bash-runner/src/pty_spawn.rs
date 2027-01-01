@@ -8,7 +8,7 @@
 //! inherited descriptors). Anything else, and any native launch error, uses
 //! `SlavePty::spawn_command` unchanged, so its behavior and messages remain the
 //! reference. Enabled by the `portable-pty` feature; used by VT Code's agent
-//! PTY sessions.
+//! PTY sessions and the desktop terminal panel.
 //!
 //! macOS always uses `portable-pty`: its `posix_spawn` cannot give the child a
 //! controlling terminal, without which Ctrl-C, resizes, and job control fail.

@@ -1,7 +1,8 @@
 //! A session that continues on another route than the one it was saved on.
 //!
 //! The model picker compacts when the route changes inside a running session.
-//! `--model` can change the route of a resumed one, and a saved route may be unavailable here. Those get the
+//! A desktop model change restarts the session, `--model` can change the route
+//! of a resumed one, and a saved route may be unavailable here. Those get the
 //! same step, but only once a turn runs: opening a session to read it must
 //! neither send its history anywhere nor change what is saved.
 //!

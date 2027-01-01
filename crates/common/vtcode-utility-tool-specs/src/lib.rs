@@ -25,7 +25,7 @@ pub use collaboration::{
     request_user_input_description, request_user_input_parameters,
 };
 pub use goal::{get_goal_description, get_goal_parameters, update_goal_description, update_goal_parameters};
-pub use json_schema::{JsonSchema, parse_tool_input_schema};
+pub use json_schema::{AdditionalProperties, JsonSchema, parse_tool_input_schema};
 pub use matrix::{MATRIX_DESCRIPTION, matrix_parameters, report_outcome};
 #[cfg(feature = "mcp")]
 pub use mcp_tool::{
@@ -33,6 +33,7 @@ pub use mcp_tool::{
     McpUiToolMeta, ParsedMcpTool, parse_mcp_tool, parse_ui_resource_meta,
 };
 pub use output_fields::{MAX_OUTPUT_FIELDS, OUTPUT_FIELDS_FIELD, with_output_fields_parameter};
+pub use responses_api::{FreeformTool, FreeformToolFormat, ResponsesApiTool};
 pub use structured_items::{MESSAGE_USER_MAX_TEXT_CHARS, message_user_parameters, record_decision_parameters};
 
 pub const SEMANTIC_ANCHOR_GUIDANCE: &str =
@@ -164,14 +165,14 @@ pub fn cron_parameters() -> Value {
 }
 
 /// Model-visible description of the `computer_use` tool: one approved task in
-/// the isolated browser preview. Trigger-led so task-to-tool matching wins
+/// the desktop app's browser or in the isolated preview. Trigger-led so task-to-tool matching wins
 /// over shell workarounds at selection time; states the approval gate and
 /// the redaction contract so the model invokes it correctly and sets
 /// expectations. Prerequisites stay out on purpose: the model cannot verify
 /// them, and the fail-closed `Disabled` outcomes (`disabled`, `unsupported
 /// provider`, `no target configured`, external scope) guide the off-state
 /// instead. Turn limits and the browser target stay in configuration.
-pub const COMPUTER_USE_DESCRIPTION: &str = "Use when the user asks to see, screenshot, or operate a page through its UI: it looks, clicks, types, and scrolls until the task is done, then reports a summary. It has only the isolated browser preview, with no network access: capture other pages with a headless browser instead. It needs human approval, cannot fill in passwords, codes, or card fields, and its screenshots never reach the transcript. To automate native apps, go through the shell with exec_command.";
+pub const COMPUTER_USE_DESCRIPTION: &str = "Use when the user asks to see, screenshot, or operate a page through its UI: it looks, clicks, types, and scrolls until the task is done, then reports a summary. In VT Code Desktop it drives the app's browser, on the web or a local server; the user approves each site. Elsewhere it has only the isolated browser preview, with no network access: capture pages with a headless browser instead. It needs human approval, cannot fill in passwords, codes, or card fields, and its screenshots never reach the transcript. To automate native apps, go through the shell with exec_command.";
 
 #[must_use]
 pub fn computer_use_parameters() -> Value {
@@ -179,7 +180,9 @@ pub fn computer_use_parameters() -> Value {
         "type": "object",
         "required": ["task"],
         "properties": {
-            "task": {"type": "string", "description": "Plain-words task for this turn, e.g. 'open the settings page and take a screenshot'. Keep it to one goal; the turn budget caps executed actions."}
+            "task": {"type": "string", "description": "Plain-words task for this turn, e.g. 'open the settings page and take a screenshot'. Keep it to one goal; the turn budget caps executed actions."},
+            "url": {"type": "string", "description": "Desktop only: page to open first, http(s). Omit to use the open page."},
+            "view": {"type": "string", "enum": ["small", "side_pane"], "description": "Desktop only: small (default) floats; side_pane shows the page large when the user should follow it."}
         },
         "additionalProperties": false
     })

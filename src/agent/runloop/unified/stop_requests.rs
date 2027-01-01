@@ -43,20 +43,222 @@ pub(crate) fn request_local_cancel(ctrl_c_state: &Arc<CtrlCState>, ctrl_c_notify
     ctrl_c_notify.notify_one();
 }
 
-/// Session state that controls running beside a turn need. The shell starts
-/// them before the tool registry and the goal exist.
+/// Out-of-band stop handles for host adapters (the desktop JSON-RPC service).
+///
+/// A running turn only watches [`CtrlCState`]/[`Notify`]; `InlineEvent`s
+/// queued in the session channel are not polled mid-turn. The TUI bridges
+/// this gap with a send-time event callback
+/// (`session_setup::event_routes`), but host sessions have no
+/// TUI worker to invoke one — so the runloop publishes its handles here and
+/// the host fires [`request_local_cancel`] directly.
+pub(crate) type StopHandles = (Arc<CtrlCState>, Arc<Notify>);
+
+/// Host-facing runtime handles and the point at which a submitted turn can
+/// consume a cancellation. Exit may use the handles during initialization;
+/// turn stops wait until initialization has finished. The exec-session
+/// handle is what lets a host escalation kill owned processes directly when
+/// the runloop is too wedged to observe any signal.
 #[derive(Default)]
-pub(crate) struct LiveHandles {
-    pub registry: std::sync::OnceLock<vtcode_core::tools::registry::ToolRegistry>,
-    pub goal: std::sync::OnceLock<GoalHandles>,
+pub(crate) struct HostStopHandles {
+    handles: std::sync::OnceLock<StopHandles>,
+    exec_sessions: std::sync::OnceLock<vtcode_core::tools::exec_session::ExecSessionManager>,
+    exec_registry: std::sync::OnceLock<vtcode_core::tools::registry::ToolRegistry>,
+    goal_handles: std::sync::OnceLock<HostGoalHandles>,
+    steering_sender:
+        std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<vtcode_core::core::agent::steering::SteeringMessage>>,
+    ready: std::sync::atomic::AtomicBool,
+    ready_notify: Notify,
 }
 
-/// Goal state, usage, and event sink of the running session.
+pub(crate) type StopHandleSlot = Arc<HostStopHandles>;
+
+/// Create an empty stop-handle slot for one host-owned runloop.
+#[must_use]
+pub(crate) fn new_stop_handle_slot() -> StopHandleSlot {
+    Arc::new(HostStopHandles::default())
+}
+
+/// Publish the runloop's stop handles. Called once after shell setup; a
+/// repeated publish keeps the first handles.
+pub(crate) fn publish_stop_handles(slot: &StopHandleSlot, state: &Arc<CtrlCState>, notify: &Arc<Notify>) {
+    let _kept_first = slot.handles.set((Arc::clone(state), Arc::clone(notify)));
+}
+
+/// Publish the runloop's exec-session manager for host-side direct kills.
+/// Called once the tool registry exists (sessions cannot predate it); a
+/// repeated publish keeps the first manager.
+pub(crate) fn publish_exec_sessions(
+    slot: &StopHandleSlot,
+    manager: &vtcode_core::tools::exec_session::ExecSessionManager,
+) -> bool {
+    slot.exec_sessions.set(manager.clone()).is_ok()
+}
+
+/// Clone the published exec-session manager, if initialization got far
+/// enough to create one. `None` before that — and there are no owned
+/// sessions before that either.
+pub(crate) fn host_exec_sessions(
+    slot: &StopHandleSlot,
+) -> Option<vtcode_core::tools::exec_session::ExecSessionManager> {
+    slot.exec_sessions.get().cloned()
+}
+
+/// Publish the runloop's tool registry for host-side direct kills.
+/// Called once the registry exists; a repeated publish keeps the first.
+/// The clone shares exec-session and verification state, so the host's
+/// observe-cleanup path retires the same bookkeeping the runloop's own
+/// teardown would.
+pub(crate) fn publish_exec_registry(
+    slot: &StopHandleSlot,
+    registry: &vtcode_core::tools::registry::ToolRegistry,
+) -> bool {
+    slot.exec_registry.set(registry.clone()).is_ok()
+}
+
+/// Clone the published tool registry, if initialization got far
+/// enough to create one. `None` before that.
+pub(crate) fn host_exec_registry(slot: &StopHandleSlot) -> Option<vtcode_core::tools::registry::ToolRegistry> {
+    slot.exec_registry.get().cloned()
+}
+
+/// Goal state, usage, and event sink from the same runloop.
 #[derive(Clone)]
-pub(crate) struct GoalHandles {
+pub(crate) struct HostGoalHandles {
     pub tracker: crate::agent::runloop::unified::turn::session::slash_commands::SharedGoalTracker,
     pub token_total: Arc<std::sync::atomic::AtomicI64>,
     pub emitter: Option<HarnessEventEmitter>,
+}
+
+/// Publish goal state and usage for host-side `goal/execute` calls.
+pub(crate) fn publish_goal_handles(slot: &StopHandleSlot, handles: HostGoalHandles) {
+    let _kept_first = slot.goal_handles.set(handles);
+}
+
+/// Clone goal handles once the runloop has restored goal state.
+pub(crate) fn host_goal_handles(slot: &StopHandleSlot) -> Option<HostGoalHandles> {
+    slot.goal_handles.get().cloned()
+}
+
+/// Publish the runloop steering sender for host-side follow-up injection.
+/// Called once when the runloop creates its steering pair; hosts that pass
+/// their own receiver keep their own sender, so a repeated publish keeps
+/// the first.
+pub(crate) fn publish_steering_sender(
+    slot: &StopHandleSlot,
+    sender: &tokio::sync::mpsc::UnboundedSender<vtcode_core::core::agent::steering::SteeringMessage>,
+) {
+    let _kept_first = slot.steering_sender.set(sender.clone());
+}
+
+/// Clone the published steering sender, if the runloop created its pair.
+/// `None` when the host owns steering or setup has not run yet.
+pub(crate) fn host_steering_sender(
+    slot: &StopHandleSlot,
+) -> Option<tokio::sync::mpsc::UnboundedSender<vtcode_core::core::agent::steering::SteeringMessage>> {
+    slot.steering_sender.get().cloned()
+}
+
+pub(crate) fn mark_host_turns_ready(slot: &StopHandleSlot) {
+    slot.ready.store(true, std::sync::atomic::Ordering::Release);
+    slot.ready_notify.notify_waiters();
+}
+
+pub(crate) async fn wait_for_host_turns_ready(slot: &StopHandleSlot) {
+    loop {
+        let notified = slot.ready_notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if slot.ready.load(std::sync::atomic::Ordering::Acquire) {
+            return;
+        }
+        notified.await;
+    }
+}
+
+/// Fire a local cancel through published handles.
+///
+/// Returns `false` until initialization has finished. The host can await
+/// readiness while retaining the turn identity; `InlineEvent::Cancel` only
+/// dismisses overlay waits.
+pub(crate) fn fire_stop_signal(slot: &StopHandleSlot) -> bool {
+    fire_stop_signal_inner(slot, false, false)
+}
+
+/// Fire a local cancel through published handles, marking it forced.
+///
+/// A forced stop widens the runloop's exec-session teardown from
+/// foreground-only to every session, including background ones. Returns
+/// `false` until initialization has finished, mirroring [`fire_stop_signal`],
+/// and also `false` when the runloop already consumed a stop for this turn:
+/// the runloop marks the cancel handled while the turn terminates, and a
+/// forced fire there would flip it back to unhandled — auto-cancelling the
+/// next submitted turn. System-initiated forced fires (the desktop escape
+/// hatch, forced refires, watchdog escalation) never need that resurrection;
+/// their process kill is covered by the queued force-cancel event and the
+/// watchdog's direct kill. A user's deliberate late cooperative re-press
+/// still re-asserts, as pinned by tests.
+pub(crate) fn fire_forced_stop_signal(slot: &StopHandleSlot) -> bool {
+    fire_stop_signal_inner(slot, true, true)
+}
+
+/// System-initiated re-assertion of a stop already fired for this turn.
+///
+/// Returns `false` when the runloop has already consumed the stop: the turn
+/// can end (marking the cancel handled) before the host releases its turn
+/// slot, and re-latching then would cancel the next submitted turn on
+/// arrival. Only a user's deliberate re-press uses [`fire_stop_signal`],
+/// which re-asserts unconditionally.
+pub(crate) fn refire_stop_signal(slot: &StopHandleSlot, force: bool) -> bool {
+    fire_stop_signal_inner(slot, force, true)
+}
+
+fn fire_stop_signal_inner(slot: &StopHandleSlot, force: bool, skip_consumed: bool) -> bool {
+    if slot.ready.load(std::sync::atomic::Ordering::Acquire)
+        && let Some((state, notify)) = slot.handles.get()
+    {
+        if skip_consumed && state.is_cancel_handled() {
+            return false;
+        }
+        if force {
+            state.mark_force_kill();
+        }
+        request_local_cancel(state, notify);
+        true
+    } else {
+        false
+    }
+}
+
+/// Fire a local exit through published handles.
+///
+/// Mirrors the TUI exit callback for host adapters: the queued
+/// `InlineEvent::Exit` is only consumed once the interaction loop runs, so a
+/// runloop paused in [`await_initialization`] needs this signal to end
+/// gracefully instead of waiting for the host's abort timeout.
+pub(crate) fn fire_exit_signal(slot: &StopHandleSlot) -> bool {
+    if let Some((state, notify)) = slot.handles.get() {
+        request_local_exit(state, notify);
+        true
+    } else {
+        false
+    }
+}
+
+/// Clear a handled cancellation when a fresh submission arrives.
+///
+/// Mirror of the TUI submit callback (`Submit`/`QueueSubmit` while handled
+/// resets and wakes): without it, a stop pressed during initialization pauses
+/// [`await_initialization`] forever, because host sessions have no callback to
+/// deliver the reset. Returns `false` when the handles are unpublished or no
+/// handled cancellation exists.
+pub(crate) fn reset_handled_stop(slot: &StopHandleSlot) -> bool {
+    if let Some((state, notify)) = slot.handles.get() {
+        if state.reset_handled_cancel() {
+            notify.notify_one();
+            return true;
+        }
+    }
+    false
 }
 
 /// Accept an explicit TUI exit immediately, even while initialization or a
@@ -164,6 +366,7 @@ pub(crate) struct InitializationExitContext<'a> {
     pub session_id: &'a str,
     pub config: &'a vtcode_core::config::types::AgentConfig,
     pub full_auto: bool,
+    pub terminal_enabled: bool,
     pub started: std::time::Instant,
 }
 
@@ -173,7 +376,14 @@ pub(crate) async fn finish_initialization_exit(
     state: &CtrlCState,
     context: InitializationExitContext<'_>,
 ) {
-    let InitializationExitContext { emitter, session_id, config, full_auto, started } = context;
+    let InitializationExitContext {
+        emitter,
+        session_id,
+        config,
+        full_auto,
+        terminal_enabled,
+        started,
+    } = context;
 
     tracing::debug!(target: "vtcode.shutdown", boundary = "initialization_exit", accepted_exit_elapsed_ms = ?state.exit_elapsed_ms());
     handle.shutdown();
@@ -197,42 +407,109 @@ pub(crate) async fn finish_initialization_exit(
     session
         .wait_for_exit(deadline.saturating_duration_since(tokio::time::Instant::now()))
         .await;
-    let _ = vtcode_ui::tui::panic_hook::restore_tui_keep_raw_mode();
-    vtcode_ui::tui::panic_hook::finish_deferred_raw_mode_restore();
+    if terminal_enabled {
+        let _ = vtcode_ui::tui::panic_hook::restore_tui_keep_raw_mode();
+        vtcode_ui::tui::panic_hook::finish_deferred_raw_mode_restore();
+    }
     vtcode_tui_runtime::utils::transcript::clear_inline_handle();
     vtcode_tui_runtime::ui::set_tui_mode(false);
-    tracing::debug!(target: "vtcode.shutdown", boundary = "terminal_restored", accepted_exit_elapsed_ms = ?state.exit_elapsed_ms());
-    crate::agent::runloop::unified::postamble::print_exit_summary(
-        crate::agent::runloop::unified::postamble::ExitData {
-            app_name: vtcode_core::config::constants::app::DISPLAY_NAME,
-            version: env!("CARGO_PKG_VERSION"),
-            model: &config.model,
-            provider: &config.provider,
-            trust_label: if full_auto { "full auto" } else { "tools policy" },
-            reasoning: config.reasoning_effort.as_str(),
-            session_duration: started.elapsed(),
-            prompt_tokens: 0,
-            completion_tokens: 0,
-            cached_tokens: 0,
-            cache_creation_tokens: 0,
-            cache_hit_rate_percent: None,
-            code_additions: 0,
-            code_deletions: 0,
-            final_response: None,
-            resume_identifier: None,
-            budget_limit: None,
-            total_cost_usd: None,
-            end_reason_label: "exit",
-            first_call_composition: None,
-            session_end_reason: vtcode_core::hooks::SessionEndReason::Exit,
-        },
-    );
+    if terminal_enabled {
+        tracing::debug!(target: "vtcode.shutdown", boundary = "terminal_restored", accepted_exit_elapsed_ms = ?state.exit_elapsed_ms());
+        crate::agent::runloop::unified::postamble::print_exit_summary(
+            crate::agent::runloop::unified::postamble::ExitData {
+                app_name: vtcode_core::config::constants::app::DISPLAY_NAME,
+                version: env!("CARGO_PKG_VERSION"),
+                model: &config.model,
+                provider: &config.provider,
+                trust_label: if full_auto { "full auto" } else { "tools policy" },
+                reasoning: config.reasoning_effort.as_str(),
+                session_duration: started.elapsed(),
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cached_tokens: 0,
+                cache_creation_tokens: 0,
+                cache_hit_rate_percent: None,
+                code_additions: 0,
+                code_deletions: 0,
+                final_response: None,
+                resume_identifier: None,
+                budget_limit: None,
+                total_cost_usd: None,
+                end_reason_label: "exit",
+                first_call_composition: None,
+                session_end_reason: vtcode_core::hooks::SessionEndReason::Exit,
+            },
+        );
+    }
     tracing::debug!(target: "vtcode.shutdown", boundary = "postamble_finished", accepted_exit_elapsed_ms = ?state.exit_elapsed_ms());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const HOST_INIT_EXIT_CHILD_ENV: &str = "VTCODE_TEST_HOST_INIT_EXIT_CHILD";
+
+    #[tokio::test]
+    async fn host_initialization_exit_keeps_stdout_protocol_clean() {
+        const CHILD_TEST: &str = concat!(module_path!(), "::host_initialization_exit_keeps_stdout_protocol_clean");
+        let child_test = CHILD_TEST.split_once("::").map_or(CHILD_TEST, |(_, rest)| rest);
+        if std::env::var_os(HOST_INIT_EXIT_CHILD_ENV).is_some() {
+            let (command_sender, _command_receiver) = tokio::sync::mpsc::unbounded_channel();
+            let handle = vtcode_ui::tui::app::InlineHandle::new_for_tests(command_sender);
+            let (_event_sender, events) = tokio::sync::mpsc::unbounded_channel();
+            let mut session = vtcode_ui::tui::app::InlineSession { handle: handle.clone(), events, worker: None };
+            let config = vtcode_core::config::types::AgentConfig {
+                model: "test-model".to_string(),
+                api_key: String::new(),
+                provider: "openai".to_string(),
+                api_key_env: "OPENAI_API_KEY".to_string(),
+                workspace: std::env::temp_dir(),
+                verbose: false,
+                quiet: false,
+                theme: vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
+                reasoning_effort: vtcode_core::config::types::ReasoningEffortLevel::default(),
+                ui_surface: vtcode_core::config::types::UiSurfacePreference::default(),
+                prompt_cache: vtcode_core::config::core::PromptCachingConfig::default(),
+                model_source: vtcode_core::config::types::ModelSelectionSource::WorkspaceConfig,
+                custom_api_keys: std::collections::BTreeMap::new(),
+                checkpointing_enabled: false,
+                checkpointing_storage_dir: None,
+                checkpointing_max_snapshots: 1,
+                checkpointing_max_age_days: None,
+                max_conversation_turns: 1000,
+                model_behavior: None,
+            };
+            let state = CtrlCState::new();
+            finish_initialization_exit(
+                &handle,
+                &mut session,
+                &state,
+                InitializationExitContext {
+                    emitter: None,
+                    session_id: "host-init-exit",
+                    config: &config,
+                    full_auto: false,
+                    terminal_enabled: false,
+                    started: std::time::Instant::now(),
+                },
+            )
+            .await;
+            return;
+        }
+
+        let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
+            .args(["--exact", child_test, "--nocapture"])
+            .env(HOST_INIT_EXIT_CHILD_ENV, "1")
+            .output()
+            .expect("host initialization exit child");
+        assert!(output.status.success(), "child failed: {output:?}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            !stdout.contains("Session ") && !stdout.contains("Resume "),
+            "host initialization exit leaked the plain-text postamble into protocol stdout: {stdout}"
+        );
+    }
 
     #[tokio::test]
     async fn resume_wake_requires_authoritative_stop_before_cancelling() {
@@ -297,6 +574,113 @@ mod tests {
         let (result, ()) = tokio::join!(initializing, exit);
         assert!(result.is_none());
         assert!(!polled.get());
+    }
+
+    #[test]
+    fn stop_handle_slot_fires_only_after_publish_and_keeps_first() {
+        let slot = new_stop_handle_slot();
+        assert!(!fire_stop_signal(&slot));
+        assert!(!fire_exit_signal(&slot));
+        assert!(!reset_handled_stop(&slot));
+        let first = Arc::new(CtrlCState::new());
+        let first_notify = Arc::new(Notify::new());
+        publish_stop_handles(&slot, &first, &first_notify);
+        assert!(!fire_stop_signal(&slot), "initialization is not a running turn");
+        mark_host_turns_ready(&slot);
+        assert!(fire_stop_signal(&slot));
+        assert!(first.is_cancel_requested());
+        let second = Arc::new(CtrlCState::new());
+        publish_stop_handles(&slot, &second, &Arc::new(Notify::new()));
+        assert!(fire_stop_signal(&slot));
+        assert!(!second.is_cancel_requested(), "first publish wins");
+    }
+
+    #[test]
+    fn forced_stop_signal_marks_force_until_a_reset_clears_it() {
+        let slot = new_stop_handle_slot();
+        assert!(!fire_forced_stop_signal(&slot), "unpublished handles never fire");
+        let state = Arc::new(CtrlCState::new());
+        let notify = Arc::new(Notify::new());
+        publish_stop_handles(&slot, &state, &notify);
+        mark_host_turns_ready(&slot);
+        assert!(fire_forced_stop_signal(&slot));
+        assert!(state.is_cancel_requested());
+        assert!(state.is_force_kill(), "a forced fire must mark the outstanding stop");
+
+        // A cooperative fire neither inherits nor sets the flag.
+        state.reset();
+        assert!(fire_stop_signal(&slot));
+        assert!(state.is_cancel_requested());
+        assert!(!state.is_force_kill(), "a cooperative stop must stay foreground-only");
+
+        // Both reset paths clear a stale flag so a later stop never widens.
+        state.mark_force_kill();
+        state.reset();
+        assert!(!state.is_force_kill());
+        state.mark_force_kill();
+        state.request_local_cancel();
+        state.mark_cancel_handled();
+        assert!(state.reset_handled_cancel());
+        assert!(!state.is_force_kill(), "consuming a handled stop must clear stale force");
+    }
+
+    #[test]
+    fn exec_session_handle_publishes_once_and_reads_back_cloned() {
+        let slot = new_stop_handle_slot();
+        assert!(host_exec_sessions(&slot).is_none(), "nothing published before the registry exists");
+        let workspace = std::env::temp_dir().join("vtcode-stop-requests-test");
+        let pty_sessions = vtcode_core::tools::registry::PtySessionManager::new(
+            workspace.clone(),
+            vtcode_core::config::PtyConfig::default(),
+        );
+        let manager = vtcode_core::tools::exec_session::ExecSessionManager::new(workspace, pty_sessions);
+        assert!(publish_exec_sessions(&slot, &manager));
+        assert!(!publish_exec_sessions(&slot, &manager), "a repeated publish keeps the first manager");
+        assert!(host_exec_sessions(&slot).is_some());
+    }
+
+    #[test]
+    fn forced_fire_never_resurrects_a_handled_cancel() {
+        let slot = new_stop_handle_slot();
+        let state = Arc::new(CtrlCState::new());
+        let notify = Arc::new(Notify::new());
+        publish_stop_handles(&slot, &state, &notify);
+        mark_host_turns_ready(&slot);
+        // The runloop consumed a stop and is terminating the turn: outcome
+        // processing marks the cancel handled before the server clears the
+        // active turn, so a forced fire can land in that window.
+        state.request_local_cancel();
+        state.mark_cancel_handled();
+        assert!(state.is_cancel_handled());
+        assert!(
+            !fire_forced_stop_signal(&slot),
+            "a system-initiated forced fire must not resurrect the handled cancel"
+        );
+        assert!(state.is_cancel_handled(), "phase stays handled");
+        assert!(!state.is_force_kill(), "no force bit without a live cancel");
+        // Asymmetric control: a user's deliberate late cooperative re-press
+        // re-asserts (pinned behavior — the stop belongs to the next turn).
+        assert!(fire_stop_signal(&slot));
+        assert!(state.is_cancel_requested());
+    }
+
+    #[test]
+    fn exit_signal_requests_exit_and_reset_clears_only_handled_cancels() {
+        let slot = new_stop_handle_slot();
+        let state = Arc::new(CtrlCState::new());
+        let notify = Arc::new(Notify::new());
+        publish_stop_handles(&slot, &state, &notify);
+        mark_host_turns_ready(&slot);
+        assert!(!reset_handled_stop(&slot), "nothing handled, nothing cleared");
+        state.request_local_cancel();
+        assert!(!reset_handled_stop(&slot), "an unhandled request is not a fresh submission");
+        assert!(state.is_cancel_requested());
+        state.mark_cancel_handled();
+        assert!(reset_handled_stop(&slot));
+        assert!(!state.is_cancel_requested());
+        assert!(!state.is_cancel_handled());
+        assert!(fire_exit_signal(&slot));
+        assert!(state.is_exit_requested());
     }
 
     #[tokio::test]

@@ -1,8 +1,9 @@
 //! The one shared pending-input queue implementation.
 //!
-//! Two places hold queue state: the TUI session mirror
-//! (`core_tui::session`) and the inline run loop (`InlineQueueState` in the
-//! binary crate). They must never reimplement cap,
+//! Three surfaces hold queue state at process or protocol boundaries: the
+//! TUI session mirror (`core_tui::session`), the inline run loop
+//! (`InlineQueueState` in the binary crate), and the desktop service
+//! (`ServerState` in the binary crate). They must never reimplement cap,
 //! FIFO drain, or identity semantics separately, because drift between copies
 //! is exactly how a visible row and the dispatched message desync. This
 //! module is the single implementation; each surface keeps only its own
@@ -44,9 +45,11 @@ pub fn mint_entry_id() -> String {
 pub struct QueuedInput {
     pub input: SubmittedInput,
     pub primary_agent: Option<String>,
-    /// Bounded token that addresses this entry.
+    /// Service-minted bounded token addressing this entry on the wire.
+    /// Generated lazily by the desktop service (via [`Self::entry_id`]) so the
+    /// TUI's shared queue stays wire-agnostic.
     entry_id: Option<String>,
-    /// When this input was queued.
+    /// When this input was queued; powers the desktop queue UI's wait time.
     pub queued_at: Option<Instant>,
 }
 
@@ -66,6 +69,11 @@ impl QueuedInput {
     /// The wire identity assigned at construction.
     pub fn entry_id(&self) -> String {
         self.entry_id.clone().unwrap_or_else(mint_entry_id)
+    }
+
+    /// Seconds since the enqueue instant, floored at zero when never stamped.
+    pub fn wait_secs(&self) -> u64 {
+        self.queued_at.map(|at| at.elapsed().as_secs()).unwrap_or(0)
     }
 
     pub fn display_label(&self) -> String {
@@ -129,7 +137,9 @@ pub fn retag_pending_primary_agent(queue: &mut VecDeque<QueuedInput>, previous: 
 /// items keep their FIFO order. Every queued message dispatches as a single
 /// turn regardless of any legacy `SubmittedInput::batchable` marker.
 ///
-/// The drain core behind the run loop's `InlineQueueState::take_next_submission`.
+/// This is the shared drain core behind the run loop's
+/// `InlineQueueState::take_next_submission` and the desktop service queue;
+/// both surfaces dispatch identical single-item turns.
 pub fn pop_next_submission(queue: &mut VecDeque<QueuedInput>, prefer_latest_once: &mut bool) -> Option<QueuedInput> {
     let promoted = std::mem::take(prefer_latest_once);
     let queued = if promoted {

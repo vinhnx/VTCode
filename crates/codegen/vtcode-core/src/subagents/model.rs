@@ -404,7 +404,7 @@ fn render_memory_appendix(memory_file: &Path, content: &str) -> String {
 ///
 /// Unlike [`load_memory_appendix`], this does not create directories or prompt for writes.
 #[cfg(test)]
-pub(crate) fn load_primary_memory_appendix(
+pub fn load_primary_memory_appendix(
     workspace_root: &Path,
     agent_name: &str,
     scope: Option<SubagentMemoryScope>,

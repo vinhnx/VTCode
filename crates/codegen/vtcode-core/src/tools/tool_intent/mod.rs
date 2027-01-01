@@ -8,7 +8,7 @@ pub use mutation::{is_docs_only_write, is_plan_artifact_write};
 pub mod actions;
 pub mod activity;
 pub mod classify;
-pub(crate) mod inspection;
+pub mod inspection;
 pub mod readonly;
 pub mod types;
 

@@ -489,7 +489,10 @@ user-initiated and are not refused. A `*` wildcard allow-list imposes no cap.
 
 A running child's transcript is checkpointed to its session archive about every 2 seconds whenever its history
 changed. The runner publishes history at each turn boundary and before each tool call, so commentary and earlier
-results show even while a long tool call runs.
+results show even while a long tool call runs. The desktop Subagents tab checks the selected child every 2 seconds and
+re-reads the newest page only when the child's row changed (plus once more for the trailing checkpoint), including the
+change to a stopped state. Its details show the live activity from the child's thread events, which includes a tool call
+or command still in progress. Loading earlier messages pauses following; Refresh resumes it.
 
 ### Nested Delegation
 
@@ -676,6 +679,13 @@ Both surfaces show delegated children as soon as the `agent` tool spawns one:
   `Up`/`Down` switch to another task, `PgUp`/`PgDn`, `Home`/`End`, `k`/`j`, and the wheel scroll, and `Esc` or `q`
   returns to the main transcript. Long histories show the newest 400 messages, and long command output shows its first
   and last 8 KiB.
+- **Desktop**: the inspector opens on Utilities, then Subagents, unless you are reading another inspector tab or are in
+  Zen mode. Each child gets a tab with the agent's color dot and its state; running states shimmer, as in the CLI.
+  A new child takes the selected tab unless you are reading one that is still running. The selected tab shows a
+  details block (summary and live activity) above the child's read-only transcript, where tool calls appear as one-line
+  headlines (`Read Cargo.toml`) between its messages. Collapse the details with the chevron to give the transcript the
+  whole pane; the choice holds across tabs. Every `agent` row in the main transcript, spawn included, has a `View`
+  link that opens Utilities, then Subagents, on that child's tab.
 
 ### Background Subagents And Subprocesses
 

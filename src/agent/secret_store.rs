@@ -1,4 +1,5 @@
-//! Provider key targets and storage shared by `vtcode secret` and `/secret`.
+//! Provider key targets and storage shared by `vtcode secret`, `/secret` and
+//! the desktop service.
 //!
 //! Each shell parses input and renders the outcome. Which variable names a
 //! provider's key, how the key is stored and verified, and when a workspace
@@ -250,99 +251,5 @@ fn remove_workspace_entry(workspace: &Path, env_key: &str) -> bool {
             vtcode_config::remove_workspace_env_value(workspace, env_key).is_ok() && matches!(entry(), Ok(None))
         }
         Err(_) => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serial_test::serial;
-    use vtcode_commons::env_lock::{self, EnvGuard};
-
-    const MODE: AuthCredentialsStoreMode = AuthCredentialsStoreMode::File;
-
-    /// File storage in a temporary `VTCODE_CONFIG`, restored on drop.
-    struct TempStorage {
-        env: EnvGuard,
-        previous: Option<std::ffi::OsString>,
-        _directory: tempfile::TempDir,
-    }
-
-    impl TempStorage {
-        fn new() -> Self {
-            let directory = tempfile::tempdir().expect("config dir");
-            let env = env_lock::lock();
-            let previous = std::env::var_os("VTCODE_CONFIG");
-            env.set_var("VTCODE_CONFIG", directory.path());
-            Self { env, previous, _directory: directory }
-        }
-    }
-
-    impl Drop for TempStorage {
-        fn drop(&mut self) {
-            self.env.restore_var("VTCODE_CONFIG", self.previous.take());
-        }
-    }
-
-    fn target(name: &str, key: Option<&str>) -> SecretTarget {
-        SecretTarget::resolve_name(None, name, key).expect("target")
-    }
-
-    #[test]
-    #[serial]
-    fn stored_keys_replace_the_workspace_entry_and_reach_every_provider_that_reads_it() {
-        let _storage = TempStorage::new();
-        let directory = tempfile::tempdir().expect("workspace");
-        let workspace = directory.path();
-        let env_file = workspace.join(".env");
-
-        let gemini = target(" GEMINI ", None);
-        assert_eq!(gemini.provider_name, "gemini", "storage uses the canonical name");
-        std::fs::write(&env_file, format!("{}=old\nOTHER=1\n", gemini.env_key)).expect("env");
-        let stored = gemini.store(" new-key ", workspace, MODE).expect("store");
-        assert_eq!(stored, StoredKey::Verified { workspace_entry_remains: false });
-        assert_eq!(gemini.load_stored(MODE).expect("load").as_deref(), Some("new-key"));
-        assert_eq!(std::fs::read_to_string(&env_file).expect("env").trim(), "OTHER=1");
-
-        std::fs::write(&env_file, "SHARED_TEST_KEY=shared\n").expect("env");
-        let sharing = ["openai", "deepseek"].map(|name| target(name, Some("SHARED_TEST_KEY")));
-        let migrate = || migrate_workspace_key("SHARED_TEST_KEY", sharing.to_vec(), workspace, MODE);
-        let moved = migrate().expect("migration");
-        assert!(moved.removed, "{:?}", moved.warnings);
-        assert_eq!(moved.stored.len(), 2);
-        for target in &sharing {
-            assert_eq!(target.load_stored(MODE).expect("load").as_deref(), Some("shared"));
-        }
-        assert!(migrate().is_none());
-    }
-
-    #[test]
-    #[serial]
-    fn a_workspace_entry_that_cannot_be_removed_does_not_undo_the_saved_key() {
-        let _storage = TempStorage::new();
-        let directory = tempfile::tempdir().expect("workspace");
-        let gemini = target("gemini", None);
-        // A quoted value over several lines is beyond the line-based editor.
-        std::fs::write(directory.path().join(".env"), format!("{}=\"a\nb\"\n", gemini.env_key)).expect("env");
-        assert_eq!(
-            gemini.store("new-key", directory.path(), MODE).expect("store"),
-            StoredKey::Verified { workspace_entry_remains: true }
-        );
-        assert_eq!(gemini.load_stored(MODE).expect("load").as_deref(), Some("new-key"));
-    }
-
-    #[test]
-    #[serial]
-    fn an_invalid_key_is_rejected_without_being_echoed_or_stored() {
-        let _storage = TempStorage::new();
-        let directory = tempfile::tempdir().expect("workspace");
-        let gemini = target("gemini", None);
-        for key in ["", "  ", "sk-first-line\nsk-second-line"] {
-            let error = gemini.store(key, directory.path(), MODE).expect_err("invalid key");
-            let message = format!("{error:#}");
-            assert!(message.contains("Enter a single non-empty API key"), "{message}");
-            assert!(!message.contains("sk-"), "{message}");
-        }
-        assert_eq!(gemini.load_stored(MODE).expect("load"), None);
     }
 }

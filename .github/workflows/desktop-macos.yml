@@ -1,0 +1,77 @@
+name: Desktop macOS
+
+# A weekly backstop for the checks that run on the developer's Mac (scripts/check.sh macos), plus an app bundle to try.
+# It does not run for each change: GitHub has few free macOS runners.
+on:
+  workflow_dispatch:
+  schedule:
+    # Every Monday 05:30 UTC.
+    - cron: "30 5 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-package:
+    name: Validate and package VT Code Desktop
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: 1.100.1
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        with:
+          key: desktop-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Resolve nextest version
+        id: nextest
+        run: |
+          version=$(sed -n 's/^nextest-version *= *"//p' .config/nextest.toml | head -1)
+          version=${version%\"}
+          if [[ -z "$version" ]]; then
+            echo "Could not read nextest-version from .config/nextest.toml" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install nextest
+        uses: taiki-e/install-action@v2.90.13
+        with:
+          # Pinned to the repo requirement: unpinned `nextest` resolves via the
+          # action's own (stale) manifest — 0.9.132 — below nextest.toml's floor.
+          tool: nextest@${{ steps.nextest.outputs.version }}
+
+      # The smoke tests shell out to rg.
+      - name: Install ripgrep
+        uses: taiki-e/install-action@v2.90.13
+        with:
+          tool: ripgrep@15.2.0
+
+      - name: Run the Mac checks
+        run: ./scripts/check.sh macos
+
+      - name: Build and verify the app bundle
+        env:
+          # The CI bundle is an ad hoc signed, 7-day artifact: thin LTO +
+          # 4 codegen units instead of fat LTO + 1 (same as Linux/Windows
+          # CI), while keeping debug-assertions/overflow-checks.
+          VTCODE_PACKAGE_PROFILE: release-fast
+        run: scripts/package-desktop-macos.sh "$RUNNER_TEMP/VT Code.app"
+
+      - name: Upload the app bundle
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: vtcode-desktop-macos-${{ github.sha }}
+          path: ${{ runner.temp }}/VT Code.app
+          if-no-files-found: error
+          retention-days: 7

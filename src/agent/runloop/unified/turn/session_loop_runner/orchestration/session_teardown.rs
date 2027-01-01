@@ -284,12 +284,12 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
     // resume record before teardown. Queued ahead of shutdown on the same
     // FIFO channel, the worker applies and flushes it first. NewSession keeps
     // its record (the next iteration re-reports the new archive), and every
-    // other reason — errors, signals, crashes — keeps it so the session stays
+    // other reason — errors, signals, crashes — keeps it so the &mut s.session stays
     // resumable.
     if matches!(s.session_end_reason, SessionEndReason::Exit | SessionEndReason::Cancelled) {
         crate::agent::runloop::unified::program_resume::clear_program_resume(&s.handle);
     }
-    // Tell the TUI to tear down at the START of the session tail, not at
+    // Tell the TUI to tear down at the START of the &mut s.session tail, not at
     // the end. The worker leaves the alternate screen, drains, and restores
     // escape modes concurrently with the persistence work below (harness
     // finish, exec termination, archive write, hooks, MCP), so a typed
@@ -323,7 +323,8 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
         }));
     }
     // Settle the goal before the terminal event: an Active goal whose &mut s.session
-    // is gone must read Paused in the snapshot and the event stream — never stuck Active with a frozen timer.
+    // is gone must read Paused in the snapshot, the event stream, and the
+    // desktop bar — never stuck Active with a frozen timer.
     crate::agent::runloop::unified::turn::session::slash_commands::pause_goal_at_session_end(
         &s.goal_tracker,
         s.session_stats.total_tokens_i64(),
@@ -403,7 +404,7 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
                         linked_directories, s.async_mcp_manager.as_deref(), &s.handle, &mut s.session, &mut finalization_output,
                     ).await {
                         Ok(output) => finalization_output = Some(output),
-                        Err(error) => { tracing::error!(%error, "failed to finalize session"); }
+                        Err(error) => { tracing::error!(%error, "failed to finalize &mut s.session"); }
                     }
                 },
                 async {
@@ -414,17 +415,22 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
             )
         }).await;
     if maintenance.is_err() {
-        tracing::warn!(target: "vtcode.shutdown", boundary = "maintenance_deadline", elapsed_ms = session_tail_started.elapsed().as_millis() as u64, "session maintenance deadline expired");
+        tracing::warn!(target: "vtcode.shutdown", boundary = "maintenance_deadline", elapsed_ms = session_tail_started.elapsed().as_millis() as u64, "&mut s.session maintenance deadline expired");
     }
     // A timed-out archive or hook must never bypass restoration or suppress
     // the summary. Join the already-stopping TUI only for remaining time.
-    let tui_closed = s
-        .session
-        .wait_for_exit(deadline.saturating_duration_since(tokio::time::Instant::now()))
-        .await;
+    let tui_closed = if s.terminal_enabled {
+        s.session
+            .wait_for_exit(deadline.saturating_duration_since(tokio::time::Instant::now()))
+            .await
+    } else {
+        true
+    };
     tracing::debug!(target: "vtcode.shutdown", boundary = "tui_wait_finished", tui_closed, elapsed_ms = session_tail_started.elapsed().as_millis() as u64);
-    let _ = vtcode_ui::tui::panic_hook::restore_tui_keep_raw_mode();
-    vtcode_ui::tui::panic_hook::finish_deferred_raw_mode_restore();
+    if s.terminal_enabled {
+        let _ = vtcode_ui::tui::panic_hook::restore_tui_keep_raw_mode();
+        vtcode_ui::tui::panic_hook::finish_deferred_raw_mode_restore();
+    }
     vtcode_tui_runtime::utils::transcript::clear_inline_handle();
     vtcode_tui_runtime::ui::set_tui_mode(false);
     tracing::debug!(target: "vtcode.shutdown", boundary = "terminal_restored", elapsed_ms = session_tail_started.elapsed().as_millis() as u64);
@@ -453,7 +459,7 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
         refresh_runtime_debug_context_for_next_session(s.config.workspace.as_path(), None).await?;
         tracing::info!(
             teardown_elapsed_ms = session_tail_started.elapsed().as_millis() as u64,
-            "new session teardown completed"
+            "new &mut s.session teardown completed"
         );
         *s.resume_state = None;
         *s.pending_session_start_trigger = Some(SessionStartTrigger::NewSession);
@@ -486,33 +492,35 @@ pub(super) async fn run_session_tail(s: &mut Session<'_>) -> Result<ControlFlow<
         .map(|cfg| cfg.agent.reasoning_effort.as_str().to_string())
         .unwrap_or_else(|| s.config.reasoning_effort.as_str().to_string());
     let (code_additions, code_deletions) = code_change_delta.map(|d| (d.additions, d.deletions)).unwrap_or((0, 0));
-    if !finalization_succeeded {
+    if s.terminal_enabled && !finalization_succeeded {
         let _ = vtcode_ui::tui::panic_hook::restore_tui();
     }
-    let session_total_usage = s.session_stats.total_usage();
-    print_exit_summary(ExitData {
-        app_name: vtcode_core::config::constants::app::DISPLAY_NAME,
-        version: env!("CARGO_PKG_VERSION"),
-        model: &s.config.model,
-        provider: &provider_label,
-        trust_label,
-        reasoning: &reasoning_label,
-        session_duration: s.session_started_at.elapsed(),
-        prompt_tokens: session_total_usage.input_tokens,
-        completion_tokens: session_total_usage.output_tokens,
-        cached_tokens: session_total_usage.cached_input_tokens,
-        cache_creation_tokens: session_total_usage.cache_creation_tokens,
-        cache_hit_rate_percent: session_total_usage.cache_hit_rate().map(|rate| rate * 100.0),
-        code_additions,
-        code_deletions,
-        final_response: final_response.as_deref(),
-        resume_identifier,
-        budget_limit: s.session_stats.budget_limit(),
-        total_cost_usd: s.session_stats.total_cost_usd(),
-        end_reason_label: s.session_end_reason.as_str(),
-        first_call_composition: s.session_stats.first_call_composition(),
-        session_end_reason: s.session_end_reason,
-    });
+    if s.terminal_enabled {
+        let session_total_usage = s.session_stats.total_usage();
+        print_exit_summary(ExitData {
+            app_name: vtcode_core::config::constants::app::DISPLAY_NAME,
+            version: env!("CARGO_PKG_VERSION"),
+            model: &s.config.model,
+            provider: &provider_label,
+            trust_label,
+            reasoning: &reasoning_label,
+            session_duration: s.session_started_at.elapsed(),
+            prompt_tokens: session_total_usage.input_tokens,
+            completion_tokens: session_total_usage.output_tokens,
+            cached_tokens: session_total_usage.cached_input_tokens,
+            cache_creation_tokens: session_total_usage.cache_creation_tokens,
+            cache_hit_rate_percent: session_total_usage.cache_hit_rate().map(|rate| rate * 100.0),
+            code_additions,
+            code_deletions,
+            final_response: final_response.as_deref(),
+            resume_identifier,
+            budget_limit: s.session_stats.budget_limit(),
+            total_cost_usd: s.session_stats.total_cost_usd(),
+            end_reason_label: s.session_end_reason.as_str(),
+            first_call_composition: s.session_stats.first_call_composition(),
+            session_end_reason: s.session_end_reason,
+        });
+    }
     tracing::debug!(target: "vtcode.shutdown", boundary = "postamble_finished", accepted_exit_elapsed_ms = ?s.ctrl_c_state.exit_elapsed_ms(), elapsed_ms = session_tail_started.elapsed().as_millis() as u64);
     if let Some(error) = teardown_error {
         return Err(error);

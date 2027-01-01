@@ -1,7 +1,7 @@
 //! Which runtime and model route a session runs on, for every shell.
 //!
-//! `vtcode resume`, `vtcode exec resume`, and the in-chat
-//! `/resume` all restore an archived session's route through
+//! `vtcode resume`, `vtcode exec resume`, the in-chat `/resume`, and the
+//! desktop service all restore an archived session's route through
 //! [`restore_resume_route`]. Callers differ only in how they report the
 //! outcome.
 

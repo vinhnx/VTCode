@@ -96,8 +96,8 @@ async fn persist_subagent_progress(archive: &SessionArchive, messages: &[Message
 }
 
 /// Drive a child run while checkpointing its transcript every `interval`
-/// whenever the runner published new history, so archive readers
-/// follow the run instead of waiting for it to end.
+/// whenever the runner published new history, so archive readers (the
+/// desktop viewer) follow the run instead of waiting for it to end.
 ///
 /// Checkpoints run on the caller's task and stop when `run` completes, so
 /// none can land after, and overwrite, the run's final archive write. A

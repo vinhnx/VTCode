@@ -167,6 +167,14 @@ run_repo_governance_gates() {
 	run_python_gate "No new third-party MCP provider docs." \
 		"New MCP provider guide/example added (out of scope; see docs/CONTRIBUTING.md)." \
 		scripts/check_mcp_provider_docs.py || failed=1
+	print_status "Checking vendored GPUI snapshot attribution..."
+	run_python_gate "GPUI snapshot attribution matches the vendored crate." \
+		"Third-party notices name a stale GPUI snapshot." \
+		scripts/check_third_party_notices.py || failed=1
+	print_status "Checking dev-profile framework overrides..."
+	run_python_gate "Dev profile optimizes the pinned GPUI framework crates." \
+		"Dev-profile framework overrides drifted from the locked Kit graph." \
+		scripts/check_dev_profile.py || failed=1
 	print_status "Checking dependency debug-info guards in build profiles..."
 	run_python_gate "Build profiles keep dependency debug info disabled." \
 		"Dependency debug info is enabled in a guarded profile (see scripts/check_link_profile.py)." \
@@ -195,7 +203,7 @@ run_repo_governance_gates() {
 		scripts/tests/test_ci_scope.py || failed=1
 	print_status "Checking the documented accessibility contract..."
 	run_python_gate "Accessibility contract is consistent." \
-		"Accessibility switch documentation drifted." \
+		"Accessibility switch documentation or desktop locale parity drifted." \
 		scripts/check_accessibility.py || failed=1
 	print_status "Checking skill manifests (names, links, nextest)..."
 	run_python_gate "Skill manifests are consistent!" \
@@ -229,7 +237,7 @@ run_markdown_lint_gate() {
 
 # Lint vtcode-bash-runner under its supported feature subsets. Workspace
 # clippy runs with --all-features, which hides cfg mistakes that only appear
-# when a consumer (an external user of the published crate)
+# when a consumer (vtcode-desktop, or an external user of the published crate)
 # enables fewer features.
 run_bash_runner_feature_matrix() {
 	local features

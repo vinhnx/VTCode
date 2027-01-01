@@ -10,7 +10,7 @@ pub use vtcode_commons::utils::current_timestamp;
 
 /// Merge a base list of patterns with patterns loaded from an environment variable.
 /// The environment variable, if set, is expected to be a comma-separated list of values.
-pub(crate) fn merge_env_patterns(base: &[String], env_var: &str) -> Vec<String> {
+pub fn merge_env_patterns(base: &[String], env_var: &str) -> Vec<String> {
     let extra_val = std::env::var(env_var).ok();
     let extra_count = extra_val.as_ref().map(|s| s.split(',').count()).unwrap_or(0);
 

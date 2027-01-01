@@ -45,3 +45,13 @@ Ciapre
   Source: https://github.com/vinhnx/Ciapre.tmTheme
   Component: vtcode-ui/src/theme/code_themes.rs (ciapre-dark, ciapre-blue)
 
+longbridge GPUI Component (vendored)
+  Source: https://github.com/longbridge/gpui-kit
+  Snapshot: gpui-component 1.0.0
+  License: Apache License, Version 2.0
+  Vendored path: patches/gpui-component
+  VT Code modifications: see patches/gpui-component/PATCH.md and the
+  retained LICENSE-APACHE. GPUI itself (Zed, Apache-2.0) is a crates.io
+  dependency since the gpui-kit 1.0.0 migration and is covered by the
+  generated notices below.
+

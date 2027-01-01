@@ -45,11 +45,11 @@ pub fn reduce_tool_result(tool_name: &str, result: Value) -> Value {
 /// model context", and the URIs, origins, and permission requests it carries
 /// are server-controlled. The `off`-tier suppression marker (`uiSuppressed`)
 /// is display-only for the same reason. The event path keeps both for
-/// TUI rendering; only the model projection drops them.
+/// TUI/desktop rendering; only the model projection drops them.
 ///
 /// Returns a borrowed value when no stripping is needed so the common path
 /// pays zero allocation.
-pub(crate) fn strip_tui_display_fields<'a>(tool_name: &str, value: &'a Value) -> Cow<'a, Value> {
+pub fn strip_tui_display_fields<'a>(tool_name: &str, value: &'a Value) -> Cow<'a, Value> {
     let Some(obj) = value.as_object() else {
         return Cow::Borrowed(value);
     };

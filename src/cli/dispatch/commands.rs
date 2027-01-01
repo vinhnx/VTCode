@@ -12,13 +12,14 @@ use crate::cli::adapters::{ask_options, skills_options};
 use crate::cli::anthropic_api::handle_anthropic_api_command;
 use crate::cli::app_server::handle_app_server_command;
 use crate::cli::bench_allocator::handle_bench_allocator_command;
+use crate::cli::desktop_server::handle_desktop_server_command;
 use crate::cli::plugins::dispatch_plugins_command;
 use crate::cli::sandbox_debug::handle_sandbox_debug_command;
 use crate::cli::session_store::handle_session_store_command;
 use crate::cli::webmcp;
 use crate::cli::{
-    analyze, benchmark, config, create_project, exec, init, init_project, man, notify, revert, review, schedule,
-    schema, secret, setup, skills, snapshots, trajectory, update,
+    analyze, benchmark, config, create_project, desktop, exec, init, init_project, man, notify, revert, review,
+    schedule, schema, secret, setup, skills, snapshots, trajectory, update,
 };
 
 pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, command: Commands) -> Result<()> {
@@ -52,6 +53,12 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
         }
         Commands::AppServer { listen } => {
             handle_app_server_command(cfg, &listen).await?;
+        }
+        Commands::DesktopServer => {
+            handle_desktop_server_command(startup).await?;
+        }
+        Commands::Desktop { app_path, install } => {
+            desktop::handle_desktop_command(app_path, install).await?;
         }
         Commands::Models { command } => {
             vtcode_core::cli::models_commands::handle_models_command(args, &command).await?;
@@ -261,6 +268,8 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
             unpin,
             channel,
             show_config,
+            with_desktop,
+            without_desktop,
         } => {
             let options = update::UpdateCommandOptions {
                 check_only: check,
@@ -271,12 +280,25 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
                 unpin,
                 channel,
                 show_config,
+                desktop: desktop_choice_from_flags(with_desktop, without_desktop),
             };
             update::handle_update_command(options).await?;
         }
     }
 
     Ok(())
+}
+
+/// Map desktop flags to a choice. clap `conflicts_with` excludes both flags;
+/// without-desktop wins defensively.
+fn desktop_choice_from_flags(with_desktop: bool, without_desktop: bool) -> update::DesktopChoice {
+    if without_desktop {
+        update::DesktopChoice::Skip
+    } else if with_desktop {
+        update::DesktopChoice::Install
+    } else {
+        update::DesktopChoice::Prompt
+    }
 }
 
 async fn dispatch_schema_command(
@@ -288,7 +310,8 @@ async fn dispatch_schema_command(
 
 #[cfg(test)]
 mod tests {
-    use super::dispatch_schema_command;
+    use super::{desktop_choice_from_flags, dispatch_schema_command};
+    use crate::cli::update::DesktopChoice;
     use crate::startup::StartupContext;
     use clap::Parser;
     use std::fs;
@@ -333,5 +356,28 @@ mod tests {
             .expect("schema dispatch");
 
         assert!(output.contains("\"name\":\"code_search\""), "{output}");
+    }
+
+    #[test]
+    fn desktop_flag_mapping_prefers_skip_then_install() {
+        use DesktopChoice::{Install, Prompt, Skip};
+        assert_eq!(desktop_choice_from_flags(false, false), Prompt);
+        assert_eq!(desktop_choice_from_flags(true, false), Install);
+        assert_eq!(desktop_choice_from_flags(false, true), Skip);
+        // clap excludes this combination; without-desktop wins defensively.
+        assert_eq!(desktop_choice_from_flags(true, true), Skip);
+    }
+
+    #[test]
+    fn desktop_install_flag_parses_and_conflicts_with_path() {
+        let args = Cli::parse_from(["vtcode", "desktop", "--install"]);
+        let Commands::Desktop { app_path, install } = args.command.expect("desktop command") else {
+            panic!("expected desktop command");
+        };
+        assert!(app_path.is_none());
+        assert!(install);
+
+        let conflict = Cli::try_parse_from(["vtcode", "desktop", "/tmp/VT Code.app", "--install"]);
+        assert!(conflict.is_err(), "--install must conflict with an explicit path");
     }
 }

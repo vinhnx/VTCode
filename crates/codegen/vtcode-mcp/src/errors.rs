@@ -1,3 +1,14 @@
+/// Unified error handling for MCP operations
+///
+/// VT Code uses `anyhow::Result<T>` for all MCP errors to maintain consistency
+/// with the Rust SDK patterns and provide rich error context.
+///
+/// Phase 3: Error codes follow the pattern MCP_E{code}
+/// - MCP_E001-E010: Tool-related errors
+/// - MCP_E011-E020: Provider-related errors
+/// - MCP_E021-E030: Schema-related errors
+/// - MCP_E031-E040: Configuration-related errors
+use anyhow::anyhow;
 use std::fmt;
 
 /// MCP Error codes for better error identification and debugging
@@ -44,6 +55,13 @@ impl fmt::Display for ErrorCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.code())
     }
+}
+
+/// Helper to create a "provider not found" error
+///
+/// Error Code: MCP_E011
+pub fn provider_not_found(name: &str) -> anyhow::Error {
+    anyhow!("[{}] MCP provider '{}' not found", ErrorCode::ProviderNotFound.code(), name)
 }
 
 #[cfg(test)]

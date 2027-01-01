@@ -75,6 +75,27 @@ pub(crate) struct SessionListHeaderMetadata {
     pub workspace_path: String,
 }
 
+/// Small archive metadata retained by desktop session-list queries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionArchiveSummary {
+    /// Stable archive identifier.
+    pub identifier: String,
+    /// First user prompt preview, when present.
+    pub title: Option<String>,
+    /// Workspace path recorded in the archive.
+    pub workspace_path: String,
+    /// Whether the saved archive is terminal rather than in progress.
+    pub completed: bool,
+    /// Whether saved messages are available to resume.
+    pub resumable: bool,
+    /// Archive file size in bytes, zero when the file cannot be inspected.
+    pub size_bytes: u64,
+    /// Snapshot end time as unix seconds, zero when out of range.
+    pub updated_at: u64,
+    /// Why the last turn left the session needing the user, if it did.
+    pub attention: Option<super::metadata::SessionAttention>,
+}
+
 /// An archive identifier derived from a loaded session listing.
 ///
 /// The inner value is crate-private so callers cannot mark an arbitrary
@@ -160,6 +181,38 @@ impl SessionListing {
 
     pub fn first_reply_preview(&self) -> Option<String> {
         self.preview_for_role(MessageRole::Assistant)
+    }
+
+    /// Archive file size in bytes, zero when the file cannot be inspected.
+    pub fn size_bytes(&self) -> u64 {
+        std::fs::metadata(&self.path).map(|metadata| metadata.len()).unwrap_or(0)
+    }
+
+    /// Snapshot end time as unix seconds, zero when out of range.
+    pub fn updated_at(&self) -> u64 {
+        u64::try_from(self.snapshot.ended_at.timestamp()).unwrap_or(0)
+    }
+
+    /// Project the fields needed for recent-session navigation and release the full transcript.
+    pub(crate) fn into_summary(self) -> SessionArchiveSummary {
+        let size_bytes = self.size_bytes();
+        let updated_at = self.updated_at();
+        let identifier = self.identifier();
+        let title = self.first_prompt_preview();
+        let completed = self.snapshot.progress.is_none();
+        let resumable = !self.snapshot.messages.is_empty();
+        let attention = self.snapshot.metadata.attention;
+        let workspace_path = self.snapshot.metadata.workspace_path;
+        SessionArchiveSummary {
+            identifier,
+            title,
+            workspace_path,
+            completed,
+            resumable,
+            size_bytes,
+            updated_at,
+            attention,
+        }
     }
 
     fn preview_for_role(&self, role: MessageRole) -> Option<String> {

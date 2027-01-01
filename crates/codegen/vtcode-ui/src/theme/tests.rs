@@ -4,13 +4,62 @@ use anstyle::{Color, RgbColor, Style};
 
 use crate::theme::color_math::contrast_ratio;
 use crate::theme::registry::all_theme_definitions;
+use crate::theme::ui_palette::TEXT_HEADROOM_RATIO;
 use crate::*;
+
+#[test]
+fn test_mono_theme_exists() {
+    let result = ensure_theme("mono");
+    assert!(result.is_ok(), "Mono theme should be registered");
+    assert_eq!(result.unwrap(), "Mono");
+}
 
 #[test]
 fn test_mono_theme_contrast() {
     let result = validate_theme_contrast("mono");
     assert!(result.errors.is_empty(), "Mono theme should have no errors");
     assert!(result.is_valid);
+}
+
+#[test]
+fn test_ansi_classic_theme_exists() {
+    let result = ensure_theme("ansi-classic");
+    assert!(result.is_ok(), "ANSI Classic theme should be registered");
+    assert_eq!(result.unwrap(), "ANSI Classic");
+}
+
+#[test]
+fn builtin_ui_palettes_cover_the_full_cli_registry() {
+    for id in available_themes() {
+        let colors = builtin_theme_colors(id).unwrap_or_else(|| panic!("missing palette for {id}"));
+        let definition = all_theme_definitions().get(id).unwrap();
+        assert_eq!(colors.background, definition.palette.background, "{id} background");
+        assert!(contrast_ratio(colors.foreground, colors.background) >= 4.5, "{id} foreground");
+    }
+    assert!(builtin_theme_colors("no-such-theme").is_none());
+}
+
+#[test]
+fn builtin_ui_palettes_reach_the_text_headroom_floor() {
+    // Noir-like crisp text on every theme: the shared derivation must lift the
+    // original palette foreground to the headroom floor (or to the pure neutral
+    // where the background caps it), never leave a muddy low-headroom hue.
+    for id in available_themes() {
+        let colors = builtin_theme_colors(id).unwrap_or_else(|| panic!("missing palette for {id}"));
+        let ratio = contrast_ratio(colors.foreground, colors.background);
+        let definition = all_theme_definitions().get(id).unwrap();
+        let max = contrast_ratio(RgbColor(0, 0, 0), definition.palette.background)
+            .max(contrast_ratio(RgbColor(255, 255, 255), definition.palette.background));
+        let floor = TEXT_HEADROOM_RATIO.min(max);
+        assert!(ratio >= floor - 0.01, "{id}: foreground {ratio:.2} below floor {floor:.2}");
+    }
+}
+
+#[test]
+fn test_all_themes_resolvable() {
+    for id in available_themes() {
+        assert!(ensure_theme(id).is_ok(), "Theme {id} should be resolvable");
+    }
 }
 
 #[test]
@@ -241,8 +290,8 @@ fn every_theme_resolves_a_registered_scheme_twin() {
     for id in available_themes() {
         for dark in [false, true] {
             let twin = theme_for_terminal_scheme_change(id, dark);
+            assert!(ensure_theme(twin).is_ok(), "{id} twin {twin} must be registered");
             assert_eq!(is_light_theme(twin), !dark, "{id} twin {twin} must match the requested scheme");
-            assert!(all_theme_definitions().contains_key(twin), "{id} twin {twin} must be registered");
         }
     }
 }

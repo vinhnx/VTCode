@@ -23,7 +23,7 @@ use std::sync::OnceLock;
 /// reqwest server-error format) or the `status: <3-digit>` shape
 /// (custom errors that surface the status code) is the most robust
 /// shape we can support without depending on reqwest's internals.
-pub(crate) fn extract_http_status(message: &str) -> Option<u16> {
+pub fn extract_http_status(message: &str) -> Option<u16> {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| {
         // Two alternations:

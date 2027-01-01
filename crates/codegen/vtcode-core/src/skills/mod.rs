@@ -40,7 +40,7 @@ pub mod consent;
 pub mod discovery;
 pub mod executor;
 pub mod loader;
-pub(crate) mod manager;
+pub mod manager;
 mod skill_policy;
 pub mod usage;
 pub mod validation;

@@ -165,7 +165,7 @@ impl Default for ExecutionConfig {
 }
 
 /// Code executor for running agent code.
-pub(crate) struct CodeExecutor {
+pub struct CodeExecutor {
     language: Language,
     mcp_client: Arc<dyn McpToolExecutor>,
     builtin_executor: Option<Arc<dyn BuiltinToolExecutor>>,

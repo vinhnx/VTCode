@@ -45,7 +45,7 @@ fn test_provider_key_roundtrip() {
 }
 
 #[test]
-fn setup_guide_names_the_default_endpoint() {
+fn setup_guide_is_shared_with_the_desktop_settings_page() {
     let lines = setup_guide(LocalProvider::LlamaCpp);
     assert!(lines.iter().any(|line| line.contains("127.0.0.1:9931")));
     assert!(lines.iter().any(|line| line.contains("LLAMACPP_BASE_URL =")));

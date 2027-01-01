@@ -197,7 +197,9 @@ pub use search_runtime::{
 };
 
 pub use pty::{PtyCommandRequest, PtyCommandResult, PtyManager};
-pub use registry::{ApprovalPattern, ApprovalRecorder, JustificationManager, ToolRegistration, ToolRegistry};
+pub use registry::{
+    ApprovalPattern, ApprovalRecorder, JustificationManager, RiskLevel, ToolRegistration, ToolRegistry,
+};
 pub use result_cache::{ToolCacheKey, ToolResultCache};
 pub use safety_gateway::{RateLimitExceeded, RateWindow, SafetyDecision, SafetyDenial, SafetyGateway};
 pub use strsim::jaro_winkler;

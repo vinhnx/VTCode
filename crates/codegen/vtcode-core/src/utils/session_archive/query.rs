@@ -9,7 +9,7 @@ use super::SESSION_FILE_EXTENSION;
 use super::identifier::session_archive_path_for_identifier;
 use super::settings::{SESSION_DIR_ENV, read_env_var_os};
 use super::snapshot::{
-    SessionListHeader, SessionListing, SessionSnapshot, normalize_list_query_workspace,
+    SessionArchiveSummary, SessionListHeader, SessionListing, SessionSnapshot, normalize_list_query_workspace,
     raw_workspace_path_matches_query,
 };
 use chrono::{DateTime, Utc};
@@ -27,6 +27,14 @@ pub async fn list_recent_sessions(limit: usize) -> Result<Vec<SessionListing>> {
 /// List the most recent archives for a workspace, applying the limit after workspace filtering.
 pub async fn list_recent_sessions_in_workspace(limit: usize, workspace: &Path) -> Result<Vec<SessionListing>> {
     list_recent_sessions_matching(limit, Some(workspace), |listing| listing).await
+}
+
+/// List recent archives for a workspace while retaining only their navigation metadata.
+pub async fn list_recent_session_summaries_in_workspace(
+    limit: usize,
+    workspace: &Path,
+) -> Result<Vec<SessionArchiveSummary>> {
+    list_recent_sessions_matching(limit, Some(workspace), SessionListing::into_summary).await
 }
 
 /// One archive's filter/sort header plus its raw bytes, retained so the
@@ -209,6 +217,39 @@ pub(crate) fn write_private_json_file_sync<T: Serialize>(path: &Path, value: &T)
         serde_json::to_vec_pretty(value).with_context(|| format!("failed to serialize {}", path.display()))?;
     VtCodePaths::write_private_file_atomic(path, &contents)
         .with_context(|| format!("failed to write private session archive {}", path.display()))
+}
+
+/// Delete one session archive by identifier. Returns false when no archive
+/// file exists. Invalid identifiers are rejected before any filesystem access.
+pub async fn delete_session_archive(identifier: &str) -> Result<bool> {
+    let sessions_dir = match resolve_sessions_dir().await {
+        Ok(dir) => dir,
+        Err(_) => return Ok(false),
+    };
+
+    if !sessions_dir.exists() {
+        return Ok(false);
+    }
+
+    let path = session_archive_path_for_identifier(&sessions_dir, identifier)?;
+    match tokio::fs::symlink_metadata(&path).await {
+        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => return Ok(false),
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => {
+            return Err(error).with_context(|| format!("failed to inspect session archive {}", path.display()));
+        }
+    }
+
+    tokio::fs::remove_file(&path)
+        .await
+        .with_context(|| format!("failed to delete session archive {}", path.display()))?;
+    Ok(true)
+}
+
+/// Resolve the session archive directory for storage accounting.
+pub async fn sessions_dir() -> Result<PathBuf> {
+    resolve_sessions_dir().await
 }
 
 async fn resolve_sessions_dir() -> Result<PathBuf> {

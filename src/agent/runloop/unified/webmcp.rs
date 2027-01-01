@@ -107,6 +107,22 @@ impl WebmcpListener {
     pub(crate) fn event_hub(&self) -> WebmcpEventHub {
         self.server.event_hub()
     }
+
+    /// End the serving task as an unexpected listener failure would.
+    #[cfg(test)]
+    pub(crate) async fn fail_for_test(&mut self) {
+        self.task.abort();
+        while !self.task.is_finished() {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    /// Stop serving and wait until the port is free again.
+    pub(crate) async fn stop(mut self) {
+        self.server.revoke_all_pairings();
+        self.task.abort();
+        let _ = (&mut self.task).await;
+    }
 }
 
 impl Drop for WebmcpListener {

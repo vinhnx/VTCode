@@ -1,4 +1,4 @@
-"""Replay a credential-free stream against release binaries."""
+"""Replay a credential-free stream against release CLI and Desktop binaries."""
 
 import argparse
 import errno
@@ -10,6 +10,7 @@ import platform
 import re
 import resource
 import select
+import shlex
 import signal
 import struct
 import subprocess
@@ -18,11 +19,11 @@ import tempfile
 import termios
 import threading
 import time
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from macos_process_usage import process_usage
+from macos_process_usage import child_pids, process_usage
 from startup_env import isolated_environment
 
 MODEL = "gpt-5.6-sol"
@@ -246,6 +247,21 @@ def frame_metrics(root):
     ]
 
 
+def desktop_frame_metrics(root):
+    path = root / "desktop.stderr.log"
+    if not path.is_file():
+        return []
+    metrics = []
+    for line in path.read_text(errors="replace").splitlines():
+        if "desktop frame metrics window" not in line:
+            continue
+        metric = {key: int(value) for key, value in re.findall(r"(\w+)=(\d+)", line)}
+        if match := re.search(r"window_kind=(\w+)", line):
+            metric["window_kind"] = match.group(1)
+        metrics.append(metric)
+    return metrics
+
+
 @contextmanager
 def launch_pty(command, workspace, env):
     master, slave = os.openpty()
@@ -301,22 +317,29 @@ def submit(terminal, prompt):
     os.write(terminal.fd, b"\r")
 
 
-def seed_history(binary, workspace, env, server):
-    server.seed_lines = 2000
+def seed_history(binary, workspace, env, server, desktop=False):
+    # Desktop clips individual restored messages. Seed separate items there
+    # so a large conversation exercises its history projection and scrolling.
+    turns = 32 if desktop else 1
+    server.seed_lines = 40 if desktop else 2000
     server.seed_requests = 0
     try:
-        return record_history(binary, workspace, env)
+        return record_history(binary, workspace, env, turns)
     finally:
         server.seed_lines = 0
 
 
-def record_history(binary, workspace, env):
+def record_history(binary, workspace, env, turns):
     with launch_pty(chat_command(binary), workspace, env) as (child, terminal, _):
         terminal.pump(20, b"Type a request")
         terminal.pump(0.5)
-        submit(terminal, SEED_PROMPT)
-        terminal.pump(30, b";state=done:")
-        terminal.pump(0.25)
+        for turn in range(turns):
+            submit(
+                terminal,
+                f"{SEED_PROMPT} Turn {turn + 1}." if turns > 1 else SEED_PROMPT,
+            )
+            terminal.pump(30, b";state=done:")
+            terminal.pump(0.25)
         submit(terminal, "/exit")
         terminal.pump(8)
         if child.wait(timeout=2) != 0:
@@ -326,8 +349,8 @@ def record_history(binary, workspace, env):
         raise RuntimeError(f"expected one seeded session, found {len(sessions)}")
     session = sessions[0].parent
     events = (session / "events.jsonl").read_bytes()
-    if SEED_END not in events or events.count(b'"type":"turn.completed"') != 1:
-        raise RuntimeError("seeded session did not persist its completed turn")
+    if SEED_END not in events or events.count(b'"type":"turn.completed"') != turns:
+        raise RuntimeError(f"seeded session did not persist {turns} completed turns")
     return session.name
 
 
@@ -471,23 +494,118 @@ def run(binary, root, base_url, server, args):
 
 
 def run_native(binary, root, base_url, server, args):
+    desktop = args.native == "desktop"
     env, workspace = fixture_environment(
         root, base_url, args.command_output, args.workspace_search
     )
     if args.command_output:
-        print(f"In the composer, run {COMMAND_PROMPT}", flush=True)
-    env.update(
-        TERM=os.environ.get("TERM", "xterm-256color"),
-        VTCODE_TUI_FRAME_METRICS="1",
-        RUST_LOG="vtcode.tui.latency=debug",
-    )
-    command = (
-        [str(binary), "--resume", seed_history(binary, workspace, env, server)]
-        if args.restored
-        else chat_command(binary)
-    )
-    subprocess.run(command, cwd=workspace, env=env, check=True)
-    print(json.dumps({"tui_frame_metrics": frame_metrics(root)}))
+        if desktop:
+            shell = root / "fixture-shell"
+            shell.write_text(
+                "#!/bin/sh\n"
+                f"cd {shlex.quote(str(workspace))} || exit 1\n"
+                "exec python3 fixture-output.py\n",
+                encoding="utf-8",
+            )
+            shell.chmod(0o700)
+            env["SHELL"] = str(shell)
+            print(
+                "Open Desktop's embedded terminal with Command+J to start output.",
+                flush=True,
+            )
+        else:
+            print(f"In the composer, run {COMMAND_PROMPT}", flush=True)
+    if desktop:
+        if args.desktop_frame_metrics:
+            env["VTCODE_DESKTOP_FRAME_METRICS"] = "1"
+        backend = (
+            binary.parent.parent / "Helpers/vtcode"
+            if binary.parent.name == "MacOS"
+            else binary.with_name("vtcode")
+        )
+        if not backend.is_file():
+            raise RuntimeError(f"Desktop requires the matching backend at {backend}")
+    command = [str(binary)]
+    if desktop:
+        if args.restored:
+            command.extend(
+                [
+                    "--session",
+                    seed_history(backend, workspace, env, server, desktop=True),
+                    "--workspace",
+                    str(workspace),
+                ]
+            )
+        else:
+            print(f"Open the fixture workspace in Desktop: {workspace}", flush=True)
+    else:
+        env.update(
+            TERM=os.environ.get("TERM", "xterm-256color"),
+            VTCODE_TUI_FRAME_METRICS="1",
+            RUST_LOG="vtcode.tui.latency=debug",
+        )
+        if args.restored:
+            command.extend(["--resume", seed_history(binary, workspace, env, server)])
+        else:
+            command = chat_command(binary)
+    if desktop and sys.platform == "darwin":
+        stderr_log = root / "desktop.stderr.log"
+        stderr_context = (
+            stderr_log.open("w", encoding="utf-8")
+            if args.desktop_frame_metrics
+            else nullcontext()
+        )
+        with (
+            stderr_context as stderr,
+            subprocess.Popen(command, cwd=workspace, env=env, stderr=stderr) as app,
+        ):
+            started = time.monotonic()
+            while app.poll() is None:
+                processes = {}
+                for pid in [app.pid, *child_pids(app.pid)]:
+                    # A backend can finish between the list and counter reads.
+                    with suppress(ProcessLookupError):
+                        processes[pid] = process_usage(pid)
+                print(
+                    json.dumps(
+                        {
+                            "elapsed_s": round(time.monotonic() - started, 3),
+                            "processes": processes,
+                        }
+                    ),
+                    flush=True,
+                )
+                try:
+                    app.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    continue
+            if app.returncode:
+                raise subprocess.CalledProcessError(app.returncode, command)
+        if args.desktop_frame_metrics:
+            print(json.dumps({"desktop_frame_metrics": desktop_frame_metrics(root)}))
+    else:
+        subprocess.run(command, cwd=workspace, env=env, check=True)
+    if not desktop:
+        print(json.dumps({"tui_frame_metrics": frame_metrics(root)}))
+
+
+@contextmanager
+def native_fixture_directory():
+    directory = tempfile.TemporaryDirectory(prefix="vtcode-responsive-")
+    try:
+        yield Path(directory.name)
+    finally:
+        # The Desktop backend can finish writing its archive after the GUI has
+        # exited. Retry the isolated directory cleanup if a file appears mid-walk.
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                directory.cleanup()
+                break
+            except OSError as error:
+                if error.errno != errno.ENOTEMPTY or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
 
 
 def main():
@@ -521,13 +639,20 @@ def main():
         help="populate the workspace for file search",
     )
     parser.add_argument(
-        "--native",
+        "--desktop-frame-metrics",
         action="store_true",
+        help="collect opt-in GPUI frame and input-latency histograms",
+    )
+    parser.add_argument(
+        "--native",
+        choices=("desktop", "terminal"),
         help="launch one fixture for native interaction",
     )
     args = parser.parse_args()
     if args.rounds < 1:
         parser.error("--rounds must be positive")
+    if args.desktop_frame_metrics and args.native != "desktop":
+        parser.error("--desktop-frame-metrics requires --native desktop")
     if args.native and (
         len(args.binary) != 1
         or args.rounds != 1
@@ -549,12 +674,10 @@ def main():
         try:
             base_url = f"http://127.0.0.1:{server.server_port}/v1"
             if args.native:
-                with tempfile.TemporaryDirectory(
-                    prefix="vtcode-responsive-"
-                ) as directory:
+                with native_fixture_directory() as directory:
                     run_native(
                         args.binary[0].resolve(strict=True),
-                        Path(directory),
+                        directory,
                         base_url,
                         server,
                         args,

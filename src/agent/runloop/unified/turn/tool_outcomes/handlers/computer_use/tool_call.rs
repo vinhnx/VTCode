@@ -21,13 +21,14 @@ use vtcode_core::core::agent::events::{
     tool_invocation_completed_event, tool_invocation_updated_event, tool_output_completed_event,
     tool_output_started_event,
 };
-use vtcode_core::exec::events::{ToolCallStatus, tool_outcome_from_status};
+use vtcode_core::exec::events::{AppPreviewItem, ToolCallStatus, tool_outcome_from_status};
 use vtcode_core::llm::provider::{LLMRequest, Message, MessageContent, MessageRole};
 
 use super::execution::{
     ComputerTurnOutcome, ComputerTurnOutcomeKind, ComputerTurnProgress, ComputerTurnProposal, ComputerTurnRuntime,
-    execute_proposed_turn, propose_computer_turn,
+    execute_proposed_turn, propose_computer_turn, retain_look,
 };
+use super::pane::{PaneBrief, PaneOutcome, PaneStep, PaneTask};
 use super::report::turn_report_lines;
 use super::{ApprovalRequest, NATIVE_SANDBOX_BRIEFING, TOOL_NAME, approval_args, request_target_approval};
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
@@ -137,9 +138,10 @@ pub(crate) async fn handle_computer_use_tool_call(
         item_id: &harness_item_id,
         call_id: tool_call_id,
     };
-    let complete = |ctx: &TurnContext<'_>, args: &Value, status: ToolCallStatus, output: &str| {
-        complete_outer_row(ctx.harness_emitter, &harness_item_id, tool_call_id, args, status, output);
-    };
+    let complete =
+        |ctx: &TurnContext<'_>, args: &Value, status: ToolCallStatus, output: &str, previews: Vec<AppPreviewItem>| {
+            complete_outer_row(ctx.harness_emitter, &harness_item_id, tool_call_id, args, status, output, previews);
+        };
 
     let Some(task) = args_val
         .get("task")
@@ -147,15 +149,18 @@ pub(crate) async fn handle_computer_use_tool_call(
         .filter(|task| !task.trim().is_empty())
     else {
         let message = "computer_use needs a non-empty task describing one screen-sized goal.";
-        complete(ctx, args_val, ToolCallStatus::Failed, message);
+        complete(ctx, args_val, ToolCallStatus::Failed, message, Vec::new());
         return Ok(failure_outcome(message));
     };
+    if let Some(outcome) = run_on_open_page(ctx, args_val, task, &harness_item_id, tool_call_id).await? {
+        return Ok(outcome);
+    }
     // Fail closed on tasks the offline sandbox cannot serve: without this,
     // an external-URL task would boot the placeholder preview, screenshot
     // it, and report success — a silent wrong answer the redacted outer
     // transcript cannot catch. Refuse before config, provider, proposal,
     // and approval; the check needs only the arguments.
-    if task_requests_external_address(task) {
+    if args_val.get("url").is_some_and(|url| !url.is_null()) || task_requests_external_address(task) {
         let outcome = ComputerTurnOutcome {
             kind: ComputerTurnOutcomeKind::Disabled {
                 reason: "external address outside the offline preview",
@@ -164,7 +169,7 @@ pub(crate) async fn handle_computer_use_tool_call(
             usage: None,
         };
         let report = turn_report_lines(&outcome).join("\n");
-        complete(ctx, args_val, ToolCallStatus::Failed, &report);
+        complete(ctx, args_val, ToolCallStatus::Failed, &report, Vec::new());
         return Ok(map_computer_outcome(&outcome));
     }
     // Footer status for the whole turn (fire-and-forget like the pipeline's
@@ -175,7 +180,7 @@ pub(crate) async fn handle_computer_use_tool_call(
     let computer_use = match load_computer_use_config(ctx) {
         Ok(config) => config,
         Err(message) => {
-            complete(ctx, args_val, ToolCallStatus::Failed, &message);
+            complete(ctx, args_val, ToolCallStatus::Failed, &message, Vec::new());
             return Ok(failure_outcome(&message));
         }
     };
@@ -216,7 +221,7 @@ pub(crate) async fn handle_computer_use_tool_call(
         Ok(proposal) => proposal,
         Err(err) => {
             let message = format!("Computer turn failed: {err:#}");
-            complete(ctx, args_val, ToolCallStatus::Failed, &message);
+            complete(ctx, args_val, ToolCallStatus::Failed, &message, Vec::new());
             return Ok(failure_outcome(&message));
         }
     };
@@ -232,7 +237,7 @@ pub(crate) async fn handle_computer_use_tool_call(
                     ctx.session_stats.record_usage(&provider_name, proposed.usage.as_ref());
                     let merged = merged_event_args(task, &proposed.approval);
                     let message = format!("Computer turn approval failed: {err:#}");
-                    complete(ctx, &merged, ToolCallStatus::Failed, &message);
+                    complete(ctx, &merged, ToolCallStatus::Failed, &message, Vec::new());
                     return Ok(failure_outcome(&message));
                 }
             };
@@ -256,7 +261,7 @@ pub(crate) async fn handle_computer_use_tool_call(
                 Ok(outcome) => outcome,
                 Err(err) => {
                     let message = format!("Computer turn failed: {err:#}");
-                    complete(ctx, &merged, ToolCallStatus::Failed, &message);
+                    complete(ctx, &merged, ToolCallStatus::Failed, &message, Vec::new());
                     return Ok(failure_outcome(&message));
                 }
             };
@@ -265,12 +270,13 @@ pub(crate) async fn handle_computer_use_tool_call(
     };
     ctx.session_stats.record_usage(&provider_name, outcome.usage.as_ref());
     let report = turn_report_lines(&outcome).join("\n");
-    let status = if matches!(outcome.kind, ComputerTurnOutcomeKind::Completed { .. }) {
-        ToolCallStatus::Completed
-    } else {
-        ToolCallStatus::Failed
+    let (status, previews) = match &outcome.kind {
+        ComputerTurnOutcomeKind::Completed { preview, .. } => {
+            (ToolCallStatus::Completed, preview.as_deref().cloned().into_iter().collect())
+        }
+        _ => (ToolCallStatus::Failed, Vec::new()),
     };
-    complete(ctx, &event_args, status, &report);
+    complete(ctx, &event_args, status, &report, previews);
     Ok(map_computer_outcome(&outcome))
 }
 
@@ -282,6 +288,112 @@ fn load_computer_use_config(ctx: &TurnContext<'_>) -> Result<ComputerUseConfig, 
         .context("Failed to load VT Code configuration")
         .map(|loaded| loaded.config().computer_use.clone())
         .map_err(|err| format!("Computer turn failed to load configuration: {err:#}"))
+}
+
+/// Work on the live page when the desktop app has a browser attached. `None`
+/// leaves the call to the isolated preview: always in the CLI, and in the app
+/// when no page is open, none was named, and a preview is configured.
+async fn run_on_open_page(
+    ctx: &mut TurnContext<'_>,
+    args: &Value,
+    task: &str,
+    item_id: &str,
+    call_id: &str,
+) -> Result<Option<ToolPipelineOutcome>> {
+    let url = args.get("url").and_then(Value::as_str).filter(|url| !url.trim().is_empty());
+    // Settings and model support are reported by the preview path, which
+    // checks them before anything else.
+    let Ok(config) = load_computer_use_config(ctx) else {
+        return Ok(None);
+    };
+    if !config.enabled || !ctx.provider_client.supports_computer_use() {
+        return Ok(None);
+    }
+    let has_preview = config.browser_build.is_some();
+    let provider = ctx.provider_client.name().to_string();
+    let Some(mut page) = PaneTask::start(PaneBrief {
+        task,
+        url,
+        expand: args.get("view").and_then(Value::as_str) == Some("side_pane"),
+        config,
+        model: &ctx.config.model,
+        provider: &provider,
+        approved: ctx.harness_state.approved_browser_origins.clone(),
+    }) else {
+        return Ok(None);
+    };
+    ctx.handle.set_input_status(Some(running_status_line(args)), None);
+
+    let mut event_args = args.clone();
+    let outcome = loop {
+        let progress = ComputerTurnProgress { emitter: ctx.harness_emitter, item_id, call_id };
+        let step = page
+            .advance(
+                &**ctx.provider_client,
+                &mut ComputerTurnRuntime {
+                    stop: ctx.ctrl_c_state,
+                    notify: ctx.ctrl_c_notify,
+                    stats: ctx.session_stats,
+                },
+                progress,
+            )
+            .await;
+        let request = match step {
+            PaneStep::Done(outcome) => break outcome,
+            PaneStep::Ask(request) => request,
+        };
+        let granted = match request_target_approval(ctx, &request).await {
+            Ok(granted) => granted,
+            Err(err) => {
+                break PaneOutcome::Failed { message: format!("approval failed: {err:#}") };
+            }
+        };
+        if let Value::Object(fields) = &mut event_args {
+            fields.extend(match approval_args(&request) {
+                Value::Object(approved) => approved,
+                _ => serde_json::Map::new(),
+            });
+        }
+        update_outer_row(ctx.harness_emitter, item_id, call_id, &event_args);
+        match page.decide(granted, ctx.ctrl_c_state) {
+            Ok(origin) => {
+                ctx.harness_state.approved_browser_origins.insert(origin);
+            }
+            Err(outcome) => break outcome,
+        }
+    };
+    if outcome == PaneOutcome::NoPage && url.is_none() && has_preview {
+        return Ok(None);
+    }
+    // The user took the page back, so nothing they allowed before still holds.
+    if outcome == PaneOutcome::ControlEnded {
+        ctx.harness_state.approved_browser_origins.clear();
+    }
+    let report = page.report(&outcome);
+    let finished = matches!(outcome, PaneOutcome::Finished { .. });
+    let previews = page
+        .take_last_look()
+        .map(|shot| retain_look(shot, item_id))
+        .into_iter()
+        .collect();
+    let status = if finished {
+        ToolCallStatus::Completed
+    } else {
+        ToolCallStatus::Failed
+    };
+    complete_outer_row(ctx.harness_emitter, item_id, call_id, &event_args, status, &report, previews);
+    Ok(Some(match outcome {
+        PaneOutcome::Finished { .. } => ToolPipelineOutcome::from_status(ToolExecutionStatus::Success {
+            output: Value::String(report),
+            stdout: None,
+            modified_files: Vec::new(),
+            command_success: true,
+        }),
+        PaneOutcome::Denied | PaneOutcome::Cancelled => {
+            ToolPipelineOutcome::from_status(ToolExecutionStatus::Cancelled)
+        }
+        _ => failure_outcome(&report),
+    }))
 }
 
 /// Footer status line for the whole computer turn. Built from the shared
@@ -343,7 +455,8 @@ fn update_outer_row(emitter: Option<&HarnessEventEmitter>, harness_item_id: &str
 }
 
 /// Complete the outer row exactly once: invocation verdict plus the
-/// redacted report text. Denials and cancellations complete as failed rows
+/// redacted report text, with the retained preview reference when the turn
+/// captured one. Denials and cancellations complete as failed rows
 /// (matching the pipeline's own cancelled mapping), never silently.
 fn complete_outer_row(
     emitter: Option<&HarnessEventEmitter>,
@@ -352,6 +465,7 @@ fn complete_outer_row(
     args: &Value,
     status: ToolCallStatus,
     output: &str,
+    previews: Vec<AppPreviewItem>,
 ) {
     let Some(emitter) = emitter else {
         return;
@@ -372,7 +486,7 @@ fn complete_outer_row(
         None,
         None,
         output.to_string(),
-        Vec::new(),
+        previews,
     ));
 }
 

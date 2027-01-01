@@ -65,7 +65,7 @@ pub struct ReconcileResult {
 /// The reconciler is internal infrastructure: git runs through the shared
 /// handle-bound `git_command_at` helper (same as `WorktreeManager`), and
 /// every ref input is validated before reaching argv.
-pub(crate) struct WorktreeReconciler {
+pub struct WorktreeReconciler {
     workspace_root: PathBuf,
     main_branch: String,
 }

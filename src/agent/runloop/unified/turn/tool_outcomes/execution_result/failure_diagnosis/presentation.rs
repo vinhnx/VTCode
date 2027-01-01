@@ -98,8 +98,8 @@ pub(crate) fn render_diagnosis(
         }
         return;
     }
-    // The summary stays a bare headline: the transcript
-    // discloses `agent_details` behind its own visible Details
+    // The summary stays a bare headline: both the TUI and desktop
+    // transcripts disclose `agent_details` behind their own visible Details
     // control, so instructional prose would only restate the control. The
     // code selects the audience: only the routine class goes silent.
     let (code, summary) = match diagnosis.failure_class() {

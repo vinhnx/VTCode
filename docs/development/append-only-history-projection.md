@@ -81,7 +81,7 @@ as model output:
   notifications.
 - `push_assistant_message` and `append_to_last_assistant_message`, which would otherwise overwrite or extend the
   retained message, and normalization's consecutive-assistant merge.
-- Session resume, which hides it.
+- Desktop restore and CLI resume, which hide it.
 
 `clear_stale_recovery_directives_for_execution` keeps persisted `clear_at` directives: the provider already expired
 them at the execution user message, and deleting one would rewrite a sent prefix. On a route without native

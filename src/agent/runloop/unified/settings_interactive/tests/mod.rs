@@ -1,4 +1,3 @@
-pub(super) use super::docs::FIELD_DOCS;
 pub(super) use super::*;
 pub(super) use crate::agent::runloop::unified::config_section_headings::normalize_config_path;
 pub(super) use serial_test::serial;

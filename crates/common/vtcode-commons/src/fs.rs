@@ -244,6 +244,14 @@ pub fn write_file_with_context_sync(path: &Path, content: &str, context: &str) -
     std::fs::write(path, content).with_context(|| format!("Failed to write {}: {}", context, path.display()))
 }
 
+/// Write a JSON file (sync)
+pub fn write_json_file_sync<T: Serialize>(path: &Path, data: &T) -> Result<()> {
+    let json = serde_json::to_string_pretty(data)
+        .with_context(|| format!("Failed to serialize data for {}", path.display()))?;
+
+    write_file_with_context_sync(path, &json, "JSON data")
+}
+
 /// Read and parse a JSON file (sync)
 pub fn read_json_file_sync<T: for<'de> Deserialize<'de>>(path: &Path) -> Result<T> {
     let content = read_file_with_context_sync(path, "JSON file")?;

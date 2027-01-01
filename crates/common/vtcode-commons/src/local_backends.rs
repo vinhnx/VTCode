@@ -1,13 +1,14 @@
 //! Static catalog of local inference backends.
 //!
 //! This is the single home for backend identity, aliases, default endpoints,
-//! and setup copy of `/local`. It holds no runtime state and performs no I/O: callers pass
+//! and setup copy shared by the CLI (`/local`) and Desktop (Settings →
+//! Local Models). It holds no runtime state and performs no I/O: callers pass
 //! their own environment reader when they want current values in the guide.
 
 /// One environment variable shown in a backend's setup guide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LocalBackendEnvVar {
-    pub(crate) name: &'static str,
+    pub name: &'static str,
     description: &'static str,
     /// Secret values are reported as set/not set, never printed.
     secret: bool,
@@ -19,15 +20,15 @@ pub struct LocalBackend {
     pub key: &'static str,
     pub name: &'static str,
     aliases: &'static [&'static str],
-    pub(crate) base_url: &'static str,
-    pub(crate) env_vars: &'static [LocalBackendEnvVar],
-    pub(crate) install: &'static str,
-    pub(crate) pull: &'static str,
-    pub(crate) select: &'static str,
-    pub(crate) docs: &'static str,
+    pub base_url: &'static str,
+    pub env_vars: &'static [LocalBackendEnvVar],
+    pub install: &'static str,
+    pub pull: &'static str,
+    pub select: &'static str,
+    pub docs: &'static str,
     /// Where to browse/download models for this backend.
-    pub(crate) model_catalog: &'static str,
-    pub(crate) note: &'static str,
+    pub model_catalog: &'static str,
+    pub note: &'static str,
 }
 
 const OLLAMA_ENV: &[LocalBackendEnvVar] = &[
@@ -89,8 +90,9 @@ const LLAMA_CPP_ENV: &[LocalBackendEnvVar] = &[
     },
 ];
 
-/// Canonical backend order, as `/local` presents it.
-pub(crate) const ALL: &[LocalBackend] = &[
+/// Canonical backend order: the one `/local` and the Desktop settings rail
+/// both present to the user.
+pub const ALL: &[LocalBackend] = &[
     LocalBackend {
         key: "ollama",
         name: "Ollama",
@@ -164,6 +166,22 @@ pub fn from_key(key: &str) -> Option<&'static LocalBackend> {
         .find(|backend| backend.key == needle || backend.aliases.iter().any(|alias| *alias == needle))
 }
 
+/// Whether a provider code + model id name a *local* route eligible for the
+/// premium local-models badge: a configured local backend serving a
+/// non-`:cloud` model. Ollama Cloud models are remote and never qualify.
+/// Classification only — callers pass the already-resolved provider code
+/// (aliases accepted) and model id.
+pub fn is_local_model_route(provider_code: &str, model_id: &str) -> bool {
+    let Some(backend) = from_key(provider_code) else {
+        return false;
+    };
+    if !(backend.key == "ollama" || backend.key == "lmstudio" || backend.key == "llamacpp") {
+        return false;
+    }
+    let trimmed = model_id.trim();
+    !(trimmed.ends_with(":cloud") || trimmed.ends_with("-cloud"))
+}
+
 /// Badge label for a running local model route — one string, two surfaces.
 pub const LOCAL_MODEL_BADGE: &str = "Local";
 
@@ -233,6 +251,17 @@ mod tests {
                 .any(|line| line.contains("OLLAMA_BASE_URL = http://localhost:11434"))
         );
         assert!(lines.iter().any(|line| line.contains("inkling-2-mini")));
+    }
+
+    #[test]
+    fn local_route_classification_covers_aliases_and_excludes_cloud() {
+        assert!(is_local_model_route("ollama", "inkling-2-mini:26b-a5b"));
+        assert!(is_local_model_route("llama.app", "inkling-2-mini"));
+        assert!(is_local_model_route("LM-Studio", "unsloth/Inkling-2-Mini-GGUF"));
+        assert!(!is_local_model_route("ollama", "gpt-oss:120b-cloud"), "cloud models are remote");
+        assert!(!is_local_model_route("ollama-cloud", "inkling-2-small:cloud"));
+        assert!(!is_local_model_route("openai", "gpt-5.6-sol"));
+        assert!(!is_local_model_route("custom-gateway", "qwen3"));
     }
 
     #[test]

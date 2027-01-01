@@ -1,10 +1,10 @@
 //! Compact activity rows for successful file reads and searches.
 //!
-//! These calls join the command group above them, so a
-//! run of lookups reads as one line. What their own rows used to show moves to the review capture.
+//! These calls join the command group above them, as they do in the desktop
+//! app. What their own rows used to show moves to the review capture.
 
 use super::*;
-use vtcode_commons::activity_summary::CallActivity;
+use vtcode_commons::activity_summary::{CallActivity, ToolCategory};
 use vtcode_commons::tool_headlines::{mcp_tool_display_name, relativize_to_workspace};
 use vtcode_commons::tool_intent::{is_read_file_style_call, read_file_path_arg};
 
@@ -53,18 +53,18 @@ fn lookup_activity(
     args: &serde_json::Value,
     output: &serde_json::Value,
     workspace_root: Option<&Path>,
-) -> Option<CallActivity> {
+) -> Option<CallActivity<'static>> {
     // Provider tools show their own output.
     if mcp_tool_display_name(name).is_some() {
         return None;
     }
-    if matches!(name, "code_search" | "grep" | "grep_file") {
-        return Some(CallActivity::Search);
+    match ToolCategory::from_tool_name(name, Some(args)) {
+        // A batch read lists its files and which of them failed.
+        ToolCategory::Read if is_read_file_style_call(name, args) && output.get("items").is_none() => {
+            let path = relativize_to_workspace(read_file_path_arg(args)?, workspace_root);
+            Some(CallActivity::Read(path.into_owned().into()))
+        }
+        ToolCategory::Search => Some(CallActivity::Search),
+        _ => None,
     }
-    // A batch read lists its files and which of them failed.
-    if !is_read_file_style_call(name, args) || output.get("items").is_some() {
-        return None;
-    }
-    let path = relativize_to_workspace(read_file_path_arg(args)?, workspace_root);
-    Some(CallActivity::Read(path.into_owned()))
 }

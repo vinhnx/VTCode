@@ -5,8 +5,8 @@ use vtcode_ui::tui::ui::interactive_list::SelectionEntry;
 
 use super::common::{prompt_with_placeholder, run_selection, select_numbered_option};
 
-/// Prompt for the default agent mode, offering the primary-agent catalog.
-/// Returns the selected agent name.
+/// Prompt for the default agent mode, offering the same primary-agent catalog
+/// the desktop mode picker uses. Returns the selected agent name.
 pub(crate) fn prompt_agent_mode(
     renderer: &mut AnsiRenderer,
     specs: &[SubagentSpec],

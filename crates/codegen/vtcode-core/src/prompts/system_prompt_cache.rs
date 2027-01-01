@@ -67,5 +67,5 @@ impl<V: Clone> SystemPromptCache<V> {
 ///
 /// Sharded into 16 `RwLock<LruCache>` shards to eliminate mutex contention
 /// in multi-project workflows.
-pub(crate) static PROMPT_CACHE: LazyLock<SystemPromptCache<(String, SystemPromptReport)>> =
+pub static PROMPT_CACHE: LazyLock<SystemPromptCache<(String, SystemPromptReport)>> =
     LazyLock::new(SystemPromptCache::new);

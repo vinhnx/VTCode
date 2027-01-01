@@ -532,18 +532,25 @@ mod tests {
 
     #[test]
     fn a_mixed_row_draws_exactly_its_display_text() {
-        use vtcode_commons::activity_summary::ActivityFacts;
-        let read = |paths: &[&str]| paths.iter().map(|path| (*path).to_owned()).collect();
+        use vtcode_commons::activity_summary::{ActivityFacts, FileTally};
+        let read = |count, sole_name: Option<&str>| FileTally { count, sole_name: sole_name.map(Into::into) };
         for (facts, lead) in [
             (
                 ActivityFacts {
                     commands: 2,
-                    read: read(&["a.rs", "b.rs", "c.rs"]),
+                    read: read(3, None),
                     searches: 1,
+                    ..Default::default()
                 },
                 "Ran",
             ),
-            (ActivityFacts { read: read(&["lib.rs"]), ..Default::default() }, "Read"),
+            (
+                ActivityFacts {
+                    read: read(1, Some("lib.rs")),
+                    ..Default::default()
+                },
+                "Read",
+            ),
             (ActivityFacts { searches: 2, ..Default::default() }, "Searched"),
         ] {
             let meta = vtcode_commons::ui_protocol::CompactActivityMetadata {

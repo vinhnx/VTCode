@@ -26,7 +26,7 @@ Governance gates in `scripts/common.sh` (`run_repo_governance_gates`, run by bot
 
 ## Workspace and crates
 
-Crate facts live in each `Cargo.toml` and [ARCHITECTURE](docs/architecture.md#workspace-crates); docs index is [docs/README.md](docs/README.md). Not obvious from code: `vtcode-llm`, `vtcode-skills`, and `vtcode-tui-runtime` are partial extractions from `vtcode-core`. New reusable logic prefers a small crate; ask before adding to `vtcode-core`.
+Crate facts live in each `Cargo.toml` and [ARCHITECTURE](docs/architecture.md#workspace-crates); docs index is [docs/README.md](docs/README.md). Not obvious from code: `vtcode-desktop` is an unpublished GPUI app while `vtcode-desktop-protocol` is published and the `vtcode` binary depends on it; `vtcode-llm`, `vtcode-skills`, and `vtcode-tui-runtime` are partial extractions from `vtcode-core`. New reusable logic prefers a small crate; ask before adding to `vtcode-core`.
 
 ## Per-module guidance and memory
 

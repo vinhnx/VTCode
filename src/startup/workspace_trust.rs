@@ -205,7 +205,7 @@ fn quiet_env_overrides() -> bool {
     vtcode_commons::utils::env_flag_enabled(QUIET_ENV)
 }
 
-/// The trust override of this process.
+/// The trust override of this process, shared with the desktop service.
 pub(crate) fn env_trust_override() -> Result<Option<EnvTrustOverride>> {
     let raw = match env::var(TRUST_OVERRIDE_ENV) {
         Ok(value) => value,

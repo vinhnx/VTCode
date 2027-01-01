@@ -118,7 +118,7 @@ complete the goal with `update_goal` using the activation ID from `get_goal`, or
 `GOAL ACHIEVED:` followed by a same-line summary in the goal turn's verified final response.
 
 A goal that is still `Active` or `Paused` counts as unfinished: setting a new objective asks for
-confirmation before replacing it. Goals in `Complete`, `Blocked`, or
+confirmation before replacing it, in both the CLI and Desktop. Goals in `Complete`, `Blocked`, or
 budget-limited states can be replaced directly. In a headless session without an interactive
 picker, clear the current goal with `/goal clear` before setting a different one.
 
@@ -138,7 +138,12 @@ The task tracker checklist gets the same treatment: while a checklist exists, th
 row), updated whenever the agent changes the checklist. A finished checklist shows `Tasks ✓ …`.
 Running agents and queued prompts have rows in the same place; see
 [the composer stack](./interactive-mode.md#composer-stack).
-Ending the session pauses the goal.
+In VT Code Desktop the pinned strip sits above the inspector tabs and opens the Tasks tab when
+clicked.
+In VT Code Desktop the same commands run through the goal bar above the composer, which
+shows the `Pursuing goal` / `Paused goal` status with pause/resume, clear, and expand actions. The
+bar's elapsed timer ticks live while the goal is active. Setting or resuming a goal during an
+active Desktop turn queues its prompt. Ending the session pauses the goal.
 
 ## Execution explanations
 
@@ -328,7 +333,32 @@ VT Code provides several quick actions directly in the chat input for faster wor
   `/status`, and many more.
 
 Run `/splash` to inspect the current CLI workspace, session, tool registry, and WebMCP listener. It omits pairing
-credentials.
+credentials. In VT Code Desktop the same command opens Settings → Connections, refreshes bridge status, and shows the
+Desktop-to-CLI protocol handshake; a standalone CLI process cannot observe another process's Desktop connection.
+
+## Desktop and CLI handoff
+
+Each surface can hand its current thread to the other. A loaded session holds an exclusive lock for its whole
+lifetime (idle included), so the two directions differ: Desktop → CLI forks (both sides stay open), while CLI →
+Desktop loads the same thread (exit the CLI session first).
+
+- **CLI → Desktop (`/desktop`, macOS only)** — Opens VT Code Desktop with the current thread selected. Delivery
+  goes through a `vtcode://session/<id>?workspace=<path>` URL handled by the running app, so handoff to an open
+  Desktop is instant (no new process, no reboot); a cold app launches and picks the link up on startup. When no
+  bundle claims the scheme (dev builds, outdated installs), it falls back to resolving the app exactly like
+  `vtcode desktop` (explicit path, `VTCODE_DESKTOP_APP`, then the standard install locations) with `--session` /
+  `--workspace` argv. Linking needs a saved checkpoint: threads checkpoint after every turn, so a fresh thread with
+  no turns yet opens unlinked with a notice — run a turn and retry. With history persistence disabled the thread
+  cannot be linked. The CLI holds the thread open until it exits, so the desktop load fails fast with a
+  close-and-reload error until then — exit this session and reload the thread there.
+- **Desktop → CLI** — The thread-header Terminal button, `/cli`, and the ⌘K "Continue in terminal" entry all open
+  the same handoff card showing `vtcode --fork-session <id>` for the selected thread (the same command as Settings →
+  Connections → Terminal). Fork, not resume: the desktop keeps the thread open, so the CLI continues an independent
+  copy while the desktop thread stays live. **Copy** copies it; **Continue in terminal** copies it and opens the
+  chosen terminal at the workspace, ready for pasting; **Dismiss** closes the card. The terminal is
+  chosen in Settings → Connections. With no thread selected the button is disabled and the other entries explain
+  why. While a turn runs, the card notes the copy includes only completed turns.
+- Typing `/desktop` inside Desktop reports that you are already there instead of opening a second instance.
 
 ## Configuration quick reference
 
@@ -344,7 +374,10 @@ credentials.
 
 Configuration resets preserve lower-precedence values and secure credentials. Interactive sessions live-reload safe
 changes from watched layers; malformed edits retain the last valid snapshot and show a warning. See the
-[configuration guide](../config/config.md) for layer precedence and live-reload details.
+[configuration guide](../config/config.md) for layer precedence and live-reload details. In VT Code Desktop, `/config`
+opens a dedicated configuration page with the same groups, search, and typed editors, and `/config <path>` deep-links
+into it; the runtime-owned sections (`reset`, `clear`, `checkup`, `doctor`, `memory`, `tasks`, `jobs`, `log`,
+`subprocess`, `notify`) stay with the CLI runtime, and layer resets use `vtcode config reset` in the terminal.
 
 ### Slash-command notes
 
@@ -385,15 +418,15 @@ changes from watched layers; malformed edits retain the last valid snapshot and 
   anything. Use `/doctor [--quick|--full]` (defaults to the interactive picker in the TUI, or a full pass elsewhere);
   `/config checkup`, `/config doctor`, and `/checkup` remain compatibility aliases. An alias typed in full runs as
   typed, although the `/` list shows only the main name. `/config` also has a
-  "Diagnose & fix setup" action that jumps here.
+  "Diagnose & fix setup" action that jumps here, and desktop Settings has a Setup health group with the same repairs.
 - `/doctor prompt-audit` audits always-loaded guidance instead of the installation. It reports instruction-file sizes
   and budget usage, full-content duplicates and shared long lines across `AGENTS.md`/`CLAUDE.md` files, shouted caps
   (`MUST`/`NEVER`/`ALWAYS`/`CRITICAL`/`IMPORTANT`) and effort filler that widen past their intent, fenced example
   content that is usually derivable from the codebase, skill description cost, and configured MCP providers.
   The audit is read-only; apply fixes yourself.
 - `/model` opens at once on the last known model list. VT Code asks Ollama, LM Studio, llama.cpp, OpenAI, and Copilot
-  for their models in the background, after startup and each time the picker opens.
-  A model that a server added a moment ago shows at the next opening, or after "Refresh dynamic model lists".
+  for their models in the background, after startup and each time the picker opens; the desktop app shares the saved
+  list. A model that a server added a moment ago shows at the next opening, or after "Refresh dynamic model lists".
 - `/model` works while a turn is running, including reasoning-effort selection in the model picker. The selection is
   shown immediately as pending the next request; the in-flight request keeps its original settings and the next model
   request uses the new provider, model, context budget, and reasoning effort (the same turn when it makes another
@@ -401,7 +434,8 @@ changes from watched layers; malformed edits retain the last valid snapshot and 
   once applied.
 - The model picker groups models under human-readable provider names in a stable order: frontier labs first
   (OpenAI, Anthropic), then the open-source/local family (Hugging Face, Ollama, Ollama Cloud, LM Studio, llama.cpp),
-  then the remaining providers, with custom providers last. The active provider group is highlighted where it sits rather than moved to the top.
+  then the remaining providers, with custom providers last. The CLI `/model` picker and the desktop model palette use
+  the same order; the active provider group is highlighted where it sits rather than moved to the top.
 - `/feedback` opens the VT Code GitHub issue form in your browser to report a bug or request a feature.
 - `/donate` opens a picker with the project's support links (Buy Me a Coffee and GitHub Sponsors) and opens the
   chosen one in your browser.
@@ -410,6 +444,14 @@ changes from watched layers; malformed edits retain the last valid snapshot and 
   `/secret list` prints all providers, and `/secret status [provider] [key-name]` filters the status table.
   `/secret add <provider> [key-name]`, `/secret delete <provider> [key-name]`, and `/secret migrate [provider]`
   invoke the corresponding actions directly.
+- Sessions without the inline TUI surface (for example turns driven through the VT Code Desktop service) degrade
+  interactive slash commands to plain text so a turn never wedges on a missing picker or modal: `/permissions` reports
+  the effective mode, `/mode` prints the primary-agent list (`/mode <name>` still switches), `/docs` and `/feedback`
+  open the browser directly and print the URL, `/donate` prints both support links, `/login <provider>` for
+  browser-OAuth providers (Copilot stays available — it is CLI-driven) points at `vtcode login <provider>` in a
+  terminal, `/update` install points at `vtcode update install`, `/config reset` points at `vtcode config reset`,
+  `/clear` reports that the transcript is kept, and `/stats` reports the disk event count. Bare `/secret` prints the
+  provider status table. `/secret add|delete` point to Desktop Settings or `vtcode secret` in a terminal.
 
 ## WebMCP browser bridge
 

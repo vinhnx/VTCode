@@ -9,7 +9,7 @@ use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineListSelection, Transi
 use crate::agent::runloop::unified::overlay_prompt::is_quit_dialog_answer;
 use crate::agent::runloop::unified::quit_guard::{QUIT_STOP_ACTION, assess_quit_work, quit_confirm_request};
 use crate::agent::runloop::unified::state::{CtrlCState, MidTurnDialog};
-use crate::agent::runloop::unified::stop_requests::LiveHandles;
+use crate::agent::runloop::unified::stop_requests::{StopHandleSlot, host_exec_registry};
 
 struct OpenDialog {
     generation: u64,
@@ -19,14 +19,14 @@ struct OpenDialog {
 pub(super) struct BusyQuit {
     state: Arc<CtrlCState>,
     notify: Arc<Notify>,
-    handles: Arc<LiveHandles>,
+    handles: Option<StopHandleSlot>,
     /// A quit is pending, but a prompt still owns the input surface.
     waiting: bool,
     dialog: Option<OpenDialog>,
 }
 
 impl BusyQuit {
-    pub(super) fn new(state: Arc<CtrlCState>, notify: Arc<Notify>, handles: Arc<LiveHandles>) -> Self {
+    pub(super) fn new(state: Arc<CtrlCState>, notify: Arc<Notify>, handles: Option<StopHandleSlot>) -> Self {
         Self {
             state,
             notify,
@@ -59,7 +59,8 @@ impl BusyQuit {
         }
         // Assess before claiming the surface: once the dialog counts as open,
         // another quit key skips it, and the user has not seen it yet.
-        let assessment = assess_quit_work(self.handles.registry.get(), true, self.state.visible_queued_count()).await;
+        let registry = self.handles.as_ref().and_then(host_exec_registry);
+        let assessment = assess_quit_work(registry.as_ref(), true, self.state.visible_queued_count()).await;
         if self.state.pending_quit_generation() != Some(generation) {
             self.waiting = self.state.is_quit_pending();
             return false;
@@ -111,7 +112,7 @@ mod tests {
 
     fn fixture() -> (Arc<CtrlCState>, BusyQuit, vtcode_ui::tui::app::HostSession) {
         let state = Arc::new(CtrlCState::new());
-        let quit = BusyQuit::new(Arc::clone(&state), Arc::new(Notify::new()), Arc::default());
+        let quit = BusyQuit::new(Arc::clone(&state), Arc::new(Notify::new()), None);
         (state, quit, vtcode_ui::tui::app::new_host_session())
     }
 

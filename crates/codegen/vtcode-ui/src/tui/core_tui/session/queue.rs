@@ -49,7 +49,7 @@ impl Session {
         const PREVIEW_WIDTH: usize = 72;
         let first = &queued_inputs.front()?.label;
         let flattened = first.replace(['\r', '\n'], " ⏎ ");
-        // Queued entries can arrive over the WebMCP bridge, not only
+        // Queued entries can arrive over host sync (desktop/webmcp), not only
         // from local typing: neutralize terminal controls/bidi and bound the
         // preview before it reaches the modal's instruction lines.
         let preview = vtcode_commons::sanitizer::sanitize_terminal_text(&flattened, PREVIEW_WIDTH);
@@ -94,7 +94,7 @@ impl Session {
 
     /// Optimistic local push for immediate overlay feedback. Uses the
     /// shared queue core's cap (`crate::tui::queue::push_capped`), the same
-    /// implementation the run loop runs, so the overlay
+    /// implementation the run loop and desktop service run, so the overlay
     /// cannot grow without bound while the run loop is stalled between
     /// drains; both sides keep the newest entries and converge on the next
     /// authoritative snapshot (which owns the visible drop warning).

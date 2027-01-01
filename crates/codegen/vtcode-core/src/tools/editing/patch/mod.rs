@@ -153,7 +153,7 @@ pub(crate) async fn render_patch_update_content(
 /// or a unified diff. Intentionally cheap (prefix-only) — it does **not**
 /// validate the full patch.
 #[must_use]
-pub(crate) fn looks_like_vte_patch(text: &str) -> bool {
+pub fn looks_like_vte_patch(text: &str) -> bool {
     let trimmed = text.trim_start();
     trimmed.starts_with("*** Begin Patch")
         || trimmed.starts_with("*** Update File:")
@@ -168,7 +168,7 @@ pub(crate) fn looks_like_vte_patch(text: &str) -> bool {
 /// envelope). VT Code patch format never uses `--- `/`+++ ` markers, so
 /// this will not false-positive on valid VTE patches.
 #[must_use]
-pub(crate) fn looks_like_unified_diff(text: &str) -> bool {
+pub fn looks_like_unified_diff(text: &str) -> bool {
     let trimmed = text.trim_start();
     if trimmed.starts_with("diff --git") {
         return true;

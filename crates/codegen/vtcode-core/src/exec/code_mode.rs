@@ -30,12 +30,12 @@ use crate::mcp::{McpToolExecutor, McpToolInfo};
 /// Canonical value lives in
 /// `vtcode_config::constants::env_vars::VTCODE_EXPERIMENTAL_CODE_MODE`;
 /// this alias keeps call sites terse. Do not introduce a second literal.
-pub(crate) const CODE_MODE_ENV_VAR: &str = "VTCODE_EXPERIMENTAL_CODE_MODE";
+pub const CODE_MODE_ENV_VAR: &str = "VTCODE_EXPERIMENTAL_CODE_MODE";
 
 /// Reads the process environment directly. Prefer the registry-cached
 /// [`crate::tools::registry::ToolRegistry::is_code_mode_enabled`] at runtime;
 /// this helper exists for startup resolution and tests.
-pub(crate) fn env_flag_enabled() -> bool {
+pub fn env_flag_enabled() -> bool {
     parse_code_mode_flag(std::env::var(CODE_MODE_ENV_VAR).ok().as_deref())
 }
 
@@ -184,7 +184,7 @@ pub(crate) async fn execute_inner_mcp_call(
 }
 
 /// Collect descriptors for every tool visible to Code Mode snippets.
-pub(crate) async fn collect_descriptors(
+pub async fn collect_descriptors(
     mcp_client: &Arc<dyn McpToolExecutor>,
     builtin_executor: Option<&Arc<dyn BuiltinToolExecutor>>,
 ) -> Result<Vec<ToolDescriptor>> {
@@ -214,7 +214,7 @@ pub(crate) async fn collect_descriptors(
 /// from `list_mcp_tools`, so re-querying through the async collector would
 /// double the round trip. Pure and allocation-free beyond the output vec.
 #[must_use]
-pub(crate) fn descriptors_from_mcp_tools(tools: &[McpToolInfo]) -> Vec<ToolDescriptor> {
+pub fn descriptors_from_mcp_tools(tools: &[McpToolInfo]) -> Vec<ToolDescriptor> {
     tools.iter().map(ToolDescriptor::from).collect()
 }
 
@@ -228,7 +228,7 @@ pub(crate) fn descriptors_from_mcp_tools(tools: &[McpToolInfo]) -> Vec<ToolDescr
 /// (`ToolEmbeddingIndex`) — the same ranker behind `search_tools` — instead
 /// of a private substring scorer, so all three discovery surfaces rank a
 /// query consistently. An empty query lists descriptors in collection order.
-pub(crate) async fn search_tools(
+pub async fn search_tools(
     mcp_client: &Arc<dyn McpToolExecutor>,
     builtin_executor: Option<&Arc<dyn BuiltinToolExecutor>>,
     query: &str,
@@ -284,7 +284,7 @@ pub(crate) async fn search_tools(
 ///
 /// Mirrors `codemode.describe()`: the model calls this after `search` to pull
 /// the exact input schema before emitting a call.
-pub(crate) async fn describe_tool(
+pub async fn describe_tool(
     mcp_client: &Arc<dyn McpToolExecutor>,
     builtin_executor: Option<&Arc<dyn BuiltinToolExecutor>>,
     tool_name: &str,
@@ -340,7 +340,7 @@ pub(crate) async fn dispatch_discovery_call(
 /// Emits an explicit keyword signature derived from the `properties` of an
 /// object input schema, falling back to `**kwargs` when the schema carries
 /// no properties.
-pub(crate) fn render_python_wrapper(descriptor: &ToolDescriptor) -> String {
+pub fn render_python_wrapper(descriptor: &ToolDescriptor) -> String {
     let fn_name = python_identifier(&descriptor.name);
     let docstring = format!(
         "{} (provider: {})",
@@ -409,7 +409,7 @@ pub(crate) fn render_python_wrapper(descriptor: &ToolDescriptor) -> String {
 }
 
 /// Render a typed JavaScript wrapper for one descriptor.
-pub(crate) fn render_javascript_wrapper(descriptor: &ToolDescriptor) -> String {
+pub fn render_javascript_wrapper(descriptor: &ToolDescriptor) -> String {
     let fn_name = sanitize_code_ident(&descriptor.name);
     format!(
         "\nasync function {fn_name}(args) {{\n  // {description} (provider: {provider})\n  return await mcp.callTool({name}, args || {{}});\n}}\n",

@@ -12,7 +12,8 @@ use vtcode_commons::prompt_history::prompt_history_row_label;
 ///
 /// Shows the first line only, with `· <time>` and `· +N lines` suffixes; the
 /// full multiline content stays in `HistoryMatch::content` and is restored
-/// into the composer on accept. The format comes from [`prompt_history_row_label`].
+/// into the composer on accept. The format itself is shared with the desktop
+/// history palette via [`prompt_history_row_label`].
 fn collapsed_history_display(content: &str, time_label: &str) -> String {
     prompt_history_row_label(content, time_label)
 }

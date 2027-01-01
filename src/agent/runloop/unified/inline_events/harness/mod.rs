@@ -46,6 +46,7 @@ struct HarnessEventEmitterInner {
     open_responses: Mutex<Option<OpenResponsesExporter>>,
     atif: Mutex<Option<AtifExporter>>,
     webmcp_event_hub: Mutex<Option<WebmcpEventHub>>,
+    live_event_sender: Mutex<Option<vtcode_desktop_protocol::LiveEventSender>>,
     task_tracker_handle: Mutex<Option<InlineHandle>>,
     dispatch_gate: Mutex<()>,
     finalized: AtomicBool,
@@ -154,6 +155,7 @@ impl HarnessEventEmitter {
                 open_responses: Mutex::new(None),
                 atif: Mutex::new(None),
                 webmcp_event_hub: Mutex::new(None),
+                live_event_sender: Mutex::new(None),
                 task_tracker_handle: Mutex::new(None),
                 dispatch_gate: Mutex::new(()),
                 finalized: AtomicBool::new(false),
@@ -194,6 +196,7 @@ impl HarnessEventEmitter {
                 open_responses: Mutex::new(None),
                 atif: Mutex::new(None),
                 webmcp_event_hub: Mutex::new(None),
+                live_event_sender: Mutex::new(None),
                 task_tracker_handle: Mutex::new(None),
                 dispatch_gate: Mutex::new(()),
                 finalized: AtomicBool::new(false),
@@ -215,6 +218,7 @@ impl HarnessEventEmitter {
                 open_responses: Mutex::new(None),
                 atif: Mutex::new(None),
                 webmcp_event_hub: Mutex::new(None),
+                live_event_sender: Mutex::new(None),
                 task_tracker_handle: Mutex::new(None),
                 dispatch_gate: Mutex::new(()),
                 finalized: AtomicBool::new(false),
@@ -460,6 +464,20 @@ impl HarnessEventEmitter {
             }
         }
 
+        let live_event_sender = self
+            .inner
+            .live_event_sender
+            .lock()
+            .map_err(|error| anyhow::anyhow!("live event sender lock poisoned: {error}"))?
+            .clone();
+        if let Some(sender) = live_event_sender {
+            // A saturated queue coalesces streaming updates instead of failing
+            // the turn; only a disconnected consumer is fatal.
+            sender
+                .publish(VersionedThreadEvent::new(event.clone()))
+                .map_err(|_disconnected| anyhow::anyhow!("desktop runtime event consumer disconnected"))?;
+        }
+
         if let ThreadEvent::TrackerUpdated(snapshot) = &event {
             let handle = self
                 .inner
@@ -474,6 +492,30 @@ impl HarnessEventEmitter {
         }
 
         Ok(())
+    }
+
+    /// Attach a bounded live event stream for a non-terminal host.
+    pub(crate) fn attach_live_event_stream(&self, sender: vtcode_desktop_protocol::LiveEventSender) -> Result<()> {
+        let mut guard = self
+            .inner
+            .live_event_sender
+            .lock()
+            .map_err(|error| anyhow::anyhow!("live event sender lock poisoned: {error}"))?;
+        if guard.is_some() {
+            return Err(anyhow::anyhow!("a live event stream is already attached"));
+        }
+        *guard = Some(sender);
+        Ok(())
+    }
+
+    /// Sink for message text between snapshots, when a live host is attached.
+    /// Deltas skip persistence and exporters, which keep the snapshots.
+    pub(crate) fn text_delta_sink(&self) -> Option<vtcode_core::core::agent::runtime::TextDeltaSink> {
+        let sender = self.inner.live_event_sender.lock().ok()?.clone()?;
+        Some(Box::new(move |item_id: &str, offset: usize, delta: &str| {
+            // A disconnected host already fails the next canonical event.
+            let _disconnected = sender.publish_text_delta(item_id, offset, delta);
+        }))
     }
 
     /// Attach the interactive TUI handle that receives pinned task-row

@@ -29,9 +29,9 @@ pub use program_status::ProgramStatusWaitGuard;
 pub use protocol::{
     ActivityState, ArchivedPromptEntry, EventCallback, EventDisposition, FocusChangeCallback, InlineCommand,
     InlineEvent, InlineEventCallback, InlineHandle, InlineMessageKind, InlineSession, PreviewCallback, ProgressGuard,
-    SubmittedInput,
+    SubmissionPhase, SubmittedInput,
 };
-pub(crate) use protocol::{EventCallbackRef, TransientActivitySignal, deliver_event};
+pub(crate) use protocol::{EventCallbackRef, InlineCommandSender, TransientActivitySignal, deliver_event};
 pub use selection::{
     Freeform, InlineItemKind, InlineListItem, InlineListSearchConfig, InlineListSelection, OpenAIServiceTierChoice,
     RewindAction, SecurePromptConfig, WizardModalMode, WizardStep,

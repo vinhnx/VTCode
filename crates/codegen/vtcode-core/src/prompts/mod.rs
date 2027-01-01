@@ -18,7 +18,7 @@ pub(crate) mod sections;
 pub mod static_prompts;
 pub mod system;
 pub mod system_prompt_cache;
-pub(crate) mod temporal;
+pub mod temporal;
 
 // Re-export main types for backward compatibility
 pub use cache_aware::sort_tool_definitions;

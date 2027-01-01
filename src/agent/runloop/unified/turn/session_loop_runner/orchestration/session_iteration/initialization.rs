@@ -27,6 +27,7 @@ pub(super) struct SessionInitializationContext<'a> {
     pub(super) session_primary_agent_override: Option<&'a str>,
     pub(super) session_trigger: SessionStartTrigger,
     pub(super) harness_emitter: Option<&'a HarnessEventEmitter>,
+    pub(super) terminal_enabled: bool,
     pub(super) session_started_at: Instant,
 }
 
@@ -47,6 +48,7 @@ pub(super) async fn complete_session_initialization(
         session_primary_agent_override,
         session_trigger,
         harness_emitter,
+        terminal_enabled,
         session_started_at,
     } = context;
     macro_rules! initialization_wait {
@@ -65,6 +67,7 @@ pub(super) async fn complete_session_initialization(
                             session_id,
                             config,
                             full_auto,
+                            terminal_enabled,
                             started: session_started_at,
                         },
                     )

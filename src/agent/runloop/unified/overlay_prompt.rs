@@ -306,7 +306,8 @@ where
                     "wait_for_overlay_submission: submitted event"
                 );
                 if ctrl_c_state.is_cancel_requested() {
-                    // A stop arrived while the answer was in flight: the stop wins,
+                    // A stop arrived while the answer was in flight (desktop
+                    // stop dual-delivers beside queued input): the stop wins,
                     // so preserve the latch instead of acting on the answer.
                     break 'wait Ok(OverlayWaitOutcome::Interrupted);
                 }
@@ -321,7 +322,8 @@ where
                     "wait_for_overlay_submission: cancelled event"
                 );
                 if ctrl_c_state.is_cancel_requested() {
-                    // A stop arrived with the dismiss: report
+                    // A stop arrived with the dismiss (desktop stop queues a
+                    // dismiss beside its out-of-band signal): report
                     // interruption without resetting the latch, so the turn
                     // stops instead of continuing as a plain denial.
                     break 'wait Ok(OverlayWaitOutcome::Interrupted);

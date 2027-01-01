@@ -12,7 +12,8 @@ fn context() -> (LiveActionContext, UnboundedReceiver<InlineCommand>) {
     let (sender, commands) = unbounded_channel();
     let context = LiveActionContext {
         handle: InlineHandle::new_for_tests(sender),
-        handles: Arc::default(),
+        state: Arc::new(CtrlCState::new()),
+        handles: None,
         settings: shared_settings_snapshot("p", "m", ReasoningEffortLevel::Medium, None),
         workspace: std::env::temp_dir(),
         display_mode: SharedToolDisplayMode::default(),

@@ -43,9 +43,7 @@ pub(crate) fn validate_decision_input(args: serde_json::Value) -> anyhow::Result
 /// the shared `MESSAGE_USER_MAX_TEXT_CHARS` the schema advertises.
 ///
 /// [`UserMessageItem::is_final`]: crate::exec::events::UserMessageItem::is_final
-pub(crate) fn validate_message_user_input(
-    args: serde_json::Value,
-) -> anyhow::Result<crate::exec::events::UserMessageItem> {
+pub fn validate_message_user_input(args: serde_json::Value) -> anyhow::Result<crate::exec::events::UserMessageItem> {
     use anyhow::{Context, bail};
     use vtcode_utility_tool_specs::MESSAGE_USER_MAX_TEXT_CHARS;
 
@@ -321,7 +319,7 @@ impl ExecutionContextTracker {
     /// Mirrors [`Self::delegation_status_events`]: parses the structured tool
     /// output (still a [`serde_json::Value`] here, before output compaction
     /// renders it into display text) into a [`ThreadEvent::TrackerUpdated`]
-    /// snapshot so archive consumers replay typed state instead
+    /// snapshot so desktop and archive consumers replay typed state instead
     /// of re-parsing rendered output. Returns `None` for other tools,
     /// missing checklists, and checklists with neither renderable items nor
     /// explicit counts.

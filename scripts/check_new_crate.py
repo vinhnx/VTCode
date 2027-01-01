@@ -44,9 +44,9 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLISH_SCRIPT = "scripts/publish_extracted_crates.sh"
 CRATE_TABLE_DOC = "docs/architecture.md"
-# Nothing may path-depend on the internal xtask tool,
+# Nothing may path-depend on the desktop binary or the internal xtask tool,
 # so they are the only members without a [workspace.dependencies] entry.
-NO_WORKSPACE_DEP = ("xtask",)
+NO_WORKSPACE_DEP = ("vtcode-desktop", "xtask")
 
 ERROR = "error"
 WARN = "warn"

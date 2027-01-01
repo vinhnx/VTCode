@@ -377,6 +377,40 @@ pub async fn prepare_archived_session(
     Ok(PreparedArchivedSession { bootstrap, thread_id, archive })
 }
 
+/// Fork a live thread into a standalone archive another process can own.
+///
+/// The canonical event log is single-writer: the CLI holds an exclusive
+/// `flock` on `session.lock` for the whole session, so a second process
+/// cannot resume the same thread id. Forking sidesteps that by giving the
+/// receiver its own archive and its own (new) canonical log, so both sides
+/// keep working independently.
+///
+/// Returns the fork's session id and the archive it was written to.
+pub async fn fork_thread_for_handoff(
+    listing: &SessionListing,
+
+    metadata: SessionArchiveMetadata,
+) -> Result<(String, SessionArchive)> {
+    let prepared = prepare_archived_session(
+        listing.clone(),
+        metadata,
+        ArchivedSessionIntent::ForkNewArchive { custom_suffix: None, summarize: false },
+        None,
+    )
+    .await?;
+    // The fork archive must exist on disk before the receiver looks it up:
+    // `find_session_by_identifier` reads the persisted snapshot, so a fork
+    // that was only prepared in memory would not be discoverable.
+    //
+    // The source snapshot is copied whole rather than rebuilt: `progress`
+    // carries the loaded skills and turn number the receiver restores, and
+    // `finalize` would drop that block in favor of the metadata fallback.
+    let mut snapshot = listing.snapshot.clone();
+    snapshot.metadata = prepared.archive.metadata().clone();
+    prepared.archive.persist_snapshot(snapshot)?;
+    Ok((prepared.thread_id, prepared.archive))
+}
+
 fn preserve_prompt_cache_lineage_if_compatible(
     mut metadata: SessionArchiveMetadata,
     source: &SessionArchiveMetadata,

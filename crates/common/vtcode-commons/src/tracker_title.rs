@@ -1,7 +1,10 @@
 //! Shared task-tracker checklist title resolution.
 //!
-//! The transcript and the task panel resolve raw checklist titles through
-//! these helpers so generated timestamp slugs never surface as random names.
+//! Both the CLI transcript/panel and the desktop Tasks viewer resolve raw
+//! checklist titles through these helpers so generated timestamp slugs never
+//! surface as random names. String-based by design: CLI callers walk tool
+//! payloads while desktop callers walk typed snapshots, and both converge
+//! here for the humanization and fallback rules.
 use crate::formatting::truncate_byte_budget;
 use crate::slug::is_humanized_codename;
 

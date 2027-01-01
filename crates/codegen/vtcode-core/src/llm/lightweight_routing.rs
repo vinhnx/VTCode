@@ -157,7 +157,7 @@ pub fn resolve_lightweight_route(
 }
 
 /// Build a [`ModelRoute`] for the primary model from runtime configuration.
-pub(crate) fn main_model_route(runtime_config: &RuntimeAgentConfig) -> ModelRoute {
+pub fn main_model_route(runtime_config: &RuntimeAgentConfig) -> ModelRoute {
     let provider_name = if runtime_config.provider.trim().is_empty() {
         infer_provider_from_model(&runtime_config.model)
             .map(|provider| provider.to_string().to_lowercase())
@@ -270,10 +270,7 @@ pub fn create_provider_for_model_route(
 /// Resolve the API key for a model route, using the runtime key when the route
 /// targets the same provider as the main model, or falling back to environment
 /// variables, the workspace `.env`, or secure storage otherwise.
-pub(crate) fn resolve_api_key_for_model_route(
-    route: &ModelRoute,
-    runtime_config: &RuntimeAgentConfig,
-) -> Option<String> {
+pub fn resolve_api_key_for_model_route(route: &ModelRoute, runtime_config: &RuntimeAgentConfig) -> Option<String> {
     resolve_api_key_for_model_route_with_mode(route, runtime_config, AuthCredentialsStoreMode::default())
 }
 

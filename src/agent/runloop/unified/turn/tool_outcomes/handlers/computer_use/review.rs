@@ -15,7 +15,7 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use vtcode_core::llm::provider::{ChoiceDecisionRequest, DecisionChoiceOption, LLMProvider, Usage};
 
-use super::TARGET_KIND;
+use super::ComputerUseTarget;
 
 /// Timeout for one review call, mirroring the injection probe budget.
 pub(crate) const REVIEW_TIMEOUT: Duration = Duration::from_secs(4);
@@ -27,7 +27,7 @@ pub(crate) struct ComputerBatchSummary {
     /// The caller's requested task, never the acting model's own prose.
     /// Drift must be judged against the actual request.
     pub task: String,
-    pub target: std::path::PathBuf,
+    pub target: ComputerUseTarget,
     pub recipient: String,
     pub action_kinds: Vec<String>,
     pub action_count: usize,
@@ -86,7 +86,7 @@ pub(crate) async fn review_computer_batch(
             "User task:\n{}\n\nTarget: {} ({})\nScreenshots go to: {}\nProposed actions ({}): [{}]",
             vtcode_commons::formatting::truncate_text(&summary.task, TASK_EVIDENCE_CHARS, ""),
             summary.target.display(),
-            TARGET_KIND,
+            summary.target.kind(),
             summary.recipient,
             summary.action_count,
             summary.action_kinds.join(", "),

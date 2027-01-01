@@ -302,7 +302,7 @@ pub(crate) fn hash_json_value<T: Serialize + ?Sized>(value: &T) -> Option<u64> {
 }
 
 /// Hash tool definitions for cache key computation.
-pub(crate) fn hash_tool_definitions(tools: Option<&[ToolDefinition]>) -> Option<u64> {
+pub fn hash_tool_definitions(tools: Option<&[ToolDefinition]>) -> Option<u64> {
     tools.and_then(hash_json_value)
 }
 

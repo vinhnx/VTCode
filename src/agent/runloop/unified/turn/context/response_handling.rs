@@ -200,7 +200,7 @@ impl<'a> TurnContext<'a> {
                 self.renderer.line(MessageStyle::Info, "Rejected plan revision:")?;
                 self.renderer.line(MessageStyle::Response, plan_text)?;
             }
-            // Consumers of the event log never see transcript lines, so the
+            // Host runtimes (desktop) never forward transcript lines, so the
             // rejected draft must also travel as canonical thread events.
             emit_plan_rejected_events(
                 self.harness_emitter,
@@ -293,7 +293,7 @@ impl<'a> TurnContext<'a> {
             self.renderer.line(MessageStyle::Info, "Rejected plan draft:")?;
             self.renderer.line(MessageStyle::Response, plan_text)?;
         }
-        // Consumers of the event log never see transcript lines, so the
+        // Host runtimes (desktop) never forward transcript lines, so the
         // rejected draft must also travel as canonical thread events.
         emit_plan_rejected_events(
             self.harness_emitter,

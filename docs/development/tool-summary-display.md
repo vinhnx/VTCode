@@ -26,7 +26,7 @@ above that notice when the recorded output belongs to the same command.
 
 Compact mode keeps one concise activity row for each contiguous run of successful commands, file reads, and searches,
 for example `Ran a command, read 2 files, searched once`. `vtcode_commons::activity_summary` counts the calls and words
-the row. Each file counts once, and a lone read names its file. The review
+the row for the terminal and the desktop app alike. Each file counts once, and a lone read names its file. The review
 capture of a read holds its header and line count; that of a search holds its results. Either names the file that
 holds the full result when the output was too large to keep inline. A batch or partial read, a provider (MCP) tool, and
 a result with a warning or notice keep their own row. A failed test command ends with `✗ Tests failed (exit N)`, any
@@ -119,9 +119,33 @@ keybinding configuration. Use `/config` to cycle `ui.tool_display_mode` and pers
 
 Explicit `expanded` mode preserves the existing per-call summary and live-output layout.
 
+## Desktop parity
+
+The desktop transcript mirrors these summaries in
+`crates/codegen/vtcode-desktop/src/desktop/transcript/tool_summary.rs`: expanded tool rows show the headline plus
+filtered detail lines and a bounded output tail, never a raw JSON dump of the tool call. Exec-session follow-ups
+collapse to the same one-line session row, and full captures stay in the inspector Output tab. The agent core still
+receives complete arguments and results through `ThreadEvent`; only the user-visible projection is concise. Diagnostic
+notices follow the same `ui.communication_style` rule as the TUI through the `SharedUiPreferences` projection, and
+expanded notice evidence renders on the Markdown surface so fenced blocks land on the code surface. Running commands
+start compact rather than automatically opening their command and output card. Command rows are group heads from birth
+— a lone command already renders its collapsed activity-group header, so a later tool row joining the run only updates
+the shared header instead of flipping the first row's presentation and shifting layout. Other tool actions group once
+a second consecutive row arrives in the same known turn; expand the group and a command to view its live output. The
+desktop has no pure-`git diff` inline exception (the TUI-only shape above): a lone `git diff` command row is a
+collapsed group head here like any other command. Different known turns start separate groups; rows without turn
+identity retain contiguous grouping without joining conflicting known turns. If a single command was already opened,
+it remains visible when the group forms, and streaming updates do not override the reader's disclosure choices. When a
+turn finishes, its Activity section stays open if the reader already opened a visible command or activity group;
+otherwise it starts collapsed. An explicitly collapsed Activity section stays collapsed on later completion updates.
+The turn's own disclosure replaces the generic `Activity` title with what was done, such as `Edited 12 files, ran 10
+commands · 4m 12s`, and the shared `+added`/`−deleted` counts; the snapshot is projected onto the group head from the
+final assistant row at grouping, completion-time, and archive-restore boundaries, so rendering never rescans the turn.
+Partial diffs omit counts and turns without a start stamp omit duration.
+
 ## Live activity shimmer
 
-While a turn is running, the footer names the current tool call with a
+While a turn is running, the CLI footer and the desktop turn shimmer name the current tool call with a
 humanized phrase from `vtcode-commons::tool_headlines::tool_activity` — never a raw tool id. Examples:
 `Updating task tracker` (create/list actions read `Creating`/`Reading task tracker`),
 `Running command: cargo check --locked`, `Reading main.rs`, `Searching code for Widget`,
@@ -130,7 +154,9 @@ CLI progress row (`Starting task tracker...`). Unknown tools fall back to `Runni
 MCP names are stripped to their bare tool before humanizing.
 
 `ui.verb_callouts = false` keeps the legacy raw labels (`Running tool: task_tracker`) as an explicit
-opt-out. CLI shimmer detection recognizes these present-continuous
+opt-out. The desktop keeps its localized templates for non-tool activity (thinking, command execution,
+web search, file changes) and MCP calls; the tool phrases themselves are English, matching the
+transcript's completed-row headlines. CLI shimmer detection recognizes these present-continuous
 verbs so `Updating task tracker` animates like the old `Running …` labels.
 
 A command that yields while still running (for example one blocked on another process's Cargo lock)
@@ -145,19 +171,24 @@ ordinary command's card stuck at "running" after the process exited.
 ## Exec-session calls (`write_stdin` and the session readers)
 
 Exec-session calls repeat on every poll or wait of a long command, so their transcript rows stay minimal: the session
-identity plus an explicit wait deadline is the only parameter row shown (`└ Session run-2d5752f2 · wait up to 600s`),
-and the generic stream label is dropped next to it so the header reads `• Wait for command session`, `• Read command
-session`, or `• Send command input` (action-aware: pure waits no longer misrender as sends) instead of appending `Use
-write_stdin output`. A different session, action, turn, or intervening row starts a fresh run. The surviving row
-displays the latest nonblank capture. If an earlier call's capture arrives late, it gets its own row. The CLI coalesces
-the same runs through the shared `vtcode-commons::tool_headlines::session_poll_key` predicate: only the first header
-prints and each follow-up prints a compact progress tick (`└ ×3 · waited 12s`). When inline PTY streaming is active, wait/poll calls instead replace one shared trailing live block as chunks
-arrive, so no per-wait header, tick, or duplicate body is appended; the launch header above identifies the session.
-Headless/non-streamed paths keep the header and body rendering. Failures and diagnostic stream labels always keep their
-header and break the run. The first header keeps the first wait's deadline rather than the latest. Output-token caps,
-yield windows, and the raw stdin payload are not rendered; the model still receives the full arguments and result. A
-still-running session ends with a human hint (`Still running — check again for more output.` / `More output available —
-read the next chunk.`) instead of the model-facing `Reuse next_continue_args` jargon.
+identity plus an explicit wait deadline is the only parameter row shown
+(`└ Session run-2d5752f2 · wait up to 600s`), and the
+generic stream label is dropped next to it so the header reads `• Wait for command session`, `• Read command session`, or
+`• Send command input` (action-aware: pure waits no longer misrender as sends) instead of appending
+`Use write_stdin output`. On the desktop transcript, consecutive waits or polls for the same session collapse
+further into a single row whose title gains a repeat count (`Wait for command session ×7`) and whose detail
+line tracks the latest wait deadline. A different session, action, turn, or intervening row starts a fresh run.
+The surviving row displays the latest nonblank capture. If an earlier call's capture arrives late, it gets its own row.
+The CLI coalesces the same runs through the shared `vtcode-commons::tool_headlines::session_poll_key` predicate:
+only the first header prints and each follow-up prints a compact progress tick (`└ ×3 · waited 12s`, same shared
+format as the desktop `×N` suffix). When inline PTY streaming is active, wait/poll calls instead replace one shared
+trailing live block as chunks arrive, so no per-wait header, tick, or duplicate body is appended; the launch header above
+identifies the session. Headless/non-streamed paths keep the header and body rendering. Failures and diagnostic stream
+labels always keep their header and break the run. The first header keeps the first wait's deadline rather than the latest.
+Output-token caps, yield windows, and the raw stdin payload are not rendered; the model still
+receives the full arguments and result. A still-running session ends with a human hint
+(`Still running — check again for more output.` / `More output available — read the next chunk.`) instead of the
+model-facing `Reuse next_continue_args` jargon.
 
 The captured stdin/stdout body is capped at 10 visible rows, taken from the tail (streaming polls keep the newest
 output — head+tail excerpts are reserved for finished command previews). Overflow shows a trailing
@@ -176,7 +207,8 @@ shown below the row. Diagnostic labels (`error`, `stderr`, `stdout`, `stdio`) su
 lose its failure signal on the header.
 
 `Running` and `Ran` headers show the executed command with its arguments via the shared `command_headline_with_args`
-formatter. CLI expanded headers wrap at shell-aware continuation points with no length cap; compact activity rows, and compact running PTY headers use `command_headline_single_line`, which keeps both
+formatter. CLI expanded headers wrap at shell-aware continuation points with no length cap; single-line desktop
+titles, compact activity rows, and compact running PTY headers use `command_headline_single_line`, which keeps both
 ends of an overly long command. The complete command stays in the tool-output viewer header and Transcript Review.
 
 Command launches (`exec_command`, `unified_exec` action `run`, `run_pty_cmd`) are unaffected: they keep the `Running

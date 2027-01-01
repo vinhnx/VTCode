@@ -97,10 +97,13 @@ pub(crate) async fn emit_plan_ready_events(
     Ok(())
 }
 
-/// Publish a terminally rejected plan draft in the event log.
+/// Publish a terminally rejected plan draft so every runtime surface can show it.
 ///
-/// Terminal rejections render the draft through the transcript renderer only.
-/// Without this, `events.jsonl` carries no trace of the rejected draft. The item id is
+/// Terminal rejections render the draft through the transcript renderer only,
+/// which host runtimes (desktop) never forward: the desktop pump publishes
+/// progress, interactions, and canonical thread events, not transcript lines.
+/// Without this, desktop users see the rejection notice but never the rejected
+/// draft, and `events.jsonl` carries no trace for forensics. The item id is
 /// `{turn_id}-rejected-plan` so consumers can distinguish it from the
 /// approval-ready `{turn_id}-plan` lifecycle; no approval request is emitted.
 pub(crate) fn emit_plan_rejected_events(

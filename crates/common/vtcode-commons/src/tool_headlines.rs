@@ -1,7 +1,16 @@
 //! Shared tool-call headlines and transcript detail lines.
 //!
-//! Callers walk their own payload shapes and converge here for the
-//! humanization, truncation, and fallback rules.
+//! Single home for the display phrases both transcript surfaces render — the
+//! CLI (`src/agent/runloop/unified/tool_summary*`) and the desktop app
+//! (`vtcode-desktop/src/desktop/transcript/`) — so a headline or skip list can
+//! never drift between them. String-based by design (same contract as
+//! [`crate::tracker_title`]): callers walk their own payload shapes and
+//! converge here for the humanization, truncation, and fallback rules.
+//!
+//! Surface composition stays local: the CLI keeps its `(headline, used)`
+//! dispatcher, `MCP ` prefix policy, and TUI renderers; the desktop keeps its
+//! verb categories, single-line collapse, and GPUI renderers. Only the pure
+//! phrase builders live here.
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -419,7 +428,7 @@ pub fn command_headline_with_args(command: &str) -> String {
 }
 
 /// Single-line variant of [`command_headline_with_args`] for one-row slots
-/// (compact activity rows). Both ends survive truncation
+/// (desktop titles and compact activity rows). Both ends survive truncation
 /// so a long command still exposes its distinguishing arguments.
 #[must_use]
 pub fn command_headline_single_line(command: &str, max_len: usize) -> String {
@@ -470,7 +479,7 @@ fn is_script_prefix_only(first_line: &str) -> bool {
 
 /// Session follow-up labels that coalesce into one transcript row per run.
 ///
-/// The renderer collapses consecutive polls and
+/// Both surfaces (CLI renderer, desktop app) collapse consecutive polls and
 /// waits for one session; matching on these consts (never retyped literals)
 /// keeps the run predicate and the row titles in agreement by construction.
 pub(crate) const WAIT_FOR_COMMAND_SESSION: &str = "Wait for command session";
@@ -611,7 +620,7 @@ pub fn verb_callout_headline(tool_name: &str, args: &Value, workspace_root: Opti
 /// Action-aware title for session follow-up calls; `None` falls through to the
 /// argument gist (`run` launches show the command text instead).
 #[must_use]
-pub(crate) fn session_followup_title(name: &str, args: &Value) -> Option<String> {
+pub fn session_followup_title(name: &str, args: &Value) -> Option<String> {
     match name {
         tool_names::SEND_PTY_INPUT => Some("Send command input".to_string()),
         tool_names::READ_PTY_SESSION => Some(READ_COMMAND_SESSION.to_string()),
@@ -631,7 +640,7 @@ pub use activity::{ToolActivity, tool_activity};
 /// Search headline per tool: `code_search` takes the shared describer;
 /// anything else phrases a file search over the first of pattern/query.
 #[must_use]
-pub(crate) fn search_headline(name: &str, args: &Value) -> Option<(String, &'static [&'static str])> {
+pub fn search_headline(name: &str, args: &Value) -> Option<(String, &'static [&'static str])> {
     if name == tool_names::CODE_SEARCH {
         return describe_code_search(args);
     }
@@ -654,7 +663,7 @@ fn headline_basename(args: &Value) -> Option<String> {
 
 /// Full command text from a launch's string or argument-array form.
 #[must_use]
-pub(crate) fn command_text(args: &Value) -> Option<String> {
+pub fn command_text(args: &Value) -> Option<String> {
     let text = if let Some(text) = ["command", "cmd", "raw_command", "bash_command"]
         .iter()
         .filter_map(|key| args.get(key).and_then(Value::as_str))
@@ -731,7 +740,7 @@ fn has_session_input(args: &Value) -> bool {
 /// display choice here at compile time instead of silently inheriting
 /// visibility.
 ///
-/// Conversational surfaces (the CLI transcript) filter
+/// Conversational surfaces (CLI transcript, desktop transcript) filter
 /// through this; forensic surfaces (log viewers, event exports) keep the
 /// complete stream.
 pub use vtcode_exec_events::harness_is_user_visible;

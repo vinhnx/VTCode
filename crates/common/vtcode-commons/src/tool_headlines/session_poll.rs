@@ -1,9 +1,10 @@
 //! Shared session poll/wait run identity for transcript coalescing.
 //!
 //! A long command is polled once per wait round-trip, so one build can
-//! produce a dozen `Wait for command session` headers while it runs. The
-//! transcript collapses consecutive follow-ups for one session into a single
-//! header instead. This module owns the run predicate:
+//! produce a dozen `Wait for command session` headers while it runs. Both
+//! transcript surfaces (CLI renderer, desktop app) collapse consecutive
+//! follow-ups for one session into a single header instead. This module owns
+//! the run predicate so the surfaces can never disagree on what coalesces:
 //! poll-like follow-ups (wait/poll/read) carrying a session id. Launches,
 //! stdin sends, closes, and inspects always keep their own row.
 
@@ -18,8 +19,8 @@ use super::{READ_COMMAND_SESSION, WAIT_FOR_COMMAND_SESSION, lookup_string, sessi
 /// literals) keeps that agreement compile-checked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionPollKey {
-    pub(crate) session_id: String,
-    pub(crate) label: &'static str,
+    pub session_id: String,
+    pub label: &'static str,
 }
 
 /// Extract the coalescing key for a session poll/wait invocation.
@@ -43,7 +44,8 @@ pub fn session_poll_key(tool_name: &str, args: &Value) -> Option<SessionPollKey>
 
 /// Compact progress tick for a follow-up poll/wait (`×3 · waited 12s`).
 ///
-/// The CLI prints one tick line per follow-up. Elapsed
+/// Both surfaces phrase follow-ups identically: the desktop survivor title
+/// suffixes `×N`, and the CLI prints one tick line per follow-up. Elapsed
 /// time under a second is omitted (attempts alone carry fast runs); totals
 /// render rounded to whole seconds.
 #[must_use]

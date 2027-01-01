@@ -2,7 +2,7 @@
 //!
 //! Every goal mutation publishes a [`GoalUpdatedEvent`] through
 //! [`ThreadEvent::GoalUpdated`](crate::ThreadEvent::GoalUpdated) so timeline
-//! consumers (CLI status, session archives) replay typed
+//! consumers (CLI status, desktop goal bar, session archives) replay typed
 //! goal state instead of re-parsing rendered output. `goal: None` signals a
 //! cleared goal; `Some` carries the user-facing surface only — identity,
 //! state, objective, and progress counters. This module is also the canonical
@@ -159,7 +159,7 @@ pub struct GoalUpdatedEvent {
 }
 
 impl GoalSnapshot {
-    /// Compact elapsed label (`17m 11s`).
+    /// Compact elapsed label (`17m 11s`) shared by the CLI and desktop bar.
     #[must_use]
     pub fn elapsed_label(&self) -> String {
         Self::elapsed_label_for(self.elapsed_ms)
@@ -168,8 +168,19 @@ impl GoalSnapshot {
     /// Label for an explicit millisecond count, so live-ticking surfaces can
     /// render wall-clock time past the last snapshot without cloning one.
     #[must_use]
-    pub(crate) fn elapsed_label_for(elapsed_ms: u64) -> String {
+    pub fn elapsed_label_for(elapsed_ms: u64) -> String {
         format_elapsed_ms(elapsed_ms)
+    }
+
+    /// Objective truncated to `max_chars` on a char boundary with a `…`
+    /// suffix when shortened.
+    #[must_use]
+    pub fn short_objective(&self, max_chars: usize) -> String {
+        if self.objective.chars().count() <= max_chars {
+            return self.objective.clone();
+        }
+        let head: String = self.objective.chars().take(max_chars).collect();
+        format!("{}…", head.trim_end())
     }
 
     /// Automatic-turn label (`turn 3/12`, or `turn 3` without a limit);
@@ -331,6 +342,20 @@ mod tests {
         ] {
             assert_eq!(elapsed_tiers(seconds), expected, "{seconds}s");
         }
+    }
+
+    #[test]
+    fn short_objective_truncates_on_char_boundaries() {
+        let short = GoalSnapshot { objective: "Ship it".into(), ..snapshot() };
+        assert_eq!(short.short_objective(60), "Ship it");
+        assert_eq!(short.short_objective(7), "Ship it");
+
+        let accented = GoalSnapshot { objective: "héllo wörld".into(), ..snapshot() };
+        assert_eq!(accented.short_objective(5), "héllo…");
+
+        let emoji = GoalSnapshot { objective: "a😀b".into(), ..snapshot() };
+        assert_eq!(emoji.short_objective(2), "a😀…");
+        assert_eq!(emoji.short_objective(3), "a😀b");
     }
 
     #[test]

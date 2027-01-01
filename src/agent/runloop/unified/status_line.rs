@@ -41,6 +41,8 @@ pub(crate) struct InputStatusState {
     pub(crate) cost_usd: Option<f64>,
     pub(crate) cache_hit_pct: Option<f64>,
     pub(crate) last_balance_refresh: Option<Instant>,
+    /// A submission was accepted and has neither started a turn nor settled.
+    pub(crate) submission_open: bool,
     /// Set to `true` whenever a status-affecting field actually changes.
     /// The interaction loop clears it after a successful status rebuild and
     /// uses it to skip `update_input_status_if_changed` when nothing changed

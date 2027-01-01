@@ -29,13 +29,13 @@ pub struct ConfigReadRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigLayerView {
     /// Origin of this layer (e.g. user, workspace, project).
-    pub(crate) source: ConfigLayerSource,
+    pub source: ConfigLayerSource,
     /// Metadata including name, version, and timestamps.
-    pub(crate) metadata: ConfigLayerMetadata,
+    pub metadata: ConfigLayerMetadata,
     /// Reason this layer was skipped during merging, if disabled.
-    pub(crate) disabled_reason: Option<String>,
+    pub disabled_reason: Option<String>,
     /// Error message if this layer failed to load.
-    pub(crate) error: Option<String>,
+    pub error: Option<String>,
 }
 
 /// Response containing the merged effective configuration and layer details.
@@ -44,11 +44,11 @@ pub struct ConfigReadResponse {
     /// The fully merged configuration as a JSON value.
     pub effective_config: serde_json::Value,
     /// Fingerprint of the merged layer stack for change detection.
-    pub(crate) merged_version: String,
+    pub merged_version: String,
     /// Ordered list of all configuration layers.
-    pub(crate) layers: Vec<ConfigLayerView>,
+    pub layers: Vec<ConfigLayerView>,
     /// Map of config path to the layer that provides its effective value.
-    pub(crate) origins: BTreeMap<String, ConfigLayerMetadata>,
+    pub origins: BTreeMap<String, ConfigLayerMetadata>,
 }
 
 /// The configuration layer target for a write operation.
@@ -113,9 +113,9 @@ pub struct OverrideMetadata {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigWriteResponse {
     pub(crate) merged_version: String,
-    pub(crate) written_layer_version: String,
+    pub written_layer_version: String,
     pub(crate) effective_value: Option<TomlValue>,
-    pub(crate) overridden_metadata: Option<OverrideMetadata>,
+    pub overridden_metadata: Option<OverrideMetadata>,
 }
 
 /// Request to clear one configuration layer.
@@ -210,6 +210,26 @@ impl ConfigService {
         let kept: TomlValue = toml::from_str(&ConfigManager::merge_repository_config_edit("", edit)?)
             .context("Failed to parse the repository form of a configuration edit")?;
         Ok(kept == *edit)
+    }
+
+    /// Resolve the layer that can store `value` at `path`: the requested one,
+    /// or the user layer when repository files may not hold the setting.
+    pub fn storage_target(
+        workspace: &Path,
+        target: ConfigWriteTarget,
+        path: &str,
+        value: &TomlValue,
+    ) -> Result<ConfigWriteTarget> {
+        if !target_is_repository_controlled(target, &Self::resolve_target_path(workspace, &target)?) {
+            return Ok(target);
+        }
+        let mut edit = TomlValue::Table(toml::Table::new());
+        apply_write(&mut edit, path, value, ConfigWriteStrategy::Replace)?;
+        Ok(if Self::repository_accepts(&edit)? {
+            target
+        } else {
+            ConfigWriteTarget::User
+        })
     }
 
     /// Edit one configuration file in place.

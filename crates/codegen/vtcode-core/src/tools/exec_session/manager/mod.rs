@@ -270,7 +270,7 @@ impl ExecSessionManager {
     /// skipped, so a zero count cannot be mistaken for proven idle.
     /// Returns `(sessions, truncated)` where `truncated` means more live
     /// sessions exist beyond `cap`.
-    pub(crate) async fn in_progress_exec_sessions_checked(&self, cap: usize) -> Result<(Vec<VTCodeExecSession>, bool)> {
+    pub async fn in_progress_exec_sessions_checked(&self, cap: usize) -> Result<(Vec<VTCodeExecSession>, bool)> {
         if cap == 0 {
             return Ok((Vec::new(), false));
         }

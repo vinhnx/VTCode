@@ -181,6 +181,15 @@ impl<'a> SpooledOutputReference<'a> {
         vtcode_commons::tool_intent::is_tool_output_spool_path(path, true)
     }
 
+    /// Return whether `path` names a direct child spool file rather than the
+    /// spool directory itself. Read-file and replay consumers require this
+    /// stricter shape; shell search commands may intentionally target the
+    /// directory through [`Self::recognizes_path`].
+    #[must_use]
+    pub fn recognizes_file_path(path: &Path) -> bool {
+        vtcode_commons::tool_intent::is_tool_output_spool_path(path, false)
+    }
+
     #[must_use]
     pub fn from_value(value: &'a Value) -> Option<Self> {
         let spool_path = value

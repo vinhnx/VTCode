@@ -4,6 +4,7 @@ import { Player } from "./player";
 import { BLINK, revertCommand, stateAt, testSpans, type ReplayState } from "./replay";
 import type { Session } from "./session";
 import type { Sound } from "./sound";
+import type { Spotlight } from "./spotlight";
 
 const TURN_NAMES = ["Run the tests", "Fix slugify", "Add a test"];
 const ICONS = {
@@ -19,6 +20,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 interface FilmOptions {
   readonly session: Session;
   readonly sound: Sound;
+  readonly spotlight: Spotlight<Player>;
   /** Draws the window for a state. `caretOn` is the blink of the cursor. */
   readonly render: (state: ReplayState, caretOn: boolean) => void;
   /** Class of the input the opening close-up frames. */
@@ -27,7 +29,7 @@ interface FilmOptions {
 
 /** One window with its camera, timeline and controls. Returns a function that refreshes the sound button. */
 export function film(root: HTMLElement, options: FilmOptions): { player: Player; showSound: () => void } {
-  const { session, sound, render } = options;
+  const { session, sound, spotlight, render } = options;
   const win = part(root, "win");
   const input = part(root, options.input);
 
@@ -101,7 +103,10 @@ export function film(root: HTMLElement, options: FilmOptions): { player: Player;
   const player = new Player(session.duration, draw, (playing) => {
     setIcon(playButton, playing ? "pause" : "play", playing ? "Pause" : "Play");
     root.classList.toggle("playing", playing);
-    if (playing) showCommand("");
+    if (playing) {
+      showCommand("");
+      spotlight.started(player);
+    } else if (player.at >= player.duration && !player.loop) spotlight.ended(player);
   });
 
   function showLoop(): void {
@@ -110,7 +115,10 @@ export function film(root: HTMLElement, options: FilmOptions): { player: Player;
   }
   showLoop();
 
-  playButton.addEventListener("click", () => player.toggle());
+  playButton.addEventListener("click", () => {
+    player.toggle();
+    if (!player.playing) spotlight.hold(player);
+  });
   loopButton.addEventListener("click", () => {
     player.loop = !player.loop;
     showLoop();
@@ -118,6 +126,7 @@ export function film(root: HTMLElement, options: FilmOptions): { player: Player;
   soundButton.addEventListener("click", () => sound.toggle());
   range.addEventListener("input", () => {
     showCommand("");
+    spotlight.hold(player);
     player.seek(Number(range.value));
   });
 
@@ -127,6 +136,7 @@ export function film(root: HTMLElement, options: FilmOptions): { player: Player;
     turn.title = `Go to the end of turn ${index + 1}`;
     turn.addEventListener("click", () => {
       const back = end < player.at;
+      spotlight.hold(player);
       player.travel(end, !reducedMotion.matches);
       showCommand(back ? revertCommand(index + 1) : "");
     });

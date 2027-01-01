@@ -3,8 +3,9 @@
 The landing page at <https://vinhnx.github.io/VTCode/>. The [WebMCP editor](../webmcp/README.md) is published below
 it, at `/VTCode/webmcp/`, by [webmcp.yml](../../.github/workflows/webmcp.yml).
 
-The video in the hero replays a recorded run. It is a copy of the real terminal built in HTML and CSS, not a video
-file. Its playhead can be dragged both ways, it plays only while in view, and `?t=<ms>` freezes any frame.
+Two videos replay one recorded run: the macOS app in the hero, and the terminal in its own section. Both are copies of
+the real windows built in HTML and CSS, not video files. Each playhead can be dragged both ways, only the video in
+view plays, and `?t=<ms>` freezes any frame.
 
 ## Develop
 
@@ -30,10 +31,10 @@ bun scripts/prepare-session.ts --workspace <project-dir> --version <vtcode-versi
 The script shortens waits, keeps a message repeated back to back once, and stops if a turn did not complete, a command
 has no `tool_output` event (empty output is fine), or the text looks private (home paths, emails, keys). Patterns cannot
 catch everything: read the result and look at new images before you commit them. Text is not otherwise rewritten. The
-turn names on the timeline are in `src/film.ts`. The model name in the window is a label in `index.html`, not the
+turn names on the timeline are in `src/film.ts`. The model name in both windows is a label in `index.html`, not the
 model that made the recording.
 
-`public/still.jpg` is a 1200x630 capture of the finished frame, for visitors without JavaScript. Retake it with
+`public/still.jpg` is a 1200x630 capture of the finished Mac app frame, for visitors without JavaScript. Retake it with
 the recording.
 
 ## Retake the share card

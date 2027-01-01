@@ -22,6 +22,34 @@ Install the Xcode command line tools for the linker and the macOS SDK:
 xcode-select --install
 ```
 
+The pinned `gpui-kit` build enables both `font-kit` and `runtime_shaders` on `gpui_platform`. Text drawing is
+therefore on, and shaders compile when the renderer starts instead of at build time. A Cargo build of the desktop
+app does not invoke `metal` or `metallib`, so full Xcode is not required today; local builds succeed with the Metal
+Toolchain component absent. Desktop build and runtime requirements live in
+[Desktop workspace system requirements](./desktop-workspace.md#system-requirements). Keep the minimum-version
+numbers separate: the desktop floor is macOS 15, upstream GPUI's shader target is macOS 12, and the CLI release
+deployment target is `11.0` in `scripts/build-and-upload-binaries.sh`. Neither smaller number lowers the desktop
+floor.
+
+If a future dependency change reintroduces build-time shader compilation and the build fails invoking `metal` or
+`metallib`, first check which developer directory is selected with `xcode-select --print-path`. The standalone
+command line tools do not include the Metal compiler. When the path does not point at a full Xcode installation,
+install full Xcode, select it, accept the license, and verify the Metal tools:
+
+```sh
+sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -license accept
+xcrun --sdk macosx metal --version
+xcrun --sdk macosx --find metallib
+```
+
+If full Xcode is selected but `metal` still fails, install the Metal Toolchain when your Xcode version ships it
+separately. Run `xcodebuild -runFirstLaunch` first if Xcode setup has not finished, then retry the download:
+
+```sh
+xcodebuild -downloadComponent MetalToolchain
+```
+
 ## Windows Source Builds
 
 Install **Desktop development with C++** in Visual Studio or in Build Tools for Visual Studio, with the MSVC
@@ -54,6 +82,11 @@ minimum runtime version. CI `platform-smoke` runs on `windows-latest` server ima
 Windows, so treat Windows 10-only behavior as best-effort. Run Cargo commands in Developer PowerShell. The
 `scripts/` gates are bash; run them from Git Bash or WSL.
 
+The GPUI desktop app is macOS-only: `vtcode-desktop` on other platforms prints a message and exits 1. GPUI's
+Windows notes (Direct3D 11, Windows SDK `fxc.exe` shader compilation for native release builds with a
+`GPUI_FXC_PATH` fallback, and `font-kit` having no effect because text uses DirectWrite) apply only if a Windows
+desktop build is added.
+
 ## Linux Source Builds
 
 The canonical Linux build environment is `Dockerfile.build`. On Debian or Ubuntu it reduces to:
@@ -64,7 +97,15 @@ sudo apt-get install -y build-essential pkg-config
 
 If the linker reports a missing system library, match the library name in the error to its development package
 and install that package, not the runtime package, because only the development package ships the headers,
-`pkg-config` metadata, and linker files.
+`pkg-config` metadata, and linker files. GPUI's Linux libraries
+(Fontconfig, Wayland, XCB, Vulkan loader) are not needed today: the desktop crate's dependencies are macOS-only,
+so its Linux build is a dependency-free stub, and no other crate uses GPUI.
+
+If the desktop app gains Linux support, the pinned `gpui-kit` graph already enables both the `wayland` and `x11`
+`gpui_platform` features, where upstream enables neither by default. Backend selection follows `WAYLAND_DISPLAY`
+when set and nonempty, otherwise `DISPLAY`, with no retry of the other backend when the selected display is
+unreachable. Native file dialogs additionally need `xdg-desktop-portal` with a portal backend for the session.
+Install the distribution's development packages from the GPUI Linux guide at that point.
 
 ## Dev Container (Optional)
 
@@ -201,3 +242,10 @@ cargo doc --workspace --no-deps --document-private-items
   - Run `vtcode login <provider>` for OAuth/managed-auth providers (copilot, openai, openrouter).
 - Script permissions:
   - Run `chmod +x scripts/*.sh`
+- Desktop text lays out but draws no glyphs on macOS:
+  - The fallback text system is active because `font-kit` is off. The pinned `gpui-kit` graph enables it on
+    `gpui_platform`; verify with `cargo tree -p vtcode-desktop --edges normal -i gpui-pre-platform` and restore
+    the feature if a dependency bump dropped it.
+- `vtcode-desktop` exits immediately on Linux or Windows:
+  - By design. The desktop app is macOS-only and prints a message on other platforms instead of opening a window.
+    Use the `vtcode` CLI there.

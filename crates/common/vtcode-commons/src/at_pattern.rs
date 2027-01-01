@@ -1,7 +1,8 @@
 //! Utilities for parsing @ symbol patterns in user input
 //!
 //! [`find_at_patterns`] reads finished prompts; [`file_reference_at`] finds the
-//! reference being typed, which opens the `@` file picker.
+//! reference being typed, which opens the `@` file picker. The CLI and the
+//! desktop app share both, so a token means the same thing on either surface.
 
 use std::ops::Range;
 

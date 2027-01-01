@@ -1,22 +1,33 @@
+import { desktop } from "./desktop";
 import { byId, part } from "./dom";
 import { film } from "./film";
 import { flash } from "./flash";
+import type { Player } from "./player";
 import { cuesFor } from "./replay";
 import type { Session } from "./session";
 import recorded from "./session.json";
 import { Sound } from "./sound";
+import { Spotlight } from "./spotlight";
 import { terminal } from "./tui";
 
 const session = recorded as Session;
 const sound = new Sound(cuesFor(session));
+const spotlight = new Spotlight<Player>();
+const shared = { session, sound, spotlight };
 
-const root = byId("tui");
-const { player, showSound } = film(root, {
-  session, sound, render: terminal(part(root, "term"), session), input: "t-input",
-});
+const app = byId("app");
+const tui = byId("tui");
+const films = [
+  { root: app, ...film(app, {
+    ...shared, render: desktop(part(app, "desk")), input: "d-draft",
+  }) },
+  { root: tui, ...film(tui, {
+    ...shared, render: terminal(part(tui, "term"), session), input: "t-input",
+  }) },
+];
 
-sound.changed = showSound;
-showSound();
+sound.changed = () => films.forEach(({ showSound }) => showSound());
+sound.changed();
 // Browsers keep a page silent until the visitor acts, so the first click or key anywhere starts the sound. The sound
 // buttons do that themselves.
 const unlock = ({ target }: Event): void => {
@@ -26,15 +37,24 @@ for (const type of ["pointerdown", "click", "keydown"]) document.addEventListene
 
 const requested = new URLSearchParams(location.search).get("t");
 const frozen = requested === null || requested === "" ? Number.NaN : Number(requested);
-if (Number.isFinite(frozen)) player.seek(frozen);
+if (Number.isFinite(frozen)) {
+  for (const { player } of films) {
+    spotlight.hold(player);
+    player.seek(frozen);
+  }
+}
 
-// The video plays while it is in view. One taller than the screen counts as fully in view when it fills the screen.
+// The video in view plays. One taller than the screen counts as fully in view when it fills the screen.
 const watcher = new IntersectionObserver((entries) => {
-  for (const { intersectionRatio, intersectionRect, rootBounds } of entries) {
-    player.seen(Math.max(intersectionRatio, rootBounds ? intersectionRect.height / rootBounds.height : 0));
+  for (const { target, intersectionRatio, intersectionRect, rootBounds } of entries) {
+    const player = films.find(({ root }) => root === target)?.player;
+    if (!player) continue;
+    const share = Math.max(intersectionRatio, rootBounds ? intersectionRect.height / rootBounds.height : 0);
+    player.setVisible(share > 0);
+    spotlight.seen(player, share);
   }
 }, { threshold: Array.from({ length: 21 }, (_, step) => step / 20) });
-watcher.observe(root);
+for (const { root } of films) watcher.observe(root);
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
   // A button with an icon keeps it: only its words change. Its width holds still while they do,

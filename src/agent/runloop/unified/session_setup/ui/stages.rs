@@ -42,6 +42,7 @@ impl<'a> UiWaiter<'a> {
                     session_id: self.exit_context.session_id,
                     config: self.exit_context.config,
                     full_auto: self.exit_context.full_auto,
+                    terminal_enabled: self.exit_context.terminal_enabled,
                     started: self.exit_context.started,
                 };
                 crate::agent::runloop::unified::stop_requests::finish_initialization_exit(
@@ -148,8 +149,9 @@ pub(super) enum TerminalSetupFlow {
 pub(super) async fn configure_terminal_and_tasks(
     waiter: &mut UiWaiter<'_>,
     session: &mut InlineSession,
+    terminal_enabled: bool,
     skip_confirmations: bool,
-    live_handles: Arc<crate::agent::runloop::unified::stop_requests::LiveHandles>,
+    goal_handle_slot: Option<crate::agent::runloop::unified::stop_requests::StopHandleSlot>,
     steering_sender: Option<UnboundedSender<SteeringMessage>>,
     settings_event_receiver: tokio::sync::mpsc::UnboundedReceiver<vtcode_ui::tui::app::InlineEvent>,
     live_action_receiver: tokio::sync::mpsc::UnboundedReceiver<LiveAction>,
@@ -162,7 +164,7 @@ pub(super) async fn configure_terminal_and_tasks(
     vt_cfg: Option<&VTCodeConfig>,
     session_state: &SessionState,
 ) -> TerminalSetupFlow {
-    if !is_tui_mode() {
+    if terminal_enabled && !is_tui_mode() {
         set_tui_mode(true);
     }
 
@@ -170,20 +172,26 @@ pub(super) async fn configure_terminal_and_tasks(
     // exec manager and continue wiring session state into the live session.
     // Drain the palette probe after spawn so a silent terminal cannot delay
     // the first frame. Theme/palette settle here before the first model turn.
-    let Some(()) = waiter.wait(session, crate::agent::probe::await_terminal_palette_probe()).await else {
-        return TerminalSetupFlow::Exit;
-    };
-    set_global_terminal_focused(true);
+    if terminal_enabled {
+        let Some(()) = waiter.wait(session, crate::agent::probe::await_terminal_palette_probe()).await else {
+            return TerminalSetupFlow::Exit;
+        };
+    }
+
+    if terminal_enabled {
+        set_global_terminal_focused(true);
+    }
     if skip_confirmations {
         session.set_skip_confirmations(true);
     }
 
+    let live_action_handles = goal_handle_slot.clone();
     let busy_quit = active_quit::BusyQuit::new(
         Arc::clone(waiter.ctrl_c_state),
         Arc::clone(waiter.ctrl_c_notify),
-        live_handles.clone(),
+        goal_handle_slot.clone(),
     );
-    let busy_goal = active_goal::BusyGoal::new(live_handles.clone(), steering_sender, Arc::clone(waiter.ctrl_c_state));
+    let busy_goal = active_goal::BusyGoal::new(goal_handle_slot, steering_sender, Arc::clone(waiter.ctrl_c_state));
     let settings_task_guard = BackgroundTaskGuard::new(tokio::spawn(active_settings::run(
         settings_event_receiver,
         settings_sender,
@@ -242,7 +250,11 @@ pub(super) async fn configure_terminal_and_tasks(
     let highlight_config = vt_cfg.as_ref().map(|cfg| cfg.syntax_highlighting.clone()).unwrap_or_default();
 
     transcript::set_inline_handle(Arc::new(handle.clone()));
-    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), highlight_config);
+    let mut renderer = if terminal_enabled {
+        AnsiRenderer::with_inline_ui(handle.clone(), highlight_config)
+    } else {
+        AnsiRenderer::with_inline_ui_silent(handle.clone(), highlight_config)
+    };
     if let Some(emitter) = waiter.exit_context.emitter {
         renderer.set_diagnostic_sink(emitter.diagnostic_sink());
     }
@@ -262,7 +274,8 @@ pub(super) async fn configure_terminal_and_tasks(
         live_action_receiver,
         live_actions::LiveActionContext {
             handle: handle.clone(),
-            handles: live_handles,
+            state: Arc::clone(waiter.ctrl_c_state),
+            handles: live_action_handles,
             settings: settings_snapshot.clone(),
             workspace: config.workspace.clone(),
             display_mode,

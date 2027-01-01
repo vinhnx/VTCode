@@ -1,5 +1,3 @@
-#[path = "slash_commands/arguments.rs"]
-pub(crate) mod arguments;
 #[path = "slash_commands/dispatch.rs"]
 mod dispatch;
 #[path = "slash_commands/flags.rs"]

@@ -207,7 +207,7 @@ impl ToolEmbeddingIndex {
     /// - Term frequency: how often the query term appears in the tool's text
     /// - Inverse document frequency: rare terms score higher
     /// - Field boost: name matches score higher than description matches
-    pub(crate) fn search(&self, query: &str, max_results: usize) -> Vec<ToolSearchResult> {
+    pub fn search(&self, query: &str, max_results: usize) -> Vec<ToolSearchResult> {
         if max_results == 0 {
             return Vec::new();
         }
@@ -272,7 +272,7 @@ impl ToolEmbeddingIndex {
             .collect()
     }
 
-    pub(crate) fn epoch(&self) -> u64 {
+    pub fn epoch(&self) -> u64 {
         self.epoch
     }
 }

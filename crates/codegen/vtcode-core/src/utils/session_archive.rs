@@ -31,7 +31,10 @@ pub use self::archive::SessionArchive;
 pub(crate) use self::identifier::generate_unique_archive_path;
 pub use self::identifier::{generate_session_archive_identifier, reserve_session_archive_identifier};
 pub(crate) use self::query::resolve_sessions_dir_for_archive_writes;
-pub use self::query::{find_session_by_identifier, list_recent_sessions, list_recent_sessions_in_workspace};
+pub use self::query::{
+    delete_session_archive, find_session_by_identifier, list_recent_session_summaries_in_workspace,
+    list_recent_sessions, list_recent_sessions_in_workspace, sessions_dir,
+};
 #[cfg(test)]
 pub(crate) use self::retention::{SessionRetentionLimits, apply_session_retention_with_limits};
 #[cfg(test)]
@@ -41,7 +44,7 @@ pub(crate) use self::transcript::clean_transcript_lines;
 
 pub use self::message::SessionMessage;
 pub use self::metadata::{
-    SessionArchiveMetadata, SessionContinuationExhaustionReason, SessionContinuationMetadata,
+    SessionArchiveMetadata, SessionAttention, SessionContinuationExhaustionReason, SessionContinuationMetadata,
     SessionContinuationRecommendedAction, SessionForkMode,
 };
 
@@ -52,8 +55,8 @@ pub(crate) use self::settings::{
     override_sessions_dir_for_tests, session_history_settings, set_test_env_override_path,
 };
 pub use self::snapshot::{
-    SessionListing, SessionProgress, SessionProgressArgs, SessionProgressPersistenceStatus, SessionSnapshot,
-    VerifiedSessionArchiveIdentifier, session_listing_matches_workspace, session_workspace_path,
+    SessionArchiveSummary, SessionListing, SessionProgress, SessionProgressArgs, SessionProgressPersistenceStatus,
+    SessionSnapshot, VerifiedSessionArchiveIdentifier, session_listing_matches_workspace, session_workspace_path,
 };
 
 const SESSION_FILE_PREFIX: &str = "session";

@@ -22,7 +22,7 @@ pub fn file_operation_action_is(args: &Value, expected: &str) -> bool {
     action_matches(file_operation_action(args), expected)
 }
 
-pub(crate) fn file_operation_action_in(args: &Value, expected: &[&str]) -> bool {
+pub fn file_operation_action_in(args: &Value, expected: &[&str]) -> bool {
     action_matches_any(file_operation_action(args), expected)
 }
 
@@ -30,16 +30,16 @@ pub fn command_session_action_is(args: &Value, expected: &str) -> bool {
     action_matches(command_session_action(args), expected)
 }
 
-pub(crate) fn command_session_action_in(args: &Value, expected: &[&str]) -> bool {
+pub fn command_session_action_in(args: &Value, expected: &[&str]) -> bool {
     action_matches_any(command_session_action(args), expected)
 }
 
 /// Return the explicit action requested through the consolidated MCP tool.
-pub(crate) fn mcp_action(args: &Value) -> Option<&str> {
+pub fn mcp_action(args: &Value) -> Option<&str> {
     args.get("action").and_then(Value::as_str)
 }
 
-pub(crate) fn mcp_action_is(args: &Value, expected: &str) -> bool {
+pub fn mcp_action_is(args: &Value, expected: &str) -> bool {
     action_matches(mcp_action(args), expected)
 }
 

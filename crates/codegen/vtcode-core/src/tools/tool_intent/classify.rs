@@ -15,7 +15,7 @@ use crate::tools::tool_intent::types::{ToolBehavior, ToolIntent, ToolMutationMod
 /// Returns the subset of actions that are allowed for a multi-action tool
 /// when planning mode is active. Returns `None` for tools that are not
 /// multi-action or have no action-level restrictions.
-pub(crate) fn planning_allowed_actions(tool_name: &str) -> Option<&'static [&'static str]> {
+pub fn planning_allowed_actions(tool_name: &str) -> Option<&'static [&'static str]> {
     match tool_name {
         tools::UNIFIED_FILE => Some(&["read"]),
         tools::UNIFIED_EXEC => Some(&["run", "poll", "wait", "list", "inspect", "continue"]),
@@ -24,7 +24,7 @@ pub(crate) fn planning_allowed_actions(tool_name: &str) -> Option<&'static [&'st
     }
 }
 
-pub(crate) fn builtin_tool_behavior(tool_name: &str) -> Option<ToolBehavior> {
+pub fn builtin_tool_behavior(tool_name: &str) -> Option<ToolBehavior> {
     builtin_tool_behavior_canonical(tool_name)
 }
 
@@ -39,7 +39,7 @@ pub fn is_parallel_safe_call(tool_name: &str, args: &Value) -> bool {
 /// args — a second shell parse for command payloads. The command-run
 /// branch still re-parses: parallel safety for command sessions is a separate
 /// predicate from the read-only intent.
-pub(crate) fn is_parallel_safe_call_with_intent(tool_name: &str, args: &Value, intent: &ToolIntent) -> bool {
+pub fn is_parallel_safe_call_with_intent(tool_name: &str, args: &Value, intent: &ToolIntent) -> bool {
     if matches!(tool_name, tools::EXEC_COMMAND | tools::UNIFIED_EXEC) && is_command_run_tool_call(tool_name, args) {
         return is_parallel_safe_command_session_command(args);
     }

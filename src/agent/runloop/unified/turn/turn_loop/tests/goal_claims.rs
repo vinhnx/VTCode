@@ -1,9 +1,9 @@
 use super::*;
-use crate::agent::runloop::slash_commands::arguments::GoalSlashCommand;
 use crate::agent::runloop::unified::turn::session::slash_commands::{
     GoalOverrideConsent, SharedGoalTracker, commit_goal_command,
 };
 use vtcode_core::core::agent::steering::{FollowUpSteer, SteeringMessage};
+use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 
 /// Answers every request with the next scripted reply; the last one repeats.
 #[derive(Clone)]

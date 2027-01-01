@@ -1,7 +1,7 @@
 //! Prompt-boundary helpers for MCP-provided metadata.
 
 /// Maximum encoded body size for an MCP tool description shown to a model.
-pub(crate) const MAX_UNTRUSTED_MCP_DESCRIPTION_BYTES: usize = 16 * 1024;
+pub const MAX_UNTRUSTED_MCP_DESCRIPTION_BYTES: usize = 16 * 1024;
 
 /// Maximum characters of server-provided MCP description text shown to a
 /// model in discovery/catalog summaries. The 16 KiB fence bound above is a

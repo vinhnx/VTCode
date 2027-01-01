@@ -66,8 +66,7 @@ impl<K: Eq + Hash> PermissionCache<K> {
     }
 
     /// Clear all cached permissions
-    #[cfg(test)]
-    pub(crate) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.grants.clear();
     }
 

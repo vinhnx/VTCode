@@ -396,7 +396,8 @@ fn tracker_progress_counts(val: &Value) -> Option<(usize, usize)> {
     Some((completed, total))
 }
 
-/// Humanize generated tracker titles.
+/// Humanize generated tracker titles; shared with the desktop Tasks viewer
+/// through `vtcode_commons::tracker_title`.
 pub(crate) fn humanize_tracker_title(raw: &str) -> String {
     vtcode_commons::tracker_title::humanize_tracker_title(raw)
 }
@@ -418,7 +419,7 @@ pub(crate) fn tracker_panel_metadata(val: &Value) -> Option<TaskPanelMetadata> {
 }
 
 /// Descriptive header title: never surface a generated plan codename. Title
-/// rules live in `vtcode_commons::tracker_title`; this
+/// rules live in `vtcode_commons::tracker_title` (shared with desktop); this
 /// wrapper only walks the tool payload into plain strings.
 fn resolve_tracker_title(val: &Value, fallback_default: &str) -> String {
     let raw = val

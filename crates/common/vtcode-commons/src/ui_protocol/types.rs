@@ -151,22 +151,63 @@ pub enum ThinkingBlockState {
 }
 
 /// How much routine agent-internal failure chatter reaches the interactive
-/// transcript.
+/// transcript. Canonical owner shared by config, the TUI renderer, and the
+/// desktop transcript so the three surfaces cannot drift.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum CommunicationStyle {
+    /// Routine agent-internal failures stay in Transcript Review/logs while
+    /// user-direct command failures and user-actionable incidents stay visible.
+    #[default]
+    Balanced,
     /// `Balanced`, plus user-direct command failures collapse to one status
     /// line with the complete capture behind the viewer affordance.
     Quiet,
     /// Show every diagnostic, as before filtering existed.
     Verbose,
-    /// Routine agent-internal failures stay in Transcript Review/logs while
-    /// user-direct command failures and user-actionable incidents stay visible.
-    /// Unknown styles added by future versions read as this one.
-    #[default]
+    /// Catch-all for unknown styles added by future versions.
     #[serde(other)]
-    Balanced,
+    Unknown,
+}
+
+impl CommunicationStyle {
+    /// Parse a user- or protocol-supplied style name. Unknown values resolve
+    /// to [`CommunicationStyle::Unknown`] (never an error) so a newer service
+    /// cannot break an older client; callers map it via [`CommunicationStyle::resolve`].
+    #[must_use]
+    pub fn parse(value: &str) -> Self {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "balanced" => Self::Balanced,
+            "quiet" => Self::Quiet,
+            "verbose" => Self::Verbose,
+            _ => Self::Unknown,
+        }
+    }
+
+    /// Effective style after resolving the forward-compat placeholder to the
+    /// current default. Every visibility decision must go through this so an
+    /// unknown future value degrades to `Balanced`, never to silence or noise.
+    #[must_use]
+    pub fn resolve(self) -> Self {
+        match self {
+            Self::Unknown => Self::Balanced,
+            resolved => resolved,
+        }
+    }
+
+    /// Wire name for the desktop protocol projection. Exact (including
+    /// `"unknown"`) so the desktop's [`CommunicationStyle::parse`] plus
+    /// [`CommunicationStyle::resolve`] stays the single fallback point.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Balanced => "balanced",
+            Self::Quiet => "quiet",
+            Self::Verbose => "verbose",
+            Self::Unknown => "unknown",
+        }
+    }
 }
 
 /// Wizard modal behavior variant.
@@ -434,14 +475,19 @@ impl PlanContent {
 // App icon preference
 // ---------------------------------------------------------------------------
 
-/// Selected artwork of the terminal tab icon (`ui.app_icon`).
+/// Selected application-icon artwork, shared by the desktop Dock/bundle icon
+/// picker and the CLI terminal tab icon (`ui.app_icon`).
 ///
 /// `Dynamic` (default) follows the active light/dark mode, while
-/// `Light`/`Dark`/`Clear`/`Tinted` pin one artwork.
+/// `Light`/`Dark`/`Clear`/`Tinted` pin one artwork. `Unknown` is the serde
+/// catch-all for values added by future versions and behaves like `Dynamic`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum AppIconPreference {
+    /// Follow the active light/dark mode (default).
+    #[default]
+    Dynamic,
     /// Always use the light-mode artwork.
     Light,
     /// Always use the dark-mode artwork.
@@ -450,22 +496,20 @@ pub enum AppIconPreference {
     Clear,
     /// Always use the tinted (monochrome slate) artwork.
     Tinted,
-    /// Follow the active light/dark mode (default). Unknown values added by
-    /// future versions read as this one.
-    #[default]
+    /// Catch-all for unknown values added by future versions.
     #[serde(other)]
-    Dynamic,
+    Unknown,
 }
 
 impl AppIconPreference {
-    /// Selectable variants, in display order.
+    /// Selectable variants, in picker order. `Unknown` is never offered.
     pub const ALL: [Self; 5] = [Self::Dynamic, Self::Light, Self::Dark, Self::Clear, Self::Tinted];
 
     /// Canonical persisted id.
     #[must_use]
     pub const fn id(self) -> &'static str {
         match self {
-            Self::Dynamic => "dynamic",
+            Self::Dynamic | Self::Unknown => "dynamic",
             Self::Light => "light",
             Self::Dark => "dark",
             Self::Clear => "clear",
@@ -473,12 +517,24 @@ impl AppIconPreference {
         }
     }
 
-    /// Resolve to the concrete pinned artwork: `Dynamic` follows the
+    /// Parse a persisted id; missing or unknown values fall back to `Dynamic`.
+    #[must_use]
+    pub fn from_id(id: Option<&str>) -> Self {
+        match id.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+            Some("light") => Self::Light,
+            Some("dark") => Self::Dark,
+            Some("clear") => Self::Clear,
+            Some("tinted") => Self::Tinted,
+            _ => Self::Dynamic,
+        }
+    }
+
+    /// Resolve to the concrete pinned artwork: `Dynamic`/`Unknown` follow the
     /// given UI mode, while explicit variants pin their own art.
     #[must_use]
     pub const fn resolve(self, dark_mode: bool) -> Self {
         match self {
-            Self::Dynamic => {
+            Self::Dynamic | Self::Unknown => {
                 if dark_mode {
                     Self::Dark
                 } else {
@@ -514,6 +570,30 @@ mod tests {
     }
 
     #[test]
+    fn app_icon_ids_round_trip_through_from_id() {
+        for variant in AppIconPreference::ALL {
+            assert_eq!(AppIconPreference::from_id(Some(variant.id())), variant, "{}", variant.id());
+        }
+        assert_eq!(AppIconPreference::from_id(None), AppIconPreference::Dynamic);
+    }
+
+    #[test]
+    fn app_icon_from_id_is_forgiving_about_case_and_whitespace() {
+        assert_eq!(AppIconPreference::from_id(Some(" Light ")), AppIconPreference::Light);
+        assert_eq!(AppIconPreference::from_id(Some("DARK")), AppIconPreference::Dark);
+        assert_eq!(AppIconPreference::from_id(Some("DYNAMIC")), AppIconPreference::Dynamic);
+        assert_eq!(AppIconPreference::from_id(Some(" Clear ")), AppIconPreference::Clear);
+        assert_eq!(AppIconPreference::from_id(Some("TINTED")), AppIconPreference::Tinted);
+    }
+
+    #[test]
+    fn app_icon_from_id_falls_back_to_dynamic_for_unknown_or_empty() {
+        for raw in ["", "   ", "twilight", "bright", "dynamic-v2"] {
+            assert_eq!(AppIconPreference::from_id(Some(raw)), AppIconPreference::Dynamic, "{raw:?}");
+        }
+    }
+
+    #[test]
     fn app_icon_resolve_pins_explicit_variants_and_follows_mode_for_dynamic() {
         for dark_mode in [false, true] {
             for pinned in [
@@ -530,6 +610,7 @@ mod tests {
                 AppIconPreference::Light
             };
             assert_eq!(AppIconPreference::Dynamic.resolve(dark_mode), expected);
+            assert_eq!(AppIconPreference::Unknown.resolve(dark_mode), expected);
         }
     }
 
@@ -540,10 +621,11 @@ mod tests {
         assert_eq!(serde_json::from_str::<AppIconPreference>("\"tinted\"").unwrap(), AppIconPreference::Tinted);
         assert_eq!(
             serde_json::from_str::<AppIconPreference>("\"future-variant\"").unwrap(),
-            AppIconPreference::Dynamic
+            AppIconPreference::Unknown
         );
         assert_eq!(serde_json::to_string(&AppIconPreference::Dynamic).unwrap(), "\"dynamic\"");
         assert_eq!(serde_json::to_string(&AppIconPreference::Clear).unwrap(), "\"clear\"");
         assert_eq!(serde_json::to_string(&AppIconPreference::Tinted).unwrap(), "\"tinted\"");
+        assert_eq!(AppIconPreference::Unknown.id(), "dynamic");
     }
 }

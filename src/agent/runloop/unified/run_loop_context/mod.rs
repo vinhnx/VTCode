@@ -258,6 +258,8 @@ pub(crate) struct HarnessTurnState {
     pub stop_hook_active: bool,
     /// The goal this turn works on, and how its stop claims were answered.
     pub(crate) goal: TurnGoal,
+    /// Sites the user let the agent control in this turn. They end with it.
+    pub approved_browser_origins: std::collections::HashSet<String>,
     pub seen_task_tracker_create_signatures: HashSet<String>,
     pub recently_written_files: HashSet<String>,
     /// Whether the first-notice wall-clock-exhaustion policy message has been

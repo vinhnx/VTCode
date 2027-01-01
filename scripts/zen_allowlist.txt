@@ -69,6 +69,7 @@ vtcode-core/src/marketplace/testing.rs:129 | test-helper oracle: plugin count ro
 # assertions on, so these are deliberate crash-loud invariant checks, not
 # recoverable failures; each is established by adjacent control flow.
 vtcode-config/src/loader/manager/repository.rs:18 | symlink metadata already resolved to a file
+vtcode-desktop-protocol/src/interaction_registry.rs:21 | duplicate identity checked before insertion
 src/agent/runloop/unified/settings_interactive/path.rs:83 | cursor advanced only past a `[` byte
 
 # Initialization-ordering invariants.
@@ -96,3 +97,4 @@ vtcode-ui/src/tui/core_tui/widgets/theme_snapshot.rs | snapshot render test harn
 src/agent/runloop/unified/session_setup/init/mod.rs | MCP config requires a loaded VTCodeConfig (the only expect in the file)
 vtcode-core/src/tools/registry/execution_facade/gates.rs:404 | prevalidated call rechecked under cfg(debug_assertions)
 src/agent/runloop/unified/planning_workflow/plan_approval/mod.rs:782 | handoff target is the approved target
+src/cli/desktop_server/pump.rs:477 | turn id cloned under the same lock that gates it

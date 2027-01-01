@@ -11,23 +11,40 @@ and other security threats. This document describes the security architecture an
 
                     User / LLM Prompt
 
+
+
+
   Layer 1: Dangerous Command Detection
    Destructive commands and hidden code rejected
+
+
+
 
   Layer 2: Command Rules
    [commands] allow and deny rules, deny wins
 
+
+
+
   Layer 3: Workspace Boundary
    File tools confined to the workspace
+
+
+
 
   Layer 4: Sandbox Integration (Optional)
    Filesystem isolation
    Network allowlist
 
+
+
+
   Layer 5: Human-in-the-Loop
   • Approve once (no persistence)
   • Allow for session (memory only)
   • Always approve (saved for this workspace)
+
+
 
                     Safe Execution
 ```
@@ -144,6 +161,14 @@ redirect requests or select a credential environment variable. The restriction s
 `workspace.use_root_config` discards lower layers. System, user, explicitly selected config files, and explicit runtime
 overrides are trusted opt-in sources. Provider subprocess environment filtering remains an additional defense, not an
 approval mechanism for repository configuration.
+
+### Layer 9: Desktop Browser
+
+The desktop app shows live web pages that an agent can operate. Page content is untrusted. Every page loads through a
+local proxy that connects only to public addresses it has checked, and WebKit block rules cover the traffic that skips
+the proxy. The agent acts only on origins that the user approved for the running turn. The app checks turn, control id,
+and origin again before every input and around every screenshot, and it refuses input to password, one-time-code, and
+card fields. See the [desktop browser guide](../development/desktop-browser.md) for the limits.
 
 ## Threat Model
 

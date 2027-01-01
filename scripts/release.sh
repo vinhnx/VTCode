@@ -7,7 +7,7 @@
 # 2. Runs cargo-release to version, tag, and push
 # 3. Hands off crates.io publishing to the staged release script
 # 4. Uploads pre-built binaries to GitHub Releases
-# 5. Updates and publishes Homebrew formula
+# 5. Updates and publishes Homebrew formula and desktop cask
 #
 # Usage: ./scripts/release.sh [version|level] [options]
 
@@ -17,10 +17,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/common.sh"
-# Shared four-target Homebrew formula transformation.
+# Shared four-target Homebrew formula transformation and desktop cask helper.
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/homebrew-formula.sh"
-# Homebrew tap publication for the CLI formula.
+# Homebrew tap publication for the CLI formula and desktop cask.
 # shellcheck disable=SC1091
 source "$SCRIPT_DIR/homebrew-tap.sh"
 # Legacy updater compatibility bridge helpers (.tar.gz.compat raw exec assets).
@@ -116,6 +116,8 @@ publish_staged_release() {
 	for target in x86_64-apple-darwin aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
 		shas+=("$(awk '{print $1}' "$sums/vtcode-$version-$target.sha256")")
 	done
+	# A release can ship without the desktop app.
+	shas+=("$(awk '{print $1}' "$sums/vtcode-desktop-$version-aarch64-apple-darwin.zip.sha256" 2>/dev/null || true)")
 	rm -rf "$sums"
 	update_homebrew "$version" "${shas[@]}"
 }
@@ -549,6 +551,23 @@ main() {
 			print_warning "Failed to build macOS aarch64"
 		fi
 
+		# Build the macOS desktop app bundle and stage its distribution zip.
+		# Sequential after the arch CLI builds: packaging reuses their cargo
+		# cache via CARGO_BUILD_TARGET but compiles the GUI crate fresh, and a
+		# third concurrent release build would thrash the shared target dir.
+		# The zip + sha256 land in $binaries_dir where checksums.txt and the
+		# upload queue pick them up automatically.
+		print_info "Building macOS desktop app..."
+		local require_desktop="${RELEASE_REQUIRE_DESKTOP:-true}"
+		if build_macos_desktop_archive "$released_version" "$binaries_dir"; then
+			print_success "Built macOS desktop app"
+		elif [[ "$require_desktop" == "true" ]]; then
+			print_error "Desktop app build failed; aborting release (set RELEASE_REQUIRE_DESKTOP=false to ship CLI-only)"
+			exit 1
+		else
+			print_warning "Desktop app build failed; continuing without it (RELEASE_REQUIRE_DESKTOP=false)"
+		fi
+
 		# Download Linux and Windows binaries from CI artifacts
 		print_info "Downloading Linux and Windows binaries from CI..."
 
@@ -842,6 +861,21 @@ main() {
 		fi
 		print_success "All binaries, compatibility assets, checksums.txt, and install scripts uploaded successfully"
 
+		# Point the release notes at the desktop app (idempotent on re-runs;
+		# skipped when no desktop archive was staged).
+		shopt -s nullglob
+		local -a desktop_zips=("$binaries_dir"/vtcode-desktop-*.zip)
+		shopt -u nullglob
+		if [[ ${#desktop_zips[@]} -eq 1 ]]; then
+			# _vtcode_macos_release_signing_mode is set by the sourced signing lib.
+			# shellcheck disable=SC2154
+			if ! append_desktop_release_notes "$released_version" "$(basename "${desktop_zips[0]}")" "$_vtcode_macos_release_signing_mode"; then
+				print_warning "Could not update release notes with the desktop app section"
+			fi
+		elif [[ ${#desktop_zips[@]} -gt 1 ]]; then
+			print_warning "Multiple desktop archives staged; skipping release notes update"
+		fi
+
 		if [[ "$release_draft" == 'false' ]]; then
 			if ! publish_release "$released_version"; then
 				print_error "Every file is uploaded, but could not confirm that GitHub Release $released_version is public"
@@ -856,6 +890,7 @@ main() {
 		local release_arm_sha=""
 		local release_arm_linux_sha=""
 		local release_x86_linux_sha=""
+		local release_desktop_sha=""
 		if [[ -f "$binaries_dir/vtcode-$released_version-x86_64-apple-darwin.sha256" ]]; then
 			release_x86_sha=$(awk '{print $1}' "$binaries_dir/vtcode-$released_version-x86_64-apple-darwin.sha256")
 		fi
@@ -868,6 +903,9 @@ main() {
 		if [[ -f "$binaries_dir/vtcode-$released_version-x86_64-unknown-linux-gnu.sha256" ]]; then
 			release_x86_linux_sha=$(awk '{print $1}' "$binaries_dir/vtcode-$released_version-x86_64-unknown-linux-gnu.sha256")
 		fi
+		if [[ -f "$binaries_dir/vtcode-desktop-$released_version-aarch64-apple-darwin.zip.sha256" ]]; then
+			release_desktop_sha=$(awk '{print $1}' "$binaries_dir/vtcode-desktop-$released_version-aarch64-apple-darwin.zip.sha256")
+		fi
 
 		# Cleanup
 		rm -rf "$binaries_dir"
@@ -876,8 +914,8 @@ main() {
 	# 5. Publish Homebrew tap. It links to the release files, which nobody can
 	# download while the release is a draft.
 	if [[ "$skip_binaries" == 'false' && "$release_draft" == 'false' ]]; then
-		print_info "Step 5: Publishing Homebrew formula to vinhnx/homebrew-tap..."
-		update_homebrew "$released_version" "${release_x86_sha:-}" "${release_arm_sha:-}" "${release_arm_linux_sha:-}" "${release_x86_linux_sha:-}"
+		print_info "Step 5: Publishing Homebrew formula and desktop cask to vinhnx/homebrew-tap..."
+		update_homebrew "$released_version" "${release_x86_sha:-}" "${release_arm_sha:-}" "${release_arm_linux_sha:-}" "${release_x86_linux_sha:-}" "${release_desktop_sha:-}"
 	fi
 
 	# 6. Handle docs.rs rebuild
@@ -904,7 +942,9 @@ main() {
 	print_info "Distribution:"
 	print_info "  ✓ Cargo (crates.io)"
 	print_info "  ✓ GitHub Releases (all platforms: macOS local + Linux/Windows CI)"
+	print_info "  ✓ macOS Desktop app (vtcode-desktop-<version>-<target>.zip + .sha256)"
 	print_info "  ✓ Homebrew (vinhnx/homebrew-tap/vtcode)"
+	print_info "  ✓ Homebrew cask (vinhnx/homebrew-tap/vtcode-desktop)"
 	print_info ""
 	print_info "Cost optimization:"
 	print_info "  • macOS binaries: built locally (no CI cost)"

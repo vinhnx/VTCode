@@ -1,0 +1,895 @@
+use super::*;
+
+#[test]
+fn permission_palette_rows_resolve_shield_modes_only_for_permission_picks() {
+    use super::super::{PaletteAction, PaletteKind, permission_palette_mode};
+    use vtcode_desktop_protocol::{PermissionMode, SessionOptionsSelectParams};
+
+    let options = |permission_mode: Option<PermissionMode>| {
+        PaletteAction::SelectSessionOptions(SessionOptionsSelectParams { permission_mode, ..Default::default() })
+    };
+    assert_eq!(
+        permission_palette_mode(PaletteKind::Permissions, &options(Some(PermissionMode::Ask))),
+        Some(PermissionMode::Ask)
+    );
+    assert_eq!(
+        permission_palette_mode(PaletteKind::Permissions, &options(Some(PermissionMode::AutoApproveCommands))),
+        Some(PermissionMode::AutoApproveCommands)
+    );
+    assert_eq!(permission_palette_mode(PaletteKind::Permissions, &options(None)), None);
+    assert_eq!(
+        permission_palette_mode(
+            PaletteKind::Permissions,
+            &PaletteAction::SelectSessionOptions(SessionOptionsSelectParams {
+                permission_mode: Some(PermissionMode::Ask),
+                mode: Some("plan".into()),
+                ..Default::default()
+            })
+        ),
+        Some(PermissionMode::Ask),
+        "mixed selections still carry their shield mode"
+    );
+    assert_eq!(permission_palette_mode(PaletteKind::Permissions, &PaletteAction::NewSession), None);
+    assert_eq!(
+        permission_palette_mode(PaletteKind::Modes, &options(Some(PermissionMode::Ask))),
+        None,
+        "other palettes stay text-only"
+    );
+    assert_eq!(permission_palette_mode(PaletteKind::Commands, &options(None)), None);
+}
+
+#[gpui_kit::test]
+fn composer_mode_shows_a_loading_placeholder_before_session_options_arrive(cx: &mut TestAppContext) {
+    let (window, _view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        // No configuration yet: the mode button must not claim "Unavailable"
+        // forever, it is waiting for the CLI session options.
+        window.render_frame(cx);
+        assert_eq!(window.find("composer-mode").label(), Some("Agent mode: Loading…"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn composer_tracks_the_active_agent_without_changing_next_session_mode(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.configuration = Some(runtime_options_config());
+            view.selected_session_id = Some("session-a".into());
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("composer-mode").label(), Some("Agent mode: Build"));
+
+        view.update(cx, |view, cx| {
+            view.handle_backend_event(
+                BackendEvent::PrimaryAgentChanged(vtcode_desktop_protocol::PrimaryAgentChanged {
+                    session_id: "session-a".into(),
+                    display_name: Some("Plan".into()),
+                }),
+                cx,
+            );
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("composer-mode").label(), Some("Agent mode: Plan"));
+        assert_eq!(
+            view.read(cx)
+                .configuration
+                .as_ref()
+                .unwrap()
+                .session_options
+                .as_ref()
+                .unwrap()
+                .mode,
+            "build"
+        );
+
+        view.update(cx, |view, cx| {
+            view.handle_backend_event(
+                BackendEvent::PrimaryAgentChanged(vtcode_desktop_protocol::PrimaryAgentChanged {
+                    session_id: "session-b".into(),
+                    display_name: Some("Stale agent".into()),
+                }),
+                cx,
+            );
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("composer-mode").label(), Some("Agent mode: Plan"));
+
+        view.update(cx, |view, cx| {
+            view.handle_backend_event(
+                BackendEvent::PrimaryAgentChanged(vtcode_desktop_protocol::PrimaryAgentChanged {
+                    session_id: "session-a".into(),
+                    display_name: None,
+                }),
+                cx,
+            );
+        });
+        window.render_frame(cx);
+        assert_eq!(window.find("composer-mode").label(), Some("Agent mode: Build"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn cli_settings_reload_waits_for_shutdown_and_preserves_draft_sources(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(2);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.attachment_panel.attachments.push(vtcode_desktop_protocol::TurnAttachment {
+                path: "notes.md".into(),
+                text: "local draft source".into(),
+            });
+            view.composer_panel
+                .composer
+                .update(cx, |state, cx| state.set_value("Keep this unsent draft", window, cx));
+            view.reload_cli_settings(cx);
+            assert!(matches!(requests.try_recv(), Ok(BackendCommand::Stop)));
+            assert_eq!(view.pending_workspace, view.workspace);
+            assert!(view.backend.is_some(), "must not replace a still-running service");
+            view.reload_cli_settings(cx);
+            assert!(requests.try_recv().is_err(), "only one shutdown may be pending");
+            let workspace = view.workspace.clone().unwrap();
+            view.prepare_workspace(&workspace, cx);
+            assert_eq!(view.attachment_panel.attachments[0].text, "local draft source");
+            assert_eq!(view.composer_panel.composer.read(cx).value().as_str(), "Keep this unsent draft");
+            assert!(view.configuration.is_none());
+            assert!(view.selected_session_id.is_none());
+            view.prepare_workspace(&workspace.join("different-workspace"), cx);
+            assert!(view.attachment_panel.attachments.is_empty(), "workspace-bound sources cannot cross workspaces");
+        });
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn cli_settings_reload_rejects_busy_and_closed_transport(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(2);
+    cx.update_window(window, |_, _, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.running = true;
+            view.reload_cli_settings(cx);
+            assert!(requests.try_recv().is_err());
+            assert!(view.pending_workspace.is_none());
+            view.running = false;
+            view.attachment_panel.attachments_picker_open = true;
+            view.reload_cli_settings(cx);
+            assert!(requests.try_recv().is_err());
+            view.attachment_panel.attachments_picker_open = false;
+            drop(requests);
+            view.reload_cli_settings(cx);
+            assert!(view.pending_workspace.is_none(), "failed shutdown must not strand the transition gate");
+            assert!(view.error.as_deref().unwrap().contains("queue is unavailable"));
+        });
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn cli_settings_reload_button_and_action_share_the_transition_guard(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(2);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.open_settings(window, cx);
+        });
+        window.render_frame(cx);
+        select_settings_category(window, SettingsTab::VtCode, cx);
+        window.click("reload-cli-settings", cx);
+        assert!(matches!(requests.try_recv(), Ok(BackendCommand::Stop)));
+        assert!(view.read(cx).pending_workspace.is_some());
+        window.dispatch_action(Box::new(super::super::ReloadCliSettings), cx);
+        assert!(requests.try_recv().is_err(), "the keyboard action cannot bypass the pending restart");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn navigation_sidebar_spans_the_full_window_height(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(view.read(cx).preferences.navigation_on_right(), "navigation defaults to the right");
+        let viewport = window.viewport_size();
+        let toolbar = window.find("title-bar").bounds();
+        let navigation = window.find("primary-navigation").bounds();
+        let panel = window.find("project-thread-sidebar").bounds();
+        assert_eq!(navigation.top(), toolbar.top(), "navigation starts at the window top");
+        assert_eq!(navigation.bottom(), viewport.height, "navigation spans the full window height");
+        assert_eq!(panel.top(), toolbar.top(), "sidebar panel starts at the window top");
+        assert_eq!(panel.bottom(), viewport.height, "sidebar panel spans the full window height");
+
+        // The status bar lives in the content column, so showing it must not
+        // shorten the sidebar.
+        view.update(cx, |view, _| view.preferences.show_status_bar = true);
+        window.render_frame(cx);
+        let status = window.find("status-bar").bounds();
+        let navigation = window.find("primary-navigation").bounds();
+        assert_eq!(status.bottom(), viewport.height, "status bar anchors the content column bottom");
+        assert_eq!(navigation.top(), toolbar.top());
+        assert_eq!(navigation.bottom(), viewport.height);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn left_navigation_keeps_the_title_bar_band_clear(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    view.update(cx, |view, _| view.preferences.navigation_on_right = Some(false));
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let viewport = window.viewport_size();
+        let toolbar = window.find("title-bar").bounds();
+        let navigation = window.find("primary-navigation").bounds();
+        let panel = window.find("project-thread-sidebar").bounds();
+        assert_eq!(navigation.top(), toolbar.top(), "left navigation surface stays full height");
+        assert_eq!(navigation.bottom(), viewport.height);
+        assert_eq!(panel.top(), toolbar.bottom(), "the panel fill ends below the window buttons");
+        assert_eq!(
+            window.find("nav-home").bounds().top(),
+            window.find("new-session").bounds().top(),
+            "Home and New thread share a line"
+        );
+        assert!(
+            window.find("nav-home").bounds().top() >= toolbar.bottom(),
+            "rail buttons start below the traffic-light row"
+        );
+        assert!(
+            window.find("session-list").bounds().top() >= toolbar.bottom(),
+            "sidebar content starts below the traffic-light row"
+        );
+    })
+    .unwrap();
+}
+
+fn browser_session(
+    id: &str,
+    workspace: &str,
+    updated_at: Option<u64>,
+    size_bytes: u64,
+) -> vtcode_desktop_protocol::SessionSummary {
+    vtcode_desktop_protocol::SessionSummary {
+        session_id: id.into(),
+        title: Some(format!("Thread {id}")),
+        workspace: workspace.into(),
+        completed: false,
+        resumable: true,
+        size_bytes,
+        updated_at,
+        needs_attention: None,
+    }
+}
+
+#[gpui_kit::test]
+fn thread_browser_groups_current_workspace_first_at_full_window_size(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let current = std::env::temp_dir().display().to_string();
+    view.update(cx, |view, _| {
+        // Newest-first globally would put other-new on top; grouping must win.
+        view.session_list.sessions = vec![
+            browser_session("other-new", "/work/other", Some(50), 2048),
+            browser_session("cur-old", current.as_str(), Some(10), 100),
+            browser_session("cur-new", current.as_str(), Some(30), 0),
+            browser_session("other-old", "/work/other", Some(5), 100),
+            browser_session("ancient", "/work/other", None, 0),
+        ];
+        view.selected_session_id = Some("cur-old".into());
+        view.preferences.sidebar_organization.grouping =
+            crate::desktop::sidebar_organization::ThreadGrouping::ByProject;
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.click("nav-browse-threads", cx);
+        window.render_frame(cx);
+        let viewport = window.viewport_size();
+        let dialog = window.find("thread-browser");
+        assert_eq!(dialog.role(), Some(gpui_kit::Role::Dialog));
+        assert_eq!(dialog.label(), Some("Browse threads"));
+        assert_panel_embeds(window, "thread-browser");
+        let bounds = dialog.bounds();
+        assert!(
+            bounds.bottom() > viewport.height - px(100.),
+            "dialog spans nearly the full window height: {bounds:?} in {viewport:?}"
+        );
+        assert_eq!(window.find("thread-browser-list").role(), Some(gpui_kit::Role::List));
+
+        let top = |id: &str| window.find(format!("browser-session-row-{id}")).bounds().top();
+        assert!(top("cur-new") < top("cur-old"), "current group sorts newest first");
+        assert!(top("cur-old") < top("other-new"), "current group precedes other workspaces");
+        assert!(top("other-new") < top("other-old"), "other group sorts newest first");
+        assert!(top("other-old") < top("ancient"), "unknown timestamps sort last");
+        assert!(window.try_find("browser-session-meta-other-new").is_some(), "age and size share one lane");
+        assert!(window.try_find("browser-session-meta-cur-new").is_some(), "age alone still shows a lane");
+        assert!(
+            window.try_find("browser-session-meta-ancient").is_none(),
+            "unknown timestamp with unknown size shows no lane"
+        );
+        assert_eq!(window.find("browser-session-row-cur-old").selected(), Some(true));
+        assert_eq!(window.find("browser-session-row-cur-new").selected(), Some(false));
+        assert_eq!(window.find("browser-session-cur-old").label(), Some("Thread cur-old (current thread)"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn thread_browser_row_load_selects_thread_and_closes(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, _| {
+        view.backend = Some(BackendHandle { commands });
+        view.session_list.sessions = vec![browser_session("load-me", "/work/other", Some(9), 0)];
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("nav-browse-threads", cx);
+        window.render_frame(cx);
+        window.click("browser-session-load-me", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_none(), "loading dismisses the browser");
+    })
+    .unwrap();
+    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
+        panic!("selecting a browser row must request the session load");
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_LOAD);
+    assert_eq!(params, json!({ "sessionId": "load-me" }));
+}
+
+#[gpui_kit::test]
+fn thread_browser_fast_load_opens_the_new_thread(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, _requests) = tokio::sync::mpsc::channel(4);
+    let session = browser_session("fast-load", "/work/other", Some(9), 0);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.session_list.sessions = vec![session.clone()];
+            view.open_thread_browser(window, cx);
+        });
+        window.render_frame(cx);
+        window.click("browser-session-fast-load", cx);
+        view.update(cx, |view, cx| {
+            view.handle_backend_event(
+                BackendEvent::Response {
+                    method: vtcode_desktop_protocol::method::SESSION_LOAD.into(),
+                    result: Some(json!({
+                        "session": session,
+                        "messages": [{"role": "assistant", "text": "Restored thread"}],
+                    })),
+                    error: None,
+                },
+                cx,
+            );
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let view = view.read(cx);
+        assert_eq!(view.selected_session_id.as_deref(), Some("fast-load"));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn thread_browser_dismiss_button_closes_and_focuses_composer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        focus_element_by_tab(window, "nav-browse-threads", cx);
+        window.click("nav-browse-threads", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_some());
+
+        window.click("browser-dismiss", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_none());
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "closing the route lands focus deterministically in the composer"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn thread_browser_escape_focuses_composer(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        focus_element_by_tab(window, "nav-browse-threads", cx);
+        window.click("nav-browse-threads", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_some());
+        assert_eq!(window.find("thread-browser").focused(), Some(true));
+
+        window.press("escape", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_none());
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "escape from the route lands focus deterministically in the composer"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn thread_browser_new_thread_opens_beside_the_selected_one(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, _| {
+        view.backend = Some(BackendHandle { commands });
+        view.workspace = Some(std::env::temp_dir());
+        view.session_list.sessions = vec![browser_session("current", "/work/main", Some(9), 0)];
+        view.selected_session_id = Some("current".into());
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.click("nav-browse-threads", cx);
+        window.render_frame(cx);
+        window.click("browser-new-session", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).selected_session_id.is_none());
+    })
+    .unwrap();
+    assert!(requests.try_recv().is_err(), "the selected session stays open");
+    assert!(take_launched().is_some(), "the new thread has a service of its own");
+}
+
+#[gpui_kit::test]
+fn thread_browser_close_thread_closes_selected_session(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    view.update(cx, |view, _| {
+        view.backend = Some(BackendHandle { commands });
+        view.session_list.sessions = vec![browser_session("stale", "/work/main", Some(9), 0)];
+        view.selected_session_id = Some("stale".into());
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.click("nav-browse-threads", cx);
+        window.render_frame(cx);
+        window.click("browser-close-session", cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    let BackendCommand::Request { method, params } = requests.try_recv().unwrap() else {
+        panic!("browser close-thread must close the selected session");
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::SESSION_CLOSE);
+    assert_eq!(params, json!({ "sessionId": "stale" }));
+}
+
+#[gpui_kit::test]
+fn thread_browser_shows_empty_state_without_sessions(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    view.update(cx, |view, _| {
+        view.session_list.sessions = Vec::new();
+    });
+
+    cx.update_window(window, |_, window, cx| {
+        window.click("nav-browse-threads", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_some());
+        assert!(window.try_find("thread-browser-list").is_none(), "empty browser shows no list");
+        assert!(window.try_find("browser-new-session").is_some(), "empty browser still offers a new thread");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn thread_browser_and_settings_stay_mutually_exclusive(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        focus_element_by_tab(window, "nav-browse-threads", cx);
+        window.dispatch_action(Box::new(super::super::OpenThreadBrowser), cx);
+    })
+    .unwrap();
+    // Dispatch is deferred; park the loop before asserting the effect.
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_some(), "the action opens the browser");
+
+        view.update(cx, |view, cx| view.open_settings(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("settings-panel").is_some());
+        assert!(window.try_find("thread-browser").is_none(), "settings replaces the browser");
+
+        view.update(cx, |view, cx| view.open_thread_browser(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_some());
+        assert!(view.read(cx).current_route() != Route::Settings, "browser replaces settings");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn thread_browser_replaces_command_palette(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.open_command_palette(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("command-palette").is_some());
+
+        window.click("nav-browse-threads", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_some());
+        assert!(window.try_find("command-palette").is_none(), "browser replaces the palette");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn thread_browser_from_palette_focuses_composer_on_escape(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        focus_element_by_tab(window, "nav-browse-threads", cx);
+        view.update(cx, |view, cx| view.open_command_palette(window, cx));
+        window.render_frame(cx);
+        view.update(cx, |view, cx| view.focus_palette_state(window, cx));
+        window.render_frame(cx);
+        window.input("browse", cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(
+            window
+                .find(palette_action_id(&super::super::PaletteAction::BrowseThreads))
+                .label(),
+            Some("Browse threads")
+        );
+        window.within("command-palette").press("enter", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("command-palette").is_none());
+        assert!(window.try_find("thread-browser").is_some(), "confirming the command opens the browser");
+
+        window.press("escape", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_none());
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "escape from the palette-opened route lands focus deterministically in the composer"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn composer_activation_dismisses_browser_and_focuses_input(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        window.click("nav-browse-threads", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_some());
+
+        view.update(cx, |view, cx| view.activate_composer(window, cx));
+        window.render_frame(cx);
+        assert!(window.try_find("thread-browser").is_none(), "activating the composer dismisses the browser");
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "activating the composer focuses its input"
+        );
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn failed_working_tree_refresh_keeps_the_last_successful_snapshot(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+    let patch = "diff --git a/src/app.rs b/src/app.rs\n--- a/src/app.rs\n+++ b/src/app.rs\n@@ -1 +1 @@\n-old\n+new\n";
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.service_info = Some(vtcode_desktop_protocol::InitializeResult {
+                protocol: vtcode_desktop_protocol::PROTOCOL_VERSION,
+                workspace: "/workspace".into(),
+                server_version: "test".into(),
+                slash_commands: Vec::new(),
+            });
+            view.open_workspace_review(window, cx);
+            view.refresh_workspace_review(cx);
+        });
+        let BackendCommand::Request { params, .. } = requests.try_recv().unwrap() else {
+            panic!("initial review request")
+        };
+        view.update(cx, |view, cx| {
+            view.accept_workspace_review(
+                vtcode_desktop_protocol::WorkspaceReviewResult {
+                    request_id: params["requestId"].as_str().unwrap().to_owned(),
+                    workspace: "/workspace".into(),
+                    captured_at: "first capture".into(),
+                    patch: Some(patch.into()),
+                    note: "Tracked changes against HEAD".into(),
+                    ..Default::default()
+                },
+                cx,
+            );
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-review-diff").is_some());
+
+        window.click("refresh-workspace-review", cx);
+        let BackendCommand::Request { method, .. } = requests.try_recv().unwrap() else {
+            panic!("refresh request")
+        };
+        assert_eq!(method, vtcode_desktop_protocol::method::WORKSPACE_REVIEW);
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-review-refreshing").is_some());
+        assert!(window.try_find("workspace-review-diff").is_some());
+
+        view.update(cx, |view, cx| {
+            view.handle_backend_event(
+                BackendEvent::Response {
+                    method: vtcode_desktop_protocol::method::WORKSPACE_REVIEW.into(),
+                    result: None,
+                    error: Some("Git capture timed out".into()),
+                },
+                cx,
+            );
+            let review = view.review_screen.workspace_review.as_ref().unwrap();
+            assert!(!review.pending);
+            assert_eq!(review.snapshot.as_ref().unwrap().patch.as_deref(), Some(patch));
+            assert!(review.viewer.is_some());
+        });
+        window.render_frame(cx);
+        assert!(window.try_find("workspace-review-refreshing").is_none());
+        assert!(window.try_find("workspace-review-refresh-warning").is_some());
+        assert!(window.try_find("workspace-review-diff").is_some());
+        window.click("copy-workspace-review", cx);
+        assert_eq!(cx.read_from_clipboard().unwrap().text().as_deref(), Some(patch));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn effort_option_click_commits_the_supported_level(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(4);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| {
+            view.backend = Some(BackendHandle { commands });
+            view.configuration = Some(runtime_options_config());
+            view.open_model_options(window, cx);
+        });
+        window.render_frame(cx);
+        window.render_frame(cx);
+        window.click(("effort-label", 2usize), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let BackendCommand::Request { method, params } = requests.try_recv().expect("effort request") else {
+        panic!("request expected")
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::CONFIG_OPTIONS);
+    assert_eq!(params["reasoningEffort"], "high");
+    assert!(requests.try_recv().is_err());
+}
+
+#[gpui_kit::test]
+fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    let (commands, mut requests) = tokio::sync::mpsc::channel(8);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| {
+            view.backend = Some(BackendHandle { commands });
+            view.configuration = Some(runtime_options_config());
+        });
+        window.render_frame(cx);
+        window.click("composer-effort", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("command-palette").label(), Some("Select model"));
+        view.update(cx, |view, cx| view.appearance_controls.effort_focus.focus(window, cx));
+        // medium -> high is a successful commit; it closes the panel.
+        window.press("right", cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let BackendCommand::Request { method, params } = requests.try_recv().expect("effort request") else {
+        panic!("request expected")
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::CONFIG_OPTIONS);
+    assert_eq!(params["reasoningEffort"], "high");
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let state = view.read(cx);
+        assert!(state.palette_panel.palette.is_none(), "effort commit dismisses the panel");
+        assert!(state.appearance_controls.effort_slider.is_none(), "the knob is released with the panel");
+        assert!(state.appearance_controls._effort_slider_subscriptions.is_empty());
+        assert!(window.try_find("command-palette").is_none());
+        assert!(!state.appearance_controls.effort_focus.is_focused(window), "focus leaves the dismissed knob");
+    })
+    .unwrap();
+
+    // A blocked choice is not a commit: it keeps the panel open for a retry.
+    cx.update_window(window, |_, window, cx| {
+        let mut ack = runtime_options_config();
+        ack.session_options.as_mut().unwrap().reasoning_effort = "high".into();
+        view.update(cx, |view, cx| {
+            view.handle_backend_event(
+                BackendEvent::Response {
+                    method: vtcode_desktop_protocol::method::CONFIG_OPTIONS.into(),
+                    result: Some(json!(ack)),
+                    error: None,
+                },
+                cx,
+            );
+            view.open_model_options(window, cx);
+        });
+        window.render_frame(cx);
+        view.update(cx, |view, _| {
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS)
+        });
+        window.render_frame(cx);
+        view.update(cx, |view, cx| view.appearance_controls.effort_focus.focus(window, cx));
+        window.press("left", cx);
+        window.render_frame(cx);
+        assert!(view.read(cx).palette_panel.palette.is_some(), "blocked input keeps the panel open");
+        assert_eq!(
+            view.read(cx)
+                .appearance_controls
+                .effort_slider
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .value()
+                .start(),
+            2.,
+            "blocked knob input must not move the slider"
+        );
+        // A drag released while blocked must revert to the CLI value instead of
+        // sticking on the uncommitted level; the early-return commit path must
+        // not swallow that revert.
+        view.update(cx, |view, cx| {
+            let slider = view.appearance_controls.effort_slider.clone().unwrap();
+            slider.update(cx, |state, cx| {
+                state.set_value(0., window, cx);
+                cx.emit(gpui_kit::component::slider::SliderEvent::Release(state.value()));
+            });
+        });
+        window.render_frame(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(requests.try_recv().is_err(), "blocked drag must not submit");
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(
+            view.read(cx)
+                .appearance_controls
+                .effort_slider
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .value()
+                .start(),
+            2.,
+            "blocked drag must revert to the CLI high level"
+        );
+        assert!(view.read(cx).palette_panel.palette.is_some(), "a blocked revert keeps the panel open");
+        window.click("fast-mode-toggle", cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(requests.try_recv().is_err(), "blocked input must not submit");
+
+    // The speed toggle is not an effort choice: it still keeps the panel open.
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, _| view.session_load.session_request = None);
+        window.render_frame(cx);
+        window.click("fast-mode-toggle", cx);
+        window.render_frame(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let BackendCommand::Request { method, params } = requests.try_recv().expect("speed request") else {
+        panic!("speed request expected")
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::CONFIG_OPTIONS);
+    assert_eq!(params["fastMode"], false);
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let state = view.read(cx);
+        assert!(state.palette_panel.palette.is_some(), "speed toggle keeps the panel open");
+        assert!(state.palette_panel.palette_kind == super::super::PaletteKind::ModelOptions);
+        assert!(state.appearance_controls.effort_slider.is_some());
+        let mut ack = runtime_options_config();
+        let options = ack.session_options.as_mut().unwrap();
+        options.reasoning_effort = "high".into();
+        options.fast_mode_enabled = false;
+        view.update(cx, |view, cx| {
+            view.handle_backend_event(
+                BackendEvent::Response {
+                    method: vtcode_desktop_protocol::method::CONFIG_OPTIONS.into(),
+                    result: Some(json!(ack)),
+                    error: None,
+                },
+                cx,
+            );
+            view.close_palette(window, cx);
+            let mut config = runtime_options_config();
+            config.session_options.as_mut().unwrap().reasoning_effort = "max".into();
+            view.configuration = Some(config);
+            view.open_model_options(window, cx);
+        });
+        window.render_frame(cx);
+        // Unsupported inherited value offers explicit choices without a knob.
+        assert!(view.read(cx).appearance_controls.effort_slider.is_none());
+        view.update(cx, |view, cx| view.focus_palette_state(window, cx));
+        window.within("command-palette").press("enter", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let BackendCommand::Request { method, params } = requests.try_recv().expect("explicit effort request") else {
+        panic!("explicit effort request expected")
+    };
+    assert_eq!(method, vtcode_desktop_protocol::method::CONFIG_OPTIONS);
+    assert_eq!(params["reasoningEffort"], "low");
+    cx.update_window(window, |_, window, cx| {
+        window.render_frame(cx);
+        let state = view.read(cx);
+        assert!(state.palette_panel.palette.is_none(), "explicit effort choice dismisses the panel too");
+        assert!(window.try_find("command-palette").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn composer_box_keeps_input_and_layout(cx: &mut TestAppContext) {
+    let (window, view) = open_desktop(cx);
+    cx.update_window(window, |_, window, cx| {
+        view.update(cx, |view, cx| view.activate_composer(window, cx));
+        window.render_frame(cx);
+        // The box, placeholder, and caret carry the input affordance; there is
+        // no prompt marker.
+        assert!(window.try_find("composer-prompt-marker").is_none());
+        let frame = window.find("message-composer-frame").bounds();
+        assert!(frame.size.height > px(0.));
+        assert!(
+            view.read(cx)
+                .composer_panel
+                .composer
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window),
+            "activating the composer focuses its input"
+        );
+    })
+    .unwrap();
+}

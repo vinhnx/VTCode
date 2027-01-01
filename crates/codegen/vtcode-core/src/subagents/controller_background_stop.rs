@@ -1,4 +1,4 @@
-//! Stopping managed subprocesses: `close` for the parent agent,
+//! Stopping managed subprocesses: `close` for the parent agent and the desktop,
 //! and the graceful and forced stops of the `/subprocesses` commands.
 
 use std::time::Duration;
@@ -19,7 +19,7 @@ impl SubagentController {
     /// that every session of the workspace shares, so a process that another
     /// session started is refused instead of being marked stopped, unless its
     /// process is gone.
-    pub(crate) async fn close_background(&self, target: &str) -> Result<BackgroundSubprocessEntry> {
+    pub async fn close_background(&self, target: &str) -> Result<BackgroundSubprocessEntry> {
         let sessions = &self.config.exec_sessions;
         loop {
             let entry = self.background_status_for(target).await?;

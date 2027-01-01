@@ -2,7 +2,7 @@ export interface Shot {
   readonly zoom: number;
   readonly pitch: number;
   readonly roll: number;
-  /** 1 while framed on the cursor, 0 once framed on the whole window. Also the strength of the blur. */
+  /** 1 while framed on the cursor, 0 once framed on both windows. Also the strength of the blur. */
   readonly near: number;
   readonly opacity: number;
 }

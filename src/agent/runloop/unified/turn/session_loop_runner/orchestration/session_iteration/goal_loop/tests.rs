@@ -366,8 +366,8 @@ async fn rejected_goal_continuation_does_not_consume_a_turn() {
 
 #[tokio::test]
 async fn goal_reservation_cannot_survive_a_pause_and_resume_or_a_lowered_budget() {
-    use crate::agent::runloop::slash_commands::arguments::GoalSlashCommand;
     use crate::agent::runloop::unified::turn::session::slash_commands::{GoalOverrideConsent, commit_goal_command};
+    use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 
     let (_dir, tracker) = active_goal_tracker("Ship it").await;
     let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
@@ -413,8 +413,8 @@ async fn goal_reservation_cannot_survive_a_pause_and_resume_or_a_lowered_budget(
 
 #[tokio::test]
 async fn replacement_goal_does_not_inherit_the_previous_turns_continuation() {
-    use crate::agent::runloop::slash_commands::arguments::GoalSlashCommand;
     use crate::agent::runloop::unified::turn::session::slash_commands::{GoalOverrideConsent, commit_goal_command};
+    use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 
     let workspace = tempfile::tempdir().unwrap();
     let registry = ToolRegistry::new_for_schema(workspace.path().to_path_buf()).await;

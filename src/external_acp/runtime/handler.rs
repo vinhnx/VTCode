@@ -37,7 +37,7 @@ pub(super) struct HostPermissionRequest {
 }
 
 /// Asks the user about permission requests: on the terminal in line mode, or
-/// through the UI host (TUI overlay). Either way an
+/// through the UI host (TUI overlay, desktop interaction). Either way an
 /// unanswered question resolves as a rejection after `timeout`.
 pub(super) struct PermissionPrompter {
     timeout: Duration,

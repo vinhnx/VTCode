@@ -1,7 +1,8 @@
 //! Setup self-repair: shared detection + apply for bypassed-wizard config.
 //!
 //! Single core behind every self-solve surface: the CLI `/doctor` repairs
-//! section and the CLI `/config` "Diagnose & fix setup" entry. Detection is pure over the workspace and
+//! section, the CLI `/config` "Diagnose & fix setup" entry, and the Desktop
+//! diagnostics protocol methods. Detection is pure over the workspace and
 //! loaded configuration; direct repairs mutate through [`ConfigService`] or
 //! the bootstrap scaffold, while [`SetupRepairKind::GuidedSecret`] routes to
 //! the surface's own secret flow (credentials never pass through here).
@@ -204,7 +205,7 @@ fn toml_value_display(value: &toml::Value) -> String {
     } else {
         value.to_string()
     };
-    // Previews render in terminals and reports: never leak a
+    // Previews render in terminals, reports, and desktop UI: never leak a
     // secret-shaped value, even if a future repair previews a sensitive key.
     vtcode_commons::sanitizer::redact_secrets(text)
 }

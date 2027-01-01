@@ -40,7 +40,7 @@ pub(crate) const RUNTIME_GUIDANCE_SECTION: &str = r#"## Rules
 - Call `apply_patch` directly, never through a shell; use complete context lines, and never resend an unchanged failed patch.
 - Diagnose failures and change approach. Treat empty searches as evidence, and check an optional tool once.
 - Verify once per change; varied re-runs of one target add no evidence and count as loop-guard repeats. Change approach or state the blocker.
-- For local-model setup, point the user to `/local`; `/local status` shows which servers run.
+- For local-model setup, run `/local guide`, report its status, and ask before routing to CLI `/local` or Desktop Settings → Local Models.
 - Prefer fewer dependencies; verify exact names and sources to avoid typosquatting.
 - In interfaces you build, decoration must show state or guide action; badges and pills mark non-default or in-flight states only.
 - Write interface copy as plain task language naming the result; separate content by whitespace and type, not nested bordered cards.
@@ -291,7 +291,8 @@ mod tests {
         );
         assert!(RUNTIME_GUIDANCE_SECTION.contains("verify exact names and sources to avoid typosquatting"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Treat empty searches as evidence"));
-        assert!(RUNTIME_GUIDANCE_SECTION.contains("point the user to `/local`"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("run `/local guide`"));
+        assert!(RUNTIME_GUIDANCE_SECTION.contains("Desktop Settings → Local Models"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("User cancellation ends the task"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Resume only on fresh input"));
         assert!(RUNTIME_GUIDANCE_SECTION.contains("Call `apply_patch` directly, never through a shell"));

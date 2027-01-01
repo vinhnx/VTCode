@@ -132,11 +132,17 @@ per-turn timeout. Document each field where the config reference lives.
 
 ## Activation surfaces (landed)
 
-The `computer_use` config section has `enabled` as the
+Both apps share the `computer_use` config section with `enabled` as the
 master switch; per-turn human approval still gates every turn, and v1
 has no always-allowed list. CLI: the Computer Use group in `/config`
 (enabled, browser target, image, review, limits — unset free-form
-fields render editable rows that create the node on submit). There is no
+fields render editable rows that create the node on submit). Desktop: a
+Computer Use settings tab (master Switch, Decisions Switch, target
+summary, user guide, deep link into CLI configuration), a ⌘K
+"Computer use: Turn on/off" entry, and
+`settings/computer-use` + `action/toggle-computer-use` deeplinks. No
+composer button: the composer rows hold a pixel-contract single line
+and a fifth labeled button wraps the zen row. There is no
 `/computer-use` slash command: the switch and target stay
 human-operated; the model only ever runs turns.
 

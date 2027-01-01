@@ -13,7 +13,7 @@ pub struct EvalMetric {
 }
 
 /// Compute the combinatorial pass@k and independent reliability pass^k metrics.
-pub(crate) fn compute_metric_with_k(task_id: &str, results: &[EvalRunResult], k: u32) -> anyhow::Result<EvalMetric> {
+pub fn compute_metric_with_k(task_id: &str, results: &[EvalRunResult], k: u32) -> anyhow::Result<EvalMetric> {
     let total = results.len() as u32;
     anyhow::ensure!(total > 0, "cannot compute evaluation metrics without attempts");
     anyhow::ensure!(k > 0 && k <= total, "metric k must be between 1 and the number of attempts");
@@ -29,7 +29,7 @@ pub(crate) fn compute_metric_with_k(task_id: &str, results: &[EvalRunResult], k:
     })
 }
 
-pub(crate) fn aggregate_metrics(metrics: &[EvalMetric]) -> EvalMetric {
+pub fn aggregate_metrics(metrics: &[EvalMetric]) -> EvalMetric {
     if metrics.is_empty() {
         return EvalMetric {
             pass_at_k: 0.0,

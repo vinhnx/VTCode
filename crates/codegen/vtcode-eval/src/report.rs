@@ -121,7 +121,7 @@ impl EvalReport {
     }
 }
 
-pub(crate) fn build_task_report(task_id: &str, category: EvalCategory, metric: EvalMetric) -> TaskReport {
+pub fn build_task_report(task_id: &str, category: EvalCategory, metric: EvalMetric) -> TaskReport {
     TaskReport {
         task_id: task_id.into(),
         category: category.label().into(),
@@ -143,7 +143,7 @@ pub struct CostEfficiency {
 }
 
 /// Finite, non-negative attempt cost. Unpriced is not free.
-pub(crate) fn priced_cost(cost_usd: Option<f64>) -> Option<f64> {
+pub fn priced_cost(cost_usd: Option<f64>) -> Option<f64> {
     cost_usd.filter(|value| value.is_finite() && *value >= 0.0)
 }
 

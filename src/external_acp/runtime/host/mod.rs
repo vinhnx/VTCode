@@ -1,10 +1,12 @@
-//! Full-screen host for external ACP agents: the inline TUI.
+//! Full-screen host for external ACP agents: the inline TUI on a terminal and
+//! the VT Code Desktop host session.
 //!
-//! It paints the agent's `ThreadEvent`s into the transcript, records them in
-//! the session event log, answers permission requests through the approval
-//! overlay, and maps stop requests (Ctrl+C) onto the runtime's interrupt
-//! channel: the first cancels the turn, a second abandons a turn the agent
-//! does not wind down and ends the session.
+//! Both surfaces share one driver. It paints the agent's `ThreadEvent`s into
+//! the transcript, forwards the same events (plus turn lifecycle) to a
+//! desktop live stream, answers permission requests through the approval
+//! overlay, and maps stop requests (Ctrl+C, the desktop stop button) onto
+//! the runtime's interrupt channel: the first cancels the turn, a second
+//! abandons a turn the agent does not wind down and ends the session.
 
 mod chrome;
 mod lifecycle;
@@ -26,11 +28,12 @@ use vtcode_config::AgentExternalAcpConfig;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_core::exec::events::{ThreadCompletionSubtype, ThreadEvent, ThreadStartedEvent, TurnStartedEvent};
+use vtcode_desktop_protocol::LiveEventSender;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineSession, TransientEvent, TransientSubmission};
 
 use self::chrome::{slash_palette, status_line};
-use self::lifecycle::{thread_completed, turn_end_event, turn_failed};
+use self::lifecycle::{thread_completed, turn_completed, turn_end_event, turn_failed};
 use self::painter::{Painter, SharedPainter};
 use self::permission::PermissionDesk;
 use super::handler::{HostPermissionRequest, PermissionPrompter};
@@ -43,9 +46,11 @@ use super::{
 };
 use crate::agent::runloop::ResumeSession;
 use crate::agent::runloop::unified::run_loop_context::TurnRunId;
-use crate::agent::runloop::unified::session_setup::initialize_session_shell;
+use crate::agent::runloop::unified::session_setup::{SessionUiLaunchOptions, initialize_session_shell};
 use crate::agent::runloop::unified::state::CtrlCState;
-use crate::agent::runloop::unified::stop_requests::{request_local_exit, wait_for_stop};
+use crate::agent::runloop::unified::stop_requests::{
+    StopHandleSlot, mark_host_turns_ready, publish_stop_handles, request_local_exit, wait_for_stop,
+};
 use crate::agent::runloop::unified::{HarnessEventEmitter, resolve_event_log_path};
 use crate::external_acp::preset::PresetSpec;
 use crate::harness_session::should_exit_session;
@@ -55,19 +60,83 @@ const EXIT_GRACE: Duration = Duration::from_secs(2);
 /// How long teardown waits for the TUI task to restore the terminal.
 const TUI_EXIT_TIMEOUT: Duration = Duration::from_millis(1500);
 
-/// Run one session in the TUI until the user exits or the agent goes away.
+/// Where the host draws.
+pub(super) struct HostSurface {
+    /// A pre-created host session (VT Code Desktop); `None` spawns the TUI.
+    session: Option<InlineSession>,
+    live: Option<LiveEventSender>,
+    stop: Option<StopHandleSlot>,
+}
+
+impl HostSurface {
+    pub(super) const fn terminal() -> Self {
+        Self { session: None, live: None, stop: None }
+    }
+
+    pub(super) const fn desktop(session: InlineSession, live: LiveEventSender, stop: StopHandleSlot) -> Self {
+        Self {
+            session: Some(session),
+            live: Some(live),
+            stop: Some(stop),
+        }
+    }
+}
+
+/// Run one session on `surface` until the user exits or the agent goes away.
 pub(super) async fn run_hosted_session(
     preset: &'static PresetSpec,
     config: &CoreAgentConfig,
     vt_cfg: Option<&VTCodeConfig>,
     settings: &AgentExternalAcpConfig,
     resume: Option<ResumeSession>,
+    surface: HostSurface,
 ) -> Result<()> {
-    // The vendor agent owns approval policy; its questions are always asked.
-    let shell = initialize_session_shell(config, vt_cfg, false, None).await?;
-    let mut host = Host::new(preset, shell.session, shell.ctrl_c_state, shell.ctrl_c_notify);
-    let result = host.run(config, vt_cfg, settings, resume).await;
-    host.teardown().await;
+    let HostSurface { session, live, stop } = surface;
+    // Settings controls belong to the unified runloop; nothing reads them here.
+    let (settings_sender, _settings_receiver) = mpsc::unbounded_channel();
+    let shell = initialize_session_shell(
+        config,
+        vt_cfg,
+        SessionUiLaunchOptions {
+            session_archive: None,
+            full_auto: false,
+            // The vendor agent owns approval policy; its questions are always asked.
+            skip_confirmations: false,
+            steering_sender: None,
+            stop_slot: stop.clone(),
+            settings_sender,
+            host_session: session,
+        },
+    )
+    .await?;
+    if let Some(slot) = &stop {
+        publish_stop_handles(slot, &shell.ctrl_c_state, &shell.ctrl_c_notify);
+    }
+    let terminal_enabled = shell.terminal_enabled;
+    let (permission_sender, permissions) = mpsc::unbounded_channel();
+    let (interrupt_sender, mut interrupts) = mpsc::unbounded_channel();
+    let mut host = Host {
+        preset,
+        painter: SharedPainter(Arc::new(Mutex::new(Painter::new(shell.handle.clone(), live)))),
+        handle: shell.handle,
+        ui: shell.session,
+        ui_closed: false,
+        state: shell.ctrl_c_state,
+        notify: shell.ctrl_c_notify,
+        desk: PermissionDesk::default(),
+        permissions,
+        interrupt_sender,
+        queued: VecDeque::new(),
+    };
+    let prompter = PermissionPrompter::host(permission_sender, permission_timeout(settings));
+    let result = host
+        .run(config, vt_cfg, settings, resume, prompter, stop.as_ref(), &mut interrupts)
+        .await;
+    if let Err(error) = &result {
+        host.painter
+            .with(|painter| painter.line(MessageStyle::Error, &format!("{error:#}")));
+    }
+    host.teardown(terminal_enabled).await;
     result
 }
 
@@ -81,7 +150,6 @@ struct Host {
     state: Arc<CtrlCState>,
     notify: Arc<Notify>,
     desk: PermissionDesk,
-    permission_sender: mpsc::UnboundedSender<HostPermissionRequest>,
     permissions: mpsc::UnboundedReceiver<HostPermissionRequest>,
     /// Feeds the runtime's interrupt channel: one send per stop request.
     interrupt_sender: mpsc::UnboundedSender<()>,
@@ -97,51 +165,14 @@ struct TurnRun {
 }
 
 impl Host {
-    fn new(preset: &'static PresetSpec, ui: InlineSession, state: Arc<CtrlCState>, notify: Arc<Notify>) -> Self {
-        let handle = ui.clone_inline_handle();
-        let (permission_sender, permissions) = mpsc::unbounded_channel();
-        Self {
-            preset,
-            painter: SharedPainter(Arc::new(Mutex::new(Painter::new(handle.clone())))),
-            handle,
-            ui,
-            ui_closed: false,
-            state,
-            notify,
-            desk: PermissionDesk::default(),
-            permission_sender,
-            permissions,
-            // Replaced by `run`; until then nothing listens.
-            interrupt_sender: mpsc::unbounded_channel().0,
-            queued: VecDeque::new(),
-        }
-    }
-
     async fn run(
         &mut self,
         config: &CoreAgentConfig,
         vt_cfg: Option<&VTCodeConfig>,
         settings: &AgentExternalAcpConfig,
         resume: Option<ResumeSession>,
-    ) -> Result<()> {
-        let prompter = PermissionPrompter::host(self.permission_sender.clone(), permission_timeout(settings));
-        let (interrupt_sender, mut interrupts) = mpsc::unbounded_channel();
-        self.interrupt_sender = interrupt_sender;
-        let result = self.drive(config, vt_cfg, settings, resume, prompter, &mut interrupts).await;
-        if let Err(error) = &result {
-            self.painter
-                .with(|painter| painter.line(MessageStyle::Error, &format!("{error:#}")));
-        }
-        result
-    }
-
-    async fn drive(
-        &mut self,
-        config: &CoreAgentConfig,
-        vt_cfg: Option<&VTCodeConfig>,
-        settings: &AgentExternalAcpConfig,
-        resume: Option<ResumeSession>,
         prompter: PermissionPrompter,
+        stop: Option<&StopHandleSlot>,
         interrupts: &mut mpsc::UnboundedReceiver<()>,
     ) -> Result<()> {
         let label = self.preset.display_name;
@@ -158,6 +189,9 @@ impl Host {
                 ) => started,
             }?
         };
+        if let Some(slot) = stop {
+            mark_host_turns_ready(slot);
+        }
         let mut notices = std::mem::take(&mut agent.launch_notices);
         let ledger =
             SessionLedger::open(config, archive_owner(self.preset, settings), &agent, resume.as_ref(), &mut notices)
@@ -197,6 +231,7 @@ impl Host {
                 break;
             };
             if should_exit_session(&input) {
+                self.publish_local_turn();
                 break;
             }
             let metadata = agent.handler.metadata();
@@ -205,6 +240,7 @@ impl Host {
                     self.painter.with(|painter| {
                         painter.line(MessageStyle::Info, render_help(label, &metadata.available_commands).trim_end())
                     });
+                    self.publish_local_turn();
                     continue;
                 }
                 InputAction::Unknown(name) => {
@@ -215,6 +251,7 @@ impl Host {
                             sanitize_terminal_text(&name, 80)
                         ),
                     );
+                    self.publish_local_turn();
                     continue;
                 }
                 InputAction::Forward => {}
@@ -405,7 +442,7 @@ impl Host {
             InlineEvent::Transient(TransientEvent::Cancelled) | InlineEvent::Cancel => {
                 self.desk.answer(None, &self.handle);
             }
-            // The TUI callback already recorded
+            // The TUI callback (or the desktop stop slot) already recorded
             // the request in the stop state; acting on it here again would
             // count one Ctrl+C twice. Exit is idempotent.
             InlineEvent::Exit => request_local_exit(&self.state, &self.notify),
@@ -457,6 +494,15 @@ impl Host {
         self.painter.with(|painter| painter.line(style, text));
     }
 
+    /// A submission VT Code answered itself still opens and closes a turn,
+    /// so a desktop host never waits on it.
+    fn publish_local_turn(&self) {
+        self.painter.with(|painter| {
+            painter.publish(&ThreadEvent::TurnStarted(TurnStartedEvent::default()));
+            painter.publish(&turn_completed());
+        });
+    }
+
     /// Slash palette (VT Code commands, then the agent's) and status line
     /// (title, mode, context usage), both from the latest session metadata.
     fn refresh_session_chrome(&self, agent: &AgentSession) {
@@ -467,15 +513,17 @@ impl Host {
         self.handle.set_input_status(Some(left), right);
     }
 
-    async fn teardown(&mut self) {
+    async fn teardown(&mut self, terminal_enabled: bool) {
         self.desk.reject_all(&self.handle);
         self.handle.shutdown();
-        if !self.ui.wait_for_exit(TUI_EXIT_TIMEOUT).await {
-            tracing::warn!(target: "vtcode.external_acp.host", "TUI did not exit in time; restoring the terminal");
+        if terminal_enabled {
+            if !self.ui.wait_for_exit(TUI_EXIT_TIMEOUT).await {
+                tracing::warn!(target: "vtcode.external_acp.host", "TUI did not exit in time; restoring the terminal");
+            }
+            let _ = vtcode_ui::tui::panic_hook::restore_tui_keep_raw_mode();
+            vtcode_ui::tui::panic_hook::finish_deferred_raw_mode_restore();
+            vtcode_tui_runtime::ui::set_tui_mode(false);
         }
-        let _ = vtcode_ui::tui::panic_hook::restore_tui_keep_raw_mode();
-        vtcode_ui::tui::panic_hook::finish_deferred_raw_mode_restore();
-        vtcode_tui_runtime::ui::set_tui_mode(false);
         vtcode_tui_runtime::utils::transcript::clear_inline_handle();
     }
 }

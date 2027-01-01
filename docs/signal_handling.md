@@ -129,9 +129,10 @@ supervisor-kill code).
 ### 4. Exit Command Handling and the Quit Guard
 
 **Location:** `src/agent/runloop/unified/quit_guard.rs`, entered from
-`turn/session/slash_command_handler.rs`, and `inline_events` (driver).
+`turn/session/slash_command_handler.rs`, `inline_events` (driver), and — on desktop — `session/quit-assessment`.
 
-Ordinary interactive quit requests (`exit`/`quit`, `/exit`/`/quit`, second Ctrl+C, and Ctrl+D) first record a *reversible* pending intent on `CtrlCState` — deliberately
+Ordinary interactive quit requests (`exit`/`quit`, `/exit`/`/quit`, second Ctrl+C, Ctrl+D, desktop app quit/Cmd+Q/
+Dock quit, and non-hide window close) first record a *reversible* pending intent on `CtrlCState` — deliberately
 separate from the terminal `ExitRequested` latch. The guard then assesses, side-effect-free and bounded, the
 work VT Code itself owns: active turn, nonterminal delegated agents (queued/running/waiting, foreground or
 background, including their own children), managed background agents, live exec/PTY sessions, and queued input,

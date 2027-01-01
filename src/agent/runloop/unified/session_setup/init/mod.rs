@@ -45,6 +45,7 @@ use vtcode_core::{
 };
 
 use crate::agent::runloop::unified::turn::primary_agent_runtime::apply_primary_agent_tool_policy_overrides;
+use crate::startup::take_desktop_suggest_notice;
 use crate::updater::{Updater, append_notice_highlight};
 use vtcode_config::MiMoAuthMethod;
 use vtcode_config::models::detect_mimo_auth_method;
@@ -180,6 +181,8 @@ pub(crate) async fn initialize_session_critical(
         .unwrap_or_default();
     let release_highlights = None;
     session_bootstrap.mcp_error = mcp_error;
+    let suggest_desktop = vt_cfg.is_none_or(|cfg| cfg.desktop.suggest_install);
+    session_bootstrap.desktop_notice = take_desktop_suggest_notice(suggest_desktop).await;
     if let Some(notice) = startup_update_check.cached_notice.as_ref() {
         append_notice_highlight(&mut session_bootstrap.header_highlights, notice);
     }

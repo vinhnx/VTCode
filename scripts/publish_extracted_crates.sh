@@ -29,7 +29,7 @@ Options:
                      performing the real publish. This is the default when the
                      VT_RELEASE_DRY_RUN environment variable is set to 1.
   --start-from CRATE Resume publishing from the provided crate name. Valid
-                     crates: vtcode-diff, vtcode-exec-events, vtcode-commons,
+                     crates: vtcode-diff, vtcode-exec-events, vtcode-commons, vtcode-desktop-protocol,
                      vtcode-auth, vtcode-memory, vtcode-macros, vtcode-threads, vtcode-config,
                      vtcode-indexer, vtcode-bash-runner, vtcode-utility-tool-specs,
                      vtcode-eval, vtcode-safety, vtcode-webmcp, vtcode-computer-use,
@@ -113,6 +113,7 @@ PUBLISH_CRATES=(
 	vtcode-diff
 	vtcode-exec-events
 	vtcode-commons
+	vtcode-desktop-protocol
 	vtcode-auth
 	vtcode-memory
 	vtcode-macros

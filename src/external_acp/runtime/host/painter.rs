@@ -1,5 +1,6 @@
 //! Paints an external agent's `ThreadEvent`s into the inline transcript and
-//! records the same events in the session log, so both read one contract.
+//! forwards the same events to a desktop live stream, so the TUI, VT Code
+//! Desktop and the session log read one contract.
 //!
 //! Agent text is untrusted: it is neutralized (`sanitize_terminal_block`)
 //! before the markdown renderer sees it, the renderer strips any remaining
@@ -9,7 +10,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use vtcode_commons::sanitizer::{sanitize_terminal_block, sanitize_terminal_text};
-use vtcode_core::exec::events::{PermissionDecision, ThreadEvent, ThreadItemDetails, ToolCallStatus};
+use vtcode_core::exec::events::{
+    PermissionDecision, ThreadEvent, ThreadItemDetails, ToolCallStatus, VersionedThreadEvent,
+};
+use vtcode_desktop_protocol::LiveEventSender;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::InlineHandle;
 
@@ -84,11 +88,10 @@ enum Stage {
 
 pub(super) struct Painter {
     renderer: AnsiRenderer,
-    /// Every published event, before the log cadence thins them.
-    #[cfg(test)]
-    pub(super) observer: Option<tokio::sync::mpsc::UnboundedSender<ThreadEvent>>,
+    live: Option<LiveEventSender>,
     /// Canonical session event log sink. Set once the session exists; events
-    /// are recorded at the pace `log_cadence` allows.
+    /// are recorded before they reach the desktop stream, in the same order
+    /// the unified runloop persists them, at the pace `log_cadence` allows.
     log: Option<HarnessEventEmitter>,
     log_cadence: LogCadence,
     /// Open agent messages by item id.
@@ -96,11 +99,10 @@ pub(super) struct Painter {
 }
 
 impl Painter {
-    pub(super) fn new(handle: InlineHandle) -> Self {
+    pub(super) fn new(handle: InlineHandle, live: Option<LiveEventSender>) -> Self {
         Self {
             renderer: AnsiRenderer::with_inline_ui(handle, Default::default()),
-            #[cfg(test)]
-            observer: None,
+            live,
             log: None,
             log_cadence: LogCadence::default(),
             streams: HashMap::new(),
@@ -117,13 +119,14 @@ impl Painter {
         self.log.take()
     }
 
-    /// Record and paint `event`.
+    /// Paint `event` and forward it to the live stream.
     fn event(&mut self, event: &ThreadEvent) {
         self.publish(event);
         self.paint(event);
     }
 
-    /// Record an event in the session event log. A log failure is reported but does not fail the vendor turn:
+    /// Record an event in the session event log and forward it to the live
+    /// stream. A log failure is reported but does not fail the vendor turn:
     /// the archive and transcript still carry the conversation.
     pub(super) fn publish(&mut self, event: &ThreadEvent) {
         if let Some(log) = &self.log
@@ -132,9 +135,10 @@ impl Painter {
         {
             tracing::warn!(target: "vtcode.external_acp.host", %error, "failed to record event in session event log");
         }
-        #[cfg(test)]
-        if let Some(observer) = &self.observer {
-            let _ = observer.send(event.clone());
+        if let Some(live) = &self.live
+            && live.publish(VersionedThreadEvent::new(event.clone())).is_err()
+        {
+            tracing::debug!(target: "vtcode.external_acp.host", "desktop live stream closed");
         }
     }
 

@@ -29,13 +29,13 @@ pub struct CompactionConfig {
     /// Prompt for summarization.
     pub(crate) summary_prompt: String,
     /// Legacy short-circuit used to skip local compaction for tiny histories.
-    pub(crate) keep_last_messages: usize,
+    pub keep_last_messages: usize,
     /// Total token budget reserved for retaining real user messages verbatim.
     pub(crate) retained_user_message_tokens: usize,
     /// Maximum number of recent user messages to retain verbatim.
     pub(crate) retained_user_messages: usize,
     /// Force local summarization even for short histories and providers with native compaction.
-    pub(crate) always_summarize: bool,
+    pub always_summarize: bool,
     /// Enable hierarchical summarization (multi-level pyramid).
     ///
     /// When `true`, compaction produces three tiers instead of a flat summary:

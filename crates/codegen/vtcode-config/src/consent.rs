@@ -1,6 +1,7 @@
 //! Shared ask-first consent model for home-directory installs.
 //!
-//! Used by the first-run wizard, which asks the question, persists the
+//! Single source of truth used by the CLI first-run wizard and the Desktop
+//! consent card so both surfaces ask the same question, persist the same
 //! answer (`skills.bundled.enabled` in the user layer), and enforce the same
 //! gate. Install sites must consult [`bundled_skills_install_permitted`]:
 //! nothing under the user's home is created for bundled skills until the
@@ -16,7 +17,7 @@ use crate::loader::ConfigManager;
 
 /// Dotted setting path that carries the bundled-skills consent answer.
 ///
-/// Persisted to the user layer by the first-run wizard.
+/// Persisted to the user layer by both the CLI wizard and the Desktop card.
 /// Workspace and project layers may still override the effective value for
 /// their own scope through the normal layer merge.
 pub const BUNDLED_SKILLS_SETTING_PATH: &str = "skills.bundled.enabled";
@@ -67,10 +68,10 @@ pub const fn bundled_skills_install_permitted(answer: ConsentAnswer, grandfather
     }
 }
 
-/// Title of the wizard step.
+/// Title shared by the CLI wizard step and the Desktop consent card.
 pub const CONSENT_TITLE: &str = "Bundled skills";
 
-/// Question of the wizard step.
+/// Question shared by the CLI wizard step and the Desktop consent card.
 pub const CONSENT_QUESTION: &str = "Install VT Code's bundled skills (cmd-review, skill-creator, skill-installer)?";
 
 /// What the install contains. Sizes stay small and no network is involved.

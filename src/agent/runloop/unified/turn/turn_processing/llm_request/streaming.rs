@@ -70,8 +70,10 @@ pub(super) struct HarnessStreamingBridge {
 impl HarnessStreamingBridge {
     pub(super) fn new(emitter: Option<&HarnessEventEmitter>, turn_id: &str, step: usize, attempt: usize) -> Self {
         let event_sink = emitter.cloned().map(harness_event_sink);
+        let text_delta_sink = emitter.and_then(HarnessEventEmitter::text_delta_sink);
         Self {
-            inner: CoreStreamingLifecycleBridge::new(event_sink, turn_id, step, attempt),
+            inner: CoreStreamingLifecycleBridge::new(event_sink, turn_id, step, attempt)
+                .with_text_delta_sink(text_delta_sink),
             assistant_output_observed: false,
         }
     }

@@ -193,9 +193,9 @@ pub struct InlineData {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FunctionDeclaration {
-    pub(crate) name: String,
-    pub(crate) description: String,
-    pub(crate) parameters: Value,
+    pub name: String,
+    pub description: String,
+    pub parameters: Value,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

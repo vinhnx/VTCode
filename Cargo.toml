@@ -138,10 +138,12 @@ vtcode-ui = { path = "crates/codegen/vtcode-ui", version = "0.196.0" }
 vtcode-indexer = { path = "crates/codegen/vtcode-indexer", version = "0.196.0" }
 vtcode-bash-runner = { path = "crates/codegen/vtcode-bash-runner", version = "0.196.0" }
 vtcode-exec-events = { path = "crates/common/vtcode-exec-events", version = "0.196.0" }
+vtcode-desktop-protocol = { path = "crates/common/vtcode-desktop-protocol", version = "0.196.0" }
 vtcode-safety = { path = "crates/codegen/vtcode-safety", version = "0.196.0" }
 vtcode-a2a = { path = "crates/codegen/vtcode-a2a", version = "0.196.0" }
 vtcode-mcp = { path = "crates/codegen/vtcode-mcp", version = "0.196.0" }
 vtcode-llm = { path = "crates/codegen/vtcode-llm", version = "0.196.0" }
+vtcode-browser-policy = { path = "crates/codegen/vtcode-browser-policy", version = "0.196.0" }
 vtcode-computer-use = { path = "crates/codegen/vtcode-computer-use", version = "0.196.0" }
 vtcode-skills = { path = "crates/codegen/vtcode-skills", version = "0.196.0" }
 vtcode-memory = { path = "crates/codegen/vtcode-memory", version = "0.196.0" }
@@ -166,6 +168,8 @@ members = [
     "crates/common/vtcode-diff",
     "crates/common/vtcode-commons",
     "crates/common/vtcode-exec-events",
+    "crates/common/vtcode-desktop-protocol",
+    "crates/codegen/vtcode-desktop",
     "crates/common/vtcode-macros",
     "crates/common/vtcode-utility-tool-specs",
     "crates/common/vtcode-agent-plugins",
@@ -186,6 +190,7 @@ members = [
     "crates/codegen/vtcode-skills",
     "crates/codegen/vtcode-ui",
     "crates/codegen/vtcode-webmcp",
+    "crates/codegen/vtcode-browser-policy",
     "crates/codegen/vtcode-computer-use",
     "crates/codegen/xtask",
 ]
@@ -202,6 +207,12 @@ exclude = [
 
 [patch.crates-io]
 crossterm = { path = "patches/crossterm" }
+# Patched mac-notification-sys 0.6.15: retryable set_application (see
+# patches/mac-notification-sys/PATCH.md).
+mac-notification-sys = { path = "patches/mac-notification-sys" }
+# Patched gpui-component 1.0.0: tail-follow pause, trigger contract, cursors
+# (see patches/gpui-component/PATCH.md). Drop when upstream publishes them.
+gpui-component = { path = "patches/gpui-component" }
 # Patched filesnap 0.5.1: gix 0.90.0 for GHSA-q54r-jf2p-rfr2 (see
 # patches/filesnap/PATCH.md). Drop when upstream requires gix >= 0.90.0.
 filesnap = { path = "patches/filesnap" }
@@ -400,12 +411,14 @@ vtcode-webmcp = { workspace = true }
 vtcode-agent-plugins = { workspace = true }
 vtcode-memory = { workspace = true }
 vtcode-eval = { workspace = true }
+vtcode-desktop-protocol = { workspace = true }
 vtcode-utility-tool-specs = { workspace = true }
 vtcode-llm = { workspace = true }
 agent-client-protocol = { workspace = true }
 anyhow = { workspace = true }
 base64 = { workspace = true }
 clap = { workspace = true }
+image = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = [
     "fs",
@@ -522,6 +535,28 @@ overflow-checks = true
 opt-level = 3
 codegen-units = 16
 
+# Debug builds leave GPUI's rendering, layout, and text stack largely
+# unoptimized. Optimize those framework crates for a responsive desktop
+# preview while application code stays debuggable. Every other dependency
+# keeps the wildcard level below; proc macros run only inside the compiler and
+# are handled by build-override above. Adapted from the GPUI Kit installation
+# guide (https://gpui-kit.com/docs/installation/, CC BY 4.0). Kit 1.0's
+# default backend is official GPUI 0.3.0 (`gpui` + `gpui_platform*` crates);
+# `gpui-fast` is present in the lockfile but not enabled, so it needs no
+# override.
+[profile.dev.package]
+gpui = { opt-level = 3 }
+gpui_platform = { opt-level = 3 }
+gpui_platform_apple = { opt-level = 3 }
+gpui_platform_macos = { opt-level = 3 }
+gpui-component = { opt-level = 3 }
+gpui-base = { opt-level = 3 }
+gpui-kit = { opt-level = 3 }
+gpui-kit-assets = { opt-level = 3 }
+harfrust = { opt-level = 3 }
+taffy = { opt-level = 3 }
+ttf-parser = { opt-level = 3 }
+
 # Optimize dependencies slightly (they're cached anyway)
 [profile.dev.package."*"]
 opt-level = 1
@@ -537,6 +572,8 @@ codegen-units = 32
 [profile.dev.package.vtcode-llm]
 codegen-units = 32
 [profile.dev.package.vtcode-ui]
+codegen-units = 32
+[profile.dev.package.vtcode-desktop]
 codegen-units = 32
 [profile.dev.package.vtcode-acp]
 codegen-units = 16
@@ -596,7 +633,22 @@ overflow-checks = true
 # Additional performance optimizations:
 incremental = false # Disable incremental compilation for better optimization
 
+# Desktop rendering is CPU-bound on the UI thread, so the size tradeoff above
+# does not hold for it: level 3 cuts the median streaming frame by 15-40% and
+# adds about 7 MB. Only `vtcode-desktop` links these crates, not `vtcode`.
 [profile.release.package]
+gpui = { opt-level = 3 }
+gpui_platform = { opt-level = 3 }
+gpui_platform_apple = { opt-level = 3 }
+gpui_platform_macos = { opt-level = 3 }
+gpui-component = { opt-level = 3 }
+gpui-base = { opt-level = 3 }
+gpui-kit = { opt-level = 3 }
+gpui-kit-assets = { opt-level = 3 }
+harfrust = { opt-level = 3 }
+taffy = { opt-level = 3 }
+ttf-parser = { opt-level = 3 }
+
 # The CLI re-renders the growing message on every streamed update. Level 3 on
 # these three cuts streaming CPU by about 40% and adds about 1 MB.
 vtcode-ui = { opt-level = 3 }
@@ -648,6 +700,15 @@ split-debuginfo = "off"
 
 [profile.release-dist.package."*"]
 debug = false
+
+# Desktop release profile. Functionally identical to release-dist — kept as a
+# named alias so the desktop workflow can reference it without coupling to the
+# CLI pipeline's profile name. Alpha and stable share a single release-dist
+# profile so that stable promotion can pointer-swap the alpha binary without
+# rebuilding.
+[profile.release-dist-jemalloc]
+inherits = "release-dist"
+# All settings now match the parent — this is an intentional alias.
 
 # Production profile for latency-sensitive services.
 # Thin LTO gives ~90% of full LTO benefit at significantly faster link time.

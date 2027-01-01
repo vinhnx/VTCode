@@ -29,7 +29,8 @@ if ! command -v cargo-about &>/dev/null; then
 fi
 
 # Generate the auto-generated dependency section. Workspace scope covers every
-# published crate.
+# shipped binary (root CLI plus the desktop app); single-package scope would
+# silently drop desktop-only dependencies.
 body=$(cd "$root_dir" && cargo about generate --workspace --locked "$template" 2>/dev/null)
 
 # Assemble the full file.

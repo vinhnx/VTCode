@@ -2,12 +2,14 @@
 """Fail when the documented accessibility contract drifts across surfaces.
 
 Accessibility switches are a two-way contract: a config key must exist in the
-generated field reference, and be described in the accessibility statement. These are cheap to
+generated field reference, be described in the accessibility statement, and
+(where user-facing) be translated in every desktop locale. These are cheap to
 check deterministically and expensive to discover in review.
 
 Scope is deliberately narrow. This is not an accessibility auditor; it guards
 the specific invariants this project has already committed to:
 
+- every `app.settings.accessibility.*` key has all 20 locale values
 - the shared `[ui]` accessibility switches stay documented in the generated
   config field reference and in `.github/ACCESSIBILITY.md`
 - the new high-contrast switch is exposed in both the config example and the
@@ -28,6 +30,31 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
+# Mirrors `UiLanguage::ALL` in vtcode-desktop's localization module. Keep in
+# sync manually; a locale added there must be added here too.
+LOCALES = (
+    "en",
+    "vi",
+    "es",
+    "fr",
+    "ja",
+    "de",
+    "it",
+    "zh-CN",
+    "zh-TW",
+    "zh-HK",
+    "pt-BR",
+    "ko",
+    "nl",
+    "sv",
+    "uk",
+    "hi",
+    "pl",
+    "tr",
+    "ru",
+    "id",
+)
+
 SWITCHES = (
     "ui.high_contrast_mode",
     "ui.minimum_contrast",
@@ -39,10 +66,11 @@ SWITCHES = (
 
 REMEDIATION = (
     "Remediation:\n"
-    "1. Regenerate docs/config/config_field_reference.md with\n"
+    "1. Add the missing locale value to crates/codegen/vtcode-desktop/locales/app.settings.yml.\n"
+    "2. Regenerate docs/config/config_field_reference.md with\n"
     "   python3 scripts/generate_config_field_reference.py.\n"
-    "2. Update .github/ACCESSIBILITY.md when user-facing behavior changes.\n"
-    "3. Keep .github/ISSUE_TEMPLATE/accessibility_report.yml and its link in sync with the statement."
+    "3. Update .github/ACCESSIBILITY.md when user-facing behavior changes.\n"
+    "4. Keep .github/ISSUE_TEMPLATE/accessibility_report.yml and its link in sync with the statement."
 )
 
 ACCESSIBILITY_TEMPLATE = ".github/ISSUE_TEMPLATE/accessibility_report.yml"
@@ -53,6 +81,33 @@ REPORTING_SECTIONS = (
     "## Known limitations",
     "## Maintenance",
 )
+
+
+def locale_keys(root: Path) -> list[str]:
+    """Return lines holding accessibility keys from the settings locale file."""
+    path = root / "crates/codegen/vtcode-desktop/locales/app.settings.yml"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line == "    accessibility:")
+    keys: list[str] = []
+    for line in lines[start + 1 :]:
+        if line.startswith("    ") and not line.startswith("      "):
+            break
+        if line.startswith("      ") and ":" in line:
+            keys.append(line.strip())
+    return keys
+
+
+def check_locale_parity(root: Path) -> list[str]:
+    errors: list[str] = []
+    for line in locale_keys(root):
+        key = line.split(":", 1)[0]
+        present = set(re.findall(r"\b([a-z]{2}(?:-[A-Za-z]{2})?)\s*:", line))
+        missing = [locale for locale in LOCALES if locale not in present]
+        if missing:
+            errors.append(
+                f"app.settings.accessibility.{key} missing locales: {', '.join(missing)}"
+            )
+    return errors
 
 
 def check_documented_switches(root: Path) -> list[str]:
@@ -108,7 +163,8 @@ def main() -> int:
     args = parser.parse_args()
 
     errors = (
-        check_documented_switches(args.root)
+        check_locale_parity(args.root)
+        + check_documented_switches(args.root)
         + check_reporting_contract(args.root)
     )
     if errors:

@@ -226,7 +226,10 @@ async fn render_tool_output_mcp_ui_scheme_renders_app_linkage_row() {
         let output = collect_inline_output(&mut receiver);
         assert_eq!(output.matches(expected).count(), 1, "{output:?}");
         assert!(!output.contains("[resource: ui://"), "{output:?}");
-        assert!(output.contains("not rendered: interactive apps require a browser client"), "{output:?}");
+        assert!(
+            output.contains("not rendered: interactive apps require the desktop or browser client"),
+            "{output:?}"
+        );
     }
 }
 #[tokio::test]
@@ -286,7 +289,7 @@ async fn render_tool_output_mcp_app_disclosure_block_shows_sandbox_posture() {
         "name: Time",
         "type: text/html;profile=mcp-app (4.2KB)",
         "sandbox: csp connect=https://api.example.com, https://cdn.jsdelivr.net · permissions=camera",
-        "not rendered: interactive apps require a browser client",
+        "not rendered: interactive apps require the desktop or browser client",
     ] {
         assert_eq!(output.matches(expected).count(), 1, "{output:?}");
         let position = output.find(expected).unwrap();
@@ -312,7 +315,10 @@ async fn render_tool_output_mcp_app_without_disclosure_omits_sandbox_but_keeps_f
     assert!(output.contains("type: text/html;profile=mcp-app (10B)"), "{output:?}");
     assert!(!output.contains("sandbox:"), "{output:?}");
     assert!(!output.contains("SHORT_BODY"), "{output:?}");
-    assert!(output.contains("not rendered: interactive apps require a browser client"), "{output:?}");
+    assert!(
+        output.contains("not rendered: interactive apps require the desktop or browser client"),
+        "{output:?}"
+    );
 }
 #[tokio::test]
 async fn render_tool_output_mcp_app_without_mime_shows_unknown_type_with_size() {

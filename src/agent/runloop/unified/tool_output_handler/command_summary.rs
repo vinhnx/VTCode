@@ -53,8 +53,8 @@ pub(super) fn render_command_summary(
     let summary_ctx = crate::agent::runloop::unified::tool_summary::ToolSummaryRenderContext { workspace_root };
     let status = ToolDisplayStatus::from_command_output(output, command_success);
     let status_color = status.color(ColorPalette::default());
-    // Consecutive session polls/waits for one run share a single header:
-    // follow-ups print a compact
+    // Consecutive session polls/waits for one run share a single header
+    // (desktop parity, same shared predicate): follow-ups print a compact
     // progress tick instead of a full repeat, but only for clean successes —
     // failures and diagnostic stream labels keep their header as the failure
     // signal, and break the run.

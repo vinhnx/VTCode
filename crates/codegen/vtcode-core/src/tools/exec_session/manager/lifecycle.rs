@@ -335,17 +335,28 @@ impl ExecSessionManager {
     /// ForceCancel escape hatch). Closing after the kill is intentional:
     /// `force_terminate_or_close` alone leaves live sessions attached, which
     /// would keep the foreground counter elevated. Background sessions are
-    /// user-owned and are left alone.
-    ///
-    /// Sessions are killed concurrently: one wedged session's bounded close
-    /// (up to [`EXEC_SESSION_CLOSE_TIMEOUT`]) must not starve the terminate
-    /// signals owed to the remaining sessions under the escalation's 5s
-    /// budget. Returns `(stopped, closed, failed)` counts.
-    pub(crate) async fn force_cancel_foreground_sessions(&self) -> (usize, usize, usize) {
+    /// user-owned and are left alone. Returns `(stopped, closed, failed)` counts.
+    pub async fn force_cancel_foreground_sessions(&self) -> (usize, usize, usize) {
+        self.force_cancel_sessions_matching(|background| !background).await
+    }
+
+    /// Force-stop every exec session, background ones included: a forced stop
+    /// is "stop means stop" — the stop ending the turn also ends the work
+    /// background sessions carry. Only the forced teardown reaches this.
+    pub async fn force_cancel_all_sessions(&self) -> (usize, usize, usize) {
+        self.force_cancel_sessions_matching(|_| true).await
+    }
+
+    /// Kill each selected session's process group, then close it so it cannot
+    /// linger attached. Sessions are killed concurrently: one wedged
+    /// session's bounded close (up to [`EXEC_SESSION_CLOSE_TIMEOUT`]) must
+    /// not starve the terminate signals owed to the remaining sessions under
+    /// the escalation's 5s budget. Returns `(stopped, closed, failed)` counts.
+    async fn force_cancel_sessions_matching(&self, keep: impl Fn(bool) -> bool) -> (usize, usize, usize) {
         let sessions = self.sessions.read().await;
         let ids: Vec<_> = sessions
             .values()
-            .filter(|record| !record.background.load(Ordering::Acquire))
+            .filter(|record| keep(record.background.load(Ordering::Acquire)))
             .map(|record| record.metadata.id.clone())
             .collect();
         drop(sessions);

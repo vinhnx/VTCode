@@ -56,13 +56,13 @@ use crate::tools::request_response::{ToolCallRequest, ToolCallResponse};
 const REQUEST_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// IPC request from executing code to executor.
-pub(crate) type ToolRequest = ToolCallRequest;
+pub type ToolRequest = ToolCallRequest;
 
 /// IPC response from executor to executing code.
-pub(crate) type ToolResponse = ToolCallResponse;
+pub type ToolResponse = ToolCallResponse;
 
 /// IPC handler for tool invocation between code and executor.
-pub(crate) struct ToolIpcHandler {
+pub struct ToolIpcHandler {
     ipc_dir: PathBuf,
 }
 

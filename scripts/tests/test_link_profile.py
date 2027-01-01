@@ -117,7 +117,7 @@ class SyntheticTests(unittest.TestCase):
     def test_unrelated_profiles_and_aliases_need_no_duplicate(self):
         extra = (
             "[profile.release-fast]\nopt-level = 1\n\n"
-            '[profile.release-alias]\ninherits = "release-dist"\n'
+            '[profile.release-dist-jemalloc]\ninherits = "release-dist"\n'
         )
         self.assertEqual(gate.check(self.make(manifest_text(extra=extra))), [])
 

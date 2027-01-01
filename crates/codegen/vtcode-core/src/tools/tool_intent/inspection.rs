@@ -12,7 +12,7 @@ use serde_json::Value;
 
 /// Explain why a command call is not a pure inspection, or `None` when it is.
 #[must_use]
-pub(crate) fn inspection_command_rejection(args: &Value) -> Option<String> {
+pub fn inspection_command_rejection(args: &Value) -> Option<String> {
     if let Some(option) = expanded_execution_option(args) {
         return Some(format!("`{option}` is not available"));
     }

@@ -11,10 +11,10 @@
 
 [graph]
 # Audit the dependency graph of every shipped target instead of just the CI
-# host, so target-gated dependencies (notify-rust, clipboard stacks) are
+# host, so target-gated dependencies (gpui, notify-rust, clipboard stacks) are
 # always covered by the advisories check. Keep in sync with the release build
-# matrix in .github/workflows/build-linux-windows.yml plus the macOS
-# targets built by scripts/release.sh.
+# matrix in .github/workflows/build-linux-windows.yml plus the macOS desktop
+# runner in desktop-macos.yml.
 targets = [
   "x86_64-unknown-linux-gnu",
   "x86_64-unknown-linux-musl",

@@ -47,8 +47,8 @@ pub(crate) async fn maybe_run_first_run_setup(args: &Cli, workspace: &Path, conf
     }
 
     // Setup completion is per-workspace state: the wizard writes an explicit
-    // workspace-layer `agent.provider` (which marks
-    // setup as completed). A provider recorded only in the user
+    // workspace-layer `agent.provider` (the same signal the Desktop client
+    // receives as `setupCompleted`). A provider recorded only in the user
     // layer is the suggestion the wizard preselects, never a suppressor —
     // otherwise one early choice (or one picker experiment that reached the
     // user layer) would silently route every later workspace and the wizard
@@ -183,6 +183,7 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
     // Ask-first consent is recorded once in the user layer; later workspaces reuse it.
     let prior_consent = resolve_bundled_skills_answer(workspace);
 
+    // Same primary-agent catalog the desktop mode picker offers.
     let workspace_for_modes = workspace.to_path_buf();
     let agent_specs = tokio::task::spawn_blocking(move || {
         vtcode_config::discover_subagents(&vtcode_config::SubagentDiscoveryInput::new(workspace_for_modes))

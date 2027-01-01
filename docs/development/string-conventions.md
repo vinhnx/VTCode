@@ -29,7 +29,12 @@ is a settings id, not the keystroke key).
 | Matrix worker-report outcomes (`executed`/`failed`/…) | `vtcode-utility-tool-specs::report_outcome` — deliberately **not** the snapshot `MatrixOutcome` enum (`Success` serializes as `"success"` there) |
 | Agent type names | `AgentType` associated consts shared by `Display`/`FromStr` |
 | Provider ids | `vtcode-commons::provider::{Provider, CODEX_PROVIDER_ID}`; match via `Provider::name_matches()` |
+| Keystroke names | `vtcode-desktop::strings::key::{KeyName, *}` |
+| Deeplink verbs / route segments | `vtcode-desktop::view::deeplinks::Verb`; tab names via `SettingsTab::{as_str, from_name}` |
+| Archived phases / diff kinds / slash names | `transcript::ArchivedPhase`, `DiffFileKind::as_str()`, `composer_controls::SlashCommandName` |
 | Dotted config keys | `vtcode-commons::config_keys::ConfigKey` |
+| JSON-RPC param keys | `vtcode-desktop::strings::keys` |
+| Wire method names | `vtcode-desktop-protocol::method` |
 
 `ThreadEvent` is authoritative for runtime events — never add a parallel event or a second wire-name table.
 

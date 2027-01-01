@@ -23,17 +23,18 @@ workflows:
         - 'embarkstudios/cargo-deny-action@v2.1.5'
         - 'oven-sh/setup-bun@v2.2.0'
         - 'taiki-e/install-action@v2.90.13'
+    '.github/workflows/desktop-macos.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31'
+        - 'swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266'
+        - 'taiki-e/install-action@v2.90.13'
     '.github/workflows/hotpath-benchmark.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31'
         - 'swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266'
     '.github/workflows/hotpath-relay.yml': []
-    '.github/workflows/macos.yml':
-        - 'actions/checkout@v7.0.1'
-        - 'dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31'
-        - 'swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266'
-        - 'taiki-e/install-action@v2.90.13'
     '.github/workflows/verify-lockfile.yml':
         - 'actions/checkout@v7.0.1'
     '.github/workflows/webmcp.yml':

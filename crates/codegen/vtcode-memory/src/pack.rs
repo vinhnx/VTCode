@@ -74,12 +74,12 @@ pub struct AuditVerification {
 }
 
 /// Schema version for [`SessionAuditPack`].
-pub(crate) const AUDIT_PACK_SCHEMA_VERSION: u32 = 1;
+pub const AUDIT_PACK_SCHEMA_VERSION: u32 = 1;
 
 /// Default pack location inside the session store:
 /// `<session>/derived/audit-pack.json`.
 #[must_use]
-pub(crate) fn audit_pack_path(workspace: &Path, session_id: &str) -> PathBuf {
+pub fn audit_pack_path(workspace: &Path, session_id: &str) -> PathBuf {
     session_dir(workspace, session_id)
         .join(crate::DERIVED_DIR)
         .join(AUDIT_PACK_FILE_NAME)
@@ -90,7 +90,7 @@ pub(crate) fn audit_pack_path(workspace: &Path, session_id: &str) -> PathBuf {
 /// # Errors
 /// Returns [`SessionStoreError`] when the session directory or its manifest
 /// cannot be read, or when any file cannot be digested.
-pub(crate) fn create_audit_pack(workspace: &Path, session_id: &str) -> Result<SessionAuditPack, SessionStoreError> {
+pub fn create_audit_pack(workspace: &Path, session_id: &str) -> Result<SessionAuditPack, SessionStoreError> {
     let dir = session_dir(workspace, session_id);
     let manifest_path = dir.join("manifest.json");
     let manifest_bytes =

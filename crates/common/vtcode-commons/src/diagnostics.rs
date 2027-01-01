@@ -194,10 +194,13 @@ fn is_routine_silent(code: &str) -> bool {
 /// planning, MCP, and `runtime.*` incidents stay visible in every style.
 #[must_use]
 pub fn diagnostic_is_user_visible(style: CommunicationStyle, code: &str) -> bool {
-    match style {
+    match style.resolve() {
         CommunicationStyle::Verbose => true,
         CommunicationStyle::Balanced => !is_routine_silent(code),
         CommunicationStyle::Quiet => code != "tool.command_failed" && !is_routine_silent(code),
+        // `resolve` maps `Unknown` to `Balanced`; this arm is unreachable but
+        // keeps the decision total if the mapping ever changes.
+        CommunicationStyle::Unknown => !is_routine_silent(code),
     }
 }
 
@@ -296,6 +299,9 @@ mod tests {
             // Fail-open: an unknown future code is visible everywhere.
             (CommunicationStyle::Balanced, "tool.something_new", true),
             (CommunicationStyle::Quiet, "tool.something_new", true),
+            // An unknown future style degrades to Balanced, never to silence.
+            (CommunicationStyle::Unknown, "tool.execution_failed", false),
+            (CommunicationStyle::Unknown, "tool.command_failed", true),
         ] {
             assert_eq!(
                 diagnostic_is_user_visible(style, code),
@@ -306,8 +312,18 @@ mod tests {
     }
 
     #[test]
-    fn unknown_communication_style_reads_as_balanced() {
+    fn communication_style_parse_round_trips_and_falls_back_to_unknown() {
         use crate::ui_protocol::CommunicationStyle;
+        for (text, expected) in [
+            ("balanced", CommunicationStyle::Balanced),
+            ("  Quiet ", CommunicationStyle::Quiet),
+            ("VERBOSE", CommunicationStyle::Verbose),
+            ("", CommunicationStyle::Unknown),
+            ("terse", CommunicationStyle::Unknown),
+        ] {
+            assert_eq!(CommunicationStyle::parse(text), expected, "parse({text:?})");
+        }
+        assert_eq!(CommunicationStyle::Unknown.resolve(), CommunicationStyle::Balanced);
         assert_eq!(CommunicationStyle::default(), CommunicationStyle::Balanced);
         assert_eq!(
             serde_json::from_value::<CommunicationStyle>(serde_json::json!("verbose")).unwrap(),
@@ -315,7 +331,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::from_value::<CommunicationStyle>(serde_json::json!("future-style")).unwrap(),
-            CommunicationStyle::Balanced
+            CommunicationStyle::Unknown
         );
     }
 

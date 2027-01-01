@@ -32,7 +32,7 @@ fn main() {
     let cargo_pkg_version = env!("CARGO_PKG_VERSION");
 
     // Build stamp: `{version}+{short_sha}[.dirty]` (semver build metadata).
-    // Build metadata is ignored in precedence, so the updater's
+    // Build metadata is ignored in precedence, so the desktop updater's
     // `installed >= release` check treats a stamped local build exactly like
     // its bare release — while `--version` triage still shows which commit
     // produced the binary. Single token, always: the updater's helper-version

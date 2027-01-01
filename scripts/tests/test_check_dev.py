@@ -86,7 +86,7 @@ class CheckDevTests(unittest.TestCase):
                 "    root = pathlib.Path.cwd()\n"
                 "    print(json.dumps({'packages': [\n"
                 "        {'name': 'vtcode', 'manifest_path': str(root / 'Cargo.toml')},\n"
-                "        {'name': 'vtcode-eval', 'manifest_path': str(root / 'crates/codegen/vtcode-eval/Cargo.toml')},\n"
+                "        {'name': 'vtcode-desktop', 'manifest_path': str(root / 'crates/codegen/vtcode-desktop/Cargo.toml')},\n"
                 "    ]}))\n"
                 "    sys.exit(scenario.get('metadata_status', 0))\n"
                 "if args[:2] == ['nextest', 'run']:\n"
@@ -252,7 +252,7 @@ class CheckDevTests(unittest.TestCase):
         self.assertEqual(call[call.index("--profile") + 1], "default")
 
     def test_nested_package_changes_only_select_the_owning_package(self):
-        paths = ("crates/codegen/vtcode-eval/src/file\nwith a space.rs",)
+        paths = ("crates/codegen/vtcode-desktop/src/file\nwith a space.rs",)
         result, calls, _ = self.run_fixture(("--changed",), changed_paths=paths)
         self.assert_success(result)
         self.assertIn("No changed packages in the selected test scope", result.stdout)
@@ -265,7 +265,7 @@ class CheckDevTests(unittest.TestCase):
         call = next(call for call in calls if call[:2] == ["nextest", "run"])
         self.assertEqual(
             [call[index + 1] for index, arg in enumerate(call) if arg == "-p"],
-            ["vtcode-eval"],
+            ["vtcode-desktop"],
         )
         self.assertNotIn("--workspace", call)
 

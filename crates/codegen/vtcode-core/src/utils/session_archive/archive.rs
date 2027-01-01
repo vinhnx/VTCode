@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 
 use super::identifier::{generate_unique_archive_path, reserve_new_session_archive_path};
 use super::message::SessionMessage;
-use super::metadata::{SessionArchiveMetadata, SessionContinuationMetadata};
+use super::metadata::{SessionArchiveMetadata, SessionAttention, SessionContinuationMetadata};
 use super::query::{find_session_by_identifier, resolve_sessions_dir_for_archive_writes, write_private_json_file_sync};
 use super::retention::apply_session_retention_best_effort;
 use super::settings::history_persistence_enabled;
@@ -82,6 +82,12 @@ impl SessionArchive {
     /// and thread have been started.
     pub fn set_primary_agent(&mut self, primary_agent: impl Into<String>) {
         self.metadata.primary_agent = Some(primary_agent.into());
+    }
+
+    /// Records whether the turn that just ended left the session needing the
+    /// user. Call before each turn checkpoint; `None` clears a stale marker.
+    pub fn set_attention(&mut self, attention: Option<SessionAttention>) {
+        self.metadata.attention = attention;
     }
 
     pub fn metadata(&self) -> &SessionArchiveMetadata {
@@ -260,6 +266,22 @@ impl SessionArchive {
 
         write_private_json_file(&self.path, &snapshot).await?;
         Ok(self.path.clone())
+    }
+
+    /// Write a prepared snapshot to this archive's path.
+    ///
+    /// Used when a snapshot is assembled elsewhere and must land verbatim
+    /// (a fork copying a source archive keeps the source's `progress`
+    /// block, which `finalize` would drop).
+    ///
+    /// Fails when history persistence is disabled: the write is skipped
+    /// entirely in that mode, so a caller that hands the archive to another
+    /// process would otherwise advertise a session that does not exist.
+    pub(crate) fn persist_snapshot(&self, snapshot: SessionSnapshot) -> Result<PathBuf> {
+        if !history_persistence_enabled() {
+            anyhow::bail!("session history persistence is disabled; the archive was not written");
+        }
+        self.write_snapshot(snapshot)
     }
 
     fn should_persist_progress(&self, turn_number: usize) -> Result<bool> {

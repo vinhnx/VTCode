@@ -46,7 +46,7 @@ pub fn is_valid_origin(origin: &str) -> bool {
 
 /// Whether a parsed URL targets the local machine.
 #[must_use]
-pub(crate) fn is_loopback_url(url: &url::Url) -> bool {
+pub fn is_loopback_url(url: &url::Url) -> bool {
     match url.host() {
         Some(url::Host::Ipv4(address)) => address.octets()[0] == 127,
         Some(url::Host::Ipv6(address)) => address.is_loopback(),
@@ -320,6 +320,15 @@ impl<'a, T> NonEmptySlice<'a, T> {
     #[must_use]
     pub const fn first(&self) -> &'a T {
         self.first
+    }
+
+    /// Borrow the tail after the first element; possibly empty.
+    ///
+    /// Useful for argv-style parsing where `first` is the program and
+    /// `rest` are the arguments.
+    #[must_use]
+    pub const fn rest(&self) -> &'a [T] {
+        self.rest
     }
 }
 

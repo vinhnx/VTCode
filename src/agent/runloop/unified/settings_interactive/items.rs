@@ -187,6 +187,17 @@ pub(super) fn curated_groups() -> &'static [CuratedSettingsGroup] {
     CURATED_GROUPS
 }
 
+pub(super) fn curated_group_for_path(path: &str) -> Option<&'static CuratedSettingsGroup> {
+    curated_groups().iter().find(|group| {
+        group.paths.iter().any(|candidate| {
+            path == *candidate
+                || path
+                    .strip_prefix(candidate)
+                    .is_some_and(|suffix| suffix.starts_with('.') || suffix.starts_with('['))
+        })
+    })
+}
+
 pub(super) fn advanced_paths(draft: &TomlValue) -> BTreeSet<String> {
     let mut paths = BTreeSet::new();
     collect_advanced_paths(draft, "", &mut paths);
@@ -194,6 +205,18 @@ pub(super) fn advanced_paths(draft: &TomlValue) -> BTreeSet<String> {
         paths.insert(path.to_string());
     }
     paths
+}
+
+pub(super) fn path_is_editable(path: &str, draft: &TomlValue) -> bool {
+    if is_schema_path(path) || path.contains('[') || path.contains(']') {
+        return false;
+    }
+
+    if let Some(value) = get_node(draft, path) {
+        return item_for_value(&advanced_label(path), path, value, draft).selection.is_some();
+    }
+
+    FIELD_DOCS.lookup(path).is_some_and(|doc| !doc.options.is_empty())
 }
 
 pub(super) fn build_settings_items(state: &SettingsPaletteState, draft: &TomlValue) -> Result<Vec<InlineListItem>> {

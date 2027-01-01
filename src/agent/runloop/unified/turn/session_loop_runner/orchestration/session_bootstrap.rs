@@ -15,8 +15,8 @@ mod history_cleaning;
 use history_cleaning::archived_prompt_content;
 #[cfg(test)]
 use history_cleaning::clean_archived_prompts;
-pub(crate) use history_cleaning::load_recent_prompts;
 use history_cleaning::merge_project_prompts;
+pub(crate) use history_cleaning::{exec_task_description, is_harness_authored_prompt, load_recent_prompts};
 
 pub(super) struct SessionThreadBootstrap {
     pub(super) thread_id: String,

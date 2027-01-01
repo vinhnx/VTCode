@@ -47,9 +47,14 @@ pub enum BlockedHandoffResume<'a> {
     Unavailable(&'a str),
 }
 
-/// Write a handoff that no verified session archive backs.
-#[cfg(test)]
-fn write_blocked_handoff(
+/// Write a blocked-handoff artifact when the agent hits an unrecoverable blocker.
+///
+/// Creates both a `current_blocked.md` file and a timestamped archive under
+/// `.vtcode/tasks/blockers/`. The handoff includes the blocker summary and
+/// explicitly declines to attribute the workspace-global tracker to a session. Resume commands are added only by
+/// [`write_blocked_handoff_with_resume`] after a caller verifies an
+/// archive identifier.
+pub fn write_blocked_handoff(
     workspace: &Path,
     session_id: &str,
     outcome_code: &str,
@@ -62,7 +67,9 @@ fn write_blocked_handoff(
         outcome_code,
         blocker_summary,
         relevant_paths,
-        BlockedHandoffResume::Unavailable("Resume is unavailable because there is no verified session archive."),
+        BlockedHandoffResume::Unavailable(
+            "Resume is unavailable because this compatibility entry point has no verified session archive.",
+        ),
         false,
     )
 }
@@ -465,6 +472,20 @@ fn write_replaced_handoff_file(path: &Path, contents: &str) -> Result<()> {
         return Err(error).with_context(|| format!("failed to replace handoff {}", path.display()));
     }
     Ok(())
+}
+
+/// Clears `.vtcode/tasks/current_blocked.md` if it exists.
+///
+/// Returns `Ok(true)` if the file was deleted, or `Ok(false)` if it did not exist.
+pub fn clear_current_blocked_handoff(workspace: &Path) -> Result<bool> {
+    let (_, tasks_dir) = safe_handoff_tasks_dir(workspace)?;
+    let current_path = tasks_dir.join(CURRENT_BLOCKED_FILE);
+    ensure_not_symlink(&current_path)?;
+    match fs::remove_file(&current_path) {
+        Ok(()) => Ok(true),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(err).with_context(|| format!("failed to remove {}", current_path.display())),
+    }
 }
 
 /// Clears `.vtcode/tasks/current_blocked.md` only when it belongs to `session_id`.
