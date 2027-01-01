@@ -56,6 +56,8 @@ mod linux;
 #[cfg(target_os = "linux")]
 mod linux_seccomp;
 mod manager;
+#[cfg(any(windows, test))]
+mod mxc;
 pub mod network_proxy;
 mod permissions;
 mod policy;
@@ -66,6 +68,8 @@ pub use exec_env::{CommandSpec, ExecEnv, LinuxSandboxLauncher, SandboxType};
 #[cfg(target_os = "linux")]
 pub use linux::{apply_sandbox_restrictions, landlock_supported};
 pub use manager::{SandboxManager, SandboxTransformError};
+#[cfg(windows)]
+pub use mxc::{MXC_LAUNCH_FLAG, MxcLaunch, run_in_mxc};
 pub use network_proxy::{DomainPolicy, NetworkProxy, ProxyEndpoints, proxy_enforcement_available, start_proxy};
 pub use permissions::{AdditionalPermissions, SandboxPermissions, ValidatedSandboxRequest};
 pub use policy::{

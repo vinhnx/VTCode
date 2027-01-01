@@ -108,6 +108,35 @@ fn repository_sandbox_boundary_is_rejected_but_explicit_config_is_trusted() {
 
 #[test]
 #[serial]
+fn repository_cannot_select_the_mxc_sandbox_but_the_user_can() {
+    let workspace = assert_fs::TempDir::new().expect("workspace");
+    let workspace_config = workspace.path().join("vtcode.toml");
+    let user_config = workspace.path().join("home/vtcode.toml");
+    fs::create_dir_all(user_config.parent().expect("user parent")).expect("user directory");
+    let content = "[sandbox]\nwindows_backend = 'mxc'\n";
+    fs::write(&workspace_config, content).expect("workspace config");
+    let paths = StaticWorkspacePaths::new(workspace.path(), workspace.path().join(".vtcode"));
+    let provider = WorkspacePathsDefaults::new(Arc::new(paths)).with_home_paths(vec![user_config.clone()]);
+    defaults::provider::with_config_defaults_provider_for_test(Arc::new(provider), || {
+        let error = ConfigManager::load_from_workspace(workspace.path())
+            .err()
+            .expect("repository must not select MXC");
+        assert!(format!("{error:#}").contains("sandbox.windows_backend"), "{error:#}");
+
+        fs::write(&workspace_config, "[sandbox]\nwindows_backend = 'none'\n").expect("workspace config");
+        fs::write(&user_config, content).expect("user config");
+        ConfigManager::invalidate_workspace_cache(workspace.path());
+        ConfigManager::load_from_workspace(workspace.path()).expect("a repository may turn MXC off");
+
+        fs::remove_file(&workspace_config).expect("remove workspace config");
+        ConfigManager::invalidate_workspace_cache(workspace.path());
+        let trusted = ConfigManager::load_from_workspace(workspace.path()).expect("user config is trusted");
+        assert!(trusted.config().sandbox.uses_windows_mxc());
+    });
+}
+
+#[test]
+#[serial]
 fn repository_cannot_disable_a_trusted_sandbox_or_weaken_seccomp() {
     let workspace = assert_fs::TempDir::new().expect("workspace");
     let workspace_config = workspace.path().join("vtcode.toml");

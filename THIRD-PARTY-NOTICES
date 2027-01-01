@@ -3128,22 +3128,22 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  zbus 5.19.2
+  zbus 5.19.3
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
-  zbus 6.10.0
+  zbus 6.12.0
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
-  zbus_macros 5.19.2
+  zbus_macros 5.19.3
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
-  zbus_macros 6.10.0
+  zbus_macros 6.12.0
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
   zbus_names 4.3.5
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
-  zbus_utils 6.2.1
+  zbus_utils 6.3.0
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
   zbus_xml 5.2.1
@@ -3170,22 +3170,22 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  zgvariant 2.0.0
+  zgvariant 2.1.0
     Source: https://github.com/z-galaxy/zgvariant/
     License: MIT
-  zgvariant_derive 2.0.0
+  zgvariant_derive 2.1.0
     Source: https://github.com/z-galaxy/zgvariant/
     License: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  zocket 0.2.2
+  zocket 0.3.0
     Source: https://github.com/z-galaxy/zocket
     License: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  zruntime 0.3.0
+  zruntime 0.3.1
     Source: https://github.com/z-galaxy/zruntime
     License: MIT
 --------------------------------------------------------------------------------

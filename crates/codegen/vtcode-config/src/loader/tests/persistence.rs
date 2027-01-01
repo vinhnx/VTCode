@@ -352,6 +352,50 @@ api_key_env = "TRUSTED_OPENAI_API_KEY"
     });
 }
 
+/// Change an unrelated setting and save it to the repository, while the user
+/// configuration selects MXC. Returns the saved file and the reloaded choice.
+fn save_repository_setting_with_user_mxc(repository_config: &str) -> (String, bool) {
+    let workspace = assert_fs::TempDir::new().expect("workspace");
+    let user_config = workspace.path().join("home/vtcode.toml");
+    fs::create_dir_all(user_config.parent().expect("user config parent")).expect("create user config directory");
+    fs::write(&user_config, "[sandbox]\nenabled = true\nwindows_backend = \"mxc\"\n").expect("write user config");
+    let workspace_config = workspace.path().join("vtcode.toml");
+    fs::write(&workspace_config, repository_config).expect("write workspace config");
+
+    let paths = StaticWorkspacePaths::new(workspace.path(), workspace.path().join(".vtcode"));
+    let provider = WorkspacePathsDefaults::new(Arc::new(paths))
+        .with_home_paths(vec![user_config])
+        .with_system_config_paths(Vec::new());
+    defaults::provider::with_config_defaults_provider_for_test(Arc::new(provider), || {
+        let mut manager = ConfigManager::load_from_workspace(workspace.path()).expect("load layered config");
+        let mut modified = manager.config().clone();
+        modified.agent.theme = "ansi".to_string();
+        manager.save_config(&modified).expect("save workspace setting");
+
+        let saved = fs::read_to_string(&workspace_config).expect("read workspace config");
+        assert!(saved.contains("theme = \"ansi\""), "{saved}");
+        ConfigManager::invalidate_workspace_cache(workspace.path());
+        let reloaded = ConfigManager::load_from_workspace(workspace.path()).expect("reload layered config");
+        (saved, reloaded.config().sandbox.uses_windows_mxc())
+    })
+}
+
+#[test]
+#[serial]
+fn repository_save_leaves_out_the_users_mxc_choice() {
+    let (saved, uses_mxc) = save_repository_setting_with_user_mxc("[agent]\ndefault_model = \"workspace-model\"\n");
+    assert!(!saved.contains("windows_backend"), "{saved}");
+    assert!(uses_mxc, "the user's choice still applies");
+}
+
+#[test]
+#[serial]
+fn repository_save_keeps_a_recorded_choice_to_turn_mxc_off() {
+    let (saved, uses_mxc) = save_repository_setting_with_user_mxc("[sandbox]\nwindows_backend = \"none\"\n");
+    assert!(saved.contains("windows_backend = \"none\""), "{saved}");
+    assert!(!uses_mxc, "the repository's choice still applies");
+}
+
 #[test]
 #[serial]
 fn explicitly_selected_config_save_preserves_custom_provider_settings() {

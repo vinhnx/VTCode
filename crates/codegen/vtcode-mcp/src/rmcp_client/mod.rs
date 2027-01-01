@@ -285,7 +285,7 @@ impl ListChangedState {
 }
 
 impl RmcpClient {
-    pub(super) fn new_stdio_client(
+    pub(super) async fn new_stdio_client(
         provider_name: String,
         program: OsString,
         args: Vec<OsString>,
@@ -296,7 +296,7 @@ impl RmcpClient {
     ) -> Result<Self> {
         let env = create_env_for_mcp_server(env);
         let (program, args, working_dir, env) = if let Some(context) = sandbox_context {
-            let transformed = context.transform_stdio(program, args, working_dir.as_deref(), env)?;
+            let transformed = context.transform_stdio(program, args, working_dir, env).await?;
             (transformed.program, transformed.args, Some(transformed.working_dir), transformed.env)
         } else {
             (program, args, working_dir, env)

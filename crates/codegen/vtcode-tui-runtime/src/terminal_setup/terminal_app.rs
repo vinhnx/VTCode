@@ -454,9 +454,7 @@ impl TerminalAppLauncher {
                 TerminalCommandStrategy::Shell => {
                     #[cfg(target_os = "windows")]
                     {
-                        let mut command_builder = Command::new("cmd");
-                        command_builder.arg("/C").arg(command);
-                        command_builder
+                        vtcode_commons::spawn_program::windows_shell_command(command)
                     }
                     #[cfg(not(target_os = "windows"))]
                     {

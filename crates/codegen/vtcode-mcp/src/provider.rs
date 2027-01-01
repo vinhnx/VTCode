@@ -82,7 +82,8 @@ impl McpProvider {
                     Some(env),
                     elicitation_handler.clone(),
                     sandbox_context,
-                )?;
+                )
+                .await?;
                 (client, latest_protocol_version().to_string())
             }
             McpTransportConfig::Http(http) => {

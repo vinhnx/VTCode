@@ -13,7 +13,7 @@
 //! # vtcode-skills - Skill Types, Discovery, and Validation
 //!
 //! Provides the core skill system for VT Code including skill manifests,
-//! validation, bundling, and native plugin support.
+//! validation, and bundling.
 
 pub mod authoring;
 pub mod command_skills;

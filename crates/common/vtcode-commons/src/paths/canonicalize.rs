@@ -82,17 +82,15 @@ pub async fn canonicalize_allow_missing(normalized: &Path) -> Result<PathBuf> {
             // for dangling symlinks. Only the latter needs a second look: probe
             // the link itself so a dangling symlink fails closed instead of
             // being silently treated as a missing path component.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                match tokio::fs::symlink_metadata(&current).await {
-                    Ok(_) => {
-                        return Err(anyhow!("Failed to resolve canonical path for '{}': {}", current.display(), error));
-                    }
-                    Err(metadata_error) if metadata_error.kind() == std::io::ErrorKind::NotFound => {}
-                    Err(metadata_error) => {
-                        return Err(anyhow!("Failed to inspect path '{}': {}", current.display(), metadata_error));
-                    }
+            Err(error) if is_missing(&error) => match tokio::fs::symlink_metadata(&current).await {
+                Ok(_) => {
+                    return Err(anyhow!("Failed to resolve canonical path for '{}': {}", current.display(), error));
                 }
-            }
+                Err(metadata_error) if is_missing(&metadata_error) => {}
+                Err(metadata_error) => {
+                    return Err(anyhow!("Failed to inspect path '{}': {}", current.display(), metadata_error));
+                }
+            },
             Err(error) => {
                 return Err(anyhow!("Failed to resolve canonical path for '{}': {}", current.display(), error));
             }
@@ -103,6 +101,13 @@ pub async fn canonicalize_allow_missing(normalized: &Path) -> Result<PathBuf> {
 
     // No existing parent found, return normalized path as-is
     Ok(normalized.to_path_buf())
+}
+
+/// Whether nothing exists at a path. Windows reports names that no file can
+/// have, such as `*.rs`, as invalid; on Unix that error means a name is too long.
+fn is_missing(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::NotFound
+        || (cfg!(windows) && error.kind() == std::io::ErrorKind::InvalidFilename)
 }
 
 #[cfg(test)]
@@ -168,6 +173,17 @@ mod tests {
 
         // Cleanup
         drop(tokio::fs::remove_dir(&test_dir).await);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn names_that_windows_cannot_have_are_treated_as_missing() {
+        let workspace = tempfile::tempdir().unwrap();
+        let root = canonicalize(workspace.path()).unwrap();
+        for name in ["*.rs", "out.txt>", "a|b"] {
+            let resolved = canonicalize_allow_missing(&workspace.path().join(name)).await.unwrap();
+            assert_eq!(resolved, root.join(name));
+        }
     }
 
     #[cfg(unix)]

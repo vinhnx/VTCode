@@ -694,6 +694,7 @@ python3 scripts/generate_config_field_reference.py
 | `sandbox.sensitive_paths.exceptions` | `array` | no | `[]` | Paths to explicitly allow (overrides defaults) |
 | `sandbox.sensitive_paths.exceptions[]` | `string` | no | `-` | - |
 | `sandbox.sensitive_paths.use_defaults` | `boolean` | no | `true` | Use default sensitive paths (SSH, AWS, workspace `.env` files except `.env.example`/`.env.sample`/`.env.template`, etc.) |
+| `sandbox.windows_backend` | `string` | no | `"none"` | Sandbox used on Windows. Options: "none", "mxc". "none" refuses commands under a restrictive policy. "mxc" uses Microsoft MXC, which must be installed separately and sends telemetry to Microsoft that cannot be turned off. Repository-controlled configuration cannot select it. |
 | `security.auto_apply_detected_patches` | `boolean` | no | `false` | Accepted for compatibility but has no effect: VT Code never applies patch blocks from assistant replies. |
 | `security.encrypt_payloads` | `boolean` | no | `true` | Accepted for compatibility but has no effect: payloads are not encrypted. |
 | `security.gatekeeper.auto_clear_paths` | `array` | no | `[".vtcode/bin", "~/.local/bin", "~/.vtcode/bin"]` | Paths eligible for quarantine auto-clear |

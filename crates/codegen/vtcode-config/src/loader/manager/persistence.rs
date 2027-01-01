@@ -144,6 +144,13 @@ impl ConfigManager {
                 new_doc.entry("agent").or_insert(toml_edit::table())["theme"] =
                     toml_edit::value(config_to_persist.agent.theme.as_str());
             }
+            // Likewise, a recorded "none" can turn off MXC from another layer.
+            let recorded_backend = doc.get("sandbox").and_then(|sandbox| sandbox.get("windows_backend"));
+            if recorded_backend.and_then(toml_edit::Item::as_str) == Some("none")
+                && !config_to_persist.sandbox.uses_windows_mxc()
+            {
+                new_doc.entry("sandbox").or_insert(toml_edit::table())["windows_backend"] = toml_edit::value("none");
+            }
             let default_value =
                 toml::Value::try_from(VTCodeConfig::default()).context("Failed to serialize default configuration")?;
             let default_doc: toml_edit::DocumentMut = toml::to_string_pretty(&default_value)
@@ -195,6 +202,7 @@ impl ConfigManager {
         safe_config.debug.trace_level = Default::default();
         safe_config.debug.trace_targets.clear();
         safe_config.tools.code_mode.audit_enabled = false;
+        safe_config.sandbox.windows_backend = Default::default();
         safe_config.agent.open_responses = crate::core::agent::OpenResponsesConfig::default();
         safe_config.agent.harness.event_log_path = None;
         safe_config.agent.checkpointing.storage_dir = None;

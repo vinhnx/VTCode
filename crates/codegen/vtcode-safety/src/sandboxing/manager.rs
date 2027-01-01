@@ -16,7 +16,7 @@ pub enum SandboxTransformError {
     #[error("missing sandbox executable path")]
     MissingSandboxExecutable,
 
-    #[error("sandbox type {0:?} is not available on this platform")]
+    #[error("sandbox type {0:?} is not available on this platform.{hint}", hint = .0.unavailable_hint())]
     UnavailableSandboxType(SandboxType),
 
     #[error("failed to create sandbox environment: {0}")]
@@ -30,13 +30,22 @@ pub enum SandboxTransformError {
 ///
 /// Transforms a `CommandSpec` into an `ExecEnv` by applying the appropriate
 /// sandbox wrapper based on the platform and policy.
-#[derive(Debug, Default)]
-pub struct SandboxManager;
+#[derive(Debug, Clone, Default)]
+pub struct SandboxManager {
+    windows_mxc: bool,
+}
 
 impl SandboxManager {
     /// Create a new sandbox manager.
     pub fn new() -> Self {
-        Self
+        Self::default()
+    }
+
+    /// Use Microsoft MXC for restrictive policies on Windows. No effect elsewhere.
+    #[must_use]
+    pub fn with_windows_mxc(mut self, enabled: bool) -> Self {
+        self.windows_mxc = enabled;
+        self
     }
 
     /// Transform a command specification into a sandboxed execution environment.
@@ -100,6 +109,7 @@ impl SandboxManager {
             SandboxType::MacosSeatbelt => self.transform_seatbelt(spec, policy, sandbox_cwd, proxy),
             SandboxType::LinuxLandlock => self.transform_landlock(spec, policy, sandbox_cwd, linux_launcher),
             SandboxType::WindowsRestrictedToken => self.transform_windows(),
+            SandboxType::WindowsMxc => self.transform_mxc(spec, policy, sandbox_cwd),
             SandboxType::None => {
                 return Err(SandboxTransformError::InvalidPolicy("Cannot transform with SandboxType::None".into()));
             }
@@ -113,10 +123,20 @@ impl SandboxManager {
         Ok(exec_env)
     }
 
+    /// Whether a command under `policy` runs in Microsoft MXC.
+    pub fn uses_windows_mxc(&self, policy: &SandboxPolicy) -> bool {
+        self.determine_sandbox_type(policy) == SandboxType::WindowsMxc
+    }
+
     /// Determine the appropriate sandbox type for the given policy.
     fn determine_sandbox_type(&self, policy: &SandboxPolicy) -> SandboxType {
         match policy {
             SandboxPolicy::DangerFullAccess | SandboxPolicy::ExternalSandbox { .. } => SandboxType::None,
+            SandboxPolicy::ReadOnly { .. } | SandboxPolicy::WorkspaceWrite { .. }
+                if self.windows_mxc && cfg!(windows) =>
+            {
+                SandboxType::WindowsMxc
+            }
             SandboxPolicy::ReadOnly { .. } | SandboxPolicy::WorkspaceWrite { .. } => SandboxType::platform_default(),
         }
     }
@@ -344,6 +364,46 @@ impl SandboxManager {
     fn transform_windows(&self) -> Result<ExecEnv, SandboxTransformError> {
         Err(SandboxTransformError::UnavailableSandboxType(SandboxType::WindowsRestrictedToken))
     }
+
+    /// Transform for Microsoft MXC: VT Code itself is the launcher (see [`super::mxc`]).
+    #[cfg(windows)]
+    fn transform_mxc(
+        &self,
+        spec: CommandSpec,
+        policy: &SandboxPolicy,
+        sandbox_cwd: &Path,
+    ) -> Result<ExecEnv, SandboxTransformError> {
+        let (program, launch) = super::mxc::resolve(policy, sandbox_cwd)?;
+        let launch = serde_json::to_string(&launch)
+            .map_err(|e| SandboxTransformError::CreationFailed(format!("failed to serialize the MXC launch: {e}")))?;
+
+        let mut args = vec![
+            "sandbox-exec".to_string(),
+            super::MXC_LAUNCH_FLAG.to_string(),
+            launch,
+            "--".to_string(),
+            os_string_to_arg(spec.program),
+        ];
+        args.extend(spec.args);
+
+        Ok(ExecEnv {
+            program,
+            args,
+            cwd: spec.cwd,
+            env: spec.env,
+            sandbox_active: true,
+        })
+    }
+
+    #[cfg(not(windows))]
+    fn transform_mxc(
+        &self,
+        _spec: CommandSpec,
+        _policy: &SandboxPolicy,
+        _sandbox_cwd: &Path,
+    ) -> Result<ExecEnv, SandboxTransformError> {
+        Err(SandboxTransformError::UnavailableSandboxType(SandboxType::WindowsMxc))
+    }
 }
 
 fn os_string_to_arg(value: OsString) -> String {
@@ -498,6 +558,29 @@ mod tests {
             result,
             Err(SandboxTransformError::UnavailableSandboxType(SandboxType::WindowsRestrictedToken))
         ));
+    }
+
+    #[test]
+    fn mxc_is_used_only_when_configured_and_only_on_windows() {
+        let policy = SandboxPolicy::read_only();
+        let default = SandboxManager::new().determine_sandbox_type(&policy);
+        assert_eq!(default, SandboxType::platform_default());
+        assert_ne!(default, SandboxType::WindowsMxc);
+
+        let configured = SandboxManager::new().with_windows_mxc(true);
+        let expected = if cfg!(windows) {
+            SandboxType::WindowsMxc
+        } else {
+            default
+        };
+        assert_eq!(configured.determine_sandbox_type(&policy), expected);
+        assert_eq!(configured.determine_sandbox_type(&SandboxPolicy::full_access()), SandboxType::None);
+    }
+
+    #[test]
+    fn unavailable_windows_sandbox_explains_the_mxc_opt_in() {
+        let message = SandboxTransformError::UnavailableSandboxType(SandboxType::WindowsRestrictedToken).to_string();
+        assert!(message.contains("MXC") && message.contains("telemetry"), "{message}");
     }
 
     #[cfg(target_os = "linux")]

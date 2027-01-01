@@ -230,9 +230,9 @@ fn bootstrap_main() -> Result<BootstrapOutcome> {
     }
 
     // The hidden `sandbox-exec` subcommand turns the binary into the Linux
-    // sandbox helper. It must short-circuit before any startup machinery so
+    // or Windows sandbox helper. It must short-circuit before any startup machinery so
     // sandboxed spawns stay fast and independent of config loading.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     {
         if cli::sandbox_exec::try_run_sandbox_exec_mode() {
             return Ok(BootstrapOutcome::ExitEarly);
