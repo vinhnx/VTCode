@@ -201,7 +201,7 @@ the task again. For a custom provider, setting `max_tokens` to 8192 or more, or 
 first attempt the larger limit.
 
 The planner and the replanner see a short list of the project's files, its Git branches, and the current commit, because
-they choose the checks. If a task says "branch from `main`" and the project has no `main`, they are told to check against
+they choose the checks. If a task says "branch from `main`" and the project has no `main`, they are told to compare with
 the current commit instead of a branch that does not exist.
 
 If the final check fails on pytest tests that already failed before the task, VT Code tells the model which ones they

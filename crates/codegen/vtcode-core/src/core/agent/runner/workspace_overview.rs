@@ -119,7 +119,7 @@ mod tests {
             String::from_utf8(output.stdout).unwrap().trim().to_owned()
         };
         git(&["init", "-q", "-b", "trunk"]);
-        assert!(render_overview(dir.path()).contains("\nGit: no commits yet\n"));
+        assert!(render_overview(dir.path()).contains("\nGit: on branch trunk, which has no commits. Branches: none\n"));
 
         git(&["commit", "-q", "--allow-empty", "-m", "first"]);
         git(&["branch", "release/1"]);
@@ -128,7 +128,17 @@ mod tests {
         let expected = format!("\nGit: on branch trunk at commit {commit}. Branches: release/1, trunk\n");
         assert!(overview.contains(&expected), "{overview}");
 
-        git(&["checkout", "-q", "--detach"]);
+        // A tag of the same name wins over the branch, so the plain name is the wrong commit.
+        git(&["tag", "release/1"]);
+        let overview = render_overview(dir.path());
+        assert!(overview.contains("Branches: heads/release/1, trunk\n"), "{overview}");
+
+        git(&["checkout", "-q", "--orphan", "docs"]);
+        let overview = render_overview(dir.path());
+        let expected = "\nGit: on branch docs, which has no commits. Branches: heads/release/1, trunk\n";
+        assert!(overview.contains(expected), "{overview}");
+
+        git(&["checkout", "-q", "--detach", "trunk"]);
         git(&["branch", "-q", "-D", "release/1", "trunk"]);
         let overview = render_overview(dir.path());
         let expected = format!("\nGit: on no branch at commit {commit}. Branches: none\n");

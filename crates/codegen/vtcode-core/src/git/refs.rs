@@ -16,10 +16,12 @@ pub(crate) fn describe_refs(root: &Path) -> Result<String> {
 
     let (_handle, mut command) = git_command_at(root)?;
     let head = git_output(command.args(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]))?;
-    if !head.status.success() {
-        return Ok("no commits yet".to_owned());
-    }
-    let commit = String::from_utf8_lossy(&head.stdout).trim().to_owned();
+    // A new or orphan branch has no commit, but other branches may.
+    let commit = if head.status.success() {
+        format!(" at commit {}", String::from_utf8_lossy(&head.stdout).trim())
+    } else {
+        ", which has no commits".to_owned()
+    };
 
     // This one fails when no branch is checked out.
     let (_handle, mut command) = git_command_at(root)?;
@@ -32,10 +34,11 @@ pub(crate) fn describe_refs(root: &Path) -> Result<String> {
 
     let limit = format!("--count={}", MAX_BRANCHES + 1);
     let (_handle, mut command) = git_command_at(root)?;
+    // The short form keeps `heads/` where a tag has the same name.
     let listed = git_stdout(command.args([
         "for-each-ref",
         &limit,
-        "--format=%(refname:lstrip=2)",
+        "--format=%(refname:short)",
         "refs/heads",
         "refs/remotes",
     ]))?;
@@ -51,5 +54,5 @@ pub(crate) fn describe_refs(root: &Path) -> Result<String> {
     } else {
         ""
     };
-    Ok(format!("on {current} at commit {commit}. Branches: {branches}{more}"))
+    Ok(format!("on {current}{commit}. Branches: {branches}{more}"))
 }
