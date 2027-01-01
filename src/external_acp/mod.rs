@@ -18,7 +18,7 @@ mod runtime;
 pub(crate) use preset::{PresetSpec, PresetStatus};
 pub(crate) use runtime::{
     ExternalAcpExecOptions, ExternalAcpSessionRuntime, handle_external_acp_ask_command,
-    handle_external_acp_exec_command, run_external_acp_desktop_session, unsupported_command_error,
+    handle_external_acp_exec_command, unsupported_command_error,
 };
 
 #[cfg(test)]

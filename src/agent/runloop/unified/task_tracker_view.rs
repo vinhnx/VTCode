@@ -4,8 +4,7 @@
 //! [`TrackerSnapshot`](vtcode_core::exec::events::tracker::TrackerSnapshot)
 //! after every mutation; the harness emitter forwards it here and this
 //! module renders the pinned row the same way the goal row does. Keeping the
-//! conversion in one place means the row text, tones, and hide rules stay in
-//! lockstep with the desktop Tasks panel, which consumes the same snapshot.
+//! conversion in one place keeps the row text, tones, and hide rules together.
 
 use vtcode_core::exec::events::tracker::{TrackerItemStatus, TrackerSnapshot};
 use vtcode_ui::tui::app::{TaskTrackerRow, TaskTrackerTone};

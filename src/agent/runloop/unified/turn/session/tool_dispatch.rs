@@ -108,16 +108,12 @@ pub(crate) async fn execute_direct_tool_call(
     let direct_turn_id = harness_state.turn_id.0.clone();
 
     // A directly executed tool is still a turn. Publish the canonical
-    // lifecycle so downstream consumers (notably the desktop client, which
-    // clears `running` only on a terminal turn event) see it start and finish.
+    // lifecycle so downstream consumers see it start and finish.
     // Also register the fresh id so tool events are not mis-attributed to the
     // previously completed turn.
     if let Some(emitter) = s.harness_emitter.as_ref() {
         let _ = emitter.begin_task_turn(&direct_turn_id, input, vtcode_core::exec::events::InputOrigin::User);
         let _ = emitter.emit(turn_started_event());
-        // The terminal event below ends this submission.
-        s.input_status_state.submission_open = false;
-        s.handle.set_submission_phase(vtcode_ui::tui::app::SubmissionPhase::TurnStarted);
     }
 
     let mut auto_finish_planning_attempted = false;

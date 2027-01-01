@@ -1,5 +1,4 @@
-//! Prompt-history ranking shared by the CLI history picker and the desktop
-//! history palette.
+//! Prompt-history ranking of the history picker.
 //!
 //! Both surfaces must find the same prompts for the same query, so the match,
 //! rank, dedup, and cap rules live here instead of being reimplemented per UI.

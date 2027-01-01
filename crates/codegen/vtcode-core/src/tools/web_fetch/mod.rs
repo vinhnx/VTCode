@@ -22,8 +22,8 @@ use url::Url;
 use vtcode_commons::VtCodePaths;
 use vtcode_commons::network_guard::is_non_public_host;
 
-pub mod classify_helpers;
-pub mod domains;
+pub(crate) mod classify_helpers;
+pub(crate) mod domains;
 mod errors;
 mod html_preview;
 mod network_guards;

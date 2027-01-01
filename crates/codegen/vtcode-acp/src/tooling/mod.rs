@@ -2,17 +2,19 @@ mod catalog;
 mod schemas;
 mod titles;
 
-pub use catalog::{AcpToolRegistry, SupportedTool, ToolDescriptor};
+pub(crate) use catalog::AcpToolRegistry;
+pub(crate) use catalog::SupportedTool;
+pub(crate) use catalog::ToolDescriptor;
 pub(crate) use schemas::TOOL_LIST_FILES_ITEMS_KEY;
 pub(crate) use schemas::TOOL_LIST_FILES_MESSAGE_KEY;
+pub(crate) use schemas::TOOL_LIST_FILES_PATH_ARG;
 pub(crate) use schemas::TOOL_LIST_FILES_RESULT_KEY;
 pub(crate) use schemas::TOOL_LIST_FILES_SUMMARY_MAX_ITEMS;
 pub(crate) use schemas::TOOL_LIST_FILES_URI_ARG;
 pub(crate) use schemas::TOOL_READ_FILE_LIMIT_ARG;
 pub(crate) use schemas::TOOL_READ_FILE_LINE_ARG;
-pub use schemas::{
-    TOOL_LIST_FILES_MODE_ARG, TOOL_LIST_FILES_PATH_ARG, TOOL_READ_FILE_PATH_ARG, TOOL_READ_FILE_URI_ARG,
-};
+pub(crate) use schemas::TOOL_READ_FILE_PATH_ARG;
+pub(crate) use schemas::TOOL_READ_FILE_URI_ARG;
 
 #[cfg(test)]
 mod tests {

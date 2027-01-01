@@ -43,7 +43,7 @@ GitHub recognizes a small set of special filenames case-insensitively in the rep
 `CHANGELOG.md`, `SUPPORT.md`, `CITATION.cff`, `FUNDING.yml`, and `CODEOWNERS`. Keep those names as written.
 
 Every other Markdown file uses lowercase, separator-style filenames (`command_security_model.md`,
-`desktop-workspace.md`). When renaming a doc, rewrite every relative link in the same change, update hardcoded
+`agent-mode-wording.md`). When renaming a doc, rewrite every relative link in the same change, update hardcoded
 paths in `scripts/` (notably `scripts/check_docs_links.py` entrypoints and generator outputs), and keep the
 generated-file owner in sync — a renamed generator target must be regenerated from the updated script.
 

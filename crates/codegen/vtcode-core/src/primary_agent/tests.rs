@@ -10,7 +10,6 @@ use vtcode_config::{
 };
 
 use crate::config::constants::tools;
-use crate::permissions::{ResolvedPermissionDecision, build_permission_request};
 
 use super::*;
 
@@ -619,39 +618,6 @@ fn built_in_primary_agents_resolve_required_permission_policy() {
         };
         assert_eq!(active.permissions.default, expected_default);
     }
-}
-
-#[test]
-fn active_primary_permissions_overlay_runtime_decisions() {
-    let builtins = builtin_subagents();
-    let mut state = ActivePrimaryAgentState::from_specs(&builtins);
-    let config = VTCodeConfig::default();
-    let workspace = TempDir::new().expect("workspace");
-    let current_dir = workspace.path();
-
-    state.select_from_specs(&builtins, "auto").expect("auto primary");
-    let exec = build_permission_request(
-        workspace.path(),
-        current_dir,
-        tools::UNIFIED_EXEC,
-        Some(&json!({"command": "cargo test"})),
-    );
-    assert_eq!(
-        evaluate_active_primary_agent_permissions(&config, state.active(), workspace.path(), current_dir, &exec,),
-        ResolvedPermissionDecision::Auto
-    );
-
-    state.select_from_specs(&builtins, "plan").expect("plan primary");
-    let edit = build_permission_request(
-        workspace.path(),
-        current_dir,
-        tools::UNIFIED_FILE,
-        Some(&json!({"action": "edit", "path": "src/lib.rs"})),
-    );
-    assert_eq!(
-        evaluate_active_primary_agent_permissions(&config, state.active(), workspace.path(), current_dir, &edit,),
-        ResolvedPermissionDecision::Deny
-    );
 }
 
 #[test]

@@ -3,7 +3,7 @@
 //! Asking providers for their models can take seconds: a server may not
 //! answer, and the Copilot route starts a CLI. A picker therefore opens on the
 //! last known inventory and never waits for a probe. The first inventory comes
-//! from the disk cache, which the desktop service shares. Startup and every
+//! from the disk cache. Startup and every
 //! later opening renew it in the background; only an explicit refresh waits.
 
 use std::hash::{DefaultHasher, Hash, Hasher};

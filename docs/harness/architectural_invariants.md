@@ -408,8 +408,8 @@ the 4-session / 160-byte / single-session 1 KiB bounds, and settle via `write_st
 
 ## 23. Item Handles Are Process-Unique
 
-`ThreadItem.id` is a handle, not a label: the desktop transcript (`position_by_id`), the canonical memory projection
-(`task\0actor\0id`) and replay all key rows on it. A handle minted twice rebinds a live row to a different item, which
+`ThreadItem.id` is a handle, not a label: the canonical memory projection
+(`task\0actor\0id`) and replay key rows on it. A handle minted twice rebinds a live row to a different item, which
 is the "slot reused by a new item" failure mode of an ungenerationed handle.
 
 Key guarantees:

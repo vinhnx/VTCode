@@ -82,14 +82,9 @@ use vtcode_ui::tui::app::InlineHeaderStatusTone;
 pub(crate) struct SessionUiLaunchOptions {
     pub session_archive: Option<SessionArchive>,
     pub full_auto: bool,
-    pub skip_confirmations: bool,
-    pub steering_sender: Option<UnboundedSender<SteeringMessage>>,
-    /// Published goal state for busy-turn slash-command steering.
-    pub stop_slot: Option<crate::agent::runloop::unified::stop_requests::StopHandleSlot>,
+    /// Registry and goal state for the controls that run beside a turn.
+    pub live_handles: Arc<crate::agent::runloop::unified::stop_requests::LiveHandles>,
     pub settings_sender: UnboundedSender<crate::agent::runloop::unified::session_settings::SessionSettingsControl>,
-    /// Pre-created host session for non-terminal clients such as the desktop
-    /// JSON-RPC service. `None` selects the normal TUI shell.
-    pub host_session: Option<InlineSession>,
 }
 
 pub(crate) async fn initialize_session_ui(
@@ -106,11 +101,8 @@ pub(crate) async fn initialize_session_ui(
     let SessionUiLaunchOptions {
         session_archive,
         full_auto,
-        skip_confirmations: _,
-        steering_sender: _,
-        stop_slot: _,
-        settings_sender: _,
-        host_session: _,
+        live_handles,
+        settings_sender,
     } = options;
     let SessionShell {
         mut session,
@@ -123,15 +115,12 @@ pub(crate) async fn initialize_session_ui(
         settings_event_receiver,
         live_action_receiver,
         steering_sender,
-        goal_handle_slot,
-        settings_sender,
         editor_open_dispatcher,
         exec_sessions,
         background_watch,
         default_placeholder,
         skip_confirmations,
         legacy_key_bindings,
-        terminal_enabled,
     } = shell;
 
     let mut waiter = stages::UiWaiter::new(&ctrl_c_state, &ctrl_c_notify, &handle, exit_context);
@@ -183,9 +172,8 @@ pub(crate) async fn initialize_session_ui(
     let stages::TerminalSetupFlow::Proceed(terminal_parts) = stages::configure_terminal_and_tasks(
         &mut waiter,
         &mut session,
-        terminal_enabled,
         skip_confirmations,
-        goal_handle_slot,
+        live_handles,
         steering_sender,
         settings_event_receiver,
         live_action_receiver,

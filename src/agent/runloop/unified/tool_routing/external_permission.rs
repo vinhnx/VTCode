@@ -1,4 +1,4 @@
-//! External (desktop-hosted) tool permission prompting.
+//! Permission prompts for tools that an external agent runs.
 
 use super::*;
 

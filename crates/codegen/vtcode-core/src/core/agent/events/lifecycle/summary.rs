@@ -622,7 +622,7 @@ pub fn tool_output_payload_from_value(output: &Value) -> ToolOutputPayload {
         // carry the content for the LLM; degenerate payloads with neither
         // (e.g. a bare status) aggregate to empty, as success-only payloads
         // always have. Historical payloads keep the line; human layers strip
-        // it (desktop `human_output_text`, CLI previews, archive cleaner),
+        // it (CLI previews, archive cleaner),
         // while evidence surfaces (`share_log`, log viewer, `exec` output)
         // keep raw text by design.
         (None, EMPTY_RESULT_SUMMARY_FIELDS)

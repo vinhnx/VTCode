@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use vtcode_core::core::agent::snapshots::SnapshotTurnDiagnostics;
-use vtcode_core::utils::session_archive::{SessionAttention, SessionMessage, SessionProgressArgs};
+use vtcode_core::utils::session_archive::{SessionMessage, SessionProgressArgs};
 
 use super::super::RECENT_MESSAGE_LIMIT;
 use super::blocked_handoff::{SessionCheckpointOutcome, persist_session_checkpoint};
@@ -41,13 +41,12 @@ impl FinishedTurn<'static> {
 /// Emit turn metrics, persist the session checkpoint, and refresh the memory
 /// envelope for whatever history the runtime holds.
 pub(super) async fn persist_turn_tail(s: &mut Session<'_>, turn: FinishedTurn<'_>) -> SessionCheckpointOutcome {
-    // The desktop session list badges a session that needs the user.
-    let (outcome, attention) = match turn.result {
-        TurnLoopResult::Completed { .. } => ("completed", None),
-        TurnLoopResult::Cancelled => ("cancelled", None),
-        TurnLoopResult::Exit => ("exit", None),
-        TurnLoopResult::Aborted => ("aborted", Some(SessionAttention::Failed)),
-        TurnLoopResult::Blocked { .. } => ("blocked", Some(SessionAttention::Blocked)),
+    let outcome = match turn.result {
+        TurnLoopResult::Completed { .. } => "completed",
+        TurnLoopResult::Cancelled => "cancelled",
+        TurnLoopResult::Exit => "exit",
+        TurnLoopResult::Aborted => "aborted",
+        TurnLoopResult::Blocked { .. } => "blocked",
     };
     let blocked = matches!(turn.result, TurnLoopResult::Blocked { .. });
     emit_turn_execution_metrics(TurnExecutionMetrics {
@@ -61,7 +60,6 @@ pub(super) async fn persist_turn_tail(s: &mut Session<'_>, turn: FinishedTurn<'_
 
     let mut checkpoint = SessionCheckpointOutcome::without_archive(blocked);
     if let Some(archive) = s.session_archive.as_mut() {
-        archive.set_attention(attention);
         let messages: Vec<SessionMessage> = s.runtime.state.messages.iter().map(SessionMessage::from).collect();
         let recent_messages = messages[messages.len().saturating_sub(RECENT_MESSAGE_LIMIT)..].to_vec();
         let args = SessionProgressArgs {

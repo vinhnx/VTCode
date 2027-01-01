@@ -386,7 +386,7 @@ fn result_failed(val: &Value) -> bool {
         || val.get("exit_code").and_then(Value::as_i64).is_some_and(|code| code != 0)
 }
 
-/// Compact failed marker matching the desktop's muted row label.
+/// Compact failed marker.
 fn compact_failed_label(val: &Value) -> String {
     match val.get("exit_code").and_then(Value::as_i64) {
         Some(code) if code != 0 => format!("✗ failed (exit {code})"),

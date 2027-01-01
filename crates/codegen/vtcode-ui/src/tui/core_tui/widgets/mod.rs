@@ -24,7 +24,7 @@
 pub mod footer;
 pub mod header;
 pub(crate) mod layout_mode;
-pub mod panel;
+pub(crate) mod panel;
 pub mod session;
 pub mod sidebar;
 pub mod transcript;

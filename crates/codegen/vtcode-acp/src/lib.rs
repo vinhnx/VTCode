@@ -13,7 +13,7 @@ pub mod capabilities;
 pub mod error;
 pub mod jsonrpc;
 mod permissions;
-pub mod reports;
+pub(crate) mod reports;
 pub mod session;
 pub mod tooling;
 pub mod transport;

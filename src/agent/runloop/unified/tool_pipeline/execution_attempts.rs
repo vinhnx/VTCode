@@ -439,7 +439,7 @@ async fn run_single_tool_attempt(
 
         match control {
             ExecutionControl::Cancelled => {
-                terminate_active_exec_sessions(registry, name, "cancelled", &tokens.state).await;
+                terminate_active_exec_sessions(registry, name, "cancelled").await;
                 progress_reporter.set_message(format!("{name} cancelled")).await;
                 progress_reporter.set_progress(100).await;
                 break 'execution ToolExecutionStatus::Cancelled;
@@ -461,7 +461,7 @@ async fn run_single_tool_attempt(
                 };
             }
             ExecutionControl::TimedOut => {
-                terminate_active_exec_sessions(registry, name, "timed out", &tokens.state).await;
+                terminate_active_exec_sessions(registry, name, "timed out").await;
                 progress_reporter.set_message(format!("{name} timed out")).await;
                 let timeout_category = registry.timeout_category_for_args(name, args).await;
                 break 'execution create_timeout_error(name, timeout_category, Some(tool_timeout));
@@ -477,14 +477,9 @@ async fn run_single_tool_attempt(
 /// tool future only abandons the wait: the child process belongs to the
 /// session manager and keeps running until the queued force-cancel event is
 /// consumed between turns, so the teardown happens here, where the stop is
-/// observed. A cooperative stop tears down foreground sessions; a forced
-/// stop ("stop means stop") tears down background sessions too.
-async fn terminate_active_exec_sessions(registry: &ToolRegistry, tool_name: &str, reason: &str, state: &CtrlCState) {
-    let outcome = if state.is_force_kill() {
-        registry.force_cancel_all_sessions_and_observe_cleanup().await
-    } else {
-        registry.force_cancel_foreground_sessions_and_observe_cleanup().await
-    };
+/// observed. Background sessions keep running.
+async fn terminate_active_exec_sessions(registry: &ToolRegistry, tool_name: &str, reason: &str) {
+    let outcome = registry.force_cancel_foreground_sessions_and_observe_cleanup().await;
     if outcome.2 > 0 {
         debug!(
             target: "vtcode.tool.exec",

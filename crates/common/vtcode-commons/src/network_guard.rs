@@ -2,8 +2,8 @@
 //! its network.
 //!
 //! This is the single home for the "is this address public?" decision used by
-//! `web_fetch`, `@<url>` image fetches, the external-link prompt and the desktop
-//! browser. A host name that passes [`is_non_public_host`] can still resolve to
+//! `web_fetch`, `@<url>` image fetches and the external-link prompt.
+//! A host name that passes [`is_non_public_host`] can still resolve to
 //! a private address, so a caller that resolves names itself must also check
 //! every answer with [`is_public_ip`] and connect to the address it checked.
 
@@ -31,7 +31,7 @@ pub fn is_non_public_host(host: &str) -> bool {
 
 /// Whether an address belongs to the public internet.
 #[must_use]
-pub fn is_public_ip(address: IpAddr) -> bool {
+pub(crate) fn is_public_ip(address: IpAddr) -> bool {
     match address {
         IpAddr::V4(address) => is_public_ipv4(address),
         IpAddr::V6(address) => is_public_ipv6(address),

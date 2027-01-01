@@ -11,16 +11,15 @@
 use std::future::Future;
 use std::time::Duration;
 
-use anyhow::{Result, anyhow, bail, ensure};
+use anyhow::{Result, anyhow, ensure};
 use serde_json::Value;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 use vtcode_computer_use::browser::BrowserDriver;
 use vtcode_computer_use::browser::container::{ContainerHandle, ContainerSpec, TerminateOutcome, docker_available};
-use vtcode_computer_use::{Driver, Screenshot, TurnControl};
+use vtcode_computer_use::{Driver, TurnControl};
 use vtcode_config::ComputerUseConfig;
 use vtcode_core::core::agent::events::tool_output_updated_event;
-use vtcode_core::exec::events::AppPreviewItem;
 use vtcode_core::llm::provider::{
     LLMProvider, LLMRequest, NativeCall, NativeCallBody, NativeProvider, ToolCall, Usage,
 };
@@ -29,7 +28,7 @@ use vtcode_llm::providers::anthropic::computer_use as anthropic_use;
 use vtcode_llm::providers::openai::computer_use as openai_use;
 
 use super::review::{BatchReviewVerdict, ComputerBatchSummary, REVIEW_TIMEOUT, review_computer_batch};
-use super::{ApprovalRequest, ComputerUseTarget, action_kind};
+use super::{ApprovalRequest, TARGET_KIND, action_kind};
 use crate::agent::runloop::unified::auto_permission::wait_for_stop;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
@@ -126,16 +125,11 @@ pub(crate) enum ComputerTurnOutcomeKind {
     /// review could not conclude. The verdict rides along so the report can
     /// name which without re-deriving it.
     ReviewHalted { verdict: BatchReviewVerdict },
-    /// Executed to completion with wire results, a redacted summary, and the
-    /// ephemeral screenshot reference when the turn captured one. Failed and
-    /// cancelled turns discard partial results (and their screenshots) instead
-    /// of returning them, so only completed turns preview. The reference is
-    /// boxed: it is the largest field by far and would otherwise bloat every
-    /// outcome value.
+    /// Executed to completion with wire results and a redacted summary. Failed
+    /// and cancelled turns discard partial results.
     Completed {
         results: NativeTurnResults,
         summary: RedactedTurnSummary,
-        preview: Option<Box<AppPreviewItem>>,
     },
     /// Failed mid-turn; teardown still ran.
     Failed {
@@ -206,7 +200,7 @@ pub(crate) struct ProposedComputerTurn {
     pub(crate) usage: Option<Usage>,
     calls: Vec<NativeCall>,
     summary: NativeCallSummary,
-    target: ComputerUseTarget,
+    target: std::path::PathBuf,
     recipient: String,
     review_armed: bool,
     review_verdict: BatchReviewVerdict,
@@ -296,10 +290,9 @@ pub(crate) async fn propose_computer_turn(
     if !provider.supports_computer_use() {
         return disabled("unsupported provider");
     }
-    let Some(build_dir) = config.browser_build.clone() else {
+    let Some(target) = config.browser_build.clone() else {
         return disabled("no target configured");
     };
-    let target = ComputerUseTarget::Browser { build_dir };
     let recipient = format!("{} ({})", request.model, provider.name());
 
     progress.emit(format!("Proposing actions with {model}…"));
@@ -484,8 +477,8 @@ pub(crate) async fn execute_proposed_turn(
         _ => 0,
     };
     let redacted = RedactedTurnSummary {
-        target_kind: target.kind(),
-        target: target.display(),
+        target_kind: TARGET_KIND,
+        target: target.display().to_string(),
         recipient,
         action_kinds: summary.kinds,
         action_count: summary.valid_actions,
@@ -495,42 +488,11 @@ pub(crate) async fn execute_proposed_turn(
         teardown: execution.teardown.clone(),
     };
     let kind = match execution.outcome {
-        GuardedOutcome::Completed { results, .. } => {
-            let preview = retain_completed_preview(&results, progress.item_id);
-            ComputerTurnOutcomeKind::Completed { results, summary: redacted.clone(), preview }
-        }
+        GuardedOutcome::Completed { results, .. } => ComputerTurnOutcomeKind::Completed { results, summary: redacted },
         GuardedOutcome::Failed { stage, message } => ComputerTurnOutcomeKind::Failed { stage, message },
         GuardedOutcome::Cancelled => ComputerTurnOutcomeKind::Cancelled,
     };
     Ok(ComputerTurnOutcome { kind, model, usage })
-}
-
-/// Retain the latest screenshot of a completed turn under its outer row id
-/// and describe the reference for the completion event. `None` when the
-/// turn captured nothing usable; extraction fails closed per payload, so
-/// one malformed result never blocks an earlier good screenshot.
-fn retain_completed_preview(results: &NativeTurnResults, item_id: &str) -> Option<Box<AppPreviewItem>> {
-    let shot = match results {
-        NativeTurnResults::Anthropic(positioned) => positioned
-            .iter()
-            .rev()
-            .find_map(|(_, block)| anthropic_use::screenshot_in_output(block)),
-        NativeTurnResults::OpenAi(outputs) => outputs.iter().rev().find_map(openai_use::screenshot_in_output),
-    }?;
-    Some(Box::new(retain_look(shot, item_id)))
-}
-
-/// Keep `shot` for the transcript row and return its reference.
-pub(super) fn retain_look(shot: Screenshot, item_id: &str) -> AppPreviewItem {
-    let bytes = u64::try_from(shot.as_png().len()).unwrap_or(u64::MAX);
-    super::preview::retain_preview(item_id, shot);
-    AppPreviewItem {
-        uri: vtcode_desktop_protocol::preview_uri(item_id),
-        mime_type: Some("image/png".to_string()),
-        bytes,
-        blocks: 1,
-        ui: None,
-    }
 }
 
 struct GuardedExecution {
@@ -579,7 +541,7 @@ async fn run_guarded_execution(
     summary: &NativeCallSummary,
     native_calls: Vec<NativeCall>,
     image: &str,
-    target: &ComputerUseTarget,
+    build_dir: &std::path::Path,
     config: &ComputerUseConfig,
     runtime: &mut ComputerTurnRuntime<'_>,
     turn: &CancellationToken,
@@ -587,9 +549,6 @@ async fn run_guarded_execution(
 ) -> GuardedExecution {
     let turn_timeout = Duration::from_secs(config.turn_timeout_secs);
     let launched = async {
-        let ComputerUseTarget::Browser { build_dir } = target else {
-            bail!("only the preview build runs in a container");
-        };
         let spec = ContainerSpec::approved(image, build_dir).await?;
         // Check the daemon after validating the build dir so configuration
         // errors keep their precise diagnostics (see the canonicalize

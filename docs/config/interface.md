@@ -14,13 +14,6 @@ specific nested field directly; nested selections are restored when returning to
 The palette header shows the current write target and configuration source; individual setting rows keep their current
 value and description.
 
-In VT Code Desktop, `/config` opens Settings → VT Code. **Browse all settings** opens the same catalog with the CLI's
-typed defaults, curated groups, field labels, descriptions, and documented choices; optional documented fields can be
-set before they have an explicit value. Documented choices are validated by both the editor and shared writer.
-Credential-bearing fields remain hidden, and schema templates without a concrete key are read-only references.
-The Provider section offers an in-app API-key form for static-key providers; login-flow providers still
-authenticate in the Terminal.
-
 The palette's **Reset configuration** action shows the exact target file and requires confirmation. `/config reset`
 opens the same confirmation view. A reset clears only that target layer by replacing its contents with an empty TOML
 document. Lower-precedence layers and credentials are preserved.
@@ -260,8 +253,6 @@ the older key off when it would override the choice.
 Colors that are too faint on the UI theme's background are shaded until they are readable. Diff row tints come from
 `ui.diff_palette`; of the code themes, only a few that the older names select, such as `InspiredGitHub`, bring their own.
 Code that is already in the transcript keeps its colors; new output uses the new theme.
-
-VT Code Desktop has its own code theme setting. See the [desktop guide](../development/desktop-workspace.md).
 
 For the full shortcut list and tmux notes, see [Keyboard Shortcuts](../user-guide/keyboard-shortcuts.md) and
 [Interactive Mode Reference](../user-guide/interactive-mode.md).

@@ -202,7 +202,7 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "tools"
     ),
     built_in_command_spec!("status", "Show model, provider, workspace, and tool status", "/status", "status"),
-    built_in_command_spec!("splash", "Show CLI, Desktop, and WebMCP connection wiring status", "/splash", "status"),
+    built_in_command_spec!("splash", "Show CLI and WebMCP connection wiring status", "/splash", "status"),
     built_in_command_spec!("stop", "Stop the active turn immediately", "/stop", "status"),
     built_in_command_spec!("pause", "Pause the active turn at the next safe boundary", "/pause", "status"),
     built_in_command_spec!(
@@ -245,12 +245,6 @@ const COMMAND_SKILL_SPECS: &[CommandSkillSpec] = &[
         "local",
         "Manage local inference servers: Ollama, LM Studio, llama.cpp (usage: /local [action] [provider])",
         "/local [status|start|stop|configure|troubleshoot] [ollama|lmstudio|llamacpp]",
-        "integration"
-    ),
-    built_in_command_spec!(
-        "desktop",
-        "Open the VT Code desktop app linked to the current thread (macOS only)",
-        "/desktop",
         "integration"
     ),
     built_in_command_spec!(
@@ -533,14 +527,6 @@ mod tests {
         assert!(plan.description.contains("planning workflow"));
         assert!(!plan.description.contains("mode"));
         assert_eq!(plan.usage, "/plan [task]");
-    }
-
-    #[test]
-    fn desktop_command_skill_opens_the_desktop_app() {
-        let desktop = find_command_skill_by_slash_name("desktop").expect("desktop spec");
-        assert!(desktop.is_built_in());
-        assert_eq!(desktop.usage, "/desktop");
-        assert_eq!(desktop.category(), "integration");
     }
 
     #[test]

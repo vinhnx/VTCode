@@ -21,10 +21,7 @@ pub(crate) mod utils;
 pub(crate) mod workspace;
 
 pub(crate) use context::TurnOutcomeContext;
-pub(crate) use session_loop::{
-    Session, exec_task_description, is_harness_authored_prompt, load_recent_prompts, run_single_agent_loop_unified,
-    run_single_agent_loop_unified_with_host,
-};
+pub(crate) use session_loop::{Session, run_single_agent_loop_unified};
 pub(crate) use tool_outcomes::apply_turn_outcome;
 pub(crate) use turn_loop::run_turn_loop;
 pub(crate) use turn_loop_helpers::{SteeredImageInput, is_background_wake_up, is_internal_harness_follow_up};

@@ -199,8 +199,7 @@ pub(crate) async fn render_terminal_command_panel(
     }
 
     // Add session completion note if completed. The badge is the compact
-    // status shape: failures read as failures, matching the desktop's
-    // muted "failed (exit N)" label.
+    // status shape: failures read as failures.
     if is_pty_session && is_completed {
         let (badge_style, badge) = match exit_code {
             Some(0) => (MessageStyle::ToolDetail, "✓ exit 0".to_string()),

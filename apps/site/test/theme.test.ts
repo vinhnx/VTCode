@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 const read = (path: string): Promise<string> => Bun.file(new URL(path, import.meta.url)).text();
 const registry = await read("../../../crates/codegen/vtcode-ui/src/theme/registry/curated.rs");
 const page = await read("../styles/site.css");
-const desk = await read("../styles/desk.css");
 const term = await read("../styles/term.css");
 const windows = await read("../styles/window.css");
 
@@ -34,10 +33,8 @@ const contrast = (a: string, b: string): number => {
   return (light + 0.05) / (dark + 0.05);
 };
 
-test("the page and both windows wear Noir, the theme the Mac app starts with, and the Ciapre accent", async () => {
-  const app = await read("../../../crates/codegen/vtcode-desktop/src/desktop/themes/mod.rs");
-  expect(app).toContain("DEFAULT_THEME_ID: &str = ThemeId::NOIR");
-  for (const css of [page, desk, term]) {
+test("the page and the window wear Noir and the Ciapre accent", () => {
+  for (const css of [page, term]) {
     expect(token(css, "ground")).toBe(palette("noir", "background"));
     expect(token(css, "ink")).toBe(palette("noir", "foreground"));
     expect(token(css, "accent")).toBe(palette("ciapre-dark", "primary_accent"));
@@ -54,10 +51,8 @@ test("text is readable on every surface it sits on", () => {
   expect(contrast(token(page, "ground"), token(page, "accent"))).toBeGreaterThanOrEqual(4.5);
   // The highlighted row of a prompt is the lightest terminal surface: --raised under a 7% white wash.
   expect(contrast(token(term, "quiet"), "#232324")).toBeGreaterThanOrEqual(4.5);
-  for (const css of [term, desk]) {
-    for (const text of ["ink", "quiet", "accent", "alert", "detail"]) {
-      expect(contrast(token(css, text), token(css, "ground")), text).toBeGreaterThanOrEqual(4.5);
-    }
+  for (const text of ["ink", "quiet", "accent", "alert", "detail"]) {
+    expect(contrast(token(term, text), token(term, "ground")), text).toBeGreaterThanOrEqual(4.5);
   }
 });
 
@@ -75,12 +70,12 @@ test("the share card wears Ciapre Dark", async () => {
   expect(contrast(token(card, "quiet"), token(card, "ground"))).toBeGreaterThanOrEqual(3);
 });
 
-test("only the page sizes the windows, so the transcript cannot stretch them", () => {
+test("only the page sizes the window, so the transcript cannot stretch them", () => {
   // The build and the dev server load the style sheets in different orders, so a second size could win in one of them.
   expect(page).toMatch(/\.win \{ flex: none; height: /);
-  for (const css of [windows, desk, term]) {
+  for (const css of [windows, term]) {
     const rules = [...css.replace(/\/\*.*?\*\//gs, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-      .filter(([, selectors = ""]) => selectors.split(",").some((one) => /\.(?:win|desk|term)$/.test(one.trim())));
+      .filter(([, selectors = ""]) => selectors.split(",").some((one) => /\.(?:win|term)$/.test(one.trim())));
     expect(rules.length).toBeGreaterThan(0);
     for (const [rule, , declarations] of rules) {
       expect(declarations, rule).not.toMatch(/(?:^|[\s;])(?:flex|flex-grow|flex-basis|height|min-height|max-height):/);

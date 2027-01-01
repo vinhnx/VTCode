@@ -127,7 +127,7 @@ impl LocalAgentEntry {
 
     #[must_use]
     /// Whether this entry represents live background work.
-    pub fn is_loading(&self) -> bool {
+    pub(crate) fn is_loading(&self) -> bool {
         self.status.is_live()
     }
 

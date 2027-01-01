@@ -16,7 +16,7 @@
 #   --emit-baseline` prints the current `path=lines` set; merging it into
 #   this ledger must never raise an existing cap.
 #
-# Split targets, worst first: desktop view/*, runloop turn/tool_routing,
+# Split targets, worst first: runloop turn/tool_routing,
 # vtcode-llm providers, vtcode-ui widgets.
 #
 # Cost of the function-level complexity ledger: each annotated function
@@ -38,11 +38,6 @@ crates/codegen/vtcode-core/src/persistent_memory/mod.rs=880
 crates/codegen/vtcode-core/src/subagents/controller_spawn_run/mod.rs=972
 crates/codegen/vtcode-core/src/tools/output_spooler/mod.rs=933
 crates/codegen/vtcode-core/src/tools/pty/manager.rs=870
-crates/codegen/vtcode-desktop/src/desktop/preferences.rs=990
-crates/codegen/vtcode-desktop/src/desktop/view/appearance.rs=973
-crates/codegen/vtcode-desktop/src/desktop/view/components.rs=862
-crates/codegen/vtcode-desktop/src/desktop/view/configuration_render.rs=981
-crates/codegen/vtcode-desktop/src/desktop/view/palette.rs=953
 crates/codegen/vtcode-llm/src/copilot/auth/mod.rs=975
 crates/codegen/vtcode-llm/src/providers/anthropic/compat.rs=893
 crates/codegen/vtcode-memory/src/explanation/projection.rs=833

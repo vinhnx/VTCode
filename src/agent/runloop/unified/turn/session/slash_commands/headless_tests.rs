@@ -17,6 +17,7 @@ use super::{
     handle_show_settings_reset, handle_show_transcript_stats, handle_start_code_theme_palette,
     handle_start_mode_palette, handle_start_session_palette, handle_start_theme_palette,
 };
+use crate::agent::runloop::slash_commands::arguments::GoalSlashCommand;
 use crate::agent::runloop::slash_commands::{LogFormat, LogScope, PlanAction, SecretCommandAction, SessionPaletteMode};
 use crate::agent::runloop::unified::palettes::ActivePalette;
 use crate::agent::runloop::unified::turn::Session;
@@ -25,7 +26,6 @@ use std::time::Duration;
 use tokio::time::timeout;
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::llm::provider as uni;
-use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 
 const HEADLESS_TEST_TIMEOUT: Duration = Duration::from_secs(10);

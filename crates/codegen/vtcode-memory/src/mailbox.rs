@@ -28,29 +28,29 @@ pub const MAILBOX_DIR: &str = "mailbox";
 const READ_SUBDIR: &str = "read";
 
 /// Maximum serialized envelope size in bytes.
-pub const MAX_MAIL_BYTES: usize = 32_768;
+pub(crate) const MAX_MAIL_BYTES: usize = 32_768;
 /// Maximum body/answer text in characters.
-pub const MAX_TEXT_CHARS: usize = 8_000;
+pub(crate) const MAX_TEXT_CHARS: usize = 8_000;
 /// Maximum structured questions per question message (mirrors `request_user_input`).
-pub const MAX_QUESTIONS: usize = 3;
+pub(crate) const MAX_QUESTIONS: usize = 3;
 /// Maximum question text in characters.
-pub const MAX_QUESTION_CHARS: usize = 2_000;
+pub(crate) const MAX_QUESTION_CHARS: usize = 2_000;
 /// Maximum options per question (mirrors `request_user_input`).
-pub const MAX_OPTIONS: usize = 3;
+pub(crate) const MAX_OPTIONS: usize = 3;
 /// Maximum option label in characters.
-pub const MAX_OPTION_LABEL_CHARS: usize = 80;
+pub(crate) const MAX_OPTION_LABEL_CHARS: usize = 80;
 /// Maximum option description in characters.
-pub const MAX_OPTION_DESCRIPTION_CHARS: usize = 240;
+pub(crate) const MAX_OPTION_DESCRIPTION_CHARS: usize = 240;
 /// Maximum question id in characters.
-pub const MAX_QUESTION_ID_CHARS: usize = 64;
+pub(crate) const MAX_QUESTION_ID_CHARS: usize = 64;
 /// Maximum unread messages per inbox; sends beyond this fail closed.
-pub const MAX_INBOX_DEPTH: usize = 100;
+pub(crate) const MAX_INBOX_DEPTH: usize = 100;
 /// Default message time-to-live in seconds.
-pub const DEFAULT_TTL_SECS: i64 = 3_600;
+pub(crate) const DEFAULT_TTL_SECS: i64 = 3_600;
 /// Minimum message time-to-live in seconds.
-pub const MIN_TTL_SECS: i64 = 60;
+pub(crate) const MIN_TTL_SECS: i64 = 60;
 /// Maximum message time-to-live in seconds.
-pub const MAX_TTL_SECS: i64 = 86_400;
+pub(crate) const MAX_TTL_SECS: i64 = 86_400;
 /// How long acknowledged/expired messages are kept for audit, in seconds.
 const READ_RETENTION_SECS: i64 = 7 * 86_400;
 
@@ -514,7 +514,11 @@ pub fn ack_mail(workspace: &Path, session: &str, message_id: &str) -> Result<boo
 }
 
 /// Fetch one unread message by id without acknowledging it.
-pub fn read_mail(workspace: &Path, session: &str, message_id: &str) -> Result<Option<MailMessage>, SessionStoreError> {
+pub(crate) fn read_mail(
+    workspace: &Path,
+    session: &str,
+    message_id: &str,
+) -> Result<Option<MailMessage>, SessionStoreError> {
     validate_session_id(session)?;
     if uuid::Uuid::parse_str(message_id).is_err() {
         return Err(SessionStoreError::invalid_mail("invalid message id"));

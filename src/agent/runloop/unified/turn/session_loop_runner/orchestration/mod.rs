@@ -17,7 +17,6 @@ use vtcode_core::llm::provider::MessageRole;
 use vtcode_core::utils::session_archive;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::ArchivedPromptEntry;
-use vtcode_ui::tui::app::InlineSession;
 
 use super::super::TerminalCleanupGuard;
 use super::archive::refresh_runtime_debug_context_for_next_session;
@@ -60,12 +59,11 @@ use session_bootstrap::{
     apply_startup_plan_agent_selection, background_completion_continuation_prompt, load_archived_prompts_for_history,
     monitor_continuation_prompt, persist_primary_agent,
 };
-pub(crate) use session_bootstrap::{exec_task_description, is_harness_authored_prompt, load_recent_prompts};
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 #[allow(
     clippy::too_many_arguments,
-    reason = "These values are the unified runloop's existing startup contract; the host adapter supplies its session and canonical event sender."
+    reason = "These values are the unified runloop's existing startup contract."
 )]
 pub(crate) async fn run_single_agent_loop_unified_impl(
     config: &CoreAgentConfig,
@@ -76,12 +74,8 @@ pub(crate) async fn run_single_agent_loop_unified_impl(
     planning_entry_source: PlanningEntrySource,
     resume: Option<ResumeSession>,
     steering_receiver: &mut Option<mpsc::UnboundedReceiver<SteeringMessage>>,
-    mut host_session: Option<InlineSession>,
-    event_sender: Option<vtcode_desktop_protocol::LiveEventSender>,
-    stop_slot: Option<crate::agent::runloop::unified::stop_requests::StopHandleSlot>,
 ) -> Result<()> {
-    let terminal_enabled = host_session.is_none();
-    let _terminal_cleanup_guard = TerminalCleanupGuard::new(terminal_enabled);
+    let _terminal_cleanup_guard = TerminalCleanupGuard;
 
     let mut config = config.clone();
     let mut session_skip_confirmations = skip_confirmations;
@@ -106,10 +100,6 @@ pub(crate) async fn run_single_agent_loop_unified_impl(
             pending_session_start_trigger: &mut pending_session_start_trigger,
             next_session_primary_agent: &mut next_session_primary_agent,
             steering_receiver: &mut *steering_receiver,
-            host_session: &mut host_session,
-            event_sender: event_sender.clone(),
-            stop_slot: stop_slot.clone(),
-            terminal_enabled,
             skip_confirmations,
             full_auto,
             primary_agent_explicitly_configured,
@@ -117,9 +107,6 @@ pub(crate) async fn run_single_agent_loop_unified_impl(
         };
         match session_iteration::run_session_iteration(state).await? {
             ControlFlow::Break(()) => break,
-            ControlFlow::Continue(()) if !terminal_enabled => {
-                anyhow::bail!("the desktop host cannot start a replacement session from this runloop instance")
-            }
             ControlFlow::Continue(()) => {}
         }
     }

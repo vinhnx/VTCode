@@ -78,7 +78,7 @@ pub use justification::{ApprovalPattern, JustificationManager};
 pub use pty::{PtySessionGuard, PtySessionManager};
 pub use registration::{ToolCatalogSource, ToolExecutorFn, ToolHandler, ToolNetworkAccess, ToolRegistration};
 pub use resiliency::{ResiliencyContext, ToolFailureTracker};
-pub use risk_scorer::RiskLevel;
+pub(crate) use risk_scorer::RiskLevel;
 pub(crate) use risk_scorer::{ToolSource, calculate_risk};
 pub use shell_policy::ShellPolicyChecker;
 pub use timeout::{AdaptiveTimeoutTuning, ToolLatencyStats, ToolTimeoutCategory, ToolTimeoutPolicy};

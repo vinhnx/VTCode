@@ -2,7 +2,6 @@ use std::collections::VecDeque;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
-    mpsc::SyncSender,
 };
 
 use chrono::{DateTime, Utc};
@@ -67,21 +66,6 @@ pub struct ArchivedPromptEntry {
     pub in_workspace: bool,
 }
 
-/// Where a submission stands at the runloop's idle boundary.
-///
-/// Slash commands, rejected prompts, and similar input finish without starting
-/// a turn, so no terminal `ThreadEvent` marks their end. A host that tracks
-/// submissions needs these signals; the terminal UI ignores them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SubmissionPhase {
-    /// The runloop took the submission. Output that follows belongs to it.
-    Accepted,
-    /// The submission became a turn; its terminal event ends it.
-    TurnStarted,
-    /// The submission ended without a turn and no dialog is waiting on it.
-    Settled,
-}
-
 pub enum InlineCommand {
     Diagnostic(Box<vtcode_commons::diagnostics::Diagnostic>),
     AppendLine {
@@ -117,13 +101,6 @@ pub enum InlineCommand {
     /// Print rows beside the running turn. They never join its live block.
     AppendAside {
         lines: Vec<InlineTranscriptLine>,
-    },
-    /// Report the progress of one submission. Handled by hosts.
-    SetSubmissionPhase(SubmissionPhase),
-    /// Report how much of the model's context window is in use. Handled by hosts.
-    SetContextUsage {
-        used_tokens: u64,
-        limit_tokens: u64,
     },
     /// Retain one complete tool-call capture for the session-local viewer.
     RecordToolOutput {
@@ -436,34 +413,6 @@ pub type PreviewCallback = Arc<dyn Fn(Option<&InlineListSelection>) -> anyhow::R
 
 pub type InlineEventCallback = EventCallback<InlineEvent>;
 
-#[derive(Clone)]
-pub(crate) enum InlineCommandSender {
-    Unbounded(UnboundedSender<InlineCommand>),
-    Bounded {
-        sender: SyncSender<InlineCommand>,
-        receiver_closed: Arc<AtomicBool>,
-    },
-}
-
-#[derive(Debug)]
-pub(crate) struct InlineCommandSendError;
-
-impl InlineCommandSender {
-    fn send(&self, command: InlineCommand) -> Result<(), InlineCommandSendError> {
-        match self {
-            Self::Unbounded(sender) => sender.send(command).map_err(|_| InlineCommandSendError),
-            Self::Bounded { sender, .. } => sender.send(command).map_err(|_| InlineCommandSendError),
-        }
-    }
-
-    fn is_closed(&self) -> bool {
-        match self {
-            Self::Unbounded(sender) => sender.is_closed(),
-            Self::Bounded { receiver_closed, .. } => receiver_closed.load(Ordering::Acquire),
-        }
-    }
-}
-
 #[derive(Default)]
 struct InlineLayoutState {
     agent_label_frame_width: AtomicUsize,
@@ -478,7 +427,7 @@ struct HandleProgress {
 #[derive(Clone)]
 pub struct InlineHandle {
     diagnostic_observer: vtcode_commons::diagnostics::DiagnosticObserver,
-    sender: InlineCommandSender,
+    sender: UnboundedSender<InlineCommand>,
     message_layout: Arc<InlineLayoutState>,
     deferred_events: Arc<Mutex<VecDeque<InlineEvent>>>,
     deferred_notify: Arc<Notify>,
@@ -490,8 +439,6 @@ pub struct InlineHandle {
     ui_owned_transient_activity: bool,
     next_tool_output_id: Arc<AtomicU64>,
     progress_operation: Arc<Mutex<Option<HandleProgress>>>,
-    /// A submission was accepted and has neither started a turn nor settled.
-    submission_open: Arc<AtomicBool>,
 }
 
 /// Return the deferred-input state for requests that own or release input.

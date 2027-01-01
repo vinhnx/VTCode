@@ -43,7 +43,7 @@ pub(super) fn compact_run_completion_line(output: &serde_json::Value, status: To
 }
 
 /// Status color for the run-completion line: failures read red, warnings
-/// amber, mirroring the desktop indicator semantics.
+/// amber.
 pub(super) fn completion_line_style(status: ToolDisplayStatus) -> MessageStyle {
     match status {
         ToolDisplayStatus::Failure => MessageStyle::ToolError,

@@ -161,7 +161,6 @@ pub(crate) struct Session<'a> {
     pub active_thread_label: String,
     pub session_started_at: Instant,
     pub full_auto: bool,
-    pub terminal_enabled: bool,
 
     // State that outlives the session.
     pub next_session_primary_agent: &'a mut Option<String>,

@@ -652,47 +652,6 @@ impl RecoveryModalFixture {
         })
     }
 
-    fn answer_host_retry_and_cancel_approval(&mut self) -> tokio::task::JoinHandle<()> {
-        use vtcode_ui::tui::app::{HostInteractionKind, host_interaction_from_command, host_interaction_response};
-
-        let (_, replacement) = tokio::sync::mpsc::unbounded_channel();
-        let mut commands = std::mem::replace(&mut self.commands, replacement);
-        let events = self.events.as_ref().expect("host event sender").clone();
-        tokio::spawn(async move {
-            let mut saw_retry = false;
-            loop {
-                let command = tokio::time::timeout(Duration::from_secs(3), commands.recv())
-                    .await
-                    .expect("host interaction must be presented")
-                    .expect("host command channel");
-                let Some(interaction) = host_interaction_from_command(&command) else {
-                    continue;
-                };
-                match interaction.kind {
-                    HostInteractionKind::Question if !saw_retry => {
-                        let choice = interaction.steps[0]
-                            .choices
-                            .iter()
-                            .find(|choice| choice.label.contains("Retry from retained evidence"))
-                            .expect("desktop recovery retry option");
-                        let response =
-                            host_interaction_response(&interaction, std::slice::from_ref(&choice.id), &[], false)
-                                .expect("desktop retry response");
-                        events.send(response).expect("submit desktop retry");
-                        saw_retry = true;
-                    }
-                    HostInteractionKind::PlanApproval if saw_retry => {
-                        let response = host_interaction_response(&interaction, &[], &[], true)
-                            .expect("desktop approval cancellation");
-                        events.send(response).expect("cancel desktop approval");
-                        break;
-                    }
-                    other => panic!("unexpected host interaction: {other:?}"),
-                }
-            }
-        })
-    }
-
     pub(super) fn wizard_count(&mut self) -> usize {
         let mut count = 0;
         while let Ok(command) = self.commands.try_recv() {
@@ -776,7 +735,7 @@ async fn terminal_plan_validation_retry_reaches_separate_approval() {
     backing.set_skip_confirmations_for_test(false);
     let harness = backing.enable_harness_emitter();
     let mut modal = RecoveryModalFixture::new();
-    let popup = modal.answer_host_retry_and_cancel_approval();
+    let popup = modal.answer_displayed_options(vec![vec![PopupAnswer::Option(0)]], true);
     let mut ctx = backing.turn_context();
     ctx.plan_session.mark_plan_validation_repair_used();
     ctx.plan_session.mark_plan_validation_repair_used();
@@ -815,7 +774,7 @@ async fn terminal_plan_validation_retry_reaches_separate_approval() {
         TurnHandlerOutcome::Break(TurnLoopResult::Completed { plan_approved_execution_pending: false })
     ));
     assert!(ctx.tool_registry.is_planning_active());
-    popup.await.expect("desktop recovery and approval interactions");
+    assert_eq!(popup.await.expect("recovery and approval popups"), 1);
     let approval_events = events(&harness);
     assert_eq!(
         approval_events

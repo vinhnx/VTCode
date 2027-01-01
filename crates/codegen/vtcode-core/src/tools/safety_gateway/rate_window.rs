@@ -22,11 +22,11 @@ impl RateWindow {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RateLimitExceeded {
-    pub current: usize,
-    pub max: usize,
-    pub window: RateWindow,
+    pub(crate) current: usize,
+    pub(crate) max: usize,
+    pub(crate) window: RateWindow,
     /// Time until the window has a free slot.
-    pub retry_after: Duration,
+    pub(crate) retry_after: Duration,
 }
 
 impl RateLimitExceeded {

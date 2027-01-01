@@ -1,5 +1,5 @@
 //! Permission requests as a list overlay: the same approval surface the
-//! unified runtime uses, so the TUI and VT Code Desktop render it natively.
+//! unified runtime uses, so the TUI renders it natively.
 //!
 //! Each ACP option kind maps to one approval selection; the agent's own
 //! labels are kept. Anything other than a mapped selection (dismissal, an

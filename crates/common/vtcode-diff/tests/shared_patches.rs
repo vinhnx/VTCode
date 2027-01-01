@@ -1,12 +1,6 @@
-//! Patches that the terminal and desktop diff views must read the same way.
-//!
-//! The desktop tests parse the same files through their own viewer model and
-//! compare against the same `.expected` text, so a drift in line numbers,
-//! counts, or file order fails on the side that moved.
+//! Line numbers, counts and file order of the patches a diff view must read.
 
-use vtcode_diff::{
-    DiffDisplayKind, DiffDisplayLine, DiffDocument, display_lines_from_unified_diff, split_unified_files,
-};
+use vtcode_diff::{DiffDisplayKind, DiffDisplayLine, DiffDocument, display_lines_from_unified_diff};
 
 const GIT_HEADER: &str = "diff --git ";
 
@@ -68,13 +62,4 @@ fn lines_past_the_declared_counts_are_never_shown_as_changes() {
     let last = lines.last().expect("malformed patch still renders");
     assert_eq!((last.kind, last.text.as_str()), (DiffDisplayKind::Metadata, "+beyond the declared count"));
     assert!(DiffDocument::from_unified(MALFORMED).is_err());
-}
-
-#[test]
-fn undo_rejects_patches_that_viewers_tolerate() {
-    let (complete, _) = MULTI_FILE;
-    assert_eq!(split_unified_files(complete).expect("complete patch").len(), 3);
-    for lossy in [MISSING_FINAL_NEWLINE.0, BINARY.0, TRUNCATED.0, MALFORMED] {
-        assert!(split_unified_files(lossy).is_err(), "must not be reversible: {lossy}");
-    }
 }

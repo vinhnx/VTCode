@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import ci_scope  # noqa: E402
 
 CI = (ROOT / ".github/workflows/ci.yml").read_text()
-DESKTOP = (ROOT / ".github/workflows/desktop-macos.yml").read_text()
+MACOS = (ROOT / ".github/workflows/macos.yml").read_text()
 GATED = "needs.fast-gates.result == 'success'"
 CHECK = (ROOT / "scripts/check.sh").read_text()
 HOOK = (ROOT / "scripts/hooks/pre-push").read_text()
@@ -100,7 +100,7 @@ class ScopeTests(unittest.TestCase):
     def test_no_embedded_file_is_treated_as_unable_to_reach_rust(self):
         embedded = set(embedded_files())
         self.assertIn("docs/config/config_field_reference.md", embedded, "the scan must see known embeds")
-        self.assertIn("resources/icons/vtcode-glyph.svg", embedded, "the scan must see known embeds")
+        self.assertIn("crates/codegen/vtcode-tui-runtime/assets/vtcode-app-dark-128.png", embedded, "the scan must see known embeds")
         self.assertEqual(sorted(filter(ci_scope.cannot_reach_rust, embedded)), [])
 
     def test_every_path_that_deploys_the_web_apps_is_checked_on_pull_requests(self):
@@ -112,33 +112,25 @@ class ScopeTests(unittest.TestCase):
         for path in paths:
             self.assertTrue(ci_scope.needs_web([path.replace("**", "file")]), path)
 
-    def test_desktop_inputs_need_the_mac_checks(self):
+    def test_mac_inputs_need_the_mac_checks(self):
         for path in (
             "Cargo.lock",
-            "crates/codegen/vtcode-desktop/src/main.rs",
-            "crates/codegen/vtcode-core/src/cli/args.rs",
             "crates/codegen/vtcode-ui/src/tui/mod.rs",
-            "crates/common/vtcode-desktop-protocol/src/lib.rs",
-            "src/cli/desktop_server/turns.rs",
-            "tests/desktop_server.rs",
-            ".github/workflows/desktop-macos.yml",
+            ".github/workflows/macos.yml",
         ):
             self.assertTrue(ci_scope.needs_mac(["docs/faq.md", path]), path)
         for path in (
             "crates/codegen/vtcode-core/src/lib.rs",
-            "crates/codegen/vtcode-desktop-extra/src/lib.rs",
-            "tests/desktop_server.rs.bak",
-            "crates/codegen/vtcode-desktop/README.md",
-            "crates/codegen/vtcode-desktop/AGENTS.md",
+            "crates/codegen/vtcode-safety/AGENTS.md",
             "apps/site/index.html",
         ):
             self.assertFalse(ci_scope.needs_mac([path]), path)
         self.assertTrue(ci_scope.needs_mac([]), "an empty diff is unknown")
 
-    def test_desktop_and_platform_paths_exist(self):
+    def test_platform_paths_exist(self):
         # A renamed folder would silently stop selecting its checks.
         tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True).splitlines()
-        for path in (*ci_scope.DESKTOP_PATHS, *ci_scope.PLATFORM_PREFIXES):
+        for path in ci_scope.MAC_PREFIXES:
             self.assertTrue(any(name.startswith(path) for name in tracked), path)
 
     def test_sandbox_and_terminal_code_is_checked_on_every_platform(self):
@@ -210,13 +202,13 @@ class ScopeTests(unittest.TestCase):
     def test_changes_do_not_wait_for_a_github_mac(self):
         # GitHub has few free Macs and jobs were cancelled while waiting for one, so these checks run on the developer's Mac.
         self.assertNotIn("macos", re.sub(r"(?m)^\s*#.*$", "", CI))
-        triggers = DESKTOP.split("\npermissions:", 1)[0]
+        triggers = MACOS.split("\npermissions:", 1)[0]
         self.assertEqual(re.findall(r"(?m)^  (\w+):", triggers), ["workflow_dispatch", "schedule"])
 
     def test_the_mac_checks_are_one_command_everywhere(self):
         command = "./scripts/check.sh macos"
         release = (ROOT / "scripts/release.sh").read_text()
-        for name, text in (("workflow", DESKTOP), ("pre-push hook", HOOK), ("release", release)):
+        for name, text in (("workflow", MACOS), ("pre-push hook", HOOK), ("release", release)):
             self.assertIn(command, text, name)
 
     def test_the_mac_checks_include_the_windows_smoke_set(self):
@@ -237,7 +229,7 @@ class ScopeTests(unittest.TestCase):
 
     def test_only_main_saves_rust_caches(self):
         # The 10 GB cache limit is shared, and only its own pull request can read what a pull request saves.
-        for text in (CI, DESKTOP):
+        for text in (CI, MACOS):
             steps = re.findall(r"uses: Swatinem/rust-cache@.*\n        with:\n((?:          .*\n)+)", text)
             self.assertEqual(len(steps), text.count("Swatinem/rust-cache@"))
             for step in steps:

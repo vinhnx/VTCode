@@ -91,7 +91,7 @@ created paths get 0700.
 
 - Session archives, events, and checkpoints keep full prompts locally (single-user file
   permissions are the boundary; no encryption, no secure wipe, retention-based deletion only).
-- `FileChange` unified diffs are NOT redacted: desktop undo reverse-applies the recorded
+- `FileChange` unified diffs are NOT redacted: undo reverse-applies the recorded
   bytes, so redaction would corrupt restores. Secrets removed from files linger in old
   diffs until retention evicts them.
 - `HistoryScope::Everywhere` and global session lookup intentionally cross workspace

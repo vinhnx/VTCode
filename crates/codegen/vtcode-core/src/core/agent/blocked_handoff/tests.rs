@@ -233,7 +233,7 @@ fn test_read_and_clear_current_blocked_handoff() {
 
     // When file does not exist
     assert_eq!(read_current_blocked_handoff(temp.path()), None);
-    assert!(!clear_current_blocked_handoff(temp.path()).unwrap());
+    assert!(!clear_current_blocked_handoff_for_session(temp.path(), "test-session-123").unwrap());
 
     // Write a blocked handoff
     let verified_identifier = VerifiedSessionArchiveIdentifier("session-archive-id".to_owned());
@@ -257,10 +257,10 @@ fn test_read_and_clear_current_blocked_handoff() {
     assert_eq!(info.resume_command.as_deref(), Some("vtcode --resume session-archive-id"));
 
     // Clear it
-    assert!(clear_current_blocked_handoff(temp.path()).unwrap());
+    assert!(clear_current_blocked_handoff_for_session(temp.path(), "test-session-123").unwrap());
     // Should no longer exist
     assert_eq!(read_current_blocked_handoff(temp.path()), None);
-    assert!(!clear_current_blocked_handoff(temp.path()).unwrap());
+    assert!(!clear_current_blocked_handoff_for_session(temp.path(), "test-session-123").unwrap());
 }
 
 #[test]
@@ -377,7 +377,7 @@ fn handoff_paths_reject_symlinked_vtcode_parent() {
         .expect("symlink vtcode parent");
 
     assert!(write_blocked_handoff(temp.path(), "session-a", "blocked", "stalled", &[]).is_err());
-    assert!(clear_current_blocked_handoff(temp.path()).is_err());
+    assert!(clear_current_blocked_handoff_for_session(temp.path(), "session-a").is_err());
     assert!(!outside_tasks.join(CURRENT_BLOCKED_FILE).exists());
 }
 

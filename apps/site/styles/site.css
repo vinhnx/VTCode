@@ -1,7 +1,7 @@
-/* The first view is the Mac app's Zen mode: one narrow column on the app's own ground, one left edge that every line
-   starts on, and the window below it. Cards follow, two and three across, so the page stays short. Surfaces are Noir's,
+/* The first view is one narrow column on a bare ground, one left edge that every line starts on, and the window
+   below it. Cards follow, two and three across, so the page stays short. Surfaces are Noir's,
    and the accent is Ciapre's. test/theme.test.ts keeps ground, ink and accent equal to
-   crates/codegen/vtcode-ui/src/theme/registry/curated.rs. The rest are the neutral steps the app builds around them. */
+   crates/codegen/vtcode-ui/src/theme/registry/curated.rs. The rest are neutral steps around them. */
 :root {
   color-scheme: dark;
   --ground: #0a0a0b;
@@ -14,19 +14,19 @@
   --quiet: #a0a0a6;
   --red: #bf4545;
   --green: #63c779;
-  /* SF Pro Text, the Mac app's font. Apple does not license it for websites, so it is only named, never served: Apple
+  /* SF Pro Text. Apple does not license it for websites, so it is only named, never served: Apple
      devices have it as their system font, and others use their own. */
   --sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  /* Zen's reading column, the width of everything else, a card's inset and the gap between a card's columns. */
+  /* The reading column, the width of everything else, a card's inset and the gap between a card's columns. */
   --column: min(680px, 100% - 44px);
   --page: min(1800px, 100% - 16px);
   --pad: clamp(20px, 3vw, 36px);
   --gap: clamp(24px, 3vw, 44px);
-  /* The Mac app's corner steps: control, card, panel. */
+  /* Corner steps: control, card, panel. */
   --r-control: 8px;
   --r-card: 12px;
   --r-panel: 16px;
-  /* The Mac app's accent button: a soft drop shadow, a lit top edge and a shaded bottom edge. */
+  /* The accent button: a soft drop shadow, a lit top edge and a shaded bottom edge. */
   --bevel: 0 1px 3px #0000003d, inset 0 1px #ffffff38, inset 0 -1px #00000024;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -49,7 +49,7 @@ code, pre { font-family: var(--mono); }
 .controls button:hover { background: #ffffff33; }
 .controls button:active { scale: 0.96; }
 
-/* Buttons are the Mac app's: 8 px corners, a neutral fill, and one accent for the main action. */
+/* Buttons: 8 px corners, a neutral fill, and one accent for the main action. */
 .button, .install button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--r-control); white-space: nowrap; text-decoration: none; font-weight: 600;
   color: var(--ink); background: #29292d; box-shadow: var(--bevel); transition: background 0.15s; }
 .button:hover, .install button:hover { background: #343439; }
@@ -59,7 +59,7 @@ code, pre { font-family: var(--mono); }
 .button.main:active, .install.main button:active { background: color-mix(in srgb, var(--accent), #000 12%); }
 .button svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The page's only chrome: Zen's floating controls, at the top right. They scroll away with the page. */
+/* The page's only chrome: floating controls, at the top right. They scroll away with the page. */
 header { position: absolute; z-index: 2; top: 14px; right: 16px; padding: 4px 8px; border-radius: 999px; font-size: 14px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--line), 0 4px 14px #0006; }
 header nav { flex-wrap: nowrap; gap: 0; }
 header nav > * { padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
@@ -68,8 +68,8 @@ header nav > :hover { background: #ffffff12; }
 #share svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 main { width: var(--page); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .panel { padding: var(--pad); border-radius: var(--r-panel); background: var(--panel); box-shadow: inset 0 0 0 1px #ffffff0d; }
-.panel > * + *, .intro > dl { margin-top: 24px; }
-.split > * + *, .beside > * + * { margin-top: 0; }
+.panel > * + * { margin-top: 24px; }
+.split > * + * { margin-top: 0; }
 h1 { font-size: clamp(46px, 8.6vw, 76px); line-height: 1.04; letter-spacing: -0.035em; font-weight: 600; text-wrap: balance; }
 h2 { font-size: clamp(22px, 2.4vw, 27px); line-height: 1.16; letter-spacing: -0.022em; font-weight: 600; text-wrap: pretty; }
 h1 span { display: block; color: var(--quiet); }
@@ -81,33 +81,29 @@ nav a { text-decoration: none; }
 nav a:hover { color: var(--accent); }
 .more { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
 
-/* The first view: the words in Zen's column, the video as wide as the cards. */
+/* The first view: the words in the reading column, the video as wide as the cards. */
 .stage { padding-top: clamp(96px, 14vh, 150px); }
 .stage .intro { width: var(--column); margin-inline: auto; }
 .stage .film { margin-top: clamp(32px, 4vw, 52px); }
-/* A video beside its words, in one card. */
-.beside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--gap); align-items: center; }
-.beside .film { margin: calc(8px - var(--pad)); margin-left: 0; }
 /* A heading in the first column, its content in the other two. */
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 24px var(--gap); align-items: start; }
 /* Two cards share their rows, so headings and scenes line up whatever their length. */
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pair .panel { display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 22px; }
 .pair .panel > * { margin: 0; }
-/* The app's welcome row: the V, a hairline, the name. */
+/* The V, a hairline, the name. */
 .name { display: flex; align-items: center; gap: 16px; font-size: 24px; line-height: 30px; font-weight: 600; }
 .name i { width: 1px; height: 26px; background: var(--line); }
 .intro .name { margin-bottom: 40px; }
-/* Rows like the app's setup rows: a label, its detail, and one quiet glyph. */
+/* Rows: a label, its detail, and one quiet glyph. */
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px var(--gap); }
-#mac .grid { grid-template-columns: 1fr 1fr; row-gap: 40px; }
 .grid > div { position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 14px; align-content: start; }
 .grid dd { grid-column: 2; font-size: 15px; color: var(--quiet); }
 .grid dd code { font-size: 13px; color: var(--ink); }
 .also dt a { text-decoration-color: var(--accent); }
 .also dt a:hover { color: var(--accent); }
 .lead { margin-top: 18px; font-size: clamp(18px, 2.6vw, 21px); line-height: 1.4; }
-/* How to get it, laid out like the Mac app's prompt box: the command where the prompt goes, quiet choices on the left
+/* How to get it, laid out like a prompt box: the command where the prompt goes, quiet choices on the left
    below it, and the one filled button on the right. */
 .get { margin-top: 36px; font-size: 14px; color: var(--quiet); }
 .get p { margin: 10px 16px 0; }
@@ -170,7 +166,7 @@ kbd { display: block; font: inherit; }
 .note { font: 14px var(--mono); color: var(--ink); }
 .note:not(:empty) { padding-top: 6px; }
 
-/* The Mac app's icon set: Lucide, one colour, 2 px on a 24 px grid. */
+/* Icons are Lucide, one colour, 2 px on a 24 px grid. */
 .icon { display: block; width: 20px; margin-top: 3px; grid-row: 1 / 3; fill: none; stroke: var(--quiet); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 .scene { font: 13px/20px var(--mono); }
@@ -212,7 +208,7 @@ footer nav { margin-block: 36px; display: grid; grid-template-columns: repeat(4,
 footer h3 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--ink); }
 footer li a { display: block; padding-block: 4px; }
 
-/* Cards answer the pointer: a soft light follows it, the edge brightens, and the row under it is picked, as in the app.
+/* Cards answer the pointer: a soft light follows it, the edge brightens, and the row under it is picked.
    src/main.ts sets --x and --y. Touch screens have no hover, so nothing here carries information. */
 @property --glow { syntax: "<color>"; inherits: false; initial-value: #fff0; }
 @media (hover: hover) {
@@ -239,21 +235,18 @@ html { scroll-padding-top: 40px; }
 }
 /* Fixed, so the transcript scrolls inside the window and never stretches it. */
 .win { flex: none; height: clamp(600px, 38vw, 720px); }
-.beside .win { height: clamp(460px, 30vw, 540px); }
 @media (max-width: 900px) {
   .win { height: 540px; }
-  .split, .beside { grid-template-columns: minmax(0, 1fr); }
-  .beside .film { margin: 0 calc(8px - var(--pad)) calc(8px - var(--pad)); }
+  .split { grid-template-columns: minmax(0, 1fr); }
   .grid { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 600px) {
-  .grid, #mac .grid { grid-template-columns: minmax(0, 1fr); }
+  .grid { grid-template-columns: minmax(0, 1fr); }
   /* Two cards share one row to swipe; the edge of the second shows there is more. */
   .pair { grid-template-columns: 88% 88%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .pair .panel { scroll-snap-align: start; }
   .win { height: 480px; }
-  .beside .win { height: 420px; }
-  .grid, #mac .grid { row-gap: 20px; }
+  .grid { row-gap: 20px; }
   header { right: 10px; }
   header nav > * { padding-inline: 9px; }
   #share-label:not(.flash) { position: absolute; right: 0; clip-path: inset(50%); }
@@ -268,6 +261,3 @@ html { scroll-padding-top: 40px; }
   .turns button { font-size: 13px; }
   pre { padding: 16px; font-size: 12.5px; }
 }
-
-/* On the narrowest phones the menu drops this link: the install box right below has it too. */
-@media (max-width: 379px) { header nav a[href="#mac"] { display: none; } }

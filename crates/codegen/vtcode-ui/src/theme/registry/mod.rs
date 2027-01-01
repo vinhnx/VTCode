@@ -810,8 +810,8 @@ static REGISTRY: LazyLock<HashMap<&'static str, ThemeDefinition>> = LazyLock::ne
     map
 });
 
-/// Register the longbridge/gpui-kit theme sets from the shared spec table so
-/// the desktop client renders the same palettes. Themes already curated here
+/// Register the longbridge/gpui-kit theme sets from the spec table.
+/// Themes already curated here
 /// keep their hand-tuned entries.
 fn register_gpui_kit_themes(map: &mut HashMap<&'static str, ThemeDefinition>) {
     for spec in theme_specs() {

@@ -7,7 +7,7 @@
 //! - Hooks (event handlers)
 //! - MCP servers (Model Context Protocol)
 
-pub mod components;
+pub(crate) mod components;
 pub mod manifest;
 
 pub use manifest::*;

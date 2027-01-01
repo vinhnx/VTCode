@@ -1,8 +1,4 @@
-//! Cross-platform prompt-history search scope.
-//!
-//! Shared by the CLI history picker, the desktop history palette, and the
-//! desktop service so scope labels, cycling order, and wire values cannot
-//! drift between surfaces.
+//! Prompt-history search scope: labels, cycling order, and wire values.
 
 use serde::{Deserialize, Serialize};
 
@@ -27,17 +23,6 @@ impl HistoryScope {
             Self::Everywhere => "everywhere",
             Self::Project => "project",
             Self::Session => "session",
-        }
-    }
-
-    /// Title-case label for switcher buttons. English-only until
-    /// native-quality translations ship (thread-menu precedent).
-    #[must_use]
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::Everywhere => "Everywhere",
-            Self::Project => "Project",
-            Self::Session => "Session",
         }
     }
 
@@ -71,9 +56,6 @@ mod tests {
             let decoded: HistoryScope = serde_json::from_value(encoded).expect("scope deserializes");
             assert_eq!(decoded, scope);
         }
-        assert_eq!(HistoryScope::Everywhere.title(), "Everywhere");
-        assert_eq!(HistoryScope::Project.title(), "Project");
-        assert_eq!(HistoryScope::Session.title(), "Session");
     }
 
     #[test]

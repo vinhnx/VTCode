@@ -83,7 +83,7 @@ async fn ephemeral_emitter_does_not_create_session_store() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn yielded_verification_exit_reaches_live_events_without_a_poll() {
+async fn yielded_verification_exit_is_recorded_without_a_poll() {
     use crate::agent::runloop::unified::turn::background_completion::{
         PendingBackgroundCompletions, background_completion_thread_event, drain_exec_session_completions,
     };
@@ -107,11 +107,9 @@ async fn yielded_verification_exit_reaches_live_events_without_a_poll() {
     let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
     registry.allow_all_tools().await.expect("allow tools");
     let mut completions = registry.exec_session_manager().subscribe_completion();
-    let (live_sender, live_events) = vtcode_desktop_protocol::live_event_channel(64);
     let emitter = HarnessEventEmitter::new_async(workspace.path(), "detached-live", None)
         .await
         .expect("emitter");
-    emitter.attach_live_event_stream(live_sender).expect("live stream");
     emitter
         .begin_task_turn("turn-1", "run cargo check", InputOrigin::User)
         .expect("begin turn");
@@ -166,24 +164,24 @@ async fn yielded_verification_exit_reaches_live_events_without_a_poll() {
         .expect("emit detached completion");
 
     let output_item_id = format!("launch{}", vtcode_core::exec::events::EXEC_SESSION_OUTPUT_ITEM_SUFFIX);
-    tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        loop {
-            let event = live_events.recv().await.expect("live event stream");
-            if let ThreadEvent::ItemCompleted(completed) = event.event()
-                && completed.item.id == output_item_id
-            {
-                let ThreadItemDetails::ToolOutput(output) = &completed.item.details else {
-                    panic!("exec session completion must carry tool output");
-                };
-                assert_eq!(output.status, ToolCallStatus::Completed);
-                assert_eq!(output.exit_code, Some(0));
-                return;
-            }
-        }
-    })
-    .await
-    .expect("live stream must close the original command card without a poll");
     emitter.finish().await.expect("finish emitter");
+    let log = vtcode_memory::session_directory(workspace.path(), "detached-live").join("events.jsonl");
+    let output = fs::read_to_string(log)
+        .expect("event log")
+        .lines()
+        .map(|line| serde_json::from_str::<VersionedThreadEvent>(line).expect("recorded event"))
+        .find_map(|event| match event.into_event() {
+            ThreadEvent::ItemCompleted(completed) if completed.item.id == output_item_id => {
+                Some(completed.item.details)
+            }
+            _ => None,
+        })
+        .expect("the original command card must close without a poll");
+    let ThreadItemDetails::ToolOutput(output) = output else {
+        panic!("exec session completion must carry tool output");
+    };
+    assert_eq!(output.status, ToolCallStatus::Completed);
+    assert_eq!(output.exit_code, Some(0));
 }
 
 #[test]

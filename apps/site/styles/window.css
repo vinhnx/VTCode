@@ -1,13 +1,12 @@
-/* What both windows share: the frame, the traffic lights, scrolling and the diff. Each has its own style beside this:
-   desk.css for the Mac app and term.css for the terminal. Rebuilt from captures of VT Code 0.193.0. */
+/* The window: the frame, the traffic lights, scrolling and the diff. term.css holds what the terminal draws in it. */
 .win { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; color: var(--ink);
   box-shadow: 0 0 0 0.5px #ffffff30, 0 14px 36px #0005; }
 .win i { font-style: normal; }
-.t-bar, .d-bar { display: flex; align-items: center; gap: 7px; }
-.t-bar i, .d-bar i { width: 11px; height: 11px; border-radius: 50%; background: #55555a; }
-.t-rows, .d-rows { scrollbar-width: thin; scrollbar-color: #ffffff40 transparent; }
+.t-bar { display: flex; align-items: center; gap: 7px; }
+.t-bar i { width: 11px; height: 11px; border-radius: 50%; background: #55555a; }
+.t-rows { scrollbar-width: thin; scrollbar-color: #ffffff40 transparent; }
 /* Once lines have scrolled off, fade the first one instead of cutting it in half. */
-.t-rows.scrolled, .d-rows.scrolled { mask-image: linear-gradient(transparent, #000 18px); -webkit-mask-image: linear-gradient(transparent, #000 18px); }
+.t-rows.scrolled { mask-image: linear-gradient(transparent, #000 18px); -webkit-mask-image: linear-gradient(transparent, #000 18px); }
 
 .diff { font: 12.5px/19px var(--mono); color: var(--detail); white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 3px; }
 .diff i { display: inline-block; width: 14px; text-align: center; }

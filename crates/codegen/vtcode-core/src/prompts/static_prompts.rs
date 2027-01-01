@@ -13,7 +13,7 @@ use crate::prompts::system::{
 /// Agent identity labels for the system prompt.
 /// Maps agent names to human-readable identity strings that combine VT Code
 /// with the active agent mode, so the LLM knows its role.
-pub fn agent_identity_label(agent_name: &str) -> String {
+pub(crate) fn agent_identity_label(agent_name: &str) -> String {
     match agent_name {
         "build" => "VT Code (Build mode)".to_string(),
         "auto" => "VT Code (Auto mode)".to_string(),
@@ -91,20 +91,17 @@ pub fn specialized_system_prompt() -> &'static str {
     static_profile_prompt(SystemPromptMode::Specialized)
 }
 
-pub fn minimal_instruction_text() -> String {
-    minimal_system_prompt().to_string()
-}
-
-pub fn lightweight_instruction_text() -> String {
+pub(crate) fn lightweight_instruction_text() -> String {
     default_lightweight_prompt().to_string()
 }
 
-pub fn specialized_instruction_text() -> String {
+#[cfg(test)]
+pub(crate) fn specialized_instruction_text() -> String {
     specialized_system_prompt().to_string()
 }
 
 /// The cached static prompt for a profile, under the default `VT Code` identity.
-pub fn static_profile_prompt(prompt_mode: SystemPromptMode) -> &'static str {
+pub(crate) fn static_profile_prompt(prompt_mode: SystemPromptMode) -> &'static str {
     &cached_static_profile(prompt_mode).text
 }
 

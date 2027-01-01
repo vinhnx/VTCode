@@ -29,22 +29,11 @@ pub(crate) fn show_background_result(
 /// cannot keep the runloop loading and the composer locked. Background
 /// sessions are user-owned and stay untouched — unless the outstanding
 /// stop was forced ("stop means stop"), which tears down every session.
-pub(crate) async fn force_cancel(renderer: &mut AnsiRenderer, registry: &ToolRegistry, forced: bool) -> Result<()> {
-    renderer.line(
-        MessageStyle::Status,
-        if forced {
-            "Force-cancelling exec sessions..."
-        } else {
-            "Force-cancelling foreground exec sessions..."
-        },
-    )?;
+pub(crate) async fn force_cancel(renderer: &mut AnsiRenderer, registry: &ToolRegistry) -> Result<()> {
+    renderer.line(MessageStyle::Status, "Force-cancelling foreground exec sessions...")?;
     // The registry retires the verification boundary of each mutating session
     // that it stops. The session manager alone would strand it.
-    let (stopped, closed, failed) = if forced {
-        registry.force_cancel_all_sessions_and_observe_cleanup().await
-    } else {
-        registry.force_cancel_foreground_sessions_and_observe_cleanup().await
-    };
+    let (stopped, closed, failed) = registry.force_cancel_foreground_sessions_and_observe_cleanup().await;
     if stopped + closed + failed == 0 {
         renderer.line(MessageStyle::Info, "No foreground exec sessions to force-cancel.")?;
     } else {

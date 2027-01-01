@@ -37,8 +37,7 @@ providers' own harnesses only.
    provider = "antigravity"
    ```
 
-   or in the picker: in the TUI, `/model` lists external agents after the native providers; in VT Code Desktop
-   they appear in the model palette as `(external agent)` rows. Picking one saves it as the provider for your
+   or in the picker: `/model` lists external agents after the native providers. Picking one saves it as the provider for your
    next session. The current session keeps its runtime, because VT Code fixes the runtime when a session starts.
    A preset that is not yet available shows its reason and changes nothing when picked.
 
@@ -85,13 +84,13 @@ permission_timeout_secs = 300
   advertised `/command` is sent to the agent, and an unknown one is refused locally. `exit` or `/exit` ends the session.
 - **Where it runs.** On a terminal the session uses VT Code's inline TUI: streamed replies, tool rows, plans, a status
   line with the agent's mode, session title and context usage, and a slash menu that labels each command `VT Code:`
-  or with the agent's name. VT Code Desktop runs presets the same way. Without a terminal (piped input) the session
+  or with the agent's name. Without a terminal (piped input) the session
   falls back to line mode.
 - **Permissions.** The agent's permission requests open the approval overlay (numbered options in line mode) with the
   agent's own labels; the preselected row is a rejection. Only an explicit choice of an offered option counts:
   dismissing the overlay, an empty answer, a timeout, a non-interactive session (`vtcode ask` with piped input) or a
   cancelled turn rejects the request. `--full-auto` does not auto-approve them.
-- **Cancel.** Ctrl+C (or Stop in VT Code Desktop) cancels the running turn over ACP and answers pending permission
+- **Cancel.** Ctrl+C cancels the running turn over ACP and answers pending permission
   requests as cancelled. A second one ends a session whose agent does not stop. Prompts submitted while a turn runs
   queue and run next.
 - **Untrusted output.** Agent text is neutralized before it is rendered: control and escape sequences are made
@@ -106,7 +105,7 @@ permission_timeout_secs = 300
 - `vtcode exec --provider <preset> "<prompt>"` runs one plain turn (with `--json` and `--last-message-file`); its
   `resume`, `review`, `eval`, `--dry-run` and `--events` forms refuse presets. `vtcode analyze` and `--auto` refuse
   presets: the vendor agent owns permissions, and VT Code never auto-approves them.
-- Hosted sessions (inline TUI and VT Code Desktop) write the agent's events to VT Code's session event log alongside
+- Hosted sessions (inline TUI) write the agent's events to VT Code's session event log alongside
   the archive transcript. Line mode, `ask` and `exec` return only the reply text.
 - Usage and billing are the vendor's. VT Code shows no token or cost figures for these sessions.
 - Google AI Ultra plan connection inside third-party apps is limited to Google's eligible-apps list; VT Code is not

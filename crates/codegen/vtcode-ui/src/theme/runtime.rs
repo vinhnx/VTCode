@@ -1,5 +1,5 @@
 use anstyle::{Color, RgbColor, Style};
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Result, anyhow};
 use arc_swap::{ArcSwap, ArcSwapOption};
 use std::sync::Arc;
 use std::sync::LazyLock;
@@ -162,29 +162,6 @@ pub fn style_contrast_ratio(style: &Style) -> Option<f32> {
     };
     let background = ACTIVE.load_full().definition.palette.background;
     Some(contrast_ratio(RgbColor(foreground.r(), foreground.g(), foreground.b()), background))
-}
-
-/// Resolve a requested theme to a valid built-in identifier or the default.
-pub fn resolve_theme(preferred: Option<String>) -> String {
-    preferred
-        .and_then(|candidate| {
-            let trimmed = candidate.trim().to_lowercase();
-            if trimmed.is_empty() {
-                None
-            } else if theme_definition(trimmed.as_str()).is_some() {
-                Some(trimmed)
-            } else {
-                None
-            }
-        })
-        .unwrap_or_else(|| DEFAULT_THEME_ID.to_string())
-}
-
-/// Validate that a theme exists and return its label.
-pub fn ensure_theme(theme_id: &str) -> Result<&'static str> {
-    theme_definition(theme_id)
-        .map(|definition| definition.label)
-        .context("Theme not found")
 }
 
 /// Validate a theme's base palette contrast ratios.

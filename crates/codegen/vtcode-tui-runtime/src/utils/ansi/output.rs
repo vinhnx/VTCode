@@ -102,23 +102,17 @@ impl AnsiRenderer {
             DiagnosticSeverity::Warning => MessageStyle::Warning,
             DiagnosticSeverity::Error => MessageStyle::Error,
         };
-        if self.silent {
-            let diagnostic_text = diagnostic.text();
-            let text = labeled_diagnostic_text(diagnostic.severity, &diagnostic_text, self.screen_reader_mode);
-            self.record_silent_transcript(Self::message_kind(style), text.as_ref());
-        } else if let Some(sink) = &self.sink {
+        let diagnostic_text = diagnostic.text();
+        let text = labeled_diagnostic_text(diagnostic.severity, &diagnostic_text, self.screen_reader_mode);
+        if let Some(sink) = &self.sink {
             if persist && self.diagnostic_sink.is_none() {
                 // Secondary renderers retain their owning handle's canonical observer.
                 sink.handle.diagnostic(diagnostic.clone());
             } else {
                 sink.handle.present_diagnostic(diagnostic.clone());
             }
-            let diagnostic_text = diagnostic.text();
-            let text = labeled_diagnostic_text(diagnostic.severity, &diagnostic_text, self.screen_reader_mode);
             transcript::append(text.as_ref());
         } else {
-            let diagnostic_text = diagnostic.text();
-            let text = labeled_diagnostic_text(diagnostic.severity, &diagnostic_text, self.screen_reader_mode);
             self.render_markdown(style, text.as_ref())?;
         }
         if let Some(error) = persistence_error {
@@ -282,9 +276,7 @@ impl AnsiRenderer {
         self.flush_compact_command_group();
         // The coalesced header is gone with the screen: start fresh.
         self.end_session_poll_run();
-        if !self.silent
-            && let Some(sink) = &self.sink
-        {
+        if let Some(sink) = &self.sink {
             sink.handle.clear_screen();
         }
     }
@@ -308,12 +300,6 @@ impl AnsiRenderer {
             return self.legacy_diagnostic(style, &text);
         }
         let indent = self.indent_for_style(style);
-        if self.silent {
-            self.last_line_was_empty = self.buffer.is_empty() && indent.is_empty();
-            self.record_silent_transcript(Self::message_kind(style), &self.buffer);
-            self.buffer.clear();
-            return Ok(());
-        }
         if let Some(sink) = &mut self.sink {
             // Track if this line is empty
             self.last_line_was_empty = self.buffer.is_empty() && indent.is_empty();
@@ -344,11 +330,6 @@ impl AnsiRenderer {
         }
         if matches!(style, MessageStyle::Error | MessageStyle::ToolError | MessageStyle::Warning) {
             return self.legacy_diagnostic(style, text);
-        }
-        if self.silent {
-            self.record_silent_transcript(Self::message_kind(style), text);
-            self.last_line_was_empty = text.trim().is_empty();
-            return Ok(());
         }
         if matches!(style, MessageStyle::Response | MessageStyle::Reasoning | MessageStyle::ReasoningEmphasis) {
             return self.render_markdown(style, text);
@@ -418,11 +399,6 @@ impl AnsiRenderer {
         if !self.should_render_style(style) {
             return Ok(());
         }
-        if self.silent {
-            transcript::append(url);
-            self.last_line_was_empty = false;
-            return Ok(());
-        }
         let indent = style.indent();
         if let Some(sink) = &mut self.sink {
             let linked = format!(
@@ -468,9 +444,6 @@ impl AnsiRenderer {
         if !self.should_render_style(style) {
             return Ok(());
         }
-        if self.silent {
-            return Ok(());
-        }
         if let Some(sink) = &mut self.sink {
             sink.write_inline(style.style(), text, Self::message_kind(style));
             return Ok(());
@@ -500,11 +473,6 @@ impl AnsiRenderer {
         }
         if matches!(fallback, MessageStyle::Error | MessageStyle::ToolError | MessageStyle::Warning) {
             return self.legacy_diagnostic(fallback, text);
-        }
-        if self.silent {
-            self.record_silent_transcript(Self::message_kind(fallback), text);
-            self.last_line_was_empty = text.trim().is_empty();
-            return Ok(());
         }
         let kind = Self::message_kind(fallback);
         let indent = self.indent_for_style(fallback);
@@ -543,9 +511,6 @@ impl AnsiRenderer {
     }
 
     pub fn stream_markdown_response(&mut self, text: &str, previous_line_count: usize) -> Result<usize> {
-        if self.silent {
-            return Ok(0);
-        }
         // Strip ANSI codes from agent response to prevent interference with markdown rendering
         let text = vtcode_commons::ansi::strip_ansi(text);
         let text = &text;
@@ -599,9 +564,6 @@ impl AnsiRenderer {
     /// an inline sink, when timestamps are disabled, or during transcript-batch
     /// replay. The caller owns the "visible content was streamed" condition.
     pub fn finish_streamed_response(&mut self) -> Result<()> {
-        if self.silent {
-            return Ok(());
-        }
         let Some(sink) = self.sink.as_mut() else {
             return Ok(());
         };
@@ -637,7 +599,7 @@ impl AnsiRenderer {
             return Ok(());
         }
         self.pending_response_footer = false;
-        if !self.show_message_timestamps || self.silent {
+        if !self.show_message_timestamps {
             return Ok(());
         }
         let indent = MessageStyle::Response.indent();

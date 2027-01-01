@@ -97,7 +97,7 @@ pub struct UiConfig {
     #[serde(default = "default_tool_display_mode")]
     pub tool_display_mode: ToolDisplayMode,
 
-    /// Phrase live tool callouts with the desktop verb headline (`Read
+    /// Phrase live tool callouts with a verb headline (`Read
     /// main.rs`, `Ran cargo check`) instead of the raw tool name (`Running
     /// tool: read_file`). Enabled by default; disabling restores raw names.
     #[serde(default = "default_verb_callouts")]
@@ -223,9 +223,7 @@ pub struct UiConfig {
 
     /// Raise the effective text contrast floor to WCAG AAA (7.0:1) in the TUI.
     /// Can also be enabled with VTCODE_HIGH_CONTRAST=1. It wins over
-    /// `minimum_contrast` without rewriting the saved value. The desktop app
-    /// does not read this setting; it has its own independent Accessibility →
-    /// High contrast switch.
+    /// `minimum_contrast` without rewriting the saved value.
     #[serde(default = "default_high_contrast_mode")]
     high_contrast_mode: bool,
 
@@ -262,7 +260,7 @@ pub struct UiConfig {
     #[serde(default = "default_color_scheme_mode")]
     pub color_scheme_mode: ColorSchemeMode,
 
-    /// Application icon artwork variant for terminal tab icons and the desktop picker.
+    /// Application icon artwork variant for terminal tab icons.
     /// - "dynamic": Follow the active light/dark mode (default)
     /// - "light": Always use the light-mode artwork
     /// - "dark": Always use the dark-mode artwork

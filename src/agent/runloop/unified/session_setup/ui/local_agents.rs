@@ -459,8 +459,7 @@ const STRUCTURED_OUTPUT_MARKER: &str = "Structured output:";
 /// Legacy first line core used to prepend to structured-only tool results
 /// (the `tool_output_payload_from_value` field-list fallback, since removed).
 /// Historical captures still carry it; previews skip it so a session row
-/// never previews a field list. Mirrored in desktop `human_output_text`;
-/// keep the marker and leading-only semantics identical.
+/// never previews a field list.
 const STRUCTURED_RESULT_MARKER: &str = "Structured result with fields:";
 
 fn summarize_preview_text(text: &str) -> Option<String> {

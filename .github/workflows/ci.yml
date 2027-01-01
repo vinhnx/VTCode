@@ -5,7 +5,7 @@
 # The macOS checks are not here: GitHub has few free macOS runners, and jobs
 # were cancelled while waiting for one. They run on the developer's Mac (`scripts/check.sh
 # macos`, from the pre-push hook and scripts/release.sh), and once a week in
-# desktop-macos.yml.
+# macos.yml.
 #
 # A short `scope` job reads the diff first, so a change starts only the jobs it
 # can break (scripts/ci_scope.py). Fast gates always run.

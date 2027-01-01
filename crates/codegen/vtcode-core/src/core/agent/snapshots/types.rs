@@ -207,7 +207,7 @@ impl SnapshotTurnDiagnostics {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg(test)]
-pub struct SnapshotTurnContext {
+pub(crate) struct SnapshotTurnContext {
     pub(crate) session_id: Option<CompactStr>,
     pub(crate) runtime_turn_id: Option<CompactStr>,
     pub(crate) session_turn_number: Option<usize>,

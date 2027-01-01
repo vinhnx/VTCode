@@ -175,12 +175,6 @@ pub(crate) struct CtrlCState {
     /// flush vs steer-outcome watcher) so an older snapshot can never be
     /// sent after a newer one and leave the mirror stale.
     publish_lock: std::sync::Mutex<()>,
-    /// Stop-signal escalation: set only by a host's forced stop (desktop
-    /// force stop, forced watchdog). The runloop's cancel paths widen the
-    /// exec-session teardown from foreground-only to every session —
-    /// including background ones — when this is set. Cleared by both reset
-    /// paths so a later cooperative stop never inherits stale force.
-    force_kill: AtomicBool,
     /// Reversible ordinary-quit gate, deliberately separate from the
     /// terminal `ExitRequested` latch above: an interactive exit intent
     /// (bare/slash command, second Ctrl+C, Ctrl+D) records a pending
@@ -220,7 +214,6 @@ impl Default for CtrlCState {
             cancelled_steer_seqs: std::sync::Mutex::new(VecDeque::new()),
             last_queue_entries: std::sync::Mutex::new(Vec::new()),
             publish_lock: std::sync::Mutex::new(()),
-            force_kill: AtomicBool::default(),
             quit_gate: std::sync::Mutex::new(QuitGateState::Idle),
             quit_requested: AtomicBool::default(),
             next_quit_generation: AtomicU64::new(1),
@@ -317,19 +310,6 @@ impl CtrlCState {
         self.last_signal_time.store(0, Ordering::SeqCst);
     }
 
-    /// Record that the outstanding stop was forced. A TUI Ctrl+C never sets
-    /// this; only the host's force path (desktop force stop, forced watchdog
-    /// escalation) does.
-    pub(crate) fn mark_force_kill(&self) {
-        self.force_kill.store(true, Ordering::SeqCst);
-    }
-
-    /// Whether the outstanding stop was forced: exec-session teardown widens
-    /// to every session instead of foreground-only.
-    pub(crate) fn is_force_kill(&self) -> bool {
-        self.force_kill.load(Ordering::SeqCst)
-    }
-
     pub(crate) fn request_exit(&self) {
         self.exit_started.get_or_init(Instant::now);
         self.phase.store(CtrlCPhase::ExitRequested as u8, Ordering::SeqCst);
@@ -350,7 +330,6 @@ impl CtrlCState {
     pub(crate) fn reset(&self) {
         self.set_phase(CtrlCPhase::Idle);
         self.last_signal_time.store(0, Ordering::SeqCst);
-        self.force_kill.store(false, Ordering::SeqCst);
     }
 
     /// Clear only a cancellation already consumed by the runloop. A new
@@ -362,7 +341,6 @@ impl CtrlCState {
             .is_ok();
         if cleared {
             self.last_signal_time.store(0, Ordering::SeqCst);
-            self.force_kill.store(false, Ordering::SeqCst);
         }
         cleared
     }

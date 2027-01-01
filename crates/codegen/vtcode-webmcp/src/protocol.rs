@@ -3,7 +3,7 @@ use serde_json::Value;
 use vtcode_exec_events::VersionedThreadEvent;
 
 /// Current browser/server protocol version.
-pub const PROTOCOL_VERSION: &str = "1";
+pub(crate) const PROTOCOL_VERSION: &str = "1";
 
 const MAX_REQUEST_ID_BYTES: usize = 256;
 

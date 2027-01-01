@@ -112,7 +112,7 @@ const fn info(
 
 impl Provider {
     /// Every supported provider.
-    pub const ALL: [Provider; 23] = [
+    pub(crate) const ALL: [Provider; 23] = [
         Provider::OpenAI,
         Provider::Anthropic,
         Provider::Copilot,

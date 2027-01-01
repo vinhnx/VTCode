@@ -40,8 +40,8 @@ impl SessionLedger {
         }
         let history_enabled = history_persistence_enabled();
         let session_id = &session.session_id;
-        // VT Code Desktop names the session before the runtime starts and
-        // finds it again by that name; a new or forked archive takes it.
+        // The process may have named its session at startup; a new or forked
+        // archive takes that name.
         let reserved_id = crate::main_helpers::runtime_archive_session_id();
         let (archive, messages) = match resume {
             None => (

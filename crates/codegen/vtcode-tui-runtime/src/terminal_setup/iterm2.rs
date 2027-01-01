@@ -32,14 +32,14 @@ const PROFILE_ICON_TINTED_BYTES: &[u8] = include_bytes!("../../assets/vtcode-app
 
 /// Artwork bytes for a concrete icon variant.
 ///
-/// Callers pass [`resolve_artwork`] output: unresolved `Dynamic`/`Unknown`
+/// Callers pass [`resolve_artwork`] output: unresolved `Dynamic`
 /// input falls back to the light tile rather than failing the install.
 pub fn artwork_bytes(preference: AppIconPreference) -> &'static [u8] {
     match preference {
         AppIconPreference::Dark => PROFILE_ICON_DARK_BYTES,
         AppIconPreference::Clear => PROFILE_ICON_CLEAR_BYTES,
         AppIconPreference::Tinted => PROFILE_ICON_TINTED_BYTES,
-        AppIconPreference::Light | AppIconPreference::Dynamic | AppIconPreference::Unknown => PROFILE_ICON_LIGHT_BYTES,
+        AppIconPreference::Light | AppIconPreference::Dynamic => PROFILE_ICON_LIGHT_BYTES,
     }
 }
 
@@ -55,7 +55,7 @@ fn require_artwork_available(bytes: &'static [u8]) -> Result<&'static [u8]> {
 }
 
 /// Resolve an icon preference to concrete artwork against a theme id.
-/// `Dynamic` (and `Unknown`) follow the theme's own light/dark mode;
+/// `Dynamic` follows the theme's own light/dark mode;
 /// explicit variants pin their art.
 pub fn resolve_artwork_with_theme(preference: AppIconPreference, theme_id: &str) -> AppIconPreference {
     preference.resolve(!crate::ui::theme::is_light_theme(theme_id))
@@ -266,7 +266,7 @@ pub fn run_terminal_icon_switch(
         MessageStyle::Info,
         "Open a new iTerm2 tab so it picks up the profile; the logo replaces the generic tab glyph while VT Code runs.",
     )?;
-    if !matches!(preference, AppIconPreference::Dynamic | AppIconPreference::Unknown) {
+    if preference != AppIconPreference::Dynamic {
         renderer.line(
             MessageStyle::Info,
             &format!("Applied for this session. Persist with `ui.app_icon = \"{}\"`.", preference.id()),
@@ -397,7 +397,6 @@ mod tests {
             }
         }
         assert_eq!(artwork_bytes(AppIconPreference::Dynamic), artwork_bytes(AppIconPreference::Light));
-        assert_eq!(artwork_bytes(AppIconPreference::Unknown), artwork_bytes(AppIconPreference::Light));
     }
 
     #[test]
@@ -416,10 +415,6 @@ mod tests {
         }
         assert_eq!(resolve_artwork_with_theme(AppIconPreference::Dynamic, "mono"), AppIconPreference::Dark);
         assert_eq!(resolve_artwork_with_theme(AppIconPreference::Dynamic, "vitesse-light"), AppIconPreference::Light);
-        assert_eq!(
-            resolve_artwork_with_theme(AppIconPreference::Unknown, "vitesse-light"),
-            resolve_artwork_with_theme(AppIconPreference::Dynamic, "vitesse-light")
-        );
     }
 
     #[test]

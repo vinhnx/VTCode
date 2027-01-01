@@ -200,16 +200,7 @@ fn startup_policy_preserves_app_server_auth_exception_and_runtime_security() {
 }
 
 #[test]
-fn desktop_server_boots_without_credentials_but_still_resolves_auth() {
-    // The desktop service attempts provider auth (resolve_provider_auth) yet
-    // tolerates a missing credential so the app stays connected and guides
-    // recovery; every other tool-capable path still fails fast.
-    let policy = command_startup_policy(&Cli::parse_from(["vtcode", "desktop-server"]));
-    assert_eq!(policy.kind, StartupCommandKind::ToolCapable);
-    assert!(policy.resolve_provider_auth());
-    assert!(policy.allow_missing_provider_auth());
-    assert!(policy.initialize_runtime());
-
+fn one_shot_commands_fail_fast_without_credentials() {
     for args in [
         vec!["vtcode", "exec", "inspect the workspace"],
         vec!["vtcode", "ask", "hello"],

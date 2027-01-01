@@ -147,7 +147,7 @@ impl SystemPromptLayers {
     }
 }
 
-pub fn apply_system_prompt_layers(base_prompt: &str, layers: &SystemPromptLayers) -> String {
+pub(crate) fn apply_system_prompt_layers(base_prompt: &str, layers: &SystemPromptLayers) -> String {
     let mut prompt = String::new();
 
     if let Some(override_body) = layers.effective_override_body() {

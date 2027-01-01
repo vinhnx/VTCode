@@ -1,6 +1,5 @@
 mod archive;
 mod cache;
-mod desktop;
 mod download;
 mod github;
 mod install_source;
@@ -15,14 +14,8 @@ use semver::Version;
 use tracing::{debug, info};
 use vtcode_config::update::UpdateConfig;
 
-pub(crate) use release_notes::backfill_current_release_notes;
 use release_notes::record_fetched_release;
 
-pub(crate) use desktop::{
-    DesktopInstallOutcome, cleanup_previous_desktop_bundle, default_install_dir, desktop_macos_major,
-    desktop_supported, existing_install_dir, install_desktop_app, install_desktop_app_with_progress,
-    installed_desktop_version,
-};
 pub(crate) use install_source::InstallSource;
 pub(crate) use interactive::{
     InlineUpdateOutcome, append_notice_highlight, display_release_notes, display_update_notice, execute_inline_update,
@@ -31,8 +24,8 @@ pub(crate) use interactive::{
 pub(crate) use preflight::{get_preflight_notice, run_preflight_check};
 pub(crate) use progress::UpdateProgress;
 pub(crate) use release_notes::{
-    cached_current_release_highlights, cached_latest_release, current_version_notes_seen, parse_highlights,
-    record_current_version_seen, resolve_release_notes_for_display, seed_release_notes_for_installed_version,
+    cached_current_release_highlights, parse_highlights, record_current_version_seen,
+    resolve_release_notes_for_display, seed_release_notes_for_installed_version,
     should_show_release_notes_for_current_version,
 };
 pub(crate) use types::{
@@ -168,14 +161,6 @@ impl Updater {
                 None
             }
         }))
-    }
-
-    /// The release `update/status` is currently offering, read from the same
-    /// cache that backs that snapshot. An in-app install must pin this version:
-    /// re-resolving "latest" at install time could swap in a release published
-    /// after the user consented to the one on screen.
-    pub(crate) fn offered_update_version(&self) -> Result<Option<Version>> {
-        Ok(self.cached_offer()?.map(|notice| notice.latest_version))
     }
 
     pub(crate) async fn refresh_startup_update_cache(&self) -> Result<Option<StartupUpdateNotice>> {

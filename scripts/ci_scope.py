@@ -33,35 +33,6 @@ WEB_FILES = frozenset(
         ".github/workflows/ci.yml",
         ".github/workflows/webmcp.yml",
         "crates/codegen/vtcode-ui/src/theme/registry/curated.rs",
-        "crates/codegen/vtcode-desktop/src/desktop/themes/mod.rs",
-    }
-)
-
-# What the desktop app is built, tested and packaged from. A trailing slash means the whole folder.
-DESKTOP_PATHS = frozenset(
-    {
-        "Cargo.toml",
-        "Cargo.lock",
-        "crates/codegen/vtcode-desktop/",
-        "crates/codegen/vtcode-bash-runner/",
-        "crates/codegen/vtcode-core/src/cli/",
-        "crates/codegen/vtcode-ui/src/tui/",
-        "crates/common/vtcode-desktop-protocol/",
-        "src/agent/runloop/unified/",
-        "src/cli/desktop_server/",
-        "src/cli/dispatch/commands.rs",
-        "src/cli/mod.rs",
-        "src/main.rs",
-        "src/startup/",
-        "tests/desktop_server.rs",
-        "scripts/package-desktop-macos.sh",
-        "scripts/open-desktop-macos.sh",
-        "scripts/check.sh",
-        "scripts/install.sh",
-        "scripts/tests/test_package_desktop_macos.sh",
-        "scripts/tests/test_open_desktop_macos.sh",
-        "scripts/tests/test_install_desktop.sh",
-        ".github/workflows/desktop-macos.yml",
     }
 )
 
@@ -77,6 +48,9 @@ PLATFORM_PREFIXES = (
     "crates/codegen/vtcode-safety/",
     "src/cli/sandbox_debug.rs",
 )
+
+# What the Mac checks cover beyond the platform code: the TUI, and the checks themselves.
+MAC_PREFIXES = (*PLATFORM_PREFIXES, "crates/codegen/vtcode-ui/src/tui/", "scripts/check.sh", ".github/workflows/macos.yml")
 
 
 def cannot_reach_rust(path: str) -> bool:
@@ -103,11 +77,7 @@ def needs_web(changed: list[str]) -> bool:
 
 def needs_mac(changed: list[str]) -> bool:
     """An empty diff counts as unknown, so it runs the Mac checks."""
-    folders = tuple(path for path in DESKTOP_PATHS if path.endswith("/"))
-    return not changed or any(
-        path in DESKTOP_PATHS or (path.startswith((*folders, *PLATFORM_PREFIXES)) and not cannot_reach_rust(path))
-        for path in changed
-    )
+    return not changed or any(path.startswith(MAC_PREFIXES) and not cannot_reach_rust(path) for path in changed)
 
 
 def needs_windows(changed: list[str], *, on_main: bool) -> bool:

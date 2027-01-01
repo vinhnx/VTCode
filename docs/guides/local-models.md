@@ -57,9 +57,8 @@ speed/quality trade-off.
 Local generation fails most often because the server is stopped, the model is not loaded, or the context window is too
 small. VT Code checks readiness before generating and returns an actionable recovery command.
 
-0. **Check and choose a setup surface.** Run `/local guide` to probe the backends and see what
-   is missing. It asks whether to continue with `/local` in the CLI or in VT Code Desktop →
-   Settings → Local Models; both show the same install, model, and environment guidance.
+0. **Check the setup.** Run `/local guide` to probe the backends, see what is missing, and open
+   the server manager.
 1. **Start the server.** Use `/local status` to check, or `/local start <provider>`.
    - Ollama: `ollama serve`
    - LM Studio: `lms server start`

@@ -6,7 +6,7 @@ This document describes the CI/CD pipeline and code quality tools used in the vt
 
 The project runs these GitHub Actions workflows: `ci.yml` (PR/main quality gate),
 `build-linux-windows.yml` (release binaries), `webmcp.yml` (Pages deploy),
-`hotpath-benchmark.yml` + `hotpath-relay.yml` (benchmarks), `desktop-macos.yml`
+`hotpath-benchmark.yml` + `hotpath-relay.yml` (benchmarks), `macos.yml`
 (weekly macOS checks and app bundle), `deny.yml` (dependency audit), and `verify-lockfile.yml`
 (action pin verification). See [action lockfiles](#action-lockfiles)
 for how `uses:` refs are pinned.
@@ -135,7 +135,7 @@ relax a group or limit without updating that test and this section.
   waits for this run in Step 4, so both happen at the same time
 
 **Rust toolchain:** every Rust setup step (three in this workflow, two in `hotpath-benchmark.yml`, one each in
-`deny.yml` and `desktop-macos.yml`) explicitly selects the version in `rust-toolchain.toml`, currently 1.100.1.
+`deny.yml` and `macos.yml`) explicitly selects the version in `rust-toolchain.toml`, currently 1.100.1.
 The [setup action](https://github.com/dtolnay/rust-toolchain/blob/stable/action.yml#L12) otherwise defaults to
 floating `stable`: `actions.lock` pins the action commit, but that does not pin the compiler.
 Update the workflow inputs alongside the canonical toolchain version, following
@@ -281,13 +281,6 @@ binaries and print a warning. Gatekeeper may warn, block, or ask users to approv
 hide or dismiss those macOS security dialogs. This keeps macOS releases available without a paid developer account, with
 the tradeoff that first-run security friction remains.
 
-That friction is a documented install step, not a footnote: every desktop install surface (the CLI's
-`desktop --install` notice, `scripts/install.sh`, `FIRST-LAUNCH.txt`, the Homebrew cask caveats, release notes, and the
-install docs) tells users to open the app once, then click **Open Anyway** in System Settings › Privacy & Security.
-macOS only offers that button for about an hour after a blocked launch, and macOS 15+ dropped the right-click › Open
-bypass entirely, so the guidance must name the Settings route. `src/cli/desktop.rs` and
-`scripts/tests/test_install_desktop.sh` pin the wording.
-
 To enable signing and notarization, the Mac running the release needs a Developer ID Application certificate in its
 keychain and a `notarytool` keychain profile. Create the profile with `xcrun notarytool store-credentials`, then set the
 profile name and full signing identity before releasing:
@@ -311,7 +304,6 @@ first-launch latency.
 | Build path                 | Profile                                           | Extra size flags                                 |
 | -------------------------- | ------------------------------------------------- | ------------------------------------------------ |
 | macOS local (`release.sh`) | `release`                                         | `-Wl,-dead_strip` via `CARGO_TARGET_*_RUSTFLAGS` |
-| macOS CI (desktop .app)    | `release-fast` (thin LTO, 4 codegen units)        | `-Wl,-dead_strip` (same as local)                |
 | Linux CI                   | `release-fast` (thin LTO, 4 codegen units)        | `-Wl,--gc-sections` via `RUSTFLAGS`              |
 | Windows CI                 | `release-fast-windows` (no LTO, 16 codegen units) | MSVC `/OPT:REF` (default)                        |
 
@@ -331,14 +323,11 @@ so the size-optimized profiles are actually applied.
 Homebrew formula transformations are shared by the three release scripts through `scripts/homebrew-formula.sh`;
 `scripts/homebrew-tap.sh` owns checksum lookup, local commits, and tap publication for the active `release.sh` path.
 All four digests (Intel/ARM macOS and Intel/ARM GNU Linux) must be present and valid before the formula version changes.
-The helper also rejects missing or duplicate formula entries before writing. The same helper updates the Apple Silicon
-desktop cask from `vtcode-desktop-<version>-aarch64-apple-darwin.zip.sha256`; the cask is published to
-`vinhnx/homebrew-tap/Casks/vtcode-desktop.rb` and skipped when a release has no desktop archive. Run the fixture
+The helper also rejects missing or duplicate formula entries before writing. Run the fixture
 checks without publishing:
 
 ```bash
 python3 scripts/tests/test_homebrew_formula.py
-python3 scripts/tests/test_homebrew_cask.py
 ```
 
 ### 3. Release (driven by `scripts/release.sh`, no dedicated workflow)
@@ -439,18 +428,18 @@ waiting for one, and a runner spent about 15 minutes compiling for seconds of te
 ./scripts/check.sh macos
 ```
 
-It lints and tests the desktop app, and runs the desktop service, sandbox path-policy, TUI snapshot and PTY tests. It runs:
+It runs the TUI, sandbox path-policy and PTY tests. It runs:
 
-- from the pre-push hook, on a Mac, when a change touches `DESKTOP_PATHS` or `PLATFORM_PREFIXES` in `scripts/ci_scope.py`
+- from the pre-push hook, on a Mac, when a change touches `MAC_PREFIXES` in `scripts/ci_scope.py`
   (install the hooks once with `./scripts/install-hooks.sh`). The hook refuses to push such a change from a branch
   that is not checked out, or with uncommitted code, because it can only test the files on disk;
 - from `scripts/release.sh`, before the version is tagged;
-- every Monday (05:30 UTC) in `desktop-macos.yml`, which also builds the app bundle. Start it by hand with
-  `gh workflow run desktop-macos.yml --ref <branch>`.
+- every Monday (05:30 UTC) in `macos.yml`. Start it by hand with
+  `gh workflow run macos.yml --ref <branch>`.
 
 GitHub does not enforce these checks on a pull request. For one from another contributor, do not run them on your own
 machine: they execute the branch's code with your account's access to files and credentials. Read the change, including
-`.github/`, push it to a branch of this repository, and start `desktop-macos.yml` on that branch.
+`.github/`, push it to a branch of this repository, and start `macos.yml` on that branch.
 
 ### Test selection on pull requests
 
@@ -503,7 +492,7 @@ via `./scripts/check.sh deny` and opt-in via `./scripts/check-dev.sh --deny`.
 - **Advisories**: RustSec vulnerabilities and yanked crates fail the check. The ten unmaintained
   advisories whose dependency chains are already at their latest upstream releases carry explicit
   `ignore` entries with reasons (syntect → bincode/yaml-rust, image/exr → paste, notify-rust →
-  zvariant family, gpui/resvg stack) and must be re-evaluated when a parent crate releases.
+  zvariant family) and must be re-evaluated when a parent crate releases.
 - **Licenses**: the allow list mirrors `about.toml` (`accepted`) so cargo-deny and THIRD-PARTY-NOTICES
   generation share one policy; adding a license means updating both files.
 - **Bans**: duplicate crate versions warn (visible drift, non-blocking).
@@ -606,7 +595,7 @@ Use the provided development check script to run the same checks locally:
 ./scripts/check.sh fmt      # Format check
 ./scripts/check.sh clippy   # Clippy check
 ./scripts/check.sh test     # Run the workspace tests
-./scripts/check.sh macos    # Desktop, sandbox and terminal checks that need a Mac
+./scripts/check.sh macos    # Sandbox, terminal and TUI checks that need a Mac
 ./scripts/check.sh build    # Build project
 ./scripts/check.sh docs     # Generate docs
 ./scripts/check.sh unsafe-docs # Gate unsafe SAFETY/allowance + type-position contract + unsafe fn # Safety docs

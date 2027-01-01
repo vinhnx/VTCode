@@ -9,7 +9,7 @@ pub(super) struct Baseline {
     pub(super) unborn: bool,
 }
 
-pub(super) async fn query(workspace: &Path, args: &[&str]) -> Result<super::GitOutput> {
+async fn query(workspace: &Path, args: &[&str]) -> Result<super::GitOutput> {
     let (_directory, mut command) = crate::git::worktree::git_command_at(workspace)?;
     configure_read_only(&mut command);
     command.args(args);
@@ -17,11 +17,11 @@ pub(super) async fn query(workspace: &Path, args: &[&str]) -> Result<super::GitO
 }
 
 /// A full SHA-1 or SHA-256 object id.
-pub(super) fn is_object_id(id: &str) -> bool {
+fn is_object_id(id: &str) -> bool {
     matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-pub(super) fn object_id(output: super::GitOutput) -> Result<String> {
+fn object_id(output: super::GitOutput) -> Result<String> {
     let id = output.text.trim_end_matches('\n');
     if !output.success || output.truncated || !is_object_id(id) {
         bail!("Git baseline object could not be resolved");
@@ -53,7 +53,7 @@ pub(super) async fn resolve(workspace: &Path) -> Result<Baseline> {
 }
 
 /// The empty tree in the repository's object format.
-pub(super) async fn empty_tree(workspace: &Path) -> Result<String> {
+async fn empty_tree(workspace: &Path) -> Result<String> {
     // stdin is /dev/null and -w is deliberately absent: compute the ID without
     // writing objects or touching the index.
     object_id(query(workspace, &["hash-object", "-t", "tree", "--stdin"]).await?)

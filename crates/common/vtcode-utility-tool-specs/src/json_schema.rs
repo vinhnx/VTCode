@@ -1,20 +1,6 @@
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 pub type JsonSchema = Value;
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum AdditionalProperties {
-    Boolean(bool),
-    Schema(Box<JsonSchema>),
-}
-
-impl From<bool> for AdditionalProperties {
-    fn from(value: bool) -> Self {
-        Self::Boolean(value)
-    }
-}
 
 #[must_use]
 pub fn parse_tool_input_schema(value: &Value) -> JsonSchema {

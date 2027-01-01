@@ -37,8 +37,6 @@ def _libproc():
         ctypes.POINTER(RusageInfoV4),
     )
     lib.proc_pid_rusage.restype = ctypes.c_int
-    lib.proc_listchildpids.argtypes = (ctypes.c_int, ctypes.c_void_p, ctypes.c_int)
-    lib.proc_listchildpids.restype = ctypes.c_int
     return lib
 
 
@@ -68,18 +66,3 @@ def process_usage(pid):
         "disk_bytes_read": sample.disk_bytes_read,
         "disk_bytes_written": sample.disk_bytes_written,
     }
-
-
-def child_pids(pid):
-    """List immediate children such as the Desktop backend."""
-    lib = _libproc()
-    capacity = 16
-    while True:
-        children = (ctypes.c_int * capacity)()
-        count = lib.proc_listchildpids(pid, children, ctypes.sizeof(children))
-        if count < 0:
-            error = ctypes.get_errno()
-            raise OSError(error, os.strerror(error), pid)
-        if count < capacity:
-            return children[:count]
-        capacity *= 2

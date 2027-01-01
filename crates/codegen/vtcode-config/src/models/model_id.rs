@@ -376,7 +376,7 @@ impl ModelId {
     /// wins over its sibling tiers instead of falling back to catalog order.
     /// Providers without a top-tier entry (local engines, niche vendors)
     /// return `None` so callers fall back to their curated `DEFAULT_MODEL`.
-    pub fn latest_flagship(provider: Provider) -> Option<Self> {
+    pub(crate) fn latest_flagship(provider: Provider) -> Option<Self> {
         let mut candidates: Vec<Self> = Self::all_models()
             .into_iter()
             .filter(|model| model.provider() == provider && model.is_top_tier())

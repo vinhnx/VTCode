@@ -73,7 +73,7 @@ struct WebSearchArgs {
     max_results: Option<usize>,
 }
 
-pub struct SearchResult {
+pub(crate) struct SearchResult {
     pub(crate) title: String,
     pub(crate) url: String,
     pub(crate) snippet: String,

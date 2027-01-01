@@ -46,7 +46,6 @@ Usage: /local                          (open interactive manager)
        /local start <provider>         (start a server)
        /local stop <provider>          (stop a server)
        /local configure <provider>     (show setup steps and env vars)
-       /local guide [provider]         (check config, pick CLI or Desktop)
        /local troubleshoot <provider>  (diagnose and fix issues)
        /local <provider>               (open provider actions)
 

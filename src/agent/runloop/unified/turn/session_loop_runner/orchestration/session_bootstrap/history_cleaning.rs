@@ -22,14 +22,9 @@ use vtcode_core::utils::session_archive::{
 };
 
 /// One genuine user-typed prompt recovered from a session archive.
-///
-/// Shared by the TUI history injection and the desktop
-/// `session/recent-prompts` handler so both surfaces agree on what counts as
-/// a user prompt.
 pub(crate) struct CleanedArchivedPrompt {
     pub(crate) content: String,
     pub(crate) created_at: chrono::DateTime<chrono::Utc>,
-    pub(crate) session_id: String,
     pub(crate) in_workspace: bool,
 }
 
@@ -85,7 +80,6 @@ pub(super) fn clean_archived_prompts(
         return entries;
     }
     for listing in listings {
-        let identifier = listing.identifier();
         // NOTE: `created_at` uses the session start time because per-message
         // timestamps are not stored in the archive format.
         let created_at = listing.snapshot.started_at;
@@ -98,12 +92,7 @@ pub(super) fn clean_archived_prompts(
             let Some(cleaned) = archived_prompt_content_with_metadata(content.trim(), msg.metadata.as_deref()) else {
                 continue;
             };
-            entries.push(CleanedArchivedPrompt {
-                content: cleaned,
-                created_at,
-                session_id: identifier.clone(),
-                in_workspace,
-            });
+            entries.push(CleanedArchivedPrompt { content: cleaned, created_at, in_workspace });
             if entries.len() == prompt_limit {
                 return entries;
             }

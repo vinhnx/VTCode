@@ -52,16 +52,6 @@ pub(crate) fn fast_mode_selected(config: &AgentConfig, cfg: &VTCodeConfig) -> bo
     }
 }
 
-pub(crate) fn fast_mode_label(config: &AgentConfig) -> Option<&'static str> {
-    if Provider::Anthropic.name_matches(&config.provider) {
-        Some("Fast")
-    } else if Provider::OpenAI.name_matches(&config.provider) {
-        Some("Ultrafast")
-    } else {
-        None
-    }
-}
-
 /// Apply the provider-local fast preference using the same eligibility rules as `/fast`.
 pub(crate) fn set_fast_mode_preference(config: &AgentConfig, cfg: &mut VTCodeConfig, enabled: bool) -> Result<()> {
     let is_openai = Provider::OpenAI.name_matches(&config.provider);

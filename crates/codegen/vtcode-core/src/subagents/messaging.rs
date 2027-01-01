@@ -38,8 +38,8 @@ pub struct SendInputRequest {
 
 impl SendInputRequest {
     /// A plain message to one child.
-    #[must_use]
-    pub fn to(target: impl Into<String>, message: impl Into<String>) -> Self {
+    #[cfg(test)]
+    pub(super) fn to(target: impl Into<String>, message: impl Into<String>) -> Self {
         Self {
             target: Some(target.into()),
             message: Some(message.into()),

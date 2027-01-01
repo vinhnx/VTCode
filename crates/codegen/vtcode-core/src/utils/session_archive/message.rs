@@ -28,11 +28,11 @@ pub struct SessionMessage {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "deserialize_boxed_non_empty_vec_opt"
     )]
-    pub tool_calls: Option<Box<Vec<ToolCall>>>,
+    pub(crate) tool_calls: Option<Box<Vec<ToolCall>>>,
     #[serde(default, deserialize_with = "deserialize_boxed_non_empty_string_opt")]
-    pub tool_call_id: Option<Box<String>>,
+    pub(crate) tool_call_id: Option<Box<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub phase: Option<AssistantPhase>,
+    pub(crate) phase: Option<AssistantPhase>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -46,7 +46,7 @@ pub struct SessionMessage {
     )]
     pub metadata: Option<Box<crate::core::message_metadata::MessageMetadata>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub clear_at: Option<MessageClearAt>,
+    pub(crate) clear_at: Option<MessageClearAt>,
 }
 
 impl Eq for SessionMessage {}

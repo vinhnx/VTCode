@@ -13,18 +13,18 @@ pub(crate) const TOOL_RESPONSE_KEY_TRUNCATED: &str = "truncated";
 const TOOL_RESPONSE_KEY_MESSAGE: &str = "message";
 
 const TOOL_EXECUTION_CANCELLED_MESSAGE: &str = "Tool execution cancelled at the client's request";
-pub const TOOL_PERMISSION_ALLOW_OPTION_ID: &str = "allow-once";
-pub const TOOL_PERMISSION_ALLOW_ALWAYS_OPTION_ID: &str = "allow-always";
-pub const TOOL_PERMISSION_DENY_OPTION_ID: &str = "reject-once";
-pub const TOOL_PERMISSION_DENY_ALWAYS_OPTION_ID: &str = "reject-always";
-pub const TOOL_PERMISSION_DENIED_MESSAGE: &str = "Tool execution cancelled: permission denied by the user";
-pub const TOOL_PERMISSION_CANCELLED_MESSAGE: &str = "Tool execution cancelled: permission request interrupted";
+pub(crate) const TOOL_PERMISSION_ALLOW_OPTION_ID: &str = "allow-once";
+pub(crate) const TOOL_PERMISSION_ALLOW_ALWAYS_OPTION_ID: &str = "allow-always";
+pub(crate) const TOOL_PERMISSION_DENY_OPTION_ID: &str = "reject-once";
+pub(crate) const TOOL_PERMISSION_DENY_ALWAYS_OPTION_ID: &str = "reject-always";
+pub(crate) const TOOL_PERMISSION_DENIED_MESSAGE: &str = "Tool execution cancelled: permission denied by the user";
+pub(crate) const TOOL_PERMISSION_CANCELLED_MESSAGE: &str = "Tool execution cancelled: permission request interrupted";
 pub(crate) const TOOL_PERMISSION_REQUEST_FAILURE_LOG: &str =
     "Failed to request ACP tool permission, cancelling the tool invocation";
 pub(crate) const TOOL_PERMISSION_UNKNOWN_OPTION_LOG: &str = "Received unsupported ACP permission option selection";
-pub const TOOL_PERMISSION_REQUEST_FAILURE_MESSAGE: &str = "Tool execution cancelled: permission request failed";
+pub(crate) const TOOL_PERMISSION_REQUEST_FAILURE_MESSAGE: &str = "Tool execution cancelled: permission request failed";
 
-pub struct ToolExecutionReport {
+pub(crate) struct ToolExecutionReport {
     pub(crate) status: acp::ToolCallStatus,
     pub(crate) llm_response: String,
     pub(crate) content: Vec<acp::ToolCallContent>,

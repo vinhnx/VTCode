@@ -281,7 +281,7 @@ fn retention_candidates(
 /// younger than the cutoff and are left untouched. `max_age_days == 0` disables
 /// the sweep (the hard "never evict active" contract used by force-evict tests).
 /// Returns how many manifests were marked abandoned.
-pub fn mark_abandoned_active_sessions(
+pub(crate) fn mark_abandoned_active_sessions(
     workspace: &Path,
     max_age_days: u64,
     preserve_session_id: Option<&str>,

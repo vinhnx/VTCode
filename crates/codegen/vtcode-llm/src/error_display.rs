@@ -1,6 +1,6 @@
 //! Provider error text shared by every LLM provider.
 //!
-//! The text is data: it reaches session archives, the desktop app, JSON output,
+//! The text is data: it reaches session archives, JSON output,
 //! and a parent model through subagent results. It therefore carries no terminal
 //! styling; each surface colors its own rendering.
 

@@ -61,45 +61,17 @@ comparisons; do not turn these local limits into CI gates. See
 
 ## Responsiveness replay
 
-Build both applications with the same release profile and keep the matching
-`vtcode` executable beside each Desktop build.
+Build both binaries with the same release profile.
 
 ```bash
-cargo build --locked --release -p vtcode -p vtcode-desktop
+cargo build --locked --release -p vtcode
 python3 scripts/perf/responsiveness.py --rounds 3 /path/to/baseline/vtcode /path/to/candidate/vtcode
 python3 scripts/perf/responsiveness.py --restored --rounds 3 target/release/vtcode
 python3 scripts/perf/responsiveness.py --fixed-size --rounds 3 target/release/vtcode
 python3 scripts/perf/responsiveness.py --command-output target/release/vtcode
 python3 scripts/perf/responsiveness.py --workspace-search target/release/vtcode
-python3 scripts/perf/responsiveness.py --native desktop target/release/vtcode-desktop
-python3 scripts/perf/responsiveness.py --native terminal target/release/vtcode
+python3 scripts/perf/responsiveness.py --native target/release/vtcode
 ```
-
-For the CPU cost of a streaming desktop frame without a window or a person, run
-the ignored headless probe. It draws the real view while a message grows, and
-prints frame p50/p95/max at four message sizes:
-
-```bash
-cargo nextest run --locked --release -p vtcode-desktop --run-ignored only --no-capture -E 'test(perf_probe_streaming_frames)'
-```
-
-For GPUI frame-time and input-to-present distributions, build the default-off
-profiler feature and keep the matching `vtcode` backend beside the Desktop binary:
-
-```bash
-cargo build --locked --release -p vtcode-desktop --features frame-metrics
-python3 scripts/perf/responsiveness.py --native desktop --desktop-frame-metrics --restored target/release/vtcode-desktop
-```
-
-The native Desktop run is interactive: open the printed fixture workspace when
-prompted, exercise typing/scrolling/resizing during the stream, then quit the app.
-It prints per-second process counters and a final `desktop_frame_metrics` JSON
-array containing cumulative draw, dirty-to-present, frame-interval, and
-input-to-present p50/p95/p99/max histograms plus late/missed-refresh counts.
-Each second emits both `window_kind=interval` deltas and
-`window_kind=cumulative` totals. For a controlled comparison, wait for session
-load to finish, then submit and perform the same fixed-duration interaction in
-both runs; compare only the interval rows from that post-load window.
 
 The automated CLI driver submits one prompt to a loopback fixture, injects
 typing, navigation, scroll and resize input during the assistant stream, and
@@ -110,14 +82,12 @@ alternating runs. The child CPU total includes startup and cleanup. PTY bytes re
 application output, and visible feedback requires a native terminal capture. The fixture
 disables TUI copy-on-select to keep automated selection from modifying the host clipboard.
 On macOS, the automated run also samples CPU time, current and peak physical footprint,
-and cumulative disk bytes at its phase boundaries. Native Desktop logs the same counters
-once per second for the app and its immediate children, including the backend.
+and cumulative disk bytes at its phase boundaries.
 
 `--restored` creates a session through the normal CLI, verifies its completed turns on disk, and resumes
-it before the measured run. The CLI fixture uses one 2,000-line response. Desktop uses 32 responses of
-40 lines each to stay below its per-message history preview limit.
+it before the measured run. The fixture uses one 2,000-line response.
 `--fixed-size` removes width changes and `--keyboard-only` removes mouse events. `--command-output`
-runs a local script using Bash mode in the CLI and the embedded terminal in Desktop.
+runs a local script using Bash mode .
 `--workspace-search` creates 2,048 small files and types a query during the automated
 replay. Open the file picker and type `fixture-files/unit-0` for the native search workload.
 
@@ -129,30 +99,15 @@ streaming cases separately.
 cargo bench --locked --profile release -p vtcode-ui --bench transcript -- 'transcript_(reflow|interaction)'
 ```
 
-For a native capture, submit `Replay the responsiveness fixture.` in each app.
-Open the printed workspace first in Desktop, or use `--restored` to launch it
-with the seeded session selected. With `--command-output`, open the Desktop terminal
-with Command+J or enter the printed command in the CLI. Record the display refresh rate, terminal and OS,
+For a native capture, submit `Replay the responsiveness fixture.` in the TUI.
+With `--command-output`, enter the printed command. Record the display refresh rate, terminal and OS,
 release revision, and the sequence of actions. Repeat transcript scrolling,
 selection, typing and resize during the stream. Include click and keyboard
-actions, terminal scrolling, and zoom in, out and reset in Desktop. Use the same
+actions. Use the same
 idle and recovery windows and record native input-to-visible latency and missed
 refresh intervals separately. Instruments System Trace can attribute main-thread
-work, and Activity Monitor and File Activity can measure the app and its
-backend child. Capture allocations or Metal activity separately to avoid
+work, and Activity Monitor and File Activity can measure the process. Capture allocations or Metal activity separately to avoid
 combining profiler overhead with the comparison.
-
-## Desktop transport replay
-
-`desktop_transport.py` drives `vtcode desktop-server` as a headless client. It measures the time from each provider
-chunk leaving the loopback fixture to its text arriving in the client, without GPUI in the way. It reports p50, p95, p99
-and maximum latency, the gap between text updates, wire bytes, session-log bytes and backend CPU. A run fails when the
-rebuilt text differs from the text the fixture sent. Several binaries run in alternation.
-
-```bash
-uv run --script scripts/perf/desktop_transport.py --rounds 3 /path/to/baseline/vtcode target/release/vtcode
-uv run --script scripts/perf/desktop_transport.py --chunks 3000 --chunk-bytes 24 --interval 0.002 target/release/vtcode
-```
 
 ## Outputs
 

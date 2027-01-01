@@ -168,7 +168,7 @@ pub mod copilot {
     pub use vtcode_llm::copilot::*;
 }
 pub mod core;
-pub mod diagnostics;
+pub(crate) mod diagnostics;
 pub mod dotfile_protection; // Comprehensive dotfile protection system
 pub mod error; // Structured error handling
 pub mod exec;
@@ -192,7 +192,7 @@ pub mod permissions;
 pub mod persistent_memory;
 pub mod planning; // Plan-mode enter/exit phrase sets (single source of truth)
 pub mod plugins;
-pub mod pods;
+pub(crate) mod pods;
 pub mod primary_agent;
 pub mod project_doc;
 pub mod prompts;
@@ -240,8 +240,8 @@ pub use primary_agent::{
     build_primary_agent_runtime_config,
 };
 pub use subagents::{
-    SendInputRequest as SubagentSendInputRequest, SpawnAgentRequest as SubagentSpawnRequest, SubagentController,
-    SubagentControllerConfig, SubagentInputItem, SubagentStatus, SubagentStatusEntry,
+    SpawnAgentRequest as SubagentSpawnRequest, SubagentController, SubagentControllerConfig, SubagentInputItem,
+    SubagentStatus, SubagentStatusEntry,
 };
 
 pub use dotfile_protection::init_global_guardian;
@@ -293,10 +293,9 @@ pub use tools::grep_file::GrepSearchManager;
 pub use tools::{ToolRegistration, ToolRegistry};
 pub use utils::dot_config::{
     CacheConfig, DotConfig, DotManager, LifecycleHookApprovalRecord, ProviderConfigs, UiConfig, UserPreferences,
-    WorkspaceTrustEntry, WorkspaceTrustRecord, WorkspaceTrustStore, initialize_dot_folder,
-    load_lifecycle_hook_approval, load_user_config, load_workspace_trust_level, revoke_workspace_trust_key,
-    save_user_config, update_lifecycle_hook_approval, update_model_preference, update_theme_preference,
-    update_workspace_trust, update_workspace_trust_key, workspace_trust_entries,
+    WorkspaceTrustRecord, WorkspaceTrustStore, initialize_dot_folder, load_lifecycle_hook_approval, load_user_config,
+    load_workspace_trust_level, update_lifecycle_hook_approval, update_model_preference, update_theme_preference,
+    update_workspace_trust,
 };
 pub use vtcode_indexer::SimpleIndexer;
 pub use vtcode_indexer::markdown_store::{MarkdownStorage, ProjectData, ProjectStorage, SimpleProjectManager};

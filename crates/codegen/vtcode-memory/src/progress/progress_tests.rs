@@ -27,13 +27,11 @@ fn sample_ledger() -> ProgressLedger {
 fn completion_ratio_reflects_terminal_milestones() {
     let l = sample_ledger();
     assert!((l.completion_ratio() - 1.0 / 3.0).abs() < f32::EPSILON);
-    assert!(!l.is_complete());
 }
 
 #[test]
 fn empty_ledger_is_complete() {
     let l = ProgressLedger::new("s", "goal");
-    assert!(l.is_complete());
     assert!((l.completion_ratio() - 1.0).abs() < f32::EPSILON);
 }
 

@@ -7,16 +7,7 @@ use chrono::{DateTime, Local, Utc};
 /// only the calendar date (stable all day); precise clock time belongs in a
 /// `<system-reminder>` message appended to the history when a task actually
 /// needs it.
-///
-/// # Examples
-/// ```
-/// use vtcode_core::prompts::temporal::generate_temporal_date_context;
-///
-/// let context = generate_temporal_date_context(false);
-/// assert!(context.contains("Current date:"));
-/// assert!(!context.contains(" at "));
-/// ```
-pub fn generate_temporal_date_context(use_utc: bool) -> String {
+pub(crate) fn generate_temporal_date_context(use_utc: bool) -> String {
     if use_utc {
         let now: DateTime<Utc> = Utc::now();
         format!("\n\nCurrent date (UTC): {}", now.format("%A, %B %d, %Y"))

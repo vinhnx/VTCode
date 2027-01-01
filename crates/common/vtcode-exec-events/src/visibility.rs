@@ -4,7 +4,7 @@ use crate::HarnessEventKind;
 
 /// Whether a harness event deserves a transcript row.
 ///
-/// Conversational surfaces (CLI transcript, desktop transcript) filter
+/// Conversational surfaces (the CLI transcript) filter
 /// through this; forensic surfaces (log viewers, event exports) keep the
 /// complete stream.
 #[must_use]

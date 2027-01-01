@@ -15,7 +15,6 @@ mod apps;
 mod compact;
 mod config_toml;
 mod control;
-mod desktop;
 mod diagnostics;
 mod explain;
 mod fast;
@@ -49,7 +48,6 @@ use control::{
     handle_show_settings_at_path, handle_show_settings_reset, handle_show_transcript_stats, handle_stop_agent,
     show_settings_at_path_from_context,
 };
-use desktop::handle_open_desktop;
 use diagnostics::{
     handle_run_checkup, handle_run_instruction_audit, handle_show_memory_config, handle_show_splash,
     handle_show_status, handle_start_checkup_interactive, handle_terminal_setup,
@@ -61,7 +59,7 @@ pub(crate) use goal::{
     GOAL_COMPLETION_CONTRACT, GOAL_CONFIRM_REPLACE_ACTION, GoalOverrideConsent, SharedGoalTracker,
     TURN_STOP_PAUSE_MESSAGE, commit_goal_command, goal_activation_for_input, goal_activation_is_current,
     goal_indicator_line, goal_prompt_activation, goal_replacement_needs_confirmation, pause_goal_at_session_end,
-    pause_goal_at_turn_stop, present_goal_replacement_modal,
+    present_goal_replacement_modal,
 };
 use interactive::{handle_show_jobs_panel, handle_toggle_tasks_panel};
 use local_server::handle_manage_local_server;
@@ -166,7 +164,6 @@ async fn route_outcome(outcome: SlashCommandOutcome, s: &mut Session<'_>) -> Res
         SlashCommandOutcome::ManageApprovals { action } => handle_manage_approvals(s, action).await,
         SlashCommandOutcome::NewSession => handle_new_session(s).await,
         SlashCommandOutcome::OpenDocs => handle_open_docs(s).await,
-        SlashCommandOutcome::OpenDesktop => handle_open_desktop(s).await,
         SlashCommandOutcome::OpenFeedback => handle_open_feedback(s).await,
         SlashCommandOutcome::OpenDonateLinks => handle_open_donate_links(s).await,
         SlashCommandOutcome::ManageSkills { action } => handle_manage_skills(s, action).await,

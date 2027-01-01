@@ -109,8 +109,7 @@ fn find_normalized_query(haystack: &str, needle: &str) -> Option<usize> {
 
 /// Order slash commands for a typed query: name prefixes alphabetically, or
 /// else fuzzy matches with names ahead of descriptions. `text` returns each
-/// command's name and description. The CLI palette and the desktop composer
-/// share this, so a query suggests the same command in both.
+/// command's name and description.
 pub fn rank_commands<'a, T>(commands: &'a [T], query: &str, text: impl Fn(&'a T) -> (&'a str, &'a str)) -> Vec<&'a T> {
     struct ScoredCommand<'a, T> {
         command: &'a T,

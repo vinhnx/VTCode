@@ -37,11 +37,6 @@ pub struct AnsiRenderer {
     buffer: String,
     color: bool,
     sink: Option<InlineSink>,
-    /// Host-driven session output is rendered from lifecycle events by the
-    /// remote host. Keep interaction commands and diagnostic persistence, but
-    /// suppress transcript line/markdown rendering and direct stdout writes so
-    /// the host JSON-RPC stdout transport stays clean and streaming stays O(n).
-    silent: bool,
     last_line_was_empty: bool,
     highlight_config: SyntaxHighlightingConfig,
     capabilities: AnsiCapabilities,
@@ -65,7 +60,7 @@ pub struct AnsiRenderer {
     tool_display_mode: SharedToolDisplayMode,
     communication_style: vtcode_commons::ui_protocol::CommunicationStyle,
     diff_preview_mode: vtcode_commons::ui_protocol::DiffPreviewMode,
-    compact_command_group: Option<compact::CompactGroup>,
+    compact_command_group: Option<vtcode_commons::ui_protocol::CompactActivityMetadata>,
     next_compact_group_id: u64,
     pending_tool_output_anchor: Option<ToolOutputId>,
     /// Capture id for the next exec-session expand notice. Set by the tool
@@ -77,7 +72,7 @@ pub struct AnsiRenderer {
     /// session poll from a command launch.
     session_body: bool,
     /// Active session poll/wait run: consecutive follow-ups for one session
-    /// share a single header instead of one per round-trip (desktop parity).
+    /// share a single header instead of one per round-trip.
     /// Cleared by any other header and at group boundaries.
     session_poll_run: Option<vtcode_commons::tool_headlines::SessionPollKey>,
     /// Follow-ups rendered in the active run (1 after the first header).

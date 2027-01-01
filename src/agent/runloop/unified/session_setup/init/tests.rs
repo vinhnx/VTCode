@@ -461,7 +461,7 @@ async fn hydrated_interactive_tool_names(cfg: &VTCodeConfig, session_id: &str) -
 
 #[tokio::test]
 async fn hydrated_interactive_catalog_offers_agent_when_subagents_are_enabled() {
-    // Regression (2026-12-09 run-debug/run-desktop sessions): the interactive
+    // Regression (2026-12-09): the interactive
     // base catalog is a planning-inclusive superset, and a profile rule that
     // hid `agent` while planning dropped it from every interactive turn.
     // Headless `exec` builds its catalog differently, so only this path broke.

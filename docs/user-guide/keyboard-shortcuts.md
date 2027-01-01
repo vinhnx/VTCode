@@ -36,8 +36,7 @@ With `ui.busy_enter_behavior = "queue"`, busy plain-text `Enter` queues the draf
 steering; each queued draft dispatches as its own FIFO turn.
 
 Scrolled up with a non-empty draft, the first plain `Enter` jumps to the latest message and keeps the draft;
-the next `Enter` submits (idle) or queues/steers (busy). `Ctrl+Enter`/`Cmd+Enter` bypass the jump, and the
-desktop Send button always submits immediately. The desktop app shares this behavior.
+the next `Enter` submits (idle) or queues/steers (busy). `Ctrl+Enter`/`Cmd+Enter` bypass the jump.
 
 ## Composer line editing
 
@@ -179,12 +178,3 @@ Cancellation stops the active task without discarding completed output or compos
 one second to exit; a fresh submission cannot override an accepted exit. Cancelled work requires fresh user input
 to resume and never triggers automatic recovery or continuation. During initialization, cancellation pauses the
 remaining setup work until a fresh submission. See [response progress](../development/response-progress.md).
-
-## Desktop parity
-
-The macOS desktop app ports this surface with native adaptations; the full CLI↔desktop matrix (Kit-native keys,
-dispatch rules, deliberate deltas, remaining gaps) lives in
-[desktop-shortcut-parity](../development/desktop-shortcut-parity.md). Key adaptations: `Cmd+.` replaces `Ctrl+C`
-interrupt, `Cmd+Enter` replaces `Ctrl+Enter` queue submit, `?` maps to Settings→Shortcuts, and terminal-only
-bindings (`Ctrl+D` exit, Kitty/legacy encoding folds) have no desktop equivalent. CLI `interrupt`, `open_model_picker`,
-and `edit_queue` rebindings import into the desktop Shortcuts page.

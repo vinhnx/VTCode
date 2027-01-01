@@ -27,7 +27,6 @@ body:
       description: Where did the problem occur?
       options:
         - Terminal UI (TUI)
-        - Desktop app (macOS)
         - Headless CLI (vtcode ask / exec / review)
         - Install or update
         - Not sure
@@ -79,7 +78,7 @@ body:
     id: terminal
     attributes:
       label: Terminal and shell
-      description: Optional. Skip this for the desktop app.
+      description: Optional.
       placeholder: iTerm2 / Ghostty / Windows Terminal + zsh / bash / PowerShell
     validations:
       required: false
@@ -92,7 +91,6 @@ body:
         - Not sure / not applicable
         - Installer script (curl / PowerShell)
         - Homebrew formula
-        - Homebrew cask (desktop app)
         - Cargo install
         - Built from source
         - Prebuilt GitHub release

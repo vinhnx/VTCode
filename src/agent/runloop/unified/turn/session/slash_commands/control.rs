@@ -183,8 +183,8 @@ fn permission_choices(active: bool, confirm: bool) -> TransientRequest {
                 Some(InlineListSelection::ConfigAction("configured".into())),
             ),
             ui_list::action(
-                vtcode_desktop_protocol::PermissionMode::FullAccess.label(),
-                vtcode_desktop_protocol::PermissionMode::FullAccess.description(),
+                "Full access",
+                "Run without the process sandbox or approval prompts. Explicit denies still apply.",
                 full_access_badge,
                 Tone::Warning,
                 Some(InlineListSelection::ConfigAction("full".into())),
@@ -231,9 +231,7 @@ async fn show_settings_at_path_from_context_with_reset(
             super::secrets::render_secret_status_table(s, None, None)?;
             return Ok(SlashCommandControl::Continue);
         }
-        // Reset is destructive and has no text-driven confirm path; the
-        // desktop config page documents the same terminal command instead of
-        // offering the call.
+        // Reset is destructive and has no text-driven confirm path.
         let guidance = if reset_confirmation {
             "Run `vtcode config reset` in a terminal to clear one configuration layer."
         } else {

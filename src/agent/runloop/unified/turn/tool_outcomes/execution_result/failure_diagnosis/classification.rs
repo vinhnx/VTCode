@@ -15,7 +15,7 @@ use crate::agent::runloop::unified::turn::tool_outcomes::is_grep_style_no_match;
 ///
 /// The class selects the persisted `Diagnostic` code (`tool.execution_failed`
 /// vs `tool.command_failed` vs `tool.policy_denied`), which is the only signal
-/// both the TUI and desktop need to apply the shared
+/// the TUI needs to apply the
 /// [`diagnostic_is_user_visible`](vtcode_commons::diagnostics::diagnostic_is_user_visible)
 /// rule. [`ToolFailureClass::Routine`] is agent-internal evidence (preflight,
 /// validation, retries); [`ToolFailureClass::Command`] backs a user-visible

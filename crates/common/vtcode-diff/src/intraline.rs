@@ -55,7 +55,7 @@ pub(crate) fn annotate_word_level_diffs_with_timeout(lines: &mut [DiffDisplayLin
 ///   ranges. Overflow-free: offsets advance with `saturating_add`.
 /// - Termination: single pass over `similar` changes.
 #[must_use]
-pub fn word_level_changed_ranges(old: &str, new: &str) -> (WordChangedRanges, WordChangedRanges) {
+pub(crate) fn word_level_changed_ranges(old: &str, new: &str) -> (WordChangedRanges, WordChangedRanges) {
     if old.is_empty() || new.is_empty() || old.len().saturating_add(new.len()) > 16_384 {
         return (Vec::new(), Vec::new());
     }

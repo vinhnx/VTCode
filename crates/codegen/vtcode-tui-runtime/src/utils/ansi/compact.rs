@@ -5,17 +5,11 @@ use super::*;
 use crate::utils::transcript;
 
 use anyhow::Result;
-use vtcode_commons::activity_summary::{ActivityCollector, CallActivity, CallOutcome};
+use vtcode_commons::activity_summary::{ActivityFacts, CallActivity};
 use vtcode_commons::formatting::{RAN_COMMAND_CONTINUATION_WIDTH, RAN_COMMAND_FIRST_WIDTH};
 use vtcode_commons::tool_headlines::SessionPollKey;
 use vtcode_commons::tool_types::CompactStr;
 use vtcode_commons::ui_protocol::{CompactActivityMetadata, ToolOutputId};
-
-/// The row that later successful calls extend, and the calls behind it.
-pub(super) struct CompactGroup {
-    calls: ActivityCollector<'static>,
-    row: CompactActivityMetadata,
-}
 
 impl AnsiRenderer {
     /// End the current activity group, so the next call starts its own row.
@@ -82,15 +76,13 @@ impl AnsiRenderer {
 
     fn next_compact_activity(
         &mut self,
-        call: CallActivity<'static>,
+        call: CallActivity,
         command: Option<String>,
         suffix: Option<String>,
         review_anchor: Option<ToolOutputId>,
     ) -> (CompactActivityMetadata, bool) {
         if let Some(group) = &mut self.compact_command_group {
-            let CompactGroup { calls, row: group } = group;
-            calls.finished(call, CallOutcome::Succeeded);
-            group.facts = calls.facts();
+            group.facts.add(call);
             group.command = None;
             group.suffix = None;
             if let Some(review_anchor) = review_anchor {
@@ -107,17 +99,17 @@ impl AnsiRenderer {
         let group_id = self.next_compact_group_id;
         self.next_compact_group_id = self.next_compact_group_id.wrapping_add(1);
         // The suffix states a failure, so the sentence only says what ran.
-        let mut calls = ActivityCollector::default();
-        calls.finished(call, CallOutcome::Succeeded);
+        let mut facts = ActivityFacts::default();
+        facts.add(call);
         let activity = CompactActivityMetadata {
             group_id,
-            facts: calls.facts(),
+            facts,
             command: command.map(CompactStr::from),
             suffix: suffix.map(CompactStr::from),
             review_anchor,
             review_anchors: review_anchor.into_iter().collect(),
         };
-        self.compact_command_group = Some(CompactGroup { calls, row: activity.clone() });
+        self.compact_command_group = Some(activity.clone());
         (activity, false)
     }
 
@@ -132,7 +124,7 @@ impl AnsiRenderer {
         // A command row is never a session follow-up: it ends any poll run.
         self.end_session_poll_run();
         let command = command.into();
-        if !self.silent && !self.supports_inline_ui() {
+        if !self.supports_inline_ui() {
             // Plain-text fallback (no inline UI): wrap long commands with
             // explicit `\` continuations and `│` gutters so a chained
             // `git add … && git commit …` stays readable instead of terminal
@@ -153,7 +145,7 @@ impl AnsiRenderer {
         }
 
         let (activity, replaces_previous) =
-            self.next_compact_activity(CallActivity::Command(None), Some(command), suffix, review_anchor);
+            self.next_compact_activity(CallActivity::Command, Some(command), suffix, review_anchor);
         self.show_compact_activity(activity, replaces_previous);
         Ok(())
     }
@@ -161,29 +153,21 @@ impl AnsiRenderer {
     /// Render one successful read or search as compact activity, coalescing it
     /// with the activity row directly above. Inline surfaces only: plain output
     /// has no row to extend and no capture to open.
-    pub fn render_compact_lookup_activity(&mut self, call: CallActivity<'static>, review_anchor: Option<ToolOutputId>) {
+    pub fn render_compact_lookup_activity(&mut self, call: CallActivity, review_anchor: Option<ToolOutputId>) {
         self.end_session_poll_run();
         let (activity, replaces_previous) = self.next_compact_activity(call, None, None, review_anchor);
         self.show_compact_activity(activity, replaces_previous);
     }
 
     fn show_compact_activity(&mut self, activity: CompactActivityMetadata, replaces_previous: bool) {
+        let Some(sink) = &self.sink else { return };
         let text = activity.display_text();
-        if !self.silent
-            && let Some(sink) = &self.sink
-        {
-            if replaces_previous {
-                sink.handle.replace_compact_activity(activity);
-            } else {
-                sink.handle.append_compact_activity(activity);
-            }
-        }
-        if self.silent || self.sink.is_some() {
-            if replaces_previous {
-                transcript::replace_last(1, std::slice::from_ref(&text));
-            } else {
-                transcript::append(&text);
-            }
+        if replaces_previous {
+            sink.handle.replace_compact_activity(activity);
+            transcript::replace_last(1, std::slice::from_ref(&text));
+        } else {
+            sink.handle.append_compact_activity(activity);
+            transcript::append(&text);
         }
         self.last_line_was_empty = false;
     }
@@ -198,20 +182,14 @@ impl AnsiRenderer {
     ) -> Result<()> {
         // A command row is never a session follow-up: it ends any poll run.
         self.end_session_poll_run();
-        if !self.silent && !self.supports_inline_ui() {
+        if !self.supports_inline_ui() {
             return Ok(());
         }
 
         let (activity, replaces_previous) =
-            self.next_compact_activity(CallActivity::Command(None), Some(command.into()), suffix, review_anchor);
-        let text = activity.display_text();
-        if self.silent {
-            if replaces_previous {
-                transcript::replace_last(1, std::slice::from_ref(&text));
-            } else {
-                transcript::append(&text);
-            }
-        } else if let Some(sink) = &self.sink {
+            self.next_compact_activity(CallActivity::Command, Some(command.into()), suffix, review_anchor);
+        if let Some(sink) = &self.sink {
+            let text = activity.display_text();
             sink.handle.collapse_pty_block(activity);
             if replaces_previous {
                 transcript::replace_last(1, std::slice::from_ref(&text));

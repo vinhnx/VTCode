@@ -9,12 +9,12 @@ use std::sync::Arc;
 use anyhow::{Context, Result, bail};
 use tokio::sync::Mutex;
 
+use crate::agent::runloop::slash_commands::arguments::{GOAL_SLASH_HELP, GoalSlashCommand};
 use crate::agent::runloop::ui_list;
 use crate::agent::runloop::ui_list::Tone;
 use crate::agent::runloop::unified::goal_tracker_view::{goal_status_lines, present_goal_status};
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use vtcode_core::exec::events::goal::GoalState;
-use vtcode_desktop_protocol::slash_command::{GOAL_SLASH_HELP, GoalSlashCommand};
 use vtcode_memory::{GoalPauseReason, GoalTracker};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::InlineListSelection;
@@ -452,17 +452,6 @@ pub(crate) fn pause_goal_at_session_end(
 /// Pause note left on a goal whose driving turn was stopped or interrupted.
 pub(crate) const TURN_STOP_PAUSE_MESSAGE: &str = "Turn stopped; resume to continue.";
 
-/// Freeze a goal immediately when the user stops its driving turn, before a
-/// slow cancellation escalation can finish. The turn-tail observation repeats
-/// the pause idempotently if this fast path loses a lock race.
-pub(crate) fn pause_goal_at_turn_stop(
-    tracker: &SharedGoalTracker,
-    session_tokens: i64,
-    emitter: Option<&HarnessEventEmitter>,
-) -> bool {
-    pause_goal_for_stop(tracker, session_tokens, emitter, GoalPauseReason::TurnStopped, TURN_STOP_PAUSE_MESSAGE)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -672,7 +661,7 @@ mod tests {
 
     #[test]
     fn budget_shows_sets_and_clears() {
-        use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
+        use crate::agent::runloop::slash_commands::arguments::GoalSlashCommand;
 
         let (_dir, mut tracker) = test_tracker();
         let show = GoalSlashCommand::Budget { limit: None };

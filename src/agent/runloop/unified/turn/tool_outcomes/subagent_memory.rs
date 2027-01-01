@@ -217,8 +217,7 @@ pub(super) fn build_subagent_memory_update(output: &serde_json::Value) -> Option
 }
 
 /// Refresh the local-agents panel right after a delegation call, so a new or
-/// changed child shows at once (TUI panel and the Desktop Subagents list, which
-/// mirrors the same command) instead of on the next background poll tick.
+/// changed child shows at once instead of on the next background poll tick.
 pub(super) async fn refresh_local_agents_after_delegation(ctx: &TurnContext<'_>, tool_name: &str) {
     if !vtcode_core::subagents::is_subagent_tool(tool_name) {
         return;

@@ -173,10 +173,6 @@ pub(crate) async fn handle_show_splash(s: &mut Session<'_>) -> Result<SlashComma
         s.renderer
             .line(MessageStyle::Info, "WebMCP bridge: not started in this CLI session")?;
     }
-    s.renderer.line(
-        MessageStyle::Info,
-        "Desktop handshake: inspect VT Code Desktop → Settings → Connections; a CLI session cannot observe a separate desktop client.",
-    )?;
     Ok(SlashCommandControl::Continue)
 }
 

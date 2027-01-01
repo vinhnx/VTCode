@@ -93,34 +93,6 @@ impl ToolRegistry {
         counts
     }
 
-    /// Force-stop every exec session and close it — background sessions
-    /// included — then retire verification bookkeeping for the sessions that
-    /// are actually gone. Only the forced teardown ("stop means stop") uses
-    /// this: the stop that ends the turn also ends the work background
-    /// sessions carry. Returns `(stopped, closed, failed)` counts.
-    pub async fn force_cancel_all_sessions_and_observe_cleanup(&self) -> (usize, usize, usize) {
-        let before = self.scoped_exec_session_ids(false).await;
-        let counts = self.exec_sessions.force_cancel_all_sessions().await;
-        self.observe_terminated_exec_sessions(before).await;
-        counts
-    }
-
-    /// Stop one background command and leave every other session running, then
-    /// retire its verification bookkeeping. The ended session stays listed, so
-    /// its exit is reported like any other.
-    ///
-    /// Only commands the user can see as background work are accepted. A
-    /// managed background agent owns its session and is stopped through its
-    /// controller; stopping the session here would strand that record.
-    pub async fn stop_background_exec_session_and_observe_cleanup(&self, session_id: &str) -> Result<()> {
-        let listed = self.exec_sessions.background_session_snapshots().await;
-        anyhow::ensure!(
-            listed.iter().any(|session| session.metadata.id.as_str() == session_id),
-            "background command not found"
-        );
-        self.stop_exec_session_and_observe_cleanup(session_id).await
-    }
-
     /// Stop the command that one tool call started, wherever it runs now, and
     /// leave the turn and every other command running. The call returns with
     /// the output so far and a note that the user stopped the command.

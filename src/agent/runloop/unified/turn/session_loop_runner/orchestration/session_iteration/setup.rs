@@ -2,6 +2,7 @@
 //! runtime, and startup planning.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -24,7 +25,7 @@ use crate::agent::runloop::unified::session_setup::{
     SessionShell, SessionUiLaunchOptions, active_deferred_tool_policy, initialize_session_shell, prepare_goal_runtime,
     refresh_tool_snapshot,
 };
-use crate::agent::runloop::unified::stop_requests::{self, InitializationExitContext, StopHandleSlot};
+use crate::agent::runloop::unified::stop_requests::{self, InitializationExitContext, LiveHandles};
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::goal_cross_turn_turns;
 
 mod planning_resume;
@@ -87,7 +88,7 @@ async fn bootstrap_thread(
 struct StartingSession {
     started_at: Instant,
     setup_phase: Option<Instant>,
-    goal_slot: StopHandleSlot,
+    live_handles: Arc<LiveHandles>,
     resume: Option<ResumeSession>,
     trigger: SessionStartTrigger,
     thread: ThreadBootstrapParts,
@@ -100,9 +101,7 @@ struct StartingSession {
 /// Static-first paint: a typeable shell before ToolRegistry and discovery.
 async fn launch_shell(state: &mut SessionLoopState<'_>) -> Result<Option<StartingSession>> {
     let started_at = Instant::now();
-    // Goal steering also runs in the regular CLI, where no host stop slot is
-    // provided. Keep a session-local publication slot in both modes.
-    let goal_slot = state.stop_slot.clone().unwrap_or_else(stop_requests::new_stop_handle_slot);
+    let live_handles = Arc::<LiveHandles>::default();
     let resume = state.resume_state.take();
     let trigger = state.pending_session_start_trigger.take().unwrap_or(match resume {
         Some(_) => SessionStartTrigger::Resume,
@@ -115,27 +114,12 @@ async fn launch_shell(state: &mut SessionLoopState<'_>) -> Result<Option<Startin
     let steering_sender = state.steering_receiver.is_none().then(|| {
         let (sender, receiver) = mpsc::unbounded_channel();
         *state.steering_receiver = Some(receiver);
-        if let Some(slot) = state.stop_slot.as_ref() {
-            stop_requests::publish_steering_sender(slot, &sender);
-        }
         sender
     });
     let (settings_sender, settings_receiver) = mpsc::unbounded_channel();
     let critical_phase = vtcode_commons::startup_trace::phase_started();
     let (mut shell, critical) = {
-        let shell = initialize_session_shell(
-            config,
-            vt_cfg,
-            SessionUiLaunchOptions {
-                session_archive: None,
-                full_auto: state.full_auto,
-                skip_confirmations: state.skip_confirmations,
-                steering_sender,
-                stop_slot: Some(goal_slot.clone()),
-                settings_sender: settings_sender.clone(),
-                host_session: state.host_session.take(),
-            },
-        );
+        let shell = initialize_session_shell(config, vt_cfg, state.skip_confirmations, steering_sender);
         let critical = initialize_session_critical(config, vt_cfg, resume.as_ref());
         tokio::pin!(shell, critical);
         tokio::select! {
@@ -148,12 +132,6 @@ async fn launch_shell(state: &mut SessionLoopState<'_>) -> Result<Option<Startin
             }
         }
     };
-    // Host adapters (desktop service) cancel running turns out-of-band: the
-    // session event queue is not polled mid-turn, so publish the stop handles
-    // as soon as the shell owns them.
-    if let Some(slot) = state.stop_slot.as_ref() {
-        stop_requests::publish_stop_handles(slot, &shell.ctrl_c_state, &shell.ctrl_c_notify);
-    }
     let Some(session_state) = critical else {
         stop_requests::finish_initialization_exit(
             &shell.handle,
@@ -164,7 +142,6 @@ async fn launch_shell(state: &mut SessionLoopState<'_>) -> Result<Option<Startin
                 session_id: thread.thread_handle.thread_id().as_str(),
                 config,
                 full_auto: state.full_auto,
-                terminal_enabled: shell.terminal_enabled,
                 started: started_at,
             },
         )
@@ -176,7 +153,7 @@ async fn launch_shell(state: &mut SessionLoopState<'_>) -> Result<Option<Startin
     Ok(Some(StartingSession {
         started_at,
         setup_phase,
-        goal_slot,
+        live_handles,
         resume,
         trigger,
         thread,
@@ -196,14 +173,9 @@ pub(super) async fn run_session_setup(mut state: SessionLoopState<'_>) -> Result
     // instead of falling back to the config default.
     persist_primary_agent(&mut starting.thread.session_archive, &starting.session_state.active_primary_agent);
     let turn_run_id = TurnRunId(starting.thread.thread_handle.thread_id().to_string());
-    let emitter = harness::initialize_harness(
-        &state.config.workspace,
-        state.vt_cfg.as_ref(),
-        &state.config.model,
-        &turn_run_id,
-        state.event_sender.take(),
-    )
-    .await?;
+    let emitter =
+        harness::initialize_harness(&state.config.workspace, state.vt_cfg.as_ref(), &state.config.model, &turn_run_id)
+            .await?;
     let built = build_session(state, starting, turn_run_id, emitter.clone()).await;
     finish_on_error(emitter.as_ref(), built).await
 }
@@ -223,19 +195,15 @@ async fn build_session<'a>(
         pending_session_start_trigger,
         next_session_primary_agent,
         steering_receiver,
-        stop_slot,
-        terminal_enabled,
-        skip_confirmations,
+        skip_confirmations: _,
         full_auto,
         primary_agent_explicitly_configured,
         planning_entry_source,
-        host_session: _,
-        event_sender: _,
     } = state;
     let StartingSession {
         started_at,
         setup_phase,
-        goal_slot,
+        live_handles,
         resume,
         trigger,
         thread,
@@ -247,7 +215,6 @@ async fn build_session<'a>(
     let resume = resume.as_ref();
     let ui_phase = vtcode_commons::startup_trace::phase_started();
     let session_id = turn_run_id.0.as_str();
-    let shell_terminal_enabled = shell.terminal_enabled;
     let Some(mut ui) = initialize_session_ui(
         config,
         vt_cfg.as_ref(),
@@ -261,17 +228,13 @@ async fn build_session<'a>(
             session_id,
             config,
             full_auto,
-            terminal_enabled: shell_terminal_enabled,
             started: started_at,
         },
         SessionUiLaunchOptions {
             session_archive: thread.session_archive,
             full_auto,
-            skip_confirmations,
-            steering_sender: None,
-            stop_slot: None,
+            live_handles: live_handles.clone(),
             settings_sender,
-            host_session: None,
         },
     )
     .await?
@@ -295,7 +258,6 @@ async fn build_session<'a>(
             session_primary_agent_override: next_session_primary_agent.take().as_deref(),
             session_trigger: trigger,
             harness_emitter: harness_emitter.as_ref(),
-            terminal_enabled: shell_terminal_enabled,
             session_started_at: started_at,
         },
     )
@@ -380,7 +342,6 @@ async fn build_session<'a>(
         ui.ctrl_c_notify.clone(),
         session_state.async_mcp_manager.clone(),
         cancel_token.clone(),
-        terminal_enabled,
     );
     let mut session_stats = SessionStats::default();
     session_stats.circuit_breaker = session_state.execution.circuit_breaker.clone();
@@ -396,16 +357,16 @@ async fn build_session<'a>(
                 .map(|_| vtcode_core::llm::provider::PromptCacheProfile::BudgetContinuation),
         );
     }
-    // Terminal sessions need it too: a quit confirmed mid-turn lists live work.
-    stop_requests::publish_exec_registry(&goal_slot, &tool_registry);
+    // A quit confirmed mid-turn lists live work.
+    let _kept_first = live_handles.registry.set(tool_registry.clone());
     let goal_tracker = prepare_goal_runtime(
         vtcode_memory::session_directory(&config.workspace, session_id),
         &mut session_stats,
         &mut tool_registry,
         harness_emitter.clone(),
-        Some(&goal_slot),
+        &live_handles,
         goal_cross_turn_turns(vt_cfg.as_ref()),
-        stop_slot.is_none().then(|| ui.handle.clone()),
+        ui.handle.clone(),
     )
     .await?;
     let exec_sessions = tool_registry.exec_session_manager();
@@ -503,7 +464,6 @@ async fn build_session<'a>(
         active_thread_label: resume.map_or("main", |request| request.thread_label()).to_owned(),
         session_started_at: started_at,
         full_auto,
-        terminal_enabled,
         next_session_primary_agent,
         pending_session_start_trigger,
         vt_cfg,
@@ -547,33 +507,18 @@ async fn build_session<'a>(
             s.session_end_reason = SessionEndReason::Completed;
         }
     }
-    // Show release notes on the first launch after an update. Only a real
-    // terminal renders the transcript banner: a host session (desktop app)
-    // discards terminal output and shows its own inline release-notes banner,
-    // so printing here would mark the release seen without anyone seeing it.
+    // Show release notes on the first launch after an update.
     // The bootstrap snapshot is re-resolved live: the preflight fetch often
     // lands between hydration and this display point (first launch after an
     // external update), and serving it now beats deferring to a second launch.
-    if terminal_enabled
-        && !s.startup_update_requested_restart
+    if !s.startup_update_requested_restart
         && let Some((version, highlights)) =
             crate::updater::resolve_release_notes_for_display(s.session_bootstrap.release_highlights.clone())
     {
         crate::updater::display_release_notes(&s.handle, &version, &highlights);
         crate::updater::record_current_version_seen();
     }
-    if let Some(slot) = stop_slot.as_ref() {
-        // The exec-session handle lets a host escalation kill owned processes
-        // directly when the runloop is wedged; sessions cannot predate the
-        // registry, so publishing at the ready-mark covers every turn. The
-        // registry clone shares session and verification state, so host-side
-        // direct kills retire the same bookkeeping as the runloop's own
-        // teardown instead of stranding it.
-        stop_requests::publish_exec_sessions(slot, &exec_sessions);
-        stop_requests::mark_host_turns_ready(slot);
-    } else if let Some(emitter) = s.harness_emitter.as_ref() {
-        // Interactive CLI only: host sessions (desktop) already render the
-        // tracker in their Tasks panel from the same `TrackerUpdated` event.
+    if let Some(emitter) = s.harness_emitter.as_ref() {
         emitter.attach_task_tracker_handle(s.handle.clone())?;
     }
     refresh_tool_snapshot(
@@ -696,7 +641,7 @@ mod tests {
     fn a_session_on_the_plan_agent_starts_in_the_planning_workflow() {
         use PlanningEntrySource::{AgentSelection, CliFlag, ConfigDefault, None as Unset};
         for (source, resuming, plan_agent, expected) in [
-            // The desktop picks the agent before the session exists.
+            // The agent was picked before the session exists.
             (AgentSelection, false, true, StartupPlanning::Enter(AgentSelection)),
             // `default_primary_agent = "plan"`, and a resumed plan session.
             (Unset, false, true, StartupPlanning::Enter(AgentSelection)),

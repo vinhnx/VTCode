@@ -157,22 +157,6 @@ vtcode --version
 brew uninstall vtcode
 ```
 
-### Homebrew Cask (desktop app)
-
-```bash
-# Test locally (macOS 15+, Apple Silicon)
-brew install --verbose --cask ./homebrew/vtcode-desktop.rb
-brew uninstall --cask vtcode-desktop
-```
-
-`scripts/release.sh` updates `homebrew/vtcode-desktop.rb` from the release's
-`vtcode-desktop-<version>-aarch64-apple-darwin.zip.sha256` and publishes it to
-`vinhnx/homebrew-tap/Casks/vtcode-desktop.rb`. Verify the transformation without publishing:
-
-```bash
-python3 scripts/tests/test_homebrew_cask.py
-```
-
 ## Updating for New Releases
 
 ### 1. Create GitHub Release
@@ -220,22 +204,16 @@ shasum -a 256 vtcode-v*.zip
 
 ### 3. Update Homebrew Tap (if applicable)
 
-`scripts/release.sh` normally publishes both packages for you: it updates `homebrew/vtcode.rb` and
-`homebrew/vtcode-desktop.rb`, commits them, and pushes `vtcode.rb` plus `Casks/vtcode-desktop.rb` to
-`vinhnx/homebrew-tap`. To repair a tap by hand:
+`scripts/release.sh` normally publishes it for you: it updates `homebrew/vtcode.rb`, commits it, and pushes
+`vtcode.rb` to `vinhnx/homebrew-tap`. To repair a tap by hand:
 
 ```bash
 git clone https://github.com/vinhnx/homebrew-tap
 cp homebrew/vtcode.rb <tap>/vtcode.rb
-mkdir -p <tap>/Casks
-cp homebrew/vtcode-desktop.rb <tap>/Casks/vtcode-desktop.rb
-git -C <tap> add vtcode.rb Casks/vtcode-desktop.rb
+git -C <tap> add vtcode.rb
 git -C <tap> commit -m "Update VT Code to v{VERSION}"
 git -C <tap> push
 ```
-
-The cask's `sha256` is the digest from
-`vtcode-desktop-<version>-aarch64-apple-darwin.zip.sha256`, not the CLI tarball digests.
 
 ### 4. Verify Installation
 

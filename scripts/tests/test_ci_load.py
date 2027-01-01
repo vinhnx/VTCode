@@ -197,7 +197,7 @@ class CiLoadTests(unittest.TestCase):
         )
         # deny.toml audits every shipped target: the release build matrix must
         # stay a subset of the cargo-deny [graph] targets (macOS targets come
-        # from desktop-macos.yml and scripts/release.sh, not this matrix).
+        # from macos.yml and scripts/release.sh, not this matrix).
         graph_section = (
             (ROOT / "deny.toml").read_text().split("[graph]", 1)[1].split("\n[", 1)[0]
         )
@@ -501,7 +501,6 @@ printf "%s\n" "$*" >> "$GH_STUB_DIR/sleep-count"
         steps = [
             'gh release create "$released_version"',
             'upload_release_asset_with_retry "$released_version"',
-            'append_desktop_release_notes "$released_version"',
             'publish_release "$released_version"',
             'update_homebrew "$released_version"',
         ]

@@ -22,11 +22,11 @@ mod global;
 #[cfg(target_os = "macos")]
 mod macos;
 
-use global::{GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP, get_global_notification_hook_engine};
+use global::get_global_notification_hook_engine;
 pub use global::{
     apply_global_notification_config_from_vtcode, init_global_notification_manager, notify_tool_failure,
-    notify_tool_success, send_global_notification, send_global_notification_force,
-    set_global_frontend_notification_ownership, set_global_notification_hook_engine, set_global_terminal_focused,
+    notify_tool_success, send_global_notification, send_global_notification_force, set_global_notification_hook_engine,
+    set_global_terminal_focused,
 };
 
 /// Types of important events that trigger notifications
@@ -239,8 +239,6 @@ pub struct NotificationManager {
     config: Arc<RwLock<NotificationConfig>>,
     /// Track if the terminal is currently focused/active
     terminal_focused: Arc<AtomicBool>,
-    /// Embedded frontends own alerts for selected event types.
-    frontend_owned_notifications: AtomicBool,
     repeat_state: Arc<Mutex<RepeatSuppressionState>>,
 }
 
@@ -250,9 +248,6 @@ impl NotificationManager {
         Self {
             config: Arc::new(RwLock::new(NotificationConfig::default())),
             terminal_focused: Arc::new(AtomicBool::new(false)), // Start as not focused
-            frontend_owned_notifications: AtomicBool::new(
-                GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP.load(Ordering::Relaxed),
-            ),
             repeat_state: Arc::new(Mutex::new(RepeatSuppressionState::default())),
         }
     }
@@ -262,9 +257,6 @@ impl NotificationManager {
         Self {
             config: Arc::new(RwLock::new(config)),
             terminal_focused: Arc::new(AtomicBool::new(false)), // Start as not focused
-            frontend_owned_notifications: AtomicBool::new(
-                GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP.load(Ordering::Relaxed),
-            ),
             repeat_state: Arc::new(Mutex::new(RepeatSuppressionState::default())),
         }
     }
@@ -377,30 +369,9 @@ impl NotificationManager {
 
     /// Internal method to send the actual notification
     async fn send_notification_impl(&self, event: &NotificationEvent, config: &NotificationConfig) -> Result<()> {
-        let frontend_owns_event =
-            self.frontend_owned_notifications.load(Ordering::Relaxed) && Self::frontend_owns_notification(event);
-        if !frontend_owns_event {
-            let message = self.format_notification_message(event);
-            self.send_message(&message, config).await?;
-        }
+        let message = self.format_notification_message(event);
+        self.send_message(&message, config).await?;
         Ok(())
-    }
-
-    /// Event types the desktop frontend already projects into its own alerts.
-    /// Other configured backend notifications must still reach the OS.
-    fn frontend_owns_notification(event: &NotificationEvent) -> bool {
-        match event {
-            NotificationEvent::PermissionPrompt { .. } | NotificationEvent::HumanInTheLoop { .. } => true,
-            NotificationEvent::Completion { task, .. } => task == "turn",
-            NotificationEvent::Custom { .. }
-            | NotificationEvent::CommandFailure { .. }
-            | NotificationEvent::ToolFailure { .. }
-            | NotificationEvent::ToolSuccess { .. }
-            | NotificationEvent::Error { .. }
-            | NotificationEvent::PolicyApprovalRequest { .. }
-            | NotificationEvent::IdlePrompt { .. }
-            | NotificationEvent::Request { .. } => false,
-        }
     }
 
     async fn run_notification_hook_if_configured(&self, event: &NotificationEvent) {

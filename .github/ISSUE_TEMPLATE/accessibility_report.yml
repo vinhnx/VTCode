@@ -32,7 +32,6 @@ body:
       options:
         - Terminal UI (TUI)
         - Headless command (vtcode ask / exec / review)
-        - Desktop app (macOS)
         - Docs or installation
         - Not sure
       default: 0
@@ -54,7 +53,7 @@ body:
       placeholder: |
         OS: macOS 15.4 / Ubuntu 24.04 / Windows 11
         VT Code: vtcode 0.194.0
-        Terminal: iTerm2 / Ghostty / Windows Terminal (skip for the desktop app)
+        Terminal: iTerm2 / Ghostty / Windows Terminal
         Shell: zsh / bash / PowerShell
         Assistive technology: VoiceOver / NVDA / magnifier / none
     validations:

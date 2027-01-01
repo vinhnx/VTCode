@@ -492,13 +492,7 @@ fn clean_archived_prompts_preserves_order_flags_workspace_and_truncates() {
         vec!["newer first", "newer second", "older foreign"],
         "listing and message order preserved; assistant replies skipped"
     );
-    assert_eq!(
-        cleaned
-            .iter()
-            .map(|entry| (entry.session_id.as_str(), entry.in_workspace))
-            .collect::<Vec<_>>(),
-        vec![("newer", true), ("newer", true), ("older", false)]
-    );
+    assert_eq!(cleaned.iter().map(|entry| entry.in_workspace).collect::<Vec<_>>(), vec![true, true, false]);
 
     let truncated = clean_archived_prompts(&listings, Path::new(workspace), 2);
     assert_eq!(

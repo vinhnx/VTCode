@@ -489,7 +489,7 @@ fn attention_events_use_sanitized_titles_without_prompt_contents() {
     assert!(!context.contains("secret"));
 }
 
-/// Desktop stop dual-delivers while the wait is parked: an out-of-band
+/// A stop can arrive twice while the wait is parked: an out-of-band
 /// stop signal plus a queued dismiss event. Whichever select branch wins,
 /// the stop must win the outcome: `Interrupted` with the latch preserved,
 /// never a reset that downgrades the stop into a plain denial and lets

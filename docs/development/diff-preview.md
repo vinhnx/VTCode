@@ -37,16 +37,6 @@ keeping it would leave less than 20 columns for source text. The gutter and side
 a resize restores enough width. Tests should cover asymmetric insert/delete cases, UTF-8 boundaries, display-width
 wrapping, deadlines, pairing, exact omission accounting, and both sides of these width boundaries.
 
-## Semantics shared with the desktop
-
-The desktop review uses the parser of its vendored GPUI diff component, so the two parsers are held together by shared
-fixtures instead of shared code. `crates/common/vtcode-diff/tests/fixtures/` holds patches with expected file order,
-counts, and line numbers; `shared_patches` tests in `vtcode-diff` and `vtcode-desktop` read the same files. Add a case
-there when either side learns a new patch form.
-
-Strictness differs on purpose. Terminal display tolerates cut or malformed patches, the desktop accepts a cut patch only
-when told it was cut, and `split_unified_files` rejects anything it could not reverse, because undo relies on it.
-
 ## Turn aggregation, event fields, and themes
 
 - `TurnDiffTracker` (`vtcode-core`) aggregates per-file changes within a turn. `get_unified_diff` output is

@@ -3,7 +3,7 @@
 //!
 //! Parsing turns a GitHub release body into bullet items; the policy half
 //! answers "has this release been announced yet?" from the shared update
-//! cache, so the CLI and the desktop app announce a release exactly once.
+//! cache, so a release is announced exactly once.
 
 use std::sync::LazyLock;
 
@@ -12,7 +12,6 @@ use semver::Version;
 use tracing::debug;
 
 use super::cache;
-use super::github;
 use super::preflight;
 use super::types::UpdateInfo;
 
@@ -94,27 +93,12 @@ fn strip_commit_metadata(text: &str) -> String {
 /// courtesy, never worth a spurious banner.
 ///
 /// This is the single source of truth for "does this release still owe the
-/// user its notes?" — the TUI transcript banner and the desktop inline banner
-/// both derive from it, so one release is announced once across surfaces.
+/// user its notes?" — the transcript banner derives from it.
 pub(crate) fn should_show_release_notes_for_current_version() -> bool {
     let Ok(current) = Version::parse(env!("CARGO_PKG_VERSION")) else {
         return false;
     };
     !current_version_notes_seen_for(&current)
-}
-
-/// Whether the running version's release notes were already announced by any
-/// VT Code surface (TUI transcript or desktop banner).
-///
-/// The marker lives in the shared update cache, so the CLI and the desktop app
-/// cannot both announce the same release. A cache read failure reports "seen":
-/// announcements are a courtesy, so an unreadable cache must stay quiet rather
-/// than risk repeating the notes on every launch.
-pub(crate) fn current_version_notes_seen() -> bool {
-    let Ok(current) = Version::parse(env!("CARGO_PKG_VERSION")) else {
-        return true;
-    };
-    current_version_notes_seen_for(&current)
 }
 
 fn current_version_notes_seen_for(version: &Version) -> bool {
@@ -141,19 +125,6 @@ pub(crate) fn cached_current_release_highlights() -> Option<(Version, Vec<String
 fn current_notes_from_preflight(current: &Version) -> Option<(Version, String)> {
     let (version, release_notes) = preflight::get_preflight_latest_release()?;
     (version == *current).then_some((version, release_notes))
-}
-
-/// The newest release the update cache knows about, with the Highlights
-/// bullets parsed from its cached notes. Served to the desktop
-/// `update/status` handler as the reader-facing changelog source, so the
-/// viewer works whether or not the release is still an offered update.
-///
-/// An empty item list means the cached notes carry no Highlights section:
-/// callers render a link-only state. `None` means the cache holds no notes at
-/// all, which is the only "nothing to read" case.
-pub(crate) fn cached_latest_release() -> Option<(Version, Vec<String>)> {
-    let (version, release_notes) = cache::latest_release_info()?;
-    Some((version.clone(), parse_highlights(&version, &release_notes).items))
 }
 
 /// Resolve the release notes to announce on this launch.
@@ -205,31 +176,9 @@ pub(crate) fn seed_release_notes_for_installed_version(version: &Version, releas
     let _ = cache::clear_dismissed_version();
 }
 
-/// Backfill the running version's notes from GitHub for an externally
-/// installed desktop app.
-///
-/// An in-app install seeds the `installed_release` cache slot, but a manual /
-/// package-manager upgrade does not. The single-slot "latest" cache then holds
-/// a newer release, so `cached_current_release_highlights()` stays empty and
-/// the desktop "what's new" banner never arms. Fetch the running version's own
-/// release and record it in the **install** slot only — never the check slot,
-/// which must keep naming the newer release for the update offer.
-///
-/// Best-effort: a missing tag or network failure leaves the quiet state intact;
-/// the next launch retries while the notes remain unseen.
-pub(crate) async fn backfill_current_release_notes(timeout_secs: u64) -> anyhow::Result<()> {
-    let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
-    if cached_current_release_highlights().is_some() {
-        return Ok(());
-    }
-    let release = github::fetch_release_by_tag(&current, timeout_secs).await?;
-    cache::record_installed_release(&current, &release.release_notes)
-}
-
 /// Record that a version's release notes have been shown.
 ///
-/// Called by every surface that announced the notes: the TUI transcript
-/// banner and the desktop banner via `update/acknowledge`. `vtcode update`
+/// Called when the transcript banner announced the notes. `vtcode update`
 /// prints the installed release's notes as immediate feedback but leaves the
 /// marker alone, so the first app launch still announces them.
 pub(crate) fn record_version_notes_seen(version: &Version) {

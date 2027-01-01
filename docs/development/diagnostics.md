@@ -45,8 +45,7 @@ Summary and evidence clicks preserve text selection and link interaction. Expans
 it emits no input, changes no model history, and grants no plan approval.
 Expanding while bottom-following pins the viewport so continued streaming cannot
 scroll the evidence away; collapsing stays pinned until jump-to-bottom resumes
-follow. The desktop app projects the same payload to a severity notice with a
-Show/Hide details toggle, and streaming updates preserve its expansion.
+follow.
 `ui.communication_style` (`balanced` default, `quiet`, `verbose`) decides which
 incidents earn a main-transcript row: routine agent-internal codes
 (`tool.execution_failed`, `provider.retrying`, `provider.retry_succeeded`)
@@ -58,11 +57,9 @@ repeated-evidence nudges), which always reach the model as system messages
 regardless of style. Policy, cancelled,
 billing, planning, MCP, and `runtime.*` incidents stay visible in every style,
 and `verbose` shows everything. The single rule lives in
-`vtcode_commons::diagnostics::diagnostic_is_user_visible`, so the TUI and
-desktop cannot drift; the desktop reads the effective style from the
-`SharedUiPreferences` projection. Silent incidents are still persisted, still
-stored, and still reachable in Transcript Review — F8, click hit-testing, and
-the desktop transcript simply skip them. Headless text output stays complete.
+`vtcode_commons::diagnostics::diagnostic_is_user_visible`. Silent incidents are still persisted, still
+stored, and still reachable in Transcript Review — F8 and click hit-testing
+skip them. Headless text output stays complete.
 The same audience split governs failed-result evidence rows (the structured
 `Error:`/`Type:`/`Details:` block, stderr of a failed result, and its critical
 note): `AnsiRenderer::failure_evidence_visible` keeps them out of interactive

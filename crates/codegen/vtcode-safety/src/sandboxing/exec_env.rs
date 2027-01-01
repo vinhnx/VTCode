@@ -107,6 +107,7 @@ pub struct LinuxSandboxLauncher {
 
 impl LinuxSandboxLauncher {
     /// An external helper binary invoked as `<helper> --sandbox-policy …`.
+    #[cfg(any(test, target_os = "linux"))]
     pub fn external(helper: PathBuf) -> Self {
         Self { program: helper, prefix_args: Vec::new() }
     }

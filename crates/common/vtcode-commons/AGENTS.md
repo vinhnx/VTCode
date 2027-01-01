@@ -21,10 +21,10 @@
 - `redact_secrets` patterns that can span whitespace decide what `StreamingSecretRedactor` holds: a head is the last `HEAD_RUNS` runs probed with `OPEN_HEAD_PROBES`, and a value that starts like a generic (`Option<`, `std::vector<`) is held while its `<` is open, because `spaced_generic_value` looks 512 chars ahead. That look-ahead stops at a replaced token on purpose (it runs on text the earlier passes shrank), so never let it run past a marker or widen a head without a probe.
 - `ascii::from_ascii_bytes` is the single branchless ASCII-validation home (OR-fold + unchecked conversion): `&[u8]` validation fast paths go fold-first with `from_utf8` fallback; never hand-roll `all(is_ascii)` loops, scalar byte scans, or call-site unchecked conversions. For `&str`, delegate to `str::is_ascii` (already SIMD on SSE2/NEON).
 - Keep `ui_protocol::tool_summary` and `ui_protocol::progress` out of `ThreadEvent` and independent of TUI/runtime types.
-- `HistoryScope` (`history_scope`) is the single prompt-history scope model (labels, Ctrl+S cycle order, wire values) for the CLI picker, desktop palette, and desktop service; never fork per-surface copies.
-- `at_pattern::file_reference_at` (the `@` token), `path_search` (ranking), and `exclusions::is_listable_file_name` are the one `@` file picker behind the CLI palette and the desktop app; change them here, never per surface.
-- `prompt_tokens` (composer decoration), `search::rank_commands` (slash ranking), `git_branch`, and `tokens::context_used_percent` serve both the terminal and desktop shells.
-- `tool_headlines` (headlines, detail lines, session labels, harness visibility) and `tool_intent` (session/file actions, spool reads, pure-diff probes) are the single display homes for the CLI, desktop, and core re-exports; surfaces compose locally and never mirror them.
+- `HistoryScope` (`history_scope`) is the single prompt-history scope model (labels, Ctrl+S cycle order, wire values) ; never fork copies.
+- `at_pattern::file_reference_at` (the `@` token), `path_search` (ranking), and `exclusions::is_listable_file_name` are the one `@` file picker; change them here, never per surface.
+- `prompt_tokens` (composer decoration), `search::rank_commands` (slash ranking), `git_branch`, and `tokens::context_used_percent` live here, not in the UI crates.
+- `tool_headlines` (headlines, detail lines, session labels, harness visibility) and `tool_intent` (session/file actions, spool reads, pure-diff probes) are the single display homes; surfaces compose locally and never mirror them.
 - `CompactActivityMetadata` is UI-only activity data; do not add output-line counters to it. `should_apply_iterm2_profile_now` is the live gate for the one-shot iTerm2 profile switch.
 
 ## Gotchas

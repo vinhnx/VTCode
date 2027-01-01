@@ -53,10 +53,7 @@ async fn refresh_runtime_counters(s: &mut Session<'_>) {
         &effective_model,
     );
     let context_used_tokens = s.context_manager.current_token_usage();
-    if status_line::update_context_budget(&mut s.input_status_state, context_used_tokens, context_limit_tokens) {
-        s.handle
-            .set_context_usage(context_used_tokens as u64, context_limit_tokens as u64);
-    }
+    status_line::update_context_budget(&mut s.input_status_state, context_used_tokens, context_limit_tokens);
 }
 
 async fn refresh_status_line(s: &mut Session<'_>, config_reloaded: bool) {

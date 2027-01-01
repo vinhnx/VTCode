@@ -170,7 +170,7 @@ const MAX_MCP_FIELD_CHARS: usize = 80;
 const MAX_APP_LIST_ENTRIES: usize = 8;
 
 /// Mandatory footer for app blocks: the terminal discloses, never renders.
-const APP_NOT_RENDERED_LINE: &str = "not rendered: interactive apps require the desktop or browser client";
+const APP_NOT_RENDERED_LINE: &str = "not rendered: interactive apps require a browser client";
 
 /// Render an MCP Apps linkage/disclosure block.
 ///

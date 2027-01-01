@@ -786,14 +786,12 @@ tests/snapshots/tool_schemas/*
 !tests/snapshots/tool_schemas/*.json
 !vtcode-tui/src/core_tui/widgets/snapshots/
 !vtcode-tui/src/core_tui/widgets/snapshots/*.snap
-# vtcode-ui/vtcode-desktop insta snapshots are reviewable test fixtures, not
+# vtcode-ui insta snapshots are reviewable test fixtures, not
 # agent debug artifacts: keep every committed .snap under these directories.
 !crates/codegen/vtcode-ui/src/tui/core_tui/widgets/snapshots/
 !crates/codegen/vtcode-ui/src/tui/core_tui/widgets/snapshots/*.snap
 !crates/codegen/vtcode-ui/src/tui/core_tui/session/tests/snapshots/
 !crates/codegen/vtcode-ui/src/tui/core_tui/session/tests/snapshots/*.snap
-!crates/codegen/vtcode-desktop/src/desktop/view/tests/snapshots/
-!crates/codegen/vtcode-desktop/src/desktop/view/tests/snapshots/*.snap
 TODO2.md
 
 # START Ruler Generated Files

@@ -45,7 +45,7 @@ impl ComputerCall<'_> {
 
 /// Answer the call `id` with `screenshot`, the only answer the API accepts.
 /// Also for calls that did not run, so the model sees the page as it is.
-pub fn answer_with(id: &str, screenshot: &Screenshot) -> Value {
+pub(crate) fn answer_with(id: &str, screenshot: &Screenshot) -> Value {
     json!({
         "type": "computer_call_output",
         "call_id": id,
@@ -55,19 +55,6 @@ pub fn answer_with(id: &str, screenshot: &Screenshot) -> Value {
             "detail": "original",
         }
     })
-}
-
-/// Recover the validated screenshot from a wire result this module built.
-///
-/// Returns `None` for any malformed payload (wrong shape, bad base64,
-/// non-PNG bytes, over the byte cap): the transcript preview is
-/// best-effort and fails closed, never trusted input. Lives beside the
-/// builder so a wire-shape change breaks this in review.
-pub fn screenshot_in_output(output: &Value) -> Option<Screenshot> {
-    let image_url = output.get("output")?.get("image_url")?.as_str()?;
-    let encoded = image_url.strip_prefix("data:image/png;base64,")?;
-    let bytes = STANDARD.decode(encoded).ok()?;
-    Screenshot::png(bytes).ok()
 }
 
 /// Execute one bound-route call decoded by `generate_native`. The replay

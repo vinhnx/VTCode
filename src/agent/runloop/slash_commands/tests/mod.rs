@@ -1,11 +1,11 @@
 use std::path::Path;
 
+use crate::agent::runloop::slash_commands::arguments::GoalSlashCommand;
 use vtcode_core::compaction::ManualCompactionOptions;
 use vtcode_core::config::types::{ReasoningEffortLevel, VerbosityLevel};
 use vtcode_core::core::agent::snapshots::RevertScope;
 use vtcode_core::llm::providers::local_server::LocalProvider;
 use vtcode_core::skills::{command_skill_specs, find_command_skill_by_slash_name};
-use vtcode_desktop_protocol::slash_command::GoalSlashCommand;
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 
 use super::SlashCommandOutcome as O;
@@ -61,7 +61,6 @@ fn every_registered_command_and_alias_has_a_parser() {
 fn commands_without_arguments_reject_arguments() {
     assert_parses([
         ("copy", O::CopyLatestAssistantReply),
-        ("desktop", O::OpenDesktop),
         ("feedback", O::OpenFeedback),
         ("history", O::StartHistoryPicker),
         ("title", O::StartTerminalTitleSetup),
@@ -73,7 +72,7 @@ fn commands_without_arguments_reject_arguments() {
         ("stop", O::StopAgent),
         ("statusline show cwd and branch", O::StartStatuslineSetup),
     ]);
-    assert_usage(&["copy x", "desktop x", "feedback x", "history x", "title x"]);
+    assert_usage(&["copy x", "feedback x", "history x", "title x"]);
 }
 
 #[test]
@@ -360,8 +359,8 @@ fn local_server_actions_resolve_provider_aliases() {
         ("local start lm-studio", local(Action::Start(LmStudio))),
         ("local stop llama.cpp", local(Action::Stop(LlamaCpp))),
         ("local configure ollama", local(Action::Configure(Some(Ollama)))),
-        ("local guide", local(Action::Guide(None))),
-        ("local setup llama.app", local(Action::Guide(Some(LlamaCpp)))),
+        ("local guide", local(Action::Interactive)),
+        ("local setup llama.app", local(Action::Provider(LlamaCpp))),
         ("local troubleshoot", local(Action::Troubleshoot(None))),
     ]);
     assert!(matches!(parse("local help"), Err(Reply::Info(_))));

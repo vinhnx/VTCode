@@ -208,7 +208,7 @@ class RealWorkspaceSmokeTests(unittest.TestCase):
         self.assertEqual(from_docs, from_root)
         self.assertTrue(from_root, "HEAD~1 diff must touch at least one file for this smoke test")
 
-    def test_ui_change_reaches_desktop_consumers(self):
+    def test_ui_change_reaches_its_consumers(self):
         selected, _ = select_tests.select_for_files(
             ["crates/codegen/vtcode-ui/src/lib.rs"], self.packages, self.root
         )
@@ -216,7 +216,7 @@ class RealWorkspaceSmokeTests(unittest.TestCase):
         # Whatever consumes vtcode-ui must retest; vtcode-core does not depend
         # on it, so its tests stay unselected for a UI-only diff.
         self.assertNotIn("vtcode-core", selected)
-        self.assertTrue({"vtcode-desktop"} & selected, "vtcode-ui dependents missing from closure")
+        self.assertTrue({"vtcode", "vtcode-tui-runtime"} <= selected, "vtcode-ui dependents missing from closure")
 
     def test_output_args_are_sorted_and_deduplicated(self):
         # Pins the exact nextest argument string CI interpolates unquoted:

@@ -10,8 +10,8 @@ their own debug info (dev has none, release-dist keeps line tables for crash
 sidecars). Cargo's wildcard package override excludes workspace members, so
 these tables touch dependencies only.
 
-Profiles that inherit a guarded profile (test, ci, dev-fast,
-release-dist-jemalloc) inherit its wildcard as well and need no duplicate.
+Profiles that inherit a guarded profile (test, ci,
+dev-fast) inherit its wildcard as well and need no duplicate.
 
 Usage:
     python3 scripts/check_link_profile.py            # check this checkout

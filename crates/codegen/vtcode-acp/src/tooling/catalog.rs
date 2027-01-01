@@ -29,13 +29,6 @@ impl SupportedTool {
         }
     }
 
-    pub fn function_name(&self) -> &'static str {
-        match self {
-            Self::ReadFile => tools::READ_FILE,
-            Self::ListFiles => tools::LIST_FILES,
-        }
-    }
-
     fn sort_key(&self) -> u8 {
         match self {
             Self::ReadFile => 0,

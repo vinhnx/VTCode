@@ -53,8 +53,7 @@ pub(super) async fn process_event(s: &mut Session<'_>, event: InlineEvent) -> Re
                 .line(MessageStyle::Info, "Cancellation request noted. No active run to stop.")?;
         }
         InlineEvent::ForceCancelPtySession => {
-            exec_session_actions::force_cancel(&mut s.renderer, &s.tool_registry, s.ctrl_c_state.is_force_kill())
-                .await?;
+            exec_session_actions::force_cancel(&mut s.renderer, &s.tool_registry).await?;
         }
         InlineEvent::Exit => {
             if confirm_quit(s).await? {
@@ -75,9 +74,7 @@ pub(super) async fn process_event(s: &mut Session<'_>, event: InlineEvent) -> Re
             s.ctrl_c_state.settle_cancel();
         }
         InlineEvent::BackgroundOperation => {
-            // Host adapters (desktop) queue this event without the TUI
-            // send-time callback that pre-requests the promotion, so request
-            // it here when no shortcut result exists.
+            // The send-time callback normally requested the promotion already.
             let exec_sessions = s.tool_registry.exec_session_manager();
             let result = exec_sessions
                 .take_background_shortcut_result()

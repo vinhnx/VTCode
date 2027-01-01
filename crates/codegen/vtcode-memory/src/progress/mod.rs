@@ -109,18 +109,12 @@ impl ProgressLedger {
     /// Fraction of milestones in a terminal (`Done`) state, `0.0..=1.0`.
     /// Returns `1.0` when there are no milestones (nothing tracked yet).
     #[must_use]
-    pub fn completion_ratio(&self) -> f32 {
+    pub(crate) fn completion_ratio(&self) -> f32 {
         if self.milestones.is_empty() {
             return 1.0;
         }
         let done = self.milestones.iter().filter(|m| m.status.is_terminal()).count() as f32;
         done / self.milestones.len() as f32
-    }
-
-    /// Whether every tracked milestone is complete (or none are tracked).
-    #[must_use]
-    pub fn is_complete(&self) -> bool {
-        self.completion_ratio() >= 1.0
     }
 
     /// Record forward progress: clears any stall marker and refreshes the

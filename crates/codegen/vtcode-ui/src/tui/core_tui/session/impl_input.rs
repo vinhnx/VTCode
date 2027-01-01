@@ -291,10 +291,8 @@ impl Session {
             InlineCommand::ClearScreen => {
                 self.clear_screen();
             }
-            // `AppSession` or the host acts on these before they get here.
+            // `AppSession` acts on these before they get here.
             InlineCommand::AppendAside { .. }
-            | InlineCommand::SetSubmissionPhase(_)
-            | InlineCommand::SetContextUsage { .. }
             | InlineCommand::RecordToolOutput { .. }
             | InlineCommand::AppendToolOutputLine { .. }
             | InlineCommand::AppendCompactActivity(_)

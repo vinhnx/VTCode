@@ -92,7 +92,7 @@ pub(crate) use self::message::TranscriptLine;
 use self::message::{MessageLabels, MessageLine};
 use self::modal::{ModalState, WizardModalState};
 
-pub use self::action::{Action, BindingStore, parse_key_binding};
+pub use self::action::{Action, BindingStore};
 use self::composer_stack::{PaintedStack, StackRow};
 use self::config::AppearanceConfig;
 pub(crate) use self::input::status_requires_shimmer;

@@ -1,7 +1,6 @@
 use super::*;
 use crate::prompts::static_prompts::agent_identity_label;
-use crate::prompts::static_prompts::minimal_instruction_text;
-use crate::prompts::static_prompts::specialized_instruction_text;
+use crate::prompts::static_prompts::static_profile_prompt;
 
 #[tokio::test]
 async fn test_temporal_context_inclusion() {
@@ -241,24 +240,15 @@ async fn test_skills_section_stays_lean_and_routing_focused() {
     assert!(!result.contains("avoid: Avoid for unrelated implementation work."));
 }
 #[test]
-fn test_static_prompts_have_no_placeholders() {
-    let minimal_text = minimal_instruction_text();
-    let lightweight_text = lightweight_instruction_text();
-    let specialized_text = specialized_instruction_text();
-
-    assert!(!minimal_text.contains("__UNIFIED_TOOL_GUIDANCE__"), "Minimal prompt has uninterpolated placeholder");
-    assert!(
-        !lightweight_text.contains("__UNIFIED_TOOL_GUIDANCE__"),
-        "Lightweight prompt has uninterpolated placeholder"
-    );
-    assert!(
-        !specialized_text.contains("__UNIFIED_TOOL_GUIDANCE__"),
-        "Specialized prompt has uninterpolated placeholder"
-    );
-    assert!(
-        !default_system_prompt().contains("__UNIFIED_TOOL_GUIDANCE__"),
-        "Default prompt has uninterpolated placeholder"
-    );
+fn static_prompts_have_no_placeholders() {
+    for mode in [
+        SystemPromptMode::Minimal,
+        SystemPromptMode::Lightweight,
+        SystemPromptMode::Default,
+        SystemPromptMode::Specialized,
+    ] {
+        assert!(!static_profile_prompt(mode).contains("__UNIFIED_TOOL_GUIDANCE__"), "{mode:?}");
+    }
 }
 #[test]
 fn test_agent_identity_labels() {

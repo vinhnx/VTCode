@@ -96,7 +96,6 @@ fn computer_outcome_mapping_reports_completion_and_refusals() {
     let completed = map_computer_outcome(&outcome(ComputerTurnOutcomeKind::Completed {
         results: NativeTurnResults::OpenAi(vec![serde_json::json!({"call_id": "call_1"})]),
         summary,
-        preview: None,
     }));
     match &completed.status {
         ToolExecutionStatus::Success { output, command_success, .. } => {
@@ -463,9 +462,7 @@ fn merged_event_args_keep_the_task_headline_with_batch_details() {
     use vtcode_commons::tool_headlines::describe_computer_use;
 
     let approval = ApprovalRequest {
-        target: super::super::ComputerUseTarget::Browser {
-            build_dir: std::path::PathBuf::from("/approved/build"),
-        },
+        target: std::path::PathBuf::from("/approved/build"),
         recipient: "test-model (test)".to_string(),
         call_ids: vec!["c1".to_string()],
         action_kinds: vec!["click".to_string(), "screenshot".to_string()],
@@ -488,33 +485,10 @@ fn complete_outer_row_emits_one_invocation_and_output_verdict() {
     let path = temp.path().join("events.jsonl");
     let emitter = HarnessEventEmitter::new(path.clone()).unwrap();
     let args = serde_json::json!({"task": "take a screenshot"});
-    let preview = AppPreviewItem {
-        uri: "computer-preview://outer-item".to_string(),
-        mime_type: Some("image/png".to_string()),
-        bytes: 412,
-        blocks: 1,
-        ui: None,
-    };
-    complete_outer_row(
-        Some(&emitter),
-        "outer-item",
-        "outer-call",
-        &args,
-        ToolCallStatus::Completed,
-        "done",
-        vec![preview],
-    );
+    complete_outer_row(Some(&emitter), "outer-item", "outer-call", &args, ToolCallStatus::Completed, "done");
     // Asymmetric: a second completion with a failure status proves the
     // verdict rides the status, not the call shape.
-    complete_outer_row(
-        Some(&emitter),
-        "outer-item-2",
-        "outer-call-2",
-        &args,
-        ToolCallStatus::Failed,
-        "denied",
-        Vec::new(),
-    );
+    complete_outer_row(Some(&emitter), "outer-item-2", "outer-call-2", &args, ToolCallStatus::Failed, "denied");
 
     let events = std::fs::read_to_string(&path)
         .unwrap()
@@ -531,17 +505,8 @@ fn complete_outer_row_emits_one_invocation_and_output_verdict() {
     assert_eq!(events[1]["event"]["item"]["id"], serde_json::json!("outer-item:output"));
     assert_eq!(events[1]["event"]["item"]["output"], serde_json::json!("done"));
     assert_eq!(events[1]["event"]["item"]["status"], serde_json::json!("completed"));
-    assert_eq!(
-        events[1]["event"]["item"]["app_previews"],
-        serde_json::json!([{
-            "uri": "computer-preview://outer-item",
-            "mime_type": "image/png",
-            "bytes": 412,
-            "blocks": 1,
-        }])
-    );
     assert_eq!(events[3]["event"]["item"]["output"], serde_json::json!("denied"));
     assert_eq!(events[3]["event"]["item"]["status"], serde_json::json!("failed"));
     // No emitter, no events, no panic: headless paths stay quiet.
-    complete_outer_row(None, "outer-item", "outer-call", &args, ToolCallStatus::Completed, "done", Vec::new());
+    complete_outer_row(None, "outer-item", "outer-call", &args, ToolCallStatus::Completed, "done");
 }

@@ -173,8 +173,8 @@ async fn force_cancel_closes_the_foreground_command() {
     assert!(idle.tool_registry.close_harness_exec_session(&id).await.is_err());
 }
 
-/// The desktop sends the event without the TUI callback that requests the
-/// promotion first. The handler must request it, and not toggle the panel.
+/// The event can arrive without the TUI callback that requests the promotion
+/// first. The handler must request it, and not toggle the panel.
 #[tokio::test]
 async fn backgrounding_moves_the_foreground_command() {
     let mut idle = Idle::new().await;

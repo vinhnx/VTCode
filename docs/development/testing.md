@@ -528,10 +528,7 @@ git diff -- '*.snap'
 
 Commit the `.snap` files with the test change. `check-dev.sh` test modes, `check.sh`, and CI run with
 `INSTA_UPDATE=no`, so drift fails verification and never rewrites a baseline. Tool-schema baselines use
-their own bless mode (`VTCODE_BLESS_TOOL_SNAPSHOTS=1`; see `tests/README.md`). Desktop (GPUI) tests
-snapshot Kit-registered element queries instead of pixels (`assert_element_snapshot` in
-`desktop/view/tests/mod.rs`); GPUI has no text-buffer snapshot target, and renderer pixel goldens stay
-out of scope until a capture spike proves cross-machine determinism.
+their own bless mode (`VTCODE_BLESS_TOOL_SNAPSHOTS=1`; see `tests/README.md`).
 
 ### Test Isolation
 

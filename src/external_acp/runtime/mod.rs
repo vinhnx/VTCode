@@ -1,5 +1,5 @@
-//! Session runtime for external ACP agents: the inline TUI (and VT Code
-//! Desktop) host behind `vtcode --provider <preset>`, the line-mode REPL it
+//! Session runtime for external ACP agents: the inline TUI
+//! host behind `vtcode --provider <preset>`, the line-mode REPL it
 //! falls back to without a terminal, and the one-shot `vtcode ask` path.
 //!
 //! The vendor agent owns its loop, tools, model and credentials; VT Code
@@ -38,7 +38,6 @@ use vtcode_core::llm::provider::{FinishReason, LLMResponse};
 use self::commands::{InputAction, classify_input, render_help};
 use self::console::ConsoleInput;
 use self::handler::PermissionPrompter;
-use self::host::HostSurface;
 use self::ledger::SessionLedger;
 use self::render::TranscriptRenderer;
 use self::session::{AgentSession, LaunchPlan};
@@ -89,34 +88,11 @@ impl SessionRuntime<ResumeSession> for ExternalAcpSessionRuntime {
                 params.vt_config.as_ref(),
                 &settings,
                 params.resume,
-                HostSurface::terminal(),
             )
             .await;
         }
         run_interactive_session(preset, params.agent_config, &settings, params.resume).await
     }
-}
-
-/// Run an external agent session for VT Code Desktop: the host session,
-/// live event stream and stop slot come from the desktop service.
-pub(crate) async fn run_external_acp_desktop_session(
-    preset: ExternalAcpPresetId,
-    config: &CoreAgentConfig,
-    vt_cfg: Option<&vtcode_config::VTCodeConfig>,
-    resume: Option<ResumeSession>,
-    session: vtcode_ui::tui::app::InlineSession,
-    live_events: vtcode_desktop_protocol::LiveEventSender,
-    stop: crate::agent::runloop::unified::stop_requests::StopHandleSlot,
-) -> Result<()> {
-    host::run_hosted_session(
-        PresetSpec::for_id(preset),
-        config,
-        vt_cfg,
-        &external_acp_settings(vt_cfg),
-        resume,
-        HostSurface::desktop(session, live_events, stop),
-    )
-    .await
 }
 
 /// The error for a VT Code command that cannot drive an external agent.

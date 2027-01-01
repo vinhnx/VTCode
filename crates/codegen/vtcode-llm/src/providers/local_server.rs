@@ -285,7 +285,7 @@ pub fn capabilities(provider: LocalProvider) -> LocalServerCapabilities {
     }
 }
 
-/// Shared setup copy for `/local configure` and Desktop settings.
+/// Setup copy for `/local configure`.
 #[must_use]
 pub fn setup_guide(provider: LocalProvider) -> Vec<String> {
     local_backends::setup_guide(provider.backend(), |name| std::env::var(name).ok())

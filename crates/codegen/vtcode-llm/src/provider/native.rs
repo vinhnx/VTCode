@@ -92,11 +92,11 @@ pub struct NativeResponse {
 #[derive(Clone)]
 pub struct NativeExchange {
     /// The assistant blocks of that step, unchanged.
-    pub assistant_blocks: Vec<Value>,
+    pub(crate) assistant_blocks: Vec<Value>,
     /// The answer to every call in those blocks, in the provider's shape.
-    pub results: Vec<Value>,
+    pub(crate) results: Vec<Value>,
     /// Something the model must know that no result can say.
-    pub note: Option<String>,
+    pub(crate) note: Option<String>,
 }
 
 // Debug reveals routing metadata only. Text content, thinking, assistant

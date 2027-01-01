@@ -24,7 +24,6 @@ body:
       options:
         - Not sure
         - Terminal UI (TUI)
-        - Desktop app (macOS)
         - Headless CLI (vtcode ask / exec / review)
         - Configuration or providers
         - Docs or installation

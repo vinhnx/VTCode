@@ -31,6 +31,6 @@
 - `take_submitted_input` re-follows the tail even when it returns `None`, so never rely on scroll surviving a take.
 - Plain Enter reconciles a scrolled viewport before submit/PTY jobs routing; the bottom jump hint names `Enter`, while `Ctrl+End` remains the rebindable explicit jump action.
 - Terminal-title config arrives through `SessionOptions` at startup and `SetTerminalTitle*` later; status words match only the start of a live status; title updates emit explicit `OSC 1` + `OSC 2`, and canonical teardown must clear both.
-- New `InlineCommand` variants need an arm in `AppSession::handle_command`, or in the core `Session::handle_command` (which lists app-only variants in one returning arm), plus both test-helper name matches; the desktop pump ignores unknown variants.
+- New `InlineCommand` variants need an arm in `AppSession::handle_command`, or in the core `Session::handle_command` (which lists app-only variants in one returning arm), plus both test-helper name matches.
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-ui.md) — read the section for the subsystem you change before editing it.

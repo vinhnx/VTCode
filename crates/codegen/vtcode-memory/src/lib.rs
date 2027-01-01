@@ -38,7 +38,6 @@ pub mod progress;
 pub mod query;
 pub mod retention;
 mod session_guard;
-pub mod snapshot;
 
 pub use error::SessionStoreError;
 pub use event_log::{

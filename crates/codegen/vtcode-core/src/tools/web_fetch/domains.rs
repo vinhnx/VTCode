@@ -4,7 +4,7 @@
 //! plus malicious indicators to prevent access to dangerous URLs.
 
 /// Built-in blocklist domains (used in restricted mode)
-pub const BUILTIN_BLOCKED_DOMAINS: &[&str] = &[
+pub(crate) const BUILTIN_BLOCKED_DOMAINS: &[&str] = &[
     // Banking & Financial
     "paypal.com",
     "stripe.com",
@@ -40,7 +40,7 @@ pub const BUILTIN_BLOCKED_DOMAINS: &[&str] = &[
 ];
 
 /// Built-in blocked patterns (used in restricted mode)
-pub const BUILTIN_BLOCKED_PATTERNS: &[&str] = &[
+pub(crate) const BUILTIN_BLOCKED_PATTERNS: &[&str] = &[
     "password=",
     "token=",
     "api_key=",
@@ -59,7 +59,7 @@ pub const BUILTIN_BLOCKED_PATTERNS: &[&str] = &[
 ];
 
 /// Common malware delivery and phishing patterns
-pub const MALICIOUS_PATTERNS: &[&str] = &[
+pub(crate) const MALICIOUS_PATTERNS: &[&str] = &[
     // Obfuscation and evasion
     ".zip\"",
     ".exe\"",

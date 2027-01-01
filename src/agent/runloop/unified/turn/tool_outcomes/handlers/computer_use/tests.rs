@@ -1,8 +1,8 @@
 use super::*;
 use vtcode_computer_use::{MouseButton, Point, ScrollDirection};
 
-fn target() -> ComputerUseTarget {
-    ComputerUseTarget::Browser { build_dir: PathBuf::from("/approved/build") }
+fn target() -> PathBuf {
+    PathBuf::from("/approved/build")
 }
 
 #[test]
@@ -110,9 +110,7 @@ fn computer_use_approval_display_neutralizes_control_characters() {
     // text maps controls to spaces; the underlying values used for
     // validation and mounts stay untouched.
     let request = ApprovalRequest {
-        target: ComputerUseTarget::Browser {
-            build_dir: PathBuf::from("/good\u{1b}[2K\r/evil\nnext"),
-        },
+        target: PathBuf::from("/good\u{1b}[2K\r/evil\nnext"),
         recipient: "model\u{7f} (openai)".to_string(),
         call_ids: vec!["call_1".to_string()],
         action_kinds: vec!["screenshot".to_string()],

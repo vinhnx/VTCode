@@ -79,8 +79,7 @@ pub(crate) struct HarnessArchiveOwner<'a> {
 }
 
 /// Create a fresh archive, or `None` when history persistence is disabled.
-/// `reserved_id` is an identifier the host already chose (VT Code Desktop
-/// names a session before its runtime starts); otherwise one is reserved,
+/// `reserved_id` is an identifier the process already chose; otherwise one is reserved,
 /// with `custom_suffix` when given.
 pub(crate) async fn create_harness_archive(
     config: &CoreAgentConfig,

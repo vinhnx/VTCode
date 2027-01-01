@@ -84,8 +84,7 @@ All color accessibility settings in `[ui]` section:
 minimum_contrast = 4.5
 
 # Raise the effective floor to AAA (7.0) in the TUI without rewriting
-# minimum_contrast. Also settable via VTCODE_HIGH_CONTRAST=1. The desktop app
-# uses its own Accessibility → High contrast switch.
+# minimum_contrast. Also settable via VTCODE_HIGH_CONTRAST=1.
 # high_contrast_mode = true
 
 # Legacy terminal compatibility: avoid bold (may map to bright)
@@ -154,8 +153,7 @@ UI themes. See [Code themes](../config/interface.md#code-themes).
 VT Code includes light and dark themes. Run `/theme` to browse them (the picker shows each id and its
 light/dark scheme). The tables below cover the hand-curated entries; the authoritative catalog is the theme registry
 (`available_themes()` in `vtcode-ui`), which also registers the longbridge/gpui-kit sets and additional classic schemes
-(Dracula, GitHub, Atom One, Tomorrow, Nord, Material, Spacegray, and more). The gpui-kit sets are shared with the GPUI
-desktop client, so the same theme id renders the same palette in the terminal and in the desktop app.
+(Dracula, GitHub, Atom One, Tomorrow, Nord, Material, Spacegray, and more).
 
 | Theme | Mode | Description |
 | --- | --- | --- |
@@ -187,7 +185,7 @@ desktop client, so the same theme id renders the same palette in the terminal an
 
 ### gpui-kit theme sets
 
-Ported from <https://github.com/longbridge/gpui-kit/tree/main/themes> and shared with the desktop client:
+Ported from <https://github.com/longbridge/gpui-kit/tree/main/themes>:
 
 | Theme                      | Mode  | Set           |
 | -------------------------- | ----- | ------------- |
@@ -229,19 +227,6 @@ until it clears the contrast floor as terminal text.
 
 VT Code validates theme contrast at startup and logs warnings for colors that don't meet the configured minimum contrast
 ratio.
-
-## Desktop Sync
-
-The desktop app builds its full theme catalog from this registry (`builtin_theme_colors`), so every CLI theme is
-selectable on desktop. Sync between the two surfaces follows these rules:
-
-- Desktop → CLI: palette themes sync by id; the desktop-only System Light/Dark entries sync as their per-mode
-  default built-in theme. The CLI config writer accepts registry ids only.
-- CLI → Desktop: the service reports the effective CLI theme (unknown config values resolve to the default, matching
-  CLI startup), so follow/import always receives a registered id. Custom `.vtcode/theme.toml` color overrides do not
-  transfer; desktop follows the base registry theme.
-- Code syntax colors: the CLI maps UI themes to bat themes per id, while desktop code-token colors stay on the Kit
-  mode default (Kit 0.8.0 exposes no per-palette syntax-token API); desktop code-block surfaces follow the palette.
 
 ## API Reference
 

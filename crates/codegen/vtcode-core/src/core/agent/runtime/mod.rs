@@ -42,7 +42,7 @@ fn merge_stream_and_completed_text(accumulated: &mut String, completed: Option<&
 
 mod lifecycle_bridge;
 mod steering;
-pub use lifecycle_bridge::{StreamingLifecycleBridge, TextDeltaSink};
+pub use lifecycle_bridge::StreamingLifecycleBridge;
 pub use steering::RuntimeSteering;
 
 /// Control signal returned when polling the steering channel between turns or tool calls.

@@ -394,7 +394,7 @@ impl Tool for CliToolBridge {
 /// binaries (`kubectl`, `binhex`, versioned `python3.12`/`python3.15` pairs
 /// that collapse to the same `file_stem` name), slows startup, and exposes
 /// system binaries as model-invocable skills.
-pub fn discover_cli_tools() -> Result<Vec<CliToolConfig>> {
+pub(crate) fn discover_cli_tools() -> Result<Vec<CliToolConfig>> {
     let mut tools = vec![];
 
     // Project-local locations to search (no system directories).

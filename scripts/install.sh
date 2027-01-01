@@ -26,11 +26,6 @@ BIN_NAME="vtcode"
 GITHUB_API="https://api.github.com/repos/$REPO/releases?per_page=10"
 GITHUB_RELEASES="https://github.com/$REPO/releases/download"
 WITH_COMPLETIONS=0
-WITH_DESKTOP=1
-WITH_DESKTOP_EXPLICIT=0
-DESKTOP_APP_NAME="VT Code.app"
-DESKTOP_INSTALL_DIR="${DESKTOP_INSTALL_DIR:-}"
-DESKTOP_NEEDS_SUDO=0
 # Bound checksum metadata like the native updater (src/updater/download.rs).
 MAX_CHECKSUM_BYTES=65536
 # Set by main() before the EXIT trap is installed. The trap handler cannot use
@@ -302,8 +297,7 @@ checksum_digest_from_metadata() {
     ' "$metadata_file"
 }
 
-# Fail-closed archive verification for both the CLI archive and the desktop
-# ZIP; see docs/SECURITY.md ("Self-update verification").
+# Fail-closed archive verification; see docs/SECURITY.md ("Self-update verification").
 verify_checksum() {
     local binary_file="$1" release_tag="$2"
     local archive_name="${3:-$(basename "$binary_file")}"
@@ -469,251 +463,6 @@ install_man_and_completions() {
     log_info "  Fish:  fish_add_path $share_dir/fish/vendor_completions.d"
 }
 
-# Print the installed desktop bundle path when present.
-find_installed_desktop_app() {
-    local candidate
-    for candidate in "$HOME/Applications/$DESKTOP_APP_NAME" "/Applications/$DESKTOP_APP_NAME"; do
-        if [[ -d "$candidate" && -f "$candidate/Contents/Info.plist" ]]; then
-            echo "$candidate"
-            return 0
-        fi
-    done
-    return 1
-}
-
-# OS gate for the desktop app. Applies to both install paths: the prebuilt
-# release asset and the from-source build both require macOS 15+.
-check_desktop_os() {
-    if [[ "$(uname -s)" != "Darwin" ]]; then
-        log_error "The VT Code desktop app requires macOS."
-        return 1
-    fi
-    local macos_version macos_major
-    macos_version="$(sw_vers -productVersion 2>/dev/null || echo "")"
-    macos_major="${macos_version%%.*}"
-    if [[ ! "$macos_major" =~ ^[0-9]+$ ]] || (( macos_major < 15 )); then
-        log_error "VT Code Desktop requires macOS 15 or newer; found ${macos_version:-unknown}."
-        return 1
-    fi
-}
-
-# Fail-fast checks for a from-source desktop build. Returns nonzero (never
-# exits) so the caller can report context.
-check_desktop_prerequisites() {
-    check_desktop_os || return 1
-    local missing=()
-    local tool
-    for tool in git cargo codesign ditto sips iconutil plutil; do
-        if ! command -v "$tool" >/dev/null 2>&1; then
-            missing+=("$tool")
-        fi
-    done
-    if (( ${#missing[@]} > 0 )); then
-        log_error "Missing required tools for the desktop build: ${missing[*]}"
-        log_info "Install the Xcode command line tools (xcode-select --install), Rust (https://rustup.rs), and git, then retry."
-        return 1
-    fi
-    return 0
-}
-
-# Print the first published desktop asset for the tag (nonzero when none). ARM probes native then Intel; Intel probes native only.
-find_desktop_release_asset() {
-    local release_tag="$1"
-    local version="${release_tag#v}"
-    local targets=("x86_64-apple-darwin")
-    if [[ "$(uname -m)" == "arm64" ]]; then
-        targets=("aarch64-apple-darwin" "x86_64-apple-darwin")
-    fi
-    local target asset
-    for target in "${targets[@]}"; do
-        asset="vtcode-desktop-${version}-${target}.zip"
-        if curl -fIsL --connect-timeout 5 "${GITHUB_RELEASES}/${release_tag}/${asset}" >/dev/null 2>&1; then
-            echo "$asset"
-            return 0
-        fi
-    done
-    return 1
-}
-
-# Install from a prebuilt release asset (curl, shasum, and ditto only).
-install_desktop_release_asset() {
-    local release_tag="$1" asset_name="$2" work_dir="$3"
-    local archive_file="$work_dir/vtcode-desktop.zip"
-    # Inline download: download_binary exits the installer, but desktop
-    # failure must stay best-effort (explicit --with-desktop fails via caller).
-    log_info "Downloading prebuilt desktop app: $asset_name"
-    if ! curl -fSL -# -o "$archive_file" "${GITHUB_RELEASES}/${release_tag}/${asset_name}"; then
-        log_error "Failed to download the desktop app ($asset_name)"
-        return 1
-    fi
-    verify_checksum "$archive_file" "$release_tag" "$asset_name" || return 1
-
-    local extract_dir="$work_dir/desktop-extract"
-    # Start clean: a shared work dir may hold a previous extraction whose
-    # FIRST-LAUNCH.txt would wrongly mark this build as unsigned.
-    rm -rf "$extract_dir"
-    mkdir -p "$extract_dir"
-    log_info "Extracting desktop app..."
-    if ! ditto -x -k "$archive_file" "$extract_dir"; then
-        log_error "Failed to extract the desktop app archive"
-        return 1
-    fi
-
-    local staged_app="$extract_dir/$DESKTOP_APP_NAME"
-    if [[ ! -f "$staged_app/Contents/Info.plist" || ! -f "$staged_app/Contents/MacOS/vtcode-desktop" ]]; then
-        log_error "Desktop archive is not a valid app bundle"
-        return 1
-    fi
-    install_staged_desktop_app "$staged_app" || return 1
-    # Notarized builds omit FIRST-LAUNCH.txt and need no approval steps.
-    if [[ -f "$extract_dir/FIRST-LAUNCH.txt" ]]; then
-        print_gatekeeper_note
-    fi
-    log_info "Open it anytime with: vtcode desktop"
-    return 0
-}
-
-# One-time macOS security approval for ad hoc builds (mirrors FIRST-LAUNCH.txt).
-# macOS 15+ has no right-click > Open bypass, and Open Anyway only appears for
-# about an hour after a blocked launch; both facts belong in the steps.
-print_gatekeeper_note() {
-    log_warning "ONE-TIME macOS SECURITY STEP REQUIRED. This build is not notarized, so macOS blocks the first launch.\n  1. Open the app from Applications so macOS records the block\n  2. Click Open Anyway in System Settings > Privacy & Security\n  3. Open the app again: vtcode desktop\nOpen Anyway only appears for about an hour after a blocked launch."
-}
-
-# Copy a staged app bundle to the desktop location and verify it. Shared by
-# the prebuilt-asset and from-source install paths. Elevates with sudo when
-# the destination is not user-writable (system-wide /Applications install).
-install_staged_desktop_app() {
-    local staged_app="$1" applications_dir="${DESKTOP_INSTALL_DIR:-$HOME/Applications}"
-    local target="$applications_dir/$DESKTOP_APP_NAME"
-    [[ -w "$applications_dir" ]] || [[ ! -e "$applications_dir" && -w "$(dirname "$applications_dir")" ]] \
-        || DESKTOP_NEEDS_SUDO=1
-    log_info "Installing to $target..."
-    run_desktop_install_step mkdir -p -- "$applications_dir" || return 1
-    # Remove any previous install first so stale bundle files never survive.
-    run_desktop_install_step rm -rf -- "$target" || return 1
-    if ! run_desktop_install_step ditto "$staged_app" "$target"; then
-        log_error "Failed to install the desktop app to $target"
-        return 1
-    fi
-    if [[ ! -f "$target/Contents/Info.plist" || ! -f "$target/Contents/MacOS/vtcode-desktop" ]]; then
-        log_error "Desktop install verification failed: $target is not a valid app bundle"
-        return 1
-    fi
-    log_success "Desktop app installed to $target"
-}
-
-run_desktop_install_step() { if (( DESKTOP_NEEDS_SUDO )); then sudo "$@"; else "$@"; fi; }
-
-# Install at the release tag (prebuilt asset first, from-source fallback). Never prompts.
-install_desktop_app() {
-    local release_tag="$1"
-    local work_dir="$2"
-
-    if ! check_desktop_os; then
-        return 1
-    fi
-
-    local existing
-    if existing=$(find_installed_desktop_app); then
-        log_success "Desktop app already installed at $existing"
-        log_info "Open it with: vtcode desktop"
-        return 0
-    fi
-
-    local desktop_asset
-    if desktop_asset=$(find_desktop_release_asset "$release_tag"); then
-        install_desktop_release_asset "$release_tag" "$desktop_asset" "$work_dir" || return 1
-        return 0
-    fi
-
-    if ! check_desktop_prerequisites; then
-        return 1
-    fi
-
-    log_warning "No prebuilt desktop app found for this host; falling back to a from-source build."
-    log_info "Installing VT Code Desktop ($release_tag)..."
-    log_warning "The desktop build compiles from source and can take several minutes."
-
-    local source_dir="$work_dir/vtcode-desktop-src"
-    log_info "Cloning $REPO at $release_tag..."
-    if ! git clone --depth 1 --branch "$release_tag" "https://github.com/$REPO.git" "$source_dir"; then
-        log_error "Failed to clone $REPO at $release_tag"
-        return 1
-    fi
-
-    local staged_app="$work_dir/$DESKTOP_APP_NAME"
-    log_info "Building and packaging the desktop app (this takes a while)..."
-    if ! bash "$source_dir/scripts/package-desktop-macos.sh" "$staged_app"; then
-        log_error "Desktop packaging failed"
-        return 1
-    fi
-
-    install_staged_desktop_app "$staged_app" || return 1
-    print_gatekeeper_note
-    log_info "After that, open it anytime with: vtcode desktop"
-    return 0
-}
-
-# Read a yes/no answer (0 = yes); $1 prompt, $2 default; stdin wired by caller; empty/EOF takes default.
-ask_yes_no() {
-    local prompt_text="$1" default="$2" reply="" hint="[Y/n]"
-    [[ "$default" == "n" ]] && hint="[y/N]"
-    printf '%s %s ' "$prompt_text" "$hint" >&2
-    IFS= read -r reply || true
-
-    reply=$(printf '%s' "$reply" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
-    [[ -z "$reply" ]] && reply="$default"
-    [[ "$reply" == "y" || "$reply" == "yes" ]]
-}
-
-# Ask yes/no on the best input (stdin TTY, /dev/tty for curl|bash, else default).
-ask_interactive() {
-    if [[ -t 0 ]]; then
-        ask_yes_no "$1" "$2"
-    elif [[ -r /dev/tty && -w /dev/tty ]]; then
-        ask_yes_no "$1" "$2" </dev/tty
-    else
-        [[ "$2" == "y" ]]
-    fi
-}
-
-resolve_desktop_choice() { # 0=install, 1=declined, 2=no prompt needed.
-    [[ "$WITH_DESKTOP" -eq 1 && "$WITH_DESKTOP_EXPLICIT" -eq 0 && "$(uname -s)" == "Darwin" ]] || return 2
-    ! find_installed_desktop_app >/dev/null 2>&1 || return 2
-    ask_interactive "Install the VT Code desktop app?" "y"
-}
-
-resolve_desktop_location() { # Presets and explicit flags skip the question.
-    [[ -z "$DESKTOP_INSTALL_DIR" ]] || return 0
-    DESKTOP_INSTALL_DIR="$HOME/Applications"
-    [[ "$WITH_DESKTOP_EXPLICIT" -eq 0 ]] && ask_interactive "Install for all users (/Applications, may need sudo)?" "n" && DESKTOP_INSTALL_DIR="/Applications" || true
-}
-
-# Install the desktop app when wanted. Explicit --with-desktop fails hard when the
-# app is unavailable; the macOS default stays best-effort so a missing asset or
-# toolchain never breaks the CLI install. Returns nonzero only for a failed explicit request.
-maybe_install_desktop_app() {
-    local release_tag="$1"
-    local work_dir="$2"
-
-    if [[ "$(uname -s)" != "Darwin" ]]; then
-        if [[ "$WITH_DESKTOP_EXPLICIT" -eq 1 ]]; then
-            log_error "--with-desktop requires macOS; the desktop app is not available on this platform."
-            return 1
-        fi
-        return 0
-    fi
-    if install_desktop_app "$release_tag" "$work_dir"; then
-        return 0
-    fi
-    if [[ "$WITH_DESKTOP_EXPLICIT" -eq 1 ]]; then
-        return 1
-    fi
-    log_warning "Continuing without the desktop app (pass --without-desktop to silence this, or re-run with --with-desktop to retry)."
-    return 0
-}
-
 # Check if install directory is in PATH
 check_path() {
     local install_path="$1"
@@ -758,11 +507,6 @@ cleanup() {
 
 # Main installation flow
 main() {
-    if [[ "$WITH_DESKTOP_EXPLICIT" -eq 1 && "$(uname -s)" != "Darwin" ]]; then
-        log_error "--with-desktop requires macOS; the desktop app is not available on this platform."
-        exit 1
-    fi
-
     log_info "VT Code Native Installer"
     echo ""
 
@@ -867,23 +611,6 @@ main() {
         log_warning "Could not verify installation, but binary appears to be installed"
     fi
 
-    local desktop_choice=0; resolve_desktop_choice || desktop_choice=$?
-    if (( desktop_choice == 1 )); then
-        WITH_DESKTOP=0
-        log_info "Skipping the desktop app (re-run with --with-desktop to install it later)."
-    fi
-
-    if [[ "$WITH_DESKTOP" -eq 1 ]]; then
-        echo ""
-        if ! find_installed_desktop_app >/dev/null 2>&1; then
-            resolve_desktop_location
-        fi
-        if ! maybe_install_desktop_app "$release_tag" "$temp_dir"; then
-            log_error "Desktop installation failed, but the CLI is installed and ready at $target_path"
-            exit 1
-        fi
-    fi
-
     echo ""
     log_success "Next steps:"
     log_info "  vtcode init          # scaffold project config and AGENTS.md"
@@ -903,19 +630,11 @@ Usage: ./install.sh [options]
 Options:
   -d, --dir DIR      Installation directory (default: ~/.local/bin)
   --with-completions Install man page and shell completions (bash/zsh/fish)
-  --with-desktop     Install the macOS desktop app without prompting (fails if unavailable)
-  --without-desktop  Skip the macOS desktop app without prompting
   -h, --help         Show this help message
 
-Without either desktop flag, the installer asks when interactive (default:
-install). The app installs from a prebuilt release asset (no toolchain);
-releases without one fall back to a from-source build.
-
 Examples:
-  ./install.sh                           # Install VT Code (asks about the desktop app on macOS)
+  ./install.sh                           # Install VT Code
   ./install.sh --with-completions        # Install with man page and shell completions
-  ./install.sh --with-desktop            # Require the macOS desktop app (fail if unavailable)
-  ./install.sh --without-desktop         # Skip the macOS desktop app
   ./install.sh --dir /usr/local/bin    # Install to /usr/local/bin (may need sudo)
 
 Environment variables:
@@ -941,16 +660,6 @@ while [[ $# -gt 0 ]]; do
             ;;
         --with-completions)
             WITH_COMPLETIONS=1
-            shift
-            ;;
-        --with-desktop)
-            WITH_DESKTOP=1
-            WITH_DESKTOP_EXPLICIT=1
-            shift
-            ;;
-        --without-desktop)
-            WITH_DESKTOP=0
-            WITH_DESKTOP_EXPLICIT=0
             shift
             ;;
         *)

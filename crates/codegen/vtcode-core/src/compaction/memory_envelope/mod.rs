@@ -32,14 +32,17 @@ use crate::llm::provider::{LLMProvider, Message, MessageRole};
 use crate::llm::utils::truncate_to_token_limit;
 use crate::persistent_memory::{GroundedFactRecord, dedup_latest_facts, normalize_whitespace, truncate_for_fact};
 
-pub const MEMORY_ENVELOPE_HEADER: &str = "[Session Memory Envelope]";
-pub const MEMORY_ENVELOPE_SUFFIX: &str = ".memory.json";
+pub(crate) const MEMORY_ENVELOPE_HEADER: &str = "[Session Memory Envelope]";
+pub(crate) const MEMORY_ENVELOPE_SUFFIX: &str = ".memory.json";
 pub const SESSION_MEMORY_ENVELOPE_SCHEMA_VERSION: u32 = 3;
-pub const MEMORY_LIST_LIMIT: usize = 5;
-pub const APPLIED_INTENT_WINDOW: usize = MAX_APPLIED_FOLLOW_UP_INTENT_IDS;
+pub(crate) const MEMORY_LIST_LIMIT: usize = 5;
+pub(crate) const APPLIED_INTENT_WINDOW: usize = MAX_APPLIED_FOLLOW_UP_INTENT_IDS;
 pub const DEDUPED_FILE_READ_NOTE: &str = "Older duplicate file read omitted during local compaction; a newer read of the same target slice is retained later in history.";
 
 mod persistence;
+pub(crate) use persistence::load_latest_memory_envelope;
+pub(crate) use persistence::persist_memory_envelope_async_with_update;
+pub(crate) use persistence::sanitize_session_id;
 #[cfg(test)]
 use persistence::{
     collect_structured_verify_commands, extract_compaction_summary, extract_verification_summary,
@@ -48,9 +51,8 @@ use persistence::{
 pub use persistence::{
     configured_retained_user_messages, default_memory_envelope_path_for_session, has_latest_memory_envelope,
     inject_latest_memory_envelope, insert_memory_envelope_message, latest_memory_envelope_path_for_session,
-    latest_memory_envelope_path_for_session_async, load_latest_memory_envelope, load_latest_memory_envelope_async,
-    local_compaction_config, memory_envelope_file_matches_session, persist_memory_envelope_async,
-    persist_memory_envelope_async_with_update, read_task_tracker_snapshot_async, sanitize_session_id,
+    latest_memory_envelope_path_for_session_async, load_latest_memory_envelope_async, local_compaction_config,
+    memory_envelope_file_matches_session, persist_memory_envelope_async, read_task_tracker_snapshot_async,
     should_persist_memory_envelope, strip_existing_memory_envelope, write_memory_envelope_to_path_async,
 };
 
@@ -682,7 +684,7 @@ pub fn resolve_compaction_threshold(configured_threshold: Option<u64>, context_s
     resolve_compaction_threshold_with_reserve(configured_threshold, context_size, DEFAULT_OUTPUT_RESERVE_TOKENS)
 }
 
-pub fn resolve_compaction_threshold_with_reserve(
+pub(crate) fn resolve_compaction_threshold_with_reserve(
     configured_threshold: Option<u64>,
     context_size: usize,
     reserved_output_tokens: usize,

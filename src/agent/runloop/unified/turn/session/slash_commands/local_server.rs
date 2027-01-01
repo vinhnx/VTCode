@@ -47,17 +47,6 @@ pub(crate) async fn handle_manage_local_server(
                 s.renderer.line(MessageStyle::Info, "")?;
             }
         }
-        LocalServerAction::Guide(provider) => match execute_guide(s, provider).await? {
-            Some(LocalGuideTarget::Desktop) => {
-                if let Err(error) = super::desktop::open_desktop_settings("local-models", s.config.workspace.as_path())
-                {
-                    s.renderer
-                        .line(MessageStyle::Error, &format!("Failed to open Desktop settings: {error:#}"))?;
-                }
-            }
-            Some(LocalGuideTarget::Cli) => run_interactive_local_manager(s).await?,
-            None => {}
-        },
         LocalServerAction::Troubleshoot(provider) => {
             for status in probe(provider).await {
                 let capabilities = local_server::capabilities(status.provider);
@@ -351,91 +340,6 @@ fn render_result(s: &mut Session<'_>, result: Result<String>) -> Result<()> {
         Ok(message) => s.renderer.line(MessageStyle::Info, &message),
         Err(error) => s.renderer.line(MessageStyle::Error, &error.to_string()),
     }
-}
-
-/// Surface the user can continue local-model setup in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LocalGuideTarget {
-    Cli,
-    Desktop,
-}
-
-/// Check the local configuration, explain what is missing, and ask which
-/// surface to continue in. The two routes share one setup source so neither
-/// surface can drift from the other.
-async fn execute_guide(s: &mut Session<'_>, provider: Option<LocalProvider>) -> Result<Option<LocalGuideTarget>> {
-    if !ensure_selection_ui_available(s, "local model setup guide")? {
-        return Ok(None);
-    }
-
-    let statuses = probe(provider).await;
-
-    let mut lines = vec!["Local model configuration:".to_string()];
-    for status in &statuses {
-        let state = if status.running {
-            format!("running at {} with {} model(s)", status.endpoint, status.available_models.len())
-        } else {
-            format!("not running at {} ({})", status.endpoint, status.error.as_deref().unwrap_or("no server"))
-        };
-        lines.push(format!("  {} — {state}", status.provider.display_name()));
-    }
-    lines.push(String::new());
-    lines.push("Setup steps are available in both surfaces:".to_string());
-    lines.push("  CLI:     /local configure [provider]".to_string());
-    lines.push("  Desktop: Settings → Local Models".to_string());
-    lines.push(String::new());
-    lines.push("Where do you want to continue?".to_string());
-
-    // Non-inline terminals cannot answer a list modal; mirror the /local
-    // manager's text fallback instead of waiting on an overlay that can
-    // never receive a submission.
-    if !s.renderer.supports_inline_ui() {
-        for line in &lines {
-            s.renderer.line(MessageStyle::Info, line)?;
-        }
-        s.renderer.line(
-            MessageStyle::Info,
-            "This terminal cannot prompt interactively. Continue with /local configure <provider> here, or open VT Code Desktop → Settings → Local Models.",
-        )?;
-        return Ok(None);
-    }
-
-    let items = vec![
-        ui_list::action(
-            "Configure in this CLI",
-            "Open the interactive /local manager here".to_string(),
-            None,
-            Tone::Accent,
-            Some(InlineListSelection::ConfigAction("local.guide.cli".to_string())),
-        )
-        .with_search_value("cli terminal interactive local manager".to_string()),
-        ui_list::action(
-            "Open Desktop settings",
-            "Open VT Code Desktop at Settings → Local Models".to_string(),
-            None,
-            Tone::Neutral,
-            Some(InlineListSelection::ConfigAction("local.guide.desktop".to_string())),
-        )
-        .with_search_value("desktop settings app gui local models".to_string()),
-    ];
-    s.renderer.show_list_modal("Local Model Setup", lines, items, None, None);
-
-    let target = match wait_for_list_modal_selection(s).await {
-        Some(InlineListSelection::ConfigAction(action)) => match action.as_str() {
-            "local.guide.cli" => Some(LocalGuideTarget::Cli),
-            "local.guide.desktop" => Some(LocalGuideTarget::Desktop),
-            _ => None,
-        },
-        _ => None,
-    };
-    if let Some(target) = target {
-        let label = match target {
-            LocalGuideTarget::Cli => "CLI local manager".to_string(),
-            LocalGuideTarget::Desktop => "Desktop → Settings → Local Models".to_string(),
-        };
-        s.renderer.line(MessageStyle::Info, &format!("Opening {label}"))?;
-    }
-    Ok(target)
 }
 
 // ---------------------------------------------------------------------------

@@ -10,8 +10,6 @@ pub(super) async fn process_submitted_input(
     mut submitted_input: SubmittedInput,
     process_slash_commands: bool,
 ) -> Result<Option<InteractionOutcome>> {
-    s.input_status_state.submission_open = true;
-    s.handle.set_submission_phase(SubmissionPhase::Accepted);
     let mut input_owned = submitted_input.text.clone();
 
     if submitted_input.is_empty() {

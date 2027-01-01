@@ -14,8 +14,7 @@
 //     "crates": ["vtcode-core", "vtcode"],
 //     "scope_paths": ["crates/codegen/vtcode-core/Cargo.toml"],  // optional
 //     "publish_dry_run": true,  // default true: cargo publish --dry-run per crate
-//     "headless": true,         // default true: vtcode-acp headless contract
-//     "desktop_gate": false     // default false: slow GPUI desktop check (CI covers it)
+//     "headless": true          // default true: vtcode-acp headless contract
 //   }
 //
 // Returns a parent report: {status, verdict, task, crates, implementation,
@@ -33,7 +32,6 @@ export default async function workflow(host) {
     : [];
   const wantPublish = args.publish_dry_run !== false;
   const wantHeadless = args.headless !== false;
-  const wantDesktop = args.desktop_gate === true;
 
   const evidenceSchema = {
     type: "object",
@@ -146,15 +144,6 @@ export default async function workflow(host) {
         "For each crate, run standalone: cargo publish --dry-run -p <crate>",
         "This rebuilds the packaged tarball exactly like `cargo publish` verification; it catches missing files and feature mistakes that workspace builds mask.",
         "Evidence schema: complete=true only if every crate verifies; evidence holds one line per crate with the result; unresolved holds failures with the first error line.",
-      ].join("\n"),
-    });
-  }
-  if (wantDesktop) {
-    verifyRequests.push({
-      label: "desktop-gate",
-      input: [
-        "Run the desktop CI gate (slow GPUI build): cargo check --locked -p vtcode-desktop -p vtcode-desktop-protocol -p vtcode",
-        "Evidence schema: complete=true only on exit 0; evidence holds the result line; unresolved describes any failure.",
       ].join("\n"),
     });
   }

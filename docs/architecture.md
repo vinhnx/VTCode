@@ -233,7 +233,6 @@ New reusable logic belongs in an existing small crate (or a new one) rather than
 | `vtcode-diff`               | Bounded structured diffs and renderer-neutral preview rows.                                 |
 | `vtcode-webmcp`             | Authenticated browser editor bridge, pairing, event replay, and bounded workspace adapter.  |
 | `vtcode-computer-use`      | Computer-use action types and turn-local driver lifecycle.                                  |
-| `vtcode-browser-policy`     | Page and network egress policy for the desktop browser (non-publishable).                  |
 | `vtcode-commons`            | Shared utilities.                                                                           |
 | `vtcode-macros`             | Procedural macros.                                                                          |
 | `vtcode-threads`            | Thread identifiers and lifecycle types.                                                     |
@@ -246,8 +245,6 @@ New reusable logic belongs in an existing small crate (or a new one) rather than
 | `vtcode-safety`             | Command safety detection, execution policies, sandboxing.                                   |
 | `vtcode-a2a`                | Agent2Agent (A2A) protocol client and server.                                               |
 | `vtcode-mcp`                | Model Context Protocol client, provider connections, tool discovery.                        |
-| `vtcode-desktop-protocol`   | Versioned JSON-RPC protocol shared by desktop hosts.                                        |
-| `vtcode-desktop`            | Local macOS desktop workspace (non-publishable GPUI app).                                   |
 | `xtask`                     | Release packaging automation.                                                               |
 
 <!-- markdownlint-enable MD060 -->

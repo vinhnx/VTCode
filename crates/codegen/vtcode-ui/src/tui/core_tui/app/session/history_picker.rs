@@ -145,8 +145,8 @@ impl HistoryPickerState {
     /// Update the search query and filter matches.
     ///
     /// Merges in-memory session history with archived prompts from previous
-    /// sessions, then delegates ranking to the shared
-    /// [`rank_prompt_history`] so the CLI and desktop find the same prompts.
+    /// sessions, then delegates ranking to
+    /// [`rank_prompt_history`].
     /// Both sources are fed newest-first: live entries, then scoped archives.
     pub(crate) fn update_search(&mut self, history: &[(String, Vec<ContentPart>, DateTime<Utc>)]) {
         let now = Utc::now();

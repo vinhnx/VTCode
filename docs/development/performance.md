@@ -114,25 +114,6 @@ Keep streaming payloads as borrowed SSE text until a consumer needs an owned pay
 now avoids the old `Value -> JSON -> Value` round trip; common text, reasoning, tool, and lifecycle events use typed
 decoding, with full payload materialization reserved for completion and compatibility fallbacks.
 
-The desktop transport applies the same rule at the JSON-RPC boundary. The client decodes notification frames in one
-pass — `params` deserialize straight into their typed payloads because writers emit `method` before `params` — with
-DOM conversion kept only for responses (whose `result` stays a `Value` by contract) and params-first fallback frames.
-Requests serialize through a borrowed envelope instead of cloning `params` into a fresh DOM, and the frame-size
-preflight counts bytes through an aborting writer rather than materializing the whole frame. Server-side thread-event
-publication takes the matching fast path: the frame serializes once, typed, and travels the notification channel as
-bytes (`OutboundNotification::Frame`, generation beside the frame instead of a DOM tag), so neither
-publish nor write builds a `Value`. Oversized frames fall back to the tagged `Value` path so the writer keeps its
-fail-closed behavior for them; the fallback is pinned by
-`thread_event_frames_are_pre_serialized_and_oversized_fall_back`. On the render side, the transcript markdown style
-is cached by a fingerprint of every theme input its builders read (base-theme tokens plus component colors and mono
-metrics), and expanded tool rows check the revision-keyed tail cache before cloning their output text.
-
-Growing assistant and reasoning text does not wait for the persisted snapshots, whose growth throttle leaves gaps of up
-to seconds in long answers. The server sends `item/textDelta` suffixes merged over 40 ms, and reduces a snapshot that
-only extends delivered text to its new suffix. Judge changes to this path with the
-[desktop transport replay](../../scripts/perf/README.md#desktop-transport-replay): text latency, update gaps, and wire
-bytes must be read together, because a shorter merge window buys latency with frames and CPU.
-
 Session-log index rebuilds have an even narrower requirement: they need the versioned envelope and `event.type`, not the
 full event payload. The rebuild path therefore skips nested payload materialization, while turn reconstruction continues
 to use the canonical `VersionedThreadEvent` decoder.
@@ -586,25 +567,6 @@ The trace is silent when unset and reports only duration records for bootstrap, 
 validation, authentication, session setup, and first UI render. It is initialized before tracing is configured so early
 startup work is observable without adding work to normal launches.
 
-The desktop app reports the same way: launch phases (`desktop_preferences_and_localization`, `desktop_kit_init`,
-`desktop_chrome`, `desktop_window_open`) plus a one-line summary at window open, with backend/session readiness as
-later individual signals (`desktop_backend_ready` and `desktop_session_ready` milestones, `desktop_session_decode`
-phase) since welcome-screen launches may never reach them:
-
-```bash
-VTCODE_STARTUP_TRACE=1 ./target/release/vtcode-desktop
-```
-
-The desktop service answers `desktop/initialize` before it fetches release notes or counts prompt tokens. Only
-`update/status` waits for the release notes. Keep network requests and the tokenizer vocabulary off that path.
-
-Desktop shows the regular window while the backend connects. Measure window open, backend handshake, and restored
-session readiness independently. Installed-app discovery runs once per window, in the background when Settings
-first opens. Restoring the first recent workspace only writes preferences if the saved list or permissions need repair.
-The workspace file scan feeds composer suggestions without allocating inspector tree rows until the Files tab opens.
-Launch reconciles the macOS login item in the background so ServiceManagement IPC stays off the window-open path.
-Cold CLI handoffs validate the workspace once in the existing background selection task.
-
 ### Patterns that pay off on the startup path
 
 - **Join independent disk I/O.** `initialize_dot_folder`, `init_global_guardian`, `determine_theme`, and
@@ -675,12 +637,7 @@ macOS release scripts and `.cargo/config.toml` also apply
 `-Wl,-dead_strip`. Verify the effective profile and the measured binary size before attributing a result to Rust startup
 code; a debug binary is not a valid proxy for the shipped launch path.
 
-`[profile.release.package]` lists the exceptions. The GPUI rendering, layout, and text crates build at
-`opt-level = 3`, because GPUI lays out and paints on the UI thread every frame. With fat LTO, the headless streaming
-probe's median frame fell from 7.8 to 4.8 ms for a 2 KB message, 12.6 to 7.8 ms at 8 KB, 12.7 to 10.8 ms at 32 KB, and
-31.8 to 18.9 ms at 128 KB. The desktop binary grew from 18 to 25 MB. The `vtcode` binary links none of these crates.
-
-`vtcode-ui`, `regex-automata`, and `pulldown-cmark` also build at `opt-level = 3`, because the CLI re-renders the growing
+`[profile.release.package]` lists the exceptions: `vtcode-ui`, `regex-automata`, and `pulldown-cmark` build at `opt-level = 3`, because the CLI re-renders the growing
 message on every streamed update. In four alternating `responsiveness.py --restored` rounds, CPU during the stream fell
 from about 2,140 to 1,270 ms and the worst draw from 15.7 to 10.9 ms. The binary grew from 31.5 to 32.7 MB with no slower
 startup. Judge a hot path in these crates with a release binary: a scan that wins in the `opt-level = 3` bench profile can

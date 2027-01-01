@@ -120,7 +120,7 @@ fn communication_style_defaults_to_balanced_and_parses_all_levels() {
         ("balanced", CommunicationStyle::Balanced),
         ("quiet", CommunicationStyle::Quiet),
         ("verbose", CommunicationStyle::Verbose),
-        ("future-level", CommunicationStyle::Unknown),
+        ("future-level", CommunicationStyle::Balanced),
     ] {
         let parsed: UiConfig = toml::from_str(&format!("communication_style = \"{text}\"")).expect("style parses");
         assert_eq!(parsed.communication_style, expected, "parse {text:?}");
@@ -374,10 +374,9 @@ fn app_icon_defaults_to_dynamic_and_parses_each_variant() {
 }
 
 #[test]
-fn app_icon_unknown_value_parses_to_unknown_without_failing_load() {
+fn app_icon_unknown_value_reads_as_dynamic() {
     use vtcode_commons::ui_protocol::AppIconPreference;
 
     let parsed: UiConfig = toml::from_str("app_icon = \"holographic\"").unwrap();
-    assert_eq!(parsed.app_icon, AppIconPreference::Unknown);
-    assert_eq!(parsed.app_icon.id(), "dynamic");
+    assert_eq!(parsed.app_icon, AppIconPreference::Dynamic);
 }

@@ -9,7 +9,6 @@ VT Code ecosystem.
 | --------------------- | ----- | ------- | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Core CLI              | Yes   | Yes     | Yes      | No      | Full terminal agent support                                                                                                                                                              |
 | TUI Interface         | Yes   | Yes     | Yes      | No      | Requires crossterm                                                                                                                                                                       |
-| Desktop Workspace     | No    | Partial | No       | No      | Local GPUI app for macOS 15+ (Apple Silicon or Intel); ad hoc signed only, no Developer ID trust or notarization; [requirements](./development/desktop-workspace.md#system-requirements) |
 | Keyring Auth          | Yes   | Yes     | Yes      | No      | OS-specific backends                                                                                                                                                                     |
 | MCP Protocol          | Yes   | Yes     | Yes      | No      | Model Context Protocol                                                                                                                                                                   |
 | ACP Client            | Yes   | Yes     | Yes      | Partial | Agent Client Protocol                                                                                                                                                                    |
@@ -53,8 +52,6 @@ it.
 | `vtcode-threads`            | 0.192.3  | 1.100.1 | 2024    | Yes       | Thread identifiers and lifecycle types                     |
 | `vtcode-ui`                 | 0.192.3  | 1.100.1 | 2024    | Yes       | TUI framework                                              |
 | `vtcode-tui-runtime`        | 0.192.3  | 1.100.1 | 2024    | Yes       | TUI/ANSI rendering stack extracted from vtcode-core        |
-| `vtcode-desktop`            | 0.192.3  | 1.100.1 | 2024    | No        | macOS GPUI app (publish=false)                             |
-| `vtcode-desktop-protocol`   | 0.192.3  | 1.100.1 | 2024    | Yes       | Desktop JSON-RPC contract (required by the vtcode binary)  |
 | `vtcode-utility-tool-specs` | 0.192.3  | 1.100.1 | 2024    | Yes       | Tool schemas                                               |
 | `vtcode-safety`             | 0.192.3  | 1.100.1 | 2024    | Yes       | Command safety and sandboxing                              |
 | `vtcode-a2a`                | 0.192.3  | 1.100.1 | 2024    | Yes       | Agent2Agent (A2A) protocol client and server               |
@@ -88,7 +85,6 @@ it.
 | File Permissions      | Yes     | `libc`                 | Unix permission model                                                                                                                 |
 | Signal Handling       | Yes     | `signal-hook`          | POSIX signals                                                                                                                         |
 | Touch ID Auth         | No      | -                      | Not yet implemented                                                                                                                   |
-| Desktop Workspace     | Partial | GPUI Kit               | Local app build on macOS 15+; ad hoc signing, no notarization; [requirements](./development/desktop-workspace.md#system-requirements) |
 
 ### Windows
 
@@ -224,8 +220,7 @@ cargo build --target x86_64-pc-windows-msvc
 cargo build --target x86_64-pc-windows-gnu
 
 # No wasm32 build of the vtcode binary is supported. The browser client is a
-# separate Vite/TypeScript app under apps/webmcp; GPUI has no web build in
-# this repo (the desktop app is macOS-only).
+# separate Vite/TypeScript app under apps/webmcp.
 ```
 
 ### Check Feature Compatibility

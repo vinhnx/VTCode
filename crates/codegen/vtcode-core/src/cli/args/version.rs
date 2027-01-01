@@ -18,7 +18,7 @@ pub(super) fn parse_workspace_directory(raw: &str) -> Result<PathBuf, String> {
 /// bare crate version). The stamp is a parameter — not `option_env!` — because
 /// `cargo:rustc-env` never crosses package boundaries, so only the root crate
 /// can read what its own build script sets. Keep the stamp to a single token:
-/// the desktop updater parses this first line strictly.
+/// scripts parse this first line strictly.
 pub fn long_version(git_info: &str) -> String {
     let path_diagnostics = match vtcode_commons::VtCodePaths::resolve() {
         Ok(paths) => format!(

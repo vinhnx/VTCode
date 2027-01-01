@@ -115,7 +115,8 @@ below based on the topic area.
 
 - **File**: `docs/development/allocator_memory.md`
   - **Content**: Allocator & Memory Behavior
-  - **Topics**: The problem, Allocator selection, Desktop app, Cross-thread allocation cost, Memory-bounding caveats
+  - **Topics**: The problem, Allocator selection, Cross-thread allocation cost, Memory-bounding caveats, Allocation
+    throughput trade-off (measured)
   - **User Questions**: "What can you tell me about Allocator & Memory Behavior?", "How does The problem work?", "How
     does Allocator selection work?"
 
@@ -237,46 +238,6 @@ below based on the topic area.
   - **User Questions**: "What can you tell me about Desire Paths in VT Code?", "How does Philosophy work?", "How does
     Current Paved Paths work?"
 
-- **File**: `docs/development/desktop-design-system.md`
-  - **Content**: Desktop Design System
-  - **Topics**: Start from the spine, Window shell widths, Layers and labels, Composer box, Transcript disclosure rows
-  - **User Questions**: "What can you tell me about Desktop Design System?", "How does Start from the spine work?", "How
-    does Window shell widths work?"
-
-- **File**: `docs/development/desktop-browser.md`
-  - **Content**: Desktop browser
-  - **Topics**: Browse, The small window, The agent on a page, Limits to know about, How it is guarded
-  - **User Questions**: "What can you tell me about Desktop browser?", "How does Browse work?", "How does The small
-    window work?"
-
-- **File**: `docs/development/desktop-component-review.md`
-  - **Content**: Desktop component review
-  - **User Questions**: "What can you tell me about Desktop component review?"
-
-- **File**: `docs/development/desktop-shell-and-icons.md`
-  - **Content**: Desktop shell and app icon
-  - **Topics**: Concept workspace layout
-  - **User Questions**: "What can you tell me about Desktop shell and app icon?", "How does Concept workspace layout
-    work?"
-
-- **File**: `docs/development/desktop-side-pane.md`
-  - **Content**: Desktop side pane
-  - **User Questions**: "What can you tell me about Desktop side pane?"
-
-- **File**: `docs/development/desktop-terminal.md`
-  - **Content**: Desktop terminal
-  - **Topics**: Open and close, Which shell, Commands from the conversation and Settings, Terminal text in a message,
-    Keys
-  - **User Questions**: "What can you tell me about Desktop terminal?", "How does Open and close work?", "How does Which
-    shell work?"
-
-- **File**: `docs/development/desktop-shortcut-parity.md`
-  - **Content**: Desktop⇄CLI Shortcut Parity Matrix
-  - **Topics**: Dispatch rules (verified against vendored source), Kit-native input keys (macOS, `Input` context),
-    Parity matrix, Shipped in this increment, Remaining gaps (ranked)
-  - **User Questions**: "What can you tell me about Desktop⇄CLI Shortcut Parity Matrix?", "How does Dispatch rules
-    (verified against vendored source) work?", "How does Kit-native input keys (macOS, `Input` context) work?"
-
 - **File**: `docs/development/README.md`
   - **Content**: Development Guide
   - **Topics**: Getting Started, Security and Execution, Performance and Reliability, Model Management, Maintenance
@@ -292,10 +253,9 @@ below based on the topic area.
 
 - **File**: `docs/development/diff-preview.md`
   - **Content**: Diff Preview Architecture
-  - **Topics**: Semantics shared with the desktop, Turn aggregation, event fields, and themes, Readability: wrap and
-    expand
-  - **User Questions**: "What can you tell me about Diff Preview Architecture?", "How does Semantics shared with the
-    desktop work?", "How does Turn aggregation, event fields, and themes work?"
+  - **Topics**: Turn aggregation, event fields, and themes, Readability: wrap and expand
+  - **User Questions**: "What can you tell me about Diff Preview Architecture?", "How does Turn aggregation, event
+    fields, and themes work?", "How does Readability: wrap and expand work?"
 
 - **File**: `docs/development/web-search.md`
   - **Content**: DuckDuckGo web search integration
@@ -349,17 +309,6 @@ below based on the topic area.
   - **Content**: Fuzzing Guide
   - **Topics**: Scope, Oracles, Fuzzer-first fixes, Fuzz script, Basic Commands
   - **User Questions**: "What can you tell me about Fuzzing Guide?", "How does Scope work?", "How does Oracles work?"
-
-- **File**: `docs/development/desktop-gpui-kit-review.md`
-  - **Content**: GPUI Kit desktop guide review
-  - **Topics**: Scope and method, Confirmed findings and changes, Guide coverage and application decisions, Component
-    catalog review, Verification boundaries
-  - **User Questions**: "What can you tell me about GPUI Kit desktop guide review?", "How does Scope and method work?",
-    "How does Confirmed findings and changes work?"
-
-- **File**: `docs/development/desktop-git-review.md`
-  - **Content**: Git Working-Tree Review
-  - **User Questions**: "What can you tell me about Git Working-Tree Review?"
 
 - **File**: `docs/development/hypothesis-revision-validation.md`
   - **Content**: Hypothesis revision validation
@@ -576,10 +525,10 @@ below based on the topic area.
 
 - **File**: `docs/development/tool-summary-display.md`
   - **Content**: Tool Summary Display
-  - **Topics**: Desktop parity, Live activity shimmer, Exec-session calls (`write_stdin` and the session readers),
-    Model-visible tool output budget, Guardrails quick reference
-  - **User Questions**: "What can you tell me about Tool Summary Display?", "How does Desktop parity work?", "How does
-    Live activity shimmer work?"
+  - **Topics**: Live activity shimmer, Exec-session calls (`write_stdin` and the session readers), Model-visible tool
+    output budget, Guardrails quick reference
+  - **User Questions**: "What can you tell me about Tool Summary Display?", "How does Live activity shimmer work?", "How
+    does Exec-session calls (`write_stdin` and the session readers) work?"
 
 - **File**: `docs/development/tool-execution-pipeline.md`
   - **Content**: Tool execution pipeline ownership
@@ -620,13 +569,6 @@ below based on the topic area.
     2026-10-17, Listing draft, Draft review cases
   - **User Questions**: "What can you tell me about VT Code Companion submission preparation?", "How does Can this be
     submitted now? work?", "How does Practical GitHub and GitHub Pages preparation work?"
-
-- **File**: `docs/development/desktop-workspace.md`
-  - **Content**: VT Code Desktop Workspace
-  - **Topics**: System requirements, Download a release build, Build and launch, Runtime and session behavior, UI quick
-    reference
-  - **User Questions**: "What can you tell me about VT Code Desktop Workspace?", "How does System requirements work?",
-    "How does Download a release build work?"
 
 - **File**: `docs/development/execution_policy.md`
   - **Content**: VT Code Execution Policy
@@ -1305,9 +1247,9 @@ below based on the topic area.
 
 - **File**: `docs/installation/README.md`
   - **Content**: Installation Guide
-  - **Topics**: Quick Install, Desktop App (macOS 15+), Supported AI Providers, Troubleshooting, Uninstall
+  - **Topics**: Quick Install, Supported AI Providers, Troubleshooting, Uninstall, Additional Resources
   - **User Questions**: "What can you tell me about Installation Guide?", "How does Quick Install work?", "How does
-    Desktop App (macOS 15+) work?"
+    Supported AI Providers work?"
 
 - **File**: `docs/installation/developers.md`
   - **Content**: Installer Development Guide
@@ -1355,9 +1297,9 @@ below based on the topic area.
 
 - **File**: `docs/installation/quick_reference.md`
   - **Content**: Quick Reference
-  - **Topics**: Install, Desktop App (macOS 15+), Uninstall, Verify, Post-quantum TLS
-  - **User Questions**: "What can you tell me about Quick Reference?", "How does Install work?", "How does Desktop App
-    (macOS 15+) work?"
+  - **Topics**: Install, Uninstall, Verify, Post-quantum TLS, Troubleshooting
+  - **User Questions**: "What can you tell me about Quick Reference?", "How does Install work?", "How does Uninstall
+    work?"
 
 - **File**: `docs/styling/quick-reference.md`
   - **Content**: Quick Reference: Anstyle Crates
@@ -1498,12 +1440,6 @@ below based on the topic area.
   - **Topics**: Module map, Rules, Workflows, Gotchas, Verification failure signal
   - **User Questions**: "What can you tell me about vtcode-core maintainer notes?", "How does Module map work?", "How
     does Rules work?"
-
-- **File**: `docs/development/maintainer-notes/vtcode-desktop.md`
-  - **Content**: vtcode-desktop maintainer notes
-  - **Topics**: Hard rules, Best practice, Button roles, Typography & accessibility, Gotchas
-  - **User Questions**: "What can you tell me about vtcode-desktop maintainer notes?", "How does Hard rules work?", "How
-    does Best practice work?"
 
 - **File**: `docs/development/maintainer-notes/vtcode-eval.md`
   - **Content**: vtcode-eval maintainer notes

@@ -18,8 +18,8 @@ use vtcode_commons::provider::ExternalAcpPresetId;
 /// (elicitation, `fs/*`, `terminal/*`). Flipping a preset to `Supported`
 /// requires a real-binary turn pass, a per-preset legal audit (plan §2.7),
 /// the gated-presets test update, and an explicit user decision. Flipping
-/// one back to `Deferred` reactivates every refusal path (launch, picker,
-/// Desktop) from this one field.
+/// one back to `Deferred` reactivates every refusal path (launch and
+/// picker) from this one field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PresetStatus {
     /// The preset passed its spike/smoke gate and can run.

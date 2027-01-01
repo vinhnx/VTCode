@@ -24,9 +24,7 @@ environments we test and the gaps we know about instead.
 - Default minimum contrast is WCAG AA 4.5:1 (`ui.minimum_contrast = 4.5`). WCAG AAA 7.0 is supported via
   `minimum_contrast = 7.0`. See [Terminal Color Guidelines](../docs/guides/color_guidelines.md).
 - `ui.high_contrast_mode = true` (or `VTCODE_HIGH_CONTRAST=1`) raises the effective floor to 7.0:1 in the TUI without
-  rewriting a saved `minimum_contrast`. The desktop app does not read this setting; it has its own independent
-  Settings → Accessibility → High contrast switch, which drives the palette to maximum contrast and restores the
-  previous slider value when switched off.
+  rewriting a saved `minimum_contrast`.
 - Theme contrast is validated at startup with warnings, and every built-in theme is gated to meet the AA floor
   (`cargo nextest run -p vtcode-ui -E 'test(theme)'`).
 - `NO_COLOR=1` and `vtcode --no-color` suppress ANSI color; `ui.safe_colors_only` restricts output to the 11 portable
@@ -82,7 +80,7 @@ in the same search show what has already been fixed.
 1. Open an [accessibility barrier report](https://github.com/vinhnx/VTCode/issues/new?template=accessibility_report.yml).
    It requests the `accessibility` and `bug` labels. A [general bug report](https://github.com/vinhnx/VTCode/issues/new?template=bug_report.yml)
    with `[a11y]` in the title works too.
-2. Include whatever context you can: the task you were doing, the surface (TUI, headless command, desktop app, or
+2. Include whatever context you can: the task you were doing, the surface (TUI, headless command, or
    docs), what you expected and what actually happened, your OS, terminal, and any assistive technology in use.
    Screenshots, recordings, and logs are optional — you do not need to disclose a disability or prove a barrier to
    report it.
@@ -109,7 +107,7 @@ or clearly scoped out with a documented reason.
 - Test TUI changes with `VTCODE_REDUCE_MOTION=1`, `VTCODE_SCREEN_READER=1`, `VTCODE_HIGH_CONTRAST=1`, `NO_COLOR=1`, and
   a light and a dark theme before opening a PR, and run `./scripts/check-dev.sh` plus
   `cargo nextest run -p vtcode-ui -E 'test(theme)'`. `python3 scripts/check_accessibility.py` guards the documented
-  switch contract, the reporting path, and desktop locale parity.
+  switch contract and the reporting path.
 - The same expectations apply to coding agents. `AGENTS.md` carries the accessibility rules for automated changes,
   and agent-authored PRs are held to the same checks as human PRs.
 - When a change affects prompts or terminal output, show the rendered result under the relevant switches

@@ -112,7 +112,7 @@ pub fn file_change_completed_event(
                 diff_incomplete: diff_incomplete.then_some(true),
                 changes,
                 status: PatchApplyStatus::Completed,
-                // Byte fidelity required: desktop undo reverse-applies this
+                // Byte fidelity required: consumers reverse-apply this
                 // diff to restore files, so secret redaction here would
                 // corrupt restores. Diffs persist locally (0600) only.
                 unified_diff: (!diffs.is_empty()).then(|| diffs.join("\n")),

@@ -95,7 +95,7 @@ impl LLMProvider for ScriptedProvider {
 fn summary() -> ComputerBatchSummary {
     ComputerBatchSummary {
         task: "verify the login form submits".to_string(),
-        target: ComputerUseTarget::Browser { build_dir: PathBuf::from("/approved/build") },
+        target: PathBuf::from("/approved/build"),
         recipient: "gpt-6-luna (openai)".to_string(),
         action_kinds: vec!["click".to_string(), "type".to_string()],
         action_count: 2,
