@@ -26,7 +26,7 @@ async fn first_request_payload_census() {
     backing.add_tool_definition(named_tool("exec_command")).await;
     backing.add_tool_definition(named_tool("apply_patch")).await;
     backing.add_tool_definition(named_tool("write_stdin")).await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.context_manager.set_base_system_prompt(base);
     ctx.working_history.push(uni::Message::user("hello".to_string()));
     let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
@@ -39,7 +39,7 @@ async fn first_request_payload_census() {
         .first_call_composition()
         .expect("first build must capture composition");
     let system_text = system_prompt_text(&built.request);
-    let wire_tools = built.request.tools.as_deref().map(Vec::as_slice).unwrap_or(&[]);
+    let wire_tools = built.request.tools.as_deref().map_or_default(Vec::as_slice);
     assert_eq!(composition.on_wire_tools, wire_tools.len(), "metric must match wire tools");
     assert_eq!(composition.on_wire_tools, 3, "fixture wires all three stub tools");
     assert!(composition.system_prompt_tokens > 0, "system part must be non-zero");

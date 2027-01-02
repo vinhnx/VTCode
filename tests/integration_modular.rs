@@ -12,13 +12,10 @@ use std::str::FromStr;
 use std::sync::Arc;
 use vtcode_commons::paths::WorkspacePaths;
 use vtcode_core::{
-    code::code_completion::{CompletionContext, CompletionEngine},
-    code::code_quality::{FormattingOrchestrator, LintingOrchestrator, QualityMetrics},
     config::{
         ConfigManager, ToolPolicy, VTCodeConfig,
         defaults::{self, ConfigDefaultsProvider},
     },
-    gemini::ClientConfig,
     models::Provider,
 };
 
@@ -59,20 +56,6 @@ impl ConfigDefaultsProvider for NoHomeDefaults {
 }
 
 #[test]
-fn test_gemini_module_integration() {
-    // Test that we can create a Gemini client with different configurations
-    let default_config = ClientConfig::default();
-    assert_eq!(default_config.user_agent, "vtcode/1.0.0");
-
-    // Test different client configurations
-    let high_throughput_config = ClientConfig::high_throughput();
-    assert_eq!(high_throughput_config.pool_max_idle_per_host, 20);
-
-    let low_memory_config = ClientConfig::low_memory();
-    assert_eq!(low_memory_config.pool_max_idle_per_host, 3);
-}
-
-#[test]
 fn test_config_module_integration() {
     // Test that we can create and use configurations
     let config = VTCodeConfig::default();
@@ -96,46 +79,4 @@ fn test_config_module_integration() {
         "unexpected provider '{}' in loaded config",
         provider_name
     );
-}
-
-#[test]
-fn test_code_completion_integration() {
-    // Test that we can create completion engine and context
-    let _engine = CompletionEngine::new();
-
-    let context = CompletionContext::new(10, 5, "fn test".to_string(), "rust".to_string());
-
-    assert!(context.is_completion_suitable());
-    assert_eq!(context.language, "rust");
-}
-
-#[test]
-fn test_code_quality_integration() {
-    // Test that we can create orchestrators
-    let _formatting = FormattingOrchestrator::new();
-    let _linting = LintingOrchestrator::new();
-
-    // Test quality metrics
-    let metrics = QualityMetrics {
-        total_files: 10,
-        formatted_files: 8,
-        lint_errors: 2,
-        ..Default::default()
-    };
-
-    let score = metrics.quality_score();
-    assert!(score > 0.0 && score <= 100.0);
-}
-
-#[test]
-fn test_backward_compatibility() {
-    // Test that all the old import patterns still work
-    use vtcode_core::code::code_completion::CompletionEngine;
-    use vtcode_core::code::code_quality::FormattingOrchestrator;
-    use vtcode_core::config::VTCodeConfig;
-
-    // These should all compile and work as before
-    let _config = VTCodeConfig::default();
-    let _engine = CompletionEngine::new();
-    let _formatter = FormattingOrchestrator::new();
 }

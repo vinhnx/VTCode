@@ -290,22 +290,16 @@ fn waiting_for_approval_progress_marks_title_attention() {
 fn approval_modal_requires_attention_but_pickers_do_not() {
     let mut approval = session_for_title_tests();
     approval.set_workspace_root(Some(std::path::PathBuf::from("/tmp/demo-project")));
-    approval.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::List(ListOverlayRequest {
-            title: "VT Code approval required".to_string(),
-            lines: vec!["Allow this edit".to_string()],
-            footer_hint: None,
-            items: vec![InlineListItem {
-                title: "Approve".to_string(),
-                selection: Some(InlineListSelection::SlashCommand("approve".to_string())),
-                ..Default::default()
-            }],
-            selected: None,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-        })),
-    });
+    approval.show_blocking_overlay(OverlayRequest::List(ListOverlayRequest {
+        title: "VT Code approval required".to_string(),
+        lines: vec!["Allow this edit".to_string()],
+        items: vec![InlineListItem {
+            title: "Approve".to_string(),
+            selection: Some(InlineListSelection::SlashCommand("approve".to_string())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }));
     assert!(approval.title_attention_required());
     assert!(
         approval.render_terminal_title().expect("approval title").contains('!'),
@@ -314,22 +308,16 @@ fn approval_modal_requires_attention_but_pickers_do_not() {
 
     let mut picker = session_for_title_tests();
     picker.set_workspace_root(Some(std::path::PathBuf::from("/tmp/demo-project")));
-    picker.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::List(ListOverlayRequest {
-            title: "Terminal title setup".to_string(),
-            lines: vec!["Choose items".to_string()],
-            footer_hint: None,
-            items: vec![InlineListItem {
-                title: "Save".to_string(),
-                selection: Some(InlineListSelection::SlashCommand("save".to_string())),
-                ..Default::default()
-            }],
-            selected: None,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-        })),
-    });
+    picker.show_blocking_overlay(OverlayRequest::List(ListOverlayRequest {
+        title: "Terminal title setup".to_string(),
+        lines: vec!["Choose items".to_string()],
+        items: vec![InlineListItem {
+            title: "Save".to_string(),
+            selection: Some(InlineListSelection::SlashCommand("save".to_string())),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }));
     assert!(!picker.title_attention_required(), "configuring the title must not flag action required at itself");
     assert_ne!(picker.terminal_title_status(), TerminalTitleStatus::ActionRequired);
 }
@@ -341,29 +329,22 @@ fn typed_approval_selections_flag_attention_despite_other_titles() {
     // HITL selections must be authoritative for the `!` spinner value.
     let mut session = session_for_title_tests();
     session.set_workspace_root(Some(std::path::PathBuf::from("/tmp/demo-project")));
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::List(ListOverlayRequest {
-            title: "Would you like to run the following command?".to_string(),
-            lines: Vec::new(),
-            footer_hint: None,
-            items: vec![
-                InlineListItem {
-                    title: "Yes".to_string(),
-                    selection: Some(InlineListSelection::ToolApproval(true)),
-                    ..Default::default()
-                },
-                InlineListItem {
-                    title: "No".to_string(),
-                    selection: Some(InlineListSelection::ToolApprovalDenyOnce),
-                    ..Default::default()
-                },
-            ],
-            selected: None,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-        })),
-    });
+    session.show_blocking_overlay(OverlayRequest::List(ListOverlayRequest {
+        title: "Would you like to run the following command?".to_string(),
+        items: vec![
+            InlineListItem {
+                title: "Yes".to_string(),
+                selection: Some(InlineListSelection::ToolApproval(true)),
+                ..Default::default()
+            },
+            InlineListItem {
+                title: "No".to_string(),
+                selection: Some(InlineListSelection::ToolApprovalDenyOnce),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }));
 
     assert!(
         session.title_attention_required(),

@@ -51,7 +51,7 @@ fn resolve_inherit_model(
         return Ok(model);
     }
     if parent_provider.eq_ignore_ascii_case("copilot") {
-        let fallback = ModelId::default_orchestrator_for_provider(Provider::Copilot);
+        let fallback = ModelId::CopilotAuto;
         tracing::warn!(
             agent_name,
             parent_model = parent_model.trim(),
@@ -137,7 +137,7 @@ fn parse_model_or_custom(sources: &RuntimeModelSources<'_>, model: &str, provide
 
     // Local providers expose arbitrary runtime model identifiers that cannot be
     // validated against the built-in catalog; honor them as custom models.
-    if let Some(provider) = hinted_provider.filter(|provider| provider.is_local()) {
+    if let Some(provider) = hinted_provider.filter(Provider::is_local) {
         return Ok(ModelId::Custom(provider.to_string(), trimmed.to_string()));
     }
 
@@ -216,9 +216,8 @@ fn resolve_lightweight_model(
         tracing::warn!(
             agent_name,
             configured_model = configured,
-            active_provider = active_provider
-                .map(|provider| provider.to_string())
-                .unwrap_or_else(|| parent_provider.to_string()),
+            active_provider =
+                active_provider.map_or_else(|| parent_provider.to_string(), |provider| provider.to_string()),
             "Ignoring cross-provider lightweight subagent model; using same-provider automatic route"
         );
         auto_lightweight_model(parent_provider, parent_model)
@@ -301,8 +300,7 @@ fn handle_model_override_failure(
 
 fn normalize_subagent_model_alias(model: &str) -> &str {
     match model.trim() {
-        "claude-haiku-4.5" => models::anthropic::CLAUDE_SONNET_5,
-        "claude-sonnet-4.6" => models::anthropic::CLAUDE_SONNET_5,
+        "claude-haiku-4.5" | "claude-sonnet-4.6" => models::anthropic::CLAUDE_SONNET_5,
         "claude-opus-4.8" => models::anthropic::CLAUDE_OPUS_5,
         other => other,
     }
@@ -343,35 +341,6 @@ pub fn agent_type_for_spec(spec: &SubagentSpec) -> AgentType {
 use super::constants::{SUBAGENT_MEMORY_BYTES_LIMIT, SUBAGENT_MEMORY_HIGHLIGHT_LIMIT, SUBAGENT_MEMORY_LINE_LIMIT};
 use crate::persistent_memory::extract_memory_highlights;
 use vtcode_config::SubagentMemoryScope;
-
-/// Loads the persistent memory appendix for a subagent, including key-point highlights.
-///
-/// Returns `None` when no memory scope is configured. Creates the memory directory
-/// if it does not exist, and returns a guidance prompt when the memory file is absent.
-pub fn load_memory_appendix(
-    workspace_root: &Path,
-    agent_name: &str,
-    scope: Option<SubagentMemoryScope>,
-) -> Result<Option<String>> {
-    let Some(scope) = scope else {
-        return Ok(None);
-    };
-
-    let memory_dir = agent_memory_dir(workspace_root, agent_name, scope)?;
-    VtCodePaths::ensure_user_dir(&memory_dir)
-        .with_context(|| format!("Failed to create subagent memory directory {}", memory_dir.display()))?;
-    let memory_file = memory_dir.join("MEMORY.md");
-    if !memory_file.exists() {
-        return Ok(Some(format!(
-            "Persistent memory file: {}. Create or update `MEMORY.md` with concise reusable notes when you discover stable repository conventions.",
-            memory_file.display()
-        )));
-    }
-
-    let content =
-        std::fs::read_to_string(&memory_file).with_context(|| format!("Failed to read {}", memory_file.display()))?;
-    Ok(Some(render_memory_appendix(&memory_file, &content)))
-}
 
 /// Async variant of [`load_memory_appendix`] for child-agent prompt assembly.
 ///
@@ -432,6 +401,7 @@ fn render_memory_appendix(memory_file: &Path, content: &str) -> String {
 /// Loads a read-only memory appendix for the primary agent from a subagent's memory scope.
 ///
 /// Unlike [`load_memory_appendix`], this does not create directories or prompt for writes.
+#[cfg(test)]
 pub fn load_primary_memory_appendix(
     workspace_root: &Path,
     agent_name: &str,
@@ -444,7 +414,7 @@ pub fn load_primary_memory_appendix(
     load_primary_memory_appendix_cached(agent_memory_dir(workspace_root, agent_name, scope)?.join("MEMORY.md"))
 }
 
-/// Async variant of [`load_primary_memory_appendix`] for prompt assembly.
+/// Load the primary memory appendix for prompt assembly.
 /// Cache misses, metadata scans, and memory parsing run on Tokio's blocking
 /// pool so an interactive request never monopolizes a runtime worker with
 /// synchronous filesystem work.
@@ -741,8 +711,7 @@ mod model_identity_tests {
             "openai".to_string(),
             ProviderOverrideConfig {
                 models: vec!["gpt-5.6-sol".to_string()],
-                base_url: None,
-                api_key_env: None,
+                ..Default::default()
             },
         );
         let sources = RuntimeModelSources {

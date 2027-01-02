@@ -8,9 +8,7 @@ pub(super) use crate::llm::provider::{
     FinishReason, LLMError, LLMNormalizedStream, LLMProvider, LLMRequest, LLMResponse, NormalizedStreamEvent, ToolCall,
     ToolDefinition,
 };
-pub(super) use crate::skills::types::{
-    SkillFileSystemPermissions, SkillManifest, SkillNetworkPolicy, SkillPermissionProfile,
-};
+pub(super) use crate::skills::types::{SkillFileSystemPermissions, SkillManifest, SkillPermissionProfile};
 pub(super) use crate::tools::registry::{ToolNetworkAccess, ToolRegistration};
 pub(super) use futures::stream;
 pub(super) use serde_json::json;
@@ -73,8 +71,7 @@ impl LLMProvider for EchoFirstUserProvider {
         let first_message = request
             .messages
             .first()
-            .map(|message| message.content.as_text().to_string())
-            .unwrap_or_default();
+            .map_or_default(|message| message.content.as_text().to_string());
 
         Ok(LLMResponse {
             content: Some(first_message),
@@ -120,8 +117,7 @@ impl LLMProvider for UnknownToolThenFinalizeProvider {
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(prompt.contains("unified_diff"));
                 assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
 
@@ -172,8 +168,7 @@ impl LLMProvider for OutOfScopeToolThenFinalizeProvider {
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(prompt.contains("not available for this skill"));
                 assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
 
@@ -224,8 +219,7 @@ impl LLMProvider for RepeatToolThenFinalizeProvider {
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(prompt.contains(crate::core::loop_detector::HARD_STOP_PREFIX));
                 assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
 
@@ -332,8 +326,7 @@ impl LLMProvider for MaxIterationsThenFinalizeProvider {
         let prompt = request
             .messages
             .last()
-            .map(|message| message.content.as_text().to_string())
-            .unwrap_or_default();
+            .map_or_default(|message| message.content.as_text().to_string());
         assert!(prompt.contains("maximum tool-call iterations"));
         assert!(prompt.contains(&MAX_SKILL_LLM_ITERATIONS.to_string()));
         assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
@@ -382,7 +375,6 @@ impl LLMProvider for StreamingOnlySkillProvider {
             Ok(NormalizedStreamEvent::TextDelta { delta: "skill result".to_string() }),
             Ok(NormalizedStreamEvent::Done {
                 response: Box::new(LLMResponse {
-                    content: None,
                     model: request.model,
                     finish_reason: FinishReason::Stop,
                     ..Default::default()
@@ -408,7 +400,6 @@ impl LLMProvider for EmptyFinalSkillProvider {
 
     async fn generate(&self, request: LLMRequest) -> Result<LLMResponse, LLMError> {
         Ok(LLMResponse {
-            content: None,
             model: request.model,
             finish_reason: FinishReason::Stop,
             ..Default::default()
@@ -436,7 +427,6 @@ impl LLMProvider for ToolOnlyThenFinalizeProvider {
 
         match *calls {
             1 => Ok(LLMResponse {
-                content: None,
                 model: request.model,
                 tool_calls: Some(vec![ToolCall::function(
                     "tool_only_call".to_string(),
@@ -567,16 +557,10 @@ impl LLMProvider for TextualToolThenFinalizeProvider {
         *calls += 1;
 
         match *calls {
-            1 => Ok(LLMResponse {
-                content: Some(
+            1 => Ok(LLMResponse { content: Some(
                     "Gathering diff.<tool_call>bash<arg_key>command</arg_key><arg_value>git status --short</arg_value><arg_key>action</arg_key><arg_value>run</arg_value></tool_call>"
                         .to_string(),
-                ),
-                model: request.model,
-                tool_calls: None,
-                finish_reason: FinishReason::Stop,
-                ..Default::default()
-            }),
+                ), model: request.model, finish_reason: FinishReason::Stop, ..Default::default() }),
             2 => Ok(LLMResponse {
                 content: Some("finalized after textual tool call".to_string()),
                 model: request.model,
@@ -611,23 +595,16 @@ impl LLMProvider for TextualUnknownToolThenFinalizeProvider {
         *calls += 1;
 
         match *calls {
-            1 => Ok(LLMResponse {
-                content: Some(
+            1 => Ok(LLMResponse { content: Some(
                     "Gathering diff.<tool_call>unified_diff<arg_key>path</arg_key><arg_value>src/main.rs</arg_value></tool_call>"
                         .to_string(),
-                ),
-                model: request.model,
-                tool_calls: None,
-                finish_reason: FinishReason::Stop,
-                ..Default::default()
-            }),
+                ), model: request.model, finish_reason: FinishReason::Stop, ..Default::default() }),
             2 => {
                 assert!(request.tools.is_none());
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(prompt.contains("unified_diff"));
                 assert!(prompt.contains(SKILL_TOOL_FREE_SYNTHESIS_PROMPT));
 
@@ -666,23 +643,16 @@ impl LLMProvider for TextualOutOfScopeToolThenFinalizeProvider {
         *calls += 1;
 
         match *calls {
-            1 => Ok(LLMResponse {
-                content: Some(
+            1 => Ok(LLMResponse { content: Some(
                     "Trying to run a command.<tool_call>bash<arg_key>command</arg_key><arg_value>rm -rf /</arg_value><arg_key>action</arg_key><arg_value>run</arg_value></tool_call>"
                         .to_string(),
-                ),
-                model: request.model,
-                tool_calls: None,
-                finish_reason: FinishReason::Stop,
-                ..Default::default()
-            }),
+                ), model: request.model, finish_reason: FinishReason::Stop, ..Default::default() }),
             2 => {
                 assert!(request.tools.is_none());
                 let prompt = request
                     .messages
                     .last()
-                    .map(|message| message.content.as_text().to_string())
-                    .unwrap_or_default();
+                    .map_or_default(|message| message.content.as_text().to_string());
                 assert!(
                     prompt.contains("exec_command") || prompt.contains("bash"),
                     "forced synthesis must name the denied tool, got: {prompt}"

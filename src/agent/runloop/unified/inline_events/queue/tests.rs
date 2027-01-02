@@ -1,529 +1,172 @@
 use super::*;
+use vtcode_ui::tui::app::{ContentPart, InlineCommand};
+use vtcode_ui::tui::queue::{QueueEntryKind, QueueEntrySnapshot};
 
-fn labels(entries: &[vtcode_ui::tui::queue::QueueEntrySnapshot]) -> Vec<&str> {
+fn queue_of(prompts: &[&str]) -> InputQueue {
+    let mut queue = InputQueue::default();
+    for prompt in prompts {
+        queue.push((*prompt).into(), None);
+    }
+    queue
+}
+
+fn drain(queue: &mut InputQueue) -> Vec<String> {
+    std::iter::from_fn(|| queue.take_next())
+        .map(|queued| queued.input.text)
+        .collect()
+}
+
+/// Flush and return the published snapshots and the warnings.
+fn flush(queue: &mut InputQueue, steers: &CtrlCState) -> (Vec<Vec<QueueEntrySnapshot>>, Vec<String>) {
+    published(|handle| queue.flush(handle, steers))
+}
+
+fn published(publish: impl FnOnce(&InlineHandle)) -> (Vec<Vec<QueueEntrySnapshot>>, Vec<String>) {
+    let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
+    publish(&InlineHandle::new_for_tests(sender));
+    let (mut snapshots, mut warnings) = (Vec::new(), Vec::new());
+    while let Ok(command) = commands.try_recv() {
+        match command {
+            InlineCommand::SetQueuedInputs { entries } => snapshots.push(entries),
+            InlineCommand::Diagnostic(diagnostic) => warnings.push(diagnostic.summary),
+            InlineCommand::AppendLine { segments, .. } => {
+                warnings.push(segments.into_iter().map(|segment| segment.text).collect());
+            }
+            _ => {}
+        }
+    }
+    (snapshots, warnings)
+}
+
+fn labels(entries: &[QueueEntrySnapshot]) -> Vec<&str> {
     entries.iter().map(|entry| entry.label.as_str()).collect()
 }
 
+/// Every prompt is a turn of its own, in order: batchable markers, blank prompts,
+/// commands, attachments and agents do not merge or reorder anything.
 #[test]
-fn pushes_drain_in_fifo_order() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    queue.push("first".into(), Some("duck".to_string()));
-    queue.push("second".into(), Some("build".to_string()));
-    queue.push("third".into(), Some("review".to_string()));
-
-    // The queue is strict FIFO: first queued runs first.
-    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("first"));
-    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("second"));
-    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("third"));
-}
-
-#[test]
-fn prefer_latest_next_promotes_existing_queue_without_reordering_it() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::from([
-        QueuedInput::new("first".into(), Some("duck".to_string())),
-        QueuedInput::new("second".into(), Some("build".to_string())),
-        QueuedInput::new("third".into(), Some("review".to_string())),
-    ]);
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    queue.prefer_latest_next();
-
-    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("third"));
-    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("first"));
-    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("second"));
-}
-
-#[test]
-fn take_next_submission_drains_batchable_items_individually() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    for text in ["first", "second", "third"] {
+fn prompts_come_out_one_by_one_in_order() {
+    let mut queue = InputQueue::default();
+    let images = ["first", "second"].map(|data| ContentPart::image(data, "image/png")).to_vec();
+    queue.push("plain".into(), Some("planner".to_string()));
+    queue.push(SubmittedInput::new("with images", images.clone()), Some("builder".to_string()));
+    for text in ["batchable", "   ", "/review check the diff", "last"] {
         queue.push(SubmittedInput::new(text, Vec::new()).batchable(), None);
     }
 
-    // Strict FIFO, one item per turn: batchable markers never merge messages.
-    for expected in ["first", "second", "third"] {
-        let queued = queue.take_next_submission().expect("single queued submission");
-        assert_eq!(queued.input.text, expected);
-    }
-    assert!(queue.take_next_submission().is_none());
+    let first = queue.take_next().expect("first prompt");
+    assert_eq!((first.input.text.as_str(), first.primary_agent.as_deref()), ("plain", Some("planner")));
+    let second = queue.take_next().expect("second prompt");
+    assert_eq!((second.input.text.as_str(), second.primary_agent.as_deref()), ("with images", Some("builder")));
+    assert_eq!(second.input.attachments, images);
+    assert_eq!(drain(&mut queue), ["batchable", "   ", "/review check the diff", "last"]);
 }
 
 #[test]
-fn take_next_submission_preserves_fifo_across_agent_attachment_and_batchable_items() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    queue.push("text one".into(), Some("planner".to_string()));
-    queue.push(
-        SubmittedInput::new("with image", vec![vtcode_ui::tui::app::ContentPart::image("img", "image/png")]),
-        None,
-    );
-    queue.push(SubmittedInput::new("text two", Vec::new()).batchable(), None);
-
-    // Strict FIFO: the planner-tagged plain-Enter item runs first alone,
-    // then the attachment item alone (it stops batching), then the
-    // batchable item alone because the queue behind it is already empty.
-    let planner_item = queue.take_next_submission().expect("planner submission");
-    assert_eq!(planner_item.input.text, "text one");
-
-    let with_image = queue.take_next_submission().expect("attachment submission");
-    assert_eq!(with_image.input.text, "with image");
-
-    let batched = queue.take_next_submission().expect("last submission");
-    assert_eq!(batched.input.text, "text two");
-
-    assert!(queue.take_next_submission().is_none());
-}
-
-#[test]
-fn take_next_submission_runs_plain_enter_items_as_their_own_turns() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    queue.push(SubmittedInput::new("batch me", Vec::new()).batchable(), None);
-    queue.push("plain enter one".into(), None);
-    queue.push("plain enter two".into(), None);
-
-    // Strict FIFO: the batchable item and each plain-Enter item all run
-    // as their own turns.
-    let first = queue.take_next_submission().expect("first submission");
-    assert_eq!(first.input.text, "batch me");
-
-    let second = queue.take_next_submission().expect("second submission");
-    assert_eq!(second.input.text, "plain enter one");
-
-    let third = queue.take_next_submission().expect("third submission");
-    assert_eq!(third.input.text, "plain enter two");
-
-    assert!(queue.take_next_submission().is_none());
-}
-
-#[test]
-fn take_next_submission_keeps_attachment_head_single() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    queue.push(
-        SubmittedInput::new("see image", vec![vtcode_ui::tui::app::ContentPart::image("img", "image/png")]),
-        None,
-    );
-    queue.push(SubmittedInput::new("follow-up", Vec::new()).batchable(), None);
-
-    // The attachment-carrying head dispatches alone so the image stays
-    // associated with its message; the following batchable item then runs
-    // alone on its own turn.
-    let first = queue.take_next_submission().expect("attachment head");
-    assert_eq!(first.input.text, "see image");
-    assert!(first.input.has_attachments());
-
-    let second = queue.take_next_submission().expect("follow-up");
-    assert_eq!(second.input.text, "follow-up");
-    assert!(queue.take_next_submission().is_none());
-}
-
-#[test]
-fn take_next_submission_keeps_fifo_after_prefer_latest_promotion() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    queue.push(SubmittedInput::new("first", Vec::new()).batchable(), None);
-    queue.push(SubmittedInput::new("second", Vec::new()).batchable(), None);
-    queue.push(SubmittedInput::new("third", Vec::new()).batchable(), None);
-
-    // Ctrl+Enter with empty input while idle promotes the newest item to
-    // run alone NOW; it must not absorb or reorder the older items.
+fn the_newest_prompt_can_run_first_once() {
+    let mut queue = queue_of(&["first", "second", "third"]);
     queue.prefer_latest_next();
-    let promoted = queue.take_next_submission().expect("promoted submission");
-    assert_eq!(promoted.input.text, "third");
-
-    // Remaining queue drains one message per turn in strict FIFO order.
-    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("first"));
-    assert_eq!(queue.take_next_submission().map(|queued| queued.input.text).as_deref(), Some("second"));
-    assert!(queue.take_next_submission().is_none());
+    assert_eq!(drain(&mut queue), ["third", "first", "second"]);
 }
 
 #[test]
-fn take_next_submission_keeps_slash_and_whitespace_items_distinct() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    for text in ["first", "   ", "/review check the diff", "third"] {
-        queue.push(SubmittedInput::new(text, Vec::new()).batchable(), None);
-    }
-
-    for expected in ["first", "   ", "/review check the diff", "third"] {
-        let queued = queue.take_next_submission().expect("single queued submission");
-        assert_eq!(queued.input.text, expected);
-    }
-    assert!(queue.take_next_submission().is_none());
-}
-
-#[test]
-fn take_next_submission_never_merges_many_batchable_items() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    for i in 0..100 {
-        queue.push(SubmittedInput::new(format!("msg {i}"), Vec::new()).batchable(), None);
-    }
-
-    for i in 0..100 {
-        let queued = queue.take_next_submission().expect("single queued item");
-        assert_eq!(queued.input.text, format!("msg {i}"));
-    }
-    assert!(queue.take_next_submission().is_none());
-}
-
-#[test]
-fn queued_input_keeps_primary_agent_captured_at_queue_time() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    queue.push("first".into(), Some("planner".to_string()));
-    queue.push("second".into(), Some("builder".to_string()));
-
-    let first = queue.take_next_submission().expect("first queued input");
-    assert_eq!(first.input.text, "first");
-    assert_eq!(first.primary_agent.as_deref(), Some("planner"));
-
-    let latest = queue.take_next_submission().expect("second queued input");
-    assert_eq!(latest.input.text, "second");
-    assert_eq!(latest.primary_agent.as_deref(), Some("builder"));
-}
-
-#[test]
-fn retag_pending_primary_agent_moves_only_previous_agent_tags() {
-    let mut queued_inputs = VecDeque::from([
-        QueuedInput::new(SubmittedInput::new("first", Vec::new()).batchable(), Some("Plan".to_string())),
-        QueuedInput::new(SubmittedInput::new("second", Vec::new()).batchable(), Some("plan".to_string())),
-        QueuedInput::new("duck".into(), Some("Duck".to_string())),
-        QueuedInput::new("untagged".into(), None),
-    ]);
-
-    assert!(retag_pending_primary_agent(&mut queued_inputs, "Plan", " Build "));
-    let tags: Vec<_> = queued_inputs.iter().map(|entry| entry.primary_agent.as_deref()).collect();
-    assert_eq!(tags, vec![Some("Build"), Some("Build"), Some("Duck"), None]);
-    // Nothing is left under the previous agent, so a repeat is a no-op.
-    assert!(!retag_pending_primary_agent(&mut queued_inputs, "Plan", "Build"));
-
-    // Tag normalization still leaves each entry to drain in FIFO order.
-    let mut prefer_latest_once = false;
-    let first = pop_next_submission(&mut queued_inputs, &mut prefer_latest_once).expect("first");
-    assert_eq!(first.input.text, "first");
-    assert_eq!(first.primary_agent.as_deref(), Some("Build"));
-    let second = pop_next_submission(&mut queued_inputs, &mut prefer_latest_once).expect("second");
-    assert_eq!(second.input.text, "second");
-    assert_eq!(second.primary_agent.as_deref(), Some("Build"));
-}
-
-#[test]
-fn retag_pending_primary_agent_ignores_blank_or_unchanged_agents() {
-    let mut queued_inputs = VecDeque::from([QueuedInput::new("first".into(), Some("Plan".to_string()))]);
-
-    assert!(!retag_pending_primary_agent(&mut queued_inputs, "Plan", "  "));
-    assert!(!retag_pending_primary_agent(&mut queued_inputs, "  ", "Build"));
-    assert!(!retag_pending_primary_agent(&mut queued_inputs, "Plan", "Plan"));
-    assert_eq!(queued_inputs[0].primary_agent.as_deref(), Some("Plan"));
-}
-
-#[test]
-fn queued_input_preserves_attachments_in_order() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    let first = vtcode_ui::tui::app::ContentPart::image("first", "image/png");
-    let second = vtcode_ui::tui::app::ContentPart::image("second", "image/jpeg");
-    queue.push(SubmittedInput::new("see images", vec![first.clone(), second.clone()]), None);
-
-    let queued = queue.take_next_submission().expect("queued input");
-    assert_eq!(queued.input.text, "see images");
-    assert_eq!(queued.input.attachments, vec![first, second]);
-}
-
-#[test]
-fn preserve_on_interrupt_keeps_fifo_and_resets_promotion() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    queue.push("first".into(), None);
-    queue.push("second".into(), None);
+fn a_pause_keeps_the_order_and_forgets_the_promotion() {
+    let mut queue = queue_of(&["first", "second"]);
     queue.prefer_latest_next();
-
-    let preserved = queue.preserve_on_interrupt();
-    assert_eq!(preserved, 2);
-    assert!(queue.is_paused(), "interrupt preservation pauses auto-dispatch");
-
-    // Promotion reset: oldest dispatches first, not the newest.
-    // FIFO order intact after interrupt preservation.
-    assert_eq!(queue.take_next_submission().map(|q| q.input.text).as_deref(), Some("first"));
-    assert_eq!(queue.take_next_submission().map(|q| q.input.text).as_deref(), Some("second"));
-    assert!(queue.take_next_submission().is_none());
-
+    assert_eq!(queue.pause(), 2);
+    assert!(queue.is_paused());
+    assert_eq!(drain(&mut queue), ["first", "second"]);
     queue.resume();
     assert!(!queue.is_paused());
+
+    assert_eq!(queue.pause(), 0);
+    assert!(!queue.is_paused(), "there is nothing to hold");
 }
 
 #[test]
-fn edit_queued_text_clears_pause_when_preserved_queue_empties() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
+fn removing_the_last_paused_prompt_ends_the_pause() {
+    let mut queue = queue_of(&["only"]);
+    queue.pause();
+    queue.remove_text("missing");
+    assert!(queue.is_paused() && !queue.is_empty());
+    queue.remove_text("only");
+    assert!(!queue.is_paused() && queue.is_empty());
+}
 
-    queue.push("only".into(), None);
-    assert_eq!(queue.preserve_on_interrupt(), 1);
-    assert!(queue.is_paused());
-
-    assert!(queue.edit_queued_text("only"));
-    assert!(!queue.edit_queued_text("missing"), "an unmatched edit must leave the queue untouched");
-    assert!(!queue.is_paused(), "editing out the last preserved entry ends the pause");
+/// With duplicate texts only the id tells the rows apart.
+#[test]
+fn an_id_removes_exactly_its_row() {
+    let mut queue = queue_of(&["same", "same"]);
+    let [first, second] = [0, 1].map(|index| queue.entries[index].entry_id());
+    assert!(queue.remove_id(&second));
+    assert!(!queue.remove_id(&second));
+    assert!(!queue.remove_id("local-qe-unknown"));
+    assert_eq!(queue.entries.len(), 1);
+    assert_eq!(queue.entries[0].entry_id(), first);
 }
 
 #[test]
-fn edit_entry_id_removes_exactly_the_addressed_row() {
-    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    // Duplicate texts: only identity can tell the rows apart.
-    queued_inputs.push_back(QueuedInput::new("same".into(), None));
-    queued_inputs.push_back(QueuedInput::new("same".into(), None));
-    let second_id = queued_inputs.back().expect("two queued rows").entry_id();
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    assert!(queue.edit_entry_id(&second_id));
-    assert!(!queue.edit_entry_id(&second_id), "a consumed id must not match the surviving duplicate");
-    assert!(!queue.edit_entry_id("local-qe-unknown"), "optimistic local ids never match");
-    drop(queue);
-    assert_eq!(queued_inputs.len(), 1);
-}
-
-#[test]
-fn flush_sync_publishes_one_snapshot_after_drain() {
-    use vtcode_ui::tui::app::InlineCommand;
-
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-
-    // Rapid influx: three pushes, no intermediate overlay publishes.
-    queue.push("first".into(), None);
-    queue.push("second".into(), None);
-    queue.push("third".into(), None);
-    assert!(rx.try_recv().is_err(), "push must not publish partial overlay snapshots");
-
-    queue.flush_sync();
-    match rx.try_recv() {
-        Ok(InlineCommand::SetQueuedInputs { entries }) => {
-            assert_eq!(labels(&entries), vec!["first", "second", "third"]);
-        }
-        Ok(_) => panic!("expected SetQueuedInputs snapshot"),
-        Err(err) => panic!("expected one SetQueuedInputs snapshot, got {err:?}"),
+fn retagging_moves_only_prompts_of_the_previous_agent() {
+    let tags = |queue: &InputQueue| -> Vec<Option<String>> {
+        queue.entries.iter().map(|entry| entry.primary_agent.clone()).collect()
+    };
+    let mut queue = InputQueue::default();
+    for agent in [Some("Plan"), Some("plan"), Some("Duck"), None] {
+        queue.push("prompt".into(), agent.map(str::to_string));
     }
-    assert!(rx.try_recv().is_err(), "flush must publish exactly one snapshot");
+    let before = tags(&queue);
+    for (previous, agent) in [("Plan", "  "), ("  ", "Build"), ("Plan", "Plan")] {
+        queue.retag(previous, agent);
+        assert_eq!(tags(&queue), before, "{previous:?} to {agent:?}");
+    }
+    queue.retag("Plan", " Build ");
+    let build = || Some("Build".to_string());
+    assert_eq!(tags(&queue), [build(), build(), Some("Duck".to_string()), None]);
 }
 
 #[test]
-fn flush_sync_merges_pending_steer_rows_with_queue_rows() {
-    use std::sync::Arc;
+fn a_flush_publishes_one_snapshot_and_only_after_a_change() {
+    let steers = CtrlCState::new();
+    let mut queue = queue_of(&["first", "second", "third"]);
+    let (snapshots, warnings) = flush(&mut queue, &steers);
+    assert_eq!(snapshots.len(), 1);
+    assert_eq!(labels(&snapshots[0]), ["first", "second", "third"]);
+    assert!(warnings.is_empty(), "{warnings:?}");
 
-    use vtcode_ui::tui::app::InlineCommand;
+    assert!(flush(&mut queue, &steers).0.is_empty());
+    queue.remove_text("missing");
+    assert_eq!(flush(&mut queue, &steers).0.len(), 1, "a miss clears an orphaned row on screen");
+}
 
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let steer_state = Arc::new(CtrlCState::new());
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-
-    // A steer submitted before a queued message keeps its earlier
-    // position in the merged visible list; neither publisher may
-    // clobber the other's rows.
+/// Neither publisher may clobber the rows of the other.
+#[test]
+fn pending_steers_and_prompts_share_the_list_in_order() {
+    let steers = CtrlCState::new();
     let (_steer, receipt) = vtcode_core::core::agent::steering::FollowUpSteer::channel("steered first".into());
-    let seq = steer_state.register_pending_steer(receipt, "steered first".into());
-    {
-        let mut queue = InlineQueueState::new(
-            &handle,
-            &mut queued_inputs,
-            &mut prefer_latest_once,
-            &mut queue_paused,
-            Some(steer_state.clone()),
-        );
-        queue.push("queued second".into(), None);
-        queue.flush_sync();
-    }
-    match rx.try_recv() {
-        Ok(InlineCommand::SetQueuedInputs { entries }) => {
-            assert_eq!(labels(&entries), vec!["steered first", "queued second"]);
-            assert_eq!(entries[0].kind, vtcode_ui::tui::queue::QueueEntryKind::Steer);
-        }
-        Ok(_) => panic!("expected SetQueuedInputs snapshot"),
-        Err(err) => panic!("expected merged snapshot, got {err:?}"),
-    }
+    let seq = steers.register_pending_steer(receipt, "steered first".into());
+    let (snapshots, _) = flush(&mut queue_of(&["queued second"]), &steers);
+    assert_eq!(labels(&snapshots[0]), ["steered first", "queued second"]);
+    assert_eq!(snapshots[0][0].kind, QueueEntryKind::Steer);
 
-    // Retiring the steer and republishing must drop only its row.
-    assert!(steer_state.remove_pending_steer(seq));
-    steer_state.publish_merged_queued_inputs(&handle);
-    match rx.try_recv() {
-        Ok(InlineCommand::SetQueuedInputs { entries }) => {
-            assert_eq!(labels(&entries), vec!["queued second"]);
-        }
-        Ok(_) => panic!("expected SetQueuedInputs snapshot"),
-        Err(err) => panic!("expected merged snapshot after retirement, got {err:?}"),
-    }
+    assert!(steers.remove_pending_steer(seq));
+    let (snapshots, _) = published(|handle| steers.publish_merged_queued_inputs(handle));
+    assert_eq!(labels(&snapshots[0]), ["queued second"]);
 }
 
 #[test]
-fn push_caps_fifo_and_keeps_newest() {
-    use vtcode_ui::tui::app::InlineCommand;
-
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        for index in 0..(MAX_QUEUED_INPUTS + 10) {
-            queue.push(format!("msg {index}").into(), None);
-        }
-        queue.flush_sync();
+fn a_full_queue_keeps_the_newest_prompts_and_says_so_once() {
+    let mut queue = InputQueue::default();
+    for index in 0..MAX_QUEUED_INPUTS + 10 {
+        queue.push(format!("msg {index}").into(), None);
     }
-    assert_eq!(queued_inputs.len(), MAX_QUEUED_INPUTS);
-    assert_eq!(queued_inputs.front().map(|q| q.input.text.as_str()), Some("msg 10"));
-    assert_eq!(
-        queued_inputs.back().map(|q| q.input.text.as_str()),
-        Some(format!("msg {}", MAX_QUEUED_INPUTS + 9).as_str())
-    );
+    let (snapshots, warnings) = flush(&mut queue, &CtrlCState::new());
+    assert_eq!(snapshots.len(), 1);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("dropped 10 older queued input(s)"), "{}", warnings[0]);
+    assert!(warnings[0].contains(&format!("cap {MAX_QUEUED_INPUTS}")), "{}", warnings[0]);
 
-    // Drops must be visible: one coalesced warning plus one overlay snapshot.
-    let mut warnings = Vec::new();
-    let mut snapshots = 0usize;
-    while let Ok(command) = rx.try_recv() {
-        match command {
-            InlineCommand::Diagnostic(diagnostic)
-                if diagnostic.severity == vtcode_commons::diagnostics::DiagnosticSeverity::Warning =>
-            {
-                warnings.push(diagnostic.summary);
-            }
-            InlineCommand::SetQueuedInputs { .. } => snapshots += 1,
-            _ => {}
-        }
-    }
-    assert_eq!(snapshots, 1, "flush must publish one overlay snapshot");
-    assert_eq!(warnings.len(), 1, "dropped inputs must emit exactly one coalesced warning");
-    assert!(
-        warnings[0].contains("dropped 10 older queued input(s)"),
-        "warning must name the drop count: {}",
-        warnings[0]
-    );
-    assert!(
-        warnings[0].contains(&format!("cap {MAX_QUEUED_INPUTS}")),
-        "warning must name the cap: {}",
-        warnings[0]
-    );
-}
-
-#[test]
-fn flush_without_drops_emits_no_warning() {
-    use vtcode_ui::tui::app::InlineCommand;
-
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-    let handle = InlineHandle::new_for_tests(tx);
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        queue.push("only".into(), None);
-        queue.flush_sync();
-    }
-
-    while let Ok(command) = rx.try_recv() {
-        match command {
-            InlineCommand::AppendLine { kind, .. } => {
-                panic!("no warning expected without drops, got {kind:?}");
-            }
-            InlineCommand::SetQueuedInputs { entries } => {
-                assert_eq!(labels(&entries), vec!["only"]);
-            }
-            _ => {}
-        }
-    }
+    let texts = drain(&mut queue);
+    assert_eq!(texts.len(), MAX_QUEUED_INPUTS);
+    assert_eq!(texts[0], "msg 10");
+    assert_eq!(texts.last(), Some(&format!("msg {}", MAX_QUEUED_INPUTS + 9)));
 }

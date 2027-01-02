@@ -194,14 +194,13 @@ impl DesktopView {
                 options.fast_mode_enabled,
                 configuration.provider.clone(),
                 configuration.model.clone(),
-                self.palette_panel.palette.as_ref().map(|state| state.entity_id()),
+                self.palette_panel.palette.as_ref().map(Entity::entity_id),
             ))
         });
         let speed_toggle_view = weak.clone();
         let label = configuration.as_ref().map(|config| {
             self.model_display_name(&config.provider, &config.model)
-                .map(str::to_owned)
-                .unwrap_or_else(|| config.model.clone())
+                .map_or_else(|| config.model.clone(), str::to_owned)
         });
         let effort_focus = self.appearance_controls.effort_focus.clone();
         let effort_levels = self.visible_effort_levels();
@@ -231,11 +230,11 @@ impl DesktopView {
                     .px_2()
                     .font_semibold()
                     .disabled(!options_enabled)
-                    .when(options_enabled, |toggle| toggle.cursor_pointer())
+                    .when(options_enabled, Styled::cursor_pointer)
                     .on_click(move |checked, _window, cx| {
                         let _updated = weak.update(cx, |view, cx| {
                             if view.palette_panel.palette_kind != PaletteKind::ModelOptions
-                                || view.palette_panel.palette.as_ref().map(|state| state.entity_id()) != palette_id
+                                || view.palette_panel.palette.as_ref().map(Entity::entity_id) != palette_id
                                 || !view.model_is_current(&provider, &model)
                             {
                                 return;

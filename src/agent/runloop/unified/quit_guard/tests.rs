@@ -127,7 +127,6 @@ async fn leftover_keypress_permit_does_not_answer_the_quit_dialog() {
         let mut host = vtcode_ui::tui::app::new_host_session();
         let handle = host.session.handle.clone();
         let input = host.input.clone();
-        let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
         let state = Arc::new(CtrlCState::new());
         let notify = Arc::new(Notify::new());
         let _ = state.request_quit_intent();
@@ -146,11 +145,9 @@ async fn leftover_keypress_permit_does_not_answer_the_quit_dialog() {
                 )))
                 .expect("answer the dialog");
         };
-        let (decision, ()) = tokio::join!(
-            run_quit_guard(&handle, &mut host.session, &mut renderer, &state, &notify, busy_assessment()),
-            answer,
-        );
-        let expected = if stay { QuitDecision::Stay } else { QuitDecision::Quit };
+        let (decision, ()) =
+            tokio::join!(run_quit_guard(&handle, &mut host.session, &state, &notify, busy_assessment()), answer);
+        let expected = !stay;
         assert_eq!(decision.expect("guard decision"), expected);
         assert_eq!(state.is_exit_requested(), !stay);
         assert!(!state.is_quit_pending());
@@ -162,18 +159,15 @@ async fn second_quit_keypress_answers_the_open_dialog() {
     let mut host = vtcode_ui::tui::app::new_host_session();
     let handle = host.session.handle.clone();
     let input = host.input.clone();
-    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
     let state = Arc::new(CtrlCState::new());
     let notify = Arc::new(Notify::new());
     let press = async {
         tokio::time::sleep(Duration::from_millis(30)).await;
         input.send(InlineEvent::Exit).expect("second keypress");
     };
-    let (decision, ()) = tokio::join!(
-        run_quit_guard(&handle, &mut host.session, &mut renderer, &state, &notify, busy_assessment()),
-        press,
-    );
-    assert_eq!(decision.expect("guard decision"), QuitDecision::Quit);
+    let (decision, ()) =
+        tokio::join!(run_quit_guard(&handle, &mut host.session, &state, &notify, busy_assessment()), press);
+    assert!(decision.expect("guard decision"));
     assert!(state.is_quit_confirmed());
 }
 

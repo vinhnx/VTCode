@@ -51,22 +51,14 @@ async fn summarized_fork_history_reuses_compaction_pipeline_and_prior_envelope()
         summary: "Prior source summary".to_string(),
         objective: Some("Keep the source session moving".to_string()),
         task_summary: Some("Tracker: keep going".to_string()),
-        spec_summary: None,
-        evaluation_summary: None,
-        verification_summary: None,
-        constraints: Vec::new(),
         grounded_facts: vec![GroundedFactRecord {
             fact: "src/lib.rs was updated".to_string(),
             source: "tool:write_file".to_string(),
         }],
         touched_files: vec!["src/lib.rs".to_string()],
-        open_questions: Vec::new(),
-        verification_todo: Vec::new(),
-        delegation_notes: Vec::new(),
-        pending_intents: Vec::new(),
-        applied_intent_ids: Vec::new(),
         history_artifact_path: Some(".vtcode/history/session-source_0001.jsonl".to_string()),
         generated_at: "2026-03-14T00:00:00Z".to_string(),
+        ..Default::default()
     };
     fs::write(
         history_dir.join("session-source_0001.memory.json"),
@@ -107,21 +99,9 @@ async fn budget_resume_summary_reuses_saved_envelope_without_provider_compaction
         session_id: "session-source".to_string(),
         schema_version: Some(SESSION_MEMORY_ENVELOPE_SCHEMA_VERSION),
         summary: "Budget-limited session summary".to_string(),
-        objective: None,
-        task_summary: None,
-        spec_summary: None,
-        evaluation_summary: None,
-        verification_summary: None,
-        constraints: Vec::new(),
-        grounded_facts: Vec::new(),
         touched_files: vec!["src/lib.rs".to_string()],
-        open_questions: Vec::new(),
-        verification_todo: Vec::new(),
-        delegation_notes: Vec::new(),
-        pending_intents: Vec::new(),
-        applied_intent_ids: Vec::new(),
-        history_artifact_path: None,
         generated_at: "2026-03-14T00:00:00Z".to_string(),
+        ..Default::default()
     };
     fs::write(
         history_dir.join("session-source_0001.memory.json"),

@@ -5,28 +5,6 @@ use crate::providers::anthropic_types::{
 };
 use serde_json::{Map, Value, json};
 
-/// Format a slice of tool definitions for the Anthropic wire format.
-///
-/// This is the entry point used by [`crate::providers::tool_format::AnthropicFormatter`]
-/// and lets the runloop project tool definitions without first assembling a full
-/// `LLMRequest`. Cache control markers are intentionally omitted — callers that
-/// need them should use [`build_tools`] directly with an `LLMRequest`.
-pub(crate) fn build_tools_via_formatter(tools: &[ToolDefinition]) -> Result<Option<Value>, LLMError> {
-    if tools.is_empty() {
-        return Ok(None);
-    }
-
-    let mut built_tools = Vec::with_capacity(tools.len());
-    for tool in tools.iter() {
-        push_anthropic_tool(&mut built_tools, tool)?;
-    }
-
-    serde_json::to_value(built_tools).map(Some).map_err(|err| LLMError::Provider {
-        message: format!("failed to serialize Anthropic tools: {err}"),
-        metadata: None,
-    })
-}
-
 fn push_anthropic_tool(built_tools: &mut Vec<AnthropicTool>, tool: &ToolDefinition) -> Result<(), LLMError> {
     if tool.is_tool_search() {
         let Some(func) = tool.function.as_ref() else {
@@ -231,9 +209,6 @@ mod tests {
             messages: vec![Message::user("search docs".to_string())].into(),
             tools: Some(Arc::new(vec![ToolDefinition {
                 tool_type: "web_search_20250305".to_string(),
-                function: None,
-                allowed_callers: None,
-                input_examples: None,
                 web_search: Some(json!({
                     "max_uses": 5,
                     "allowed_domains": ["docs.rs"],
@@ -245,13 +220,7 @@ mod tests {
                         "timezone": "America/Los_Angeles"
                     }
                 })),
-                hosted_tool_config: None,
-                shell: None,
-                grammar: None,
-                strict: None,
-                defer_loading: None,
-                namespace: None,
-                advisor: None,
+                ..Default::default()
             }])),
             model: models::anthropic::DEFAULT_MODEL.to_string(),
             ..Default::default()
@@ -276,17 +245,8 @@ mod tests {
             messages: vec![Message::user("search docs".to_string())].into(),
             tools: Some(Arc::new(vec![ToolDefinition {
                 tool_type: "web_search_20260209".to_string(),
-                function: None,
-                allowed_callers: None,
-                input_examples: None,
                 web_search: Some(json!(["direct"])),
-                hosted_tool_config: None,
-                shell: None,
-                grammar: None,
-                strict: None,
-                defer_loading: None,
-                namespace: None,
-                advisor: None,
+                ..Default::default()
             }])),
             model: models::anthropic::DEFAULT_MODEL.to_string(),
             ..Default::default()
@@ -301,17 +261,7 @@ mod tests {
             messages: vec![Message::user("run code".to_string())].into(),
             tools: Some(Arc::new(vec![ToolDefinition {
                 tool_type: "code_execution_20250825".to_string(),
-                function: None,
-                allowed_callers: None,
-                input_examples: None,
-                web_search: None,
-                hosted_tool_config: None,
-                shell: None,
-                grammar: None,
-                strict: None,
-                defer_loading: None,
-                namespace: None,
-                advisor: None,
+                ..Default::default()
             }])),
             model: models::anthropic::DEFAULT_MODEL.to_string(),
             ..Default::default()
@@ -334,17 +284,7 @@ mod tests {
             messages: vec![Message::user("remember this preference".to_string())].into(),
             tools: Some(Arc::new(vec![ToolDefinition {
                 tool_type: "memory_20250818".to_string(),
-                function: None,
-                allowed_callers: None,
-                input_examples: None,
-                web_search: None,
-                hosted_tool_config: None,
-                shell: None,
-                grammar: None,
-                strict: None,
-                defer_loading: None,
-                namespace: None,
-                advisor: None,
+                ..Default::default()
             }])),
             model: models::anthropic::DEFAULT_MODEL.to_string(),
             ..Default::default()
@@ -538,17 +478,7 @@ mod tests {
         );
         let native = ToolDefinition {
             tool_type: "code_execution_20250825".to_string(),
-            function: None,
-            allowed_callers: None,
-            input_examples: None,
-            web_search: None,
-            hosted_tool_config: None,
-            shell: None,
-            grammar: None,
-            strict: None,
-            defer_loading: None,
-            namespace: None,
-            advisor: None,
+            ..Default::default()
         };
         let request = LLMRequest {
             messages: vec![Message::user("run code".to_string())].into(),
@@ -618,17 +548,7 @@ mod tests {
     fn build_tools_leaves_no_anchor_without_function_tools() {
         let native = ToolDefinition {
             tool_type: "code_execution_20250825".to_string(),
-            function: None,
-            allowed_callers: None,
-            input_examples: None,
-            web_search: None,
-            hosted_tool_config: None,
-            shell: None,
-            grammar: None,
-            strict: None,
-            defer_loading: None,
-            namespace: None,
-            advisor: None,
+            ..Default::default()
         };
         let request = LLMRequest {
             messages: vec![Message::user("run code".to_string())].into(),
@@ -669,51 +589,36 @@ mod tests {
         );
     }
 
-    /// MANDATORY wire-payload safety test: client-side namespace metadata
-    /// (used for local BM25 ranking and `by_group` search results) must
-    /// never reach either provider's wire format. Both the Anthropic
-    /// formatter and the OpenAI-format serializer build their JSON manually,
-    /// field by field, rather than serde-serializing the whole
-    /// `ToolDefinition` -- this test guards that invariant against
-    /// regression (e.g. someone switching either formatter to
-    /// `serde_json::json!(tool)`).
+    /// Namespace metadata only ranks tools on the client. Both serializers
+    /// pick fields by hand, so it must not reach a provider.
     #[test]
     fn namespace_metadata_never_leaks_onto_the_wire() {
-        let namespaced_tool = ToolDefinition::function(
+        let tool = ToolDefinition::function(
             "context7_search".to_string(),
             "Search context7 docs".to_string(),
-            json!({
-                "type": "object",
-                "properties": { "query": { "type": "string" } },
-                "required": ["query"]
-            }),
+            json!({"type": "object", "properties": {"query": {"type": "string"}}}),
         )
-        .with_defer_loading(true)
+        .with_defer_loading()
         .with_namespace(ToolNamespace {
             name: "context7".to_string(),
             description: "Tools provided by MCP server 'context7'".to_string(),
         });
-        let tools = vec![namespaced_tool];
+        let request = LLMRequest {
+            tools: Some(Arc::new(vec![tool.clone()])),
+            model: models::anthropic::DEFAULT_MODEL.to_string(),
+            ..Default::default()
+        };
 
-        // Anthropic formatter: builds `AnthropicFunctionTool` manually,
-        // field by field.
-        let anthropic_value = build_tools_via_formatter(&tools)
-            .expect("anthropic formatter should serialize")
-            .expect("anthropic formatter should produce a value for a non-empty tool list");
-        let anthropic_json = serde_json::to_string(&anthropic_value).expect("serialize");
-        assert!(
-            !anthropic_json.contains("namespace"),
-            "Anthropic wire payload must never contain namespace metadata: {anthropic_json}"
-        );
-
-        // OpenAI-format serializer: also builds JSON manually, field by
-        // field, rather than serde-serializing the whole `ToolDefinition`.
-        let openai_value = crate::providers::common::serialize_tools_openai_format(&tools)
-            .expect("openai serializer should produce a value for a non-empty tool list");
-        let openai_json = serde_json::to_string(&openai_value).expect("serialize");
-        assert!(
-            !openai_json.contains("namespace"),
-            "OpenAI wire payload must never contain namespace metadata: {openai_json}"
-        );
+        let anthropic = build_tools(&request, None, &mut 0)
+            .expect("tool build")
+            .expect("tools should exist");
+        let openai = crate::providers::common::serialize_tools_openai_format(&[tool]).expect("tools should exist");
+        for wire in [
+            serde_json::to_string(&anthropic).expect("serialize"),
+            serde_json::to_string(&openai).expect("serialize"),
+        ] {
+            assert!(wire.contains("context7_search"), "{wire}");
+            assert!(!wire.contains("namespace"), "{wire}");
+        }
     }
 }

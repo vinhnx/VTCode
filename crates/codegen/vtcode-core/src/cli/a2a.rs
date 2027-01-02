@@ -65,6 +65,7 @@ async fn serve_a2a_agent(host: String, port: u16, base_url: Option<String>, _ena
 }
 
 #[cfg(not(feature = "a2a-server"))]
+#[expect(clippy::unused_async, reason = "same signature as the enabled server")]
 async fn serve_a2a_agent(
     _host: String,
     _port: u16,
@@ -236,7 +237,7 @@ async fn list_agent_tasks(agent_url: String, context_id: Option<String>, limit: 
 
     let total_size = result_value
         .get("totalSize")
-        .and_then(|v| v.as_u64())
+        .and_then(Value::as_u64)
         .unwrap_or(tasks_array.len() as u64);
 
     println!("\nTasks ({} total, showing {}):", total_size, tasks_array.len());

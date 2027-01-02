@@ -204,9 +204,8 @@ fn update_repetition_tracker_inner(
     let navigation_family =
         crate::agent::runloop::unified::turn::tool_outcomes::handlers::low_signal_family_key(name, args);
     let low_signal_family = navigation_family.clone().filter(|_| is_low_signal_outcome(outcome, name, args));
-    let navigation_signature_key = navigation_family
-        .map(|family| format!("navigation::{family}"))
-        .unwrap_or_else(|| signature_key.clone());
+    let navigation_signature_key =
+        navigation_family.map_or_else(|| signature_key.clone(), |family| format!("navigation::{family}"));
     // Successful but redundant scans (e.g. three overlapping `find` calls)
     // never match the exact family key. Track a coarse inspection family so
     // the third repeat surfaces in diagnostics and in the turn balancer's

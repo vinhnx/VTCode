@@ -174,12 +174,12 @@ fn render_preview(key: &'static str, preview: &CodePreview, cx: &App) -> impl In
                 .gap_2()
                 .px_3()
                 .whitespace_nowrap()
-                .when_some(tint, |row, tint| row.bg(tint))
+                .when_some(tint, Styled::bg)
                 .child(div().text_color(surface.muted).child(number))
                 .child(div().text_color(sign_color).child(sign))
                 .child(div().flex().children(tokens.iter().map(|(role, text)| {
                     let color = preview.highlight.style(role).and_then(|style| style.color);
-                    div().when_some(color, |token, color| token.text_color(color)).child(*text)
+                    div().when_some(color, Styled::text_color).child(*text)
                 })))
         }))
 }

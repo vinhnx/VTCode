@@ -155,7 +155,7 @@ impl DesktopView {
                         view.appearance_controls.contrast_drag_active = false;
                         view.save_preferences();
                     }
-                    _ => {}
+                    SliderEvent::Change(_) => {}
                 }
             },
         );
@@ -222,8 +222,8 @@ impl DesktopView {
         let language = preferences.ui_language();
         let ui_language_select = cx.new(|cx| {
             gpui_kit::component::select::SelectState::new(
-                UiLanguageOption::all(),
-                UiLanguageOption::selected_index(language),
+                choice_options(&UiLanguage::ALL),
+                choice_index(&UiLanguage::ALL, language),
                 window,
                 cx,
             )
@@ -241,8 +241,8 @@ impl DesktopView {
         let offered = preferences::FileOpenDestination::offered(destination, &[]);
         let file_destination_select = cx.new(|cx| {
             gpui_kit::component::select::SelectState::new(
-                preferences::FileDestinationOption::for_destinations(&offered),
-                preferences::FileDestinationOption::selected_index(&offered, destination),
+                choice_options(&offered),
+                choice_index(&offered, destination),
                 window,
                 cx,
             )
@@ -258,8 +258,8 @@ impl DesktopView {
         let offered_terminals = preferences::CliTerminal::offered(terminal, &[]);
         let cli_terminal_select = cx.new(|cx| {
             gpui_kit::component::select::SelectState::new(
-                preferences::CliTerminalOption::for_terminals(&offered_terminals),
-                preferences::CliTerminalOption::selected_index(&offered_terminals, terminal),
+                choice_options(&offered_terminals),
+                choice_index(&offered_terminals, terminal),
                 window,
                 cx,
             )
@@ -272,8 +272,8 @@ impl DesktopView {
         });
         let turn_completion_select = cx.new(|cx| {
             gpui_kit::component::select::SelectState::new(
-                preferences::TurnCompletionModeOption::for_modes(),
-                preferences::TurnCompletionModeOption::selected_index(preferences.notifications.turn_completion()),
+                choice_options(&preferences::TurnCompletionMode::ALL),
+                choice_index(&preferences::TurnCompletionMode::ALL, preferences.notifications.turn_completion()),
                 window,
                 cx,
             )

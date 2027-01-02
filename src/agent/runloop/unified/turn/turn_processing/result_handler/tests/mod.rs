@@ -16,7 +16,7 @@ async fn drive_tracker_poll(
     modified: &mut BTreeSet<std::path::PathBuf>,
     step: usize,
 ) -> TurnHandlerOutcome {
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let calls = vec![PreparedAssistantToolCall::new(uni::ToolCall::function(
         format!("poll-{step}"),
         "task_tracker".into(),
@@ -49,7 +49,7 @@ async fn drive_pending_texts(
 ) -> TurnHandlerOutcome {
     let mut outcome = TurnHandlerOutcome::Continue;
     for step in 1..=steps {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         outcome = handle_turn_processing_result(HandleTurnProcessingResultParams {
             ctx: &mut ctx,
             processing_result: TurnProcessingResult::TextResponse {
@@ -88,7 +88,7 @@ async fn drive_model_tool_call(
     use crate::agent::runloop::unified::turn::tool_outcomes::ToolOutcomeContext;
     use crate::agent::runloop::unified::turn::tool_outcomes::handle_tool_calls;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let call = PreparedAssistantToolCall::new(uni::ToolCall::function(
         "call-rewrite-e2e".to_string(),
         tool_name.to_string(),
@@ -115,7 +115,7 @@ async fn drive_model_tool_call(
 #[tokio::test]
 async fn recovery_complete_tool_call_with_disclosure_breaks_as_violation() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("loop detector");
     assert!(ctx.consume_recovery_pass());
 
@@ -179,7 +179,7 @@ async fn advance_planning_recovery_to_tool_free_pass(
 ) {
     for step in 1..=2usize {
         let outcome = {
-            let mut ctx = backing.turn_processing_context();
+            let mut ctx = backing.turn_context();
             handle_turn_processing_result(HandleTurnProcessingResultParams {
                 ctx: &mut ctx,
                 processing_result: TurnProcessingResult::Empty { facts: NoOutputFacts::default() },
@@ -194,7 +194,7 @@ async fn advance_planning_recovery_to_tool_free_pass(
         };
         assert!(matches!(outcome, TurnHandlerOutcome::Continue));
         if step == 1 {
-            let mut ctx = backing.turn_processing_context();
+            let mut ctx = backing.turn_context();
             assert!(ctx.consume_recovery_pass());
         }
     }
@@ -207,7 +207,7 @@ async fn handle_planning_empty_with(
     repeated_tool_attempts: &mut LoopTracker,
     turn_modified_files: &mut BTreeSet<std::path::PathBuf>,
 ) -> TurnHandlerOutcome {
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let model = ctx.config.model.clone();
     assert!(
         ctx.admit_planning_recovery_request(&model)
@@ -216,7 +216,6 @@ async fn handle_planning_empty_with(
     );
     assert!(ctx.consume_recovery_pass());
     let response = uni::LLMResponse {
-        content: None,
         model,
         tool_calls: facts.dropped_tool_calls.then(|| {
             vec![uni::ToolCall::function(
@@ -231,11 +230,7 @@ async fn handle_planning_empty_with(
         }),
         finish_reason: uni::FinishReason::Stop,
         reasoning: facts.reasoning_only.then(|| "private planning reasoning".into()),
-        reasoning_details: None,
-        organization_id: None,
-        request_id: None,
-        tool_references: Vec::new(),
-        compaction: None,
+        ..Default::default()
     };
     ctx.record_planning_response(&response)
         .await
@@ -259,7 +254,7 @@ fn capture_planning_recovery_diagnostics(
     let diagnostics = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let captured = diagnostics.clone();
     backing
-        .turn_processing_context()
+        .turn_context()
         .renderer
         .set_diagnostic_sink(std::sync::Arc::new(move |diagnostic| {
             captured.lock().expect("captured diagnostics").push(diagnostic.clone());

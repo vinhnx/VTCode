@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn input_compact_preview_for_image_path() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let image_path = "/tmp/Screenshot 2026-02-06 at 3.39.48 PM.png";
 
     session.insert_paste_text(image_path);
@@ -14,7 +14,7 @@ fn input_compact_preview_for_image_path() {
 }
 #[test]
 fn input_compact_preview_for_quoted_image_path() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let image_path = "\"/tmp/Screenshot 2026-02-06 at 3.39.48 PM.png\"";
 
     session.insert_paste_text(image_path);
@@ -26,7 +26,7 @@ fn input_compact_preview_for_quoted_image_path() {
 }
 #[test]
 fn control_g_launches_editor() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let event = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
     let result = session.process_key(event);
@@ -44,7 +44,7 @@ fn control_g_launches_editor_with_draft() {
 }
 #[test]
 fn control_g_launches_editor_from_plan_confirmation_modal() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.input_status_right = Some("model | 25% context".to_string());
     let plan = app_types::PlanContent::from_markdown(
         "Test Plan".to_string(),
@@ -58,15 +58,15 @@ fn control_g_launches_editor_from_plan_confirmation_modal() {
 
     assert!(matches!(
         result,
-        Some(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Hotkey(
-            OverlayHotkeyAction::LaunchEditor
+        Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Hotkey(
+            TransientHotkeyAction::LaunchEditor
         ))))
     ));
     assert!(session.modal_state().is_none());
 }
 #[test]
 fn plan_confirmation_modal_matches_four_way_gate_copy() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let plan = app_types::PlanContent::from_markdown(
         "Test Plan".to_string(),
         "## Implementation Plan\n1. Step",

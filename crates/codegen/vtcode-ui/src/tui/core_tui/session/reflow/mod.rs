@@ -470,7 +470,7 @@ impl Session {
                 if grouped_lines.is_empty()
                     && let Some(label) = severity_label(kind, &line_text)
                 {
-                    let style = spans.first().map(|span| span.style).unwrap_or_default();
+                    let style = spans.first().map_or_default(|span| span.style);
                     spans.insert(0, Span::styled(label, style.add_modifier(Modifier::BOLD)));
                 }
                 grouped_lines.push(Line::from(spans));
@@ -536,7 +536,7 @@ impl Session {
         let mut prefix_spans = render::agent_prefix_spans(self, message);
         let left_padding = ui::INLINE_AGENT_MESSAGE_LEFT_PADDING;
         let prefix_width =
-            prefix_spans.iter().map(|span| span.width()).sum::<usize>() + text_utils::display_width(left_padding);
+            prefix_spans.iter().map(Span::width).sum::<usize>() + text_utils::display_width(left_padding);
 
         let code_continuation_prefix = agent_code_continuation_prefix(message);
         let mut content_width = max_width.saturating_sub(prefix_width);

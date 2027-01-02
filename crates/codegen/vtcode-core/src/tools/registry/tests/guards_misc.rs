@@ -21,7 +21,7 @@ async fn structured_fetch_aliases_share_canonical_request_budget() -> Result<()>
     let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
     registry
         .register_tool(
-            ToolRegistration::new(tools::WEB_FETCH, CapabilityLevel::Basic, false, fetch_budget_probe)
+            ToolRegistration::new(tools::WEB_FETCH, CapabilityLevel::Basic, fetch_budget_probe)
                 .with_description("Fetch budget probe")
                 .with_parameter_schema(json!({"type": "object", "properties": {"url": {"type": "string"}}}))
                 .with_aliases(["fetch_url", "web"]),
@@ -29,7 +29,7 @@ async fn structured_fetch_aliases_share_canonical_request_budget() -> Result<()>
         .await?;
     registry
         .register_tool(
-            ToolRegistration::new("budget_control", CapabilityLevel::Basic, false, fetch_budget_probe)
+            ToolRegistration::new("budget_control", CapabilityLevel::Basic, fetch_budget_probe)
                 .with_description("Non-fetch budget probe")
                 .with_parameter_schema(json!({"type": "object", "properties": {"url": {"type": "string"}}})),
         )
@@ -79,10 +79,8 @@ async fn execution_history_records_harness_context() -> Result<()> {
     let records = registry.get_recent_tool_records(1);
     let record = records.first().expect("execution record captured");
     assert_eq!(record.tool_name, CUSTOM_TOOL_NAME);
-    assert_eq!(record.context.session_id, "session-history");
-    assert_eq!(record.context.task_id.as_deref(), Some("task-history"));
     assert_eq!(record.args, args);
-    assert!(record.success);
+    assert!(record.is_success());
 
     Ok(())
 }
@@ -92,12 +90,7 @@ async fn reentrancy_guard_blocks_recursive_tool_loops() -> Result<()> {
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
 
     registry
-        .register_tool(ToolRegistration::new(
-            REENTRANT_TOOL_NAME,
-            CapabilityLevel::CodeSearch,
-            false,
-            reentrant_tool_executor,
-        ))
+        .register_tool(ToolRegistration::new(REENTRANT_TOOL_NAME, CapabilityLevel::CodeSearch, reentrant_tool_executor))
         .await?;
     registry.allow_all_tools().await?;
 
@@ -121,7 +114,6 @@ async fn reentrancy_guard_blocks_cross_tool_cycles() -> Result<()> {
         .register_tool(ToolRegistration::new(
             MUTUAL_REENTRANT_TOOL_A,
             CapabilityLevel::CodeSearch,
-            false,
             mutual_reentrant_tool_a_executor,
         ))
         .await?;
@@ -129,7 +121,6 @@ async fn reentrancy_guard_blocks_cross_tool_cycles() -> Result<()> {
         .register_tool(ToolRegistration::new(
             MUTUAL_REENTRANT_TOOL_B,
             CapabilityLevel::CodeSearch,
-            false,
             mutual_reentrant_tool_b_executor,
         ))
         .await?;
@@ -164,7 +155,7 @@ async fn full_auto_allowlist_enforced() -> Result<()> {
 async fn wildcard_initialisation_retains_registration_from_snapshot_window() -> Result<()> {
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
-    let hooks = policy_catalogue_test_hooks(&registry).await;
+    let hooks = policy_catalogue_test_hooks(&registry);
     let snapshot_pause = policy::PolicyCatalogueTestPause::default();
     hooks.install_after_enable_snapshot(snapshot_pause.clone());
 
@@ -184,7 +175,7 @@ async fn wildcard_initialisation_retains_registration_from_snapshot_window() -> 
     let registration_task = tokio::spawn(async move {
         registering_registry
             .register_tool(
-                ToolRegistration::new(tool_name, CapabilityLevel::Basic, false, catalogue_race_executor)
+                ToolRegistration::new(tool_name, CapabilityLevel::Basic, catalogue_race_executor)
                     .with_description("tool registered after the wildcard snapshot"),
             )
             .await
@@ -214,7 +205,7 @@ async fn in_flight_catalogue_refresh_cannot_restore_wildcard_after_disable() -> 
         .enable_full_auto_permission_for_session(&[tools::WILDCARD_ALL.to_string()], config)
         .await;
 
-    let hooks = policy_catalogue_test_hooks(&registry).await;
+    let hooks = policy_catalogue_test_hooks(&registry);
     let refresh_pause = policy::PolicyCatalogueTestPause::default();
     hooks.install_after_refresh_snapshot(refresh_pause.clone());
     let registering_registry = registry.clone();
@@ -224,7 +215,6 @@ async fn in_flight_catalogue_refresh_cannot_restore_wildcard_after_disable() -> 
                 ToolRegistration::new(
                     "disable_during_refresh_dynamic_tool",
                     CapabilityLevel::Basic,
-                    false,
                     catalogue_race_executor,
                 )
                 .with_description("tool whose registration pauses catalogue refresh"),
@@ -260,7 +250,7 @@ async fn in_flight_refresh_cannot_overwrite_same_config_explicit_replacement() -
         .enable_full_auto_permission_for_session(&[tools::WILDCARD_ALL.to_string()], config.clone())
         .await;
 
-    let hooks = policy_catalogue_test_hooks(&registry).await;
+    let hooks = policy_catalogue_test_hooks(&registry);
     let refresh_pause = policy::PolicyCatalogueTestPause::default();
     hooks.install_after_refresh_snapshot(refresh_pause.clone());
     let registering_registry = registry.clone();
@@ -270,7 +260,6 @@ async fn in_flight_refresh_cannot_overwrite_same_config_explicit_replacement() -
                 ToolRegistration::new(
                     "replacement_during_refresh_dynamic_tool",
                     CapabilityLevel::Basic,
-                    false,
                     catalogue_race_executor,
                 )
                 .with_description("tool whose registration pauses catalogue refresh"),
@@ -369,16 +358,19 @@ async fn timeout_errors_are_structured_and_track_failures() -> Result<()> {
 
     let failures = registry.execution_history.get_recent_failures(1);
     assert_eq!(failures.len(), 1);
-    assert_eq!(failures[0].timeout_category.as_deref(), Some("standard"));
-    assert_eq!(failures[0].effective_timeout_ms, Some(1_000));
+    assert!(
+        failures[0]
+            .result
+            .as_ref()
+            .is_err_and(|message| message.contains("standard timeout ceiling (1s)"))
+    );
 
     let consecutive_failures = registry
         .resiliency
         .lock()
         .failure_trackers
         .get(&ToolTimeoutCategory::Default)
-        .map(|tracker| tracker.consecutive_failures)
-        .unwrap_or(0);
+        .map_or(0, |tracker| tracker.consecutive_failures);
     assert_eq!(consecutive_failures, 5);
 
     Ok(())

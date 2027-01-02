@@ -1,4 +1,6 @@
-use serde_json::Value;
+use std::path::PathBuf;
+
+use serde_json::{Value, json};
 
 use crate::exec::events::ThreadCompletionSubtype;
 
@@ -9,7 +11,7 @@ pub struct HookMessage {
 }
 
 impl HookMessage {
-    pub fn info(text: impl Into<String>) -> Self {
+    pub(crate) fn info(text: impl Into<String>) -> Self {
         Self { level: HookMessageLevel::Info, text: text.into() }
     }
 
@@ -38,22 +40,12 @@ pub struct SessionStartHookOutcome {
     pub additional_context: Vec<String>,
 }
 
+#[derive(Default)]
 pub struct UserPromptHookOutcome {
-    pub allow_prompt: bool,
+    /// Set when a hook refused the prompt.
     pub block_reason: Option<String>,
     pub additional_context: Vec<String>,
     pub messages: Vec<HookMessage>,
-}
-
-impl Default for UserPromptHookOutcome {
-    fn default() -> Self {
-        Self {
-            allow_prompt: true,
-            block_reason: None,
-            additional_context: Vec::new(),
-            messages: Vec::new(),
-        }
-    }
 }
 
 #[derive(Default)]
@@ -70,9 +62,28 @@ pub struct PostToolHookOutcome {
     pub block_reason: Option<String>,
 }
 
-#[derive(Default)]
-pub struct PreCompactHookOutcome {
-    pub messages: Vec<HookMessage>,
+pub struct SubagentHookContext {
+    pub(crate) parent_session_id: String,
+    pub(crate) child_thread_id: String,
+    pub(crate) agent_name: String,
+    pub(crate) display_label: String,
+    pub(crate) background: bool,
+    pub(crate) status: &'static str,
+    pub(crate) transcript_path: Option<PathBuf>,
+}
+
+impl SubagentHookContext {
+    pub(super) fn payload(&self) -> Value {
+        json!({
+            "parent_session_id": self.parent_session_id,
+            "child_thread_id": self.child_thread_id,
+            "agent_name": self.agent_name,
+            "display_label": self.display_label,
+            "background": self.background,
+            "status": self.status,
+            "transcript_path": self.transcript_path.as_ref().map(|path| path.to_string_lossy()),
+        })
+    }
 }
 
 #[derive(Default)]
@@ -147,7 +158,7 @@ pub enum SessionStartTrigger {
 }
 
 impl SessionStartTrigger {
-    pub fn as_str(&self) -> &'static str {
+    pub(crate) fn as_str(&self) -> &'static str {
         match self {
             Self::Startup => "startup",
             Self::Resume => "resume",
@@ -199,7 +210,7 @@ pub enum NotificationHookType {
 }
 
 impl NotificationHookType {
-    pub fn as_str(&self) -> &'static str {
+    pub(crate) fn as_str(&self) -> &'static str {
         match self {
             Self::PermissionPrompt => "permission_prompt",
             Self::IdlePrompt => "idle_prompt",

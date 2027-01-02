@@ -105,7 +105,7 @@ impl AtifTrajectoryBuilder {
                 self.total_cached_tokens = self.total_cached_tokens.saturating_add(e.usage.cached_input_tokens);
                 self.num_turns += 1;
 
-                let mut step = Step::system(self.next_step_id, "turn_completed");
+                let mut step = Step::new(self.next_step_id, StepSource::System, "turn_completed");
                 step.timestamp = Some(ts_str);
                 step.metrics = Some(StepMetrics::from_usage(&e.usage));
                 if !e.in_progress_exec_sessions.is_empty() {
@@ -122,7 +122,7 @@ impl AtifTrajectoryBuilder {
                     self.total_output_tokens = self.total_output_tokens.saturating_add(usage.output_tokens);
                     self.total_cached_tokens = self.total_cached_tokens.saturating_add(usage.cached_input_tokens);
                 }
-                let mut step = Step::system(self.next_step_id, &e.message);
+                let mut step = Step::new(self.next_step_id, StepSource::System, &e.message);
                 step.timestamp = Some(ts_str);
                 step.metrics = e.usage.as_ref().map(StepMetrics::from_usage);
                 self.push_step(step);
@@ -134,7 +134,7 @@ impl AtifTrajectoryBuilder {
                     self.total_output_tokens = self.total_output_tokens.saturating_add(usage.output_tokens);
                     self.total_cached_tokens = self.total_cached_tokens.saturating_add(usage.cached_input_tokens);
                 }
-                let mut step = Step::system(self.next_step_id, &e.message);
+                let mut step = Step::new(self.next_step_id, StepSource::System, &e.message);
                 step.timestamp = Some(ts_str);
                 step.metrics = e.usage.as_ref().map(StepMetrics::from_usage);
                 step.extra = Some(serde_json::json!({
@@ -151,8 +151,9 @@ impl AtifTrajectoryBuilder {
                 self.process_item_completed(&e.item.id, &e.item.details, &ts_str);
             }
             ThreadEvent::AppSandboxDenied(e) => {
-                let mut step = Step::system(
+                let mut step = Step::new(
                     self.next_step_id,
+                    StepSource::System,
                     format!("app_sandbox_denied: {} refused {}", e.tool, e.uris.join(", ")),
                 );
                 step.timestamp = Some(ts_str);
@@ -170,7 +171,7 @@ impl AtifTrajectoryBuilder {
                     e.compacted_message_count,
                     e.trigger.as_str()
                 );
-                let mut step = Step::system(self.next_step_id, msg);
+                let mut step = Step::new(self.next_step_id, StepSource::System, msg);
                 step.timestamp = Some(ts_str);
                 // Preserve structured compaction identity for the v2.0
                 // `CompactionInfo` projection; the message stays a fallback.
@@ -201,7 +202,7 @@ impl AtifTrajectoryBuilder {
                     "context_reset: {}% context used; plan preserved: {}; tool budget reset: {}",
                     e.previous_context_usage_percent, e.plan_preserved, e.tool_budget_reset
                 );
-                let mut step = Step::system(self.next_step_id, msg);
+                let mut step = Step::new(self.next_step_id, StepSource::System, msg);
                 step.timestamp = Some(ts_str);
                 step.extra = Some(serde_json::json!({
                     "thread_id": e.thread_id,
@@ -214,14 +215,18 @@ impl AtifTrajectoryBuilder {
                 self.push_step(step);
             }
             ThreadEvent::Error(e) => {
-                let mut step = Step::system(self.next_step_id, &e.message);
+                let mut step = Step::new(self.next_step_id, StepSource::System, &e.message);
                 step.timestamp = Some(ts_str);
                 self.push_step(step);
             }
             // Skip streaming/lifecycle events that don't map to ATIF steps
             ThreadEvent::TurnStarted(e) => {
                 if let Some(context) = &e.context {
-                    let mut step = Step::agent(self.next_step_id, context.goal.as_deref().unwrap_or("Turn started"));
+                    let mut step = Step::new(
+                        self.next_step_id,
+                        StepSource::Agent,
+                        context.goal.as_deref().unwrap_or("Turn started"),
+                    );
                     step.source = StepSource::User;
                     step.timestamp = Some(context.timestamp.clone());
                     step.extra = Some(serde_json::json!({"execution_context": context}));
@@ -277,7 +282,7 @@ impl AtifTrajectoryBuilder {
     fn process_item_completed(&mut self, item_id: &str, details: &ThreadItemDetails, ts: &str) {
         match details {
             ThreadItemDetails::Decision(d) => {
-                let mut step = Step::agent(self.next_step_id, &d.summary);
+                let mut step = Step::new(self.next_step_id, StepSource::Agent, &d.summary);
                 step.timestamp = Some(ts.to_owned());
                 step.extra = Some(
                     serde_json::json!({"vtcode_item_type": "decision", "public_rationale": d.rationale, "alternatives": d.alternatives, "evidence_ids": d.evidence_ids}),
@@ -285,7 +290,7 @@ impl AtifTrajectoryBuilder {
                 self.push_step(step);
             }
             ThreadItemDetails::AgentMessage(msg) => {
-                let mut step = Step::agent(self.next_step_id, &msg.text);
+                let mut step = Step::new(self.next_step_id, StepSource::Agent, &msg.text);
                 step.timestamp = Some(ts.to_string());
                 self.push_step(step);
             }
@@ -299,13 +304,13 @@ impl AtifTrajectoryBuilder {
                 self.push_step(step);
             }
             ThreadItemDetails::Plan(plan) => {
-                let mut step = Step::agent(self.next_step_id, &plan.text);
+                let mut step = Step::new(self.next_step_id, StepSource::Agent, &plan.text);
                 step.timestamp = Some(ts.to_string());
                 step.extra = Some(serde_json::json!({ "vtcode_item_type": "plan" }));
                 self.push_step(step);
             }
             ThreadItemDetails::Reasoning(r) => {
-                let mut step = Step::agent(self.next_step_id, "");
+                let mut step = Step::new(self.next_step_id, StepSource::Agent, "");
                 step.timestamp = Some(ts.to_string());
                 if let Some(diagnostic) = &r.diagnostic {
                     step.message = Some(diagnostic.summary.clone());
@@ -339,7 +344,7 @@ impl AtifTrajectoryBuilder {
 
                 let call_id = tool_call_id.clone().unwrap_or_else(|| output.call_id.clone());
 
-                let mut step = Step::agent(self.next_step_id, "");
+                let mut step = Step::new(self.next_step_id, StepSource::Agent, "");
                 step.timestamp = Some(inv_ts);
                 step.message = None;
                 step.tool_calls = Some(vec![AtifToolCall {
@@ -373,7 +378,7 @@ impl AtifTrajectoryBuilder {
             }
             ThreadItemDetails::CommandExecution(cmd) => {
                 let call_id = item_id.to_string();
-                let mut step = Step::agent(self.next_step_id, "");
+                let mut step = Step::new(self.next_step_id, StepSource::Agent, "");
                 step.timestamp = Some(ts.to_string());
                 step.message = None;
                 step.tool_calls = Some(vec![AtifToolCall {
@@ -397,7 +402,7 @@ impl AtifTrajectoryBuilder {
             }
             ThreadItemDetails::McpToolCall(mcp) => {
                 let call_id = item_id.to_string();
-                let mut step = Step::agent(self.next_step_id, "");
+                let mut step = Step::new(self.next_step_id, StepSource::Agent, "");
                 step.timestamp = Some(ts.to_string());
                 step.message = None;
                 step.tool_calls = Some(vec![AtifToolCall {
@@ -418,7 +423,7 @@ impl AtifTrajectoryBuilder {
             ThreadItemDetails::FileChange(fc) => {
                 let changes: Vec<String> = fc.changes.iter().map(|c| format!("{}: {:?}", c.path, c.kind)).collect();
                 let msg = format!("file_changes: {}", changes.join(", "));
-                let mut step = Step::system(self.next_step_id, msg);
+                let mut step = Step::new(self.next_step_id, StepSource::System, msg);
                 step.timestamp = Some(ts.to_string());
                 let mut extra = serde_json::Map::new();
                 let _ = extra.insert("vtcode_item_type".to_string(), Value::String("file_change".to_string()));
@@ -445,7 +450,7 @@ impl AtifTrajectoryBuilder {
                 self.push_step(step);
             }
             ThreadItemDetails::WebSearch(ws) => {
-                let mut step = Step::system(self.next_step_id, format!("web_search: {}", ws.query));
+                let mut step = Step::new(self.next_step_id, StepSource::System, format!("web_search: {}", ws.query));
                 step.timestamp = Some(ts.to_string());
                 if let Some(provider) = &ws.provider {
                     step.extra = Some(serde_json::json!({ "provider": provider }));
@@ -466,7 +471,7 @@ impl AtifTrajectoryBuilder {
             }
             ThreadItemDetails::Harness(h) => {
                 let msg = format!("harness: {:?}", h.event);
-                let mut step = Step::system(self.next_step_id, msg);
+                let mut step = Step::new(self.next_step_id, StepSource::System, msg);
                 step.timestamp = Some(ts.to_string());
                 let mut extra = serde_json::Map::new();
                 if let Some(m) = &h.message {
@@ -504,7 +509,7 @@ impl AtifTrajectoryBuilder {
                 self.push_step(step);
             }
             ThreadItemDetails::Error(e) => {
-                let mut step = Step::system(self.next_step_id, &e.message);
+                let mut step = Step::new(self.next_step_id, StepSource::System, &e.message);
                 step.timestamp = Some(ts.to_string());
                 self.push_step(step);
             }

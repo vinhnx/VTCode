@@ -13,7 +13,7 @@ use anyhow::Result;
 use tokio::fs;
 
 /// Handler for plugin agents.
-pub struct AgentsHandler;
+pub(crate) struct AgentsHandler;
 
 impl AgentsHandler {
     /// Process plugin agents from the plugin directory.
@@ -21,7 +21,10 @@ impl AgentsHandler {
     /// Manifest entries must stay inside the plugin root: absolute paths and
     /// parent-directory escapes are skipped, and symlinks are never followed,
     /// so a crafted manifest cannot smuggle outside files into agent specs.
-    pub async fn process_agents(plugin_path: &Path, manifest_agents: Option<Vec<String>>) -> Result<Vec<PathBuf>> {
+    pub(crate) async fn process_agents(
+        plugin_path: &Path,
+        manifest_agents: Option<Vec<String>>,
+    ) -> Result<Vec<PathBuf>> {
         let mut agent_files = Vec::new();
 
         // Add agents from manifest paths
@@ -36,11 +39,7 @@ impl AgentsHandler {
                     continue;
                 }
                 let full_path = plugin_path.join(relative);
-                if fs::symlink_metadata(&full_path)
-                    .await
-                    .map(|metadata| metadata.is_file())
-                    .unwrap_or(false)
-                {
+                if fs::symlink_metadata(&full_path).await.is_ok_and(|metadata| metadata.is_file()) {
                     agent_files.push(full_path);
                 }
             }
@@ -50,16 +49,12 @@ impl AgentsHandler {
         let default_agents_dir = plugin_path.join("agents");
         if fs::symlink_metadata(&default_agents_dir)
             .await
-            .map(|metadata| metadata.is_dir())
-            .unwrap_or(false)
+            .is_ok_and(|metadata| metadata.is_dir())
         {
             let mut entries = fs::read_dir(&default_agents_dir).await?;
             while let Some(entry) = entries.next_entry().await? {
                 let path = entry.path();
-                if fs::symlink_metadata(&path)
-                    .await
-                    .map(|metadata| metadata.is_file())
-                    .unwrap_or(false)
+                if fs::symlink_metadata(&path).await.is_ok_and(|metadata| metadata.is_file())
                     && path.extension().is_some_and(|ext| ext == "md")
                 {
                     agent_files.push(path);

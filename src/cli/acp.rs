@@ -30,12 +30,12 @@ pub async fn handle_acp_command(
 
             let adapter = ZedAcpAdapter;
             let params = AcpLaunchParams::new(config, vt_cfg);
-            adapter.serve(params).await?
+            adapter.serve(params).await?;
         }
         AgentClientProtocolTarget::Standard => {
             let adapter = StandardAcpAdapter;
             let params = AcpLaunchParams::new(config, vt_cfg);
-            adapter.serve(params).await?
+            adapter.serve(params).await?;
         }
     }
 

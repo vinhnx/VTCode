@@ -44,7 +44,7 @@ fn image_redirect_hop_allowed(next: &Url, previous_hops: usize) -> bool {
 }
 
 /// Reads an image from a URL and converts it to base64 format
-pub async fn read_image_from_url(url: &str) -> Result<ImageData> {
+pub(crate) async fn read_image_from_url(url: &str) -> Result<ImageData> {
     let parsed = validate_image_url(url)?;
 
     let client = vtcode_commons::http::apply_connect_timeout(

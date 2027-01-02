@@ -92,9 +92,7 @@ pub(crate) fn maybe_render_fast_mode_suggestion(
         stats.dismiss_fast_mode_suggestion();
         return Ok(());
     }
-    let applicable = renderer.supports_inline_ui()
-        && !config.api_key.trim().is_empty()
-        && cfg.is_some_and(|cfg| supports_fast_mode(config, cfg));
+    let applicable = !config.api_key.trim().is_empty() && cfg.is_some_and(|cfg| supports_fast_mode(config, cfg));
     if stats.take_fast_mode_suggestion(applicable) {
         renderer.line(
             MessageStyle::Hint,

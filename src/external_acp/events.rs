@@ -27,7 +27,7 @@ const LOG_TARGET: &str = "vtcode.external_acp.events";
 pub(crate) struct SessionMetadata {
     pub(crate) title: Option<String>,
     pub(crate) current_mode: Option<String>,
-    pub(crate) config_options: Vec<SessionConfigOption>,
+    config_options: Vec<SessionConfigOption>,
     /// Latest snapshot; each `available_commands_update` replaces it.
     pub(crate) available_commands: Vec<AvailableCommand>,
     /// Context window usage as `(used, size)` tokens.
@@ -156,9 +156,7 @@ impl SessionUpdateMapper {
         let name = call.name.filter(|name| !name.trim().is_empty()).unwrap_or(call.title);
         let _ = self.lifecycle.start_tool_call(&call_id, Some(name), None);
         if let Some(input) = call.raw_input.as_ref() {
-            let _ = self
-                .lifecycle
-                .sync_tool_call_arguments(&call_id, &input.to_string(), None, None);
+            let _ = self.lifecycle.sync_tool_call_arguments(&call_id, &input.to_string(), None);
         }
         self.finish_tool_if_terminal(&call_id, call.status, &call.content);
     }
@@ -178,9 +176,7 @@ impl SessionUpdateMapper {
             let _ = self.lifecycle.start_tool_call(&call_id, Some(name), None);
         }
         if let Some(input) = fields.raw_input.as_ref() {
-            let _ = self
-                .lifecycle
-                .sync_tool_call_arguments(&call_id, &input.to_string(), None, None);
+            let _ = self.lifecycle.sync_tool_call_arguments(&call_id, &input.to_string(), None);
         }
         if let Some(status) = fields.status {
             self.finish_tool_if_terminal(&call_id, status, fields.content.as_deref().unwrap_or_default());

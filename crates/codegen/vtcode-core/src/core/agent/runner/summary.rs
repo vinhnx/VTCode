@@ -33,8 +33,7 @@ impl AgentRunner {
 
         let reasoning_label = self
             .reasoning_effort
-            .map(|effort| effort.to_string())
-            .unwrap_or_else(|| "default".to_owned());
+            .map_or_else(|| "default".to_owned(), |effort| effort.to_string());
 
         summary.push(format!(
             "Model: {} (provider: {}, reasoning: {})",

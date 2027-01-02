@@ -405,7 +405,7 @@ impl BindingStore {
         self.primary_labels.get(&action).map(String::as_str)
     }
 
-    pub(crate) fn action_is_overridden(&self, action: Action) -> bool {
+    fn action_is_overridden(&self, action: Action) -> bool {
         self.overridden_actions.contains(&action)
     }
 }
@@ -448,12 +448,9 @@ pub(crate) fn normalize_terminal_event(mut key: KeyEvent) -> KeyEvent {
 /// the current line (multiline) or the entire input (single-line) when content
 /// is present, or opens the rewind picker (`/rewind`) on an empty composer.
 /// Matches the double-Ctrl+C exit window scale (1s) but slightly tighter.
-pub(crate) const DOUBLE_ESCAPE_WINDOW: Duration = Duration::from_millis(800);
+const DOUBLE_ESCAPE_WINDOW: Duration = Duration::from_millis(800);
 
 /// Whether `now` is a consecutive second Escape press.
-///
-/// Shared by the core and app session key handlers so the two entry points
-/// cannot drift on the window or comparison.
 pub(crate) fn is_double_escape_press(last_press: Option<Instant>, now: Instant) -> bool {
     last_press.is_some_and(|last| now.duration_since(last) <= DOUBLE_ESCAPE_WINDOW)
 }
@@ -509,9 +506,8 @@ fn format_key_label(code: KeyCode, modifiers: KeyModifiers) -> String {
         KeyCode::Char(' ') => "Space".to_string(),
         KeyCode::Char(character) => character.to_ascii_uppercase().to_string(),
         KeyCode::Enter => "Enter".to_string(),
-        KeyCode::Tab => "Tab".to_string(),
+        KeyCode::Tab | KeyCode::BackTab => "Tab".to_string(),
         // Always carries Shift, which is already in the label.
-        KeyCode::BackTab => "Tab".to_string(),
         KeyCode::Esc => "Esc".to_string(),
         KeyCode::Backspace => "Backspace".to_string(),
         KeyCode::Delete => "Delete".to_string(),

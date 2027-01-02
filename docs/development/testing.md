@@ -264,23 +264,8 @@ See [Fuzzing Guide](./fuzzing.md) for target details, corpus layout, and crash r
 
 ## **Test Structure**
 
-```text
-tests/
- mod.rs                 # Test module declarations
- common.rs              # Shared test utilities
- mock_data.rs           # Mock data and responses
- integration_tests.rs   # End-to-end integration tests
-
-benches/
- tool_pipeline.rs       # vtcode-core tool pipeline benchmarks
- agent_harness.rs       # interactive prompt/indexer workload benchmarks
-
-src/
- lib.rs                 # Unit tests for library exports
- tools.rs               # Unit tests for tool registry
- tree_sitter/
-     analyzer.rs        # Unit tests for tree-sitter analyzer
-```
+Unit tests sit beside the code they cover. `tests/` holds one binary per file (see `tests/README.md`), and `benches/`
+holds the benchmarks.
 
 ## **Test Profiles & Groups**
 
@@ -444,51 +429,6 @@ async fn test_exec_command_rg() {
 
 Use advanced `code_search` for focused literal queries across definitions, syntactic usages, text, and paths. Use
 `exec_command` for arbitrary structural patterns.
-
-## **Mock Data and Testing Utilities**
-
-### Common Test Setup
-
-```rust
-use tests::common::{TestEnv, create_test_project};
-
-#[test]
-fn test_with_test_environment() {
-    let env = TestEnv::new();
-    env.create_test_file("test.txt", "content");
-
-    // Test code here
-}
-```
-
-### Mock Gemini Responses
-
-```rust
-use tests::mock_data::MockGeminiResponses;
-
-#[test]
-fn test_with_mock_response() {
-    let response = MockGeminiResponses::simple_function_call();
-    assert!(response["candidates"].is_array());
-}
-```
-
-### Test File Creation
-
-```rust
-use tests::common::TestEnv;
-
-#[test]
-fn test_file_operations() {
-    let env = TestEnv::new();
-
-    // Create test files
-    env.create_test_file("main.rs", "fn main() {}");
-    env.create_test_dir("src");
-
-    // Test operations
-}
-```
 
 ## **Performance Benchmarks**
 

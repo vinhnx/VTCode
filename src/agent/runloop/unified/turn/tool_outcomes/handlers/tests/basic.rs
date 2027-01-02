@@ -7,7 +7,7 @@ use super::*;
 #[tokio::test]
 async fn build_tool_permissions_context_propagates_skip_confirmations() {
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let permissions = build_tool_permissions_context(&mut ctx);
     assert!(permissions.skip_confirmations);

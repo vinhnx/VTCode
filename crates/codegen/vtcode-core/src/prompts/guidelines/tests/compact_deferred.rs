@@ -4,7 +4,7 @@ use super::*;
 fn fresh_deferred_tools_preserve_matching_user_section() {
     let base = "User\n[Deferred Tools]\nUser discovery notes.\n## Other\nKeep this.\n";
     let tool = ToolDefinition::function("later".into(), "deferred".into(), serde_json::json!({"type": "object"}))
-        .with_defer_loading(true);
+        .with_defer_loading();
     let mut prompt = base.to_string();
     append_fresh_deferred_tools_prompt_section(&mut prompt, &[tool]);
     assert!(prompt.starts_with(base));
@@ -53,6 +53,7 @@ fn test_guidelines_stay_compact() {
     // both densities retain patch-specific permission and bounded-diff rules.
     assert!(approx_tokens < 640, "got ~{approx_tokens} tokens");
 }
+
 #[test]
 fn deferred_tools_section_names_all_groups_and_truncates_descriptions() {
     use crate::llm::provider::ToolNamespace;
@@ -79,7 +80,7 @@ fn deferred_tools_section_names_all_groups_and_truncates_descriptions() {
     tools.push(deferred_mcp_tool("server-long", "search", &"d".repeat(500)));
 
     let mut prompt = "Base prompt".to_string();
-    append_deferred_tools_prompt_section(&mut prompt, &tools);
+    append_fresh_deferred_tools_prompt_section(&mut prompt, &tools);
 
     assert!(prompt.contains("[Deferred Tools]"));
     // Every group is named within the char budget (arXiv:2612.13801
@@ -91,11 +92,8 @@ fn deferred_tools_section_names_all_groups_and_truncates_descriptions() {
     assert!(!prompt.contains("more deferred groups available"));
     assert!(!prompt.contains(&"d".repeat(121)), "group descriptions must stay truncated");
     assert!(prompt.contains("Use `search_tools` to find a deferred capability"));
-
-    // Idempotent: re-appending replaces the section instead of duplicating it.
-    append_deferred_tools_prompt_section(&mut prompt, &tools);
-    assert_eq!(prompt.matches("[Deferred Tools]").count(), 1);
 }
+
 #[test]
 fn deferred_tools_section_names_every_group_past_budget() {
     use crate::llm::provider::ToolNamespace;
@@ -119,7 +117,7 @@ fn deferred_tools_section_names_every_group_past_budget() {
     }
 
     let mut prompt = "Base prompt".to_string();
-    append_deferred_tools_prompt_section(&mut prompt, &tools);
+    append_fresh_deferred_tools_prompt_section(&mut prompt, &tools);
 
     for index in 0..200 {
         assert!(prompt.contains(&format!("server-{index:03} (1 tools)")), "missing server-{index:03}");
@@ -136,7 +134,7 @@ fn deferred_tools_section_names_every_group_past_budget() {
 #[test]
 fn deferred_tools_section_omits_empty_and_fully_loaded_groups() {
     let mut prompt = "Base prompt".to_string();
-    append_deferred_tools_prompt_section(&mut prompt, &[]);
+    append_fresh_deferred_tools_prompt_section(&mut prompt, &[]);
     assert!(!prompt.contains("[Deferred Tools]"));
 
     let loaded = ToolDefinition::function(
@@ -145,9 +143,10 @@ fn deferred_tools_section_omits_empty_and_fully_loaded_groups() {
         serde_json::json!({"type": "object"}),
     );
     let mut prompt = "Base prompt".to_string();
-    append_deferred_tools_prompt_section(&mut prompt, &[loaded]);
+    append_fresh_deferred_tools_prompt_section(&mut prompt, &[loaded]);
     assert!(!prompt.contains("[Deferred Tools]"));
 }
+
 #[test]
 fn truncate_deferred_description_keeps_boundaries_and_char_safety() {
     // Asymmetric boundaries: exactly at the cap stays verbatim, one over

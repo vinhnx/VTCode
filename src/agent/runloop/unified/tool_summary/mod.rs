@@ -252,7 +252,7 @@ fn compact_summary_expanded_lines(data: &SummaryData) -> Vec<CompactToolSummaryL
     if let Some(command) = data.summary.strip_prefix("Ran ") {
         let wrapped =
             wrap_shell_command_with_continuations(command, RAN_COMMAND_FIRST_WIDTH, RAN_COMMAND_CONTINUATION_WIDTH);
-        let first = wrapped.first().map(String::as_str).unwrap_or("command");
+        let first = wrapped.first().map_or("command", String::as_str);
         lines.push(CompactToolSummaryLine {
             kind: CompactToolSummaryLineKind::Info,
             text: format!("• Ran {first}"),
@@ -267,10 +267,7 @@ fn compact_summary_expanded_lines(data: &SummaryData) -> Vec<CompactToolSummaryL
             text: format!(
                 "• {}{}",
                 data.summary,
-                data.stream_label
-                    .as_deref()
-                    .map(|label| format!(" {label}"))
-                    .unwrap_or_default()
+                data.stream_label.as_deref().map_or_default(|label| format!(" {label}"))
             ),
         });
     }
@@ -559,10 +556,9 @@ pub(crate) fn render_command_segment(
 fn try_bash_grammar_ansi(command: &str, fallback_color: Color) -> Option<String> {
     let theme_name = syntax_highlight::get_active_syntax_theme();
     let mut segments = Vec::new();
-    for (index, line) in
-        syntax_highlight::highlight_code_to_anstyle_line_segments(command, Some("bash"), theme_name, true)
-            .into_iter()
-            .enumerate()
+    for (index, line) in syntax_highlight::highlight_code_to_anstyle_line_segments(command, Some("bash"), theme_name)
+        .into_iter()
+        .enumerate()
     {
         if index > 0 {
             segments.push((AnsiStyle::new(), "\n".to_owned()));
@@ -674,8 +670,8 @@ fn headline_starts_with_word_bag(headline: &str, action_phrase: &str) -> bool {
 /// headline like "Use Code search" still collapses against the label
 /// "Search code" instead of concatenating into "Search code Use Code search".
 fn same_words_ignoring_case(a: &str, b: &str) -> bool {
-    let mut left: Vec<String> = a.split_whitespace().map(|word| word.to_ascii_lowercase()).collect();
-    let mut right: Vec<String> = b.split_whitespace().map(|word| word.to_ascii_lowercase()).collect();
+    let mut left: Vec<String> = a.split_whitespace().map(str::to_ascii_lowercase).collect();
+    let mut right: Vec<String> = b.split_whitespace().map(str::to_ascii_lowercase).collect();
     if left.len() != right.len() {
         return false;
     }

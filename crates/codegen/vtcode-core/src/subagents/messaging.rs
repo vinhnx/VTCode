@@ -25,15 +25,15 @@ use crate::core::agent::steering::{FollowUpSteer, SteeringMessage};
 #[serde(deny_unknown_fields)]
 pub struct SendInputRequest {
     #[serde(rename = "id", default, skip_serializing_if = "Option::is_none")]
-    pub target: Option<String>,
+    pub(crate) target: Option<String>,
     #[serde(rename = "ids", default, skip_serializing_if = "Vec::is_empty")]
-    pub targets: Vec<String>,
+    pub(crate) targets: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
+    pub(crate) message: Option<String>,
     #[serde(default)]
-    pub items: Vec<SubagentInputItem>,
+    pub(crate) items: Vec<SubagentInputItem>,
     #[serde(default)]
-    pub interrupt: bool,
+    pub(crate) interrupt: bool,
 }
 
 impl SendInputRequest {
@@ -85,7 +85,7 @@ pub enum SendInputDelivery {
 
 impl SendInputDelivery {
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Live => "live",
             Self::Queued => "queued",
@@ -98,17 +98,17 @@ impl SendInputDelivery {
 /// Outcome for one target of a `send_input` call.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SendInputTargetResult {
-    pub id: String,
+    pub(crate) id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<String>,
+    pub(crate) session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub display_label: Option<String>,
+    pub(crate) display_label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub delivery: Option<SendInputDelivery>,
+    pub(crate) delivery: Option<SendInputDelivery>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<SubagentStatus>,
+    pub(crate) status: Option<SubagentStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
+    pub(crate) error: Option<String>,
 }
 
 impl SendInputTargetResult {
@@ -127,9 +127,9 @@ impl SendInputTargetResult {
 /// Aggregate result of a `send_input` call; one entry per target, in order.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SendInputResult {
-    pub delivered: usize,
-    pub failed: usize,
-    pub results: Vec<SendInputTargetResult>,
+    pub(crate) delivered: usize,
+    pub(crate) failed: usize,
+    pub(crate) results: Vec<SendInputTargetResult>,
 }
 
 impl SendInputResult {

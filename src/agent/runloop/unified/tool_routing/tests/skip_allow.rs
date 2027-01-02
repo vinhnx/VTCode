@@ -17,7 +17,7 @@ async fn full_auto_without_skip_confirmations_does_not_take_dangerous_skip_path(
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_FILE,
@@ -44,7 +44,7 @@ async fn skip_confirmations_bypasses_active_agent_ask_default() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(true)
             .build(),
         tools::UNIFIED_FILE,
@@ -74,7 +74,7 @@ async fn skip_confirmations_does_not_bypass_explicit_deny_rule() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(true)
             .build(),
         tools::UNIFIED_FILE,
@@ -106,7 +106,7 @@ async fn skip_confirmations_does_not_bypass_tool_policy_deny() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(true)
             .build(),
         tools::UNIFIED_FILE,
@@ -133,12 +133,7 @@ async fn active_agent_allow_default_allows_builtin_file_mutations() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(AskForApproval::Reject(RejectConfig {
-                sandbox_approval: true,
-                rules: true,
-                request_permissions: true,
-                mcp_elicitations: true,
-            }))
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_FILE,
@@ -165,12 +160,7 @@ async fn active_agent_allow_default_keeps_protected_write_prompts() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(AskForApproval::Reject(RejectConfig {
-                sandbox_approval: true,
-                rules: true,
-                request_permissions: true,
-                mcp_elicitations: true,
-            }))
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_FILE,
@@ -207,7 +197,7 @@ async fn agent_overlay_allow_disarms_safety_prompt_under_skip_confirmations() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(true)
             .with_safety_approval_justification(Some("Destructive operation: rm -rf".to_string()))
             .build(),
@@ -244,7 +234,7 @@ async fn build_exec_overlay_auto_approves_flagged_shell_command() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(true)
             .with_safety_approval_justification(Some(
                 "Tool: exec_command\nRisk level: Medium\nCommand: osascript -e 'tell application \"Calendar\"'"
@@ -274,12 +264,7 @@ async fn protected_write_prompts_without_matching_allow() {
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
-            .with_approval_policy(AskForApproval::Reject(RejectConfig {
-                sandbox_approval: true,
-                rules: true,
-                request_permissions: true,
-                mcp_elicitations: true,
-            }))
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_FILE,

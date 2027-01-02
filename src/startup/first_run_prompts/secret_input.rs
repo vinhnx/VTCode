@@ -88,7 +88,7 @@ fn read_secret_line_tty(prompt: &str) -> Result<Option<String>> {
     let mut buffer = String::new();
     loop {
         let event = event::read().with_context(|| "Failed to read keypress while entering API key")?;
-        match handle_key(event, &mut buffer)? {
+        match handle_key(event, &mut buffer) {
             KeyAction::Continue => continue,
             KeyAction::Submit => {
                 let mut stdout = io::stdout();
@@ -108,18 +108,18 @@ enum KeyAction {
     Abort,
 }
 
-fn handle_key(event: Event, buffer: &mut String) -> Result<KeyAction> {
+fn handle_key(event: Event, buffer: &mut String) -> KeyAction {
     let Event::Key(key) = event else {
-        return Ok(KeyAction::Continue);
+        return KeyAction::Continue;
     };
     if key.kind != KeyEventKind::Press {
-        return Ok(KeyAction::Continue);
+        return KeyAction::Continue;
     }
     let mut stdout = io::stdout();
     match key.code {
-        KeyCode::Enter => Ok(KeyAction::Submit),
-        KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => Ok(KeyAction::Abort),
-        KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => Ok(KeyAction::Submit),
+        KeyCode::Enter => KeyAction::Submit,
+        KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => KeyAction::Abort,
+        KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => KeyAction::Submit,
         KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             // Kill line: erase every buffered char from the screen, then clear.
             for _ in 0..buffer.chars().count() {
@@ -127,7 +127,7 @@ fn handle_key(event: Event, buffer: &mut String) -> Result<KeyAction> {
             }
             stdout.flush().ok();
             buffer.clear();
-            Ok(KeyAction::Continue)
+            KeyAction::Continue
         }
         KeyCode::Backspace => {
             if !buffer.is_empty() {
@@ -135,15 +135,15 @@ fn handle_key(event: Event, buffer: &mut String) -> Result<KeyAction> {
                 write!(stdout, "\u{8} \u{8}").ok();
                 stdout.flush().ok();
             }
-            Ok(KeyAction::Continue)
+            KeyAction::Continue
         }
         KeyCode::Char(c) if !c.is_control() => {
             buffer.push(c);
             write!(stdout, "*").ok();
             stdout.flush().ok();
-            Ok(KeyAction::Continue)
+            KeyAction::Continue
         }
-        _ => Ok(KeyAction::Continue),
+        _ => KeyAction::Continue,
     }
 }
 

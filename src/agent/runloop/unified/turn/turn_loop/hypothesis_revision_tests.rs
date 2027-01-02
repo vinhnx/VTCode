@@ -76,14 +76,8 @@ impl uni::LLMProvider for RevisionProvider {
             content,
             tool_calls,
             model: request.model,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
+            ..Default::default()
         })
     }
 }
@@ -99,7 +93,7 @@ async fn run_script(steps: Vec<Step>, final_feedback: &'static str) -> (TestTurn
     let harness_path = backing.enable_harness_emitter();
     backing.set_provider(Box::new(RevisionProvider { steps, cursor: Arc::clone(&cursor), final_feedback }));
     {
-        let context = backing.turn_loop_context();
+        let context = backing.turn_context();
         context.tool_registry.allow_all_tools().await.unwrap();
         let mut commands = context.tool_registry.commands_config();
         commands.allow_list.extend(["cat", "rg", "sed", "rustc"].map(str::to_owned));
@@ -108,9 +102,9 @@ async fn run_script(steps: Vec<Step>, final_feedback: &'static str) -> (TestTurn
     let mut history = vec![uni::Message::user(
         "Produce the requested fixture outcome from the tool evidence.".to_owned(),
     )];
-    let context = backing.turn_loop_context();
+    let context = backing.turn_context_with(&mut history);
     let emitter = context.harness_emitter.cloned().unwrap();
-    let outcome = run_turn_loop(&mut history, context).await.unwrap();
+    let outcome = run_turn_loop(context).await.unwrap();
     emitter.finish().await.unwrap();
     assert!(matches!(outcome.result, TurnLoopResult::Completed { .. }), "{:?}", outcome.result);
     assert_eq!(*cursor.lock().unwrap(), expected_calls);

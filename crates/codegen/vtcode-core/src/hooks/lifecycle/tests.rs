@@ -1,72 +1,56 @@
 use super::*;
 
-use serde_json::json;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio;
 
 use crate::config::{HookCommandConfig, HookGroupConfig, HooksConfig, LifecycleHooksConfig};
 use crate::primary_agent::{ActivePrimaryAgent, build_primary_agent_hook_config};
 
-/// Create a temporary directory for testing with sample hooks
 fn create_test_workspace() -> TempDir {
-    let temp_dir = TempDir::new().expect("Failed to create temp directory");
-    let workspace = temp_dir.path();
-
-    // Create a simple setup script for testing
-    let hook_script = workspace.join("test_hook.sh");
-    std::fs::write(
-        &hook_script,
-        r#"#!/bin/bash
-# Test script that reads JSON from stdin and echoes back
-cat > /dev/null  # consume stdin
-echo "Setup complete"
-"#,
-    )
-    .expect("Failed to write test hook script");
-
-    // Make the script executable
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(&hook_script).unwrap().permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&hook_script, perms).unwrap();
-    }
-
-    temp_dir
+    TempDir::new().expect("Failed to create temp directory")
 }
 
-#[tokio::test]
-async fn test_lifecycle_hook_engine_creation() {
-    let temp_dir = create_test_workspace();
-    let workspace = temp_dir.path();
-
-    // Test with empty config - should return None
-    let empty_config = HooksConfig::default();
-    let result = LifecycleHookEngine::new(workspace.to_path_buf(), &empty_config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine");
-
-    assert!(result.is_none());
-
-    // Test with non-empty config - should return Some
-    let hooks_config = LifecycleHooksConfig {
-        session_start: vec![HookGroupConfig {
-            matcher: None,
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "echo 'test'".into(),
-                timeout_seconds: None,
-            }],
+fn hook(matcher: Option<&str>, command: &str, timeout_seconds: Option<u64>) -> HookGroupConfig {
+    HookGroupConfig {
+        matcher: matcher.map(str::to_owned),
+        hooks: vec![HookCommandConfig {
+            kind: Default::default(),
+            command: command.to_owned(),
+            timeout_seconds,
         }],
-        ..Default::default()
-    };
+    }
+}
 
-    let config = HooksConfig { lifecycle: hooks_config };
+fn engine_for(workspace: &Path, config: &HooksConfig, trigger: SessionStartTrigger) -> Option<LifecycleHookEngine> {
+    LifecycleHookEngine::new_with_session_gated(workspace.to_path_buf(), config, trigger, "session-123", false)
+        .expect("Failed to create hook engine")
+}
 
-    let result = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine");
+fn engine_with(workspace: &Path, configure: impl FnOnce(&mut LifecycleHooksConfig)) -> LifecycleHookEngine {
+    let mut config = HooksConfig::default();
+    configure(&mut config.lifecycle);
+    engine_for(workspace, &config, SessionStartTrigger::Startup).expect("hook engine")
+}
 
-    assert!(result.is_some());
+fn subagent(transcript_path: Option<PathBuf>) -> SubagentHookContext {
+    SubagentHookContext {
+        parent_session_id: "parent-session".into(),
+        child_thread_id: "child-thread".into(),
+        agent_name: "worker".into(),
+        display_label: "@worker".into(),
+        background: true,
+        status: "running",
+        transcript_path,
+    }
+}
+
+#[test]
+fn an_empty_hook_config_needs_no_engine() {
+    let temp_dir = create_test_workspace();
+    assert!(engine_for(temp_dir.path(), &HooksConfig::default(), SessionStartTrigger::Startup).is_none());
 }
 
 #[tokio::test]
@@ -76,25 +60,15 @@ async fn test_session_start_hook_execution() {
     let workspace = temp_dir.path();
 
     // Create a simple hook that outputs JSON
-    let hooks_config = LifecycleHooksConfig {
-        session_start: vec![HookGroupConfig {
-            matcher: None, // Match all
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "printf '{\"additional_context\": \"Session started successfully\"}'".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| {
+        hooks.session_start = vec![hook(
+            None,
+            "printf '{\"additional_context\": \"Session started successfully\"}'",
+            None,
+        )];
+    });
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let outcome = engine.run_session_start().await.expect("Failed to run session start hook");
+    let outcome = engine.run_session_start().await;
 
     assert_eq!(outcome.additional_context.len(), 1);
     assert_eq!(outcome.additional_context[0], "Session started successfully");
@@ -108,25 +82,10 @@ async fn test_session_start_hook_with_plain_text_output() {
     let workspace = temp_dir.path();
 
     // Create a hook that outputs plain text
-    let hooks_config = LifecycleHooksConfig {
-        session_start: vec![HookGroupConfig {
-            matcher: None, // Match all
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "printf 'Plain text context'".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine =
+        engine_with(workspace, |hooks| hooks.session_start = vec![hook(None, "printf 'Plain text context'", None)]);
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let outcome = engine.run_session_start().await.expect("Failed to run session start hook");
+    let outcome = engine.run_session_start().await;
 
     assert_eq!(outcome.additional_context.len(), 1);
     assert_eq!(outcome.additional_context[0], "Plain text context");
@@ -138,41 +97,21 @@ async fn test_session_start_new_session_source_is_distinct_from_startup() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        session_start: vec![HookGroupConfig {
-            matcher: Some("new_session".into()),
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "echo 'Fresh session hook fired'".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
+    let mut config = HooksConfig::default();
+    config.lifecycle.session_start = vec![hook(Some("new_session"), "echo 'Fresh session hook fired'", None)];
+    let run = async |trigger| {
+        engine_for(workspace, &config, trigger)
+            .expect("engine")
+            .run_session_start()
+            .await
     };
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let startup_engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create startup hook engine")
-        .unwrap();
-
-    let startup_outcome = startup_engine
-        .run_session_start()
-        .await
-        .expect("Failed to run startup session start hook");
+    let startup_outcome = run(SessionStartTrigger::Startup).await;
 
     assert!(startup_outcome.messages.is_empty());
     assert!(startup_outcome.additional_context.is_empty());
 
-    let new_session_engine =
-        LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::NewSession)
-            .expect("Failed to create new session hook engine")
-            .unwrap();
-
-    let new_session_outcome = new_session_engine
-        .run_session_start()
-        .await
-        .expect("Failed to run new session start hook");
+    let new_session_outcome = run(SessionStartTrigger::NewSession).await;
 
     assert!(new_session_outcome.messages.is_empty());
     assert_eq!(new_session_outcome.additional_context.len(), 1);
@@ -185,28 +124,9 @@ async fn test_session_end_hook_execution() {
     let workspace = temp_dir.path();
 
     // Create a hook for session end that outputs a message
-    let hooks_config = LifecycleHooksConfig {
-        session_end: vec![HookGroupConfig {
-            matcher: None, // Match all
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "echo 'Cleanup complete'".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| hooks.session_end = vec![hook(None, "echo 'Cleanup complete'", None)]);
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let messages = engine
-        .run_session_end("turn-1", SessionEndReason::Completed)
-        .await
-        .expect("Failed to run session end hook");
+    let messages = engine.run_session_end("turn-1", SessionEndReason::Completed).await;
 
     // Should have one info message with the output
     assert_eq!(messages.len(), 1);
@@ -218,23 +138,9 @@ async fn test_notification_hook_execution_uses_notification_type_matcher() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        notification: vec![HookGroupConfig {
-            matcher: Some("permission_prompt".into()),
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "echo 'Notification hook fired'".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
-
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
+    let engine = engine_with(workspace, |hooks| {
+        hooks.notification = vec![hook(Some("permission_prompt"), "echo 'Notification hook fired'", None)];
+    });
 
     let messages = engine
         .run_notification(
@@ -242,8 +148,7 @@ async fn test_notification_hook_execution_uses_notification_type_matcher() {
             "VT Code approval required",
             "Review the permission prompt.",
         )
-        .await
-        .expect("Failed to run notification hook");
+        .await;
 
     assert_eq!(messages.len(), 1);
     assert!(messages[0].text.contains("Notification hook fired"));
@@ -254,23 +159,9 @@ async fn test_pre_compact_hook_execution_uses_trigger_matcher() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        pre_compact: vec![HookGroupConfig {
-            matcher: Some("auto".into()),
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "echo 'Compaction hook fired'".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
-
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
+    let engine = engine_with(workspace, |hooks| {
+        hooks.pre_compact = vec![hook(Some("auto"), "echo 'Compaction hook fired'", None)];
+    });
 
     let outcome = engine
         .run_pre_compact(
@@ -278,59 +169,60 @@ async fn test_pre_compact_hook_execution_uses_trigger_matcher() {
             crate::exec::events::CompactionMode::Local,
             12,
             5,
-            None,
         )
-        .await
-        .expect("Failed to run pre-compact hook");
+        .await;
 
-    assert_eq!(outcome.messages.len(), 1);
-    assert!(outcome.messages[0].text.contains("Compaction hook fired"));
+    assert_eq!(outcome.len(), 1);
+    assert!(outcome[0].text.contains("Compaction hook fired"));
 }
 
 #[tokio::test]
-async fn test_subagent_start_payload_includes_thread_context() {
+async fn payloads_carry_the_event_fields() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
+    let save = vec![hook(None, "cat > \"$VT_HOOK_EVENT.json\"", None)];
+    let engine = engine_with(workspace, |hooks| {
+        hooks.subagent_start = save.clone();
+        hooks.user_prompt_submit = save.clone();
+        hooks.session_end = save;
+    });
+    let transcript = workspace.join("subagents/agent-1.jsonl");
 
-    let config = HooksConfig {
-        lifecycle: LifecycleHooksConfig {
-            subagent_start: vec![HookGroupConfig {
-                matcher: None,
-                hooks: vec![HookCommandConfig {
-                    kind: Default::default(),
-                    command: "echo payload".into(),
-                    timeout_seconds: None,
-                }],
-            }],
-            ..Default::default()
-        },
-    };
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("engine");
+    engine.run_subagent_start(&subagent(Some(transcript.clone()))).await;
+    engine.run_user_prompt_submit("turn-42", "Test prompt").await;
+    engine.run_session_end("turn-99", SessionEndReason::Completed).await;
 
-    let transcript_path = workspace.join("subagents/agent-1.jsonl");
-    let payload = engine
-        .build_subagent_start_payload(
-            "parent-session",
-            "child-thread",
-            "worker",
-            "@worker",
-            true,
-            "running",
-            Some(transcript_path.as_path()),
+    let payload = |event: &str| -> Value {
+        let mut payload = serde_json::from_str::<Value>(
+            &std::fs::read_to_string(workspace.join(format!("{event}.json"))).expect("payload file"),
         )
-        .await
-        .expect("payload");
-
-    assert_eq!(payload["parent_session_id"], "parent-session");
-    assert_eq!(payload["child_thread_id"], "child-thread");
-    assert_eq!(payload["agent_name"], "worker");
-    assert_eq!(payload["display_label"], "@worker");
-    assert_eq!(payload["background"], true);
-    assert_eq!(payload["status"], "running");
-    assert_eq!(payload["hook_event_name"], "SubagentStart");
-    assert_eq!(payload["transcript_path"], transcript_path.to_string_lossy().into_owned());
+        .expect("payload JSON");
+        let fields = payload.as_object_mut().expect("payload object");
+        assert_eq!(fields.remove("hook_event_name"), Some(json!(event)));
+        assert_eq!(fields.remove("session_id"), Some(json!("session-123")));
+        assert_eq!(fields.remove("cwd"), Some(json!(workspace)));
+        payload
+    };
+    assert_eq!(
+        payload("SubagentStart"),
+        json!({
+            "parent_session_id": "parent-session",
+            "child_thread_id": "child-thread",
+            "agent_name": "worker",
+            "display_label": "@worker",
+            "background": true,
+            "status": "running",
+            "transcript_path": transcript,
+        })
+    );
+    assert_eq!(
+        payload("UserPromptSubmit"),
+        json!({ "turn_id": "turn-42", "prompt": "Test prompt", "transcript_path": null })
+    );
+    assert_eq!(
+        payload("SessionEnd"),
+        json!({ "turn_id": "turn-99", "reason": "completed", "transcript_path": null })
+    );
 }
 
 #[tokio::test]
@@ -338,28 +230,11 @@ async fn test_subagent_start_hook_execution_uses_agent_name_matcher() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        subagent_start: vec![HookGroupConfig {
-            matcher: Some("worker".into()),
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "echo 'Subagent start matched'".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| {
+        hooks.subagent_start = vec![hook(Some("worker"), "echo 'Subagent start matched'", None)];
+    });
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("engine");
-
-    let messages = engine
-        .run_subagent_start("parent-session", "child-thread", "worker", "@worker", false, "running", None)
-        .await
-        .expect("run subagent start hook");
+    let messages = engine.run_subagent_start(&subagent(None)).await;
 
     assert_eq!(messages.len(), 1);
     assert!(messages[0].text.contains("Subagent start matched"));
@@ -370,63 +245,14 @@ async fn test_subagent_stop_hook_execution_uses_agent_name_matcher() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        subagent_stop: vec![HookGroupConfig {
-            matcher: Some("worker".into()),
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "echo 'Subagent stop matched'".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| {
+        hooks.subagent_stop = vec![hook(Some("worker"), "echo 'Subagent stop matched'", None)];
+    });
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("engine");
-
-    let messages = engine
-        .run_subagent_stop("parent-session", "child-thread", "worker", "@worker", true, "completed", None)
-        .await
-        .expect("run subagent stop hook");
+    let messages = engine.run_subagent_stop(&subagent(None)).await;
 
     assert_eq!(messages.len(), 1);
     assert!(messages[0].text.contains("Subagent stop matched"));
-}
-
-#[tokio::test]
-async fn test_user_prompt_submit_payload_includes_turn_id() {
-    let temp_dir = create_test_workspace();
-    let workspace = temp_dir.path();
-
-    let config = HooksConfig {
-        lifecycle: LifecycleHooksConfig {
-            session_start: vec![HookGroupConfig {
-                matcher: None,
-                hooks: vec![HookCommandConfig {
-                    kind: Default::default(),
-                    command: "echo payload".into(),
-                    timeout_seconds: None,
-                }],
-            }],
-            ..Default::default()
-        },
-    };
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("engine");
-
-    let payload = engine
-        .build_user_prompt_payload("turn-42", "Test prompt")
-        .await
-        .expect("payload");
-
-    assert_eq!(payload["turn_id"], "turn-42");
-    assert_eq!(payload["hook_event_name"], "UserPromptSubmit");
-    assert_eq!(payload["prompt"], "Test prompt");
 }
 
 #[tokio::test]
@@ -434,27 +260,17 @@ async fn test_pre_tool_use_hook_receives_tool_call_id_in_payload() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let config = HooksConfig {
-        lifecycle: LifecycleHooksConfig {
-            pre_tool_use: vec![HookGroupConfig {
-                matcher: Some("read_file".into()),
-                hooks: vec![HookCommandConfig {
-                    kind: Default::default(),
-                    command: "python3 -c 'import json,sys; print(json.load(sys.stdin).get(\"tool_call_id\"))'".into(),
-                    timeout_seconds: None,
-                }],
-            }],
-            ..Default::default()
-        },
-    };
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("engine");
+    let engine = engine_with(workspace, |hooks| {
+        hooks.pre_tool_use = vec![hook(
+            Some("read_file"),
+            "python3 -c 'import json,sys; print(json.load(sys.stdin).get(\"tool_call_id\"))'",
+            None,
+        )];
+    });
 
     let outcome = engine
         .run_pre_tool_use("read_file", Some(&json!({"path": "src/main.rs"})), Some("tool_call_7"))
-        .await
-        .expect("run pre-tool hook");
+        .await;
 
     assert!(outcome.messages.iter().any(|msg| msg.text == "tool_call_7"));
 }
@@ -464,22 +280,13 @@ async fn test_post_tool_use_hook_receives_tool_call_id_in_payload() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let config = HooksConfig {
-        lifecycle: LifecycleHooksConfig {
-            post_tool_use: vec![HookGroupConfig {
-                matcher: Some("read_file".into()),
-                hooks: vec![HookCommandConfig {
-                    kind: Default::default(),
-                    command: "python3 -c 'import json,sys; print(json.load(sys.stdin).get(\"tool_call_id\"))'".into(),
-                    timeout_seconds: None,
-                }],
-            }],
-            ..Default::default()
-        },
-    };
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("engine");
+    let engine = engine_with(workspace, |hooks| {
+        hooks.post_tool_use = vec![hook(
+            Some("read_file"),
+            "python3 -c 'import json,sys; print(json.load(sys.stdin).get(\"tool_call_id\"))'",
+            None,
+        )];
+    });
 
     let outcome = engine
         .run_post_tool_use(
@@ -488,42 +295,9 @@ async fn test_post_tool_use_hook_receives_tool_call_id_in_payload() {
             &json!({"content": "fn main() {}"}),
             Some("tool_call_7"),
         )
-        .await
-        .expect("run post-tool hook");
+        .await;
 
     assert!(outcome.messages.iter().any(|msg| msg.text == "tool_call_7"));
-}
-
-#[tokio::test]
-async fn test_session_end_payload_includes_turn_id() {
-    let temp_dir = create_test_workspace();
-    let workspace = temp_dir.path();
-
-    let config = HooksConfig {
-        lifecycle: LifecycleHooksConfig {
-            session_start: vec![HookGroupConfig {
-                matcher: None,
-                hooks: vec![HookCommandConfig {
-                    kind: Default::default(),
-                    command: "echo payload".into(),
-                    timeout_seconds: None,
-                }],
-            }],
-            ..Default::default()
-        },
-    };
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("engine");
-
-    let payload = engine
-        .build_session_end_payload("turn-99", SessionEndReason::Completed)
-        .await
-        .expect("payload");
-
-    assert_eq!(payload["turn_id"], "turn-99");
-    assert_eq!(payload["hook_event_name"], "SessionEnd");
-    assert_eq!(payload["reason"], "completed");
 }
 
 /// Drift guard for the hook enums whose `as_str()` feeds both the hook
@@ -584,31 +358,13 @@ async fn test_user_prompt_submit_hook_allows_prompt_by_default() {
     let workspace = temp_dir.path();
 
     // Create a config with user prompt hooks
-    let hooks_config = LifecycleHooksConfig {
-        user_prompt_submit: vec![HookGroupConfig {
-            matcher: None, // Match all prompts
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "printf 'Processing prompt...'".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| {
+        hooks.user_prompt_submit = vec![hook(None, "printf 'Processing prompt...'", None)];
+    });
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let outcome = engine
-        .run_user_prompt_submit("turn-1", "Test prompt")
-        .await
-        .expect("Failed to run user prompt submit hook");
+    let outcome = engine.run_user_prompt_submit("turn-1", "Test prompt").await;
 
     // Should allow the prompt by default
-    assert!(outcome.allow_prompt);
     assert!(outcome.block_reason.is_none());
     assert_eq!(outcome.additional_context.len(), 1);
     assert_eq!(outcome.additional_context[0], "Processing prompt...");
@@ -620,31 +376,13 @@ async fn test_user_prompt_submit_hook_blocks_prompt_with_exit_code_2() {
     let workspace = temp_dir.path();
 
     // Create a hook that returns exit code 2 to block the prompt
-    let hooks_config = LifecycleHooksConfig {
-        user_prompt_submit: vec![HookGroupConfig {
-            matcher: None, // Match all prompts
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "echo 'Prompt blocked' >&2; exit 2".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| {
+        hooks.user_prompt_submit = vec![hook(None, "echo 'Prompt blocked' >&2; exit 2", None)];
+    });
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let outcome = engine
-        .run_user_prompt_submit("turn-1", "Test prompt")
-        .await
-        .expect("Failed to run user prompt submit hook");
+    let outcome = engine.run_user_prompt_submit("turn-1", "Test prompt").await;
 
     // Should block the prompt
-    assert!(!outcome.allow_prompt);
     assert!(outcome.block_reason.is_some());
     assert!(outcome.block_reason.unwrap().contains("Prompt blocked"));
 }
@@ -654,30 +392,16 @@ async fn test_user_prompt_submit_hook_blocks_prompt_preserves_stdout_context() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        user_prompt_submit: vec![HookGroupConfig {
-            matcher: None,
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "printf 'Retry with a narrower scope.'; echo 'Prompt blocked' >&2; exit 2".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| {
+        hooks.user_prompt_submit = vec![hook(
+            None,
+            "printf 'Retry with a narrower scope.'; echo 'Prompt blocked' >&2; exit 2",
+            None,
+        )];
+    });
 
-    let config = HooksConfig { lifecycle: hooks_config };
+    let outcome = engine.run_user_prompt_submit("turn-1", "Test prompt").await;
 
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let outcome = engine
-        .run_user_prompt_submit("turn-1", "Test prompt")
-        .await
-        .expect("Failed to run user prompt submit hook");
-
-    assert!(!outcome.allow_prompt);
     assert_eq!(outcome.block_reason.as_deref(), Some("Prompt blocked"));
     assert_eq!(outcome.additional_context, vec!["Retry with a narrower scope."]);
 }
@@ -687,25 +411,11 @@ async fn test_session_start_json_like_stdout_failure_does_not_become_context() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        session_start: vec![HookGroupConfig {
-            matcher: None,
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: r#"printf '{"additional_context":"missing brace"'"#.into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| {
+        hooks.session_start = vec![hook(None, r#"printf '{"additional_context":"missing brace"'"#, None)];
+    });
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let outcome = engine.run_session_start().await.expect("run session start hook");
+    let outcome = engine.run_session_start().await;
 
     assert!(outcome.additional_context.is_empty());
     assert!(
@@ -721,25 +431,15 @@ async fn test_session_start_structured_message_and_context_are_both_applied() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        session_start: vec![HookGroupConfig {
-            matcher: None,
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: r#"printf '{"systemMessage":"Session banner","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":["Context one","Context two"]}}'"#.into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| {
+        hooks.session_start = vec![hook(
+            None,
+            r#"printf '{"systemMessage":"Session banner","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":["Context one","Context two"]}}'"#,
+            None,
+        )];
+    });
 
-    let config = HooksConfig { lifecycle: hooks_config };
-
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let outcome = engine.run_session_start().await.expect("run session start hook");
+    let outcome = engine.run_session_start().await;
 
     assert!(outcome.messages.iter().any(|message| message.text == "Session banner"));
     assert_eq!(outcome.additional_context, vec!["Context one", "Context two"]);
@@ -750,30 +450,10 @@ async fn test_user_prompt_submit_block_requires_stderr_feedback() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        user_prompt_submit: vec![HookGroupConfig {
-            matcher: None,
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: "exit 2".into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| hooks.user_prompt_submit = vec![hook(None, "exit 2", None)]);
 
-    let config = HooksConfig { lifecycle: hooks_config };
+    let outcome = engine.run_user_prompt_submit("turn-1", "Test prompt").await;
 
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let outcome = engine
-        .run_user_prompt_submit("turn-1", "Test prompt")
-        .await
-        .expect("Failed to run user prompt submit hook");
-
-    assert!(outcome.allow_prompt);
     assert!(outcome.block_reason.is_none());
     assert!(
         outcome
@@ -788,30 +468,12 @@ async fn test_user_prompt_submit_json_block_requires_reason() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
 
-    let hooks_config = LifecycleHooksConfig {
-        user_prompt_submit: vec![HookGroupConfig {
-            matcher: None,
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command: r#"printf '{"decision":"block"}'"#.into(),
-                timeout_seconds: None,
-            }],
-        }],
-        ..Default::default()
-    };
+    let engine = engine_with(workspace, |hooks| {
+        hooks.user_prompt_submit = vec![hook(None, r#"printf '{"decision":"block"}'"#, None)];
+    });
 
-    let config = HooksConfig { lifecycle: hooks_config };
+    let outcome = engine.run_user_prompt_submit("turn-1", "Test prompt").await;
 
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .unwrap();
-
-    let outcome = engine
-        .run_user_prompt_submit("turn-1", "Test prompt")
-        .await
-        .expect("Failed to run user prompt submit hook");
-
-    assert!(outcome.allow_prompt);
     assert!(outcome.block_reason.is_none());
     assert!(
         outcome
@@ -827,37 +489,18 @@ async fn primary_agent_hooks_dispatch_after_global_hooks() {
     let workspace = temp_dir.path();
 
     let mut global = HooksConfig::default();
-    global.lifecycle.user_prompt_submit = vec![HookGroupConfig {
-        matcher: None,
-        hooks: vec![HookCommandConfig {
-            kind: Default::default(),
-            command: "printf 'global\\n' >> hook-order.txt".into(),
-            timeout_seconds: None,
-        }],
-    }];
+    global.lifecycle.user_prompt_submit = vec![hook(None, "printf 'global\\n' >> hook-order.txt", None)];
 
     let mut primary = HooksConfig::default();
-    primary.lifecycle.user_prompt_submit = vec![HookGroupConfig {
-        matcher: None,
-        hooks: vec![HookCommandConfig {
-            kind: Default::default(),
-            command: "printf 'primary\\n' >> hook-order.txt".into(),
-            timeout_seconds: None,
-        }],
-    }];
+    primary.lifecycle.user_prompt_submit = vec![hook(None, "printf 'primary\\n' >> hook-order.txt", None)];
 
     let mut spec = vtcode_config::builtin_primary_build_agent();
     spec.hooks = Some(primary);
     let active = ActivePrimaryAgent::from_spec(&spec);
     let config = build_primary_agent_hook_config(&global, &active);
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("hook engine");
+    let engine = engine_for(workspace, &config, SessionStartTrigger::Startup).expect("hook engine");
 
-    engine
-        .run_user_prompt_submit("turn-1", "Test prompt")
-        .await
-        .expect("Failed to run prompt hooks");
+    engine.run_user_prompt_submit("turn-1", "Test prompt").await;
 
     let order = std::fs::read_to_string(workspace.join("hook-order.txt")).expect("hook order should be recorded");
     assert_eq!(order, "global\nprimary\n");
@@ -890,31 +533,16 @@ async fn session_end_timeout_kills_hook_process_group() {
         grandchild_file.display(),
         group_file.display()
     );
-    let hooks_config = LifecycleHooksConfig {
-        session_end: vec![HookGroupConfig {
-            matcher: None,
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command,
-                timeout_seconds: Some(2),
-            }],
-        }],
-        ..Default::default()
-    };
-    let config = HooksConfig { lifecycle: hooks_config };
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("hook engine");
+    let engine = engine_with(workspace, |hooks| hooks.session_end = vec![hook(None, &command, Some(2))]);
 
     // Bounded: without group cleanup, the orphaned grandchild holds the output
     // pipes open and the drain below the per-command timeout never completes.
-    let outcome = tokio::time::timeout(
+    tokio::time::timeout(
         std::time::Duration::from_secs(30),
         engine.run_session_end("turn-1", SessionEndReason::Completed),
     )
     .await
     .expect("session-end run must finish despite the hung hook");
-    outcome.expect("run_session_end failed");
 
     // Setup proof: the hook ran in its own process group.
     let group = std::fs::read_to_string(&group_file).expect("hook must record its pid/pgid");
@@ -939,21 +567,7 @@ async fn session_end_abort_kills_hook_process_group() {
     let workspace = temp_dir.path();
     let grandchild_file = workspace.join("grandchild_pid");
     let command = format!("sleep 118 & echo $! > '{}'; wait", grandchild_file.display());
-    let hooks_config = LifecycleHooksConfig {
-        session_end: vec![HookGroupConfig {
-            matcher: None,
-            hooks: vec![HookCommandConfig {
-                kind: Default::default(),
-                command,
-                timeout_seconds: Some(60),
-            }],
-        }],
-        ..Default::default()
-    };
-    let config = HooksConfig { lifecycle: hooks_config };
-    let engine = LifecycleHookEngine::new(workspace.to_path_buf(), &config, SessionStartTrigger::Startup)
-        .expect("Failed to create hook engine")
-        .expect("hook engine");
+    let engine = engine_with(workspace, |hooks| hooks.session_end = vec![hook(None, &command, Some(60))]);
 
     let handle = tokio::spawn(async move { engine.run_session_end("turn-1", SessionEndReason::Completed).await });
     // Wait for the hook to spawn its grandchild before aborting, so the abort

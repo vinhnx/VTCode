@@ -128,80 +128,76 @@ fn detect_question_intent(context: &str) -> Option<QuestionIntent> {
     None
 }
 
+fn options(choices: &[(&str, &str)]) -> Vec<RequestUserInputOption> {
+    choices
+        .iter()
+        .map(|(label, description)| RequestUserInputOption {
+            label: (*label).to_string(),
+            description: (*description).to_string(),
+        })
+        .collect()
+}
+
 fn outcome_and_constraint_options() -> Vec<RequestUserInputOption> {
-    vec![
-        RequestUserInputOption {
-            label: "Define outcome metric".to_string(),
-            description: "Set one clear user-visible success metric and keep scope aligned to that outcome."
-                .to_string(),
-        },
-        RequestUserInputOption {
-            label: "Lock constraints/non-goals".to_string(),
-            description: "Explicitly capture boundaries to avoid accidental scope expansion during implementation."
-                .to_string(),
-        },
-        RequestUserInputOption {
-            label: "Scope MVP boundary".to_string(),
-            description: "Choose the smallest deliverable that demonstrates the intended user impact.".to_string(),
-        },
-    ]
+    options(&[
+        (
+            "Define outcome metric",
+            "Set one clear user-visible success metric and keep scope aligned to that outcome.",
+        ),
+        (
+            "Lock constraints/non-goals",
+            "Explicitly capture boundaries to avoid accidental scope expansion during implementation.",
+        ),
+        ("Scope MVP boundary", "Choose the smallest deliverable that demonstrates the intended user impact."),
+    ])
 }
 
 fn step_decomposition_options() -> Vec<RequestUserInputOption> {
-    vec![
-        RequestUserInputOption {
-            label: "Dependency-first slices".to_string(),
-            description: "Break work by dependencies so each slice can be implemented and verified independently."
-                .to_string(),
-        },
-        RequestUserInputOption {
-            label: "User-flow slices".to_string(),
-            description: "Split steps along the user journey so each slice improves one visible interaction path."
-                .to_string(),
-        },
-        RequestUserInputOption {
-            label: "Risk-isolated slices".to_string(),
-            description: "Isolate high-risk changes into separate steps to simplify rollback and debugging."
-                .to_string(),
-        },
-    ]
+    options(&[
+        (
+            "Dependency-first slices",
+            "Break work by dependencies so each slice can be implemented and verified independently.",
+        ),
+        (
+            "User-flow slices",
+            "Split steps along the user journey so each slice improves one visible interaction path.",
+        ),
+        (
+            "Risk-isolated slices",
+            "Isolate high-risk changes into separate steps to simplify rollback and debugging.",
+        ),
+    ])
 }
 
 fn verification_evidence_options() -> Vec<RequestUserInputOption> {
-    vec![
-        RequestUserInputOption {
-            label: "Command-based proof".to_string(),
-            description: "Require explicit check/test commands for each step to prove completion objectively."
-                .to_string(),
-        },
-        RequestUserInputOption {
-            label: "Behavioral/manual proof".to_string(),
-            description: "Use concrete manual checks tied to user-visible behavior when automation is limited."
-                .to_string(),
-        },
-        RequestUserInputOption {
-            label: "Hybrid proof strategy".to_string(),
-            description: "Combine automated checks with targeted manual verification for stronger confidence."
-                .to_string(),
-        },
-    ]
+    options(&[
+        (
+            "Command-based proof",
+            "Require explicit check/test commands for each step to prove completion objectively.",
+        ),
+        (
+            "Behavioral/manual proof",
+            "Use concrete manual checks tied to user-visible behavior when automation is limited.",
+        ),
+        (
+            "Hybrid proof strategy",
+            "Combine automated checks with targeted manual verification for stronger confidence.",
+        ),
+    ])
 }
 
 fn generic_improvement_options() -> Vec<RequestUserInputOption> {
-    vec![
-        RequestUserInputOption {
-            label: "Fix highest-risk issue".to_string(),
-            description: "Address the riskiest blocker first so follow-up work has lower failure risk.".to_string(),
-        },
-        RequestUserInputOption {
-            label: "Balance impact and effort".to_string(),
-            description: "Choose a medium-scope improvement that ships quickly with clear validation.".to_string(),
-        },
-        RequestUserInputOption {
-            label: "Deep quality pass".to_string(),
-            description: "Prioritize thoroughness, including stronger tests and operational guardrails.".to_string(),
-        },
-    ]
+    options(&[
+        (
+            "Fix highest-risk issue",
+            "Address the riskiest blocker first so follow-up work has lower failure risk.",
+        ),
+        (
+            "Balance impact and effort",
+            "Choose a medium-scope improvement that ships quickly with clear validation.",
+        ),
+        ("Deep quality pass", "Prioritize thoroughness, including stronger tests and operational guardrails."),
+    ])
 }
 
 /// Whether a lowercased question is a closed yes/no question: an explicit
@@ -240,35 +236,28 @@ pub(super) fn is_binary_question(question: &str) -> bool {
         && AUXILIARY_STARTS.iter().any(|start| question.starts_with(start))
 }
 
-pub(super) fn binary_options() -> Vec<RequestUserInputOption> {
-    vec![
-        RequestUserInputOption {
-            label: "Yes".to_string(),
-            description: "Confirm and continue.".to_string(),
-        },
-        RequestUserInputOption {
-            label: "No".to_string(),
-            description: "Decline; explain what to change instead.".to_string(),
-        },
-    ]
+fn binary_options() -> Vec<RequestUserInputOption> {
+    options(&[
+        ("Yes", "Confirm and continue."),
+        ("No", "Decline; explain what to change instead."),
+    ])
 }
 
 pub(super) fn generic_planning_options() -> Vec<RequestUserInputOption> {
-    vec![
-        RequestUserInputOption {
-            label: "Proceed with best default".to_string(),
-            description: "Continue with the most conservative implementation path and document assumptions explicitly."
-                .to_string(),
-        },
-        RequestUserInputOption {
-            label: "Constrain scope first".to_string(),
-            description: "Lock a tighter MVP boundary before implementation to reduce risk and rework.".to_string(),
-        },
-        RequestUserInputOption {
-            label: "Surface key tradeoffs".to_string(),
-            description: "Clarify the highest-impact tradeoff first so plan and execution stay aligned.".to_string(),
-        },
-    ]
+    options(&[
+        (
+            "Proceed with best default",
+            "Continue with the most conservative implementation path and document assumptions explicitly.",
+        ),
+        (
+            "Constrain scope first",
+            "Lock a tighter MVP boundary before implementation to reduce risk and rework.",
+        ),
+        (
+            "Surface key tradeoffs",
+            "Clarify the highest-impact tradeoff first so plan and execution stay aligned.",
+        ),
+    ])
 }
 
 fn priority_selection_options(local_context: &str, global_context: &str) -> Vec<RequestUserInputOption> {

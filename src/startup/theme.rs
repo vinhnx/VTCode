@@ -22,9 +22,7 @@ pub(super) struct ThemeResolution {
 /// always carries a struct default, so only the explicit key distinguishes a
 /// recorded choice from the compiled default.
 pub(crate) fn explicitly_recorded(workspace: &Path, key: &str) -> bool {
-    ConfigManager::load_from_workspace(workspace)
-        .map(|manager| manager.has_explicit_dotted_key(key))
-        .unwrap_or(false)
+    ConfigManager::load_from_workspace(workspace).is_ok_and(|manager| manager.has_explicit_dotted_key(key))
 }
 
 /// The built-in theme for a user who has not chosen one.

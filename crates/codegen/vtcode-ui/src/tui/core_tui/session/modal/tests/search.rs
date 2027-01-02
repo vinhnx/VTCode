@@ -313,9 +313,9 @@ fn list_modal_submit_emits_event() {
     let result = modal.handle_list_key_event(&key, ModalKeyModifiers::default());
 
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Selection(
-            selection,
-        )))) => {
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(
+            TransientSubmission::Selection(selection),
+        ))) => {
             assert_eq!(selection, InlineListSelection::Model(0));
         }
         other => panic!("unexpected result: {other:?}"),
@@ -327,8 +327,8 @@ fn list_modal_mouse_click_selects_then_submits() {
 
     let select = modal.handle_list_mouse_click(1);
     match select {
-        ModalListKeyResult::Emit(InlineEvent::Overlay(OverlayEvent::SelectionChanged(
-            OverlaySelectionChange::List(selection),
+        ModalListKeyResult::Emit(InlineEvent::Transient(TransientEvent::SelectionChanged(
+            TransientSelectionChange::List(selection),
         ))) => {
             assert_eq!(selection, InlineListSelection::Model(1));
         }
@@ -337,9 +337,9 @@ fn list_modal_mouse_click_selects_then_submits() {
 
     let submit = modal.handle_list_mouse_click(1);
     match submit {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Selection(
-            selection,
-        )))) => {
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(
+            TransientSubmission::Selection(selection),
+        ))) => {
             assert_eq!(selection, InlineListSelection::Model(1));
         }
         other => panic!("unexpected submit result: {other:?}"),
@@ -357,9 +357,7 @@ fn list_modal_space_no_longer_submits_config_action() {
                 title: "Permission default".to_owned(),
                 subtitle: Some("permissions.default = ask".to_owned()),
                 badge: Some("Toggle".to_owned()),
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction("permissions.default:cycle".to_owned())),
-                search_value: None,
                 ..Default::default()
             }],
             None,
@@ -390,9 +388,7 @@ fn list_modal_alt_d_is_swallowed() {
                 title: "Permission default".to_owned(),
                 subtitle: Some("permissions.default = ask".to_owned()),
                 badge: Some("Toggle".to_owned()),
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction("permissions.default:cycle".to_owned())),
-                search_value: None,
                 ..Default::default()
             }],
             None,
@@ -423,9 +419,7 @@ fn density_behavior_still_drives_summary_hints() {
             title: "Permission default".to_owned(),
             subtitle: Some("permissions.default = ask".to_owned()),
             badge: Some("Toggle".to_owned()),
-            indent: 0,
             selection: Some(InlineListSelection::ConfigAction("permissions.default:cycle".to_owned())),
-            search_value: None,
             ..Default::default()
         }],
         None,
@@ -435,7 +429,6 @@ fn density_behavior_still_drives_summary_hints() {
             title: "gpt-5".to_owned(),
             subtitle: Some("High-quality general reasoning model".to_owned()),
             badge: Some("Default".to_owned()),
-            indent: 0,
             selection: Some(InlineListSelection::Model(0)),
             search_value: Some("gpt-5".to_owned()),
             ..Default::default()

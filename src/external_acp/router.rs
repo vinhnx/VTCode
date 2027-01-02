@@ -82,7 +82,7 @@ fn dispatch_notification(handler: &dyn ClientHandler, method: &str, mut params: 
         tracing::debug!(target: LOG_TARGET, "dropping session/update without a sessionId");
         return;
     };
-    let update = params.get_mut("update").map(Value::take).unwrap_or(Value::Null);
+    let update = params.get_mut("update").map_or(Value::Null, Value::take);
     handler.session_update(&session_id, update);
 }
 

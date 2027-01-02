@@ -11,11 +11,12 @@ use vtcode_core::tools::registry::labels::tool_action_label;
 use super::super::ValidationResult;
 use super::super::looping::shell_run_signature;
 use super::common::push_guard_failure_messages;
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 /// Get the max consecutive identical shell command runs per turn from config.
-fn max_consecutive_identical_shell_command_runs_per_turn(ctx: &TurnProcessingContext<'_>) -> usize {
+fn max_consecutive_identical_shell_command_runs_per_turn(ctx: &TurnContext<'_>) -> usize {
     ctx.vt_cfg
+        .as_ref()
         .map(|cfg| cfg.tools.max_repeated_tool_calls)
         .filter(|value| *value > 0)
         .unwrap_or(DEFAULT_MAX_REPEATED_TOOL_CALLS)
@@ -40,7 +41,7 @@ fn build_repeated_shell_run_error_content(max_repeated_runs: usize) -> String {
 /// Returns `Some(ValidationResult::Blocked)` when the guard trips,
 /// or `None` when the guard passes.
 pub(crate) fn enforce_repeated_shell_run_guard(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     args: &Value,

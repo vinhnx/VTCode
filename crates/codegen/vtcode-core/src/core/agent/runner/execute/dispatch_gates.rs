@@ -37,7 +37,7 @@ impl AgentRunner {
         turn: usize,
         should_write_blocked_handoff: &mut bool,
         forced_continuation: &mut bool,
-    ) -> Result<ControlFlow<()>> {
+    ) -> ControlFlow<()> {
         if self.config().agent.harness.confidence_escalation.enabled
             && !runtime.state.is_completed
             && let Some(tool_calls) = effective_tool_calls.as_ref()
@@ -129,7 +129,7 @@ impl AgentRunner {
                     runtime.state.add_synthetic_user_message(user_msg);
                     *should_write_blocked_handoff = true;
                     runtime.state.outcome = TaskOutcome::escalated(summary, "multi_tool".to_string());
-                    return Ok(ControlFlow::Break(()));
+                    return ControlFlow::Break(());
                 }
                 // --- Step 5: Abort with partial results ---
                 else {
@@ -146,7 +146,7 @@ impl AgentRunner {
                         ),
                         None,
                     );
-                    return Ok(ControlFlow::Break(()));
+                    return ControlFlow::Break(());
                 }
             } else {
                 // Tool calls passed escalation gate — reset chain counter
@@ -163,7 +163,7 @@ impl AgentRunner {
                 );
             }
         }
-        Ok(ControlFlow::Continue(()))
+        ControlFlow::Continue(())
     }
 
     /// Settle coordinator-matrix lifecycle states before dispatch.
@@ -178,7 +178,7 @@ impl AgentRunner {
             .active_primary_agent
             .as_ref()
             .is_some_and(|agent| agent.identity.name == crate::constants::defaults::COORDINATOR_PRIMARY_AGENT_NAME)
-            && effective_tool_calls.as_ref().is_none_or(|calls| calls.is_empty())
+            && effective_tool_calls.as_ref().is_none_or(Vec::is_empty)
             && let Some(controller) = self.tool_registry.subagent_controller()
             && let Some(snapshot) = controller.matrix_snapshot().await
         {

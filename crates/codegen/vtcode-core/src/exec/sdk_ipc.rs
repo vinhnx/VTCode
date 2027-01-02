@@ -47,7 +47,6 @@
 use crate::utils::file_utils::{parse_json_with_context, read_file_with_context, write_file_with_context};
 use anyhow::{Context, Result};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::fs;
 use tokio::time::sleep;
@@ -65,23 +64,16 @@ pub type ToolResponse = ToolCallResponse;
 /// IPC handler for tool invocation between code and executor.
 pub struct ToolIpcHandler {
     ipc_dir: PathBuf,
-    pii_tokenizer: Option<Arc<crate::exec::PiiTokenizer>>,
 }
 
 impl ToolIpcHandler {
     /// Create a new IPC handler with the given directory.
-    pub fn new(ipc_dir: PathBuf) -> Self {
-        Self { ipc_dir, pii_tokenizer: None }
-    }
-
-    /// Enable PII protection on existing handler.
-    pub fn enable_pii_protection(&mut self) -> Result<()> {
-        self.pii_tokenizer = Some(Arc::new(crate::exec::PiiTokenizer::new()?));
-        Ok(())
+    pub(crate) fn new(ipc_dir: PathBuf) -> Self {
+        Self { ipc_dir }
     }
 
     /// Read a tool request from the code.
-    pub async fn read_request(&self) -> Result<Option<ToolRequest>> {
+    pub(crate) async fn read_request(&self) -> Result<Option<ToolRequest>> {
         let request_file = self.ipc_dir.join("request.json");
 
         if !fs::try_exists(&request_file).await.unwrap_or(false) {
@@ -97,33 +89,8 @@ impl ToolIpcHandler {
         Ok(Some(request))
     }
 
-    /// Process request for PII (tokenize if enabled).
-    pub fn process_request_for_pii(&self, request: &mut ToolRequest) -> Result<()> {
-        if let Some(tokenizer) = &self.pii_tokenizer {
-            let args_str = serde_json::to_string(&request.args).context("failed to serialize request args")?;
-            let (tokenized, _) = tokenizer.tokenize_string(&args_str).context("PII tokenization failed")?;
-            request.args = parse_json_with_context(&tokenized, "tokenized args")?;
-        }
-        Ok(())
-    }
-
-    /// Process response for PII (de-tokenize if enabled).
-    pub fn process_response_for_pii(&self, response: &mut ToolResponse) -> Result<()> {
-        if let Some(tokenizer) = &self.pii_tokenizer
-            && let Some(result) = &response.result
-        {
-            let result_str = serde_json::to_string(result).context("failed to serialize response result")?;
-            let detokenized = tokenizer.detokenize_string(&result_str).context("PII de-tokenization failed")?;
-            response.result = Some(parse_json_with_context(&detokenized, "de-tokenized result")?);
-        }
-        Ok(())
-    }
-
     /// Write a tool response back to the code.
-    pub async fn write_response(&self, mut response: ToolResponse) -> Result<()> {
-        // De-tokenize response before writing back to code
-        self.process_response_for_pii(&mut response)?;
-
+    pub(crate) async fn write_response(&self, response: ToolResponse) -> Result<()> {
         let response_file = self.ipc_dir.join("response.json");
 
         let json = serde_json::to_string(&response).context("failed to serialize response")?;
@@ -134,7 +101,7 @@ impl ToolIpcHandler {
     }
 
     /// Wait for a request with timeout.
-    pub async fn wait_for_request(&self, timeout: Duration) -> Result<Option<ToolRequest>> {
+    pub(crate) async fn wait_for_request(&self, timeout: Duration) -> Result<Option<ToolRequest>> {
         let start = std::time::Instant::now();
 
         loop {

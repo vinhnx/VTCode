@@ -106,8 +106,7 @@ pub(crate) fn title_in_state(title: &str, state: ActivityState, awaiting_approva
         ActivityState::Running => live_verb(verb),
         // A command that failed or was stopped still ran.
         ActivityState::Failed | ActivityState::Interrupted if verb != RAN => attempted_verb(verb),
-        ActivityState::Failed | ActivityState::Interrupted => None,
-        ActivityState::Completed | ActivityState::Other => None,
+        ActivityState::Failed | ActivityState::Interrupted | ActivityState::Completed | ActivityState::Other => None,
     };
     match verb {
         Some(verb) if rest.is_empty() => Cow::Borrowed(verb),
@@ -168,9 +167,9 @@ pub(crate) fn extra_gist_keys(tool: &ToolInvocationItem) -> &'static [&'static s
     };
     // Workspace is irrelevant here: consumed keys never depend on display paths.
     match strip_mcp_prefix(&tool.tool_name) {
-        "grep_file" => describe_grep_file(args, None).map(|(_, keys)| keys).unwrap_or(&[]),
-        "list_files" => describe_list_files(args, None).map(|(_, keys)| keys).unwrap_or(&[]),
-        "code_search" | "grep" => search_headline(&tool.tool_name, args).map(|(_, keys)| keys).unwrap_or(&[]),
+        "grep_file" => describe_grep_file(args, None).map_or_default(|(_, keys)| keys),
+        "list_files" => describe_list_files(args, None).map_or_default(|(_, keys)| keys),
+        "code_search" | "grep" => search_headline(&tool.tool_name, args).map_or_default(|(_, keys)| keys),
         "computer_use" => describe_computer_use(args).1,
         _ => &[],
     }

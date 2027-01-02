@@ -165,7 +165,7 @@ fn test_convert_to_anthropic_format_hoists_history_system_directives_into_system
             .unwrap_or("")
             .contains("Previous turn already completed tool execution")
     );
-    assert_eq!(payload["messages"].as_array().map_or(0, |msgs| msgs.len()), 1);
+    assert_eq!(payload["messages"].as_array().map_or(0, Vec::len), 1);
     assert_eq!(payload["messages"][0]["role"], "user");
     assert!(payload["system"][1].get("cache_control").is_none());
 }

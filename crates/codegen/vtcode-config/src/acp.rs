@@ -21,21 +21,15 @@ fn default_zed_tools_list_files_enabled() -> bool {
     parse_env_bool(AgentClientProtocolEnvKey::ZedToolsListFilesEnabled, true)
 }
 
-fn parse_env_trust_mode(
-    key: AgentClientProtocolEnvKey,
-    default: AgentClientProtocolZedWorkspaceTrustMode,
-) -> AgentClientProtocolZedWorkspaceTrustMode {
-    std::env::var(key.as_str())
+fn parse_env_trust_mode() -> AgentClientProtocolZedWorkspaceTrustMode {
+    std::env::var(AgentClientProtocolEnvKey::ZedWorkspaceTrust.as_str())
         .ok()
         .and_then(|value| AgentClientProtocolZedWorkspaceTrustMode::from_env_value(&value))
-        .unwrap_or(default)
+        .unwrap_or(AgentClientProtocolZedWorkspaceTrustMode::FullAuto)
 }
 
 fn default_zed_workspace_trust_mode() -> AgentClientProtocolZedWorkspaceTrustMode {
-    parse_env_trust_mode(
-        AgentClientProtocolEnvKey::ZedWorkspaceTrust,
-        AgentClientProtocolZedWorkspaceTrustMode::FullAuto,
-    )
+    parse_env_trust_mode()
 }
 
 fn default_transport() -> AgentClientProtocolTransport {

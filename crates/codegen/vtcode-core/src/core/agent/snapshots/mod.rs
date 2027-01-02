@@ -1,15 +1,19 @@
 mod native;
 mod retention;
 mod types;
-pub use native::{PromptCheckpointLease, declare_prompt_edit};
+pub use native::PromptCheckpointLease;
+pub(crate) use native::declare_prompt_edit;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+pub(crate) use types::REWIND_ACTIVE_KEEP;
+#[cfg(test)]
+use types::SnapshotTurnContext;
 pub use types::{
-    ActionSnapshot, DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS, FileEncoding,
-    FileSnapshot, REWIND_ACTIVE_KEEP, RevertScope, RollbackResult, SnapshotConfig, SnapshotMetadata,
-    SnapshotSkippedPath, SnapshotSkippedPaths, SnapshotTurnContext, SnapshotTurnDiagnostics, StoredSnapshot,
+    DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS, FileEncoding, FileSnapshot, RevertScope,
+    SnapshotConfig, SnapshotMetadata, SnapshotSkippedPath, SnapshotSkippedPaths, SnapshotTurnDiagnostics,
+    StoredSnapshot,
 };
 use types::{
     MAX_DESCRIPTION_LEN, SNAPSHOT_SCHEMA_VERSION, collect_turn_numbers, normalized_prompt_text, sanitize_relative_path,
@@ -23,11 +27,11 @@ use vtcode_commons::canonicalize;
 use vtcode_exec_events::{MAX_IN_PROGRESS_EXEC_SESSIONS, Usage, deserialize_null_as_default};
 
 use crate::core::SECONDS_PER_DAY;
-use crate::core::pending_actions::ExpectedOutcome;
-use crate::core::state_schema::{SchemaVersion, VersionedState};
 use crate::types::CompactStr;
 use crate::utils::error_messages::ERR_CREATE_CHECKPOINT_DIR;
-use crate::utils::file_utils::{ensure_dir_exists, write_private_json_file};
+use crate::utils::file_utils::ensure_dir_exists;
+#[cfg(test)]
+use crate::utils::file_utils::write_private_json_file;
 use crate::utils::path::canonicalize_workspace;
 use crate::utils::session_archive::SessionMessage;
 
@@ -111,11 +115,11 @@ fn acquire_verified_rewind_lock(lock_path: &Path) -> std::io::Result<fs::File> {
 /// Context marker attached when this session's checkpoint lock is already
 /// held. Shared by the lock site and [`classify_begin_prompt_error`] so a
 /// reworded message cannot silently break contention detection.
-pub(crate) const SESSION_BUSY_CONTEXT: &str = "Another turn is using this session";
+const SESSION_BUSY_CONTEXT: &str = "Another turn is using this session";
 
 /// Marker prefix for errors reporting an interrupted rewind with pending
 /// recovery state. Shared by the guard sites and [`classify_begin_prompt_error`].
-pub(crate) const INTERRUPTED_REWIND_MARKER: &str = "Interrupted rewind";
+const INTERRUPTED_REWIND_MARKER: &str = "Interrupted rewind";
 
 /// Why a turn-start checkpoint could not be taken.
 ///
@@ -288,24 +292,6 @@ impl SnapshotManager {
         Ok(self.storage_dir.join(format!("turn_{key}_{turn_number}.json")))
     }
 
-    fn normalize_path(&self, path: &Path) -> Option<PathBuf> {
-        if path.is_absolute() {
-            if let Ok(canonical_path) = canonicalize(path)
-                && let Ok(stripped) = canonical_path.strip_prefix(&self.canonical_workspace)
-            {
-                return sanitize_relative_path(stripped);
-            }
-
-            if let Ok(stripped) = path.strip_prefix(&self.workspace) {
-                return sanitize_relative_path(stripped);
-            }
-
-            None
-        } else {
-            sanitize_relative_path(path)
-        }
-    }
-
     fn checked_file_path(workspace: &Path, storage: &Path, relative: &Path) -> Result<PathBuf> {
         let relative = sanitize_relative_path(relative).context("Checkpoint path escapes the workspace")?;
         anyhow::ensure!(!relative.as_os_str().is_empty(), "Checkpoint path must name a file");
@@ -317,7 +303,7 @@ impl SnapshotManager {
             current.push(part);
             match fs::symlink_metadata(&current) {
                 Ok(metadata) => {
-                    anyhow::ensure!(!metadata.file_type().is_symlink(), "Checkpoint path crosses a symlink")
+                    anyhow::ensure!(!metadata.file_type().is_symlink(), "Checkpoint path crosses a symlink");
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),
@@ -443,7 +429,28 @@ impl SnapshotManager {
             .saturating_add(1))
     }
 
-    pub async fn create_snapshot(
+    pub async fn list_snapshots(&self) -> Result<Vec<SnapshotMetadata>> {
+        if !self.enabled {
+            return Ok(Vec::new());
+        }
+        self.cleanup_old_snapshots().await?;
+        let snapshot_files = self.read_snapshot_files()?;
+        let mut snapshots = Vec::with_capacity(snapshot_files.len());
+        for entry in snapshot_files {
+            let data = tokio::fs::read(&entry.path)
+                .await
+                .with_context(|| format!("failed to read checkpoint: {}", entry.path.display()))?;
+            let mut stored: StoredSnapshot = serde_json::from_slice(&data)
+                .with_context(|| format!("failed to parse checkpoint: {}", entry.path.display()))?;
+            Self::hydrate_prompt_metadata(&mut stored);
+            snapshots.push(stored.metadata);
+        }
+        snapshots.sort_by(|a, b| b.turn_number.cmp(&a.turn_number).then_with(|| a.session_id.cmp(&b.session_id)));
+        Ok(snapshots)
+    }
+
+    #[cfg(test)]
+    pub(crate) async fn create_snapshot(
         &self,
         turn_number: usize,
         description: &str,
@@ -559,27 +566,7 @@ impl SnapshotManager {
         Ok(Some(metadata))
     }
 
-    pub async fn list_snapshots(&self) -> Result<Vec<SnapshotMetadata>> {
-        if !self.enabled {
-            return Ok(Vec::new());
-        }
-        self.cleanup_old_snapshots().await?;
-        let snapshot_files = self.read_snapshot_files()?;
-        let mut snapshots = Vec::with_capacity(snapshot_files.len());
-        for entry in snapshot_files {
-            let data = tokio::fs::read(&entry.path)
-                .await
-                .with_context(|| format!("failed to read checkpoint: {}", entry.path.display()))?;
-            let mut stored: StoredSnapshot = serde_json::from_slice(&data)
-                .with_context(|| format!("failed to parse checkpoint: {}", entry.path.display()))?;
-            Self::hydrate_prompt_metadata(&mut stored);
-            snapshots.push(stored.metadata);
-        }
-        snapshots.sort_by(|a, b| b.turn_number.cmp(&a.turn_number).then_with(|| a.session_id.cmp(&b.session_id)));
-        Ok(snapshots)
-    }
-
-    pub async fn load_snapshot(&self, turn_number: usize) -> Result<Option<StoredSnapshot>> {
+    pub(crate) async fn load_snapshot(&self, turn_number: usize) -> Result<Option<StoredSnapshot>> {
         if !self.enabled {
             return Ok(None);
         }
@@ -611,10 +598,6 @@ impl SnapshotManager {
             .with_context(|| format!("failed to read checkpoint: {}", path.display()))?;
         let mut stored: StoredSnapshot =
             serde_json::from_slice(&data).with_context(|| format!("failed to parse checkpoint: {}", path.display()))?;
-        // Migrate legacy snapshots to the current schema version
-        stored = stored
-            .migrate(SNAPSHOT_SCHEMA_VERSION)
-            .with_context(|| format!("failed to migrate checkpoint: {}", path.display()))?;
         Self::hydrate_prompt_metadata(&mut stored);
         Ok(Some(stored))
     }
@@ -773,6 +756,25 @@ impl SnapshotManager {
     }
 
     // ─── Action-level Snapshots (Incremental Rollback) ────────────────────
+
+    #[cfg(test)]
+    fn normalize_path(&self, path: &Path) -> Option<PathBuf> {
+        if path.is_absolute() {
+            if let Ok(canonical_path) = canonicalize(path)
+                && let Ok(stripped) = canonical_path.strip_prefix(&self.canonical_workspace)
+            {
+                return sanitize_relative_path(stripped);
+            }
+
+            if let Ok(stripped) = path.strip_prefix(&self.workspace) {
+                return sanitize_relative_path(stripped);
+            }
+
+            None
+        } else {
+            sanitize_relative_path(path)
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

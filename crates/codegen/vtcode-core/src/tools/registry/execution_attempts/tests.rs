@@ -2,6 +2,7 @@ use super::*;
 use crate::config::constants::tools;
 use crate::config::types::CapabilityLevel;
 use crate::tools::registry::{ExecutionPolicySnapshot, ToolRegistration};
+use crate::tools::safety_gateway::{RateLimitExceeded, RateWindow};
 use crate::tools::traits::Tool;
 use anyhow::Result;
 use async_trait::async_trait;
@@ -170,7 +171,7 @@ async fn structured_failure_recovers_on_second_attempt() -> Result<()> {
     assert_eq!(outcome.last_error_category, Some(ErrorCategory::Network));
     let records = registry.execution_history.get_recent_records(10);
     assert_eq!(records.len(), 2);
-    assert_eq!(records.iter().filter(|record| record.success).count(), 1);
+    assert_eq!(records.iter().filter(|record| record.is_success()).count(), 1);
     Ok(())
 }
 
@@ -217,45 +218,25 @@ async fn dispatch_failure_remains_terminal_despite_retry_budget() -> Result<()> 
     Ok(())
 }
 
-#[tokio::test]
-async fn safety_denial_categories_keep_recovery_and_retry_metadata() -> Result<()> {
-    let workspace = TempDir::new()?;
-    let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
-    struct DenialCase {
-        violation: GatewaySafetyError,
-        category: ErrorCategory,
-        retryable: bool,
-        recoverable: bool,
-    }
-    let cases = [
-        DenialCase {
-            violation: GatewaySafetyError::RateLimitExceeded { current: 2, max: 1, window: "1s" },
-            category: ErrorCategory::RateLimit,
-            retryable: true,
-            recoverable: true,
-        },
-        DenialCase {
-            violation: GatewaySafetyError::PlanningPolicyViolation("write blocked".to_string()),
-            category: ErrorCategory::PlanningPolicyViolation,
-            retryable: false,
-            recoverable: true,
-        },
-    ];
-    for case in cases {
-        let error = registry.safety_denial_error(
-            PROBE_NAME,
-            "bounded denial",
-            Some(case.violation),
-            Some(Duration::from_millis(25)),
-        );
-        assert_eq!(error.category, case.category);
-        assert_eq!(error.retryable, case.retryable);
-        assert_eq!(error.is_recoverable, case.recoverable);
-        assert_eq!(error.retry_after_ms, Some(25));
-        assert_eq!(error.message, "Safety gateway denied execution: bounded denial");
-        assert_eq!(error.to_json_value()["error"]["retry_after_ms"], 25);
-    }
-    Ok(())
+#[test]
+fn safety_denial_categories_keep_recovery_and_retry_metadata() {
+    let limited = SafetyDenial::RateLimited(RateLimitExceeded {
+        current: 2,
+        max: 1,
+        window: RateWindow::Second,
+        retry_after: Duration::from_millis(25),
+    });
+    let error = ToolRegistry::safety_denial_error(PROBE_NAME, &limited);
+    assert_eq!(error.category, ErrorCategory::RateLimit);
+    assert!(error.retryable && error.is_recoverable);
+    assert_eq!(error.message, "Safety gateway denied execution: Rate limit exceeded: 2 calls in 1s (max: 1)");
+    assert_eq!(error.to_json_value()["error"]["retry_after_ms"], 25);
+
+    let failed = SafetyDenial::DotfileCheckFailed("audit log is read-only".to_string());
+    let error = ToolRegistry::safety_denial_error(PROBE_NAME, &failed);
+    assert_eq!(error.error_type, ToolErrorType::PolicyViolation);
+    assert!(!error.retryable);
+    assert_eq!(error.retry_after_ms, None);
 }
 
 #[tokio::test]

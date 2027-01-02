@@ -13,9 +13,7 @@ fn change(call: &str, files: &[(&str, DiffFileKind)], totals: Option<(u64, u64)>
             .collect(),
         additions: totals.map(|(added, _)| added),
         deletions: totals.map(|(_, deleted)| deleted),
-        incomplete: false,
-        failed: false,
-        patch: String::new(),
+        ..Default::default()
     });
     row
 }

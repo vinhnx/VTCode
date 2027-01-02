@@ -65,15 +65,8 @@ impl GatedProvider {
         uni::LLMResponse {
             content: Some("done".to_string()),
             model: "noop-model".to_string(),
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
+            ..Default::default()
         }
     }
 }
@@ -90,10 +83,10 @@ async fn assert_steer_admitted_during_request(streaming: bool, block_before_stre
         entered: entered.clone(),
         release: release.clone(),
     }));
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let request = async {
         let response = ctx
-            .execute_llm_request_with_options(0, "noop-model", None, false, None, false, None)
+            .execute_llm_request_with_options(0, "noop-model", None, false, false, None)
             .await;
         (response, ctx)
     };
@@ -206,8 +199,8 @@ async fn stop_interrupts_retry_backoff() {
         first_call: first_call.clone(),
         calls: calls.clone(),
     }));
-    let mut ctx = backing.turn_processing_context();
-    let request = ctx.execute_llm_request_with_options(0, "noop-model", None, false, None, false, None);
+    let mut ctx = backing.turn_context();
+    let request = ctx.execute_llm_request_with_options(0, "noop-model", None, false, false, None);
     tokio::pin!(request);
 
     tokio::select! {
@@ -249,8 +242,8 @@ async fn deferred_stop_prevents_provider_retry() {
         release: release.clone(),
         calls: calls.clone(),
     }));
-    let mut ctx = backing.turn_processing_context();
-    let request = ctx.execute_llm_request_with_options(0, "noop-model", None, false, None, false, None);
+    let mut ctx = backing.turn_context();
+    let request = ctx.execute_llm_request_with_options(0, "noop-model", None, false, false, None);
     tokio::pin!(request);
 
     tokio::select! {
@@ -278,10 +271,10 @@ async fn steering_during_non_streaming_wait_does_not_emit_keepalive() {
         release: release.clone(),
     }));
     {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let request = async {
             let response = ctx
-                .execute_llm_request_with_options(0, "noop-model", None, false, None, false, None)
+                .execute_llm_request_with_options(0, "noop-model", None, false, false, None)
                 .await;
             (response, ctx)
         };

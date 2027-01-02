@@ -208,10 +208,8 @@ runner. That means the ast-grep corpus is entirely removable.
 
 The `ignore` crate (v0.4.34) is ripgrep's own gitignore-aware walking library, not the `rg` binary.
 VT Code never spawns `rg`: `grep -rn 'Command::new("rg")'` returns nothing across `crates/` and
-`src/`. The `rg` binary is only reachable if the *model* writes `rg …` into `exec_command`, and
-that path is separately policed by `validate_rg()`
-(`crates/codegen/vtcode-safety/src/exec_policy/command_validation/mod.rs:250`), which blocks
-`--pre`/`--pre-glob` and allow-lists safe flags.
+`src/`. The `rg` binary is only reachable if the *model* writes `rg …` into `exec_command`, where the
+usual command checks apply.
 
 `ignore` is used in three places that all need gitignore-aware traversal:
 

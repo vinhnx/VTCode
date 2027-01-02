@@ -1,9 +1,10 @@
 use super::*;
+use crate::tui::core_tui::app::session::AppSession;
 
 #[test]
 fn tool_output_probe_progress_is_visible_and_preserves_configured_footer() {
     for height in [6, 24] {
-        let mut session = Session::new(InlineTheme::default(), None, height);
+        let mut session = AppSession::new(InlineTheme::default(), None, height);
         session.handle_command(InlineCommand::SetConfiguredInputStatus {
             left: Some("branch: main".into()),
             right: Some("model: fixture".into()),
@@ -58,7 +59,7 @@ fn progress_feedback_metric_observes_footer_once_after_visible_paint() {
         .finish();
     let operation = ProgressOperation::start();
     tracing::subscriber::with_default(subscriber, || {
-        let mut session = Session::new(InlineTheme::default(), None, 20);
+        let mut session = AppSession::new(InlineTheme::default(), None, 20);
         session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {
             operation,
             phase: ProgressPhase::WaitingForModel,
@@ -114,7 +115,7 @@ fn progress_feedback_stays_visible_with_docked_local_agents() {
 }
 #[test]
 fn progress_feedback_does_not_count_an_ellipsis_only_footer() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {
         operation: ProgressOperation::start(),
         phase: ProgressPhase::SavingCheckpoint,
@@ -134,7 +135,7 @@ fn progress_feedback_does_not_count_an_ellipsis_only_footer() {
 #[test]
 fn progress_feedback_occlusion_uses_painted_text_columns() {
     for overlay_x in [0, 60] {
-        let mut session = Session::new(InlineTheme::default(), None, 20);
+        let mut session = AppSession::new(InlineTheme::default(), None, 20);
         session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {
             operation: ProgressOperation::start(),
             phase: ProgressPhase::WaitingForModel,

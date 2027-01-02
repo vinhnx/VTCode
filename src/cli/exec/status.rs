@@ -15,13 +15,7 @@ use vtcode_commons::program_status::{ProgramState, encode_clear, encode_report, 
 /// Reports go to stderr only, so only stderr needs to be a terminal (unlike
 /// the TUI, which requires all three standard streams). JSON and quiet runs
 /// stay silent to keep machine output and suppressed output byte-clean.
-pub(super) fn should_emit_program_status(
-    enabled: bool,
-    quiet: bool,
-    json: bool,
-    stderr_terminal: bool,
-    vte_ok: bool,
-) -> bool {
+fn should_emit_program_status(enabled: bool, quiet: bool, json: bool, stderr_terminal: bool, vte_ok: bool) -> bool {
     enabled && !quiet && !json && stderr_terminal && vte_ok
 }
 
@@ -84,14 +78,13 @@ impl ExecProgramStatus {
                 ProgramState::Working => "Working",
                 ProgramState::Done => "Completed",
                 ProgramState::Error => "Failed",
-                ProgramState::Idle => "Idle",
+                ProgramState::Idle | ProgramState::Clear => "Idle",
                 // Unreachable today (exec never reports blocked), kept
                 // explicit so a future caller cannot silently inherit a
                 // wrong label.
                 ProgramState::Blocked => "Waiting for guidance",
                 // Unused: Clear encodes content-free above; the arm exists
                 // only for exhaustiveness.
-                ProgramState::Clear => "Idle",
             };
             encode_report(&self.id, state, None, None, vtcode_config::constants::app::DISPLAY_NAME, message)
         };

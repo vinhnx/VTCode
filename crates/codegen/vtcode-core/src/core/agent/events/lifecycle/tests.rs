@@ -527,7 +527,7 @@ fn complete_tool_call_infers_outcome_from_status() {
     let mut emitter = SharedLifecycleEmitter::default();
     let call_id = "call_1".to_string();
     emitter.start_tool_call(&call_id, Some("exec_command".to_string()), None);
-    emitter.sync_tool_call_arguments(&call_id, "{\"cmd\":\"pwd\"}", Some("exec_command".to_string()), None);
+    emitter.sync_tool_call_arguments(&call_id, "{\"cmd\":\"pwd\"}", Some("exec_command".to_string()));
     emitter.complete_tool_call(&call_id, ToolCallStatus::Completed, None);
     let events = emitter.drain_events();
     // events[0] = tool_started, events[1] = tool_invocation_updated, events[2] = tool_invocation_completed
@@ -552,7 +552,7 @@ fn append_tool_call_delta_throttles_intermediate_updates() {
     // Subsequent deltas only emit after MIN_TOOL_ARG_UPDATE_BYTES (512) new bytes.
     // Expected ItemUpdated events: at 1 byte (first) and at 513 bytes (threshold met).
     for _ in 0..600 {
-        emitter.append_tool_call_delta(&call_id, "x", None, None);
+        emitter.append_tool_call_delta(&call_id, "x", None);
     }
     let events = emitter.drain_events();
     let item_updated_count = events.iter().filter(|e| matches!(e, ThreadEvent::ItemUpdated(_))).count();
@@ -594,7 +594,7 @@ fn append_tool_call_delta_caps_intermediate_update_events() {
     // MAX_TOOL_ARG_UPDATE_EVENTS=8, emissions stop after 8 updates even
     // though the threshold keeps being met.
     for _ in 0..5000 {
-        emitter.append_tool_call_delta(&call_id, "x", None, None);
+        emitter.append_tool_call_delta(&call_id, "x", None);
     }
     let events = emitter.drain_events();
     let item_updated_count = events.iter().filter(|e| matches!(e, ThreadEvent::ItemUpdated(_))).count();
@@ -614,8 +614,8 @@ fn flush_open_tool_call_arguments_emits_full_args_for_throttled_small_calls() {
     // Stream a small JSON tool call in two deltas. The first delta emits
     // eagerly (incomplete JSON); the second is below the byte threshold
     // and is throttled out.
-    emitter.append_tool_call_delta(&call_id, "{\"cmd\":\"ec", None, None);
-    emitter.append_tool_call_delta(&call_id, "ho hi\"}", None, None);
+    emitter.append_tool_call_delta(&call_id, "{\"cmd\":\"ec", None);
+    emitter.append_tool_call_delta(&call_id, "ho hi\"}", None);
     let intermediate = emitter.drain_events();
     let intermediate_updated = intermediate.iter().filter(|e| matches!(e, ThreadEvent::ItemUpdated(_))).count();
     assert_eq!(intermediate_updated, 1, "first delta emits one eager update");
@@ -656,7 +656,7 @@ fn flush_open_tool_call_arguments_skips_redundant_flush() {
     // full arguments, so the last_emitted_args_len already equals the
     // accumulated length. A subsequent flush should be a no-op.
     let big = "x".repeat(MIN_TOOL_ARG_UPDATE_BYTES);
-    emitter.append_tool_call_delta(&call_id, &big, None, None);
+    emitter.append_tool_call_delta(&call_id, &big, None);
     let _ = emitter.drain_events();
 
     emitter.flush_open_tool_call_arguments();

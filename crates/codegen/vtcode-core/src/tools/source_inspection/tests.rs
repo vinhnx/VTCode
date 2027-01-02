@@ -206,7 +206,7 @@ fn source_inspection_shell_exemption_is_exact_and_approval_does_not_grant_it() {
 }
 
 #[tokio::test]
-async fn source_inspection_whole_file_write_and_delete_need_complete_text() {
+async fn source_inspection_whole_file_write_needs_complete_text() {
     let (dir, registry) = fixture().await;
     let mut history = Vec::new();
     expose(&registry, &mut history, "part", "sample.md", 2, 1).await;
@@ -217,11 +217,13 @@ async fn source_inspection_whole_file_write_and_delete_need_complete_text() {
             .await
             .is_err()
     );
-    assert!(registry.file_ops_tool().delete_file(json!({"path":"sample.md"})).await.is_err());
     expose(&registry, &mut history, "full", "sample.md", 1, 4).await;
-    let result = registry.file_ops_tool().delete_file(json!({"path":"sample.md"})).await.unwrap();
-    assert_eq!(result["deleted"], true);
-    assert!(!dir.path().join("sample.md").exists());
+    registry
+        .file_ops_tool()
+        .write_file(json!({"path":"sample.md", "content":"replacement\n", "mode":"overwrite"}))
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(dir.path().join("sample.md")).unwrap(), "replacement\n");
 }
 
 #[tokio::test]
@@ -567,28 +569,6 @@ async fn source_inspection_positioned_search_counts_only_complete_returned_lines
 }
 
 #[tokio::test]
-async fn source_inspection_pure_move_maps_partial_coverage_without_crediting_unseen_source() {
-    let (_dir, registry) = fixture().await;
-    let mut history = Vec::new();
-    expose(&registry, &mut history, "read", "sample.md", 1, 1).await;
-    let args = json!({"path":"sample.md","destination":"moved.md"});
-    let output = registry.file_ops_tool().move_file(args.clone()).await.unwrap();
-    assert!(output.get("error").is_none(), "{output}");
-    history.extend(pair("move", tools::MOVE_FILE, &args, &output));
-    registry.reconcile_source_inspection(&history);
-    let denied = registry
-        .execute_tool(tools::APPLY_PATCH, patch("moved.md", "beta", "unseen"))
-        .await
-        .unwrap();
-    assert!(denied.to_string().contains("source_inspection_required"), "{denied}");
-    let allowed = registry
-        .execute_tool(tools::APPLY_PATCH, patch("moved.md", "alpha", "seen"))
-        .await
-        .unwrap();
-    assert!(allowed.get("error").is_none(), "{allowed}");
-}
-
-#[tokio::test]
 async fn source_inspection_trusted_user_command_uses_normal_dispatch_and_cannot_be_reused() {
     let (dir, registry) = fixture().await;
     let args = json!({"cmd":"printf generated > generated.txt", "yield_time_ms":20000});
@@ -689,54 +669,6 @@ async fn source_inspection_append_needs_only_the_tail_and_never_credits_unseen_p
 }
 
 #[tokio::test]
-async fn source_inspection_copy_requires_destination_coverage_and_preserves_source_coverage() {
-    let (dir, registry) = fixture().await;
-    std::fs::write(dir.path().join("destination.md"), "destination-only\n").unwrap();
-    let overwrite = json!({"path":"sample.md","destination":"destination.md"});
-    assert!(registry.file_ops_tool().copy_file(overwrite.clone()).await.is_err());
-    assert_eq!(std::fs::read_to_string(dir.path().join("destination.md")).unwrap(), "destination-only\n");
-    let mut history = Vec::new();
-    expose(&registry, &mut history, "destination", "destination.md", 1, 1).await;
-    let copied = registry.file_ops_tool().copy_file(overwrite.clone()).await.unwrap();
-    history.extend(pair("overwrite", tools::COPY_FILE, &overwrite, &copied));
-    registry.reconcile_source_inspection(&history);
-    let denied = registry
-        .execute_tool(tools::APPLY_PATCH, patch("destination.md", "alpha", "unknown-copy"))
-        .await
-        .unwrap();
-    assert!(denied.to_string().contains("source_inspection_required"), "{denied}");
-    expose(&registry, &mut history, "source", "sample.md", 1, 1).await;
-    let copy = json!({"path":"sample.md","destination":"copied.md"});
-    let copied = registry.file_ops_tool().copy_file(copy.clone()).await.unwrap();
-    history.extend(pair("copy", tools::COPY_FILE, &copy, &copied));
-    registry.reconcile_source_inspection(&history);
-    let denied = registry
-        .execute_tool(tools::APPLY_PATCH, patch("copied.md", "beta", "unknown"))
-        .await
-        .unwrap();
-    assert!(denied.to_string().contains("source_inspection_required"), "{denied}");
-    for path in ["sample.md", "copied.md"] {
-        let allowed = registry
-            .execute_tool(tools::APPLY_PATCH, patch(path, "alpha", "known"))
-            .await
-            .unwrap();
-        assert!(allowed.get("error").is_none(), "{path}: {allowed}");
-    }
-    assert!(
-        registry
-            .file_ops_tool()
-            .copy_file(json!({"path":"sample.md","destination":"sample.md"}))
-            .await
-            .is_err()
-    );
-    assert!(
-        std::fs::read_to_string(dir.path().join("sample.md"))
-            .unwrap()
-            .starts_with("known\n")
-    );
-}
-
-#[tokio::test]
 async fn source_inspection_literal_whitespace_edit_needs_only_selected_lines() {
     let (dir, registry) = fixture().await;
     std::fs::write(dir.path().join("sample.md"), "unseen prefix\r\n  β old \r\nunseen tail").unwrap();
@@ -773,7 +705,7 @@ async fn source_inspection_default_warn_allows_edits_after_clearing_and_resume()
     std::fs::write(dir.path().join("doc.md"), "alpha\nbeta\n").unwrap();
     let registry = ToolRegistry::new(dir.path().to_path_buf()).await;
     registry.allow_all_tools().await.unwrap();
-    assert_eq!(registry.inspection_mode(), InspectionMode::Warn);
+    assert_eq!(registry.edited_file_monitor_ref().source_inspection().mode(), InspectionMode::Warn);
     let mut history = Vec::new();
     expose(&registry, &mut history, "read", "doc.md", 1, 1).await;
     registry.reconcile_source_inspection(&[Message::user("Compacted summary".into())]);

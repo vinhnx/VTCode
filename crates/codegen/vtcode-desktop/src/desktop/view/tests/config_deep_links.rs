@@ -14,10 +14,7 @@ fn config_deep_link_selects_group_setting_or_search(cx: &mut TestAppContext) {
                         config_page_setting("agent.thinking_budget", json!(8_000), "Model & Provider"),
                         config_page_setting("tools.auto_approve", json!(true), "Tools"),
                     ],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             let action = super::super::composer_controls::DesktopSlashAction::Configuration(Some("Tools".into()));
             assert!(view.handle_desktop_slash_action(action, window, cx));
@@ -100,10 +97,7 @@ fn config_deep_link_before_catalog_load_filters_once_settings_arrive(cx: &mut Te
                         config_page_setting("agent.thinking_budget", json!(8_000), "Model & Provider"),
                         config_page_setting("tools.auto_approve", json!(true), "Tools"),
                     ],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
         });
         window.render_frame(cx);

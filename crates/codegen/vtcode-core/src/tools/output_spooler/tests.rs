@@ -279,7 +279,7 @@ async fn test_forced_pty_spool_keeps_structured_continuation_metadata() {
         }))
     );
     assert!(result.get("follow_up_prompt").is_none());
-    assert_eq!(result.get("truncated").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(result.get("truncated").and_then(Value::as_bool), Some(true));
     assert!(result.get("spooled_to_file").is_none());
     assert!(
         result
@@ -585,63 +585,6 @@ async fn test_cleanup_enforces_max_files_across_sessions() {
 
     let remaining = std::fs::read_dir(&output_dir).unwrap().count();
     assert_eq!(remaining, 3, "on-disk spool count must respect max_files");
-}
-
-#[tokio::test]
-async fn test_cleanup_skips_pinned_blocked_turn_outputs() {
-    let temp = tempdir().unwrap();
-    let config = SpoolerConfig {
-        threshold_bytes: 1,
-        max_age_secs: 0,
-        ..Default::default()
-    };
-    let spooler = ToolOutputSpooler::with_config(temp.path(), config);
-    let value = json!({"output": "blocked output"});
-
-    let result = spooler.spool_output("exec_command", &value, false).await.unwrap();
-    let full_path = temp.path().join(&result.file_path);
-    assert!(full_path.exists());
-
-    spooler.pin_spool_files(std::slice::from_ref(&full_path)).await;
-    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-
-    let removed = spooler.cleanup_old_files().await.unwrap();
-    assert_eq!(removed, 0);
-    assert!(full_path.exists());
-
-    spooler.unpin_spool_files(std::slice::from_ref(&full_path)).await;
-    let removed = spooler.cleanup_old_files().await.unwrap();
-    assert_eq!(removed, 1);
-    assert!(!full_path.exists());
-}
-
-#[tokio::test]
-async fn test_pin_accepts_workspace_relative_paths_and_missing_unpin() {
-    let temp = tempdir().unwrap();
-    let config = SpoolerConfig {
-        threshold_bytes: 1,
-        max_age_secs: 0,
-        ..Default::default()
-    };
-    let spooler = ToolOutputSpooler::with_config(temp.path(), config);
-    let value = json!({"output": "blocked output"});
-
-    let result = spooler.spool_output("exec_command", &value, false).await.unwrap();
-    let full_path = temp.path().join(&result.file_path);
-    assert!(full_path.exists());
-
-    // Pin via the workspace-relative form `spool_paths_from_value` yields.
-    spooler.pin_spool_files(std::slice::from_ref(&result.file_path)).await;
-    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-    let removed = spooler.cleanup_old_files().await.unwrap();
-    assert_eq!(removed, 0, "relative pin must protect the spool");
-    assert!(full_path.exists());
-
-    // Unpin after the file vanishes externally: allow-missing resolution
-    // must still produce the pinned key so the entry does not leak.
-    std::fs::remove_file(&full_path).unwrap();
-    spooler.unpin_spool_files(std::slice::from_ref(&result.file_path)).await;
-    assert!(spooler.pinned_files.read().await.is_empty(), "missing-file unpin must not leak the pin");
 }
 
 #[tokio::test]

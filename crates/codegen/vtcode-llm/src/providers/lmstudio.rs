@@ -51,7 +51,7 @@ struct LmStudioNativeModel {
     loaded_instances: Vec<serde_json::Value>,
 }
 
-pub(crate) const LMSTUDIO_CONNECTION_ERROR: &str =
+const LMSTUDIO_CONNECTION_ERROR: &str =
     "LM Studio is not responding. Install from https://lmstudio.ai/download and run 'lms server start'.";
 
 /// Derives the server root URL by stripping the `/v1` suffix from the API base.
@@ -66,7 +66,7 @@ pub async fn fetch_lmstudio_models(base_url: Option<String>) -> Result<Vec<Strin
 }
 
 /// Fetches model IDs with explicit endpoint credentials.
-pub async fn fetch_lmstudio_models_with_auth(
+pub(crate) async fn fetch_lmstudio_models_with_auth(
     base_url: Option<String>,
     api_key: Option<String>,
 ) -> Result<Vec<String>, anyhow::Error> {
@@ -322,10 +322,7 @@ impl LLMProvider for LmStudioProvider {
         // Hardcoded models prevent expensive network calls. Future enhancements:
         // 1. Lazy initialization to fetch models at startup
         // 2. Dynamic fetching with proper caching to avoid repeated network calls
-        models::lmstudio::SUPPORTED_MODELS
-            .iter()
-            .map(|model| model.to_string())
-            .collect()
+        models::lmstudio::SUPPORTED_MODELS.iter().map(|item| item.to_string()).collect()
     }
 
     fn validate_request(&self, request: &LLMRequest) -> Result<(), LLMError> {

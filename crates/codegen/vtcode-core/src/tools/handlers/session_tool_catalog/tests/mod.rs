@@ -8,7 +8,7 @@ pub(super) use crate::tools::traits::Tool;
 pub(super) use serde_json::json;
 
 fn registration(name: &'static str) -> ToolRegistration {
-    ToolRegistration::new(name, CapabilityLevel::CodeSearch, false, |_, _| Box::pin(async { Ok(Value::Null) }))
+    ToolRegistration::new(name, CapabilityLevel::CodeSearch, |_, _| Box::pin(async { Ok(Value::Null) }))
 }
 
 fn contains_json_key(value: &Value, key: &str) -> bool {
@@ -51,8 +51,7 @@ fn on_wire_schema_tokens(catalog: &SessionToolCatalog, config: SessionToolsConfi
                 description: &entry.description,
                 parameters: &entry.parameters,
             })
-            .map(|s| s.len().div_ceil(4))
-            .unwrap_or(0)
+            .map_or(0, |s| s.len().div_ceil(4))
         })
         .sum()
 }
@@ -65,7 +64,7 @@ fn mcp_server_tool_registration(server: &str, tool: &str, description: &str) -> 
     let alias = format!("mcp__{server}__{tool}");
     registration(name)
         .with_catalog_source(ToolCatalogSource::Mcp)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description(description.to_string())
         .with_parameter_schema(json!({
             "type": "object",

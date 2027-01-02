@@ -11,9 +11,9 @@ use vtcode_ui::tui::app::InlineHeaderContext;
 /// Stop-aware waiter replacing the old `ui_wait!` macro: on stop it runs
 /// the initialization-exit path and reports `None` to the caller.
 pub(super) struct UiWaiter<'a> {
-    pub(super) ctrl_c_state: &'a Arc<crate::agent::runloop::unified::state::CtrlCState>,
-    pub(super) ctrl_c_notify: &'a Arc<tokio::sync::Notify>,
-    pub(super) handle: &'a InlineHandle,
+    ctrl_c_state: &'a Arc<crate::agent::runloop::unified::state::CtrlCState>,
+    ctrl_c_notify: &'a Arc<tokio::sync::Notify>,
+    handle: &'a InlineHandle,
     pub(super) exit_context: crate::agent::runloop::unified::stop_requests::InitializationExitContext<'a>,
 }
 
@@ -28,32 +28,31 @@ impl<'a> UiWaiter<'a> {
     }
 
     pub(super) async fn wait<T>(&mut self, session: &mut InlineSession, future: impl Future<Output = T>) -> Option<T> {
-        match crate::agent::runloop::unified::stop_requests::await_initialization(
+        if let Some(value) = crate::agent::runloop::unified::stop_requests::await_initialization(
             self.ctrl_c_state,
             self.ctrl_c_notify,
             future,
         )
         .await
         {
-            Some(value) => Some(value),
-            None => {
-                let exit_context = crate::agent::runloop::unified::stop_requests::InitializationExitContext {
-                    emitter: self.exit_context.emitter,
-                    session_id: self.exit_context.session_id,
-                    config: self.exit_context.config,
-                    full_auto: self.exit_context.full_auto,
-                    terminal_enabled: self.exit_context.terminal_enabled,
-                    started: self.exit_context.started,
-                };
-                crate::agent::runloop::unified::stop_requests::finish_initialization_exit(
-                    self.handle,
-                    session,
-                    self.ctrl_c_state,
-                    exit_context,
-                )
-                .await;
-                None
-            }
+            Some(value)
+        } else {
+            let exit_context = crate::agent::runloop::unified::stop_requests::InitializationExitContext {
+                emitter: self.exit_context.emitter,
+                session_id: self.exit_context.session_id,
+                config: self.exit_context.config,
+                full_auto: self.exit_context.full_auto,
+                terminal_enabled: self.exit_context.terminal_enabled,
+                started: self.exit_context.started,
+            };
+            crate::agent::runloop::unified::stop_requests::finish_initialization_exit(
+                self.handle,
+                session,
+                self.ctrl_c_state,
+                exit_context,
+            )
+            .await;
+            None
         }
     }
 }
@@ -229,14 +228,12 @@ pub(super) async fn configure_terminal_and_tasks(
     }
     // Follow live terminal light/dark reports only when the user opted into
     // automatic color-scheme detection; forced Light/Dark modes must win.
-    let color_scheme_auto = vt_cfg
-        .map(|cfg| {
-            matches!(
-                cfg.ui.color_scheme_mode,
-                vtcode_config::root::ColorSchemeMode::Auto | vtcode_config::root::ColorSchemeMode::Unknown
-            )
-        })
-        .unwrap_or(true);
+    let color_scheme_auto = vt_cfg.is_none_or(|cfg| {
+        matches!(
+            cfg.ui.color_scheme_mode,
+            vtcode_config::root::ColorSchemeMode::Auto | vtcode_config::root::ColorSchemeMode::Unknown
+        )
+    });
     session.set_color_scheme_auto(color_scheme_auto);
     handle.program_status(vtcode_commons::program_status::ProgramStatusUpdate::Configure {
         enabled: vt_cfg.is_some_and(|cfg| cfg.ui.program_status.enabled),
@@ -247,7 +244,7 @@ pub(super) async fn configure_terminal_and_tasks(
     let (editor_open_sender, editor_open_coordinator_task_guard) =
         spawn_editor_open_coordinator(config.workspace.clone(), handle);
     editor_open_dispatcher.set_sender(editor_open_sender);
-    let highlight_config = vt_cfg.as_ref().map(|cfg| cfg.syntax_highlighting.clone()).unwrap_or_default();
+    let highlight_config = vt_cfg.as_ref().map_or_default(|cfg| cfg.syntax_highlighting.clone());
 
     transcript::set_inline_handle(Arc::new(handle.clone()));
     let mut renderer = if terminal_enabled {
@@ -328,7 +325,7 @@ pub(super) async fn configure_terminal_and_tasks(
         }
     }));
     let tool_registry = session_state.tool_registry.as_ref();
-    let controller = tool_registry.and_then(|r| r.subagent_controller());
+    let controller = tool_registry.and_then(vtcode_core::ToolRegistry::subagent_controller);
     let background_subprocess_task_guard = tool_registry.map(|registry| {
         spawn_agent_palette_and_background_refresh(
             handle,

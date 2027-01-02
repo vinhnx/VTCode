@@ -62,9 +62,7 @@ impl SubagentController {
                 };
                 SubagentStatusEntry {
                     id: format!("matrix-{}-{}", snapshot.spec.id, task.id),
-                    session_id: attempt
-                        .map(|attempt| format!("matrix-{}-{}", parent, attempt.worker_id))
-                        .unwrap_or_default(),
+                    session_id: attempt.map_or_default(|attempt| format!("matrix-{}-{}", parent, attempt.worker_id)),
                     parent_thread_id: parent.clone(),
                     agent_name: "matrix".into(),
                     display_label: format!("{} / {}", snapshot.spec.id, task.id),
@@ -97,9 +95,10 @@ pub(super) fn tracker_result(snapshot: &MatrixSnapshot) -> Value {
             } else {
                 match task.status {
                     MatrixTaskStatus::Queued => "pending",
-                    MatrixTaskStatus::Assigned | MatrixTaskStatus::Executed => "in_progress",
                     MatrixTaskStatus::Verified if snapshot.lifecycle == MatrixLifecycle::Succeeded => "completed",
-                    MatrixTaskStatus::Verified => "in_progress",
+                    MatrixTaskStatus::Assigned | MatrixTaskStatus::Executed | MatrixTaskStatus::Verified => {
+                        "in_progress"
+                    }
                     _ => "blocked",
                 }
             };

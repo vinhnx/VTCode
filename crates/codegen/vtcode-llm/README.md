@@ -18,7 +18,6 @@ Ollama.
 | ------------------ | ----------------------------------------------- |
 | `capabilities`     | Provider capability detection and feature flags |
 | `client`           | Client trait and adapter implementations        |
-| `config_adapter`   | Configuration adapter for provider settings     |
 | `copilot`          | GitHub Copilot integration (feature-gated)      |
 | `error_display`    | User-friendly error message formatting          |
 | `factory_types`    | Factory pattern types for client creation       |

@@ -19,17 +19,10 @@ use crate::models::Provider;
 mod credential_resolution;
 
 pub use credential_resolution::{
-    CredentialSource, ResolvedCredential, clear_credential_with_mode, get_api_key, get_api_key_in_workspace_with_mode,
+    CredentialSource, ResolvedCredential, clear_credential_with_mode, get_api_key_in_workspace_with_mode,
     get_api_key_with_mode, load_stored_api_key_with_mode, load_stored_credential_with_mode,
     resolve_credential_with_mode, store_credential_with_mode,
 };
-
-/// API key sources for different providers
-///
-/// Retained for backward compatibility. New code should use [`get_api_key`] directly —
-/// the struct is no longer consumed by the key resolution logic.
-#[derive(Debug, Clone, Default)]
-pub struct ApiKeySources {}
 
 pub fn api_key_env_var(provider: &str) -> String {
     let trimmed = provider.trim();
@@ -47,9 +40,8 @@ pub fn api_key_env_var(provider: &str) -> String {
         return String::new();
     }
 
-    Provider::from_str(trimmed)
-        .map(|resolved| resolved.default_api_key_env().to_owned())
-        .unwrap_or_else(|_| {
+    Provider::from_str(trimmed).map_or_else(
+        |_| {
             let mut key = String::new();
             for ch in trimmed.chars() {
                 if ch.is_ascii_alphanumeric() {
@@ -68,7 +60,9 @@ pub fn api_key_env_var(provider: &str) -> String {
                 key.push_str("API_KEY");
             }
             key
-        })
+        },
+        |resolved| resolved.default_api_key_env().to_owned(),
+    )
 }
 
 pub fn resolve_api_key_env(provider: &str, configured_env: &str) -> String {
@@ -123,7 +117,7 @@ pub fn resolve_agent_api_key_env(provider: &str, configured_env: &str) -> String
 
 /// Build the normalized identity used by credential storage for a provider
 /// and an optional configured environment-variable name.
-pub fn credential_identity(provider: &str, key_name: &str) -> Result<Option<CredentialIdentity>> {
+pub(crate) fn credential_identity(provider: &str, key_name: &str) -> Result<Option<CredentialIdentity>> {
     let default_key_name = api_key_env_var(provider);
     let requested_key_name = if key_name.trim().is_empty() {
         default_key_name
@@ -146,13 +140,6 @@ fn read_env_var(key: &str) -> Option<String> {
     crate::env_helpers::read_env_var(key)
 }
 
-/// Retained for compatibility. Workspace credentials are read on demand and
-/// are never imported into the process environment.
-#[deprecated(since = "0.180.6", note = "workspace `.env` is never imported; this is a no-op")]
-pub fn load_dotenv() -> Result<()> {
-    Ok(())
-}
-
 /// A provider with a discoverable credential — ready to use without prompting
 /// the user to paste a key.
 #[derive(Debug, Clone, Copy)]
@@ -167,20 +154,6 @@ pub struct DiscoveredProvider {
     /// environment". `None` for non-env sources and for providers with no env
     /// var (local / managed-auth).
     pub env_var: Option<&'static str>,
-}
-
-/// Determine whether a single built-in provider has a usable credential right
-/// now, and the full detail of where it came from. Returns `None` when no
-/// credential is found.
-///
-/// Mirrors the resolution order of [`get_api_key`]: env var (including
-/// provider-specific alternate env vars) → OAuth session → secure storage.
-/// Local and managed-auth providers are always considered ready.
-///
-/// Prefer this over [`provider_credential_source`] when you need to surface
-/// *which* env var was read (e.g. the first-run wizard and `api_key_hint`).
-pub fn provider_credential_detail(provider: Provider) -> Option<DiscoveredProvider> {
-    provider_credential_detail_with_mode(provider, crate::auth::AuthCredentialsStoreMode::default())
 }
 
 /// Determine whether a provider has a usable credential using `storage_mode`.
@@ -229,27 +202,6 @@ pub fn provider_credential_detail_in_workspace_with_mode(
     }
 
     None
-}
-
-/// Thin wrapper over [`provider_credential_detail`] that returns only the
-/// credential source. Kept for backward compatibility with callers that don't
-/// need the env-var detail.
-pub fn provider_credential_source(provider: Provider) -> Option<CredentialSource> {
-    provider_credential_detail(provider).map(|detail| detail.source)
-}
-
-/// Scan all built-in providers and return those with a discoverable credential.
-///
-/// "Discoverable" means the provider can be used right now without the user
-/// pasting a key: the env var is set (shell export or loaded `.env`), a key is
-/// in secure storage, an OAuth session is active, auth is managed by an
-/// external CLI, or the provider is local and needs no key.
-///
-/// Results follow `Provider::all_providers()` order. This does not consult
-/// `vtcode.toml` custom providers — the first-run wizard runs before a config
-/// exists. Runtime custom-provider auth is handled by `resolve_runtime_provider_auth`.
-pub fn discover_available_providers() -> Vec<DiscoveredProvider> {
-    discover_available_providers_with_mode(crate::auth::AuthCredentialsStoreMode::default())
 }
 
 /// Scan all built-in providers using the configured secure-storage backend.

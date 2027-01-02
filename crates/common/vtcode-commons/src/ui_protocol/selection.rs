@@ -179,8 +179,20 @@ impl InlineListItem {
     }
 }
 
+/// Typed text a step accepts besides its listed items.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Freeform {
+    /// Name of the text field; "Custom note" when unset.
+    pub label: Option<String>,
+    pub placeholder: Option<String>,
+    /// Submitted when the field is left empty.
+    pub default: Option<String>,
+    /// Conceal the text wherever the wizard displays it.
+    pub mask: bool,
+}
+
 /// A single step in a wizard modal flow.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct WizardStep {
     /// Whether options can be checked independently.
     pub multi_select: bool,
@@ -190,15 +202,8 @@ pub struct WizardStep {
     pub question: String,
     /// Selectable items for this step.
     pub items: Vec<InlineListItem>,
-    /// Whether this step has been completed.
-    pub completed: bool,
-    /// The selected answer for this step (if completed).
+    /// The answer preselected when the step opens.
     pub answer: Option<InlineListSelection>,
-
-    pub allow_freeform: bool,
-    pub freeform_label: Option<String>,
-    pub freeform_placeholder: Option<String>,
-    /// Conceal freeform input wherever the wizard displays it.
-    pub mask_input: bool,
-    pub freeform_default: Option<String>,
+    /// `None` when only the listed items can be chosen.
+    pub freeform: Option<Freeform>,
 }

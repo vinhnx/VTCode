@@ -23,7 +23,7 @@ use vtcode_core::prompts::{
     append_fresh_runtime_tool_prompt_sections_for_model, append_tool_wall_clock_remaining,
 };
 
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 use super::snapshot::TurnRequestSnapshot;
 use super::tool_shaping::{
@@ -64,7 +64,7 @@ pub(super) struct PromptAssemblyOutput {
     /// Byte offset where the runtime-owned tool sections begin. Fresh
     /// assembly only appends after this offset, so the alignment guard parses
     /// catalog metadata solely from the runtime-owned suffix.
-    pub(super) runtime_sections_boundary: usize,
+    runtime_sections_boundary: usize,
 }
 
 /// Builds the tool-free recovery contract as a standalone tail-position
@@ -114,7 +114,7 @@ pub(super) fn recovery_mode_directive(planning_active: bool, recovery_reason: Op
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 pub(super) async fn assemble_prompt(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     input: PromptAssemblyInput<'_>,
 ) -> Result<PromptAssemblyOutput> {
     let prompt_output = build_prompt_output(ctx, PromptAssemblyInput { turn: input.turn }).await?;
@@ -131,7 +131,7 @@ fn snapshot_offers_tool(snapshot: &SessionToolCatalogSnapshot, tool_name: &str) 
 }
 
 async fn build_prompt_output(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     input: PromptAssemblyInput<'_>,
 ) -> Result<PromptAssemblyOutput> {
     let system_prompt_future = ctx.context_manager.build_system_prompt();
@@ -178,7 +178,7 @@ async fn build_prompt_output(
     // catalog with. Synced on every request, before the model can call
     // `agent`, so a primary-agent switch takes effect on the next request.
     if let Some(controller) = ctx.tool_registry.subagent_controller() {
-        let allowlist = auto_agent_full_auto_allowlist(agent, ctx.vt_cfg).map(<[String]>::to_vec);
+        let allowlist = auto_agent_full_auto_allowlist(agent, ctx.vt_cfg.as_ref()).map(<[String]>::to_vec);
         controller.set_primary_agent_tool_ceiling(allowlist).await;
     }
 
@@ -188,20 +188,11 @@ async fn build_prompt_output(
         // with tool-enabled turns (prompt-cache prefix reuse). The recovery
         // directive (a request-only tail message, see `build_turn_request`)
         // plus `tool_choice: none` (or Merge's omitted choice) prevent calls.
-        if !input.turn.capabilities.tools {
-            SessionToolCatalogSnapshot::new(
-                ctx.tool_catalog.current_version(),
-                ctx.tool_catalog.current_epoch(),
-                input.turn.planning_active,
-                input.turn.request_user_input_enabled,
-                None,
-                false,
-            )
-        } else {
+        if input.turn.capabilities.tools {
             let stable_catalog = ctx
                 .vt_cfg
-                .map(|cfg| cfg.prompt_cache.stable_tool_catalog_across_modes)
-                .unwrap_or(true);
+                .as_ref()
+                .is_none_or(|cfg| cfg.prompt_cache.stable_tool_catalog_across_modes);
             let base_snapshot_future = ctx.tool_catalog.filtered_snapshot_with_stats_ex(
                 ctx.tools,
                 input.turn.planning_active,
@@ -213,7 +204,16 @@ async fn build_prompt_output(
                 base_snapshot,
                 &input.turn.active_primary_agent,
                 &ctx.config.workspace,
-                ctx.vt_cfg,
+                ctx.vt_cfg.as_ref(),
+            )
+        } else {
+            SessionToolCatalogSnapshot::new(
+                ctx.tool_catalog.current_version(),
+                ctx.tool_catalog.current_epoch(),
+                input.turn.planning_active,
+                input.turn.request_user_input_enabled,
+                None,
+                false,
             )
         }
     };
@@ -240,12 +240,12 @@ async fn build_prompt_output(
             &tool_snapshot,
             !input.turn.prompt_cache_shaping_mode.is_enabled(),
             ctx.vt_cfg
-                .map(|cfg| cfg.agent.shell_prompt_profile)
-                .unwrap_or_default()
+                .as_ref()
+                .map_or_default(|cfg| cfg.agent.shell_prompt_profile)
                 .resolve_for_current_platform(),
             &**ctx.provider_client,
             &input.turn.active_model,
-            ctx.vt_cfg,
+            ctx.vt_cfg.as_ref(),
         );
 
         if input.turn.client_local_tool_deferral {
@@ -312,7 +312,7 @@ fn validate_prompt_output_alignment(
 }
 
 async fn validate_prompt_output_with_rebuild(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     turn: &TurnRequestSnapshot,
     prompt_output: PromptAssemblyOutput,
 ) -> Result<PromptAssemblyOutput> {
@@ -347,7 +347,7 @@ mod tests {
     #[tokio::test]
     async fn prompt_alignment_detects_stale_runtime_tool_catalog_metadata() {
         let mut backing = TestTurnProcessingBacking::new().await;
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let turn = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
 
         let make_snapshot = || {
@@ -407,7 +407,7 @@ mod tests {
             backing.add_tool_definition(tool(tools::AGENT)).await;
         }
         let mut backing = backing;
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let roster = SubagentRoster::for_root(
             vec![SubagentRosterEntry {
                 name: "explorer".to_string(),
@@ -450,7 +450,7 @@ mod tests {
 
     async fn assemble_with_user_catalog_block(shaping: PromptCacheShapingMode) -> anyhow::Result<PromptAssemblyOutput> {
         let mut backing = TestTurnProcessingBacking::new().await;
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         // User-authored block with values that cannot match the live snapshot.
         ctx.context_manager.set_base_system_prompt(
             "Workspace notes\n[Runtime Tool Catalog]\n- version: 424242\n- epoch: 424242\n- available_tools: 424242\n- request_user_input_enabled: true\n"
@@ -529,7 +529,7 @@ mod tests {
         // limits block. Placing them earlier would push stable sections
         // behind the first dynamic header, outside the cached prefix.
         let mut backing = TestTurnProcessingBacking::new().await;
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.context_manager.set_base_system_prompt("Base prompt".to_string());
         let mut turn = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         turn.planning_active = true;

@@ -11,7 +11,7 @@ pub enum InteractionHotkey {
 }
 
 /// User response to a pending runtime interaction.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct InteractionResponse {
     /// Selected choice identities grouped by ordered wizard step.

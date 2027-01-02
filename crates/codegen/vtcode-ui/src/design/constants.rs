@@ -30,14 +30,14 @@ pub(crate) const WIDE_MIN_ROWS: u16 = 24;
 
 /// Target column width before a trailing `value` in list rows (settings,
 /// model capabilities). Shorter titles are padded so values line up.
-pub const VALUE_COL: usize = 28;
+pub(crate) const VALUE_COL: usize = 28;
 
 // ── Group header chrome ───────────────────────────────────────────────────
 
 /// Anchor prefix for modal group headers (`» Title`).
 /// Reuses the tracker current-task marker so section headings and focused
 /// rows read as one system on plain terminals.
-pub const GROUP_HEADER_ANCHOR: &str = "» ";
+pub(crate) const GROUP_HEADER_ANCHOR: &str = "» ";
 
 #[cfg(test)]
 mod tests {

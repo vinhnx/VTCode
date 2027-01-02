@@ -13,11 +13,7 @@ use objc2_app_kit::{NSFont, NSFontTextStyleBody};
 #[cfg(not(test))]
 use objc2_foundation::NSDictionary;
 
-use gpui_kit::SharedString;
-use gpui_kit::component::IndexPath;
 use gpui_kit::component::diff::DiffMode;
-use gpui_kit::component::searchable_list::SearchableListItem;
-use gpui_kit::component::select::{SearchableVec, SelectState};
 use gpui_kit::component::theme::ThemeMode;
 use gpui_kit::{App, Global};
 use serde::{Deserialize, Serialize};
@@ -228,20 +224,6 @@ impl FileOpenDestination {
     /// sealed system volume and cannot be uninstalled.
     pub(super) const ALWAYS_AVAILABLE: [Self; 3] = [Self::System, Self::Finder, Self::Terminal];
 
-    pub(super) const fn id(self) -> &'static str {
-        match self {
-            Self::System => "system",
-            Self::VsCode => "vscode",
-            Self::Sublime => "sublime",
-            Self::Xcode => "xcode",
-            Self::AndroidStudio => "androidstudio",
-            Self::Finder => "finder",
-            Self::Terminal => "terminal",
-            Self::ITerm2 => "iterm2",
-            Self::Ghostty => "ghostty",
-        }
-    }
-
     /// The external application for this destination. Total: every
     /// destination leaves the app (images bypass preferences entirely).
     pub(super) const fn external_editor(self) -> ExternalEditor {
@@ -271,10 +253,27 @@ impl FileOpenDestination {
             })
             .collect()
     }
+}
 
-    /// Display label for the settings dropdown. Descriptive destinations are
-    /// localized; editor brand names are proper nouns and stay as-is.
-    pub(super) fn label(self) -> String {
+impl SavedChoice for FileOpenDestination {
+    const CHOICES: &'static [Self] = &Self::ALL;
+    const ROW: &'static str = "destination-option";
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::VsCode => "vscode",
+            Self::Sublime => "sublime",
+            Self::Xcode => "xcode",
+            Self::AndroidStudio => "androidstudio",
+            Self::Finder => "finder",
+            Self::Terminal => "terminal",
+            Self::ITerm2 => "iterm2",
+            Self::Ghostty => "ghostty",
+        }
+    }
+
+    fn label(self) -> String {
         match self {
             Self::System => rust_i18n::t!("app.settings.files.destination.system").to_string(),
             Self::VsCode => "VS Code".to_string(),
@@ -287,61 +286,7 @@ impl FileOpenDestination {
             Self::Ghostty => "Ghostty".to_string(),
         }
     }
-
-    /// Parse a saved id. Missing or unknown values fall back to the default
-    /// so a corrupt preference never breaks file selection.
-    pub(super) fn from_saved(value: Option<&str>) -> Self {
-        let Some(id) = value.map(str::trim) else {
-            return Self::default();
-        };
-        Self::ALL
-            .into_iter()
-            .find(|destination| destination.id().eq_ignore_ascii_case(id))
-            .unwrap_or_default()
-    }
 }
-
-#[derive(Clone, Copy, Debug)]
-pub(super) struct FileDestinationOption(FileOpenDestination);
-
-impl FileDestinationOption {
-    pub(super) fn for_destinations(destinations: &[FileOpenDestination]) -> SearchableVec<Self> {
-        SearchableVec::new(destinations.iter().map(|destination| Self(*destination)).collect::<Vec<_>>())
-    }
-
-    pub(super) fn selected_index(
-        destinations: &[FileOpenDestination],
-        destination: FileOpenDestination,
-    ) -> Option<IndexPath> {
-        destinations
-            .iter()
-            .position(|option| *option == destination)
-            .map(IndexPath::new)
-    }
-}
-
-impl SearchableListItem for FileDestinationOption {
-    type Value = FileOpenDestination;
-
-    fn title(&self) -> SharedString {
-        self.0.label().into()
-    }
-
-    fn render(&self, _: &mut gpui_kit::Window, _: &mut App) -> impl gpui_kit::IntoElement {
-        super::accessible_select_option("destination-option", self.0.id(), self.title())
-    }
-
-    fn value(&self) -> &Self::Value {
-        &self.0
-    }
-
-    fn matches(&self, query: &str) -> bool {
-        let query = query.trim().to_lowercase();
-        self.0.label().to_lowercase().contains(&query) || self.0.id().contains(&query)
-    }
-}
-
-pub(super) type FileDestinationSelectState = SelectState<SearchableVec<FileDestinationOption>>;
 
 /// Terminal used by the CLI handoff ("Continue in terminal").
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -355,15 +300,6 @@ pub(super) enum CliTerminal {
 
 impl CliTerminal {
     pub(super) const ALL: [Self; 4] = [Self::Terminal, Self::ITerm2, Self::Ghostty, Self::Rex];
-
-    pub(super) const fn id(self) -> &'static str {
-        match self {
-            Self::Terminal => "terminal",
-            Self::ITerm2 => "iterm2",
-            Self::Ghostty => "ghostty",
-            Self::Rex => "rex",
-        }
-    }
 
     pub(super) const fn external_editor(self) -> ExternalEditor {
         match self {
@@ -388,9 +324,22 @@ impl CliTerminal {
             })
             .collect()
     }
+}
 
-    /// Display label. Terminal brand names are proper nouns and stay as-is.
-    pub(super) fn label(self) -> String {
+impl SavedChoice for CliTerminal {
+    const CHOICES: &'static [Self] = &Self::ALL;
+    const ROW: &'static str = "terminal-option";
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Terminal => "terminal",
+            Self::ITerm2 => "iterm2",
+            Self::Ghostty => "ghostty",
+            Self::Rex => "rex",
+        }
+    }
+
+    fn label(self) -> String {
         match self {
             Self::Terminal => "Terminal".to_string(),
             Self::ITerm2 => "iTerm2".to_string(),
@@ -398,55 +347,7 @@ impl CliTerminal {
             Self::Rex => "Rex".to_string(),
         }
     }
-
-    /// Parse a saved id. Missing or unknown values fall back to the default
-    /// so a corrupt preference never breaks the handoff.
-    pub(super) fn from_saved(value: Option<&str>) -> Self {
-        let Some(id) = value.map(str::trim) else {
-            return Self::default();
-        };
-        Self::ALL
-            .into_iter()
-            .find(|terminal| terminal.id().eq_ignore_ascii_case(id))
-            .unwrap_or_default()
-    }
 }
-
-#[derive(Clone, Copy, Debug)]
-pub(super) struct CliTerminalOption(CliTerminal);
-
-impl CliTerminalOption {
-    pub(super) fn for_terminals(terminals: &[CliTerminal]) -> SearchableVec<Self> {
-        SearchableVec::new(terminals.iter().map(|terminal| Self(*terminal)).collect::<Vec<_>>())
-    }
-
-    pub(super) fn selected_index(terminals: &[CliTerminal], terminal: CliTerminal) -> Option<IndexPath> {
-        terminals.iter().position(|option| *option == terminal).map(IndexPath::new)
-    }
-}
-
-impl SearchableListItem for CliTerminalOption {
-    type Value = CliTerminal;
-
-    fn title(&self) -> SharedString {
-        self.0.label().into()
-    }
-
-    fn render(&self, _: &mut gpui_kit::Window, _: &mut App) -> impl gpui_kit::IntoElement {
-        super::accessible_select_option("terminal-option", self.0.id(), self.title())
-    }
-
-    fn value(&self) -> &Self::Value {
-        &self.0
-    }
-
-    fn matches(&self, query: &str) -> bool {
-        let query = query.trim().to_lowercase();
-        self.0.label().to_lowercase().contains(&query) || self.0.id().contains(&query)
-    }
-}
-
-pub(super) type CliTerminalSelectState = SelectState<SearchableVec<CliTerminalOption>>;
 
 /// When turn-terminal notifications (completed, failed, blocked) post.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -462,8 +363,13 @@ pub(super) enum TurnCompletionMode {
 
 impl TurnCompletionMode {
     pub(super) const ALL: [Self; 3] = [Self::Always, Self::Unfocused, Self::Never];
+}
 
-    pub(super) const fn id(self) -> &'static str {
+impl SavedChoice for TurnCompletionMode {
+    const CHOICES: &'static [Self] = &Self::ALL;
+    const ROW: &'static str = "notification-mode-option";
+
+    fn id(self) -> &'static str {
         match self {
             Self::Always => "always",
             Self::Unfocused => "unfocused",
@@ -471,8 +377,7 @@ impl TurnCompletionMode {
         }
     }
 
-    /// Display label for the settings dropdown.
-    pub(super) fn label(self) -> String {
+    fn label(self) -> String {
         match self {
             Self::Always => rust_i18n::t!("app.settings.notifications.turn_completion.always"),
             Self::Unfocused => rust_i18n::t!("app.settings.notifications.turn_completion.unfocused"),
@@ -480,59 +385,9 @@ impl TurnCompletionMode {
         }
         .to_string()
     }
-
-    /// Parse a saved id. Missing or unknown values fall back to the default
-    /// so a corrupt preference never breaks notification delivery.
-    pub(super) fn from_saved(value: Option<&str>) -> Self {
-        let Some(id) = value.map(str::trim) else {
-            return Self::default();
-        };
-        Self::ALL
-            .into_iter()
-            .find(|mode| mode.id().eq_ignore_ascii_case(id))
-            .unwrap_or_default()
-    }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(super) struct TurnCompletionModeOption(TurnCompletionMode);
-
-impl TurnCompletionModeOption {
-    pub(super) fn for_modes() -> SearchableVec<Self> {
-        SearchableVec::new(TurnCompletionMode::ALL.map(Self).to_vec())
-    }
-
-    pub(super) fn selected_index(mode: TurnCompletionMode) -> Option<IndexPath> {
-        TurnCompletionMode::ALL
-            .iter()
-            .position(|option| *option == mode)
-            .map(IndexPath::new)
-    }
-}
-
-impl SearchableListItem for TurnCompletionModeOption {
-    type Value = TurnCompletionMode;
-
-    fn title(&self) -> SharedString {
-        self.0.label().into()
-    }
-
-    fn render(&self, _: &mut gpui_kit::Window, _: &mut App) -> impl gpui_kit::IntoElement {
-        super::accessible_select_option("notification-mode-option", self.0.id(), self.title())
-    }
-
-    fn value(&self) -> &Self::Value {
-        &self.0
-    }
-
-    fn matches(&self, query: &str) -> bool {
-        let query = query.trim().to_lowercase();
-        self.0.label().to_lowercase().contains(&query) || self.0.id().contains(&query)
-    }
-}
-
-pub(super) type TurnCompletionModeSelectState = SelectState<SearchableVec<TurnCompletionModeOption>>;
-
+pub(super) use choice::{ChoiceSelectState, SavedChoice, choice_index, choice_options};
 pub(super) use notifications::NotificationPreferences;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -936,10 +791,11 @@ impl Preferences {
     }
 }
 
+pub(super) mod choice;
 mod external_editor;
 pub(super) use external_editor::ExternalEditor;
 mod chat_width;
-pub(super) use chat_width::{ChatWidth, ChatWidthOption, ChatWidthSelectState};
+pub(super) use chat_width::ChatWidth;
 mod code_theme;
 pub(super) use code_theme::{CodeThemeOption, CodeThemeSelectState};
 mod notifications;

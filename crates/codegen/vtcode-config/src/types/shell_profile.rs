@@ -23,8 +23,8 @@ pub enum ShellPromptProfile {
     UnixLike,
     /// Use native PowerShell syntax in prompt examples.
     ///
-    /// The canonical wire value is `powershell` (matching `Self::as_str`,
-    /// [`Self::allowed_values`], and the docs); `snake_case` would otherwise
+    /// The canonical wire value is `powershell` (matching `Self::as_str`
+    /// and the docs); `snake_case` would otherwise
     /// render it as the drifting `power_shell`.
     #[serde(rename = "powershell")]
     PowerShell,
@@ -59,11 +59,6 @@ impl ShellPromptProfile {
         } else {
             None
         }
-    }
-
-    /// Allowed configuration values for validation.
-    pub fn allowed_values() -> &'static [&'static str] {
-        &["auto", "unix_like", "powershell"]
     }
 
     /// Resolve this configured value against the current runtime platform.
@@ -139,7 +134,7 @@ pub enum ResolvedShellPromptProfile {
 }
 
 impl ResolvedShellPromptProfile {
-    pub(crate) fn as_str(self) -> &'static str {
+    fn as_str(self) -> &'static str {
         match self {
             Self::UnixLike => "unix_like",
             Self::PowerShell => "powershell",

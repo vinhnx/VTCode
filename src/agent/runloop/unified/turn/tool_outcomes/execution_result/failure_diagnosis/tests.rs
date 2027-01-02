@@ -59,7 +59,7 @@ async fn memoized_model_selection_receives_current_mismatch_guidance_without_mod
     use vtcode_core::types::CompactStr;
 
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let args = json!({"cmd":"cargo check --locked"});
     let output = json!({"exit_code":1,"stderr":"type mismatch at src/lib.rs:2"});
     let action = format!("{} Repair src/lib.rs:2.", "x".repeat(280));
@@ -216,11 +216,11 @@ async fn missing_exec_session_diagnosis_preserves_model_budget() {
         .execute_harness_command_session(args.clone())
         .await
         .expect_err("unknown session");
-    let error = ToolExecutionError::from_anyhow(tool_names::WRITE_STDIN, &source, 0, false, false, None);
+    let error = ToolExecutionError::from_anyhow(tool_names::WRITE_STDIN, &source, 0, false, None);
     assert!(error.is_exec_session_not_found());
 
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let diagnosis = diagnose_error(&mut ctx, tool_names::WRITE_STDIN, &args, &error, "execution").await;
     assert!(diagnosis.likely_cause.contains("does not establish the command's outcome"));
     assert!(diagnosis.next_action.contains("reuse its output"));
@@ -244,7 +244,7 @@ async fn grep_no_match_diagnosis_preserves_model_budget() {
     use crate::agent::runloop::unified::turn::turn_processing::test_support::TestTurnProcessingBacking;
 
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     for command in [
         "rg missing src",
         "grep -q missing README.md",
@@ -626,7 +626,7 @@ fn policy_sensitive_errors_use_deterministic_path() {
 fn redacted_patch_diagnosis_does_not_recommend_another_read() {
     let source =
         anyhow::Error::new(vtcode_core::tools::editing::PatchError::RedactedContext { path: "sample.txt".into() });
-    let error = ToolExecutionError::from_anyhow("apply_patch", &source, 0, false, false, None);
+    let error = ToolExecutionError::from_anyhow("apply_patch", &source, 0, false, None);
     let diagnosis = deterministic_error_diagnosis(&error, "execution");
     assert!(diagnosis.next_action.contains("Repeated reads"));
     assert!(diagnosis.next_action.contains("Split the edit"));
@@ -757,7 +757,7 @@ fn typed_safeguard_denials_classify_without_message_markers() {
     let denial = |kind| {
         let error = anyhow::Error::new(SafeguardDenial::new(kind, "that call is not available right now"))
             .context("tool execution failed");
-        ToolExecutionError::from_anyhow(tool_names::EXEC_COMMAND, &error, 0, false, false, None)
+        ToolExecutionError::from_anyhow(tool_names::EXEC_COMMAND, &error, 0, false, None)
     };
     for kind in [
         SafeguardKind::PlanningWorkflow,
@@ -775,20 +775,13 @@ fn typed_safeguard_denials_classify_without_message_markers() {
 
     // Boundary: an ordinary failure, and a patch mismatch that names a file
     // called `policy_facade.rs`, are not refusals.
-    let ordinary = ToolExecutionError::from_anyhow(
-        tool_names::EXEC_COMMAND,
-        &anyhow::anyhow!("that call failed"),
-        0,
-        false,
-        false,
-        None,
-    );
+    let ordinary =
+        ToolExecutionError::from_anyhow(tool_names::EXEC_COMMAND, &anyhow::anyhow!("that call failed"), 0, false, None);
     assert!(!is_policy_category_refusal(&ordinary));
     let path_only = ToolExecutionError::from_anyhow(
         tool_names::EXEC_COMMAND,
         &anyhow::anyhow!("context mismatch in src/policy_facade.rs"),
         0,
-        false,
         false,
         None,
     );

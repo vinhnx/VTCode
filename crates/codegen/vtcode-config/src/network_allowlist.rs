@@ -14,9 +14,8 @@
 //! the public-content categories into one deduped `Vec<String>`, which the
 //! `WebFetchConfig` defaults consume.
 //!
-//! The allowlist also supports a `verify = true` flag per entry. Entries
-//! with that flag are surfaced via [`NetworkAllowlist::unverified_entries`]
-//! so a startup hook can warn the operator before they're used.
+//! An entry may carry `verify = true`, which marks a domain that nobody has
+//! confirmed yet. The flag documents the entry; nothing blocks on it.
 
 use serde::{Deserialize, Serialize};
 
@@ -25,7 +24,7 @@ use serde::{Deserialize, Serialize};
 /// Including the file at compile time means the allowlist is always
 /// available — even in WASM / sandbox environments where reading a
 /// runtime file path would be a problem.
-pub(crate) const DEFAULT_ALLOWLIST_TOML: &str = include_str!("../data/network_allowlist.toml");
+const DEFAULT_ALLOWLIST_TOML: &str = include_str!("../data/network_allowlist.toml");
 
 /// Top-level allowlist document.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -132,8 +131,7 @@ pub struct AllowlistEntry {
     /// Free-form notes.
     #[serde(default)]
     notes: Option<String>,
-    /// When `true`, surface the entry via `unverified_entries` so callers
-    /// can warn or block until the operator confirms.
+    /// Marks a domain that nobody has confirmed yet.
     #[serde(default)]
     verify: bool,
 }
@@ -218,13 +216,15 @@ impl NetworkAllowlist {
         out
     }
 
+    #[cfg(test)]
     /// Entries that the allowlist itself flags as `verify = true`. The
     /// agent can refuse to use these (or surface a warning) until the
     /// operator confirms.
-    pub fn unverified_entries(&self) -> Vec<&AllowlistEntry> {
+    fn unverified_entries(&self) -> Vec<&AllowlistEntry> {
         self.iter_entries().filter(|e| e.verify).collect()
     }
 
+    #[cfg(test)]
     /// All entries across every category, in source-file order. Local
     /// AI providers are excluded (no domain).
     fn iter_entries(&self) -> impl Iterator<Item = &AllowlistEntry> {

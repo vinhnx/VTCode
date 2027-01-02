@@ -386,10 +386,7 @@ impl DesktopView {
         }
     }
 
-    pub(in super::super) fn tool_row_title_color(
-        _state: ActivityState,
-        colors: gpui_kit::component::theme::ThemeColor,
-    ) -> gpui_kit::Hsla {
+    pub(in super::super) fn tool_row_title_color(colors: gpui_kit::component::theme::ThemeColor) -> gpui_kit::Hsla {
         themes::muted_text(&colors)
     }
 
@@ -556,7 +553,7 @@ pub(super) fn task_text(
         .text_sm()
         .text_color(task_row_color(item.status, colors))
         .when(item.status == TrackerItemStatus::Completed, |line| line.italic().line_through())
-        .when(is_current, |line| line.font_semibold())
+        .when(is_current, |item| item.font_semibold())
         .child(item.description.clone())
 }
 

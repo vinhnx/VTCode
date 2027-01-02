@@ -122,7 +122,7 @@ pub(crate) fn validator_for_cached(schema: &Value) -> Result<Arc<jsonschema::Val
 ///
 /// This is intentionally compact so it can be included in validation error
 /// payloads without bloating the context.
-pub fn condensed_schema_hint(schema: &Value) -> Option<Value> {
+pub(crate) fn condensed_schema_hint(schema: &Value) -> Option<Value> {
     let properties = schema.get("properties").and_then(Value::as_object)?;
     let required: Vec<Value> = schema.get("required").and_then(Value::as_array).cloned().unwrap_or_default();
 
@@ -188,7 +188,7 @@ pub fn condensed_schema_hint(schema: &Value) -> Option<Value> {
 /// many turns. This prefixes the failure with its JSON-pointer path and, for
 /// enum/const/type failures, lists the accepted values so the model can
 /// self-correct in a single pass instead of retrying the malformed call.
-pub fn describe_jsonschema_error(err: &ValidationError<'_>) -> String {
+pub(crate) fn describe_jsonschema_error(err: &ValidationError<'_>) -> String {
     let path = err.instance_path().to_string();
     let path_label = if path.is_empty() { "(root)".to_string() } else { path };
     let schema_path = err.schema_path().to_string();
@@ -200,19 +200,16 @@ pub fn describe_jsonschema_error(err: &ValidationError<'_>) -> String {
     let value_str = truncate_for_error(&raw_value_str, 500);
     match err.kind() {
         ValidationErrorKind::Enum { options } => {
-            let opts = options
-                .as_array()
-                .map(|items| {
-                    items
-                        .iter()
-                        .map(|v| match v {
-                            Value::String(s) => s.clone(),
-                            other => other.to_string(),
-                        })
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                })
-                .unwrap_or_default();
+            let opts = options.as_array().map_or_default(|items| {
+                items
+                    .iter()
+                    .map(|v| match v {
+                        Value::String(s) => s.clone(),
+                        other => other.to_string(),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            });
             format!("field '{path_label}' value {value_str} is not one of the allowed enum: [{opts}]")
         }
         ValidationErrorKind::Constant { expected_value } => {

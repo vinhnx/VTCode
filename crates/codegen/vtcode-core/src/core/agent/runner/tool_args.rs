@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::path::Path;
 
 /// Tool-free final turn after a hard loop stop.
-pub(super) const LOOP_SYNTHESIS_DIRECTIVE: &str = "Tool loop detected: repeated tool calls stopped. Tools are disabled for this final turn. Report your findings now using only evidence already collected, state what remains unknown or unverified, and do not claim work you did not complete.";
+const LOOP_SYNTHESIS_DIRECTIVE: &str = "Tool loop detected: repeated tool calls stopped. Tools are disabled for this final turn. Report your findings now using only evidence already collected, state what remains unknown or unverified, and do not claim work you did not complete.";
 
 fn push_loop_warning(session_state: &mut AgentSessionState, warning: String) {
     session_state.push_warning(warning.clone());

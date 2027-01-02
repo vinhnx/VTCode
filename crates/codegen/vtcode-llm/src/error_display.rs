@@ -15,7 +15,7 @@ pub fn format_llm_error(provider: &str, error: &str) -> String {
 
 /// Format a response parse failure as a provider error.
 #[cold]
-pub fn format_parse_error(provider: &str, error: &impl std::fmt::Display) -> String {
+pub(crate) fn format_parse_error(provider: &str, error: &impl std::fmt::Display) -> String {
     format_llm_error(provider, &format!("Parse error: {error}"))
 }
 

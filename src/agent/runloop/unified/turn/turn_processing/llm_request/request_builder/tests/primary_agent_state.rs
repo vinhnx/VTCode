@@ -38,7 +38,7 @@ async fn active_primary_agent_runtime_state_is_system_prompt_context() {
     backing.select_primary_agent_from_specs(&[spec], "planner");
 
     let built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
@@ -81,7 +81,7 @@ async fn active_primary_agent_memory_appendix_uses_canonical_name_for_alias_sele
     backing.select_primary_agent_from_specs(&[spec], "critic");
 
     let built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
@@ -113,7 +113,7 @@ async fn active_primary_agent_missing_memory_is_noop_and_does_not_expand_tools()
     backing.select_primary_agent_from_specs(&[spec], "planner");
 
     let built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
@@ -147,7 +147,7 @@ async fn active_primary_agent_memory_appendix_is_replaced_on_switch() {
 
     backing.select_primary_agent_from_specs(std::slice::from_ref(&planner), "planner");
     let first_built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
@@ -157,7 +157,7 @@ async fn active_primary_agent_memory_appendix_is_replaced_on_switch() {
 
     backing.select_primary_agent_from_specs(std::slice::from_ref(&reviewer), "reviewer");
     let second_built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.clear();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
@@ -185,7 +185,7 @@ async fn active_primary_agent_tool_allow_list_intersects_baseline_tools() {
     backing.select_primary_agent_from_specs(&[spec], "planner");
 
     let built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
@@ -232,7 +232,7 @@ async fn coordinator_selection_restricts_request_tools_and_restores_build_guidan
     .expect("roster");
     let section = roster.render(usize::MAX);
     let coordinated = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.context_manager.set_base_system_prompt(format!(
             "{}\n\n{}",
             vtcode_core::prompts::system::minimal_system_prompt(),
@@ -261,7 +261,7 @@ async fn coordinator_selection_restricts_request_tools_and_restores_build_guidan
 
     backing.select_primary_agent_from_specs(&specs, "build");
     let built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 2, "noop-model", &snapshot, Some(320), None, false)
             .await

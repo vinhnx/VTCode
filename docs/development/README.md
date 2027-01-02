@@ -78,8 +78,7 @@ Entry point for VT Code contributor workflows.
 
 - [Responses WebSocket streaming](./responses-websocket-streaming.md) - Connection lifecycle, continuation,
   cancellation, HTTP fallback, and service-tier recovery.
-- [Adding Models](./adding_models.md) - Complete workflow for adding new LLM models.
-- [Model Addition Checklist](./model_addition_checklist.md) - Step-by-step checklist for model additions.
+- [Adding Models](./adding_models.md) - How to add a built-in model.
 - [Compaction Engine](./compaction.md) - Request-only clearing, complete tool-batch retention, provider strategies, and
   local summary budgets.
 

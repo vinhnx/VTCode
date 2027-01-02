@@ -1,4 +1,6 @@
 use super::*;
+use crate::format::format_hunk_header;
+use crate::parse::parse_hunk_starts;
 use std::time::{Duration, Instant};
 
 #[test]
@@ -132,12 +134,6 @@ fn hunk_counts_match_encodes_the_hunk_invariant() {
 }
 
 #[test]
-fn change_counts_total_is_overflow_safe() {
-    let counts = DiffChangeCounts { additions: usize::MAX, deletions: 4 };
-    assert_eq!(counts.total(), usize::MAX);
-}
-
-#[test]
 fn parser_rejects_unknown_backslash_metadata_inside_hunk() {
     let error = DiffDocument::from_unified("@@ -1 +1 @@\n-old\n\\ unexpected marker\n+new\n")
         .expect_err("only Git's no-newline marker is valid inside a hunk");
@@ -264,18 +260,6 @@ fn intraline_ranges_are_utf8_boundaries() {
 }
 
 #[test]
-fn unicode_width_wrap_keeps_numbers_only_on_first_row() {
-    let document = DiffDocument::between("", "界界界a\n", DiffOptions::default());
-    let rows = document.layout(LayoutOptions { width: 12, ..LayoutOptions::default() });
-    let additions: Vec<_> = rows.iter().filter(|row| row.kind == DiffRowKind::Addition).collect();
-    assert!(additions.len() >= 2);
-    assert_eq!(additions[0].left.as_ref().and_then(|cell| cell.new_line), Some(1));
-    assert!(additions[1].continuation);
-    assert_eq!(additions[1].left.as_ref().and_then(|cell| cell.new_line), None);
-    assert_eq!(additions[1].marker, '+');
-}
-
-#[test]
 fn layout_ignores_invalid_intraline_boundaries() {
     let display = [DiffDisplayLine {
         kind: DiffDisplayKind::Addition,
@@ -287,21 +271,6 @@ fn layout_ignores_invalid_intraline_boundaries() {
     let rows = layout_display_lines(&display, LayoutOptions { width: 20, ..LayoutOptions::default() });
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].left.as_ref().expect("cell").segments[0].text, "café");
-}
-
-#[test]
-fn narrow_side_by_side_falls_back_to_unified() {
-    let document = DiffDocument::between("old\n", "new\n", DiffOptions::default());
-    let rows = document.layout(LayoutOptions {
-        layout: DiffLayout::SideBySide,
-        width: 40,
-        ..LayoutOptions::default()
-    });
-    assert!(
-        rows.iter()
-            .filter(|row| row.kind != DiffRowKind::HunkHeader)
-            .all(|row| row.right.is_none())
-    );
 }
 
 #[test]
@@ -318,32 +287,6 @@ fn side_by_side_policy_has_a_stable_resize_boundary() {
     assert!(!diff_side_by_side_fits(Some(59)));
     assert!(diff_side_by_side_fits(Some(DIFF_MIN_SIDE_BY_SIDE_WIDTH)));
     assert!(diff_side_by_side_fits(None));
-}
-
-#[test]
-fn side_by_side_wrapping_leaves_shorter_side_empty() {
-    let document = DiffDocument::between("short\n", "this is a much longer replacement line\n", DiffOptions::default());
-    let rows = document.layout(LayoutOptions {
-        layout: DiffLayout::SideBySide,
-        width: 80,
-        ..LayoutOptions::default()
-    });
-    let continuation = rows.iter().find(|row| row.continuation).expect("long replacement should wrap");
-    assert!(continuation.left.is_none());
-    assert!(continuation.right.is_some());
-}
-
-#[test]
-fn bounded_rows_keep_head_tail_and_exact_omission() {
-    let old = (0..20).map(|index| format!("old-{index}\n")).collect::<String>();
-    let new = (0..20).map(|index| format!("new-{index}\n")).collect::<String>();
-    let rows = DiffDocument::between(&old, &new, DiffOptions::default())
-        .layout(LayoutOptions { max_rows: 5, ..LayoutOptions::default() });
-    assert_eq!(rows.len(), 5);
-    let omission = rows.iter().find(|row| row.kind == DiffRowKind::Omission).expect("omission row");
-    let text = &omission.left.as_ref().expect("cell").segments[0].text;
-    assert!(text.ends_with(" rows omitted"));
-    assert!(rows.last().and_then(|row| row.left.as_ref()).is_some());
 }
 
 #[test]
@@ -405,28 +348,6 @@ fn plain_unified_formatter_preserves_labels_and_newline_hints() {
 }
 
 #[test]
-fn character_chunks_coalesce_and_reconstruct_both_sides() {
-    let chunks = compute_diff_chunks("abc", "axc");
-    assert_eq!(chunks.len(), 4);
-    let old = chunks
-        .iter()
-        .filter_map(|chunk| match chunk {
-            Chunk::Equal(text) | Chunk::Delete(text) => Some(*text),
-            Chunk::Insert(_) => None,
-        })
-        .collect::<String>();
-    let new = chunks
-        .iter()
-        .filter_map(|chunk| match chunk {
-            Chunk::Equal(text) | Chunk::Insert(text) => Some(*text),
-            Chunk::Delete(_) => None,
-        })
-        .collect::<String>();
-    assert_eq!(old, "abc");
-    assert_eq!(new, "axc");
-}
-
-#[test]
 fn disjoint_large_input_respects_small_timeout_and_remains_readable() {
     let old = (0..10_000).map(|index| format!("old-{index}\n")).collect::<String>();
     let new = (0..10_000).rev().map(|index| format!("new-{index}\n")).collect::<String>();
@@ -481,28 +402,6 @@ fn binary_content_skips_intraline_annotation() {
     let text_lines =
         display_lines_from_hunks(&DiffDocument::between("alpha beta\n", "alpha gamma\n", DiffOptions::default()).hunks);
     assert!(text_lines.iter().any(|line| !line.changed.is_empty()));
-}
-
-#[cfg(feature = "ansi")]
-#[test]
-fn ansi_adapter_can_render_without_color() {
-    let document = DiffDocument::between("old\n", "new\n", DiffOptions::default());
-    let rows = document.layout(LayoutOptions::default());
-    let rendered = render_ansi_rows(&rows, AnsiDiffPalette::default(), false);
-    assert!(rendered.iter().any(|line| line.starts_with("- old")));
-    assert!(rendered.iter().any(|line| line.starts_with("+ new")));
-    assert!(rendered.iter().all(|line| !line.contains('\u{1b}')));
-}
-
-#[cfg(feature = "ratatui")]
-#[test]
-fn ratatui_adapter_preserves_semantic_markers() {
-    let document = DiffDocument::between("old\n", "new\n", DiffOptions::default());
-    let rows = document.layout(LayoutOptions::default());
-    let lines = to_ratatui_lines(&rows);
-    let rendered = lines.iter().map(ToString::to_string).collect::<Vec<_>>();
-    assert!(rendered.iter().any(|line| line.starts_with("- old")));
-    assert!(rendered.iter().any(|line| line.starts_with("+ new")));
 }
 
 #[test]
@@ -870,4 +769,73 @@ fn split_tolerates_omitted_marker_like_content_lines() {
         reverse_apply_hunks(current, &files[0].hunks).expect("reverses"),
         "... 3 lines omitted ...\nold\ntail\n"
     );
+}
+
+fn layout(document: &DiffDocument, options: LayoutOptions) -> Vec<DiffRow> {
+    layout_display_lines(&display_lines_from_hunks(&document.hunks), options)
+}
+
+#[test]
+fn unicode_width_wrap_keeps_numbers_only_on_first_row() {
+    let document = DiffDocument::between("", "界界界a\n", DiffOptions::default());
+    let rows = layout(&document, LayoutOptions { width: 12, ..LayoutOptions::default() });
+    let additions: Vec<_> = rows.iter().filter(|row| row.kind == DiffRowKind::Addition).collect();
+    assert!(additions.len() >= 2);
+    assert_eq!(additions[0].left.as_ref().and_then(|cell| cell.new_line), Some(1));
+    assert!(additions[1].continuation);
+    assert_eq!(additions[1].left.as_ref().and_then(|cell| cell.new_line), None);
+    assert_eq!(additions[1].marker, '+');
+}
+
+#[test]
+fn narrow_side_by_side_falls_back_to_unified() {
+    let document = DiffDocument::between("old\n", "new\n", DiffOptions::default());
+    let rows = layout(
+        &document,
+        LayoutOptions {
+            layout: DiffLayout::SideBySide,
+            width: 40,
+            ..LayoutOptions::default()
+        },
+    );
+    assert!(
+        rows.iter()
+            .filter(|row| row.kind != DiffRowKind::HunkHeader)
+            .all(|row| row.right.is_none())
+    );
+}
+
+#[test]
+fn side_by_side_wrapping_leaves_shorter_side_empty() {
+    let document = DiffDocument::between("short\n", "this is a much longer replacement line\n", DiffOptions::default());
+    let rows = layout(
+        &document,
+        LayoutOptions {
+            layout: DiffLayout::SideBySide,
+            width: 80,
+            ..LayoutOptions::default()
+        },
+    );
+    let continuation = rows.iter().find(|row| row.continuation).expect("long replacement should wrap");
+    assert!(continuation.left.is_none());
+    assert!(continuation.right.is_some());
+}
+
+#[test]
+fn bounded_rows_keep_head_tail_and_exact_omission() {
+    let old = (0..20).map(|index| format!("old-{index}\n")).collect::<String>();
+    let new = (0..20).map(|index| format!("new-{index}\n")).collect::<String>();
+    let document = DiffDocument::between(&old, &new, DiffOptions::default());
+    let rows = layout(&document, LayoutOptions { max_rows: 5, ..LayoutOptions::default() });
+    assert_eq!(rows.len(), 5);
+    let omission = rows.iter().find(|row| row.kind == DiffRowKind::Omission).expect("omission row");
+    let text = &omission.left.as_ref().expect("cell").segments[0].text;
+    assert!(text.ends_with(" rows omitted"));
+    assert!(rows.last().and_then(|row| row.left.as_ref()).is_some());
+}
+
+#[test]
+fn hunk_starts_come_from_the_header_only() {
+    assert_eq!(parse_hunk_starts("@@ -536,4 +540,5 @@"), Some((536, 540)));
+    assert_eq!(parse_hunk_starts("not a hunk"), None);
 }

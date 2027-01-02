@@ -10,8 +10,8 @@ use std::fmt;
 
 /// Reasoning effort level string constants.
 pub mod constants {
-    pub const NONE: &str = "none";
-    pub const MINIMAL: &str = "minimal";
+    pub(crate) const NONE: &str = "none";
+    pub(crate) const MINIMAL: &str = "minimal";
     pub const LOW: &str = "low";
     pub const MEDIUM: &str = "medium";
     pub const HIGH: &str = "high";
@@ -21,7 +21,7 @@ pub mod constants {
     /// the model manages its own time toward a 24h deadline instead of using a
     /// fixed effort. Not an ordered effort level; only models that advertise
     /// `persistent` in their supported efforts may use it.
-    pub const PERSISTENT: &str = "persistent";
+    pub(crate) const PERSISTENT: &str = "persistent";
     /// Every value [`super::ReasoningEffortLevel::parse`] accepts. Ordered
     /// effort levels come first in ascending order; `persistent` trails the
     /// list because it is a mode, not a rung on the effort ladder. This is
@@ -31,7 +31,7 @@ pub mod constants {
     /// Effort levels offered for configuration and selection: every
     /// [`PARSEABLE_LEVELS`] entry except the leading `none`, which means
     /// "send no reasoning configuration" rather than an effort level.
-    pub const ALLOWED_LEVELS: &[&str] = match PARSEABLE_LEVELS.split_first() {
+    pub(crate) const ALLOWED_LEVELS: &[&str] = match PARSEABLE_LEVELS.split_first() {
         Some((_none, levels)) => levels,
         None => &[],
     };

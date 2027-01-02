@@ -138,7 +138,7 @@ async fn literal_failure_refresh_corrected_edit_and_shared_quota() {
     let again = registry.execute_tool(tools::EDIT_FILE, args).await.unwrap();
     assert_eq!(again["error"]["edit_failure"]["failure_kind"], "no_match");
     let source = anyhow::Error::new(PatchError::ContextNotFound { path: "guide.md".into(), context: "absent".into() });
-    let patch_error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, false, None);
+    let patch_error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, None);
     registry.grant_patch_recovery_read(&patch_error).await;
     assert!(registry.has_patch_recovery_read(tools::READ_FILE, &read));
     let corrected = registry
@@ -160,7 +160,6 @@ async fn literal_failure_refresh_corrected_edit_and_shared_quota() {
         &plan(original, "absent", "new").unwrap_err().into(),
         0,
         true,
-        false,
         None,
     )
     .with_tool_call_context(tools::EDIT_FILE, &json!({"path":"guide.md"}));

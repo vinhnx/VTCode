@@ -24,20 +24,20 @@ use crate::exec::events::Usage;
 ///
 /// Tiny turns re-pay little even on a full miss; counting them would let
 /// cheap noise trip (or mask) the sustained-miss detector.
-pub const MIN_INPUT_TOKENS_FOR_SIGNAL: u64 = 1_024;
+pub(crate) const MIN_INPUT_TOKENS_FOR_SIGNAL: u64 = 1_024;
 
 /// Consecutive degraded turns that fire the sustained-miss alert.
-pub const SUSTAINED_MISS_TURNS: u32 = 3;
+pub(crate) const SUSTAINED_MISS_TURNS: u32 = 3;
 
 /// Measured turns before the hit-rate alert arms.
-pub const HIT_RATE_WINDOW_TURNS: u32 = 8;
+pub(crate) const HIT_RATE_WINDOW_TURNS: u32 = 8;
 
 /// Hit-rate floor (percent) that fires the low-hit-rate alert.
-pub const HIT_RATE_FLOOR_PERCENT: f64 = 25.0;
+pub(crate) const HIT_RATE_FLOOR_PERCENT: f64 = 25.0;
 
 /// A turn counts as degraded when its cache hit rate is below this floor.
 /// Partial reuse below this threshold counts as degraded, too.
-pub const DEGRADED_TURN_HIT_RATE_PERCENT: f64 = 50.0;
+pub(crate) const DEGRADED_TURN_HIT_RATE_PERCENT: f64 = 50.0;
 
 /// Session-scoped prompt-cache health alert.
 #[derive(Debug, Clone, PartialEq)]
@@ -90,7 +90,8 @@ pub struct PromptCacheHealthMonitor {
 
 impl PromptCacheHealthMonitor {
     #[must_use]
-    pub fn new() -> Self {
+    #[cfg(test)]
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
@@ -105,7 +106,8 @@ impl PromptCacheHealthMonitor {
     ///
     /// Without an explicit presence bit, only nonzero cache counters count
     /// as measured (see [`Self::record_turn_with_cache_metrics`]).
-    pub fn record_turn(&mut self, usage: &Usage) -> Option<CacheHealthAlert> {
+    #[cfg(test)]
+    pub(crate) fn record_turn(&mut self, usage: &Usage) -> Option<CacheHealthAlert> {
         let cache_metrics_reported = usage.cached_input_tokens > 0 || usage.cache_creation_tokens > 0;
         self.record_turn_with_cache_metrics(usage, cache_metrics_reported)
     }
@@ -158,7 +160,7 @@ impl PromptCacheHealthMonitor {
     /// input. Uses the same `cached/input` definition as the per-turn check so
     /// turns with large uncached tails cannot inflate the rolling figure.
     #[must_use]
-    pub fn rolling_hit_rate(&self) -> f64 {
+    pub(crate) fn rolling_hit_rate(&self) -> f64 {
         if self.window_input_tokens == 0 {
             return 100.0;
         }

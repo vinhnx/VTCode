@@ -12,39 +12,15 @@ By default, pipe and PTY commands use the same configured and fallback executabl
 `PATH` override replaces that default. Sandboxed commands still apply the environment allowlist, and tools outside
 those paths may require explicit configuration.
 
-## Auto-Allowed Commands
+## Shell Commands
 
-### Version Control (Git)
+Three checks apply to every shell command, in this order:
 
-- **Read operations**: `status`, `log`, `show`, `diff`, `branch`, `tag`, `remote`
-- **Tree inspection**: `ls-tree`, `ls-files`, `cat-file`, `rev-parse`, `describe`
-- **Additional inspection**: `blame`, `grep`, `shortlog`, `format-patch`
-- **Safe writes**: `add`, `commit`, `reset`, `checkout`, `switch`, `restore`, `merge`, `stash` (select ops)
-- **Blocked**: `push --force`, `clean`, `rebase`, `cherry-pick`, `filter-branch`
-
-### Build Tools (Cargo)
-
-- **Safe operations**: `build`, `check`, `test`, `doc`, `clippy`, `fmt`, `run`, `bench`
-- **Additional safe**: `tree`, `metadata`, `search`, `cache`, `expand`
-- **Blocked**: `clean`, `install`, `uninstall`, `publish`, `yank`
-
-### Languages
-
-- **Python** (`python`, `python3`): Script execution, module runs with `-m`
-- **Node.js** (`node`): Script execution
-- **NPM** (`npm`): Install, test, build, run, start, list, view, search
-- **Blocked for NPM**: `publish`, `unpublish`
-
-### File Operations
-
-- **Read**: `cat`, `head`, `tail`, `ls`, `grep`, `find`, `rg` (ripgrep)
-- **Write**: `sed` (with workspace validation)
-- **Copy**: `cp` (with workspace validation)
-- **Count**: `wc`
-
-### System Info
-
-- `pwd`, `whoami`, `hostname`, `uname`, `date`, `echo`, `which`, `printenv`
+1. **Dangerous command detection** (`vtcode-safety`, `command_safety`) rejects destructive commands and modes.
+2. **Command rules** (`[commands]` in `vtcode.toml`) refuse a command that matches a deny rule or matches no allow rule.
+   The built-in lists are in `crates/codegen/vtcode-config/src/core/commands.rs`.
+3. **The tool policy** decides whether the user is asked. Read-only commands can reuse an earlier approval of the same
+   kind of read.
 
 ## Tool Policies
 
@@ -83,24 +59,19 @@ Example pivot:
 ## Key Safety Features
 
 1. **Workspace Boundary**: All file operations are confined to `WORKSPACE_DIR`; cannot escape or touch system files
-2. **Command Whitelisting**: Only specific commands are allowed; unknown commands are blocked
-3. **Argument Validation**: Common flags are validated (e.g., git force-push is blocked)
-4. **Confirmation Required**: Destructive operations still require user confirmation
+2. **Command rules**: `[commands]` allow and deny rules apply to every command of a pipeline; deny rules win
+3. **Destructive modes**: Known destructive commands and flags are blocked (e.g., git force-push)
+4. **Confirmation Required**: Mutating operations still require user confirmation
 5. **Two-Layer Control**:
     - Tool-level: Which tools can be used
-    - Command-level: Which specific commands and flags are permitted
+    - Command-level: Which commands are permitted
 
-## Dangerous Operations (Blocked)
+## Denied by Default
 
-- `rm -rf` (recursively remove)
-- `sudo` (privilege escalation)
-- `kubectl` (Kubernetes operations)
-- `chmod`, `chown` (permission changes)
-- Git force-push, clean, rebase, cherry-pick
-- Cargo install, publish, clean
-- NPM publish, unpublish
-- File deletion (`delete_file` requires confirmation)
-- Apply complex patches (`apply_patch` requires confirmation)
+- `rm`, `sudo`, `chmod`, `chown`, `kill`, `systemctl`, `mount`, `kubectl`, and `docker run`
+- Git force-push, forced `git clean`, and the other destructive git modes
+  (see [git commands](../tools/git_command_execution.md))
+- Any command that matches no allow rule, such as `curl`
 
 ## Use Cases
 
@@ -119,8 +90,6 @@ Example pivot:
 ```text
  Deleting files (requires confirmation)
  Applying complex patches (requires confirmation)
- Git force-push or history rewrites
- Publishing to registries
 ```
 
 ## Configuration
@@ -128,7 +97,8 @@ Example pivot:
 Policies are defined in:
 
 - **Core defaults**: `crates/codegen/vtcode-config/src/core/tools.rs` (tool policies)
-- **Command validation**: `crates/codegen/vtcode-core/src/exec_policy/mod.rs` (command whitelisting)
+- **Command rules**: `crates/codegen/vtcode-core/src/tools/command_policy.rs`
+- **Destructive commands**: `crates/codegen/vtcode-safety/src/command_safety/`
 - **User overrides**: `vtcode.toml` in project root or the canonical user config directory
 
 Override examples in `vtcode.toml`:

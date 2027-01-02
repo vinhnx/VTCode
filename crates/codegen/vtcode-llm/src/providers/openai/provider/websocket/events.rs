@@ -100,7 +100,7 @@ pub(crate) async fn read_websocket_event(session: &mut OpenAIResponsesWebSocketS
 }
 
 pub(crate) fn canonical_history(input: &[Value]) -> Vec<Value> {
-    pub(crate) fn strip_breakpoints(value: &mut Value) {
+    fn strip_breakpoints(value: &mut Value) {
         match value {
             Value::Object(object) => {
                 object.remove("prompt_cache_breakpoint");

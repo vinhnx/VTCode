@@ -16,23 +16,23 @@ pub struct ToolFailureTracker {
 
 impl ToolFailureTracker {
     /// Record a failure.
-    pub fn record_failure(&mut self) {
+    pub(crate) fn record_failure(&mut self) {
         self.consecutive_failures = self.consecutive_failures.saturating_add(1);
     }
 
     /// Reset the failure counter (on success).
-    pub fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.consecutive_failures = 0;
     }
 
     /// Check if the circuit breaker should trip.
-    pub fn should_circuit_break(&self) -> bool {
+    pub(crate) fn should_circuit_break(&self) -> bool {
         self.consecutive_failures >= 5
     }
 
     /// Calculate backoff duration based on failure count.
     #[must_use]
-    pub fn backoff_duration(&self) -> Duration {
+    pub(crate) fn backoff_duration(&self) -> Duration {
         // Canonical 500ms-to-5s curve with the standard jitter. The old local
         // exponent cap is obsolete: the canonical curve clamps at the cap for
         // any attempt index.

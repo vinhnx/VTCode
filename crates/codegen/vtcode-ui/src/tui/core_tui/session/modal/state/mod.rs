@@ -1,9 +1,9 @@
 use crate::tui::config::constants::ui;
 use crate::tui::ui::search::{FuzzyQuery, exact_terms_match, normalize_query};
 use crate::tui::ui::tui::types::{
-    InlineEvent, InlineItemKind, InlineListItem, InlineListSearchConfig, InlineListSelection, InlineStatus, InlineTone,
-    OverlayEvent, OverlayHotkey, OverlayHotkeyAction, OverlayHotkeyKey, OverlaySelectionChange, OverlaySubmission,
-    SecurePromptConfig, WizardModalMode, WizardStep,
+    Freeform, InlineEvent, InlineItemKind, InlineListItem, InlineListSearchConfig, InlineListSelection, InlineStatus,
+    InlineTone, SecurePromptConfig, TransientEvent, TransientHotkey, TransientHotkeyAction, TransientHotkeyKey,
+    TransientSelectionChange, TransientSubmission, WizardModalMode, WizardStep,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use ratatui::widgets::ListState;
@@ -16,7 +16,7 @@ pub struct ModalState {
     pub(crate) footer_hint: Option<String>,
     /// Latest apply/save/cancel feedback shown as a toned status strip.
     pub(crate) status: Option<InlineStatus>,
-    pub(crate) hotkeys: Vec<OverlayHotkey>,
+    pub(crate) hotkeys: Vec<TransientHotkey>,
     pub(crate) list: Option<ModalListState>,
     pub(crate) secure_prompt: Option<SecurePromptConfig>,
     pub(crate) restore_input: bool,
@@ -60,12 +60,7 @@ pub struct WizardStepState {
     pub(crate) notes: String,
     /// Whether notes input is active for the current step
     pub(crate) notes_active: bool,
-
-    allow_freeform: bool,
-    pub(crate) freeform_label: Option<String>,
-    pub(crate) freeform_placeholder: Option<String>,
-    pub(super) mask_input: bool,
-    freeform_default: Option<String>,
+    pub(crate) freeform: Option<Freeform>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -93,7 +88,7 @@ pub struct ModalListState {
     total_selectable: usize,
     filter_terms: Vec<String>,
     filter_query: Option<String>,
-    pub(super) viewport_rows: Option<u16>,
+    viewport_rows: Option<u16>,
     density_behavior: ModalListDensityBehavior,
 }
 
@@ -119,7 +114,7 @@ pub struct ModalListItem {
     pub(crate) is_divider: bool,
     pub(crate) value: Option<String>,
     pub(crate) badge_tone: InlineTone,
-    pub(crate) kind: InlineItemKind,
+    kind: InlineItemKind,
 }
 
 #[derive(Clone)]
@@ -206,9 +201,9 @@ impl ModalState {
             })
     }
 
-    pub(crate) fn hotkey_action(&self, key: &KeyEvent, modifiers: ModalKeyModifiers) -> Option<OverlayHotkeyAction> {
+    pub(crate) fn hotkey_action(&self, key: &KeyEvent, modifiers: ModalKeyModifiers) -> Option<TransientHotkeyAction> {
         self.hotkeys.iter().find_map(|hotkey| match hotkey.key {
-            OverlayHotkeyKey::CtrlChar(ch)
+            TransientHotkeyKey::CtrlChar(ch)
                 if modifiers.control
                     && !modifiers.alt
                     && !modifiers.command
@@ -216,7 +211,7 @@ impl ModalState {
             {
                 Some(hotkey.action)
             }
-            OverlayHotkeyKey::Char(ch)
+            TransientHotkeyKey::Char(ch)
                 if !modifiers.control
                     && !modifiers.alt
                     && !modifiers.command
@@ -390,8 +385,8 @@ impl ModalState {
                 if let Some(selection) = list.current_selection()
                     && let Some(adjusted) = map_config_selection_for_arrow(&selection, true)
                 {
-                    return ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(
-                        OverlaySubmission::Selection(adjusted),
+                    return ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(
+                        TransientSubmission::Selection(adjusted),
                     )));
                 }
                 list.select_previous();
@@ -405,8 +400,8 @@ impl ModalState {
                 if let Some(selection) = list.current_selection()
                     && let Some(adjusted) = map_config_selection_for_arrow(&selection, false)
                 {
-                    return ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(
-                        OverlaySubmission::Selection(adjusted),
+                    return ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(
+                        TransientSubmission::Selection(adjusted),
                     )));
                 }
                 list.select_next();
@@ -418,14 +413,14 @@ impl ModalState {
             }
             KeyCode::Enter => {
                 if let Some(selection) = list.current_selection() {
-                    ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(
-                        OverlaySubmission::Selection(selection),
+                    ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(
+                        TransientSubmission::Selection(selection),
                     )))
                 } else {
                     ModalListKeyResult::HandledNoRedraw
                 }
             }
-            KeyCode::Esc => ModalListKeyResult::Cancel(InlineEvent::Overlay(OverlayEvent::Cancelled)),
+            KeyCode::Esc => ModalListKeyResult::Cancel(InlineEvent::Transient(TransientEvent::Cancelled)),
             KeyCode::Char(ch) if modifiers.control || modifiers.alt => match ch {
                 'c' | 'C' if modifiers.control => ModalListKeyResult::Cancel(InlineEvent::Interrupt),
                 'n' | 'N' | 'j' | 'J' => {
@@ -465,8 +460,8 @@ impl ModalState {
         let previous_selection = list.current_selection();
         if list.list_state.selected() == Some(visible_index) {
             if let Some(selection) = list.current_selection() {
-                return ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(
-                    OverlaySubmission::Selection(selection),
+                return ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(
+                    TransientSubmission::Selection(selection),
                 )));
             }
             return ModalListKeyResult::HandledNoRedraw;
@@ -529,8 +524,9 @@ fn selection_change_event(list: &ModalListState, previous: Option<InlineListSele
     if current == previous {
         return None;
     }
-    current
-        .map(|selection| InlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(selection))))
+    current.map(|selection| {
+        InlineEvent::Transient(TransientEvent::SelectionChanged(TransientSelectionChange::List(selection)))
+    })
 }
 
 fn is_custom_note_selection(selection: &InlineListSelection) -> bool {

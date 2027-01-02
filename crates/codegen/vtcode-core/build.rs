@@ -41,9 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=build.rs");
 
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR")?);
-    let workspace_dir = ancestor(&manifest_dir, 3)
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| manifest_dir.clone());
+    let workspace_dir = ancestor(&manifest_dir, 3).map_or_else(|| manifest_dir.clone(), Path::to_path_buf);
     let out_dir = PathBuf::from(env::var("OUT_DIR")?);
     let assets_out_dir = out_dir.join("embedded_assets");
     fs::create_dir_all(&assets_out_dir)?;

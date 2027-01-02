@@ -5,15 +5,8 @@ fn curated_groups_resolve_to_their_declared_field_paths() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
-        view_path: None,
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -38,15 +31,9 @@ fn computer_use_group_renders_unset_target_as_editable() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(format!("{SETTINGS_GROUP_PREFIX}computer_use")),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     // Default config leaves browser_build unset, exactly the state that
     // used to hide the row and strand CLI target setup.
@@ -85,15 +72,9 @@ fn advanced_view_indexes_every_documented_field_for_search() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(SETTINGS_ADVANCED_VIEW_PATH.to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -135,15 +116,9 @@ fn advanced_view_keeps_uninstantiated_wildcard_fields_read_only() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(SETTINGS_ADVANCED_VIEW_PATH.to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -164,15 +139,9 @@ fn advanced_direct_path_opens_the_specific_nested_field() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("advanced.agent.harness.max_tool_wall_clock_secs".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -193,15 +162,9 @@ fn curated_container_navigation_returns_to_its_group() {
     let mut state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(format!("{SETTINGS_GROUP_PREFIX}model_provider")),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(state.draft.clone()).expect("default config should serialize");
 
@@ -229,15 +192,9 @@ fn advanced_container_navigation_returns_to_advanced_search() {
     let mut state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(SETTINGS_ADVANCED_VIEW_PATH.to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(state.draft.clone()).expect("default config should serialize");
 
@@ -266,15 +223,9 @@ fn advanced_view_handles_dotted_dynamic_map_keys() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(SETTINGS_ADVANCED_VIEW_PATH.to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft: TomlValue = toml::from_str(
         r#"
@@ -301,15 +252,9 @@ fn curated_group_navigation_preserves_breadcrumb_parent() {
     let mut state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(format!("{SETTINGS_GROUP_PREFIX}tools_integrations")),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 

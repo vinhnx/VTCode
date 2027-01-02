@@ -349,7 +349,7 @@ fn keyboard_shortcuts_share_session_and_cancellation_guards(cx: &mut TestAppCont
                     error: None,
                 },
                 cx,
-            )
+            );
         });
         view.update(cx, |view, _| {
             view.selected_session_id = Some("other".into());

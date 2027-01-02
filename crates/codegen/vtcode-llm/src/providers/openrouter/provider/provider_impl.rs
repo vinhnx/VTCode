@@ -271,29 +271,24 @@ impl LLMProvider for OpenRouterProvider {
                                             for (position, tool_call) in patched_tool_calls.iter_mut().enumerate() {
                                                 let index = tool_call
                                                     .get("index")
-                                                    .and_then(|value| value.as_u64())
-                                                    .map(|value| value as usize)
-                                                    .unwrap_or(position);
-                                                let call_id = match tool_call
+                                                    .and_then(Value::as_u64)
+                                                    .map_or(position, |value| value as usize);
+                                                let call_id = if let Some(call_id) = tool_call
                                                     .get("id")
                                                     .and_then(|value| value.as_str())
                                                     .filter(|value| !value.is_empty())
-                                                    .map(ToOwned::to_owned)
-                                                {
-                                                    Some(call_id) => call_id,
-                                                    None => {
-                                                        let call_id = fabricated_ids
-                                                            .entry(index)
-                                                            .or_insert_with(crate::providers::shared::generate_tool_call_id)
-                                                            .clone();
-                                                        if let Some(object) = tool_call.as_object_mut() {
-                                                            object.insert(
-                                                                "id".to_string(),
-                                                                Value::String(call_id.clone()),
-                                                            );
-                                                        }
-                                                        call_id
+                                                    .map(ToOwned::to_owned) { call_id } else {
+                                                    let call_id = fabricated_ids
+                                                        .entry(index)
+                                                        .or_insert_with(crate::providers::shared::generate_tool_call_id)
+                                                        .clone();
+                                                    if let Some(object) = tool_call.as_object_mut() {
+                                                        object.insert(
+                                                            "id".to_string(),
+                                                            Value::String(call_id.clone()),
+                                                        );
                                                     }
+                                                    call_id
                                                 };
                                                 if seen_tool_calls.insert(call_id.clone()) {
                                                     let name = tool_call
@@ -354,7 +349,10 @@ impl LLMProvider for OpenRouterProvider {
 
     fn supported_models(&self) -> Vec<String> {
         use vtcode_config::constants::models;
-        models::openrouter::SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect()
+        models::openrouter::SUPPORTED_MODELS
+            .iter()
+            .map(|item| item.to_string())
+            .collect()
     }
 
     fn validate_request(&self, request: &LLMRequest) -> Result<(), LLMError> {

@@ -30,7 +30,7 @@ const STARTUP_TRACE_ENV: &str = "VTCODE_STARTUP_TRACE";
 /// Parsed through the canonical env-flag set (`1`/`true`/`yes`/`on`/`debug`,
 /// trimmed and case-insensitive) rather than a local literal comparison.
 #[must_use]
-pub fn startup_trace_enabled() -> bool {
+pub(crate) fn startup_trace_enabled() -> bool {
     crate::utils::env_flag_enabled(STARTUP_TRACE_ENV)
 }
 

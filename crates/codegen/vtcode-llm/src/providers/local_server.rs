@@ -129,7 +129,7 @@ impl LocalServerConfig {
         }
     }
 
-    pub(crate) fn from_env(provider: LocalProvider) -> Self {
+    fn from_env(provider: LocalProvider) -> Self {
         Self::new(provider, None, None)
     }
 
@@ -179,7 +179,7 @@ pub struct LocalServerStatus {
     pub running_models: Vec<String>,
     pub version: Option<String>,
     pub error: Option<String>,
-    pub auth_failed: bool,
+    pub(crate) auth_failed: bool,
 }
 
 impl LocalServerStatus {
@@ -199,18 +199,9 @@ impl LocalServerStatus {
 
 #[derive(Debug, Clone)]
 pub struct LocalServerCapabilities {
-    pub can_start: bool,
-    pub can_stop: bool,
-    pub binary_found: bool,
-    pub binary_name: &'static str,
-    pub binary_path: Option<String>,
-}
+    binary_found: bool,
 
-#[derive(Debug, Clone)]
-pub struct EnvVarInfo {
-    pub name: &'static str,
-    pub current_value: Option<String>,
-    pub description: &'static str,
+    binary_path: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -225,7 +216,7 @@ static MANAGED_PROCESSES: LazyLock<Mutex<HashMap<LocalProvider, ManagedProcess>>
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 fn take_managed_child(provider: LocalProvider) -> Option<Child> {
-    let mut guard = MANAGED_PROCESSES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = MANAGED_PROCESSES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     guard.get_mut(&provider)?.child.take()
 }
 
@@ -234,7 +225,7 @@ fn store_managed_child(provider: LocalProvider, child: Child) {
     // `if let Ok(..)` here would silently drop the `Child` (killing the server
     // via `kill_on_drop`) and leave the registry out of sync with the process
     // state that `stop_*` and the status probes rely on.
-    let mut guard = MANAGED_PROCESSES.lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = MANAGED_PROCESSES.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     guard.entry(provider).or_insert_with(|| ManagedProcess { child: None }).child = Some(child);
 }
 
@@ -294,19 +285,6 @@ pub fn capabilities(provider: LocalProvider) -> LocalServerCapabilities {
     }
 }
 
-pub fn env_config(provider: LocalProvider) -> Vec<EnvVarInfo> {
-    provider
-        .backend()
-        .env_vars
-        .iter()
-        .map(|var| EnvVarInfo {
-            name: var.name,
-            current_value: std::env::var(var.name).ok(),
-            description: var.description,
-        })
-        .collect()
-}
-
 /// Shared setup copy for `/local configure` and Desktop settings.
 #[must_use]
 pub fn setup_guide(provider: LocalProvider) -> Vec<String> {
@@ -345,41 +323,41 @@ pub fn troubleshoot(status: &LocalServerStatus, caps: &LocalServerCapabilities) 
 
     match status.provider {
         LocalProvider::Ollama => {
-            if !caps.binary_found {
-                lines.push("Ollama is not installed.".to_string());
-                lines.push("  Install: brew install ollama".to_string());
-                lines.push("  Or: https://github.com/ollama/ollama?tab=readme-ov-file".to_string());
-            } else {
+            if caps.binary_found {
                 lines.push("Ollama is installed but the server is not running.".to_string());
                 lines.push("  Start: ollama serve".to_string());
                 lines.push("  Or: /local start ollama".to_string());
+            } else {
+                lines.push("Ollama is not installed.".to_string());
+                lines.push("  Install: brew install ollama".to_string());
+                lines.push("  Or: https://github.com/ollama/ollama?tab=readme-ov-file".to_string());
             }
             lines.push("  Logs: ~/.ollama/logs/server.log".to_string());
         }
         LocalProvider::LmStudio => {
-            if !caps.binary_found {
-                lines.push("LM Studio CLI (lms) not found.".to_string());
-                lines.push("  Install LM Studio: https://lmstudio.ai/download".to_string());
-                lines.push("  The lms CLI ships with LM Studio.".to_string());
-            } else {
+            if caps.binary_found {
                 lines.push("LM Studio server is not running.".to_string());
                 lines.push("  Start: lms server start".to_string());
                 lines.push("  Or: /local start lmstudio".to_string());
                 lines.push("  Status: lms server status --json".to_string());
+            } else {
+                lines.push("LM Studio CLI (lms) not found.".to_string());
+                lines.push("  Install LM Studio: https://lmstudio.ai/download".to_string());
+                lines.push("  The lms CLI ships with LM Studio.".to_string());
             }
         }
         LocalProvider::LlamaCpp => {
-            if !caps.binary_found {
-                lines.push("llama-server binary not found.".to_string());
-                lines.push("  Install: https://llama.app".to_string());
-                lines.push(format!("  Or set {}=/path/to/llama-server", env_vars::LLAMACPP_BINARY_PATH));
-            } else {
+            if caps.binary_found {
                 lines.push("llama.cpp server is not running.".to_string());
                 let model_path = std::env::var(env_vars::LLAMACPP_MODEL_PATH).ok();
                 if model_path.is_none() {
                     lines.push(format!("  Set {}=/path/to/model.gguf for auto-start", env_vars::LLAMACPP_MODEL_PATH));
                 }
                 lines.push("  Or: /local start llamacpp".to_string());
+            } else {
+                lines.push("llama-server binary not found.".to_string());
+                lines.push("  Install: https://llama.app".to_string());
+                lines.push(format!("  Or set {}=/path/to/llama-server", env_vars::LLAMACPP_BINARY_PATH));
             }
         }
     }
@@ -435,9 +413,7 @@ fn extract_port(url: &str) -> Option<u16> {
 }
 
 fn find_binary(name: &str) -> (bool, Option<String>) {
-    which::which(name)
-        .map(|p| (true, Some(p.to_string_lossy().into_owned())))
-        .unwrap_or((false, None))
+    which::which(name).map_or((false, None), |p| (true, Some(p.to_string_lossy().into_owned())))
 }
 
 fn find_lms_fallback() -> Option<(bool, Option<String>)> {

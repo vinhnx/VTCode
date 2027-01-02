@@ -3,7 +3,7 @@ pub(super) use crate::agent::runloop::unified::turn::tool_outcomes::helpers::tra
 pub(super) use crate::agent::runloop::unified::turn::turn_processing::test_support::TestTurnProcessingBacking;
 pub(super) use vtcode_core::tools::handlers::planning_workflow::CANONICAL_STEP_FORMAT;
 
-fn last_final_answer_text(ctx: &TurnProcessingContext<'_>) -> String {
+fn last_final_answer_text(ctx: &TurnContext<'_>) -> String {
     ctx.working_history
         .iter()
         .rev()
@@ -133,12 +133,12 @@ Repairs the approved plan after the referenced paths moved.
 // consumed this invalid tagless plan before validation could repair it.
 const SESSION_161453_PLAN: &str = include_str!("session_161453_untagged_plan.txt");
 
-fn process_planning_candidate(ctx: &mut TurnProcessingContext<'_>, draft: &str) -> TurnProcessingResult {
+fn process_planning_candidate(ctx: &mut TurnContext<'_>, draft: &str) -> TurnProcessingResult {
     use crate::agent::runloop::unified::turn::turn_processing::{
         maybe_force_planning_workflow_interview, process_llm_response,
     };
     let response = uni::LLMResponse::new("test", draft);
-    let processed = process_llm_response(&response, ctx.renderer, 37, true, true, true, true, None, None)
+    let processed = process_llm_response(&response, ctx.renderer, 37, true, true, true, true, None)
         .expect("process planning response");
     maybe_force_planning_workflow_interview(processed, Some(draft), ctx.session_stats, ctx.plan_session, 37)
 }

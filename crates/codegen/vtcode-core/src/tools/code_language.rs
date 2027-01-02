@@ -1,286 +1,183 @@
 use std::path::Path;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum CodeLanguage {
-    Rust,
-    Python,
-    JavaScript,
-    TypeScript,
-    Tsx,
-    Go,
-    Java,
-    Markdown,
-    C,
-    Cpp,
-    Csharp,
-    Css,
-    Html,
-    Json,
-    Yaml,
-    Ruby,
-    Php,
-    Kotlin,
-    Swift,
-    Lua,
-    Bash,
-    Sql,
-    Scala,
-    Elixir,
-    Dockerfile,
-    Toml,
-    Hcl,
-    Dart,
-    Zig,
-    Protobuf,
-    Haskell,
-    Nix,
-    Solidity,
+use vtcode_commons::lexical::LanguageSyntax;
+
+const RUST_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    string_delimiters: &["\""],
+};
+const PYTHON_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["#"],
+    block_comments: &[],
+    string_delimiters: &["\"\"\"", "'", "\""],
+};
+const JAVA_SCRIPT_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    string_delimiters: &["`", "\"", "'"],
+};
+const GO_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    string_delimiters: &["`", "\""],
+};
+const CSHARP_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    string_delimiters: &["@\"", "\""],
+};
+const RUBY_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["#"],
+    block_comments: &[("=begin", "=end")],
+    string_delimiters: &["\""],
+};
+const PHP_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["//", "#"],
+    block_comments: &[("/*", "*/")],
+    string_delimiters: &["\"", "'"],
+};
+const KOTLIN_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["//"],
+    block_comments: &[("/*", "*/")],
+    string_delimiters: &["\"\"\"", "\""],
+};
+const LUA_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["--"],
+    block_comments: &[("--[[", "]]")],
+    string_delimiters: &["\"", "'"],
+};
+const BASH_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["#"],
+    block_comments: &[],
+    string_delimiters: &["\"", "'"],
+};
+const SQL_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["--"],
+    block_comments: &[("/*", "*/")],
+    string_delimiters: &["'", "\""],
+};
+const ELIXIR_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["#"],
+    block_comments: &[],
+    string_delimiters: &["\"\"\"", "\"", "'"],
+};
+const ZIG_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["//"],
+    block_comments: &[],
+    string_delimiters: &["\""],
+};
+const HASKELL_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &["--"],
+    block_comments: &[("{-", "-}")],
+    string_delimiters: &["\""],
+};
+/// No comment syntax is known, or the format has none.
+const PLAIN_SYNTAX: LanguageSyntax = LanguageSyntax {
+    line_comments: &[],
+    block_comments: &[],
+    string_delimiters: &["\""],
+};
+
+/// Declares every language once: its name, the other names a user may give it,
+/// the file names it owns, and its comment and string syntax.
+macro_rules! languages {
+    ($($language:ident $name:literal [$($alias:literal),*] [$($glob:literal),*] $syntax:ident;)*) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub(crate) enum CodeLanguage {
+            $($language,)*
+        }
+
+        impl CodeLanguage {
+            const ALL: &[Self] = &[$(Self::$language),*];
+
+            pub(crate) fn as_str(self) -> &'static str {
+                match self { $(Self::$language => $name,)* }
+            }
+
+            fn aliases(self) -> &'static [&'static str] {
+                match self { $(Self::$language => &[$($alias),*],)* }
+            }
+
+            /// The file names of this language: `*` plus a suffix, or a whole name.
+            pub(crate) fn path_globs(self) -> &'static [&'static str] {
+                match self { $(Self::$language => &[$($glob),*],)* }
+            }
+
+            /// The comment and string syntax of this language.
+            ///
+            /// The lexical scanner uses this to tell an identifier occurrence apart
+            /// from the same text inside a string literal or a comment.
+            pub(crate) fn lexical_syntax(self) -> LanguageSyntax {
+                match self { $(Self::$language => $syntax,)* }
+            }
+        }
+    };
+}
+
+languages! {
+    Rust "rust" ["rs"] ["*.rs"] RUST_SYNTAX;
+    Python "python" ["py", "python3"] ["*.py", "*.py3", "*.pyi", "*.bzl"] PYTHON_SYNTAX;
+    JavaScript "javascript" ["js", "jsx"] ["*.js", "*.jsx", "*.cjs", "*.mjs"] JAVA_SCRIPT_SYNTAX;
+    TypeScript "typescript" ["ts"] ["*.ts", "*.cts", "*.mts"] JAVA_SCRIPT_SYNTAX;
+    Tsx "tsx" [] ["*.tsx"] JAVA_SCRIPT_SYNTAX;
+    Go "go" ["golang"] ["*.go"] GO_SYNTAX;
+    Java "java" [] ["*.java"] RUST_SYNTAX;
+    Markdown "md" ["markdown"] ["*.md", "*.mdx"] PLAIN_SYNTAX;
+    C "c" [] ["*.c", "*.h"] RUST_SYNTAX;
+    Cpp "cpp" ["cc", "c++", "cxx"] ["*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hxx", "*.hh", "*.cu", "*.ino", "*.c++"] RUST_SYNTAX;
+    Csharp "csharp" ["cs", "c#"] ["*.cs"] CSHARP_SYNTAX;
+    Css "css" [] ["*.css"] PLAIN_SYNTAX;
+    Html "html" ["htm"] ["*.html", "*.htm", "*.xhtml"] PLAIN_SYNTAX;
+    Json "json" [] ["*.json", "*.jsonc"] PLAIN_SYNTAX;
+    Yaml "yaml" ["yml"] ["*.yml", "*.yaml"] PLAIN_SYNTAX;
+    Ruby "ruby" ["rb"] ["*.rb", "*.erb", "*.rbw", "*.gemspec"] RUBY_SYNTAX;
+    Php "php" [] ["*.php"] PHP_SYNTAX;
+    Kotlin "kotlin" ["kt"] ["*.kt", "*.kts", "*.ktm"] KOTLIN_SYNTAX;
+    Swift "swift" [] ["*.swift"] KOTLIN_SYNTAX;
+    Lua "lua" [] ["*.lua"] LUA_SYNTAX;
+    Bash "bash" ["sh", "shell"] ["*.sh", "*.bash", "*.zsh", "*.bats", "*.ksh", "*.sh.in"] BASH_SYNTAX;
+    Sql "sql" [] ["*.sql"] SQL_SYNTAX;
+    Scala "scala" ["sc"] ["*.scala", "*.sc", "*.sbt"] KOTLIN_SYNTAX;
+    Elixir "elixir" ["ex", "exs"] ["*.ex", "*.exs"] ELIXIR_SYNTAX;
+    Dockerfile "dockerfile" ["docker"] ["Dockerfile", "dockerfile", "*.dockerfile"] BASH_SYNTAX;
+    Toml "toml" [] ["*.toml"] PLAIN_SYNTAX;
+    Hcl "hcl" ["terraform", "tf"] ["*.hcl", "*.tf", "*.tfvars"] BASH_SYNTAX;
+    Dart "dart" [] ["*.dart"] KOTLIN_SYNTAX;
+    Zig "zig" [] ["*.zig"] ZIG_SYNTAX;
+    Protobuf "proto" ["protobuf"] ["*.proto"] PLAIN_SYNTAX;
+    Haskell "haskell" ["hs"] ["*.hs"] HASKELL_SYNTAX;
+    Nix "nix" [] ["*.nix"] BASH_SYNTAX;
+    Solidity "solidity" ["sol"] ["*.sol"] KOTLIN_SYNTAX;
 }
 
 impl CodeLanguage {
     pub(crate) fn from_user_value(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "rs" | "rust" => Some(Self::Rust),
-            "py" | "python" | "python3" => Some(Self::Python),
-            "js" | "javascript" | "jsx" => Some(Self::JavaScript),
-            "ts" | "typescript" => Some(Self::TypeScript),
-            "tsx" => Some(Self::Tsx),
-            "go" | "golang" => Some(Self::Go),
-            "java" => Some(Self::Java),
-            "md" | "markdown" => Some(Self::Markdown),
-            "c" => Some(Self::C),
-            "cpp" | "cc" | "c++" | "cxx" => Some(Self::Cpp),
-            "cs" | "csharp" | "c#" => Some(Self::Csharp),
-            "css" => Some(Self::Css),
-            "html" | "htm" => Some(Self::Html),
-            "json" => Some(Self::Json),
-            "yaml" | "yml" => Some(Self::Yaml),
-            "rb" | "ruby" => Some(Self::Ruby),
-            "php" => Some(Self::Php),
-            "kt" | "kotlin" => Some(Self::Kotlin),
-            "swift" => Some(Self::Swift),
-            "lua" => Some(Self::Lua),
-            "bash" | "sh" | "shell" => Some(Self::Bash),
-            "sql" => Some(Self::Sql),
-            "scala" | "sc" => Some(Self::Scala),
-            "elixir" | "ex" | "exs" => Some(Self::Elixir),
-            "dockerfile" | "docker" => Some(Self::Dockerfile),
-            "toml" => Some(Self::Toml),
-            "hcl" | "terraform" | "tf" => Some(Self::Hcl),
-            "dart" => Some(Self::Dart),
-            "zig" => Some(Self::Zig),
-            "protobuf" | "proto" => Some(Self::Protobuf),
-            "hs" | "haskell" => Some(Self::Haskell),
-            "nix" => Some(Self::Nix),
-            "solidity" | "sol" => Some(Self::Solidity),
-            _ => None,
-        }
+        let value = value.trim().to_ascii_lowercase();
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|language| language.as_str() == value || language.aliases().contains(&value.as_str()))
     }
 
+    /// `extension` has no leading dot.
     pub(crate) fn from_extension(extension: &str) -> Option<Self> {
-        match extension.trim().to_ascii_lowercase().as_str() {
-            "rs" => Some(Self::Rust),
-            "py" | "py3" | "pyi" | "bzl" => Some(Self::Python),
-            "js" | "jsx" | "cjs" | "mjs" => Some(Self::JavaScript),
-            "ts" | "cts" | "mts" => Some(Self::TypeScript),
-            "tsx" => Some(Self::Tsx),
-            "go" => Some(Self::Go),
-            "java" => Some(Self::Java),
-            "md" | "mdx" => Some(Self::Markdown),
-            "c" | "h" => Some(Self::C),
-            "cpp" | "cc" | "cxx" | "hpp" | "hxx" | "hh" | "cu" | "ino" => Some(Self::Cpp),
-            "cs" => Some(Self::Csharp),
-            "css" => Some(Self::Css),
-            "html" | "htm" | "xhtml" => Some(Self::Html),
-            "json" | "jsonc" => Some(Self::Json),
-            "yml" | "yaml" => Some(Self::Yaml),
-            "rb" | "erb" | "rbw" | "gemspec" => Some(Self::Ruby),
-            "php" => Some(Self::Php),
-            "kt" | "kts" | "ktm" => Some(Self::Kotlin),
-            "swift" => Some(Self::Swift),
-            "lua" => Some(Self::Lua),
-            "sh" | "bash" | "zsh" | "bats" | "ksh" => Some(Self::Bash),
-            "sql" => Some(Self::Sql),
-            "scala" | "sc" | "sbt" => Some(Self::Scala),
-            "ex" | "exs" => Some(Self::Elixir),
-            "dockerfile" => Some(Self::Dockerfile),
-            "toml" => Some(Self::Toml),
-            "hcl" | "tf" | "tfvars" => Some(Self::Hcl),
-            "dart" => Some(Self::Dart),
-            "zig" => Some(Self::Zig),
-            "proto" => Some(Self::Protobuf),
-            "hs" => Some(Self::Haskell),
-            "nix" => Some(Self::Nix),
-            "sol" => Some(Self::Solidity),
-            _ => None,
-        }
+        let glob = format!("*.{}", extension.to_ascii_lowercase());
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|language| language.path_globs().contains(&glob.as_str()))
     }
 
     pub(crate) fn from_path(path: &Path) -> Option<Self> {
-        // Handle compound extensions that Path::extension() cannot resolve.
-        let file_name = path.file_name()?.to_str()?;
-        let lower = file_name.to_ascii_lowercase();
-        if lower.ends_with(".sh.in") {
-            return Some(Self::Bash);
-        }
-        if lower.ends_with(".c++") {
-            return Some(Self::Cpp);
-        }
-
-        if let Some(extension) = path.extension().and_then(|e| e.to_str()) {
-            return Self::from_extension(extension);
-        }
-        // Handle extensionless files by matching the file name directly.
-        match lower.as_str() {
-            "dockerfile" => Some(Self::Dockerfile),
-            _ => None,
-        }
-    }
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Rust => "rust",
-            Self::Python => "python",
-            Self::JavaScript => "javascript",
-            Self::TypeScript => "typescript",
-            Self::Tsx => "tsx",
-            Self::Go => "go",
-            Self::Java => "java",
-            Self::Markdown => "md",
-            Self::C => "c",
-            Self::Cpp => "cpp",
-            Self::Csharp => "csharp",
-            Self::Css => "css",
-            Self::Html => "html",
-            Self::Json => "json",
-            Self::Yaml => "yaml",
-            Self::Ruby => "ruby",
-            Self::Php => "php",
-            Self::Kotlin => "kotlin",
-            Self::Swift => "swift",
-            Self::Lua => "lua",
-            Self::Bash => "bash",
-            Self::Sql => "sql",
-            Self::Scala => "scala",
-            Self::Elixir => "elixir",
-            Self::Dockerfile => "dockerfile",
-            Self::Toml => "toml",
-            Self::Hcl => "hcl",
-            Self::Dart => "dart",
-            Self::Zig => "zig",
-            Self::Protobuf => "proto",
-            Self::Haskell => "haskell",
-            Self::Nix => "nix",
-            Self::Solidity => "solidity",
-        }
-    }
-
-    /// The comment and string syntax of this language.
-    ///
-    /// The lexical scanner uses this to tell an identifier occurrence apart
-    /// from the same text inside a string literal or a comment.
-    pub(crate) fn lexical_syntax(self) -> vtcode_commons::lexical::LanguageSyntax {
-        use vtcode_commons::lexical::LanguageSyntax;
-
-        match self {
-            Self::Rust => LanguageSyntax {
-                line_comments: &["//"],
-                block_comments: &[("/*", "*/")],
-                string_delimiters: &["\""],
-                backslash_escapes: true,
-            },
-            Self::Python => LanguageSyntax {
-                line_comments: &["#"],
-                block_comments: &[],
-                string_delimiters: &["\"\"\"", "'", "\""],
-                backslash_escapes: true,
-            },
-            Self::JavaScript | Self::TypeScript | Self::Tsx => LanguageSyntax {
-                line_comments: &["//"],
-                block_comments: &[("/*", "*/")],
-                string_delimiters: &["`", "\"", "'"],
-                backslash_escapes: true,
-            },
-            Self::Go => LanguageSyntax {
-                line_comments: &["//"],
-                block_comments: &[("/*", "*/")],
-                string_delimiters: &["`", "\""],
-                backslash_escapes: true,
-            },
-            Self::Java => LanguageSyntax {
-                line_comments: &["//"],
-                block_comments: &[("/*", "*/")],
-                string_delimiters: &["\""],
-                backslash_escapes: true,
-            },
-            Self::C | Self::Cpp => LanguageSyntax {
-                line_comments: &["//"],
-                block_comments: &[("/*", "*/")],
-                string_delimiters: &["\""],
-                backslash_escapes: true,
-            },
-            Self::Csharp => LanguageSyntax {
-                line_comments: &["//"],
-                block_comments: &[("/*", "*/")],
-                string_delimiters: &["@\"", "\""],
-                backslash_escapes: true,
-            },
-            Self::Kotlin | Self::Scala | Self::Swift | Self::Dart | Self::Solidity => LanguageSyntax {
-                line_comments: &["//"],
-                block_comments: &[("/*", "*/")],
-                string_delimiters: &["\"\"\"", "\""],
-                backslash_escapes: true,
-            },
-            Self::Php => LanguageSyntax {
-                line_comments: &["//", "#"],
-                block_comments: &[("/*", "*/")],
-                string_delimiters: &["\"", "'"],
-                backslash_escapes: true,
-            },
-            Self::Ruby => LanguageSyntax {
-                line_comments: &["#"],
-                block_comments: &[("=begin", "=end")],
-                string_delimiters: &["\""],
-                backslash_escapes: true,
-            },
-            Self::Bash | Self::Dockerfile | Self::Nix | Self::Hcl => LanguageSyntax {
-                line_comments: &["#"],
-                block_comments: &[],
-                string_delimiters: &["\"", "'"],
-                backslash_escapes: true,
-            },
-            Self::Lua => LanguageSyntax {
-                line_comments: &["--"],
-                block_comments: &[("--[[", "]]")],
-                string_delimiters: &["\"", "'"],
-                backslash_escapes: true,
-            },
-            Self::Haskell => LanguageSyntax {
-                line_comments: &["--"],
-                block_comments: &[("{-", "-}")],
-                string_delimiters: &["\""],
-                backslash_escapes: true,
-            },
-            Self::Elixir => LanguageSyntax {
-                line_comments: &["#"],
-                block_comments: &[],
-                string_delimiters: &["\"\"\"", "\"", "'"],
-                backslash_escapes: true,
-            },
-            Self::Sql => LanguageSyntax {
-                line_comments: &["--"],
-                block_comments: &[("/*", "*/")],
-                string_delimiters: &["'", "\""],
-                backslash_escapes: true,
-            },
-            Self::Zig => LanguageSyntax {
-                line_comments: &["//"],
-                block_comments: &[],
-                string_delimiters: &["\""],
-                backslash_escapes: true,
-            },
-            _ => LanguageSyntax::default(),
-        }
+        let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+        Self::ALL.iter().copied().find(|language| {
+            language.path_globs().iter().any(|glob| match glob.strip_prefix('*') {
+                // A name that is only the suffix, such as `.json`, is a hidden file.
+                Some(suffix) => name.len() > suffix.len() && name.ends_with(suffix),
+                None => name.eq_ignore_ascii_case(glob),
+            })
+        })
     }
 
     /// Whether this language supports usage classification.
@@ -302,47 +199,6 @@ impl CodeLanguage {
                 | Self::C
                 | Self::Cpp
         )
-    }
-    /// Canonical positive globs for backend prefiltering. Candidates must still
-    /// be checked with [`Self::from_path`], which remains authoritative.
-    pub(crate) fn path_globs(self) -> &'static [&'static str] {
-        match self {
-            Self::Rust => &["*.rs"],
-            Self::Python => &["*.py", "*.py3", "*.pyi", "*.bzl"],
-            Self::JavaScript => &["*.js", "*.jsx", "*.cjs", "*.mjs"],
-            Self::TypeScript => &["*.ts", "*.cts", "*.mts"],
-            Self::Tsx => &["*.tsx"],
-            Self::Go => &["*.go"],
-            Self::Java => &["*.java"],
-            Self::Markdown => &["*.md", "*.mdx"],
-            Self::C => &["*.c", "*.h"],
-            Self::Cpp => &[
-                "*.cpp", "*.cc", "*.cxx", "*.hpp", "*.hxx", "*.hh", "*.cu", "*.ino", "*.c++",
-            ],
-            Self::Csharp => &["*.cs"],
-            Self::Css => &["*.css"],
-            Self::Html => &["*.html", "*.htm", "*.xhtml"],
-            Self::Json => &["*.json", "*.jsonc"],
-            Self::Yaml => &["*.yml", "*.yaml"],
-            Self::Ruby => &["*.rb", "*.erb", "*.rbw", "*.gemspec"],
-            Self::Php => &["*.php"],
-            Self::Kotlin => &["*.kt", "*.kts", "*.ktm"],
-            Self::Swift => &["*.swift"],
-            Self::Lua => &["*.lua"],
-            Self::Bash => &["*.sh", "*.bash", "*.zsh", "*.bats", "*.ksh", "*.sh.in"],
-            Self::Sql => &["*.sql"],
-            Self::Scala => &["*.scala", "*.sc", "*.sbt"],
-            Self::Elixir => &["*.ex", "*.exs"],
-            Self::Dockerfile => &["Dockerfile", "dockerfile"],
-            Self::Toml => &["*.toml"],
-            Self::Hcl => &["*.hcl", "*.tf", "*.tfvars"],
-            Self::Dart => &["*.dart"],
-            Self::Zig => &["*.zig"],
-            Self::Protobuf => &["*.proto"],
-            Self::Haskell => &["*.hs"],
-            Self::Nix => &["*.nix"],
-            Self::Solidity => &["*.sol"],
-        }
     }
 }
 
@@ -494,22 +350,31 @@ mod tests {
     #[test]
     fn infers_newly_added_extensions_for_existing_languages() {
         // Python - bzl
-        assert_eq!(CodeLanguage::from_extension("bzl"), Some(CodeLanguage::Python));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.bzl")), Some(CodeLanguage::Python));
         // Cpp - cu, ino
-        assert_eq!(CodeLanguage::from_extension("cu"), Some(CodeLanguage::Cpp));
-        assert_eq!(CodeLanguage::from_extension("ino"), Some(CodeLanguage::Cpp));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.cu")), Some(CodeLanguage::Cpp));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.ino")), Some(CodeLanguage::Cpp));
         // Html - xhtml
-        assert_eq!(CodeLanguage::from_extension("xhtml"), Some(CodeLanguage::Html));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.xhtml")), Some(CodeLanguage::Html));
         // Ruby - rbw, gemspec
-        assert_eq!(CodeLanguage::from_extension("rbw"), Some(CodeLanguage::Ruby));
-        assert_eq!(CodeLanguage::from_extension("gemspec"), Some(CodeLanguage::Ruby));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.rbw")), Some(CodeLanguage::Ruby));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.gemspec")), Some(CodeLanguage::Ruby));
         // Kotlin - ktm
-        assert_eq!(CodeLanguage::from_extension("ktm"), Some(CodeLanguage::Kotlin));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.ktm")), Some(CodeLanguage::Kotlin));
         // Bash - bats, ksh
-        assert_eq!(CodeLanguage::from_extension("bats"), Some(CodeLanguage::Bash));
-        assert_eq!(CodeLanguage::from_extension("ksh"), Some(CodeLanguage::Bash));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.bats")), Some(CodeLanguage::Bash));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.ksh")), Some(CodeLanguage::Bash));
         // Scala - sbt
-        assert_eq!(CodeLanguage::from_extension("sbt"), Some(CodeLanguage::Scala));
+        assert_eq!(CodeLanguage::from_path(Path::new("x.sbt")), Some(CodeLanguage::Scala));
+    }
+
+    #[test]
+    fn a_name_that_is_only_a_suffix_has_no_language() {
+        assert_eq!(CodeLanguage::from_path(Path::new("web/.json")), None);
+        assert_eq!(CodeLanguage::from_path(Path::new("web/a.JSON")), Some(CodeLanguage::Json));
+        assert_eq!(CodeLanguage::from_path(Path::new("Makefile")), None);
+        assert_eq!(CodeLanguage::from_extension("a/b.rs"), None);
+        assert_eq!(CodeLanguage::from_extension("PYI"), Some(CodeLanguage::Python));
     }
 
     #[test]

@@ -192,12 +192,6 @@ impl MessageSendParams {
         }
     }
 
-    /// Set the task ID
-    pub fn with_task_id(mut self, task_id: impl Into<String>) -> Self {
-        self.task_id = Some(task_id.into());
-        self
-    }
-
     /// Set the context ID
     pub fn with_context_id(mut self, context_id: impl Into<String>) -> Self {
         self.context_id = Some(context_id.into());
@@ -410,9 +404,9 @@ impl StreamingEvent {
     /// Check if this is a final event
     pub(crate) fn is_final(&self) -> bool {
         match self {
-            StreamingEvent::Message { r#final, .. } => *r#final,
-            StreamingEvent::TaskStatus { r#final, .. } => *r#final,
-            StreamingEvent::TaskArtifact { r#final, .. } => *r#final,
+            StreamingEvent::Message { r#final, .. }
+            | StreamingEvent::TaskStatus { r#final, .. }
+            | StreamingEvent::TaskArtifact { r#final, .. } => *r#final,
             StreamingEvent::Unknown => false,
         }
     }
@@ -420,10 +414,8 @@ impl StreamingEvent {
     /// Get the task ID if present
     pub(crate) fn task_id(&self) -> Option<&str> {
         match self {
-            StreamingEvent::Message { .. } => None,
-            StreamingEvent::TaskStatus { task_id, .. } => Some(task_id),
-            StreamingEvent::TaskArtifact { task_id, .. } => Some(task_id),
-            StreamingEvent::Unknown => None,
+            StreamingEvent::TaskStatus { task_id, .. } | StreamingEvent::TaskArtifact { task_id, .. } => Some(task_id),
+            StreamingEvent::Message { .. } | StreamingEvent::Unknown => None,
         }
     }
 

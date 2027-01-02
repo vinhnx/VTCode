@@ -271,7 +271,7 @@ fn harness_streaming_bridge_tracks_streamed_tool_call_item_ids() {
 async fn resume_wake_during_non_streaming_request_preserves_fresh_planning() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.ctrl_c_state.request_local_cancel();
     ctx.ctrl_c_state.mark_cancel_handled();
     ctx.ctrl_c_state.reset();
@@ -294,7 +294,7 @@ async fn resume_wake_during_non_streaming_request_preserves_fresh_planning() {
     *ctx.provider_client = Box::new(provider);
     ctx.working_history
         .push(uni::Message::user("Continue drafting the proposal.".into()));
-    let request = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None);
+    let request = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false);
     let finish = async {
         entered.notified().await;
         task::yield_now().await;
@@ -337,13 +337,13 @@ async fn anthropic_fast_capacity_errors_use_existing_bounded_retries_without_cle
         let mut cfg = vtcode_config::VTCodeConfig::default();
         cfg.provider.anthropic.speed = Some(vtcode_config::AnthropicSpeed::Fast);
         backing.set_vt_cfg_for_test(cfg);
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         *ctx.provider_client = Box::new(provider);
         ctx.working_history.push(uni::Message::user("continue".to_owned()));
-        execute_llm_request(&mut ctx, 1, "claude-opus-5-5", Some(320), false, None)
+        execute_llm_request(&mut ctx, 1, "claude-opus-5-5", Some(320), false)
             .await
             .unwrap();
         assert_eq!(calls.lock().unwrap().len(), 2, "status {status}");
-        assert_eq!(ctx.vt_cfg.unwrap().provider.anthropic.speed, Some(vtcode_config::AnthropicSpeed::Fast));
+        assert_eq!(ctx.vt_cfg.as_ref().unwrap().provider.anthropic.speed, Some(vtcode_config::AnthropicSpeed::Fast));
     }
 }

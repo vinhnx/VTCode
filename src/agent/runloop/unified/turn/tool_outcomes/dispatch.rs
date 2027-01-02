@@ -128,7 +128,7 @@ async fn handle_tool_calls_inner<'a, 'b>(
 /// Flush both post-dispatch recovery paths. Every dispatch exit runs these in
 /// this order so interview-denial recovery and preflight-circuit recovery are
 /// armed consistently regardless of which path produced the outcome.
-fn flush_dispatch_recovery(ctx: &mut crate::agent::runloop::unified::turn::context::TurnProcessingContext<'_>) {
+fn flush_dispatch_recovery(ctx: &mut crate::agent::runloop::unified::turn::context::TurnContext<'_>) {
     super::execution_result::flush_auto_permission_probe_warning(ctx);
     super::handlers::flush_interview_denial_recovery(ctx);
     super::handlers::flush_preflight_circuit_recovery(ctx);

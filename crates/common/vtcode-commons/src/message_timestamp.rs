@@ -15,7 +15,7 @@ use chrono::{DateTime, Local};
 ///
 /// Twelve-hour clock without seconds or leading zeros, matching the chat-style
 /// reference. Takes the instant as a parameter so tests stay deterministic.
-pub fn format_message_time(now: DateTime<Local>) -> String {
+fn format_message_time(now: DateTime<Local>) -> String {
     now.format("%-I:%M %p").to_string()
 }
 
@@ -42,16 +42,11 @@ pub fn format_turn_elapsed(duration: Duration) -> String {
 /// The leading middot marks the line as chrome in no-color output where
 /// dimming is unavailable; the elapsed middot keeps both halves one chrome
 /// unit so reflow and tail-matching treat them together.
-pub fn message_timestamp_footer(now: DateTime<Local>, elapsed: Option<Duration>) -> String {
+fn message_timestamp_footer(now: DateTime<Local>, elapsed: Option<Duration>) -> String {
     match elapsed {
         Some(duration) => format!("· {} · {}", format_message_time(now), format_turn_elapsed(duration)),
         None => format!("· {}", format_message_time(now)),
     }
-}
-
-/// Build the footer for the current local time, without an elapsed half.
-pub fn current_message_timestamp_footer() -> String {
-    message_timestamp_footer(Local::now(), None)
 }
 
 /// Build the footer for the current local time with the measured turn
@@ -149,13 +144,5 @@ mod tests {
         ] {
             assert_eq!(elapsed_tiers(seconds), expected, "{seconds}s");
         }
-    }
-
-    #[test]
-    fn current_footer_has_footer_shape() {
-        let footer = current_message_timestamp_footer();
-        let time = footer.strip_prefix("· ").expect("current footer must carry the middot");
-        assert!(time.contains(':'), "current footer must show clock time: {footer:?}");
-        assert!(time.ends_with("AM") || time.ends_with("PM"), "current footer must show meridiem: {footer:?}");
     }
 }

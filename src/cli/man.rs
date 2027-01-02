@@ -9,7 +9,7 @@ pub fn handle_all_man_pages(directory: &std::path::Path) -> Result<()> {
     print_stdout_ignore_broken_pipe(&format!("Wrote {count} man pages to {}", directory.display()))
 }
 
-pub async fn handle_man_command(command: Option<String>, output: Option<std::path::PathBuf>) -> Result<()> {
+pub fn handle_man_command(command: Option<String>, output: Option<std::path::PathBuf>) -> Result<()> {
     let content = match command.as_deref() {
         Some(cmd) => ManPageGenerator::generate_command_man_page(cmd)
             .with_context(|| format!("Failed to generate man page for {cmd}"))?,

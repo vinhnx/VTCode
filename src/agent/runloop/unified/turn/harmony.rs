@@ -1,7 +1,7 @@
 /// All known harmony control-token markers. Used by [`contains_harmony_marker`]
 /// to detect harmony-formatted content and by `stream_sanitization` for
 /// incomplete-block detection.
-pub(crate) const HARMONY_MARKERS: &[&str] = &[
+const HARMONY_MARKERS: &[&str] = &[
     "<|start|>",
     "<|channel|>",
     "<|message|>",

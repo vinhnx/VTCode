@@ -32,8 +32,8 @@ pub(crate) use self::identifier::generate_unique_archive_path;
 pub use self::identifier::{generate_session_archive_identifier, reserve_session_archive_identifier};
 pub(crate) use self::query::resolve_sessions_dir_for_archive_writes;
 pub use self::query::{
-    delete_session_archive, find_session_by_id_or_name, find_session_by_identifier,
-    list_recent_session_summaries_in_workspace, list_recent_sessions, list_recent_sessions_in_workspace, sessions_dir,
+    delete_session_archive, find_session_by_identifier, list_recent_session_summaries_in_workspace,
+    list_recent_sessions, list_recent_sessions_in_workspace, sessions_dir,
 };
 #[cfg(test)]
 pub(crate) use self::retention::{SessionRetentionLimits, apply_session_retention_with_limits};
@@ -48,11 +48,7 @@ pub use self::metadata::{
     SessionContinuationRecommendedAction, SessionForkMode,
 };
 
-pub use self::search::{SearchResult, search_sessions};
-pub use self::settings::{
-    SESSION_DIR_ENV, SESSION_MAX_AGE_DAYS_ENV, SESSION_MAX_FILES_ENV, SESSION_MAX_SIZE_MB_ENV,
-    apply_session_history_config_from_vtcode, history_persistence_enabled,
-};
+pub use self::settings::{SESSION_DIR_ENV, apply_session_history_config_from_vtcode, history_persistence_enabled};
 #[cfg(test)]
 pub(crate) use self::settings::{
     SessionHistorySettings, clear_sessions_dir_override_for_tests, clear_test_env_override,

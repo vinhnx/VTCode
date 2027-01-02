@@ -54,8 +54,7 @@ fn copy_notification_expires_after_duration() {
 
     let rendered = session
         .render_input_status_line(VIEW_WIDTH)
-        .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-        .unwrap_or_default();
+        .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
 
     assert!(!rendered.contains("chars to clipboard"));
 }

@@ -121,7 +121,7 @@ impl McpClient {
         http_disabled.then(|| "HTTP servers need `experimental_use_rmcp_client = true`".to_owned())
     }
 
-    pub(super) fn startup_timeout(&self) -> Option<Duration> {
+    fn startup_timeout(&self) -> Option<Duration> {
         match self.config.startup_timeout_seconds {
             Some(0) => None,
             Some(value) => Some(Duration::from_secs(value)),
@@ -174,7 +174,7 @@ impl McpClient {
         }
     }
 
-    pub(super) fn provider_retries(&self) -> usize {
+    fn provider_retries(&self) -> usize {
         self.config.retry_attempts.try_into().unwrap_or(usize::MAX)
     }
 

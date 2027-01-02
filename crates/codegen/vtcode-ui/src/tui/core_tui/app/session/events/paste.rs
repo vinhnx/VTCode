@@ -109,7 +109,7 @@ pub(crate) fn copy_selected_input_if_requested(session: &mut Session, key: &KeyE
     false
 }
 
-pub(crate) fn push_warning_line(session: &mut Session, text: &'static str) {
+fn push_warning_line(session: &mut Session, text: &'static str) {
     session.push_line(
         InlineMessageKind::Warning,
         vec![InlineSegment {
@@ -121,7 +121,7 @@ pub(crate) fn push_warning_line(session: &mut Session, text: &'static str) {
     session.mark_dirty();
 }
 
-pub(crate) fn raw_text_paste_warning(error: ClipboardTextError) -> &'static str {
+fn raw_text_paste_warning(error: ClipboardTextError) -> &'static str {
     match error {
         ClipboardTextError::NoText => "No text found in clipboard.",
         ClipboardTextError::ClipboardUnavailable => {
@@ -235,9 +235,8 @@ fn read_wsl_fallback_text(command_runner: &impl ClipboardCommandRunner) -> Resul
     ];
 
     for (program, args) in attempts {
-        let output = match command_runner.run(program, args, WSL_FALLBACK_TIMEOUT) {
-            Ok(output) => output,
-            Err(_) => continue,
+        let Ok(output) = command_runner.run(program, args, WSL_FALLBACK_TIMEOUT) else {
+            continue;
         };
         if output.timed_out {
             continue;
@@ -261,9 +260,7 @@ fn is_wsl() -> bool {
     if env::var_os("WSL_DISTRO_NAME").is_some() {
         return true;
     }
-    fs::read_to_string("/proc/version")
-        .map(|version| version.to_ascii_lowercase().contains("microsoft"))
-        .unwrap_or(false)
+    fs::read_to_string("/proc/version").is_ok_and(|version| version.to_ascii_lowercase().contains("microsoft"))
 }
 
 #[cfg(not(target_os = "android"))]

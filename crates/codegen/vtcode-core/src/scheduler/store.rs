@@ -15,12 +15,12 @@ const DURABLE_STORE_DIR: &str = "scheduled_tasks";
 
 #[derive(Debug, Clone)]
 pub struct SchedulerPaths {
-    pub config_root: PathBuf,
-    pub data_root: PathBuf,
+    pub(crate) config_root: PathBuf,
+    pub(crate) data_root: PathBuf,
 }
 
 impl SchedulerPaths {
-    pub fn new_default() -> Result<Self> {
+    pub(crate) fn new_default() -> Result<Self> {
         let paths = VtCodePaths::resolve().context("Failed to resolve VT Code paths")?;
         let config_root = paths.config_path(DURABLE_STORE_DIR)?;
         let data_root = paths.state_path(DURABLE_STORE_DIR)?;
@@ -28,26 +28,26 @@ impl SchedulerPaths {
     }
 
     #[must_use]
-    pub fn tasks_dir(&self) -> PathBuf {
+    pub(crate) fn tasks_dir(&self) -> PathBuf {
         self.config_root.join("tasks")
     }
 
     #[must_use]
-    pub fn state_dir(&self) -> PathBuf {
+    pub(crate) fn state_dir(&self) -> PathBuf {
         self.data_root.join("state")
     }
 
     #[must_use]
-    pub fn claims_dir(&self) -> PathBuf {
+    pub(crate) fn claims_dir(&self) -> PathBuf {
         self.data_root.join("claims")
     }
 
     #[must_use]
-    pub fn runs_dir(&self) -> PathBuf {
+    pub(crate) fn runs_dir(&self) -> PathBuf {
         self.data_root.join("runs")
     }
 
-    pub fn ensure_dirs(&self) -> Result<()> {
+    pub(crate) fn ensure_dirs(&self) -> Result<()> {
         for dir in [
             &self.config_root,
             &self.data_root,
@@ -63,22 +63,22 @@ impl SchedulerPaths {
     }
 
     #[must_use]
-    pub fn definition_path(&self, id: &str) -> PathBuf {
+    pub(crate) fn definition_path(&self, id: &str) -> PathBuf {
         self.tasks_dir().join(format!("{id}.toml"))
     }
 
     #[must_use]
-    pub fn runtime_path(&self, id: &str) -> PathBuf {
+    pub(crate) fn runtime_path(&self, id: &str) -> PathBuf {
         self.state_dir().join(format!("{id}.json"))
     }
 
     #[must_use]
-    pub fn claim_path(&self, id: &str) -> PathBuf {
+    pub(crate) fn claim_path(&self, id: &str) -> PathBuf {
         self.claims_dir().join(format!("{id}.claim"))
     }
 
     #[must_use]
-    pub fn artifact_dir(&self, id: &str, run_at: DateTime<Utc>) -> PathBuf {
+    pub(crate) fn artifact_dir(&self, id: &str, run_at: DateTime<Utc>) -> PathBuf {
         self.runs_dir().join(id).join(run_at.format("%Y%m%dT%H%M%SZ").to_string())
     }
 }
@@ -89,21 +89,16 @@ pub struct DurableTaskStore {
 }
 
 impl DurableTaskStore {
-    #[must_use]
-    pub fn with_paths(paths: SchedulerPaths) -> Self {
-        Self { paths }
-    }
-
     pub fn new_default() -> Result<Self> {
         Ok(Self { paths: SchedulerPaths::new_default()? })
     }
 
     #[must_use]
-    pub fn paths(&self) -> &SchedulerPaths {
+    pub(crate) fn paths(&self) -> &SchedulerPaths {
         &self.paths
     }
 
-    pub fn create(&self, definition: ScheduledTaskDefinition) -> Result<ScheduledTaskSummary> {
+    pub(crate) fn create(&self, definition: ScheduledTaskDefinition) -> Result<ScheduledTaskSummary> {
         self.paths.ensure_dirs()?;
         let current_count = self.definition_paths()?.len();
         if current_count >= MAX_SCHEDULED_TASKS {
@@ -143,7 +138,7 @@ impl DurableTaskStore {
         Ok(Some(record.summary()))
     }
 
-    pub fn load_record(&self, id: &str) -> Result<Option<ScheduledTaskRecord>> {
+    pub(crate) fn load_record(&self, id: &str) -> Result<Option<ScheduledTaskRecord>> {
         validate_task_id(id)?;
         let definition_path = self.paths.definition_path(id);
         if !definition_path.exists() {
@@ -157,7 +152,7 @@ impl DurableTaskStore {
         Ok(Some(ScheduledTaskRecord { definition, runtime }))
     }
 
-    pub fn update_runtime(&self, record: &ScheduledTaskRecord) -> Result<()> {
+    pub(crate) fn update_runtime(&self, record: &ScheduledTaskRecord) -> Result<()> {
         self.write_runtime(&record.definition.id, &record.runtime)
     }
 
@@ -234,6 +229,12 @@ impl DurableTaskStore {
     fn write_runtime(&self, id: &str, runtime: &ScheduledTaskRuntimeState) -> Result<()> {
         let serialized = serde_json::to_vec_pretty(runtime).context("Failed to serialize runtime state")?;
         atomic_write(&self.paths.runtime_path(id), &serialized)
+    }
+
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_paths(paths: SchedulerPaths) -> Self {
+        Self { paths }
     }
 }
 

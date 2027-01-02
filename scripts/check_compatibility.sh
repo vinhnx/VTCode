@@ -261,7 +261,7 @@ if [[ "$RUN_FEATURES" == true ]]; then
 	CRATES=(
 		"vtcode-core:schema,anthropic-api,a2a-server,desktop-notifications"
 		"vtcode-config:bootstrap,schema"
-		"vtcode-exec-events:serde-json,telemetry-tracing,schema-export"
+		"vtcode-exec-events:serde-json,schema-export"
 	)
 
 	for crate_info in "${CRATES[@]}"; do

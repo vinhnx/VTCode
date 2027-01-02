@@ -87,8 +87,8 @@ impl CompactInputPreview {
 pub(super) struct InputLineBuffer {
     pub(super) prefix: String,
     pub(super) text: String,
-    pub(super) prefix_width: u16,
-    pub(super) text_width: u16,
+    prefix_width: u16,
+    text_width: u16,
     /// Character index in the original input where this buffer's text starts.
     pub(super) char_start: usize,
 }
@@ -117,8 +117,8 @@ pub(super) struct InputLayout {
 /// `cursor_row` is the 0-based row holding the cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct InputVisualGeometry {
-    pub(crate) total_rows: usize,
-    pub(crate) cursor_row: usize,
+    total_rows: usize,
+    cursor_row: usize,
 }
 
 const SHELL_MODE_BORDER_TITLE: &str = " ! Shell mode ";
@@ -359,7 +359,7 @@ impl Session {
         InputLayout { buffers, cursor_line_idx, cursor_column }
     }
 
-    pub(super) fn visible_input_window(&self, width: u16, height: u16) -> (InputLayout, usize, usize) {
+    fn visible_input_window(&self, width: u16, height: u16) -> (InputLayout, usize, usize) {
         let prompt_width = display_width(self.prompt_prefix.as_str()) as u16;
         let prompt_display_width = prompt_width.min(width);
         let layout = self.input_layout(width, prompt_display_width);
@@ -628,7 +628,7 @@ impl Session {
         self.input_manager.content().trim_start().starts_with('!')
     }
 
-    pub(crate) fn input_block_padding(&self) -> Padding {
+    fn input_block_padding(&self) -> Padding {
         if self.input_uses_shell_prefix() {
             Padding::new(0, 0, 0, 0)
         } else {
@@ -706,7 +706,7 @@ impl Session {
     /// Returns `None` when no mode name is set so modeless chrome is unchanged.
     fn primary_mode_color(&self) -> Option<Color> {
         self.primary_mode_name()?;
-        let fallback = self.theme.primary.map(ratatui_color_from_ansi).unwrap_or(Color::LightMagenta);
+        let fallback = self.theme.primary.map_or(Color::LightMagenta, ratatui_color_from_ansi);
         super::super::style::agent_color_style(self.header_context.primary_agent_color.as_deref(), fallback).fg
     }
 

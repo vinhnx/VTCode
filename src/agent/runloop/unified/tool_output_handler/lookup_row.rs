@@ -19,8 +19,7 @@ pub(super) fn render_lookup_row(
     status: ToolDisplayStatus,
     workspace_root: Option<&Path>,
 ) -> bool {
-    if !renderer.supports_inline_ui()
-        || !renderer.is_compact_display()
+    if !renderer.is_compact_display()
         || !matches!(status, ToolDisplayStatus::Success)
         || output.get("error").is_some_and(value_has_content)
         || has_compact_command_artifact(output, None)

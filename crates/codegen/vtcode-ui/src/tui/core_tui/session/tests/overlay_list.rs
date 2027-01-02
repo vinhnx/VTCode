@@ -8,9 +8,6 @@ use super::helpers::*;
 fn make_list_item(title: &str, cmd: &str) -> InlineListItem {
     InlineListItem {
         title: title.to_string(),
-        subtitle: None,
-        badge: None,
-        indent: 0,
         selection: Some(InlineListSelection::SlashCommand(cmd.to_string())),
         search_value: Some(title.to_string()),
         ..Default::default()
@@ -18,17 +15,12 @@ fn make_list_item(title: &str, cmd: &str) -> InlineListItem {
 }
 
 fn show_list_modal(session: &mut AppSession, title: &str, lines: Vec<&str>, items: Vec<InlineListItem>) {
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::List(app_types::ListOverlayRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::List(ListOverlayRequest {
             title: title.to_string(),
-            lines: lines.into_iter().map(|s| s.to_string()).collect(),
-            footer_hint: None,
+            lines: lines.into_iter().map(|item| item.to_string()).collect(),
             items,
-            selected: None,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         })),
     });
 }
@@ -40,7 +32,7 @@ fn render_session_to_terminal(session: &mut AppSession, rows: u16) -> Terminal<T
     terminal
 }
 
-fn render_session_to_terminal_app(session: &mut Session, rows: u16) -> Terminal<TestBackend> {
+fn render_session_to_terminal_app(session: &mut AppSession, rows: u16) -> Terminal<TestBackend> {
     let backend = TestBackend::new(VIEW_WIDTH, rows);
     let mut terminal = Terminal::new(backend).expect("failed to create test terminal");
     terminal.draw(|frame| session.render(frame)).expect("failed to render session");
@@ -48,7 +40,7 @@ fn render_session_to_terminal_app(session: &mut Session, rows: u16) -> Terminal<
 }
 
 fn show_overlay(
-    session: &mut Session,
+    session: &mut AppSession,
     title: &str,
     lines: Vec<&str>,
     items: Vec<InlineListItem>,
@@ -58,25 +50,21 @@ fn show_overlay(
 }
 
 fn show_overlay_with_hint(
-    session: &mut Session,
+    session: &mut AppSession,
     title: &str,
     lines: Vec<&str>,
     items: Vec<InlineListItem>,
     selected: Option<InlineListSelection>,
     footer_hint: Option<&str>,
 ) {
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::List(ListOverlayRequest {
-            title: title.to_string(),
-            lines: lines.into_iter().map(|s| s.to_string()).collect(),
-            footer_hint: footer_hint.map(str::to_string),
-            items,
-            selected,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-        })),
-    });
+    session.show_transient(TransientRequest::List(ListOverlayRequest {
+        title: title.to_string(),
+        lines: lines.into_iter().map(|item| item.to_string()).collect(),
+        footer_hint: footer_hint.map(str::to_string),
+        items,
+        selected,
+        ..Default::default()
+    }));
 }
 
 fn show_list_modal_with_hint(
@@ -86,26 +74,22 @@ fn show_list_modal_with_hint(
     items: Vec<InlineListItem>,
     footer_hint: Option<&str>,
 ) {
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::List(app_types::ListOverlayRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::List(ListOverlayRequest {
             title: title.to_string(),
-            lines: lines.into_iter().map(|s| s.to_string()).collect(),
+            lines: lines.into_iter().map(|item| item.to_string()).collect(),
             footer_hint: footer_hint.map(str::to_string),
             items,
-            selected: None,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         })),
     });
 }
 
-fn modal_selection(session: &Session) -> Option<InlineListSelection> {
+fn modal_selection(session: &AppSession) -> Option<InlineListSelection> {
     session
         .modal_state()
         .and_then(|modal| modal.list.as_ref())
-        .and_then(|list| list.current_selection())
+        .and_then(|item| item.current_selection())
 }
 
 #[test]
@@ -124,7 +108,7 @@ fn show_list_modal_renders_as_floating_transient_without_bottom_panel() {
 
 #[test]
 fn skip_confirmations_does_not_dismiss_user_selection_modals() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     session.handle_command(InlineCommand::SetSkipConfirmations(true));
     show_overlay(&mut session, "Pick one", vec!["Choose an option"], vec![make_list_item("Option A", "a")], None);
 
@@ -183,7 +167,7 @@ fn floating_modal_clips_transcript_and_closing_restores_full_viewport() {
     let marker_visible_above_modal = (0..modal_area.y).any(|row| {
         (0..VIEW_WIDTH)
             .filter_map(|column| terminal.backend().buffer().cell((column, row)))
-            .map(|cell| cell.symbol())
+            .map(|item| item.symbol())
             .collect::<String>()
             .contains(marker)
     });
@@ -248,9 +232,6 @@ fn floating_modal_clears_stale_buffer_content_before_painting() {
         vec!["Choose a theme"],
         vec![InlineListItem {
             title: "Clapre".to_string(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::SlashCommand("theme".to_string())),
             search_value: Some("Clapre".to_string()),
             ..Default::default()
@@ -288,25 +269,19 @@ fn selected_modal_row_uses_primary_foreground() {
     };
     let mut session = AppSession::new(theme, None, 30);
     let selection = InlineListSelection::SlashCommand("a".to_string());
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::List(app_types::ListOverlayRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::List(ListOverlayRequest {
             title: "Pick one".to_string(),
             lines: vec!["Choose an option".to_string()],
-            footer_hint: None,
             items: vec![InlineListItem {
                 title: "Option A".to_string(),
-                subtitle: None,
                 badge: Some("Active".to_string()),
-                indent: 0,
                 selection: Some(selection.clone()),
                 search_value: Some("Option A".to_string()),
                 ..Default::default()
             }],
             selected: Some(selection),
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         })),
     });
 
@@ -338,18 +313,11 @@ fn modal_section_header_uses_foreground_contrast_on_light_theme() {
         vec![
             InlineListItem {
                 title: "Built-in themes".to_string(),
-                subtitle: None,
-                badge: None,
-                indent: 0,
-                selection: None,
                 search_value: Some("Built-in themes".to_string()),
                 ..Default::default()
             },
             InlineListItem {
                 title: "Clapre".to_string(),
-                subtitle: None,
-                badge: None,
-                indent: 0,
                 selection: Some(InlineListSelection::SlashCommand("theme".to_string())),
                 search_value: Some("Clapre".to_string()),
                 ..Default::default()
@@ -401,13 +369,12 @@ fn floating_modal_renders_approval_text_without_dim_modifier() {
         title: title.to_string(),
         subtitle: Some(subtitle.to_string()),
         badge: Some(badge.to_string()),
-        indent: 0,
         selection: Some(selection),
         search_value: Some(title.to_string()),
         ..Default::default()
     };
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::List(app_types::ListOverlayRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::List(ListOverlayRequest {
             title: "Would you like to run the following command?".to_string(),
             lines: vec![
                 "Environment: default policy".to_string(),
@@ -426,10 +393,7 @@ fn floating_modal_renders_approval_text_without_dim_modifier() {
                 approval("Deny once", "Ask again next time", "Persistent", InlineListSelection::ToolApprovalDenyOnce),
             ],
             selected: Some(InlineListSelection::ToolApproval(true)),
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         })),
     });
 
@@ -515,91 +479,6 @@ fn untitled_floating_modal_skips_title_chrome_but_keeps_section_divider() {
 }
 
 #[test]
-fn inline_modal_height_budgets_list_divider_without_search() {
-    use super::super::render::split_inline_modal_area;
-
-    let mut session = Session::new(InlineTheme::default(), None, 30);
-    // Sixteen three-line items saturate the 20-row multiline cap, so the exact
-    // height below is sensitive to the divider row: 1 instructions +
-    // 20 list (16 items × title/subtitle/gap, capped) + 1 divider + 0 summary
-    // + 3 title chrome = 25.
-    let items = (0..16)
-        .map(|index| InlineListItem {
-            title: format!("Option {index}"),
-            subtitle: Some(format!("detail {index}")),
-            badge: None,
-            indent: 0,
-            selection: Some(InlineListSelection::SlashCommand(format!("cmd{index}"))),
-            search_value: Some(format!("option {index}")),
-            ..Default::default()
-        })
-        .collect::<Vec<_>>();
-    show_overlay(&mut session, "Pick", vec!["Choose"], items, None);
-
-    let area = Rect::new(0, 0, 80, 40);
-    let (_transcript_area, modal_area) = split_inline_modal_area(&session, area);
-    let modal_area = modal_area.expect("list modal should claim a bottom panel area");
-    assert_eq!(modal_area.height, 25, "modal height must budget the always-rendered list divider");
-}
-
-#[test]
-fn plan_approval_modal_height_hugs_wrapped_header_without_gap() {
-    use super::super::render::split_inline_modal_area;
-
-    let mut session = Session::new(InlineTheme::default(), None, 30);
-    // Plan-approval header: 6 raw lines where the Summary wraps to 2 visual
-    // rows at 80 columns, so the wrapped instruction estimate is 7 rows
-    // (not the raw count of 6). Expected height: 7 instructions + 1 divider
-    // + 12 list (4 items × title/subtitle/gap) + 1 footer-hint summary
-    // + 3 title chrome = 24. Any blank gap or clipped summary changes this height.
-    let lines = vec![
-        "A plan is ready to execute. Would you like to proceed?",
-        "Summary: Fix vtcode analyze so it runs non-interactively with auto-allowed tools",
-        "1. Add tools::LIST_FILES to AUTO_ALLOW_TOOLS in analyze",
-        "2. Fix step parsing for numbered steps in analyze.rs",
-        "3. Add bounded verification across startup and update paths",
-        "… and 2 more plan steps",
-    ];
-    let subtitles = [
-        "Continue with the current context and confirmation policy.",
-        "Fresh thread. Context: 7% used.",
-        "Use the Auto policy; safety gates stay active.",
-        "Return to planning and revise the plan.",
-    ];
-    let items = [
-        "Yes, implement this plan",
-        "Yes, clear context and implement",
-        "Yes, switch to Auto and implement",
-        "No, stay in Plan mode",
-    ]
-    .into_iter()
-    .enumerate()
-    .map(|(index, title)| InlineListItem {
-        title: title.to_string(),
-        subtitle: Some(subtitles[index].to_string()),
-        badge: None,
-        indent: 0,
-        selection: Some(InlineListSelection::SlashCommand(format!("plan{index}"))),
-        search_value: Some(title.to_string()),
-        ..Default::default()
-    })
-    .collect::<Vec<_>>();
-    show_overlay_with_hint(
-        &mut session,
-        "Ready to code?",
-        lines,
-        items,
-        None,
-        Some("ctrl-g to edit in VS Code · .vtcode/plans/analyze.md"),
-    );
-
-    let area = Rect::new(0, 0, 80, 40);
-    let (_transcript_area, modal_area) = split_inline_modal_area(&session, area);
-    let modal_area = modal_area.expect("plan modal should claim a bottom panel area");
-    assert_eq!(modal_area.height, 24, "plan modal must hug wrapped content with no blank gap");
-}
-
-#[test]
 fn closing_top_transient_restores_previous_bottom_panel() {
     let mut session = AppSession::new(InlineTheme::default(), None, 30);
     session.set_task_panel_visible(true);
@@ -628,41 +507,8 @@ fn closing_top_transient_restores_previous_bottom_panel() {
 }
 
 #[test]
-fn list_modal_keeps_last_selection_when_items_append() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
-
-    let selected = InlineListSelection::SlashCommand("second".to_string());
-    show_overlay(
-        &mut session,
-        "Pick",
-        vec!["Choose"],
-        vec![make_list_item("First", "first"), make_list_item("Second", "second")],
-        Some(selected.clone()),
-    );
-    session.handle_command(InlineCommand::CloseOverlay);
-
-    show_overlay(
-        &mut session,
-        "Pick",
-        vec!["Choose"],
-        vec![
-            make_list_item("First", "first"),
-            make_list_item("Second", "second"),
-            make_list_item("Third", "third"),
-        ],
-        Some(selected),
-    );
-
-    let selection = session
-        .modal_state()
-        .and_then(|modal| modal.list.as_ref())
-        .and_then(|list| list.current_selection());
-    assert_eq!(selection, Some(InlineListSelection::SlashCommand("third".to_string())));
-}
-
-#[test]
 fn render_always_reserves_input_status_row() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     let input_width = VIEW_WIDTH.saturating_sub(2);
     let base_input_height = Session::input_block_height_for_lines(session.desired_input_lines(input_width));
 
@@ -676,7 +522,7 @@ fn render_always_reserves_input_status_row() {
 
 #[test]
 fn modal_click_on_summary_row_keeps_selection() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     show_overlay_with_hint(
         &mut session,
         "Pick one",
@@ -726,7 +572,7 @@ fn modal_click_on_summary_row_keeps_selection() {
 
 #[test]
 fn modal_click_on_item_blank_row_maps_to_owning_item() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     show_overlay_with_hint(
         &mut session,
         "Pick one",
@@ -750,13 +596,14 @@ fn modal_click_on_item_blank_row_maps_to_owning_item() {
     // already-selected first item and submits it (previously it selected the
     // second item instead).
     let (tx, mut rx) = mpsc::unbounded_channel();
+    session.cta.settle_prompt();
     left_click_session(&mut session, &tx, area.x + 2, area.y + 1, KeyModifiers::NONE);
 
     assert!(!session.has_active_overlay(), "clicking the selected item must submit and close the modal");
     assert!(
         matches!(
             rx.try_recv(),
-            Ok(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Selection(
+            Ok(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Selection(
                 InlineListSelection::SlashCommand(cmd)
             )))) if cmd == "first"
         ),
@@ -766,44 +613,38 @@ fn modal_click_on_item_blank_row_maps_to_owning_item() {
 
 #[test]
 fn wizard_click_below_inline_editor_selects_correct_item() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::Wizard(WizardOverlayRequest {
-            title: "Question".to_string(),
-            steps: vec![WizardStep {
-                multi_select: false,
-                title: "Choose".to_string(),
-                question: "Pick one".to_string(),
-                items: vec![
-                    InlineListItem {
-                        title: "Other".to_string(),
-                        subtitle: None,
-                        badge: None,
-                        indent: 0,
-                        selection: Some(InlineListSelection::RequestUserInputAnswer {
-                            question_id: "q".to_string(),
-                            selected: Vec::new(),
-                            other: Some(String::new()),
-                        }),
-                        search_value: Some("other".to_string()),
-                        ..Default::default()
-                    },
-                    make_list_item("Scope", "scope"),
-                    make_list_item("Priority", "priority"),
-                ],
-                completed: false,
-                answer: None,
-                allow_freeform: true,
-                freeform_label: Some("Other".to_string()),
-                freeform_placeholder: Some("Type here...".to_string()),
-                mask_input: false,
-                freeform_default: None,
-            }],
-            current_step: 0,
-            search: None,
-            mode: WizardModalMode::MultiStep,
-        })),
-    });
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
+    session.show_transient(TransientRequest::Wizard(WizardOverlayRequest {
+        title: "Question".to_string(),
+        steps: vec![WizardStep {
+            title: "Choose".to_string(),
+            question: "Pick one".to_string(),
+            items: vec![
+                InlineListItem {
+                    title: "Other".to_string(),
+                    selection: Some(InlineListSelection::RequestUserInputAnswer {
+                        question_id: "q".to_string(),
+                        selected: Vec::new(),
+                        other: Some(String::new()),
+                    }),
+                    search_value: Some("other".to_string()),
+                    ..Default::default()
+                },
+                make_list_item("Scope", "scope"),
+                make_list_item("Priority", "priority"),
+            ],
+
+            freeform: Some(Freeform {
+                label: Some("Other".to_string()),
+                placeholder: Some("Type here...".to_string()),
+                ..Freeform::default()
+            }),
+            ..WizardStep::default()
+        }],
+        current_step: 0,
+        search: None,
+        mode: WizardModalMode::MultiStep,
+    }));
 
     let _terminal = render_session_to_terminal_app(&mut session, 30);
     let area = session
@@ -817,13 +658,14 @@ fn wizard_click_below_inline_editor_selects_correct_item() {
     // click, so the submitted answer — not a lingering highlight — is the
     // hit-test oracle.
     let (tx, mut rx) = mpsc::unbounded_channel();
+    session.cta.settle_prompt();
     left_click_session(&mut session, &tx, area.x + 2, area.y + 4, KeyModifiers::NONE);
 
     assert!(!session.has_active_overlay(), "clicking an option must submit and close the wizard");
     assert!(
         matches!(
             rx.try_recv(),
-            Ok(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(selections))))
+            Ok(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(selections))))
                 if selections == vec![InlineListSelection::SlashCommand("scope".to_string())]
         ),
         "clicking the second item row should submit Scope, not Priority"
@@ -832,7 +674,7 @@ fn wizard_click_below_inline_editor_selects_correct_item() {
 
 #[test]
 fn queued_help_modal_does_not_clobber_active_list_modal() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     show_overlay(
         &mut session,
         "Pick one",
@@ -848,7 +690,7 @@ fn queued_help_modal_does_not_clobber_active_list_modal() {
     assert!(!modal.is_help_modal, "queued help must not flag the active list modal");
     assert!(modal.list.is_some(), "active overlay should still be the list modal");
 
-    session.handle_command(InlineCommand::CloseOverlay);
+    session.close_overlay();
 
     // The queued help modal activates with the help flag carried on the request.
     let modal = session.modal_state().expect("queued help modal should activate after close");
@@ -874,13 +716,13 @@ fn app_modal_click_on_summary_row_keeps_selection() {
         .expect("modal list area should be published after render");
 
     let (tx, _rx) = mpsc::unbounded_channel();
-    left_click_app_session(&mut session, &tx, area.x + 2, area.bottom() - 1, KeyModifiers::NONE);
+    left_click_session(&mut session, &tx, area.x + 2, area.bottom() - 1, KeyModifiers::NONE);
 
     assert!(session.has_active_overlay(), "clicking the summary row must not submit and close the modal");
     let selection = session
         .modal_state()
         .and_then(|modal| modal.list.as_ref())
-        .and_then(|list| list.current_selection());
+        .and_then(|item| item.current_selection());
     assert_eq!(
         selection,
         Some(InlineListSelection::SlashCommand("first".to_string())),

@@ -1,119 +1,59 @@
-//! Unified builder for tool responses
-//!
-//! Provides a consistent way to construct tool execution results with
-//! support for dual-channel output, structured metadata, and standardized error reporting.
+//! Builder for the JSON results of the file tools.
 
-use hashbrown::HashMap;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
-use crate::tools::result::ToolMetadataBuilder;
-
-/// Builder for standardized tool responses
+/// A successful tool result: top-level fields plus optional `metadata.data`.
 #[must_use = "build the response before discarding the builder"]
+#[derive(Default)]
 pub struct ToolResponseBuilder {
-    success: bool,
-    message: Option<String>,
-    content: Option<String>,
-    stdout: Option<String>,
-    metadata: ToolMetadataBuilder,
-    custom_fields: HashMap<String, Value>,
+    fields: Map<String, Value>,
+    explicit: Vec<String>,
+    data: Map<String, Value>,
 }
 
 impl ToolResponseBuilder {
-    /// Create a new builder for the given tool
-    pub fn new(_tool_name: impl Into<String>) -> Self {
-        Self {
-            success: true,
-            message: None,
-            content: None,
-            stdout: None,
-            metadata: ToolMetadataBuilder::new(),
-            custom_fields: HashMap::new(),
-        }
-    }
-
-    /// Mark the execution as successful
-    pub fn success(mut self) -> Self {
-        self.success = true;
-        self
-    }
-
     /// Set a user-friendly status message
-    pub fn message(mut self, message: impl Into<String>) -> Self {
-        self.message = Some(message.into());
+    pub(crate) fn message(mut self, message: impl Into<String>) -> Self {
+        self.fields.insert("message".to_string(), Value::String(message.into()));
         self
     }
 
-    /// Set the main content (used for both LLM and UI if not overridden)
-    pub fn content(mut self, content: impl Into<String>) -> Self {
-        self.content = Some(content.into());
-        self
-    }
-
-    /// Set standard output from a process
-    pub fn stdout(mut self, stdout: impl Into<String>) -> Self {
-        self.stdout = Some(stdout.into());
+    /// Set the main content
+    pub(crate) fn content(mut self, content: impl Into<String>) -> Self {
+        self.fields.insert("content".to_string(), Value::String(content.into()));
         self
     }
 
     /// Add structured data to the metadata
-    pub fn data(mut self, key: impl Into<String>, value: Value) -> Self {
-        self.metadata = self.metadata.data(key, value);
+    pub(crate) fn data(mut self, key: impl Into<String>, value: Value) -> Self {
+        self.data.insert(key.into(), value);
         self
     }
 
     /// Add a custom top-level field to the final JSON response
-    pub fn field(mut self, key: impl Into<String>, value: Value) -> Self {
-        self.custom_fields.insert(key.into(), value);
+    pub(crate) fn field(mut self, key: impl Into<String>, value: Value) -> Self {
+        let key = key.into();
+        self.fields.insert(key.clone(), value);
+        self.explicit.push(key);
         self
     }
 
-    /// Build the legacy JSON Value response
     #[must_use]
-    pub fn build_json(self) -> Value {
-        let mut res = json!({
-            "success": self.success,
-            "status": if self.success { "success" } else { "error" },
-        });
-
-        let Some(obj) = res.as_object_mut() else {
-            return res;
-        };
-
-        if let Some(msg) = self.message {
-            obj.insert("message".to_string(), json!(msg));
+    pub(crate) fn build_json(mut self) -> Value {
+        // Keys already surfaced with `.field()` stay top-level only: a copy inside `metadata.data` would
+        // re-serialize the same values on every tool result. A `.data()` entry that shares a name with
+        // `message` or `content` is different information and survives.
+        for key in &self.explicit {
+            self.data.remove(key);
         }
-
-        let content_value = self.content;
-        if let Some(c) = content_value.as_ref() {
-            obj.insert("content".to_string(), json!(c));
-        }
-
-        if let Some(s) = self.stdout {
-            let duplicates_content = content_value.as_deref() == Some(s.as_str());
-            if !duplicates_content {
-                obj.insert("stdout".to_string(), json!(s));
+        let mut response = json!({"success": true, "status": "success"});
+        if let Some(object) = response.as_object_mut() {
+            if !self.data.is_empty() {
+                object.insert("metadata".to_string(), json!({"data": self.data}));
             }
+            object.extend(self.fields);
         }
-
-        // Build and merge metadata. Keys already surfaced as top-level custom
-        // fields stay top-level only: duplicating them inside `metadata.data`
-        // re-serializes the same values on every tool result (read_file paid
-        // that tax for `content_kind`/`encoding` on every call). Only explicit
-        // `.field()` twins dedup — a `.data()` entry sharing a name with a
-        // builder-structural key (success/status/message/...) must survive.
-        let mut meta = self.metadata.build();
-        meta.data.retain(|key, _| !self.custom_fields.contains_key(key));
-        if !meta.data.is_empty() || !meta.files.is_empty() || !meta.lines.is_empty() {
-            obj.insert("metadata".to_string(), json!(meta));
-        }
-
-        // Add custom top-level fields
-        for (k, v) in self.custom_fields {
-            obj.insert(k, v);
-        }
-
-        res
+        response
     }
 }
 
@@ -123,16 +63,8 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn build_json_omits_stdout_when_same_as_content() {
-        let value = ToolResponseBuilder::new("test").content("same").stdout("same").build_json();
-
-        assert_eq!(value.get("content").and_then(|v| v.as_str()), Some("same"));
-        assert!(value.get("stdout").is_none());
-    }
-
-    #[test]
     fn build_json_keeps_metadata_only_keys_and_deduplicates_field_keys() {
-        let value = ToolResponseBuilder::new("read_file")
+        let value = ToolResponseBuilder::default()
             .field("content_kind", json!("text"))
             .field("encoding", json!("utf8"))
             .data("content_kind", json!("text"))
@@ -150,7 +82,7 @@ mod tests {
 
     #[test]
     fn build_json_omits_metadata_object_when_all_data_keys_are_duplicates() {
-        let value = ToolResponseBuilder::new("read_file")
+        let value = ToolResponseBuilder::default()
             .field("content_kind", json!("text"))
             .data("content_kind", json!("text"))
             .build_json();
@@ -163,7 +95,7 @@ mod tests {
     fn build_json_keeps_data_keys_colliding_with_structural_names() {
         // A `.data()` entry must not vanish because it shares a name with a
         // builder-structural key; only explicit `.field()` twins dedup.
-        let value = ToolResponseBuilder::new("read_file")
+        let value = ToolResponseBuilder::default()
             .message("done")
             .field("kind", json!("top"))
             .data("message", json!("from data"))

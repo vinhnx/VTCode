@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::evidence::bounded_field;
 use super::{ToolFailureClass, ToolFailureDiagnosis};
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 pub(super) fn attach_to_serialized_tool_response(serialized: String, diagnosis: &ToolFailureDiagnosis) -> String {
     let mut payload =
@@ -76,7 +76,6 @@ fn diagnostic_correlation_id(
 
 pub(crate) fn render_diagnosis(
     renderer: &mut vtcode_tui_runtime::utils::ansi::AnsiRenderer,
-    _harness_emitter: Option<&crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter>,
     turn_id: &str,
     tool_call_id: Option<&str>,
     tool_name: &str,
@@ -138,19 +137,12 @@ pub(crate) fn render_diagnosis(
 }
 
 pub(crate) fn render_and_emit(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: Option<&str>,
     tool_name: &str,
     diagnosis: &ToolFailureDiagnosis,
 ) {
-    render_diagnosis(
-        ctx.renderer,
-        ctx.harness_emitter,
-        &ctx.harness_state.turn_id.0,
-        tool_call_id,
-        tool_name,
-        diagnosis,
-    );
+    render_diagnosis(ctx.renderer, &ctx.harness_state.turn_id.0, tool_call_id, tool_name, diagnosis);
 }
 
 #[cfg(test)]
@@ -215,7 +207,7 @@ mod tests {
                 &json!({"exit_code":1}),
             );
             assert!(diagnosis.no_matches);
-            render_diagnosis(&mut renderer, None, "turn-1", None, "exec_command", &diagnosis);
+            render_diagnosis(&mut renderer, "turn-1", None, "exec_command", &diagnosis);
             let painted = std::iter::from_fn(|| receiver.try_recv().ok())
                 .any(|command| matches!(command, InlineCommand::AppendLine { .. } | InlineCommand::Inline { .. }));
             assert_eq!(painted, paints, "{style:?} paints={paints} for empty searches");
@@ -267,7 +259,7 @@ mod tests {
                 Ok(())
             }));
 
-            render_diagnosis(&mut renderer, None, "turn-1", None, "exec_command", diagnosis);
+            render_diagnosis(&mut renderer, "turn-1", None, "exec_command", diagnosis);
 
             let persisted = persisted.lock().unwrap();
             assert_eq!(persisted.len(), 1, "{style:?} must persist {expected_code}");

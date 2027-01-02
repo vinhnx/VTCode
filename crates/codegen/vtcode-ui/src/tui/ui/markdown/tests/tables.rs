@@ -161,9 +161,7 @@ fn test_table_code_block_reparse_guard_can_disable_table_reparse() {
         | core   | Library  |\n\
         ```\n";
     let options = RenderMarkdownOptions {
-        preserve_code_indentation: false,
         disable_code_block_table_reparse: true,
-        table_max_width: None,
         code_block_weight: CodeBlockWeight::Primary,
         ..Default::default()
     };

@@ -40,6 +40,193 @@
         "doc_comment": "Muse Glimmer 30B - Meta Muse Glimmer 30B reasoning model via OpenRouter"
       }
     },
+    "anthropic/claude-sonnet-5": {
+      "id": "anthropic/claude-sonnet-5",
+      "name": "Anthropic: Claude Sonnet 5",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "file"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 1000000,
+      "max_output_tokens": 128000,
+      "cost": {
+        "input": 3e-06,
+        "output": 1.5e-05
+      },
+      "vtcode": {
+        "variant": "OpenRouterAnthropicClaudeSonnet5",
+        "constant": "ANTHROPIC_CLAUDE_SONNET_5",
+        "vendor": "anthropic",
+        "display": "Claude Sonnet 5",
+        "description": "Anthropic Claude Sonnet 5 listing",
+        "efficient": false,
+        "top_tier": true,
+        "generation": "5",
+        "doc_comment": "Claude Sonnet 5 - Anthropic Claude Sonnet 5 listing"
+      }
+    },
+    "deepseek/deepseek-v4.1-flash-1214": {
+      "id": "deepseek/deepseek-v4.1-flash-1214",
+      "name": "DeepSeek: V4.1 Flash 1214",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 1000000,
+      "max_output_tokens": 384000,
+      "cost": {
+        "input": 1.5e-07,
+        "output": 6e-07,
+        "cache_read": 3e-09
+      },
+      "vtcode": {
+        "variant": "OpenRouterDeepSeekFlash",
+        "constant": "DEEPSEEK_V4_1_FLASH",
+        "vendor": "deepseek",
+        "display": "DeepSeek V4.1 Flash 1214",
+        "description": "DeepSeek V4.1 Flash 1214 latest flash model via OpenRouter",
+        "efficient": true,
+        "top_tier": true,
+        "generation": "4.1",
+        "doc_comment": "DeepSeek V4.1 Flash 1214 - Latest flash model via OpenRouter"
+      }
+    },
+    "google/gemini-3.8-flash": {
+      "id": "google/gemini-3.8-flash",
+      "name": "Google: Gemini 3.8 Flash",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "file"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 1048576,
+      "vtcode": {
+        "variant": "OpenRouterGoogleGemini38Flash",
+        "constant": "GOOGLE_GEMINI_3_8_FLASH",
+        "vendor": "google",
+        "display": "Gemini 3.8 Flash",
+        "description": "Most intelligent Flash for long-horizon SWE, agents, and enterprise workflows with 1M context via OpenRouter",
+        "efficient": true,
+        "top_tier": true,
+        "generation": "3.8",
+        "doc_comment": "Gemini 3.8 Flash - Most intelligent Flash for long-horizon SWE, agents, and enterprise workflows via OpenRouter"
+      }
+    },
+    "openai/gpt-oss-120b": {
+      "id": "openai/gpt-oss-120b",
+      "name": "OpenAI: gpt-oss-120b",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 131072,
+      "max_output_tokens": 131072,
+      "cost": {
+        "input": 4e-08,
+        "output": 4e-07
+      },
+      "vtcode": {
+        "variant": "OpenRouterOpenAIGptOss120b",
+        "constant": "OPENAI_GPT_OSS_120B",
+        "vendor": "openai",
+        "display": "OpenAI gpt-oss-120b",
+        "description": "Open-weight 120B reasoning model via OpenRouter",
+        "efficient": false,
+        "top_tier": true,
+        "generation": "OSS-120B",
+        "doc_comment": "OpenAI gpt-oss-120b - Open-weight 120B reasoning model via OpenRouter"
+      }
+    },
+    "openai/gpt-oss-120b:free": {
+      "id": "openai/gpt-oss-120b:free",
+      "name": "OpenAI: gpt-oss-120b (free)",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 131072,
+      "max_output_tokens": 131072,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "vtcode": {
+        "variant": "OpenRouterOpenAIGptOss120bFree",
+        "constant": "OPENAI_GPT_OSS_120B_FREE",
+        "vendor": "openai",
+        "display": "OpenAI gpt-oss-120b (free)",
+        "description": "Open-weight 120B reasoning model - free tier via OpenRouter",
+        "efficient": true,
+        "top_tier": false,
+        "generation": "OSS-120B",
+        "doc_comment": "OpenAI gpt-oss-120b:free - Open-weight 120B reasoning model free tier via OpenRouter"
+      }
+    },
+    "openai/gpt-oss-20b": {
+      "id": "openai/gpt-oss-20b",
+      "name": "OpenAI: gpt-oss-20b",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 131072,
+      "max_output_tokens": null,
+      "cost": {
+        "input": 3e-08,
+        "output": 1.4e-07
+      },
+      "vtcode": {
+        "variant": "OpenRouterOpenAIGptOss20b",
+        "constant": "OPENAI_GPT_OSS_20B",
+        "vendor": "openai",
+        "display": "OpenAI gpt-oss-20b",
+        "description": "Open-weight 20B deployment via OpenRouter",
+        "efficient": false,
+        "top_tier": false,
+        "generation": "OSS-20B",
+        "doc_comment": "OpenAI gpt-oss-20b - Open-weight 20B deployment via OpenRouter"
+      }
+    },
     "mistralai/mistral-large-2512": {
       "id": "mistralai/mistral-large-2512",
       "name": "Mistral: Mistral Large 3 2512",
@@ -71,34 +258,6 @@
         "doc_comment": "Mistral Large 3 2512 - Mistral Large 3 2512 model via OpenRouter"
       }
     },
-    "google/gemini-3.8-flash": {
-      "id": "google/gemini-3.8-flash",
-      "name": "Google: Gemini 3.8 Flash",
-      "reasoning": true,
-      "tool_call": true,
-      "modalities": {
-        "input": [
-          "text",
-          "image",
-          "file"
-        ],
-        "output": [
-          "text"
-        ]
-      },
-      "context": 1048576,
-      "vtcode": {
-        "variant": "OpenRouterGoogleGemini38Flash",
-        "constant": "GOOGLE_GEMINI_3_8_FLASH",
-        "vendor": "google",
-        "display": "Gemini 3.8 Flash",
-        "description": "Most intelligent Flash for long-horizon SWE, agents, and enterprise workflows with 1M context via OpenRouter",
-        "efficient": true,
-        "top_tier": true,
-        "generation": "3.8",
-        "doc_comment": "Gemini 3.8 Flash - Most intelligent Flash for long-horizon SWE, agents, and enterprise workflows via OpenRouter"
-      }
-    },
     "nex-agi/deepseek-v3.1-nex-n1": {
       "id": "nex-agi/deepseek-v3.1-nex-n1",
       "name": "Nex AGI: DeepSeek V3.1 Nex N1",
@@ -128,6 +287,146 @@
         "top_tier": true,
         "generation": "V3.1-Nex",
         "doc_comment": "DeepSeek V3.1 Nex N1 - Nex AGI DeepSeek V3.1 Nex N1 model via OpenRouter"
+      }
+    },
+    "minimax/minimax-m3.1-flash:free": {
+      "id": "minimax/minimax-m3.1-flash:free",
+      "name": "MiniMax: MiniMax M3.1 Flash (free)",
+      "description": "MiniMax-M3.1-Flash is a multimodal model from MiniMax with 1M context, significant gains in agentic tasks, coding, and cybersecurity, and tunable thinking depth.",
+      "reasoning": true,
+      "reasoning_efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 1000000,
+      "max_output_tokens": 524288,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "vtcode": {
+        "variant": "OpenRouterMinimaxM31FlashFree",
+        "constant": "MINIMAX_M3_1_FLASH_FREE",
+        "vendor": "minimax",
+        "display": "MiniMax M3.1 Flash (free)",
+        "description": "Latest ultra-efficient MiniMax multimodal model with 1M context and tunable thinking depth - free tier via OpenRouter",
+        "efficient": true,
+        "top_tier": false,
+        "generation": "M3.1",
+        "doc_comment": "MiniMax M3.1 Flash:free - Latest ultra-efficient multimodal model with 1M context free tier via OpenRouter"
+      }
+    },
+    "moonshotai/kimi-k3": {
+      "id": "moonshotai/kimi-k3",
+      "name": "MoonshotAI: Kimi K3",
+      "description": "Kimi K3 is Kimi's most capable model to date, with 2.8 trillion parameters. Built on Kimi Delta Attention, a hybrid linear attention mechanism, and Attention Residuals, it offers native visual understanding and a 1M-token context window for frontier intelligence scenarios such as software engineering, knowledge work, and deep reasoning.",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 1048576,
+      "max_output_tokens": 131072,
+      "cost": {
+        "input": 3e-06,
+        "output": 1.5e-05,
+        "cache_read": 3e-07
+      },
+      "vtcode": {
+        "variant": "OpenRouterMoonshotaiKimiK3",
+        "constant": "MOONSHOTAI_KIMI_K3",
+        "vendor": "moonshotai",
+        "display": "Kimi K3",
+        "description": "Kimi K3 2.8T parameter flagship with 1M context, native vision, and deep reasoning via OpenRouter",
+        "efficient": false,
+        "top_tier": true,
+        "generation": "K3",
+        "doc_comment": "Kimi K3 - Moonshot AI's 2.8T parameter flagship model via OpenRouter"
+      },
+      "is_pro": true
+    },
+    "x-ai/grok-4.6": {
+      "id": "x-ai/grok-4.6",
+      "name": "xAI: Grok 4.6",
+      "description": "Grok 4.6 is xAI's flagship reasoning model with reasoning_effort support, focused on long-running agents and complex software engineering.",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 500000,
+      "cost": {
+        "input": 2e-06,
+        "output": 6e-06
+      },
+      "vtcode": {
+        "variant": "OpenRouterXAiGrok46",
+        "constant": "X_AI_GROK_4_6",
+        "vendor": "xai",
+        "display": "Grok 4.6",
+        "description": "xAI Grok 4.6 flagship reasoning model for long-running agents and software engineering via OpenRouter",
+        "efficient": false,
+        "top_tier": true,
+        "generation": "4.6",
+        "doc_comment": "Grok 4.6 - xAI's flagship reasoning model with reasoning_effort support via OpenRouter"
+      }
+    },
+    "x-ai/grok-4.7": {
+      "id": "x-ai/grok-4.7",
+      "name": "xAI: Grok 4.7",
+      "description": "Grok 4.7 is xAI's flagship reasoning model with reasoning_effort support, focused on long-running agents and complex software engineering.",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 500000,
+      "cost": {
+        "input": 2e-06,
+        "output": 6e-06
+      },
+      "vtcode": {
+        "variant": "OpenRouterXAiGrok47",
+        "constant": "X_AI_GROK_4_7",
+        "vendor": "xai",
+        "display": "Grok 4.7",
+        "description": "xAI Grok 4.7 flagship reasoning model for long-running agents and software engineering via OpenRouter",
+        "efficient": false,
+        "top_tier": true,
+        "generation": "4.7",
+        "doc_comment": "Grok 4.7 - xAI's flagship reasoning model with reasoning_effort support via OpenRouter"
       }
     },
     "z-ai/glm-5.3-flash": {
@@ -198,72 +497,82 @@
         "doc_comment": "GLM-5.3 FlashX - Z.AI high-speed Flash variant with faster inference via OpenRouter"
       }
     },
-    "openai/gpt-oss-120b": {
-      "id": "openai/gpt-oss-120b",
-      "name": "OpenAI: gpt-oss-120b",
+    "meta/muse-spark-1.3": {
+      "id": "meta/muse-spark-1.3",
+      "name": "Meta: Muse Spark 1.3",
+      "description": "Meta Muse Spark 1.3 reasoning model via OpenRouter.",
       "reasoning": true,
       "tool_call": true,
       "modalities": {
         "input": [
-          "text"
+          "text",
+          "image",
+          "video",
+          "file",
+          "audio"
         ],
         "output": [
           "text"
         ]
       },
-      "context": 131072,
-      "max_output_tokens": 131072,
+      "context": 1048576,
       "cost": {
-        "input": 4e-08,
-        "output": 4e-07
+        "input": 1.25e-06,
+        "output": 4.25e-06,
+        "cache_read": 1.5e-07
       },
       "vtcode": {
-        "variant": "OpenRouterOpenAIGptOss120b",
-        "constant": "OPENAI_GPT_OSS_120B",
-        "vendor": "openai",
-        "display": "OpenAI gpt-oss-120b",
-        "description": "Open-weight 120B reasoning model via OpenRouter",
+        "variant": "OpenRouterMetaMuseSpark13",
+        "constant": "META_MUSE_SPARK_1_3",
+        "vendor": "meta",
+        "display": "Muse Spark 1.3 (OpenRouter)",
+        "description": "Meta Muse Spark 1.3 reasoning model via OpenRouter",
         "efficient": false,
         "top_tier": true,
-        "generation": "OSS-120B",
-        "doc_comment": "OpenAI gpt-oss-120b - Open-weight 120B reasoning model via OpenRouter"
+        "generation": "Muse-Spark-1.3",
+        "doc_comment": "Muse Spark 1.3 - Meta Muse Spark 1.3 reasoning model via OpenRouter"
       }
     },
-    "openai/gpt-oss-20b": {
-      "id": "openai/gpt-oss-20b",
-      "name": "OpenAI: gpt-oss-20b",
+    "meta/muse-spark-open": {
+      "id": "meta/muse-spark-open",
+      "name": "Meta: Muse Spark Open",
+      "description": "Meta Muse Spark Open 816B-A42B open-weight flagship for coding and agentic work with 1M context via OpenRouter.",
       "reasoning": true,
       "tool_call": true,
       "modalities": {
         "input": [
-          "text"
+          "text",
+          "image",
+          "video",
+          "file",
+          "audio"
         ],
         "output": [
           "text"
         ]
       },
-      "context": 131072,
-      "max_output_tokens": null,
+      "context": 1048576,
       "cost": {
-        "input": 3e-08,
-        "output": 1.4e-07
+        "input": 1.25e-06,
+        "output": 4.25e-06,
+        "cache_read": 1.5e-07
       },
       "vtcode": {
-        "variant": "OpenRouterOpenAIGptOss20b",
-        "constant": "OPENAI_GPT_OSS_20B",
-        "vendor": "openai",
-        "display": "OpenAI gpt-oss-20b",
-        "description": "Open-weight 20B deployment via OpenRouter",
+        "variant": "OpenRouterMetaMuseSparkOpen",
+        "constant": "META_MUSE_SPARK_OPEN",
+        "vendor": "meta",
+        "display": "Muse Spark Open (OpenRouter)",
+        "description": "Meta Muse Spark Open 816B-A42B open-weight flagship via OpenRouter",
         "efficient": false,
-        "top_tier": false,
-        "generation": "OSS-20B",
-        "doc_comment": "OpenAI gpt-oss-20b - Open-weight 20B deployment via OpenRouter"
+        "top_tier": true,
+        "generation": "Muse-Spark-Open",
+        "doc_comment": "Muse Spark Open - Meta Muse Spark Open 816B-A42B open-weight flagship via OpenRouter"
       }
     },
-    "moonshotai/kimi-k3": {
-      "id": "moonshotai/kimi-k3",
-      "name": "MoonshotAI: Kimi K3",
-      "description": "Kimi K3 is Kimi's most capable model to date, with 2.8 trillion parameters. Built on Kimi Delta Attention, a hybrid linear attention mechanism, and Attention Residuals, it offers native visual understanding and a 1M-token context window for frontier intelligence scenarios such as software engineering, knowledge work, and deep reasoning.",
+    "openai/gpt-6-astra": {
+      "id": "openai/gpt-6-astra",
+      "name": "OpenAI: GPT-6 Astra",
+      "description": "OpenAI's flagship model for demanding end-to-end work. Suited for advanced analysis, software engineering, deep research, scientific work, and document creation, with particular strengths in long-horizon agentic tasks that involve computer and browser use.",
       "reasoning": true,
       "tool_call": true,
       "modalities": {
@@ -275,24 +584,25 @@
           "text"
         ]
       },
-      "context": 1048576,
-      "max_output_tokens": 131072,
+      "context": 1050000,
+      "max_output_tokens": 128000,
       "cost": {
-        "input": 3e-06,
-        "output": 1.5e-05,
-        "cache_read": 3e-07
+        "input": 1e-05,
+        "output": 5e-05,
+        "cache_read": 1e-06
       },
       "vtcode": {
-        "variant": "OpenRouterMoonshotaiKimiK3",
-        "constant": "MOONSHOTAI_KIMI_K3",
-        "vendor": "moonshotai",
-        "display": "Kimi K3",
-        "description": "Kimi K3 2.8T parameter flagship with 1M context, native vision, and deep reasoning via OpenRouter",
+        "variant": "OpenRouterOpenAIGpt6Astra",
+        "constant": "OPENAI_GPT_6_ASTRA",
+        "vendor": "openai",
+        "display": "GPT-6 Astra (OpenRouter)",
+        "description": "OpenAI's flagship model for demanding end-to-end work via OpenRouter",
         "efficient": false,
         "top_tier": true,
-        "generation": "K3",
-        "doc_comment": "Kimi K3 - Moonshot AI's 2.8T parameter flagship model via OpenRouter"
-      }
+        "generation": "6",
+        "doc_comment": "GPT-6 Astra - OpenAI's flagship model for demanding end-to-end work via OpenRouter"
+      },
+      "is_pro": true
     },
     "xiaomi/mimo-v2.6-pro": {
       "id": "xiaomi/mimo-v2.6-pro",
@@ -402,10 +712,79 @@
         "doc_comment": "MiMo-V2.6-Pro-UltraSpeed - Xiaomi's fastest flagship variant via OpenRouter"
       }
     },
-    "minimax/minimax-m3.1-flash:free": {
-      "id": "minimax/minimax-m3.1-flash:free",
-      "name": "MiniMax: MiniMax M3.1 Flash (free)",
-      "description": "MiniMax-M3.1-Flash is a multimodal model from MiniMax with 1M context, significant gains in agentic tasks, coding, and cybersecurity, and tunable thinking depth.",
+    "openai/gpt-6-sol": {
+      "id": "openai/gpt-6-sol",
+      "name": "OpenAI: GPT-6 Sol",
+      "description": "GPT-6 Sol is the cost-efficient high-end model in OpenAI's GPT-6 series, positioned below the flagship GPT-6 Astra and above the fast GPT-6 Luna tier. It is suited for demanding professional work via OpenRouter.",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 1050000,
+      "max_output_tokens": 128000,
+      "cost": {
+        "input": 2e-06,
+        "output": 1e-05,
+        "cache_read": 2e-07
+      },
+      "vtcode": {
+        "variant": "OpenRouterOpenAIGpt6Sol",
+        "constant": "OPENAI_GPT_6_SOL",
+        "vendor": "openai",
+        "display": "GPT-6 Sol (OpenRouter)",
+        "description": "Cost-efficient high-end GPT-6 model for demanding professional work via OpenRouter",
+        "efficient": false,
+        "top_tier": true,
+        "generation": "6",
+        "doc_comment": "GPT-6 Sol - Cost-efficient high-end model in the GPT-6 series via OpenRouter"
+      },
+      "is_pro": true
+    },
+    "openai/gpt-6-luna": {
+      "id": "openai/gpt-6-luna",
+      "name": "OpenAI: GPT-6 Luna",
+      "description": "GPT-6 Luna is the fast, cost-efficient model in OpenAI's GPT-6 series, positioned below GPT-6 Sol. It is suited for high-volume and latency-sensitive workloads such as chat, classification, and lightweight agentic tasks via OpenRouter.",
+      "reasoning": true,
+      "tool_call": true,
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "context": 1050000,
+      "max_output_tokens": 128000,
+      "cost": {
+        "input": 1e-07,
+        "output": 5e-07,
+        "cache_read": 1e-08
+      },
+      "vtcode": {
+        "variant": "OpenRouterOpenAIGpt6Luna",
+        "constant": "OPENAI_GPT_6_LUNA",
+        "vendor": "openai",
+        "display": "GPT-6 Luna (OpenRouter)",
+        "description": "Fast cost-efficient GPT-6 model for high-volume workloads via OpenRouter",
+        "efficient": true,
+        "top_tier": false,
+        "generation": "6",
+        "doc_comment": "GPT-6 Luna - Fast cost-efficient model in the GPT-6 series via OpenRouter"
+      }
+    },
+    "stepfun/step-5": {
+      "id": "stepfun/step-5",
+      "name": "StepFun: Step 5",
+      "description": "Step 5 is StepFun's flagship model for agentic work, built on a sparse Mixture-of-Experts architecture (27B active / 600B total parameters). It performs strongly in software engineering and professional scenarios with 1M context and native multimodal capabilities.",
       "reasoning": true,
       "tool_call": true,
       "modalities": {
@@ -419,21 +798,22 @@
         ]
       },
       "context": 1000000,
-      "max_output_tokens": 524288,
+      "max_output_tokens": 64000,
       "cost": {
-        "input": 0,
-        "output": 0
+        "input": 1e-06,
+        "output": 2.7e-06,
+        "cache_read": 5e-08
       },
       "vtcode": {
-        "variant": "OpenRouterMinimaxM31FlashFree",
-        "constant": "MINIMAX_M3_1_FLASH_FREE",
-        "vendor": "minimax",
-        "display": "MiniMax M3.1 Flash (free)",
-        "description": "Latest ultra-efficient MiniMax multimodal model with 1M context and tunable thinking depth - free tier via OpenRouter",
-        "efficient": true,
-        "top_tier": false,
-        "generation": "M3.1",
-        "doc_comment": "MiniMax M3.1 Flash:free - Latest ultra-efficient multimodal model with 1M context free tier via OpenRouter"
+        "variant": "OpenRouterStepfunStep5",
+        "constant": "STEPFUN_STEP_5",
+        "vendor": "stepfun",
+        "display": "Step 5",
+        "description": "StepFun Step 5 flagship agentic model via OpenRouter",
+        "efficient": false,
+        "top_tier": true,
+        "generation": "5",
+        "doc_comment": "Step 5 - StepFun's flagship agentic model via OpenRouter"
       }
     }
   },

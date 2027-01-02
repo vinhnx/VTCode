@@ -37,7 +37,7 @@ pub(crate) async fn run_resources(args: ResourcesArgs, workspace: &Path) -> Resu
         return Ok(());
     }
 
-    print_resources_table(&resource_table_rows(&resources));
+    super::providers::print_table(["URI", "Provider", "Name", "Type", "Size"], &resource_table_rows(&resources));
     Ok(())
 }
 
@@ -105,7 +105,7 @@ fn validate_resource_uri(uri: &str) -> Result<()> {
         bail!("resource URI must not be empty");
     }
     // `validate_agent_safe_text` permits newlines for prompts; URIs never do.
-    if uri.chars().any(|character| character.is_whitespace()) {
+    if uri.chars().any(char::is_whitespace) {
         bail!("resource URI must not contain whitespace");
     }
     validate_agent_safe_text("resource uri", uri)?;
@@ -211,38 +211,6 @@ fn text_bodies(data: &McpResourceData) -> Vec<&str> {
             ResourceContents::BlobResourceContents { .. } | _ => None,
         })
         .collect()
-}
-
-fn print_resources_table(rows: &[[String; 5]]) {
-    let mut widths = ["URI".len(), "Provider".len(), "Name".len(), "Type".len(), "Size".len()];
-
-    for row in rows {
-        for (width, cell) in widths.iter_mut().zip(row.iter()) {
-            *width = (*width).max(cell.len());
-        }
-    }
-
-    let [uri_w, provider_w, name_w, type_w, size_w] = widths;
-
-    println!(
-        "{uri:<uri_w$}  {provider:<provider_w$}  {name:<name_w$}  {type:<type_w$}  {size:<size_w$}",
-        uri = "URI",
-        provider = "Provider",
-        name = "Name",
-        type = "Type",
-        size = "Size",
-    );
-
-    for row in rows {
-        println!(
-            "{uri:<uri_w$}  {provider:<provider_w$}  {name:<name_w$}  {type:<type_w$}  {size:<size_w$}",
-            uri = row[0],
-            provider = row[1],
-            name = row[2],
-            type = row[3],
-            size = row[4],
-        );
-    }
 }
 
 #[cfg(test)]

@@ -38,33 +38,20 @@ fn enabled_input_control_j_still_inserts_newline() {
 fn overlay_owns_paste_after_input_is_reenabled() {
     for searchable in [false, true] {
         let mut session = session_with_input("draft", 5);
-        session.handle_command(InlineCommand::ShowOverlay {
-            request: Box::new(OverlayRequest::List(ListOverlayRequest {
-                title: "Choose".to_string(),
-                lines: Vec::new(),
-                footer_hint: None,
-                items: ["alpha", "beta"]
-                    .into_iter()
-                    .map(|title| InlineListItem {
-                        title: title.to_string(),
-                        subtitle: None,
-                        badge: None,
-                        indent: 0,
-                        selection: Some(InlineListSelection::SlashCommand(title.to_string())),
-                        search_value: Some(title.to_string()),
-                        ..Default::default()
-                    })
-                    .collect(),
-                selected: None,
-                search: searchable.then(|| InlineListSearchConfig {
-                    label: "Filter".to_string(),
-                    placeholder: None,
-                    fuzzy: false,
-                }),
-                hotkeys: Vec::new(),
-                status: None,
-            })),
-        });
+        session.show_transient(TransientRequest::List(ListOverlayRequest {
+            title: "Choose".to_string(),
+            items: ["alpha", "beta"]
+                .into_iter()
+                .map(|title| InlineListItem {
+                    title: title.to_string(),
+                    selection: Some(InlineListSelection::SlashCommand(title.to_string())),
+                    search_value: Some(title.to_string()),
+                    ..Default::default()
+                })
+                .collect(),
+            search: searchable.then(|| InlineListSearchConfig { label: "Filter".to_string(), ..Default::default() }),
+            ..Default::default()
+        }));
         session.handle_command(InlineCommand::SetInputEnabled(true));
         let (sender, mut receiver) = mpsc::unbounded_channel();
 
@@ -82,30 +69,20 @@ fn overlay_owns_paste_after_input_is_reenabled() {
 
 #[test]
 fn modal_ctrl_c_is_not_swallowed_by_stale_composer_selection() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.input_manager.set_content("selected draft".to_string());
     session.input_manager.set_cursor(0);
     session.input_manager.set_cursor_with_selection("selected draft".len());
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::List(ListOverlayRequest {
-            title: "Choose".to_string(),
-            lines: Vec::new(),
-            footer_hint: None,
-            items: vec![InlineListItem {
-                title: "alpha".to_string(),
-                subtitle: None,
-                badge: None,
-                indent: 0,
-                selection: Some(InlineListSelection::SlashCommand("alpha".to_string())),
-                search_value: Some("alpha".to_string()),
-                ..Default::default()
-            }],
-            selected: None,
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-        })),
-    });
+    session.show_transient(TransientRequest::List(ListOverlayRequest {
+        title: "Choose".to_string(),
+        items: vec![InlineListItem {
+            title: "alpha".to_string(),
+            selection: Some(InlineListSelection::SlashCommand("alpha".to_string())),
+            search_value: Some("alpha".to_string()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }));
 
     let event = session.process_key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
 
@@ -463,7 +440,7 @@ fn control_k_deletes_to_end_of_line() {
 
 #[test]
 fn control_alt_e_does_not_launch_editor() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let event = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL | KeyModifiers::ALT);
     let result = session.process_key(event);
@@ -564,36 +541,30 @@ fn ctrl_n_navigates_to_next_history() {
 }
 
 #[test]
-fn ctrl_t_transposes_characters() {
+fn transpose_swaps_characters() {
     let mut session = session_with_input("abc", 1);
 
-    let event = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
-    let result = session.process_key(event);
+    session.transpose_chars();
 
-    assert!(result.is_none());
     assert_eq!(session.input_manager.content(), "bac");
 }
 
 #[test]
-fn ctrl_t_transposes_cyrillic_characters_without_panicking() {
+fn transpose_swaps_cyrillic_characters_without_panicking() {
     // Multi-byte UTF-8 must not hit a "byte index is not a char boundary" panic.
     let mut session = session_with_input("яб", 0);
 
-    let event = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
-    let result = session.process_key(event);
+    session.transpose_chars();
 
-    assert!(result.is_none());
     assert_eq!(session.input_manager.content(), "бя");
 }
 
 #[test]
-fn ctrl_t_transposes_cyrillic_in_middle_without_panicking() {
+fn transpose_swaps_cyrillic_in_middle_without_panicking() {
     let mut session = session_with_input("абв", 2);
 
-    let event = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
-    let result = session.process_key(event);
+    session.transpose_chars();
 
-    assert!(result.is_none());
     assert_eq!(session.input_manager.content(), "бав");
 }
 

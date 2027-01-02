@@ -9,10 +9,10 @@ pub async fn handle_create_project_command(config: &CoreAgentConfig, name: &str,
     println!("{}", style("[CREATE]").cyan().bold());
     println!("  {:16} {}", "name", name);
     println!("  {:16} {}", "workspace", config.workspace.display());
-    if !features.is_empty() {
-        println!("  {:16} {}\n", "features", features.join(", "));
-    } else {
+    if features.is_empty() {
         println!();
+    } else {
+        println!("  {:16} {}\n", "features", features.join(", "));
     }
 
     // Project creation implementation

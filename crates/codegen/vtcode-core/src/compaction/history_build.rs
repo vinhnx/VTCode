@@ -22,14 +22,12 @@ pub(crate) fn build_summary_compacted_history(
     history: &[Message],
     summary: impl AsRef<str>,
     config: &CompactionConfig,
-    include_continuity_tail: bool,
     tail_target_tokens: usize,
 ) -> Vec<Message> {
     build_compacted_history_with_leading(
         history,
         Message::system(format!("{SUMMARY_PREFIX}{}", summary.as_ref().trim())),
         config,
-        include_continuity_tail,
         tail_target_tokens,
         false,
     )
@@ -39,7 +37,6 @@ pub(crate) fn build_provider_compacted_history(
     history: &[Message],
     compaction_detail: Value,
     config: &CompactionConfig,
-    include_continuity_tail: bool,
     tail_target_tokens: usize,
 ) -> Vec<Message> {
     let signed_compaction = compaction_detail
@@ -55,7 +52,6 @@ pub(crate) fn build_provider_compacted_history(
         &history_without_provider_compaction,
         Message::assistant(String::new()).with_reasoning_details(Some(vec![compaction_detail])),
         config,
-        include_continuity_tail,
         tail_target_tokens,
         signed_compaction,
     )
@@ -65,7 +61,6 @@ fn build_compacted_history_with_leading(
     history: &[Message],
     leading: Message,
     config: &CompactionConfig,
-    include_continuity_tail: bool,
     tail_target_tokens: usize,
     strip_pre_compaction_thinking: bool,
 ) -> Vec<Message> {
@@ -83,14 +78,12 @@ fn build_compacted_history_with_leading(
     let mut compacted = Vec::with_capacity(retained_users.len().saturating_add(1));
     compacted.push(leading);
     compacted.extend(retained_users);
-    if include_continuity_tail {
-        for message in continuity {
-            compacted.push(if strip_pre_compaction_thinking {
-                strip_anthropic_thinking_details(message)
-            } else {
-                message
-            });
-        }
+    for message in continuity {
+        compacted.push(if strip_pre_compaction_thinking {
+            strip_anthropic_thinking_details(message)
+        } else {
+            message
+        });
     }
     compacted
 }

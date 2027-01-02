@@ -51,17 +51,15 @@ pub fn is_parallel_safe_call_with_intent(tool_name: &str, args: &Value, intent: 
 }
 
 pub fn classify_tool_intent(tool_name: &str, args: &Value) -> ToolIntent {
-    builtin_tool_behavior_canonical(tool_name)
-        .map(|behavior| behavior.classify(args))
-        .unwrap_or_else(ToolIntent::mutating)
+    builtin_tool_behavior_canonical(tool_name).map_or_else(ToolIntent::mutating, |behavior| behavior.classify(args))
 }
 
 pub fn is_edited_file_conflict_guarded_call(tool_name: &str, args: &Value) -> bool {
     match tool_name {
         tools::WRITE_FILE | tools::CREATE_FILE | tools::EDIT_FILE | tools::APPLY_PATCH => true,
-        tools::UNIFIED_FILE => file_operation_action(args)
-            .map(is_edited_file_conflict_guarded_file_operation_action)
-            .unwrap_or(false),
+        tools::UNIFIED_FILE => {
+            file_operation_action(args).is_some_and(is_edited_file_conflict_guarded_file_operation_action)
+        }
         _ => false,
     }
 }
@@ -230,8 +228,8 @@ fn exec_command_intent(args: &Value) -> ToolIntent {
 
 fn write_stdin_intent(args: &Value) -> ToolIntent {
     match crate::tools::command_args::write_stdin_dispatch(args) {
-        Ok(crate::tools::command_args::WriteStdinDispatch::Poll) => ToolIntent::read_only(),
-        Ok(
+        Ok(crate::tools::command_args::WriteStdinDispatch::Poll)
+        | Ok(
             crate::tools::command_args::WriteStdinDispatch::Wait
             | crate::tools::command_args::WriteStdinDispatch::Inspect,
         ) => ToolIntent::read_only(),
@@ -245,7 +243,7 @@ fn write_stdin_intent(args: &Value) -> ToolIntent {
 }
 
 fn memory_tool_intent(args: &Value) -> ToolIntent {
-    let command = args.get("command").and_then(Value::as_str).map(str::trim).unwrap_or_default();
+    let command = args.get("command").and_then(Value::as_str).map_or_default(str::trim);
     if command.eq_ignore_ascii_case("view") {
         ToolIntent::read_only()
     } else {
@@ -289,10 +287,18 @@ fn builtin_tool_behavior_canonical(tool: &str) -> Option<ToolBehavior> {
             false,
             false,
         )),
-        tools::LOAD_SKILL => Some(ToolBehavior::function(ToolMutationModel::Mutating, false, true)),
+        tools::LOAD_SKILL
+        | tools::COMPUTER_USE
+        | tools::RUN_PTY_CMD
+        | tools::SEND_PTY_INPUT
+        | tools::CREATE_PTY_SESSION
+        | tools::READ_PTY_SESSION
+        | tools::LIST_PTY_SESSIONS
+        | tools::CLOSE_PTY_SESSION
+        | tools::EXECUTE_CODE
+        | tools::SHELL => Some(ToolBehavior::function(ToolMutationModel::Mutating, false, true)),
         // Explicit, never the mutating default: computer turns must stay
         // sequential and prompt-gated even if the default ever changes.
-        tools::COMPUTER_USE => Some(ToolBehavior::function(ToolMutationModel::Mutating, false, true)),
         tools::READ_FILE | tools::GREP_FILE | tools::LIST_FILES => {
             Some(ToolBehavior::function(ToolMutationModel::ReadOnly, true, false))
         }
@@ -305,14 +311,6 @@ fn builtin_tool_behavior_canonical(tool: &str) -> Option<ToolBehavior> {
         tools::MCP_CONNECT_SERVER | tools::MCP_DISCONNECT_SERVER => {
             Some(ToolBehavior::function(ToolMutationModel::Mutating, false, false))
         }
-        tools::RUN_PTY_CMD
-        | tools::SEND_PTY_INPUT
-        | tools::CREATE_PTY_SESSION
-        | tools::READ_PTY_SESSION
-        | tools::LIST_PTY_SESSIONS
-        | tools::CLOSE_PTY_SESSION
-        | tools::EXECUTE_CODE
-        | tools::SHELL => Some(ToolBehavior::function(ToolMutationModel::Mutating, false, true)),
         _ => None,
     }
 }

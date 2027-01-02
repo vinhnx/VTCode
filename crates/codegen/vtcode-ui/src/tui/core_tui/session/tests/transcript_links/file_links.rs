@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn transcript_relative_file_reference_is_underlined() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS * 2);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS * 2);
     session.set_workspace_root(Some(vtcode_tui_workspace_root()));
 
     let decorated = session.decorate_visible_transcript_links(
@@ -23,7 +23,7 @@ fn transcript_relative_file_reference_is_underlined() {
 }
 #[test]
 fn hovered_transcript_file_reference_adds_hover_style() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS * 2);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS * 2);
     session.set_workspace_root(Some(vtcode_tui_workspace_root()));
 
     let line = transcript_line(format!("Open {}", transcript_file_fixture_relative_path()));
@@ -48,7 +48,7 @@ fn hovered_transcript_file_reference_adds_hover_style() {
 }
 #[test]
 fn mixed_transcript_file_references_are_all_underlined() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_workspace_root(Some(vtcode_tui_workspace_root()));
     let temp_file = quoted_transcript_temp_file_path();
     fs::write(&temp_file, "mixed-transcript-link").expect("write mixed transcript temp file");
@@ -105,7 +105,7 @@ fn repeated_plain_click_on_same_transcript_file_link_is_throttled() {
 }
 #[test]
 fn repeated_plain_click_on_different_transcript_file_links_is_not_throttled() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let absolute_path = transcript_file_fixture_absolute_path();
     let temp_file = quoted_transcript_temp_file_path();
     fs::write(&temp_file, "transcript-link-throttle").expect("write throttle transcript temp file");
@@ -176,7 +176,7 @@ fn double_click_emits_open_file_event_for_absolute_transcript_path() {
 }
 #[test]
 fn modifier_click_emits_open_file_event_for_quoted_path_with_spaces() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let temp_file = quoted_transcript_temp_file_path();
     fs::write(&temp_file, "transcript-link").expect("write quoted transcript temp file");
     let quoted_path = format!("`{}`", temp_file.display());
@@ -208,7 +208,7 @@ fn modifier_click_emits_open_file_event_for_quoted_path_with_spaces() {
 }
 #[test]
 fn modifier_click_emits_open_url_event_for_explicit_transcript_link() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let url = "https://example.com/docs".to_string();
     let _ = session.decorate_visible_transcript_links(
         vec![TranscriptLine {
@@ -239,7 +239,7 @@ fn modifier_click_emits_open_url_event_for_explicit_transcript_link() {
 }
 #[test]
 fn modifier_click_emits_open_url_event_for_raw_transcript_url() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let url = "https://auth.openai.com/oauth/authorize?client_id=test".to_string();
     session.push_line(InlineMessageKind::Agent, vec![make_segment(url.as_str())]);
     let _ = rendered_session_lines(&mut session, VIEW_ROWS);
@@ -259,7 +259,7 @@ fn modifier_click_emits_open_url_event_for_raw_transcript_url() {
 }
 #[test]
 fn wrapped_transcript_url_last_segment_is_underlined_and_clickable() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let url = format!(
         "https://auth.openai.com/oauth/authorize?response_type=code&client_id=test&scope=openid%20profile%20email&state={}",
         "abcdefghijklmnopqrstuvwxyz".repeat(12)
@@ -298,7 +298,7 @@ fn wrapped_transcript_url_last_segment_is_underlined_and_clickable() {
 }
 #[test]
 fn reflowed_tool_lines_include_detected_raw_links() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let url = "https://example.com/tool-output".to_string();
     session.push_line(InlineMessageKind::Tool, vec![make_segment(&format!("open {url}"))]);
 
@@ -325,11 +325,11 @@ fn modifier_click_emits_open_url_event_for_modal_auth_link_in_app_session() {
         .clone();
     let (tx, mut rx) = mpsc::unbounded_channel();
 
-    left_click_app_session(&mut session, &tx, target.area.x, target.area.y, open_file_click_modifiers());
+    left_click_session(&mut session, &tx, target.area.x, target.area.y, open_file_click_modifiers());
 
     assert!(matches!(
         rx.try_recv(),
-        Ok(app_types::InlineEvent::OpenUrl(clicked)) if clicked == url
+        Ok(InlineEvent::OpenUrl(clicked)) if clicked == url
     ));
 }
 #[test]
@@ -358,11 +358,11 @@ fn plain_click_emits_open_url_event_for_wrapped_wizard_modal_auth_link() {
         .clone();
     let (tx, mut rx) = mpsc::unbounded_channel();
 
-    left_click_app_session(&mut session, &tx, target.area.x, target.area.y, KeyModifiers::NONE);
+    left_click_session(&mut session, &tx, target.area.x, target.area.y, KeyModifiers::NONE);
 
     assert!(matches!(
         rx.try_recv(),
-        Ok(app_types::InlineEvent::OpenUrl(clicked)) if clicked == url
+        Ok(InlineEvent::OpenUrl(clicked)) if clicked == url
     ));
 }
 #[test]
@@ -380,7 +380,7 @@ fn modal_auth_text_in_app_session_is_selectable_and_copied() {
         .first()
         .expect("expected modal url target")
         .clone();
-    let (tx, _rx) = mpsc::unbounded_channel::<app_types::InlineEvent>();
+    let (tx, _rx) = mpsc::unbounded_channel::<InlineEvent>();
 
     session.handle_event(
         CrosstermEvent::Mouse(MouseEvent {
@@ -424,12 +424,12 @@ fn modal_auth_text_in_app_session_is_selectable_and_copied() {
 }
 #[test]
 fn plain_click_emits_open_url_event_for_standard_modal_auth_link() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let url = format!(
         "https://auth.openai.com/oauth/authorize?client_id=test&state={}",
         "abcdefghijklmnopqrstuvwxyz".repeat(10)
     );
-    session.handle_command(InlineCommand::ShowOverlay { request: Box::new(list_auth_overlay(&url)) });
+    session.show_transient(list_auth_overlay(&url));
 
     let _ = rendered_session_lines(&mut session, VIEW_ROWS);
     let targets = session
@@ -451,12 +451,12 @@ fn plain_click_emits_open_url_event_for_standard_modal_auth_link() {
 }
 #[test]
 fn repeated_plain_click_on_same_modal_url_link_is_throttled() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let url = format!(
         "https://auth.openai.com/oauth/authorize?client_id=test&state={}",
         "abcdefghijklmnopqrstuvwxyz".repeat(10)
     );
-    session.handle_command(InlineCommand::ShowOverlay { request: Box::new(list_auth_overlay(&url)) });
+    session.show_transient(list_auth_overlay(&url));
 
     let _ = rendered_session_lines(&mut session, VIEW_ROWS);
     let target = session
@@ -484,12 +484,12 @@ fn repeated_plain_click_on_same_modal_url_link_is_throttled() {
 }
 #[test]
 fn double_click_emits_open_url_event_for_standard_modal_auth_link() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let url = format!(
         "https://auth.openai.com/oauth/authorize?client_id=test&state={}",
         "abcdefghijklmnopqrstuvwxyz".repeat(10)
     );
-    session.handle_command(InlineCommand::ShowOverlay { request: Box::new(list_auth_overlay(&url)) });
+    session.show_transient(list_auth_overlay(&url));
 
     let _ = rendered_session_lines(&mut session, VIEW_ROWS);
     let target = session
@@ -516,30 +516,21 @@ fn double_click_emits_open_url_event_for_standard_modal_auth_link() {
 }
 #[test]
 fn modifier_click_emits_open_file_event_for_standard_modal_file_link_with_location() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let absolute_path = transcript_file_fixture_absolute_path();
     let file_target = format!("{absolute_path}#L12C4");
     let canonical_target = format!("{absolute_path}:12:4");
-    session.handle_command(InlineCommand::ShowOverlay {
-        request: Box::new(OverlayRequest::List(ListOverlayRequest {
-            title: "Open source file".to_string(),
-            lines: vec![format!("Review this file:\n{file_target}")],
-            footer_hint: None,
-            items: vec![InlineListItem {
-                title: "Continue".to_string(),
-                subtitle: None,
-                badge: None,
-                indent: 0,
-                selection: Some(InlineListSelection::SlashCommand("continue".to_string())),
-                search_value: None,
-                ..Default::default()
-            }],
-            selected: Some(InlineListSelection::SlashCommand("continue".to_string())),
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-        })),
-    });
+    session.show_transient(TransientRequest::List(ListOverlayRequest {
+        title: "Open source file".to_string(),
+        lines: vec![format!("Review this file:\n{file_target}")],
+        items: vec![InlineListItem {
+            title: "Continue".to_string(),
+            selection: Some(InlineListSelection::SlashCommand("continue".to_string())),
+            ..Default::default()
+        }],
+        selected: Some(InlineListSelection::SlashCommand("continue".to_string())),
+        ..Default::default()
+    }));
 
     let _ = rendered_session_lines(&mut session, VIEW_ROWS);
     let target = session
@@ -566,7 +557,7 @@ fn modifier_click_emits_open_file_event_for_standard_modal_file_link_with_locati
 }
 #[test]
 fn modifier_click_emits_open_file_event_for_explicit_transcript_file_link() {
-    let mut session = Session::new(themed_inline_colors(), None, VIEW_ROWS);
+    let mut session = AppSession::new(themed_inline_colors(), None, VIEW_ROWS);
     let absolute_path = transcript_file_fixture_absolute_path();
     let _ = session.decorate_visible_transcript_links(
         vec![TranscriptLine {
@@ -597,7 +588,7 @@ fn modifier_click_emits_open_file_event_for_explicit_transcript_file_link() {
 }
 #[test]
 fn explicit_transcript_file_link_uses_theme_accent_color() {
-    let mut session = Session::new(themed_inline_colors(), None, VIEW_ROWS);
+    let mut session = AppSession::new(themed_inline_colors(), None, VIEW_ROWS);
     let absolute_path = transcript_file_fixture_absolute_path();
     let decorated = session.decorate_visible_transcript_links(
         vec![TranscriptLine {
@@ -626,7 +617,7 @@ fn explicit_transcript_file_link_uses_theme_accent_color() {
 fn a_status_row_paints_no_marker_and_keeps_its_link_on_the_text() {
     let url = "https://example.com/status";
     for kind in [InlineMessageKind::Tool, InlineMessageKind::Pty, InlineMessageKind::Info] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         session.push_line(kind, vec![make_segment(&format!("• Ran open {url}"))]);
 
         let rows = session.reflow_message_lines(0, 80, false);
@@ -644,7 +635,7 @@ fn a_status_row_paints_no_marker_and_keeps_its_link_on_the_text() {
 #[test]
 fn a_list_in_a_reply_or_program_output_keeps_its_bullets() {
     for kind in [InlineMessageKind::Agent, InlineMessageKind::Pty] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         session.push_line(kind, vec![make_segment("• First point")]);
 
         let rows = session.reflow_message_lines(0, 80, false);

@@ -9,8 +9,6 @@
 pub const APPROVAL_NAVIGATE_DENY: &str = "Use ↑↓ or Tab to navigate • Enter to select • Esc to deny";
 /// Navigate, select, or cancel: MCP approval variant.
 pub const APPROVAL_NAVIGATE_CANCEL: &str = "Use ↑↓ or Tab to navigate • Enter to select • Esc to cancel";
-/// Navigate, select, or stop: tool-loop-limit variant.
-pub const APPROVAL_NAVIGATE_STOP: &str = "Use ↑↓ or Tab to navigate • Enter to select • Esc to stop";
 
 /// Model picker: navigate a long provider/model list with live filtering.
 pub const MODEL_PICKER_NAVIGATE_FILTER: &str =
@@ -41,16 +39,6 @@ pub fn truncate_modal_text(text: &str, max_chars: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn approval_hints_share_navigation_prefix_but_differ_by_exit_verb() {
-        for hint in [APPROVAL_NAVIGATE_DENY, APPROVAL_NAVIGATE_CANCEL, APPROVAL_NAVIGATE_STOP] {
-            assert!(hint.starts_with("Use ↑↓ or Tab to navigate • Enter to select • Esc to "));
-        }
-        assert!(APPROVAL_NAVIGATE_DENY.ends_with("deny"));
-        assert!(APPROVAL_NAVIGATE_CANCEL.ends_with("cancel"));
-        assert!(APPROVAL_NAVIGATE_STOP.ends_with("stop"));
-    }
 
     #[test]
     fn model_picker_hints_share_navigation_prefix() {

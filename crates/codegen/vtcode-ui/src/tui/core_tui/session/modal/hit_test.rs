@@ -103,9 +103,6 @@ mod tests {
     fn selectable_item(title: &str) -> InlineListItem {
         InlineListItem {
             title: title.to_string(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::SlashCommand(title.to_string())),
             search_value: Some(title.to_string()),
             ..Default::default()

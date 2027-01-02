@@ -263,7 +263,7 @@ fn apply_active_file_operation_spinner(session: &Session, lines: &mut [Line<'sta
             continue;
         }
         let text = line.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
-        let base_style = line.spans.first().map(|span| span.style).unwrap_or_default();
+        let base_style = line.spans.first().map_or_default(|span| span.style);
         line.spans = shimmer_spans_with_style_at_phase(&text, base_style, phase);
         break;
     }
@@ -326,16 +326,14 @@ fn line_background(line: &Line<'_>) -> Option<Color> {
     let mut has_uncolored_divider = false;
     for span in &line.spans {
         match span.style.bg {
-            Some(Color::Reset) if span.content.trim() == "│" => has_uncolored_divider = true,
-            Some(Color::Reset) => {}
+            Some(Color::Reset) | None if span.content.trim() == "│" => has_uncolored_divider = true,
+            Some(Color::Reset) | None => {}
             Some(bg) => {
                 first_background.get_or_insert(bg);
                 if marker_background.is_none() && matches!(span.content.chars().next(), Some('+' | '-')) {
                     marker_background = Some(bg);
                 }
             }
-            None if span.content.trim() == "│" => has_uncolored_divider = true,
-            None => {}
         }
     }
     // Side-by-side rows carry an uncoloured divider. Full-width fill would

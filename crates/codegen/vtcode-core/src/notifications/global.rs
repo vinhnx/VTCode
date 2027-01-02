@@ -13,10 +13,10 @@ pub(super) static GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP: AtomicBool = AtomicBoo
 /// This is a process runtime policy, not a config rewrite: session config
 /// reloads preserve it, and it also applies to managers initialized later.
 /// Events outside the frontend's projection continue through backend delivery.
-pub fn set_global_frontend_notification_ownership(owned: bool) {
-    GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP.store(owned, Ordering::Relaxed);
+pub fn set_global_frontend_notification_ownership() {
+    GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP.store(true, Ordering::Relaxed);
     if let Some(manager) = get_global_notification_manager() {
-        manager.frontend_owned_notifications.store(owned, Ordering::Relaxed);
+        manager.frontend_owned_notifications.store(true, Ordering::Relaxed);
     }
 }
 
@@ -100,16 +100,13 @@ pub async fn notify_tool_failure(tool_name: &str, error: &str, details: Option<&
     let event = NotificationEvent::ToolFailure {
         tool_name: tool_name.to_string(),
         error: error.to_string(),
-        details: details.map(|s| s.to_string()),
+        details: details.map(ToString::to_string),
     };
     send_global_notification(event).await
 }
 
 /// Convenience function to send a tool success notification
-pub async fn notify_tool_success(tool_name: &str, details: Option<&str>) -> Result<(), anyhow::Error> {
-    let event = NotificationEvent::ToolSuccess {
-        tool_name: tool_name.to_string(),
-        details: details.map(|s| s.to_string()),
-    };
+pub async fn notify_tool_success(tool_name: &str) -> Result<(), anyhow::Error> {
+    let event = NotificationEvent::ToolSuccess { tool_name: tool_name.to_string(), details: None };
     send_global_notification(event).await
 }

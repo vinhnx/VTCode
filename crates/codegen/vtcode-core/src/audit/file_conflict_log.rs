@@ -12,12 +12,12 @@ use vtcode_commons::VtCodePaths;
 /// Audit event emitted when a tracked file changes outside VT Code control.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileConflictAuditEvent {
-    pub timestamp: DateTime<Local>,
-    pub path: PathBuf,
-    pub reason: String,
-    pub file_exists: bool,
-    pub size_bytes: Option<u64>,
-    pub sha256: Option<String>,
+    pub(crate) timestamp: DateTime<Local>,
+    pub(crate) path: PathBuf,
+    pub(crate) reason: String,
+    pub(crate) file_exists: bool,
+    pub(crate) size_bytes: Option<u64>,
+    pub(crate) sha256: Option<String>,
 }
 
 /// JSONL audit logger for file-conflict events.
@@ -28,7 +28,7 @@ pub struct FileConflictAuditLog {
 
 impl FileConflictAuditLog {
     /// Create or open today's file-conflict audit log in the given directory.
-    pub fn new(audit_dir: PathBuf) -> Result<Self> {
+    pub(crate) fn new(audit_dir: PathBuf) -> Result<Self> {
         VtCodePaths::ensure_user_dir(&audit_dir).context(ERR_CREATE_AUDIT_DIR)?;
         prune_old_file_conflict_logs(&audit_dir, DEFAULT_MAX_AGE_DAYS);
 
@@ -37,7 +37,7 @@ impl FileConflictAuditLog {
         Ok(Self { writer: None, log_path })
     }
 
-    pub fn record(&mut self, event: &FileConflictAuditEvent) -> Result<()> {
+    pub(crate) fn record(&mut self, event: &FileConflictAuditEvent) -> Result<()> {
         use std::io::Write;
 
         let json = serde_json::to_string(event).context("Failed to serialize file conflict audit event")?;
@@ -45,10 +45,6 @@ impl FileConflictAuditLog {
         writeln!(writer, "{json}").context("Failed to write file conflict audit event")?;
         writer.flush().context("Failed to flush file conflict audit log")?;
         Ok(())
-    }
-
-    pub fn log_path(&self) -> &Path {
-        &self.log_path
     }
 
     fn writer_mut(&mut self) -> Result<&mut BufWriter<std::fs::File>> {
@@ -105,7 +101,7 @@ mod tests {
     fn defers_file_conflict_audit_log_creation_until_first_record() -> Result<()> {
         let dir = TempDir::new()?;
         let log = FileConflictAuditLog::new(dir.path().to_path_buf())?;
-        assert!(!log.log_path().exists());
+        assert!(!log.log_path.exists());
         Ok(())
     }
 

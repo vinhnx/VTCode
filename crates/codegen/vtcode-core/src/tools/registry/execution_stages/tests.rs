@@ -64,35 +64,24 @@ async fn names_resolve_registered_aliases_and_preserve_unknown_names() -> Result
     Ok(())
 }
 
+fn assert_mcp_route(route: ToolRoute, expected_provider: &str, expected_tool: &str) {
+    let ToolRoute::Mcp { tool, provider } = route else {
+        panic!("expected an MCP route, got {route:?}");
+    };
+    assert_eq!(provider.as_deref(), Some(expected_provider));
+    assert_eq!(tool, expected_tool);
+}
+
 #[tokio::test]
-async fn base_routes_distinguish_registered_pty_mcp_and_unknown_tools() -> Result<()> {
+async fn base_routes_distinguish_registered_mcp_and_unknown_tools() -> Result<()> {
     let workspace = TempDir::new()?;
     let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
     register_echo(&registry, json!({"type": "object"})).await?;
-    registry
-        .register_tool(ToolRegistration::new("stage_pty", CapabilityLevel::CodeSearch, true, echo_executor))
-        .await?;
-    let standard = registry.resolve_tool_route(ECHO_ALIAS);
-    assert!(standard.tool_exists);
-    assert!(!standard.needs_pty);
-    assert!(!standard.is_mcp);
-    assert!(standard.mcp_provider.is_none());
-    assert!(standard.mcp_tool_name.is_none());
-    let pty = registry.resolve_tool_route("stage_pty");
-    assert!(pty.tool_exists);
-    assert!(pty.needs_pty);
-    assert!(!pty.is_mcp);
-    let mcp = registry.resolve_tool_route("mcp::docs::lookup::nested");
-    assert!(mcp.tool_exists);
-    assert!(mcp.needs_pty);
-    assert!(mcp.is_mcp);
-    assert_eq!(mcp.mcp_provider.as_deref(), Some("docs"));
-    assert_eq!(mcp.mcp_tool_name.as_deref(), Some("lookup::nested"));
+    assert!(matches!(registry.resolve_tool_route(ECHO_ALIAS), ToolRoute::Local));
+    assert_mcp_route(registry.resolve_tool_route("mcp::docs::lookup::nested"), "docs", "lookup::nested");
     for name in ["unknown_stage_name", "mcp::docs::", "mcp::::lookup"] {
         let unknown = registry.resolve_tool_route(name);
-        assert!(!unknown.tool_exists, "{name}");
-        assert!(!unknown.needs_pty, "{name}");
-        assert!(!unknown.is_mcp, "{name}");
+        assert!(matches!(unknown, ToolRoute::Missing { lookup_error: None }), "{name}: {unknown:?}");
     }
     Ok(())
 }
@@ -102,22 +91,16 @@ async fn canonical_mcp_route_takes_precedence_over_registration_pty_metadata() -
     let workspace = TempDir::new()?;
     let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
     registry
-        .register_tool(ToolRegistration::new("mcp::docs::lookup", CapabilityLevel::CodeSearch, false, echo_executor))
+        .register_tool(ToolRegistration::new("mcp::docs::lookup", CapabilityLevel::CodeSearch, echo_executor))
         .await?;
-    let route = registry.resolve_tool_route("mcp::docs::lookup");
-    assert!(route.tool_exists);
-    assert!(route.needs_pty);
-    assert!(route.is_mcp);
-    assert_eq!(route.mcp_provider.as_deref(), Some("docs"));
-    assert_eq!(route.mcp_tool_name.as_deref(), Some("lookup"));
+    assert_mcp_route(registry.resolve_tool_route("mcp::docs::lookup"), "docs", "lookup");
     Ok(())
 }
 
 #[tokio::test]
 async fn legacy_handler_strips_preview_metadata_and_retains_alias_history() -> Result<()> {
     let workspace = TempDir::new()?;
-    let mut registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
-    registry.optimization_config.tool_registry.use_optimized_registry = true;
+    let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
     register_echo(
         &registry,
         json!({"type": "object", "properties": {"input": {"type": "string"}}, "additionalProperties": false}),
@@ -135,14 +118,8 @@ async fn legacy_handler_strips_preview_metadata_and_retains_alias_history() -> R
     }
     let records = registry.execution_history.get_recent_records(10);
     assert_eq!(records.len(), 2);
-    assert!(
-        records
-            .iter()
-            .all(|record| record.tool_name == ECHO_NAME && record.requested_name == ECHO_ALIAS)
-    );
+    assert!(records.iter().all(|record| record.tool_name == ECHO_NAME));
     assert!(records.iter().all(|record| record.args == json!({"input": "legacy"})));
-    assert!(registry.hot_tool_cache.read().peek(ECHO_NAME).is_some());
-    assert!(registry.hot_tool_cache.read().peek(ECHO_ALIAS).is_none());
     assert_eq!(args, json!({"input": "legacy", "max_output_tokens": 321}));
     Ok(())
 }
@@ -314,16 +291,9 @@ async fn discovery_without_client_or_remote_match_preserves_standard_and_unknown
                 })));
         }
         let standard = registry.resolve_execution_route(ECHO_ALIAS, ECHO_NAME).await;
-        assert!(standard.route.tool_exists);
-        assert!(!standard.route.is_mcp);
-        assert!(!standard.route.needs_pty);
-        assert!(standard.route.mcp_provider.is_none());
-        assert!(standard.route.mcp_tool_name.is_none());
-        assert!(standard.mcp_lookup_error.is_none());
+        assert!(matches!(standard, ToolRoute::Local), "{standard:?}");
         let unknown = registry.resolve_execution_route("missing_stage", "missing_stage").await;
-        assert!(!unknown.route.tool_exists);
-        assert!(!unknown.route.is_mcp);
-        assert!(unknown.mcp_lookup_error.is_none());
+        assert!(matches!(unknown, ToolRoute::Missing { lookup_error: None }), "{unknown:?}");
     }
     Ok(())
 }
@@ -335,16 +305,7 @@ async fn discovery_failure_retains_standard_route_and_public_execution() -> Resu
     register_echo(&registry, json!({"type": "object"})).await?;
     *registry.mcp_client.write() = Some(disconnected_client());
     let discovered = registry.resolve_execution_route(ECHO_ALIAS, ECHO_NAME).await;
-    assert!(discovered.route.tool_exists);
-    assert!(!discovered.route.is_mcp);
-    assert!(!discovered.route.needs_pty);
-    assert!(
-        discovered
-            .mcp_lookup_error
-            .unwrap()
-            .to_string()
-            .contains("No MCP providers are currently connected")
-    );
+    assert!(matches!(discovered, ToolRoute::Local), "{discovered:?}");
     let args = json!({"marker": "standard survives remote failure"});
     let result = registry.execute_tool_ref(ECHO_ALIAS, &args).await?;
     assert_eq!(result["received"], args);
@@ -360,9 +321,13 @@ async fn unknown_discovery_failure_preserves_error_payload_and_history() -> Resu
     registry
         .set_tool_policy("missing_stage", crate::tool_policy::ToolPolicy::Allow)
         .await?;
-    let discovered = registry.resolve_execution_route("missing_stage", "missing_stage").await;
-    assert!(!discovered.route.tool_exists);
-    let original_error = discovered.mcp_lookup_error.unwrap().to_string();
+    let ToolRoute::Missing { lookup_error: Some(lookup_error) } =
+        registry.resolve_execution_route("missing_stage", "missing_stage").await
+    else {
+        panic!("a failed lookup must be reported on the missing route");
+    };
+    let original_error = lookup_error.to_string();
+    assert!(original_error.contains("No MCP providers are currently connected"), "{original_error}");
     let args = json!({"marker": "unresolved remote"});
     let result = registry.execute_tool_ref("missing_stage", &args).await?;
     assert_eq!(result["error"]["error_type"], "ExecutionError");
@@ -375,7 +340,7 @@ async fn unknown_discovery_failure_preserves_error_payload_and_history() -> Resu
     );
     let history = registry.execution_history.get_recent_records(10);
     assert_eq!(history.len(), 1);
-    assert!(!history[0].success);
+    assert!(!history[0].is_success());
     assert_eq!(history[0].args, args);
     assert!(history[0].result.as_ref().unwrap_err().contains(&original_error));
     Ok(())
@@ -402,11 +367,6 @@ async fn canonical_mcp_route_skips_disconnected_discovery() -> Result<()> {
     let discovered = registry
         .resolve_execution_route("mcp_docs_lookup", "mcp::docs::lookup::nested")
         .await;
-    assert!(discovered.route.tool_exists);
-    assert!(discovered.route.is_mcp);
-    assert!(discovered.route.needs_pty);
-    assert_eq!(discovered.route.mcp_provider.as_deref(), Some("docs"));
-    assert_eq!(discovered.route.mcp_tool_name.as_deref(), Some("lookup::nested"));
-    assert!(discovered.mcp_lookup_error.is_none());
+    assert_mcp_route(discovered, "docs", "lookup::nested");
     Ok(())
 }

@@ -70,8 +70,7 @@ pub(crate) fn perform_queued_runtime_relaunch() {
     let attempts = relaunch_attempts(&argv, current_exe.as_deref(), pending.preference);
     let manual_command = attempts
         .first()
-        .map(format_manual_restart_command)
-        .unwrap_or_else(|| "vtcode".to_string());
+        .map_or_else(|| "vtcode".to_string(), format_manual_restart_command);
     let mut last_error: Option<String> = None;
     prepare_for_runtime_relaunch();
 

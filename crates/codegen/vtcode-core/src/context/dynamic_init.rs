@@ -9,27 +9,27 @@ use tokio::fs;
 use tracing::{debug, trace, warn};
 use vtcode_commons::fs::bound_file;
 
-use crate::exec::skill_manager::SKILLS_INDEX_READ_DIRECTIVE;
+use crate::exec::skills_index::SKILLS_INDEX_READ_DIRECTIVE;
 
 /// Directory structure for dynamic context discovery
 pub struct DynamicContextDirs {
     /// Root .vtcode directory
-    pub vtcode_dir: std::path::PathBuf,
+    pub(crate) vtcode_dir: std::path::PathBuf,
     /// Tool output spool directory
-    pub tool_outputs: std::path::PathBuf,
+    pub(crate) tool_outputs: std::path::PathBuf,
     /// Conversation history directory
-    pub history: std::path::PathBuf,
+    pub(crate) history: std::path::PathBuf,
     /// MCP tools directory
-    pub mcp_tools: std::path::PathBuf,
+    pub(crate) mcp_tools: std::path::PathBuf,
     /// Terminal sessions directory
-    pub terminals: std::path::PathBuf,
+    pub(crate) terminals: std::path::PathBuf,
     /// Skills directory
-    pub skills: std::path::PathBuf,
+    pub(crate) skills: std::path::PathBuf,
 }
 
 impl DynamicContextDirs {
     /// Create directory structure from workspace root
-    pub fn from_workspace(workspace: &Path) -> Self {
+    pub(crate) fn from_workspace(workspace: &Path) -> Self {
         let vtcode_dir = workspace.join(".vtcode");
         Self {
             tool_outputs: vtcode_dir.join("context").join("tool_outputs"),
@@ -42,7 +42,7 @@ impl DynamicContextDirs {
     }
 
     /// Get directories that should exist at startup.
-    pub fn startup_dirs(&self) -> Vec<&std::path::PathBuf> {
+    pub(crate) fn startup_dirs(&self) -> Vec<&std::path::PathBuf> {
         vec![&self.tool_outputs, &self.history, &self.terminals]
     }
 }
@@ -132,7 +132,7 @@ pub async fn initialize_dynamic_context(
     }
 
     if config.sync_terminals {
-        create_initial_terminals_index(&dirs.terminals).await;
+        create_initial_index(&dirs.terminals, TERMINALS_INDEX).await;
     }
 
     debug!(
@@ -158,7 +158,7 @@ pub async fn ensure_mcp_dynamic_context(workspace: &Path, config: &vtcode_config
         );
         return Ok(());
     }
-    create_initial_mcp_index(&dirs.mcp_tools).await;
+    create_initial_index(&dirs.mcp_tools, MCP_INDEX).await;
     Ok(())
 }
 
@@ -180,7 +180,7 @@ pub async fn ensure_skills_dynamic_context(
         );
         return Ok(());
     }
-    create_initial_skills_index(&dirs.skills).await;
+    create_initial_index(&dirs.skills, &skills_index()).await;
     Ok(())
 }
 
@@ -238,30 +238,7 @@ sync_skills = true
     .to_string()
 }
 
-/// Create initial skills index.md
-async fn create_initial_skills_index(skills_dir: &Path) {
-    let index_path = skills_dir.join("index.md");
-    if fs::try_exists(&index_path).await.unwrap_or(false) {
-        return;
-    }
-
-    let content = format!(
-        "# Skills Index\n\nThis file lists all available skills for dynamic discovery.\n{SKILLS_INDEX_READ_DIRECTIVE}*No skills available yet.*\n\nCreate skills using the `save_skill` tool.\n\n---\n*Generated automatically. Do not edit manually.*\n"
-    );
-
-    if let Err(e) = fs::write(&index_path, content).await {
-        warn!(error = %e, "Failed to create initial skills index");
-    }
-}
-
-/// Create initial terminals index.md
-async fn create_initial_terminals_index(terminals_dir: &Path) {
-    let index_path = terminals_dir.join("index.md");
-    if fs::try_exists(&index_path).await.unwrap_or(false) {
-        return;
-    }
-
-    let content = r#"# Terminal Sessions Index
+const TERMINALS_INDEX: &str = r#"# Terminal Sessions Index
 
 This file lists all active terminal sessions for dynamic discovery.
 Use `exec_command.cmd` with `sed`, `cat`, or `rg` on individual session files for full output.
@@ -272,19 +249,7 @@ Use `exec_command.cmd` with `sed`, `cat`, or `rg` on individual session files fo
 *Generated automatically. Do not edit manually.*
 "#;
 
-    if let Err(e) = fs::write(&index_path, content).await {
-        warn!(error = %e, "Failed to create initial terminals index");
-    }
-}
-
-/// Create initial MCP tools index.md
-async fn create_initial_mcp_index(mcp_tools_dir: &Path) {
-    let index_path = mcp_tools_dir.join("index.md");
-    if fs::try_exists(&index_path).await.unwrap_or(false) {
-        return;
-    }
-
-    let content = r#"# MCP Tools Index
+const MCP_INDEX: &str = r#"# MCP Tools Index
 
 This file lists all available MCP tools for dynamic discovery.
 Use `exec_command.cmd` with `sed`, `cat`, or `rg` on individual tool files for full schema details.
@@ -297,8 +262,20 @@ Configure MCP servers in `vtcode.toml` or `.mcp.json`.
 *Generated automatically. Do not edit manually.*
 "#;
 
-    if let Err(e) = fs::write(&index_path, content).await {
-        warn!(error = %e, "Failed to create initial MCP tools index");
+fn skills_index() -> String {
+    format!(
+        "# Skills Index\n\nThis file lists all available skills for dynamic discovery.\n{SKILLS_INDEX_READ_DIRECTIVE}*No skills available yet.*\n\nCreate skills using the `save_skill` tool.\n\n---\n*Generated automatically. Do not edit manually.*\n"
+    )
+}
+
+/// Write the first `index.md` of a dynamic context directory.
+async fn create_initial_index(directory: &Path, content: &str) {
+    let index_path = directory.join("index.md");
+    if fs::try_exists(&index_path).await.unwrap_or(false) {
+        return;
+    }
+    if let Err(error) = fs::write(&index_path, content).await {
+        warn!(%error, path = %index_path.display(), "Failed to create initial index");
     }
 }
 

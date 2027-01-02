@@ -85,7 +85,7 @@ impl IncrementalSystemPrompt {
     }
 
     /// Rebuild the prompt
-    pub(crate) async fn rebuild_prompt(
+    async fn rebuild_prompt(
         &self,
         base_system_prompt: &str,
         base_prompt_hash: u64,

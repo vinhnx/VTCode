@@ -126,7 +126,7 @@ pub(crate) use diff_paths::{
     is_generic_diff_review_label, is_pretruncated_diff_content, line_exceeds_wrap_safety_cap, parse_omitted_line_count,
     resolve_diff_review_path,
 };
-pub(crate) use notices::{HiddenLinesNoticeKind, hidden_lines_notice, hidden_lines_notice_with};
+pub(crate) use notices::{HiddenLinesNoticeKind, hidden_lines_notice};
 #[cfg(test)]
 pub(crate) use preview::collect_run_command_preview;
 pub(crate) use preview::{render_preview_line, render_run_command_preview, trim_to_tail};

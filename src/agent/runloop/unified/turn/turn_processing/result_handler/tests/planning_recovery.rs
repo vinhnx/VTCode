@@ -195,7 +195,7 @@ async fn planning_repeated_identical_failures_flag_and_vary_the_handoff() {
     let mut turn_modified_files = BTreeSet::new();
     advance_planning_recovery_to_tool_free_pass(&mut backing, &mut repeated_tool_attempts, &mut turn_modified_files)
         .await;
-    backing.turn_processing_context().plan_session.mark_budget_exhausted();
+    backing.turn_context().plan_session.mark_budget_exhausted();
 
     // Cycle 0: first tool-call-only synthesis → standard handoff.
     let first = drive_budget_exhausted_planning_cycle(
@@ -215,7 +215,7 @@ async fn planning_repeated_identical_failures_flag_and_vary_the_handoff() {
     // same way. The retry must carry a correction naming the last failure,
     // and the handoff must say the failure repeated instead of offering a
     // blind retry that cannot work.
-    backing.turn_processing_context().plan_session.begin_explicit_recovery_cycle();
+    backing.turn_context().plan_session.begin_explicit_recovery_cycle();
     let second = drive_budget_exhausted_planning_cycle(
         &mut backing,
         session_tool_call_only_facts(),
@@ -265,7 +265,7 @@ async fn planning_differing_failure_class_does_not_flag_repetition() {
     let mut turn_modified_files = BTreeSet::new();
     advance_planning_recovery_to_tool_free_pass(&mut backing, &mut repeated_tool_attempts, &mut turn_modified_files)
         .await;
-    backing.turn_processing_context().plan_session.mark_budget_exhausted();
+    backing.turn_context().plan_session.mark_budget_exhausted();
 
     let first = drive_budget_exhausted_planning_cycle(
         &mut backing,
@@ -280,7 +280,7 @@ async fn planning_differing_failure_class_does_not_flag_repetition() {
     // Asymmetric control: the retry fails differently (genuinely empty), so
     // the handoff must stay standard — the detector compares classes instead
     // of flagging every second-cycle failure.
-    backing.turn_processing_context().plan_session.begin_explicit_recovery_cycle();
+    backing.turn_context().plan_session.begin_explicit_recovery_cycle();
     let second = drive_budget_exhausted_planning_cycle(
         &mut backing,
         NoOutputFacts::default(),

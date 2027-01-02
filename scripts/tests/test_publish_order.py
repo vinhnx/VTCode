@@ -119,7 +119,6 @@ class PublishOrderTests(unittest.TestCase):
                     "--crates",
                     "vtcode-commons",
                     "vtcode-exec-events",
-                    "vtcode-diff",
                 ],
                 capture_output=True,
                 text=True,
@@ -129,7 +128,6 @@ class PublishOrderTests(unittest.TestCase):
         self.assertLess(
             order.index("vtcode-exec-events"), order.index("vtcode-commons")
         )
-        self.assertLess(order.index("vtcode-diff"), order.index("vtcode-commons"))
 
     def test_dependencies_are_reported_per_crate(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -155,7 +153,6 @@ class PublishOrderTests(unittest.TestCase):
             if line
         ]
         self.assertIn(("vtcode-commons", "vtcode-exec-events"), pairs)
-        self.assertIn(("vtcode-commons", "vtcode-diff"), pairs)
 
     def test_cycle_is_reported(self):
         metadata = {

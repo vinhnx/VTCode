@@ -87,7 +87,7 @@ fn restored_viewer_loads_and_displays_each_page(cx: &mut TestAppContext) {
         view.handle_backend_event(
             BackendEvent::SessionOutputResponse { request_id, result: Some(json!(page)), error: None },
             cx,
-        )
+        );
     });
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
@@ -152,7 +152,7 @@ fn restored_viewer_projects_metadata_split_across_loaded_pages(cx: &mut TestAppC
         view.handle_backend_event(
             BackendEvent::SessionOutputResponse { request_id, result: Some(json!(page)), error: None },
             cx,
-        )
+        );
     });
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
@@ -190,7 +190,7 @@ fn unavailable_live_spool_keeps_snapshot_and_reports_error(cx: &mut TestAppConte
                 error: Some("not found".into()),
             },
             cx,
-        )
+        );
     });
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {

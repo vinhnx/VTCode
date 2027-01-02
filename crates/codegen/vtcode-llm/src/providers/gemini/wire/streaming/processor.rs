@@ -20,16 +20,16 @@ pub use config::{ProgressCallback, StreamingConfig};
 
 /// Streaming processor for handling real-time responses from the Gemini API
 pub struct StreamingProcessor {
-    pub(super) config: StreamingConfig,
+    config: StreamingConfig,
     metrics: StreamingMetrics,
     current_event_data: String,
-    pub(super) progress_callback: Option<ProgressCallback>,
-    pub(super) warning_threshold: f32,
+    progress_callback: Option<ProgressCallback>,
+    warning_threshold: f32,
 }
 
 impl StreamingProcessor {
     /// Create a new streaming processor with default configuration
-    pub(crate) fn new() -> Self {
+    fn new() -> Self {
         Self {
             config: StreamingConfig::default(),
             metrics: StreamingMetrics::default(),
@@ -73,7 +73,6 @@ impl StreamingProcessor {
     where
         F: FnMut(&str) -> Result<(), StreamingError>,
     {
-        self.metrics.request_start_time = Some(Instant::now());
         self.metrics.total_requests += 1;
         self.current_event_data.clear();
 
@@ -89,14 +88,12 @@ impl StreamingProcessor {
         let request_start = Instant::now();
 
         // Wait for the first chunk with a longer timeout
-        let first_chunk_start = Instant::now();
         let first_chunk_result = timeout(self.config.first_chunk_timeout, stream.next()).await;
 
         match first_chunk_result {
             Ok(Some(Ok(bytes))) => {
-                self.metrics.first_chunk_time = Some(Instant::now());
                 self.metrics.total_bytes += bytes.len();
-                self.report_progress(first_chunk_start, request_start);
+                self.report_progress();
 
                 // Process the first chunk
                 buffer.push_str(&decoder.push(&bytes));
@@ -120,7 +117,7 @@ impl StreamingProcessor {
             }
             Err(_) => {
                 self.metrics.error_count += 1;
-                self.report_progress(first_chunk_start, request_start);
+                self.report_progress();
                 return Err(StreamingError::TimeoutError {
                     operation: "first_chunk".to_owned(),
                     duration: self.config.first_chunk_timeout,
@@ -148,7 +145,7 @@ impl StreamingProcessor {
                 Ok(None) => break,
                 Err(_) => {
                     self.metrics.error_count += 1;
-                    self.report_progress_at_timeout(elapsed);
+                    self.report_progress_at_timeout();
                     let total_exhausted = has_total_limit && elapsed >= self.config.total_timeout;
                     return Err(if total_exhausted {
                         StreamingError::TimeoutError {
@@ -167,7 +164,7 @@ impl StreamingProcessor {
             if has_total_limit {
                 if elapsed > self.config.total_timeout {
                     self.metrics.error_count += 1;
-                    self.report_progress_at_timeout(elapsed);
+                    self.report_progress_at_timeout();
                     return Err(StreamingError::TimeoutError {
                         operation: "streaming".to_owned(),
                         duration: elapsed,
@@ -195,7 +192,7 @@ impl StreamingProcessor {
                 }
                 Err(e) => {
                     self.metrics.error_count += 1;
-                    self.report_progress_at_timeout(elapsed);
+                    self.report_progress_at_timeout();
                     return Err(StreamingError::NetworkError {
                         message: format!("Failed to read chunk: {e}"),
                         is_retryable: true,
@@ -503,10 +500,8 @@ impl StreamingProcessor {
                     // Function calls are handled separately in the tool execution flow
                     _has_valid_content = true;
                 }
-                Part::FunctionResponse { .. } => {
-                    _has_valid_content = true;
-                }
-                Part::ToolCall { .. }
+                Part::FunctionResponse { .. }
+                | Part::ToolCall { .. }
                 | Part::ToolResponse { .. }
                 | Part::ExecutableCode { .. }
                 | Part::CodeExecutionResult { .. } => {
@@ -598,7 +593,7 @@ impl StreamingProcessor {
                     }
                 }
 
-                if let Some(text_value) = map.remove("text").and_then(|v| v.as_str().map(|s| s.to_owned()))
+                if let Some(text_value) = map.remove("text").and_then(|v| v.as_str().map(|item| item.to_owned()))
                     && !text_value.trim().is_empty()
                 {
                     on_chunk(&text_value)?;

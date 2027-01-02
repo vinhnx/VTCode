@@ -32,7 +32,7 @@ impl MergeGatewayProvider {
                 let response_value = data.get("response").cloned().unwrap_or_else(|| data.clone());
                 let response = Self::parse_native_response_payload(response_value, state.model.clone())?;
                 state.native_snapshot = None;
-                events.extend(state.apply_native_snapshot(response)?);
+                events.extend(state.apply_native_snapshot(response));
                 state.done = true;
             }
             return Ok(events);
@@ -63,16 +63,16 @@ impl MergeGatewayProvider {
 
                 if event_name == "response.done" {
                     state.native_snapshot = None;
-                    events.extend(state.apply_native_snapshot(response)?);
+                    events.extend(state.apply_native_snapshot(response));
                     state.done = true;
                 } else {
                     if let Some(previous) = state.native_snapshot.take() {
                         if Self::native_snapshots_are_cumulative(&previous, &response) {
                             if !state.native_snapshot_streaming {
-                                events.extend(state.apply_native_snapshot(previous)?);
+                                events.extend(state.apply_native_snapshot(previous));
                                 state.native_snapshot_streaming = true;
                             }
-                            events.extend(state.apply_native_snapshot(response.clone())?);
+                            events.extend(state.apply_native_snapshot(response.clone()));
                         } else if state.native_snapshot_streaming {
                             // A provider replacement cannot retract already-emitted
                             // deltas, but it must not leak the old snapshot into the
@@ -104,12 +104,12 @@ impl MergeGatewayProvider {
             }
             "response.function_call_arguments.delta" => {
                 if let Some((call_id, name, fragment)) = Self::stream_tool_arguments(&data) {
-                    events.extend(state.record_tool_arguments(call_id, name, fragment, false)?);
+                    events.extend(state.record_tool_arguments(call_id, name, fragment, false));
                 }
             }
             "response.function_call_arguments.done" => {
                 if let Some((call_id, name, fragment)) = Self::stream_tool_arguments(&data) {
-                    events.extend(state.record_tool_arguments(call_id, name, fragment, true)?);
+                    events.extend(state.record_tool_arguments(call_id, name, fragment, true));
                 }
             }
             "response.usage" => {

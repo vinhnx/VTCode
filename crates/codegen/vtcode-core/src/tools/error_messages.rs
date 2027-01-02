@@ -7,28 +7,23 @@
 /// defined but never referenced by tool implementations have been removed.
 pub mod agent_execution {
     /// Marker used when planning workflow blocks a mutating tool call.
-    pub const PLANNING_DENIED_CONTEXT: &str = "tool denied by planning workflow";
+    pub(crate) const PLANNING_DENIED_CONTEXT: &str = "tool denied by planning workflow";
     /// Prefix for loop detection failures. Classify a failure with
     /// [`is_loop_detection_block_message`], which matches the whole generated
     /// shape, rather than searching for this prefix inside arbitrary text.
-    pub const LOOP_DETECTION_PREFIX: &str = "Loop detection";
+    pub(crate) const LOOP_DETECTION_PREFIX: &str = "Loop detection";
     const LOOP_BLOCK_TOOL_OPEN: &str = ": Tool '";
     const LOOP_BLOCK_CALLED: &str = "' has been called ";
     const LOOP_BLOCK_BLOCKED: &str = " times with identical parameters and is now blocked.";
     /// Canonical line stating the consequence of a loop detection block.
-    pub const LOOP_RETRY_BLOCKED_LINE: &str =
+    pub(crate) const LOOP_RETRY_BLOCKED_LINE: &str =
         "The call was not executed, and repeating it with the same parameters will be blocked again.";
-
-    /// Build the canonical Planning workflow denial message.
-    pub fn planning_workflow_denial_message(tool_name: &str) -> String {
-        planning_workflow_denial_message_with_detail(tool_name, None)
-    }
 
     /// Planning denial naming the rejected shell segment, so the model fixes
     /// the actual cause instead of guessing (an unquoted glob read as
     /// "redirections are blocked", session 20261023T163309Z).
-    pub fn planning_workflow_denial_message_with_detail(tool_name: &str, rejected: Option<&str>) -> String {
-        let rejected = rejected.map(|detail| format!("Rejected: {detail}\n\n")).unwrap_or_default();
+    pub(crate) fn planning_workflow_denial_message_with_detail(tool_name: &str, rejected: Option<&str>) -> String {
+        let rejected = rejected.map_or_default(|detail| format!("Rejected: {detail}\n\n"));
         format!(
             "Tool '{tool_name}' execution failed: tool denied by planning workflow\n\n{rejected}\
              This call is not a recognized read-only planning action, so it is blocked during planning.\n\n\
@@ -47,7 +42,7 @@ pub mod agent_execution {
 
     /// Refusal for a command call in an inspection-only session such as
     /// `vtcode review`. Names the cause and the shapes that do work.
-    pub fn inspection_denial_message(tool_name: &str, reason: &str) -> String {
+    pub(crate) fn inspection_denial_message(tool_name: &str, reason: &str) -> String {
         format!(
             "Tool '{tool_name}' was not run: this session allows read-only inspection only, and {reason}.\n\n\
              Allowed: `git diff`, `git show`, `git log`, `git status`, `gh pr view`, `gh pr diff`, `rg`, `ls`, `cat`, \
@@ -57,21 +52,14 @@ pub mod agent_execution {
     }
 
     /// Build the canonical loop-detection block message.
-    pub fn loop_detection_block_message(tool_name: &str, repeat_count: u64, original_error: Option<&str>) -> String {
-        let mut message = format!(
+    pub fn loop_detection_block_message(tool_name: &str, repeat_count: u64) -> String {
+        format!(
             "{LOOP_DETECTION_PREFIX}{LOOP_BLOCK_TOOL_OPEN}{tool_name}{LOOP_BLOCK_CALLED}{repeat_count}{LOOP_BLOCK_BLOCKED}\n\n\
              {LOOP_RETRY_BLOCKED_LINE}\n\n\
              If you need the result from this tool:\n\
              1. Check if you already have the result from a previous successful call in your conversation history\n\
              2. If not available, use a different approach or modify your request"
-        );
-
-        if let Some(error) = original_error {
-            message.push_str("\n\nOriginal error: ");
-            message.push_str(error);
-        }
-
-        message
+        )
     }
 
     /// Whether `message` is a block message built by
@@ -125,10 +113,10 @@ pub mod agent_execution {
 }
 
 /// Skill management error messages
-pub mod skill_ops {
+pub(crate) mod skill_ops {
 
     /// Build a formatted "skill not found" error message.
-    pub fn skill_not_found_error(name: &str) -> anyhow::Error {
+    pub(crate) fn skill_not_found_error(name: &str) -> anyhow::Error {
         anyhow::anyhow!("Skill '{name}' not found")
     }
 }
@@ -136,40 +124,6 @@ pub mod skill_ops {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn internal_unified_tool_name(suffix: &str) -> String {
-        format!("unified_{suffix}")
-    }
-
-    #[test]
-    fn test_agent_execution_message_helpers() {
-        let planning_msg = agent_execution::planning_workflow_denial_message("write_file");
-        assert!(agent_execution::is_planning_active_denial(&planning_msg));
-        assert!(planning_msg.contains("blocked during planning"));
-        assert!(planning_msg.contains("cargo check"));
-        assert!(planning_msg.contains("exec_command"));
-        assert!(planning_msg.contains("apply_patch"));
-        assert!(planning_msg.contains("Planning shell shapes"));
-        assert!(planning_msg.contains("rg --files"));
-        // The shapes line must match the readonly classifier: `;`, `||`,
-        // and `2>&1` are admitted, so the message must teach batching with
-        // them instead of banning them (session-vtcode-20261111T131103Z:
-        // the old wording pushed single-command calls and burned the
-        // 61-loop planning budget on micro-reads).
-        assert!(planning_msg.contains("batch reads with `&&`, `;`, or `||`"));
-        assert!(planning_msg.contains("`2>&1` and `2>/dev/null` stderr plumbing is allowed"));
-        assert!(!planning_msg.contains(&internal_unified_tool_name("file")));
-        assert!(!planning_msg.contains(&internal_unified_tool_name("exec")));
-        assert!(!planning_msg.contains(&internal_unified_tool_name("search")));
-        assert!(!planning_msg.contains(&format!("/{}", "mode")));
-        assert!(!planning_msg.contains("DO NOT retry this tool or use /plan off"));
-
-        let loop_msg = agent_execution::loop_detection_block_message("read_file", 3, Some("base error"));
-        assert!(loop_msg.starts_with(agent_execution::LOOP_DETECTION_PREFIX));
-        assert!(loop_msg.contains(agent_execution::LOOP_RETRY_BLOCKED_LINE));
-        assert!(loop_msg.contains("Original error: base error"));
-        assert!(agent_execution::is_loop_detection_block_message(&loop_msg));
-    }
 
     #[test]
     fn backtick_rejection_names_the_single_quote_remedy() {
@@ -199,7 +153,7 @@ mod tests {
     fn loop_detection_classification_ignores_prose_mentions() {
         use agent_execution::is_loop_detection_block_message;
 
-        let generated = agent_execution::loop_detection_block_message("mcp::fs::read", 12, None);
+        let generated = agent_execution::loop_detection_block_message("mcp::fs::read", 12);
         assert!(is_loop_detection_block_message(&generated));
 
         for message in [
@@ -211,6 +165,31 @@ mod tests {
             "LOOP DETECTION: Tool 'x' has been called 3 times with identical parameters and is now blocked.",
         ] {
             assert!(!is_loop_detection_block_message(message), "{message:?}");
+        }
+    }
+
+    #[test]
+    fn planning_denial_teaches_the_shapes_the_readonly_classifier_admits() {
+        let message = agent_execution::planning_workflow_denial_message_with_detail("write_file", None);
+        assert!(agent_execution::is_planning_active_denial(&message));
+        assert!(!agent_execution::is_planning_active_denial("Missing required argument: cmd"));
+
+        for taught in [
+            "blocked during planning",
+            "cargo check",
+            "exec_command",
+            "apply_patch",
+            "Planning shell shapes",
+            "rg --files",
+            // The classifier admits these, so banning them would push the
+            // model into single-command calls that burn the planning budget.
+            "batch reads with `&&`, `;`, or `||`",
+            "`2>&1` and `2>/dev/null` stderr plumbing is allowed",
+        ] {
+            assert!(message.contains(taught), "{taught:?} missing from {message}");
+        }
+        for internal in ["unified_file", "unified_exec", "unified_search", "/mode", "/plan off"] {
+            assert!(!message.contains(internal), "{internal:?} leaked into {message}");
         }
     }
 }

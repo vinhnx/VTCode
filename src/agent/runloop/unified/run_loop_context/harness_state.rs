@@ -285,7 +285,7 @@ impl HarnessTurnState {
     ) -> String {
         // Retain diagnostics for archived/legacy markers without letting
         // them hide new output or revoke the current tool catalog.
-        self.observe_upstream_preview_budget_exhaustion(tool_call_id, &content, budget_bytes);
+        self.observe_upstream_preview_budget_exhaustion(tool_call_id, &content);
         self.bound_model_visible_tool_preview_inner(Some(tool_call_id), tool_name, content, budget_bytes)
     }
 
@@ -338,12 +338,7 @@ impl HarnessTurnState {
     /// Recognize archived exhaustion markers for diagnostic compatibility.
     /// These markers never gate calls, hide fresh results, or arm recovery.
     /// Call identity keeps response replacements from inflating diagnostics.
-    pub(crate) fn observe_upstream_preview_budget_exhaustion(
-        &mut self,
-        tool_call_id: &str,
-        content: &str,
-        _budget_bytes: usize,
-    ) -> bool {
+    pub(crate) fn observe_upstream_preview_budget_exhaustion(&mut self, tool_call_id: &str, content: &str) -> bool {
         // Registry responses are already bounded. Refuse to parse an
         // oversized marker candidate here so arbitrary local/MCP output cannot
         // force a second unbounded JSON parse before the local limiter runs.

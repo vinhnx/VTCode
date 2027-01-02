@@ -114,7 +114,7 @@ async fn spooled_exec_output_keeps_transcript_at_reference_only() {
     let transcript_lines = transcript::snapshot();
     let transcript_text = transcript_lines.join("\n");
     let stripped_text = vtcode_core::utils::ansi_parser::strip_ansi(&transcript_text);
-    assert!(stripped_text.contains("Large output was spooled to"), "Transcript: {stripped_text:?}");
+    assert!(stripped_text.contains("Ran cargo check"), "Transcript: {stripped_text:?}");
     assert!(!stripped_text.contains("preview text that should stay out of transcript persistence"));
 
     transcript::clear();

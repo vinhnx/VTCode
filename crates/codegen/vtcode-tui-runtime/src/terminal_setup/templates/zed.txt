@@ -1,0 +1,21 @@
+Zed Terminal Manual Setup:
+Open the command palette and run zed: open keymap.
+Add the object below to the existing keymap array, separating entries with a comma.
+Keep your existing bindings. VT Code does not write or back up Zed files.
+
+// Multiline input: Shift+Enter
+{
+  "context": "Terminal",
+  "bindings": {
+    "shift-enter": ["terminal::SendText", "\n"]
+  }
+}
+
+// Copy/paste: Built-in to Zed, no custom config needed
+
+// Shell integration: Not supported
+
+// Theme: configure separately in Zed settings
+
+// System notifications: Not supported in Zed terminal
+// Use Zed's notification system instead

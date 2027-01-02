@@ -16,20 +16,7 @@ fn code_search_loop_identity_normalises_query_filters_and_limit() {
     // With MIN_READONLY_IDENTICAL_LIMIT=2, two successful calls with the
     // same limit-insensitive loop identity are enough to trigger detection.
     for _ in 0..2 {
-        history.add_record(ToolExecutionRecord::success(
-            tools::CODE_SEARCH.to_string(),
-            tools::CODE_SEARCH.to_string(),
-            false,
-            None,
-            args.clone(),
-            json!({"query": "exec_only_policy", "filters": {}, "results": [], "returned": 0, "truncated": false, "hints": []}),
-            make_snapshot(),
-            None,
-            None,
-            None,
-            None,
-            false,
-        ));
+        history.add_record(ToolExecutionRecord::new(tools::CODE_SEARCH.to_string(), args.clone(), Ok(json!({"query": "exec_only_policy", "filters": {}, "results": [], "returned": 0, "truncated": false, "hints": []}))));
     }
 
     let mut equivalent_args = args.clone();
@@ -41,25 +28,11 @@ fn code_search_loop_identity_normalises_query_filters_and_limit() {
     );
 
     // A third loop-equivalent call increases the repeat count.
-    history.add_record(ToolExecutionRecord::success(
-        tools::CODE_SEARCH.to_string(),
-        tools::CODE_SEARCH.to_string(),
-        false,
-        None,
-        args.clone(),
-        json!({"query": "exec_only_policy", "filters": {}, "results": [], "returned": 0, "truncated": false, "hints": []}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
-    ));
+    history.add_record(ToolExecutionRecord::new(tools::CODE_SEARCH.to_string(), args.clone(), Ok(json!({"query": "exec_only_policy", "filters": {}, "results": [], "returned": 0, "truncated": false, "hints": []}))));
 
     let loop_result = history.detect_loop(tools::CODE_SEARCH, &args);
     assert!(loop_result.detected);
     assert_eq!(loop_result.repeat_count, 3);
-    assert_eq!(loop_result.tool_name, tools::CODE_SEARCH);
 
     for changed in ["query", "path", "file_types", "result_types"] {
         let mut changed_args = args.clone();
@@ -79,19 +52,10 @@ fn code_search_replay_matches_omitted_path_and_default_limit() {
     let cached_args = json!({"query": "ToolRegistry"});
     let cached_result = json!({"results": ["cached default search"]});
 
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::CODE_SEARCH.to_string(),
-        tools::CODE_SEARCH.to_string(),
-        false,
-        None,
         cached_args,
-        cached_result.clone(),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(cached_result.clone()),
     ));
 
     let replayed = history.find_recent_successful_by_read_target(
@@ -106,19 +70,10 @@ fn code_search_replay_matches_omitted_path_and_default_limit() {
 fn code_search_replay_separates_different_effective_limits() {
     let history = ToolExecutionHistory::new(10);
 
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::CODE_SEARCH.to_string(),
-        tools::CODE_SEARCH.to_string(),
-        false,
-        None,
         json!({"query": "ToolRegistry", "max_results": 1}),
-        json!({"results": ["limited search"]}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"results": ["limited search"]})),
     ));
 
     let replayed = history.find_recent_successful_by_read_target(
@@ -135,35 +90,17 @@ fn code_search_replay_stops_after_in_scope_mutation_but_survives_unrelated_edit(
     let cached_result = json!({"results": ["cached Widget"]});
     let history_with_mutation = |mutation_path: &str| {
         let history = ToolExecutionHistory::new(10);
-        history.add_record(ToolExecutionRecord::success(
+        history.add_record(ToolExecutionRecord::new(
             tools::CODE_SEARCH.to_string(),
-            tools::CODE_SEARCH.to_string(),
-            false,
-            None,
             search_args.clone(),
-            cached_result.clone(),
-            make_snapshot(),
-            None,
-            None,
-            None,
-            None,
-            false,
+            Ok(cached_result.clone()),
         ));
-        history.add_record(ToolExecutionRecord::success(
+        history.add_record(ToolExecutionRecord::new(
             tools::APPLY_PATCH.to_string(),
-            tools::APPLY_PATCH.to_string(),
-            false,
-            None,
             json!({"input": format!(
                 "*** Begin Patch\n*** Update File: {mutation_path}\n@@\n-Widget\n+Gadget\n*** End Patch\n"
             )}),
-            json!({"success": true}),
-            make_snapshot(),
-            None,
-            None,
-            None,
-            None,
-            false,
+            Ok(json!({"success": true})),
         ));
         history
     };
@@ -187,33 +124,15 @@ fn code_search_replay_stops_after_in_scope_mutation_but_survives_unrelated_edit(
 fn code_search_replay_stops_after_successful_pathless_command_mutation() {
     let history = ToolExecutionHistory::new(10);
     let search_args = json!({"query": "Widget", "path": "src"});
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::CODE_SEARCH.to_string(),
-        tools::CODE_SEARCH.to_string(),
-        false,
-        None,
         search_args.clone(),
-        json!({"results": ["cached Widget"]}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"results": ["cached Widget"]})),
     ));
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::EXEC_COMMAND.to_string(),
-        tools::EXEC_COMMAND.to_string(),
-        false,
-        None,
         json!({"cmd": "sed -i 's/Widget/Gadget/' src/widget.rs"}),
-        json!({"exit_code": 0}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"exit_code": 0})),
     ));
 
     assert!(
@@ -227,33 +146,15 @@ fn code_search_replay_stops_after_successful_pathless_command_mutation() {
 fn code_search_replay_stops_after_move_into_searched_scope() {
     let history = ToolExecutionHistory::new(10);
     let search_args = json!({"query": "Widget", "path": "src"});
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::CODE_SEARCH.to_string(),
-        tools::CODE_SEARCH.to_string(),
-        false,
-        None,
         search_args.clone(),
-        json!({"results": []}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"results": []})),
     ));
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::MOVE_FILE.to_string(),
-        tools::MOVE_FILE.to_string(),
-        false,
-        None,
         json!({"path": "staging/widget.rs", "destination": "src/widget.rs"}),
-        json!({"success": true}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"success": true})),
     ));
 
     assert!(
@@ -272,36 +173,18 @@ fn code_search_replay_recovers_both_paths_from_base64_public_move_patch() {
     let old_search = json!({"query": "Widget", "path": "src/old.rs"});
     let new_search = json!({"query": "Widget", "path": "src/new.rs"});
     for args in [&old_search, &new_search] {
-        history.add_record(ToolExecutionRecord::success(
+        history.add_record(ToolExecutionRecord::new(
             tools::CODE_SEARCH.to_string(),
-            tools::CODE_SEARCH.to_string(),
-            false,
-            None,
             args.clone(),
-            json!({"results": ["cached"]}),
-            make_snapshot(),
-            None,
-            None,
-            None,
-            None,
-            false,
+            Ok(json!({"results": ["cached"]})),
         ));
     }
     let patch =
         "*** Begin Patch\n*** Update File: src/old.rs\n*** Move to: src/new.rs\n@@\n-Widget\n+Gadget\n*** End Patch\n";
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::APPLY_PATCH.to_string(),
-        tools::APPLY_PATCH.to_string(),
-        false,
-        None,
         json!({"patch": format!("base64:{}", BASE64.encode(patch))}),
-        json!({"success": true}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"success": true})),
     ));
 
     for args in [&old_search, &new_search] {

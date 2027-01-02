@@ -6,15 +6,12 @@ use serde_json::json;
 type TestResult = Result<()>;
 
 fn listed_session_ids(listed: &Value) -> Vec<&str> {
-    listed["sessions"]
-        .as_array()
-        .map(|sessions| {
-            sessions
-                .iter()
-                .filter_map(|s| s.get("session_id").and_then(Value::as_str))
-                .collect()
-        })
-        .unwrap_or_default()
+    listed["sessions"].as_array().map_or_default(|sessions| {
+        sessions
+            .iter()
+            .filter_map(|s| s.get("session_id").and_then(Value::as_str))
+            .collect()
+    })
 }
 
 /// A registry bound to `session` over a shared workspace tempdir, with a live

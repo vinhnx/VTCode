@@ -163,7 +163,7 @@ fn memory_tool_uses_anthropic_native_definition_when_visible() {
 #[test]
 fn apply_patch_uses_special_tool_when_supported() {
     let registration = registration(tools::APPLY_PATCH)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("Apply patch")
         .with_parameter_schema(apply_patch_parameters())
         .with_behavior(ToolBehavior::apply_patch(ToolMutationModel::Mutating, false, true));
@@ -182,7 +182,7 @@ fn apply_patch_uses_special_tool_when_supported() {
 #[test]
 fn apply_patch_falls_back_to_function_tool_when_unsupported() {
     let registration = registration(tools::APPLY_PATCH)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("Apply patch")
         .with_parameter_schema(apply_patch_parameters())
         .with_behavior(ToolBehavior::apply_patch(ToolMutationModel::Mutating, false, true));
@@ -201,7 +201,7 @@ fn apply_patch_falls_back_to_function_tool_when_unsupported() {
 #[test]
 fn apply_patch_stays_eager_for_json_and_native_models_under_deferral() {
     let patch = registration(tools::APPLY_PATCH)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("Apply patch")
         .with_parameter_schema(apply_patch_parameters())
         .with_behavior(ToolBehavior::apply_patch(ToolMutationModel::Mutating, false, true));
@@ -269,15 +269,4 @@ fn only_the_read_only_child_surface_exposes_read_tools() {
             }
         }
     }
-}
-#[test]
-fn parallel_support_comes_from_behavior_metadata() {
-    let registration = registration("parallel_catalog_tool")
-        .with_description("parallel-safe test tool")
-        .with_parameter_schema(empty_object_schema())
-        .with_behavior(ToolBehavior::function(ToolMutationModel::ReadOnly, true, false));
-
-    let catalog = SessionToolCatalog::rebuild_from_registrations(vec![registration]);
-    assert_eq!(catalog.entries().len(), 1);
-    assert!(catalog.entries()[0].supports_parallel_tool_calls);
 }

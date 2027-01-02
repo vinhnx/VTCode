@@ -25,14 +25,14 @@ async fn openai_stale_previous_response_retry_is_disabled() {
 
     let mut backing = TestTurnProcessingBacking::new().await;
     let prior_messages = vec![uni::Message::user("hello".to_string())];
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(provider);
     ctx.working_history.extend(prior_messages.clone());
     ctx.working_history.push(uni::Message::user("continue".to_string()));
     ctx.session_stats
         .set_previous_response_chain("openai", "noop-model", Some("resp_123"), &prior_messages);
 
-    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None).await;
+    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await;
 
     assert!(result.is_err(), "stale OpenAI chain should not be retried");
     assert_eq!(
@@ -72,11 +72,11 @@ async fn llm_misconfiguration_does_not_retry_network_category() {
     );
 
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(provider);
     ctx.working_history.push(uni::Message::user("continue".to_string()));
 
-    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None).await;
+    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await;
 
     assert!(result.is_err(), "an invalid endpoint must fail before a provider retry");
 }
@@ -108,11 +108,11 @@ async fn llm_metadata_misconfiguration_does_not_retry_generic_provider_failure()
     );
 
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(provider);
     ctx.working_history.push(uni::Message::user("continue".to_string()));
 
-    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None).await;
+    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await;
 
     assert!(result.is_err(), "provider metadata must block a retryable HTTP classification");
     assert_eq!(recorded_previous_response_ids.lock().expect("provider calls").len(), 1);

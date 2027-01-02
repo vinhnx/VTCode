@@ -127,7 +127,7 @@ fn column_count(width: u16) -> usize {
 }
 
 /// Rows the whole table needs at `width`, plus the hint row.
-pub(super) fn help_rows(width: u16) -> usize {
+fn help_rows(width: u16) -> usize {
     let columns = column_count(width);
     let bindings: usize = HELP_GROUPS.iter().map(|group| group.bindings.len().div_ceil(columns)).sum();
     // One title per group and one blank row between groups.

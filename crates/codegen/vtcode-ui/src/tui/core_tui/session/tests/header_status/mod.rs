@@ -9,40 +9,41 @@ pub(super) use std::time::Instant;
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
-fn fresh_session() -> Session {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+fn fresh_session() -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.hide_header = false;
     session
 }
 
-fn header_line_text(session: &mut Session) -> String {
+fn header_line_text(session: &mut AppSession) -> String {
     let lines = session.header_lines();
     assert_eq!(lines.len(), 1, "expected single-line header");
     lines[0].spans.iter().map(|span| span.content.clone().into_owned()).collect()
 }
 
-fn assert_header_contains_badge(session: &mut Session, badge_text: &str) {
+fn assert_header_contains_badge(session: &mut AppSession, badge_text: &str) {
     let text = header_line_text(session);
     assert!(text.contains(badge_text), "header should contain badge '{badge_text}', got: {text}");
 }
 
-fn setup_shimmer_session(session: &mut Session, left_status: &str) {
+fn setup_shimmer_session(session: &mut AppSession, left_status: &str) {
     session.handle_command(InlineCommand::SetInputStatus { left: Some(left_status.to_string()), right: None });
 }
 
-fn clear_shimmer_session(session: &mut Session) {
+fn clear_shimmer_session(session: &mut AppSession) {
     session.handle_command(InlineCommand::SetInputStatus { left: None, right: None });
 }
 
-fn input_data(session: &mut Session) -> input::InputWidgetData {
+fn input_data(session: &mut AppSession) -> input::InputWidgetData {
     session.build_input_widget_data(VIEW_WIDTH, 1)
 }
 
-fn session_with_highlights(highlights: Vec<InlineHeaderHighlight>) -> Session {
+fn session_with_highlights(highlights: Vec<InlineHeaderHighlight>) -> AppSession {
     let mut session = fresh_session();
     session.header_context.highlights = highlights;
     session.input_manager.set_content("notes".to_string());
-    session.input_manager.set_cursor(session.input_manager.content().len());
+    let end = session.input_manager.content().len();
+    session.input_manager.set_cursor(end);
     session
 }
 

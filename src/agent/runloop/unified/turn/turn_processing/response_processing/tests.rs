@@ -20,8 +20,7 @@ fn attempted_draft_detection_preserves_questions_native_tools_and_execution_pros
             )]);
         }
         let mut renderer = AnsiRenderer::stdout();
-        let result =
-            process_llm_response(&response, &mut renderer, 0, planning, false, false, true, None, None).unwrap();
+        let result = process_llm_response(&response, &mut renderer, 0, planning, false, false, true, None).unwrap();
         if native_tools {
             let TurnProcessingResult::ToolCalls { tool_calls, .. } = result else {
                 panic!("native inspection must be preserved");
@@ -123,20 +122,13 @@ fn extract_interview_questions_from_bullets() {
 fn process_llm_response_turns_questions_into_tool_call() {
     let response = LLMResponse {
         content: Some("1. First question?\n2. Second question?".to_string()),
-        tool_calls: None,
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, true, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, true, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -176,7 +168,7 @@ fn process_llm_response_captures_completion_tokens_without_content() {
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, false, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, false, None)
         .expect("processing should succeed");
 
     let TurnProcessingResult::Empty { facts } = result else {
@@ -196,7 +188,6 @@ fn process_llm_response_captures_dropped_tool_calls_and_keeps_reasoning() {
     // that text inside `<thinking>` tags on the wire.
     let plan_body = "## Summary\nPlan to change the parser.\n## Implementation Steps\n1. Edit the parser -> files: [src/a.rs] -> verify: [cargo check]";
     let response = LLMResponse {
-        content: None,
         reasoning: Some(format!("<thinking>{plan_body}</thinking>")),
         tool_calls: Some(vec![ToolCall::function(
             "call_1".to_string(),
@@ -208,7 +199,7 @@ fn process_llm_response_captures_dropped_tool_calls_and_keeps_reasoning() {
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, false, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, false, None)
         .expect("processing should succeed");
 
     let TurnProcessingResult::Empty { facts } = result else {
@@ -226,7 +217,7 @@ fn process_llm_response_total_absence_captures_no_evidence() {
     let response = LLMResponse::default();
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, false, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, false, None)
         .expect("processing should succeed");
 
     let TurnProcessingResult::Empty { facts } = result else {
@@ -250,7 +241,7 @@ fn process_llm_response_ends_refused_turn_with_category_and_explanation() {
     let response = refusal_response(Some("Sure, here is"), Some(vec![detail]));
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, true, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, true, true, true, None)
         .expect("processing should succeed");
 
     let TurnProcessingResult::Refusal { reason } = result else {
@@ -270,7 +261,7 @@ fn process_llm_response_uses_refusal_content_when_stop_details_are_absent() {
     let response = refusal_response(Some("  I can't help with that.  "), None);
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, true, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, true, true, true, None)
         .expect("processing should succeed");
 
     let TurnProcessingResult::Refusal { reason } = result else {
@@ -288,7 +279,7 @@ fn process_llm_response_reports_refusal_without_stop_details() {
     let response = refusal_response(None, None);
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, true, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, true, true, true, None)
         .expect("processing should succeed");
 
     let TurnProcessingResult::Refusal { reason } = result else {
@@ -305,22 +296,14 @@ async fn process_llm_response_rejects_textual_exec_command_without_command() {
     let tool_registry = vtcode_core::tools::ToolRegistry::new(temp.path().to_path_buf()).await;
     let response = LLMResponse {
         content: Some("run()".to_string()),
-        tool_calls: None,
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result =
-        process_llm_response(&response, &mut renderer, 7, false, false, true, true, None, Some(&tool_registry))
-            .expect("processing should succeed");
+    let result = process_llm_response(&response, &mut renderer, 7, false, false, true, true, Some(&tool_registry))
+        .expect("processing should succeed");
 
     match result {
         TurnProcessingResult::TextResponse { text, .. } => {
@@ -332,27 +315,15 @@ async fn process_llm_response_rejects_textual_exec_command_without_command() {
 
 #[test]
 fn process_llm_response_extracts_execution_replan_block() {
-    let response = LLMResponse {
-        content: Some(
+    let response = LLMResponse { content: Some(
             "Replanning: the approved paths no longer exist.\n<proposed_plan>\n## Summary\nRevised scope.\n</proposed_plan>"
                 .to_string(),
-        ),
-        tool_calls: None,
-        model: "test".to_string(),
-        usage: None,
-        finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
-    };
+        ), model: "test".to_string(), finish_reason: FinishReason::Stop, ..Default::default() };
 
     let mut renderer = AnsiRenderer::stdout();
     // planning_active=false: execution turns must still surface an
     // explicit `<proposed_plan>` replan instead of leaking it as text.
-    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -375,18 +346,12 @@ fn process_llm_response_keeps_execution_replan_with_tool_calls_unextracted() {
             r#"{"query":"x"}"#.to_string(),
         )]),
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -400,26 +365,14 @@ fn process_llm_response_keeps_execution_replan_with_tool_calls_unextracted() {
 
 #[test]
 fn process_llm_response_parses_spaced_dsml_before_stripping_markup() {
-    let response = LLMResponse {
-        content: Some(concat!(
+    let response = LLMResponse { content: Some(concat!(
             "<\u{ff5c} \u{ff5c} DSML\u{ff5c} \u{ff5c} invoke name=\"exec_command\">\n",
             "<\u{ff5c} \u{ff5c} DSML\u{ff5c} \u{ff5c} parameter name=\"cmd\" string=\"true\">true</\u{ff5c} \u{ff5c} DSML\u{ff5c} \u{ff5c} parameter>\n",
             "</\u{ff5c} \u{ff5c} DSML\u{ff5c} \u{ff5c} invoke>",
-        ).to_string()),
-        tool_calls: None,
-        model: "test".to_string(),
-        usage: None,
-        finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
-    };
+        ).to_string()), model: "test".to_string(), finish_reason: FinishReason::Stop, ..Default::default() };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -441,20 +394,13 @@ fn process_llm_response_parses_spaced_dsml_before_stripping_markup() {
 fn process_llm_response_skips_questions_when_interview_not_ready() {
     let response = LLMResponse {
         content: Some("1. First question?\n2. Second question?".to_string()),
-        tool_calls: None,
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -469,20 +415,13 @@ fn process_llm_response_skips_questions_when_interview_not_ready() {
 fn process_llm_response_removes_plan_from_duplicate_assistant_text() {
     let response = LLMResponse {
         content: Some("Intro\n<proposed_plan>\n- Step 1\n</proposed_plan>\nOutro".to_string()),
-        tool_calls: None,
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -499,20 +438,13 @@ fn process_llm_response_removes_plan_from_duplicate_assistant_text() {
 fn process_llm_response_extracts_plan_block_in_planning_workflow() {
     let response = LLMResponse {
         content: Some("Intro\n<plan>\n- Step 1\n</plan>\nOutro".to_string()),
-        tool_calls: None,
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -530,20 +462,13 @@ fn process_llm_response_removes_echoed_plan_policy_text() {
     let policy = vtcode_core::prompts::system::PLANNING_WORKFLOW_PLAN_PERSISTENCE_POLICY_LINE;
     let response = LLMResponse {
         content: Some(format!("{policy}\n\n<plan>\n- Step 1\n</plan>")),
-        tool_calls: None,
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None)
         .expect("response processing should succeed");
 
     match result {
@@ -559,20 +484,13 @@ fn process_llm_response_removes_echoed_plan_policy_text() {
 fn process_llm_response_extracts_canonical_stream_handoff_plan() {
     let response = LLMResponse {
         content: Some("Intro\n\nOutro\n\n<proposed_plan>\n- Streamed step\n</proposed_plan>".to_string()),
-        tool_calls: None,
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None)
         .expect("response processing should succeed");
 
     match result {
@@ -587,28 +505,16 @@ fn process_llm_response_extracts_canonical_stream_handoff_plan() {
 
 #[test]
 fn process_llm_response_drops_tool_calls_attached_to_a_complete_plan() {
-    let response = LLMResponse {
-        content: Some(
+    let response = LLMResponse { content: Some(
             "# Attached plan\n\n## Summary\nKeep approval ahead of tool execution.\n\n## Steps\n1. Gate the plan -> files: [src/agent/runloop/unified/turn/turn_processing/response_processing.rs] -> verify: cargo check\n\n## Validation\n1. Run the planning regression tests.\n\n## Assumptions\n1. Preserve the existing planning policy.\n".to_string(),
-        ),
-        tool_calls: Some(vec![ToolCall::function(
+        ), tool_calls: Some(vec![ToolCall::function(
             "call_after_plan".to_string(),
             "code_search".to_string(),
             r#"{"query":"should-not-run"}"#.to_string(),
-        )]),
-        model: "test".to_string(),
-        usage: None,
-        finish_reason: FinishReason::ToolCalls,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
-    };
+        )]), model: "test".to_string(), finish_reason: FinishReason::ToolCalls, ..Default::default() };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -625,8 +531,7 @@ fn process_llm_response_drops_tool_calls_attached_to_a_complete_plan() {
 
 #[test]
 fn process_llm_response_extracts_sparse_proposed_plan_blocks() {
-    let response = LLMResponse {
-        content: Some(
+    let response = LLMResponse { content: Some(
             r#"Intro
 Next open decision: none.
 <proposed_plan>
@@ -651,21 +556,10 @@ Keep the default runtime prompt sparse and consistent with Planning workflow.
 </proposed_plan>
 Outro"#
                 .to_string(),
-        ),
-        tool_calls: None,
-        model: "test".to_string(),
-        usage: None,
-        finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
-    };
+        ), model: "test".to_string(), finish_reason: FinishReason::Stop, ..Default::default() };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -695,7 +589,7 @@ fn tool_free_planning_recovery_accepts_only_one_canonical_plan_block() {
     let response = |content: &str| LLMResponse::new("test", content);
 
     let mut renderer = AnsiRenderer::stdout();
-    let valid = process_llm_response(&response(valid_plan), &mut renderer, 0, true, false, false, false, None, None)
+    let valid = process_llm_response(&response(valid_plan), &mut renderer, 0, true, false, false, false, None)
         .expect("valid recovery plan should process");
     assert!(matches!(
         valid,
@@ -711,7 +605,6 @@ fn tool_free_planning_recovery_accepts_only_one_canonical_plan_block() {
         false,
         false,
         false,
-        None,
         None,
     )
     .expect("alternate marker should be handled");
@@ -730,7 +623,6 @@ fn tool_free_planning_recovery_accepts_only_one_canonical_plan_block() {
         false,
         false,
         None,
-        None,
     )
     .expect("duplicate marker should be handled");
     assert!(matches!(
@@ -745,9 +637,8 @@ fn tool_free_planning_recovery_accepts_complete_unwrapped_plans_only() {
     assert!(validate_plan_content(valid).is_ready());
     for (content, accepted) in [(valid, true), ("The plan is ready; please approve it.", false)] {
         let response = LLMResponse::new("test", content);
-        let result =
-            process_llm_response(&response, &mut AnsiRenderer::stdout(), 0, true, false, false, false, None, None)
-                .expect("public plan response");
+        let result = process_llm_response(&response, &mut AnsiRenderer::stdout(), 0, true, false, false, false, None)
+            .expect("public plan response");
         assert!(
             matches!(result, TurnProcessingResult::TextResponse { proposed_plan, .. } if proposed_plan.is_some() == accepted)
         );
@@ -767,7 +658,7 @@ fn tool_free_planning_recovery_rejects_native_tool_calls_even_with_a_plan() {
     )]);
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, false, false, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, false, false, None)
         .expect("forbidden tool call should be handled as an empty recovery result");
     assert!(matches!(result, TurnProcessingResult::Empty { .. }));
 }
@@ -815,25 +706,18 @@ Open questions for alignment:
 fn process_llm_response_turns_alignment_request_into_tool_call() {
     let response = LLMResponse {
         content: Some("Need clarification before finalizing.\nOpen questions for alignment:".to_string()),
-        tool_calls: None,
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 1, true, true, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 1, true, true, true, true, None)
         .expect("processing should succeed");
 
     match result {
         TurnProcessingResult::ToolCalls { tool_calls, .. } => {
-            let name = tool_calls.first().map(|call| call.tool_name()).expect("function name expected");
+            let name = tool_calls.first().map(|item| item.tool_name()).expect("function name expected");
             assert_eq!(name, tools::REQUEST_USER_INPUT);
         }
         _ => panic!("Expected tool calls"),
@@ -850,18 +734,13 @@ fn process_llm_response_preserves_reasoning_details_for_tool_calls() {
             r#"{"query":"x"}"#.to_string(),
         )]),
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::ToolCalls,
-        reasoning: None,
         reasoning_details: Some(vec![r#"{"type":"reasoning_content","text":"trace"}"#.to_string()]),
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, true, None)
         .expect("processing should succeed");
 
     match result {
@@ -879,20 +758,13 @@ fn process_llm_response_preserves_reasoning_details_for_tool_calls() {
 fn process_llm_response_keeps_textual_tool_request_as_text_when_tool_calls_disabled() {
     let response = LLMResponse {
         content: Some("code_search({\"query\":\"Widget\",\"path\":\"src\"})".to_string()),
-        tool_calls: None,
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::Stop,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, false, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, false, None)
         .expect("processing should succeed");
 
     match result {
@@ -913,18 +785,12 @@ fn process_llm_response_ignores_structured_tool_calls_when_tool_calls_disabled()
             r#"{"query":"Widget","path":"src","result_types":["path"]}"#.to_string(),
         )]),
         model: "test".to_string(),
-        usage: None,
         finish_reason: FinishReason::ToolCalls,
-        reasoning: None,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        compaction: None,
-        request_id: None,
-        organization_id: None,
+        ..Default::default()
     };
 
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, false, None, None)
+    let result = process_llm_response(&response, &mut renderer, 0, false, false, true, false, None)
         .expect("processing should succeed");
 
     match result {

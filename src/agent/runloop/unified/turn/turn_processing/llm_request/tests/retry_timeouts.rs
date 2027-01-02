@@ -14,7 +14,7 @@ async fn unmatched_tool_result_noop_repair_fails_closed_without_repeating_the_re
     );
 
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(provider);
     ctx.working_history.push(uni::Message::assistant_with_tools(
         String::new(),
@@ -27,7 +27,7 @@ async fn unmatched_tool_result_noop_repair_fails_closed_without_repeating_the_re
     ctx.working_history
         .push(uni::Message::tool_response("call_1".to_string(), "result".to_string()));
 
-    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None).await;
+    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await;
 
     assert!(result.is_err());
     assert_eq!(recorded_previous_response_ids.lock().expect("provider calls").len(), 1);
@@ -54,7 +54,7 @@ async fn duplicate_tool_response_stops_each_user_attempt_without_automatic_retri
     )
     .with_recorded_messages(Arc::clone(&requests));
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(provider);
     for result in ["running", "exit 0"] {
         ctx.working_history.push(uni::Message::assistant_with_tools(
@@ -69,21 +69,11 @@ async fn duplicate_tool_response_stops_each_user_attempt_without_automatic_retri
             .push(uni::Message::tool_response("harness-auto-verify".into(), result.into()));
     }
     let original = ctx.working_history.clone();
-    assert!(
-        execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None)
-            .await
-            .is_err()
-    );
+    assert!(execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await.is_err());
     assert_eq!(calls.lock().expect("provider calls").len(), 1);
-    assert!(
-        execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None)
-            .await
-            .is_err()
-    );
+    assert!(execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await.is_err());
     assert_eq!(calls.lock().expect("provider calls").len(), 2);
-    let recovered = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None)
-        .await
-        .unwrap();
+    let recovered = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await.unwrap();
     assert_eq!(recovered.0.content.as_deref(), Some("recovered"));
     assert_eq!(calls.lock().expect("provider calls").len(), 3);
     assert_eq!(&ctx.working_history[..original.len()], original.as_slice());
@@ -147,7 +137,7 @@ async fn duplicate_tool_response_retries_only_once_after_changed_request_repair(
             config.agent.max_task_retries = 1;
             backing.set_vt_cfg_for_test(config);
         }
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         *ctx.provider_client = Box::new(provider);
         let diagnostics = Arc::new(Mutex::new(Vec::new()));
         let captured = Arc::clone(&diagnostics);
@@ -175,7 +165,6 @@ async fn duplicate_tool_response_retries_only_once_after_changed_request_repair(
             "noop-model",
             Some(320),
             false,
-            None,
             false,
             None,
             Some(Arc::new(invalid.clone())),
@@ -238,7 +227,7 @@ async fn misconfiguration_after_tool_result_skips_post_tool_retry() {
     );
 
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(provider);
     ctx.working_history.push(uni::Message::assistant_with_tools(
         String::new(),
@@ -251,7 +240,7 @@ async fn misconfiguration_after_tool_result_skips_post_tool_retry() {
     ctx.working_history
         .push(uni::Message::tool_response("call_1".to_string(), "result".to_string()));
 
-    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None).await;
+    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await;
 
     assert!(result.is_err());
     assert_eq!(recorded_previous_response_ids.lock().expect("provider calls").len(), 1);
@@ -276,11 +265,11 @@ async fn streaming_timeout_falls_back_to_non_streaming_for_supported_models() {
     .with_streaming(true);
 
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(provider);
     ctx.working_history.push(uni::Message::user("continue".to_string()));
 
-    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None).await;
+    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await;
 
     assert!(result.is_ok());
     assert_eq!(result.expect("non-streaming recovery").0.content.as_deref(), Some("recovered"));

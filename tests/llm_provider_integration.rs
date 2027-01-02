@@ -6,52 +6,36 @@
 
 use vtcode_core::config::constants::models;
 use vtcode_core::llm::{
-    factory::{LLMFactory, create_provider_for_model},
+    factory::create_provider_for_model,
     provider::{LLMProvider, Message},
     providers::{AnthropicProvider, GeminiProvider, OpenAIProvider},
 };
 
 mod llm_common;
-#[test]
-fn test_provider_factory() {
-    let factory = LLMFactory::new();
-
-    // Test available providers
-    let providers = factory.list_providers();
-    assert!(providers.contains(&"gemini".to_string()));
-    assert!(providers.contains(&"openai".to_string()));
-    assert!(providers.contains(&"anthropic".to_string()));
-
-    // Test provider detection from model names
-    assert_eq!(factory.provider_from_model("gpt-5"), Some("openai".to_string()));
-    assert_eq!(factory.provider_from_model(models::CLAUDE_SONNET_5), Some("anthropic".to_string()));
-    assert_eq!(factory.provider_from_model("claude-sonnet-4-20250514"), Some("anthropic".to_string()));
-    assert_eq!(factory.provider_from_model("gemini-3.8-flash"), Some("gemini".to_string()));
-}
 
 #[test]
 fn test_provider_creation() {
     // Test creating providers
-    let gemini = create_provider_for_model("gemini-3.8-flash", "test_key".to_string(), None, None);
+    let gemini = create_provider_for_model("gemini-3.8-flash", "test_key".to_string());
     let _gemini = gemini.unwrap();
 
-    let openai = create_provider_for_model("gpt-5", "test_key".to_string(), None, None);
+    let openai = create_provider_for_model("gpt-5", "test_key".to_string());
     let _openai = openai.unwrap();
 
-    let anthropic = create_provider_for_model(models::CLAUDE_SONNET_5, "test_key".to_string(), None, None);
+    let anthropic = create_provider_for_model(models::CLAUDE_SONNET_5, "test_key".to_string());
     let _anthropic = anthropic.unwrap();
 }
 
 #[test]
 fn test_unified_client_creation() {
     // Test creating providers for different models
-    let gemini_client = create_provider_for_model("gemini-3.8-flash", "test_key".to_string(), None, None);
+    let gemini_client = create_provider_for_model("gemini-3.8-flash", "test_key".to_string());
     let _gemini_client = gemini_client.unwrap();
 
-    let openai_client = create_provider_for_model("gpt-5", "test_key".to_string(), None, None);
+    let openai_client = create_provider_for_model("gpt-5", "test_key".to_string());
     let _openai_client = openai_client.unwrap();
 
-    let anthropic_client = create_provider_for_model(models::CLAUDE_SONNET_5, "test_key".to_string(), None, None);
+    let anthropic_client = create_provider_for_model(models::CLAUDE_SONNET_5, "test_key".to_string());
     let _anthropic_client = anthropic_client.unwrap();
 }
 

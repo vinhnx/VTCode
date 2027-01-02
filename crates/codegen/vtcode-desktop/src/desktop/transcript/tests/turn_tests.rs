@@ -124,11 +124,8 @@ fn turn_files_deduplicate_and_exclude_failed_or_other_turns() {
         let mut row = item(id, "diff", "");
         row.diff = Some(DiffCard {
             files: vec![DiffFile { path: path.into(), kind: DiffFileKind::Update }],
-            additions: None,
-            deletions: None,
-            incomplete: false,
             failed,
-            patch: String::new(),
+            ..Default::default()
         });
         transcript.push(row);
         transcript.set_item_turn(&id.to_string(), turn);
@@ -154,11 +151,8 @@ fn turn_files_deduplicate_late_repeats_without_losing_first_seen_order() {
         let mut row = item(index, "diff", "");
         row.diff = Some(DiffCard {
             files: vec![DiffFile { path: path.clone(), kind: DiffFileKind::Update }],
-            additions: None,
-            deletions: None,
-            incomplete: false,
-            failed: false,
             patch: patch_for(&path),
+            ..Default::default()
         });
         transcript.push(row);
         transcript.set_item_turn(&index.to_string(), "a");
@@ -170,11 +164,8 @@ fn turn_files_deduplicate_late_repeats_without_losing_first_seen_order() {
             path: "file-1.rs".into(),
             kind: DiffFileKind::Update,
         }],
-        additions: None,
-        deletions: None,
-        incomplete: false,
-        failed: false,
         patch: patch_for("file-1.rs"),
+        ..Default::default()
     });
     transcript.push(row);
     transcript.set_item_turn(&repeat.to_string(), "a");
@@ -221,9 +212,8 @@ fn a_file_that_one_patch_changes_twice_counts_every_section() {
         files: vec![DiffFile { path: "one.rs".into(), kind: DiffFileKind::Update }; 2],
         additions: Some(5),
         deletions: Some(2),
-        incomplete: false,
-        failed: false,
         patch: patch.into(),
+        ..Default::default()
     });
     transcript.push(row);
     transcript.set_item_turn("1", "a");
@@ -245,11 +235,9 @@ fn turn_file_counts_require_one_complete_parseable_change() {
         let mut row = item(id, "diff", "");
         row.diff = Some(DiffCard {
             files: vec![DiffFile { path: path.into(), kind: DiffFileKind::Update }],
-            additions: None,
-            deletions: None,
             incomplete,
-            failed: false,
             patch: patch.into(),
+            ..Default::default()
         });
         transcript.push(row);
         transcript.set_item_turn(&id.to_string(), "a");
@@ -282,8 +270,7 @@ fn a_shortened_diff_keeps_the_counts_its_producer_reported() {
         additions,
         deletions,
         incomplete: true,
-        failed: false,
-        patch: String::new(),
+        ..Default::default()
     };
     let mut transcript = Transcript::default();
     for (index, diff) in [
@@ -511,12 +498,10 @@ fn turn_with_diff(complete: bool) -> Transcript {
     let mut diff = item(5, "diff", "");
     diff.diff = Some(DiffCard {
         files: vec![DiffFile { path: "main.rs".into(), kind: DiffFileKind::Update }],
-        additions: None,
-        deletions: None,
         incomplete: !complete,
-        failed: false,
         patch: "diff --git a/main.rs b/main.rs\n--- a/main.rs\n+++ b/main.rs\n@@ -1 +1,2 @@\n-old\n+new\n+extra\n"
             .into(),
+        ..Default::default()
     });
     transcript.push(diff);
     transcript.set_item_turn("5", "turn");

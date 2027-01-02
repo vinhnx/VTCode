@@ -186,8 +186,7 @@ fn markdown_diff_header_styles_are_classified() {
             .iter()
             .flat_map(|line| line.segments.iter())
             .find(|segment| segment.text.contains(needle))
-            .map(|segment| segment.style)
-            .unwrap_or_else(|| panic!("{needle} segment exists"))
+            .map_or_else(|| panic!("{needle} segment exists"), |segment| segment.style)
     };
     let metadata = anstyle::Color::Ansi(anstyle::AnsiColor::BrightBlack);
     let cyan = anstyle::Color::Ansi(anstyle::AnsiColor::Cyan);

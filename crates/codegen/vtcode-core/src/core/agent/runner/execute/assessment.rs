@@ -101,7 +101,7 @@ impl AgentRunner {
         }
         if !*forced_continuation
             && !runtime.state.is_completed
-            && effective_tool_calls.as_ref().is_none_or(|tool_calls| tool_calls.is_empty())
+            && effective_tool_calls.as_ref().is_none_or(Vec::is_empty)
             && !response.content_text().trim().is_empty()
         {
             // A validated persisted plan may repeat a previously truncated draft.
@@ -326,8 +326,7 @@ impl AgentRunner {
                             let evidence = verification_results
                                 .iter()
                                 .find(|result| !result.success || result.exit_code != Some(0))
-                                .map(build_verification_failure_payload)
-                                .unwrap_or_else(|| reason.clone());
+                                .map_or_else(|| reason.clone(), build_verification_failure_payload);
                             let evidence = vtcode_commons::formatting::truncate_byte_budget(
                                 &evidence,
                                 2000,

@@ -2,10 +2,8 @@
 
 use crate::core::agent::error_recovery::ErrorRecoveryState;
 use crate::core::agent::task::{TaskOutcome, TaskResults};
-use crate::core::pending_actions::PendingActions;
-use crate::core::state_schema::SchemaVersion;
 use crate::exec::events::Usage;
-use crate::llm::provider::{Message, ResponsesContinuationState, ResponsesContinuationStore};
+use crate::llm::provider::{Message, ResponsesContinuationStore};
 use crate::llm::providers::gemini::wire::{Content, FunctionResponse, Part};
 use crate::llm::request_gap::RequestGapTracker;
 use parking_lot::Mutex;
@@ -18,20 +16,17 @@ use vtcode_exec_events::ThreadEvent;
 
 #[derive(Debug, Clone)]
 pub struct ToolExecutionObservation {
-    pub tool_name: String,
-    pub attempts: u32,
-    pub duration_ms: u64,
-    pub error_category: Option<ErrorCategory>,
+    pub(crate) tool_name: String,
+    pub(crate) attempts: u32,
+    pub(crate) duration_ms: u64,
+    pub(crate) error_category: Option<ErrorCategory>,
 }
 
 /// Manages the state of an active agent session, including conversation history,
 /// statistics, and turn-based constraints.
 pub struct AgentSessionState {
-    /// The thread or session ID.
-    pub session_id: String,
-
     /// Provider-specific conversation history (e.g., Gemini style).
-    pub conversation: Vec<Content>,
+    pub(crate) conversation: Vec<Content>,
 
     /// Standardized conversation messages (OpenAI/Anthropic style).
     ///
@@ -40,72 +35,63 @@ pub struct AgentSessionState {
     /// Mutations use copy-on-write; the common unique-owner path remains O(1).
     pub messages: Arc<Vec<Message>>,
 
-    /// Schema version for durable state persistence.
-    pub schema_version: SchemaVersion,
-
     /// Statistics for the current session.
-    pub stats: SessionStats,
-    /// Auto-compaction suppression state: `SUPPRESS_NONE` allows compaction;
-    /// other values gate automatic compaction until cleared by success, model
-    /// switch, or explicit `/compact`.
-    pub auto_compact_suppressed: u8,
+    pub(crate) stats: SessionStats,
+    /// Set when automatic compaction fails. Blocks further attempts until a
+    /// success, a model switch, or an explicit `/compact`.
+    pub(crate) auto_compact_suppressed: bool,
 
     /// Constraints and limits for the session.
-    pub constraints: SessionConstraints,
+    pub(crate) constraints: SessionConstraints,
 
     /// Outcome of the session if completed.
-    pub outcome: TaskOutcome,
+    pub(crate) outcome: TaskOutcome,
     /// Provider stop reason associated with the last model turn, when available.
-    pub stop_reason: Option<String>,
+    pub(crate) stop_reason: Option<String>,
     /// Estimated total API cost in USD for the session, when available.
-    pub total_cost_usd: Option<f64>,
+    pub(crate) total_cost_usd: Option<f64>,
 
     /// Whether the session has completed.
-    pub is_completed: bool,
+    pub(crate) is_completed: bool,
     /// A hard tool-loop stop granted one tool-free turn to report findings.
-    pub loop_synthesis_pending: bool,
+    pub(crate) loop_synthesis_pending: bool,
     /// The single loop-synthesis turn was spent; the next hard stop ends now.
-    pub loop_synthesis_used: bool,
-
-    /// Current reasoning stage.
-    pub current_stage: Option<String>,
+    pub(crate) loop_synthesis_used: bool,
 
     // Tracking for side-effects and progress
-    pub created_contexts: Vec<String>,
-    pub modified_files: Vec<String>,
-    pub executed_commands: Vec<String>,
-    pub warnings: Vec<String>,
-    pub last_file_path: Option<String>,
-    pub last_dir_path: Option<String>,
+    pub(crate) created_contexts: Vec<String>,
+    pub(crate) modified_files: Vec<String>,
+    pub(crate) executed_commands: Vec<String>,
+    pub(crate) warnings: Vec<String>,
+    pub(crate) last_file_path: Option<String>,
+    pub(crate) last_dir_path: Option<String>,
 
     // Internal loop state
     /// Consecutive escalation events in the current escalation chain.
     /// Reset to 0 when tool calls dispatch without escalation.
-    pub consecutive_escalations: u32,
+    pub(crate) consecutive_escalations: u32,
     /// Rolling window of progress hashes for stagnation detection.
     /// Each entry is a hash of the assistant response content + key state.
-    pub progress_hashes: VecDeque<u64>,
+    pub(crate) progress_hashes: VecDeque<u64>,
     /// Consecutive turns with matching progress hashes.
-    pub stagnant_turns: usize,
-    pub last_processed_message_idx: usize,
+    pub(crate) stagnant_turns: usize,
+    pub(crate) last_processed_message_idx: usize,
     /// Responses-style continuation state keyed by normalized provider/model pairs.
-    pub previous_response_chains: ResponsesContinuationStore,
+    pub(crate) previous_response_chains: ResponsesContinuationStore,
     /// Agent-local recent error diagnostics for interrupted or repeated tool failures.
-    pub error_recovery: Arc<Mutex<ErrorRecoveryState>>,
-    /// Pending tool actions that have been issued but not yet returned.
-    pub pending_actions: PendingActions,
+    pub(crate) error_recovery: Arc<Mutex<ErrorRecoveryState>>,
 
     // Legacy / Stats fields for compatibility
-    pub consecutive_idle_turns: usize,
+    pub(crate) consecutive_idle_turns: usize,
     /// Whether the current idle stretch already had its one completion
     /// assessment. Cleared by `begin_idle_stretch`.
-    pub idle_completion_assessed: bool,
-    pub turn_count: usize,
-    pub turn_total_ms: u128,
-    pub turn_max_ms: u128,
-    pub turn_durations_ms: Vec<u128>,
+    pub(crate) idle_completion_assessed: bool,
+    pub(crate) turn_count: usize,
+    pub(crate) turn_total_ms: u128,
+    pub(crate) turn_max_ms: u128,
+    pub(crate) turn_durations_ms: Vec<u128>,
     /// One canonical terminal observation per tool invocation in this turn.
-    pub turn_tool_observations: Vec<ToolExecutionObservation>,
+    pub(crate) turn_tool_observations: Vec<ToolExecutionObservation>,
     /// Cached total estimated token count for the conversation history.
     /// Updated incrementally on each push to avoid O(n) scans per turn.
     cached_total_tokens: usize,
@@ -129,26 +115,26 @@ pub struct AgentSessionState {
 /// Statistics tracked during an agent session.
 #[derive(Debug, Default, Clone)]
 pub struct SessionStats {
-    pub turns_executed: usize,
-    pub total_duration: Duration,
-    pub turn_durations: Vec<Duration>,
-    pub total_usage: Usage,
+    pub(crate) turns_executed: usize,
+    pub(crate) total_duration: Duration,
+    pub(crate) turn_durations: Vec<Duration>,
+    pub(crate) total_usage: Usage,
     /// Provider name for the active session, used to normalize per-turn usage
     /// (see [`crate::llm::usage_cost::provider_reports_exclusive_input`]). An
     /// empty string is treated as a non-exclusive-input provider, which
     /// preserves existing behavior for callers that never set it.
-    pub provider_name: String,
+    pub(crate) provider_name: String,
     /// Rolling prompt-cache health fed by every merged turn. Fires at most
     /// two session-scoped alerts (sustained misses, low hit rate) mirroring
     /// the "monitor cache hit rate like uptime" discipline.
-    pub prompt_cache_health: super::cache_health::PromptCacheHealthMonitor,
+    pub(crate) prompt_cache_health: super::cache_health::PromptCacheHealthMonitor,
 }
 
 impl SessionStats {
     /// Merge one turn's provider usage into the session totals and feed the
     /// prompt-cache health monitor. Returns a health alert the first time a
     /// degraded pattern is confirmed, `None` otherwise.
-    pub fn merge_usage(
+    pub(crate) fn merge_usage(
         &mut self,
         usage: &crate::llm::provider::Usage,
     ) -> Option<super::cache_health::CacheHealthAlert> {
@@ -162,27 +148,23 @@ impl SessionStats {
 /// Constraints applied to an agent session.
 #[derive(Debug, Clone)]
 pub struct SessionConstraints {
-    pub max_turns: usize,
-    pub max_context_tokens: usize,
+    pub(crate) max_context_tokens: usize,
 }
 
 impl AgentSessionState {
-    pub fn new(session_id: String, max_turns: usize, max_context_tokens: usize) -> Self {
+    pub fn new(max_turns: usize, max_context_tokens: usize) -> Self {
         Self {
-            session_id,
-            schema_version: SchemaVersion::CURRENT,
             conversation: Vec::new(),
             messages: Arc::new(Vec::new()),
             stats: SessionStats::default(),
-            auto_compact_suppressed: crate::compaction::SUPPRESS_NONE,
-            constraints: SessionConstraints { max_turns, max_context_tokens },
+            auto_compact_suppressed: false,
+            constraints: SessionConstraints { max_context_tokens },
             outcome: TaskOutcome::Unknown,
             stop_reason: None,
             total_cost_usd: None,
             is_completed: false,
             loop_synthesis_pending: false,
             loop_synthesis_used: false,
-            current_stage: None,
             created_contexts: Vec::with_capacity(16),
             modified_files: Vec::with_capacity(32),
             executed_commands: Vec::with_capacity(64),
@@ -195,7 +177,6 @@ impl AgentSessionState {
             last_processed_message_idx: 0,
             previous_response_chains: ResponsesContinuationStore::default(),
             error_recovery: Arc::new(Mutex::new(ErrorRecoveryState::default())),
-            pending_actions: PendingActions::new(100),
             consecutive_idle_turns: 0,
             idle_completion_assessed: false,
             turn_count: 0,
@@ -212,7 +193,7 @@ impl AgentSessionState {
 
     /// Records that an LLM request was just dispatched, so the next call to
     /// [`Self::cache_gap_exceeds`] can measure the idle gap since this request.
-    pub fn note_request_sent(&mut self) {
+    pub(crate) fn note_request_sent(&mut self) {
         self.request_gap.note_request_sent();
     }
 
@@ -221,7 +202,7 @@ impl AgentSessionState {
     /// is still within the threshold. Used to warn that the provider prompt
     /// cache has likely expired before the next request re-pays full input
     /// cost.
-    pub fn cache_gap_exceeds(&self, threshold: Duration) -> Option<Duration> {
+    pub(crate) fn cache_gap_exceeds(&self, threshold: Duration) -> Option<Duration> {
         self.request_gap.cache_gap_exceeds(threshold)
     }
 
@@ -230,7 +211,10 @@ impl AgentSessionState {
     /// baseline. Returns `true` only when a prior effort was recorded and it
     /// differs from `effort` (i.e. this is a genuine mid-task change, not the
     /// first request of the session).
-    pub fn note_reasoning_effort_change(&mut self, effort: Option<crate::config::types::ReasoningEffortLevel>) -> bool {
+    pub(crate) fn note_reasoning_effort_change(
+        &mut self,
+        effort: Option<crate::config::types::ReasoningEffortLevel>,
+    ) -> bool {
         let changed = matches!(
             (self.last_reasoning_effort, effort),
             (Some(previous), Some(current)) if previous != current
@@ -245,14 +229,14 @@ impl AgentSessionState {
     /// from `model` (i.e. this is a genuine mid-task switch, not the first
     /// request of the session). Prompt caches are unique per model, so a
     /// switch re-pays full input cost even for an otherwise identical prefix.
-    pub fn note_model_change(&mut self, model: &str) -> bool {
+    pub(crate) fn note_model_change(&mut self, model: &str) -> bool {
         let changed = self.last_model.as_deref().is_some_and(|previous| previous != model);
         self.last_model = Some(model.to_string());
         changed
     }
 
     /// Record a completed turn.
-    pub fn record_turn(&mut self, start: &Instant, recorded: &mut bool) {
+    pub(crate) fn record_turn(&mut self, start: &Instant, recorded: &mut bool) {
         if *recorded {
             return;
         }
@@ -272,7 +256,7 @@ impl AgentSessionState {
         *recorded = true;
     }
 
-    pub fn finalize_outcome(&mut self, max_turns: usize) {
+    pub(crate) fn finalize_outcome(&mut self, max_turns: usize) {
         if self.outcome != TaskOutcome::Unknown {
             return;
         }
@@ -283,23 +267,19 @@ impl AgentSessionState {
         }
     }
 
-    pub fn previous_response_id_for(&self, provider: &str, model: &str) -> Option<String> {
+    #[cfg(test)]
+    pub(crate) fn previous_response_id_for(&self, provider: &str, model: &str) -> Option<String> {
         self.previous_response_chain_for(provider, model)
             .map(|chain| chain.response_id.clone())
     }
 
-    pub fn previous_response_chain_for(&self, provider: &str, model: &str) -> Option<&ResponsesContinuationState> {
-        self.previous_response_chains.get(provider, model)
-    }
-
-    pub fn set_previous_response_chain(
-        &mut self,
+    #[cfg(test)]
+    pub(crate) fn previous_response_chain_for(
+        &self,
         provider: &str,
         model: &str,
-        response_id: Option<&str>,
-        messages: Vec<Message>,
-    ) {
-        self.set_previous_response_chain_shared(provider, model, response_id, Arc::new(messages));
+    ) -> Option<&crate::llm::provider::ResponsesContinuationState> {
+        self.previous_response_chains.get(provider, model)
     }
 
     /// Store a continuation history that is already reference-counted.
@@ -316,12 +296,8 @@ impl AgentSessionState {
         self.previous_response_chains.set(provider, model, response_id, messages);
     }
 
-    pub fn clear_previous_response_chain_for(&mut self, provider: &str, model: &str) {
+    pub(crate) fn clear_previous_response_chain_for(&mut self, provider: &str, model: &str) {
         self.previous_response_chains.clear_for(provider, model);
-    }
-
-    pub fn clear_previous_response_chain(&mut self) {
-        self.previous_response_chains.clear();
     }
 
     /// Mutable access to the conversation history.
@@ -330,11 +306,6 @@ impl AgentSessionState {
     #[inline]
     pub fn messages_mut(&mut self) -> &mut Vec<Message> {
         Arc::make_mut(&mut self.messages)
-    }
-
-    /// Add a user message to the history with metadata.
-    pub fn add_user_message(&mut self, text: String) {
-        self.add_user_message_with_intent(text, None);
     }
 
     /// Add a harness-generated `User`-role notice (recovery nudge, tracker
@@ -347,7 +318,7 @@ impl AgentSessionState {
     }
 
     /// Add a synthetic `User`-role message with its originating follow-up ID.
-    pub fn add_synthetic_user_message_with_intent(&mut self, text: String, intent_id: Option<String>) {
+    pub(crate) fn add_synthetic_user_message_with_intent(&mut self, text: String, intent_id: Option<String>) {
         let metadata = Self::user_message_metadata(&text, intent_id, true);
         self.push_user_message(text, metadata);
     }
@@ -356,7 +327,7 @@ impl AgentSessionState {
     /// produced it. The tag survives message serialization for recovery. A
     /// user message starts a new idle stretch; synthetic nudges do not, so
     /// they stay bounded by the idle limit.
-    pub fn add_user_message_with_intent(&mut self, text: String, intent_id: Option<String>) {
+    pub(crate) fn add_user_message_with_intent(&mut self, text: String, intent_id: Option<String>) {
         self.begin_idle_stretch();
         let metadata = Self::user_message_metadata(&text, intent_id, false);
         self.push_user_message(text, metadata);
@@ -364,7 +335,7 @@ impl AgentSessionState {
 
     /// Reset the idle budget and its one-shot final-answer assessment, after
     /// a tool call or new user input.
-    pub fn begin_idle_stretch(&mut self) {
+    pub(crate) fn begin_idle_stretch(&mut self) {
         self.consecutive_idle_turns = 0;
         self.idle_completion_assessed = false;
     }
@@ -374,7 +345,7 @@ impl AgentSessionState {
         intent_id: Option<String>,
         synthetic: bool,
     ) -> crate::core::message_metadata::MessageMetadata {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let tokens = heuristic_tokens_from_byte_len(text.len());
         let metadata = if synthetic {
             crate::core::message_metadata::MessageMetadata::harness_notice(now, tokens)
@@ -427,7 +398,7 @@ impl AgentSessionState {
     }
 
     /// Record the current assistant response hash and return true if stagnation detected.
-    pub fn record_progress_hash_and_check_stagnation(&mut self) -> bool {
+    pub(crate) fn record_progress_hash_and_check_stagnation(&mut self) -> bool {
         let Some(hash) = self.assistant_response_hash() else {
             self.stagnant_turns = 0;
             return false;
@@ -448,26 +419,27 @@ impl AgentSessionState {
     /// Returns the cached value updated incrementally on each push.
     /// Use [`Self::reconcile_token_count`] after mutations that bypass push methods.
     #[inline]
-    pub fn total_tokens(&self) -> usize {
+    #[cfg(test)]
+    pub(crate) fn total_tokens(&self) -> usize {
         self.cached_total_tokens
     }
 
     /// Recompute the cached token count from scratch by scanning all messages.
     /// Call this after mutations that bypass push methods (e.g., `normalize_history`,
     /// direct `messages` field access, or deserialization).
-    pub fn reconcile_token_count(&mut self) {
-        self.cached_total_tokens = self.messages.iter().map(|m| m.estimate_tokens()).sum();
+    pub(crate) fn reconcile_token_count(&mut self) {
+        self.cached_total_tokens = self.messages.iter().map(Message::estimate_tokens).sum();
     }
 
     /// Manually adjust the cached token count. Use when a message is added
     /// or removed outside of the standard push methods.
     #[inline]
-    pub fn adjust_token_count(&mut self, delta: isize) {
+    pub(crate) fn adjust_token_count(&mut self, delta: isize) {
         self.cached_total_tokens = self.cached_total_tokens.saturating_add_signed(delta);
     }
 
     /// Normalize history to enforce call/output pairing invariants.
-    pub fn normalize(&mut self) {
+    pub(crate) fn normalize(&mut self) {
         crate::core::agent::state::normalize_history(self.messages_mut());
         self.reconcile_token_count();
     }
@@ -492,15 +464,15 @@ impl AgentSessionState {
         self.consecutive_escalations = 0;
         self.progress_hashes.clear();
         self.stagnant_turns = 0;
-        self.pending_actions = PendingActions::new(100);
+
         self.begin_idle_stretch();
         self.turn_tool_observations.clear();
-        self.current_stage = None;
-        self.auto_compact_suppressed = crate::compaction::SUPPRESS_NONE;
-        self.error_recovery.lock().reset();
+
+        self.auto_compact_suppressed = false;
+        *self.error_recovery.lock() = Default::default();
     }
 
-    pub fn into_results(
+    pub(crate) fn into_results(
         self,
         summary: String,
         final_answer: Option<String>,
@@ -562,7 +534,13 @@ impl AgentSessionState {
     }
 
     /// Push a successful tool result to both conversation (for Gemini) and messages.
-    pub fn push_tool_result(&mut self, call_id: String, tool_name: &str, result: &serde_json::Value, is_gemini: bool) {
+    pub(crate) fn push_tool_result(
+        &mut self,
+        call_id: String,
+        tool_name: &str,
+        result: &serde_json::Value,
+        is_gemini: bool,
+    ) {
         self.push_tool_event(call_id, tool_name, result, is_gemini);
         // Deduplicate tool names — a long session may call the same tool
         // hundreds of times, and the results report only needs unique entries.
@@ -586,7 +564,7 @@ impl AgentSessionState {
     }
 
     /// Push a tool error to both conversation (for Gemini) and messages.
-    pub fn push_tool_error(
+    pub(crate) fn push_tool_error(
         &mut self,
         call_id: String,
         tool_name: &str,
@@ -606,7 +584,7 @@ impl AgentSessionState {
     /// unique-but-repetitive warnings. When the cap is reached a single
     /// elision marker is appended so consumers know warnings were truncated
     /// rather than silently losing data.
-    pub fn push_warning(&mut self, warning: impl Into<String>) {
+    pub(crate) fn push_warning(&mut self, warning: impl Into<String>) {
         let warning = warning.into();
         if self.warnings.contains(&warning) {
             return;
@@ -616,6 +594,22 @@ impl AgentSessionState {
         } else if self.warnings.last().is_none_or(|w| w != WARNINGS_ELIDED_MARKER) {
             self.warnings.push(WARNINGS_ELIDED_MARKER.to_string());
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_previous_response_chain(
+        &mut self,
+        provider: &str,
+        model: &str,
+        response_id: Option<&str>,
+        messages: Vec<Message>,
+    ) {
+        self.set_previous_response_chain_shared(provider, model, response_id, Arc::new(messages));
+    }
+
+    /// Add a user message to the history with metadata.
+    pub fn add_user_message(&mut self, text: String) {
+        self.add_user_message_with_intent(text, None);
     }
 }
 

@@ -291,7 +291,7 @@ pub(super) fn human_event_line(event: &ThreadEvent) -> Option<String> {
             ThreadItemDetails::CommandExecution(details)
                 if matches!(details.status, CommandExecutionStatus::Failed) =>
             {
-                let exit_suffix = details.exit_code.map(|code| format!(" (exit {code})")).unwrap_or_default();
+                let exit_suffix = details.exit_code.map_or_default(|code| format!(" (exit {code})"));
                 Some(format!("{} {}{}", style("[COMMAND FAILED]").red().bold(), details.command, exit_suffix))
             }
             ThreadItemDetails::ToolInvocation(details) if matches!(details.status, ToolCallStatus::Failed) => {
@@ -301,10 +301,8 @@ pub(super) fn human_event_line(event: &ThreadEvent) -> Option<String> {
                 let label = match item.event {
                     vtcode_core::exec::events::HarnessEventKind::PlanningStarted => style("[PLAN]").cyan().bold(),
                     vtcode_core::exec::events::HarnessEventKind::PlanningCompleted => style("[PLAN]").green().bold(),
-                    vtcode_core::exec::events::HarnessEventKind::ContinuationStarted => {
-                        style("[HARNESS]").cyan().bold()
-                    }
-                    vtcode_core::exec::events::HarnessEventKind::ContinuationSkipped => {
+                    vtcode_core::exec::events::HarnessEventKind::ContinuationStarted
+                    | vtcode_core::exec::events::HarnessEventKind::ContinuationSkipped => {
                         style("[HARNESS]").cyan().bold()
                     }
                     vtcode_core::exec::events::HarnessEventKind::BlockedHandoffWritten => {
@@ -430,12 +428,10 @@ pub(super) fn render_final_tail(result: &TaskResults, dry_run: bool) -> String {
 
     let avg_display = result
         .average_turn_duration_ms
-        .map(|avg| format!("{avg:.1}"))
-        .unwrap_or_else(|| "-".to_string());
+        .map_or_else(|| "-".to_string(), |avg| format!("{avg:.1}"));
     let max_display = result
         .max_turn_duration_ms
-        .map(|value| value.to_string())
-        .unwrap_or_else(|| "-".to_string());
+        .map_or_else(|| "-".to_string(), |value| value.to_string());
 
     let _ = writeln!(output, "{}", style("[OUTCOME]").magenta().bold());
     let _ = writeln!(output, "  {:16} {}", "outcome", result.outcome);

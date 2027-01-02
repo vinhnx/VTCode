@@ -26,11 +26,11 @@
 - `Blocked` is quiescent despite its status text, so it must not start spinners or block slash commands.
 - Floating overlays own mouse input only inside `modal_list_area`; wheel events outside must pass through so long transcripts stay scrollable.
 - Masked wizard steps hide previews and keep pasted whitespace for validation.
-- Enter has dual funnels (core `session/events.rs` + app `key_actions.rs`): share via a core helper. Submit/paste twins diverge; verify bodies first.
+- `AppSession` is the only event router; its key and submit paths are `app/session/events/{key_actions,submit}.rs`.
 - Second Ctrl+C emits `InlineEvent::Exit` without `request_exit()`: the runloop quit guard owns the decision (Stay keeps the UI alive); only host Shutdown/disconnect/restore-claimed paths latch UI exit.
 - `take_submitted_input` re-follows the tail even when it returns `None`, so never rely on scroll surviving a take.
 - Plain Enter reconciles a scrolled viewport before submit/PTY jobs routing; the bottom jump hint names `Enter`, while `Ctrl+End` remains the rebindable explicit jump action.
 - Terminal-title config arrives through `SessionOptions` at startup and `SetTerminalTitle*` later; status words match only the start of a live status; title updates emit explicit `OSC 1` + `OSC 2`, and canonical teardown must clear both.
-- New app `InlineCommand` variants need a `handle_command` arm plus `to_core_command` and both test-helper name matches; the wildcard forwards to core and the desktop pump ignores unknown variants.
+- New `InlineCommand` variants need an arm in `AppSession::handle_command`, or in the core `Session::handle_command` (which lists app-only variants in one returning arm), plus both test-helper name matches; the desktop pump ignores unknown variants.
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-ui.md) — read the section for the subsystem you change before editing it.

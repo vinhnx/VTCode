@@ -21,7 +21,6 @@ pub(super) enum SpawnTarget {
 
 pub(super) fn ensure_isolation_supported(spec: &SubagentSpec, target: SpawnTarget) -> Result<()> {
     match (spec.isolation, target) {
-        (None, _) | (Some(IsolationMode::Worktree), SpawnTarget::Any) => Ok(()),
         (Some(IsolationMode::Full), _) => bail!(
             "Subagent '{}' requests isolation=full, which is not supported yet; use isolation=worktree or remove the field",
             spec.name
@@ -37,6 +36,8 @@ pub(super) fn ensure_isolation_supported(spec: &SubagentSpec, target: SpawnTarge
              at the root delegation level.",
             spec.name
         ),
-        (Some(IsolationMode::Worktree), SpawnTarget::InProcess { .. }) => Ok(()),
+        (None, _)
+        | (Some(IsolationMode::Worktree), SpawnTarget::Any)
+        | (Some(IsolationMode::Worktree), SpawnTarget::InProcess { .. }) => Ok(()),
     }
 }

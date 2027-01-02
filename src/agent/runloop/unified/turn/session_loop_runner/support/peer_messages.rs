@@ -29,10 +29,10 @@ pub(in super::super) struct PeerMessageDelivery {
 
 /// Cap on peer messages surfaced in one turn note. Overflow stays queued for
 /// later turns; bounds the injected context.
-pub(super) const PEER_MESSAGE_NOTE_CAP: usize = 5;
+const PEER_MESSAGE_NOTE_CAP: usize = 5;
 
 /// Per-message text display cap in the peer note.
-pub(super) const PEER_MESSAGE_TEXT_MAX_BYTES: usize = 300;
+const PEER_MESSAGE_TEXT_MAX_BYTES: usize = 300;
 
 /// Drain this session's peer-message inbox and format the turn note.
 ///
@@ -95,7 +95,7 @@ pub(in super::super) fn drain_peer_messages(workspace: &std::path::Path, session
         "Peer session messages ({}):\n{}{}",
         lines.len(),
         lines.join("\n"),
-        overflow_line.map(|line| format!("\n{line}")).unwrap_or_default(),
+        overflow_line.map_or_default(|line| format!("\n{line}")),
     ));
     delivery
 }
@@ -129,7 +129,7 @@ pub(in super::super) fn ack_peer_messages(
 /// Display text for one message: every structured question for questions
 /// (a multi-question message must not silently drop questions the ack then
 /// destroys), freeform text otherwise.
-pub(super) fn peer_message_display_text(message: &vtcode_memory::MailMessage) -> String {
+fn peer_message_display_text(message: &vtcode_memory::MailMessage) -> String {
     if message.kind != vtcode_memory::MailKind::Question {
         return message.text.clone();
     }

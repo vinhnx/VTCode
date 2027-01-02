@@ -38,7 +38,7 @@ impl ResponseLatency {
     pub(super) fn observe(&mut self, event: &StreamProgressEvent) -> ProgressPhase {
         if !self.first_event {
             self.first_event = true;
-            tracing::debug!(target: "vtcode.response_latency", operation_id = self.operation.map(|op| op.id()),
+            tracing::debug!(target: "vtcode.response_latency", operation_id = self.operation.map(|item| item.id()),
                 step = self.step, attempt = self.attempt,
                 dispatch_to_first_event_ms = self.dispatched_at.elapsed().as_secs_f64() * 1000.0,
                 "first provider event");
@@ -46,7 +46,7 @@ impl ResponseLatency {
         let visible = matches!(event, StreamProgressEvent::OutputDelta(delta) if !delta.trim().is_empty());
         if visible && !self.first_visible {
             self.first_visible = true;
-            tracing::debug!(target: "vtcode.response_latency", operation_id = self.operation.map(|op| op.id()),
+            tracing::debug!(target: "vtcode.response_latency", operation_id = self.operation.map(|item| item.id()),
                 step = self.step, attempt = self.attempt,
                 dispatch_to_visible_output_ms = self.dispatched_at.elapsed().as_secs_f64() * 1000.0,
                 accepted_to_visible_output_ms = self.operation.map(|op| op.started_at().elapsed().as_secs_f64() * 1000.0),

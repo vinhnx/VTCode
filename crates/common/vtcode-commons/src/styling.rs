@@ -64,77 +64,13 @@ pub fn render_styled(text: &str, color: Color, effects: Option<&str>) -> String 
     }
 }
 
-/// Build style from CSS/terminal color name
-pub fn style_from_color_name(name: &str) -> Style {
-    let (color_name, dimmed) = if let Some(idx) = name.find(':') {
-        let (color, modifier) = name.split_at(idx);
-        (color, modifier.strip_prefix(':').unwrap_or(""))
-    } else {
-        (name, "")
-    };
-
-    let color = match color_name.to_lowercase().as_str() {
-        "red" => Color::Ansi(AnsiColor::Red),
-        "green" => Color::Ansi(AnsiColor::Green),
-        "blue" => Color::Ansi(AnsiColor::Blue),
-        "yellow" => Color::Ansi(AnsiColor::Yellow),
-        "cyan" => Color::Ansi(AnsiColor::Cyan),
-        "magenta" | "purple" => Color::Ansi(AnsiColor::Magenta),
-        "white" => Color::Ansi(AnsiColor::White),
-        "black" => Color::Ansi(AnsiColor::Black),
-        _ => return Style::new(),
-    };
-
-    let mut style = Style::new().fg_color(Some(color));
-    if dimmed.eq_ignore_ascii_case("dimmed") {
-        style = style.dimmed();
-    }
-    style
-}
-
 /// Create a bold colored style from AnsiColor
 pub fn bold_color(color: AnsiColor) -> Style {
     Style::new().bold().fg_color(Some(Color::Ansi(color)))
 }
 
-/// Diff color palette for consistent git diff styling
-/// Uses standard ANSI colors without bold for accessibility and consistency.
-#[derive(Debug, Clone, Copy)]
-pub struct DiffColorPalette {
-    pub added_fg: Color,
-    pub removed_fg: Color,
-    pub header_fg: Color,
-}
-
-impl Default for DiffColorPalette {
-    fn default() -> Self {
-        Self {
-            added_fg: Color::Ansi(AnsiColor::Green),
-            removed_fg: Color::Ansi(AnsiColor::Red),
-            header_fg: Color::Ansi(AnsiColor::Cyan),
-        }
-    }
-}
-
-impl DiffColorPalette {
-    pub fn added_style(&self) -> Style {
-        Style::new().fg_color(Some(self.added_fg))
-    }
-
-    pub fn removed_style(&self) -> Style {
-        Style::new().fg_color(Some(self.removed_fg))
-    }
-
-    pub fn header_style(&self) -> Style {
-        Style::new().fg_color(Some(self.header_fg))
-    }
-}
-
 // Re-export diff theme configuration
-pub use crate::diff_theme::{
-    DiffColorLevel, DiffTheme, diff_add_bg, diff_add_word_bg, diff_del_bg, diff_del_word_bg, diff_gutter_bg_add_light,
-    diff_gutter_bg_del_light, diff_gutter_fg_light, diff_hunk_bg,
-};
+pub use crate::diff_theme::{DiffColorLevel, DiffTheme, diff_add_bg, diff_add_word_bg, diff_del_bg, diff_del_word_bg};
 
 /// Style presets for consistent UI theming.
 ///
@@ -143,19 +79,9 @@ pub use crate::diff_theme::{
 pub struct Styles;
 
 impl Styles {
-    /// Error message style (red)
-    pub fn error() -> Style {
-        Style::new().fg_color(Some(Color::Ansi(AnsiColor::Red)))
-    }
-
     /// Warning message style (yellow)
     pub fn warning() -> Style {
         Style::new().fg_color(Some(Color::Ansi(AnsiColor::Yellow)))
-    }
-
-    /// Success message style (green)
-    pub fn success() -> Style {
-        Style::new().fg_color(Some(Color::Ansi(AnsiColor::Green)))
     }
 
     /// Info message style (cyan)
@@ -166,31 +92,6 @@ impl Styles {
     /// Debug message style (cyan, dimmed)
     pub fn debug() -> Style {
         Style::new().fg_color(Some(Color::Ansi(AnsiColor::Cyan))).dimmed()
-    }
-
-    /// Bold text style
-    pub fn bold() -> Style {
-        Style::new().effects(Effects::BOLD)
-    }
-
-    /// Bold error style
-    pub fn bold_error() -> Style {
-        Self::error().bold()
-    }
-
-    /// Bold success style
-    pub fn bold_success() -> Style {
-        Self::success().bold()
-    }
-
-    /// Header style (bold)
-    pub fn header() -> Style {
-        Style::new().effects(Effects::BOLD)
-    }
-
-    /// Code style (magenta)
-    pub fn code() -> Style {
-        Style::new().fg_color(Some(Color::Ansi(AnsiColor::Magenta)))
     }
 
     /// Render style to ANSI string

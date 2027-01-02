@@ -282,7 +282,7 @@ impl OpenAIProvider {
         clippy::too_many_arguments,
         reason = "Intentional compatibility, platform, test, or API-shape suppression."
     )]
-    pub fn from_custom_config(
+    pub(crate) fn from_custom_config(
         provider_key: String,
         display_name: String,
         api_key: Option<String>,
@@ -326,12 +326,6 @@ impl OpenAIProvider {
         self
     }
 
-    /// Set an optional context window override for a custom provider.
-    pub fn with_context_window(mut self, context_window: Option<usize>) -> Self {
-        self.context_window_override = context_window;
-        self
-    }
-
     fn with_model_internal(
         api_key: String,
         model: String,
@@ -356,21 +350,18 @@ impl OpenAIProvider {
         let mut responses_api_modes = HashMap::new();
         let default_state = Self::default_responses_state(&model);
         let is_xai = resolved_base_url.contains("api.x.ai");
-        let websocket_mode = openai.as_ref().map(|cfg| cfg.websocket_mode).unwrap_or(false);
+        let websocket_mode = openai.as_ref().is_some_and(|cfg| cfg.websocket_mode);
         let responses_store = openai.as_ref().and_then(|cfg| cfg.responses_store);
-        let responses_include = openai
-            .as_ref()
-            .map(|cfg| {
-                cfg.responses_include
-                    .iter()
-                    .map(|value| value.trim())
-                    .filter(|value| !value.is_empty())
-                    .map(ToOwned::to_owned)
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let responses_include = openai.as_ref().map_or_default(|cfg| {
+            cfg.responses_include
+                .iter()
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty())
+                .map(ToOwned::to_owned)
+                .collect::<Vec<_>>()
+        });
         let service_tier = openai.as_ref().and_then(|cfg| cfg.service_tier);
-        let hosted_shell = openai.as_ref().map(|cfg| cfg.hosted_shell.clone()).unwrap_or_default();
+        let hosted_shell = openai.as_ref().map_or_default(|cfg| cfg.hosted_shell.clone());
 
         let initial_state = if is_xai {
             ResponsesApiState::Disabled
@@ -499,20 +490,20 @@ impl OpenAIProvider {
     }
 
     fn supports_temperature_parameter(model: &str) -> bool {
-        vtcode_config::models::model_catalog_entry("openai", model)
-            .map(|entry| entry.supports_sampling)
-            .unwrap_or_else(|| {
-                !matches!(model, models::openai::GPT_5 | models::openai::GPT_5_MINI | models::openai::GPT_5_NANO)
-            })
+        vtcode_config::models::model_catalog_entry("openai", model).map_or_else(
+            || !matches!(model, models::openai::GPT_5 | models::openai::GPT_5_MINI | models::openai::GPT_5_NANO),
+            |entry| entry.supports_sampling,
+        )
     }
 
     fn responses_api_state(&self, model: &str) -> ResponsesApiState {
         if let Some(api_format) = self.api_format_override {
             return match api_format {
                 CustomProviderApiFormat::Auto => Self::default_responses_state(model),
-                CustomProviderApiFormat::OpenAIChat => ResponsesApiState::Disabled,
+                CustomProviderApiFormat::OpenAIChat | CustomProviderApiFormat::AnthropicMessages => {
+                    ResponsesApiState::Disabled
+                }
                 CustomProviderApiFormat::OpenAIResponses => ResponsesApiState::Required,
-                CustomProviderApiFormat::AnthropicMessages => ResponsesApiState::Disabled,
             };
         }
 
@@ -664,7 +655,11 @@ impl OpenAIProvider {
             prompt_cache_ttl: self.prompt_cache_settings.prompt_cache_ttl,
             stable_prefix_ttl: requested_ttl.and(self.prompt_cache_settings.stable_prefix_ttl),
             relocate_instructions_to_input: self.relocates_system_prompt_to_input(request, is_native_openai),
-            prompt_cache_retention: self.prompt_cache_settings.prompt_cache_retention.as_ref().map(|r| r.as_str()),
+            prompt_cache_retention: self
+                .prompt_cache_settings
+                .prompt_cache_retention
+                .as_ref()
+                .map(vtcode_config::PromptCacheRetention::as_str),
             include_explicit_cache_breakpoints: self.prompt_cache_hints_enabled && is_native_openai,
             default_service_tier,
             default_response_store: self.responses_store,
@@ -673,10 +668,6 @@ impl OpenAIProvider {
             include_encrypted_reasoning: false,
             hosted_shell: self.hosted_shell_for_model(&request.model),
             include_structured_history_in_input: true,
-            preserve_structured_history_on_replay: false,
-            preserve_assistant_phase_on_replay: false,
-            reasoning_context: None,
-            safety_identifier: None,
             include_structured_output: true,
         };
 
@@ -706,6 +697,13 @@ impl OpenAIProvider {
         self.record_persistent_deadline_from_output(&response_json);
         let response = parse_responses_completion(response_json, model.clone(), true)?;
         Ok(Self::normalize_reasoning_output(&model, response))
+    }
+
+    #[cfg(test)]
+    /// Set an optional context window override for a custom provider.
+    fn with_context_window(mut self, context_window: Option<usize>) -> Self {
+        self.context_window_override = context_window;
+        self
     }
 }
 

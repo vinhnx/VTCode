@@ -23,7 +23,7 @@ use futures::stream;
 use futures::{Sink, Stream, StreamExt};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{ClientJsonRpcMessage, Implementation, ServerCapabilities, ServerConfig, ServerJsonRpcMessage, Tool};
+use rmcp::model::{ClientJsonRpcMessage, Implementation, ServerCapabilities, ServerConfig, ServerJsonRpcMessage};
 use rmcp::transport::sink_stream::SinkStreamTransport;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
@@ -57,7 +57,11 @@ const PROTECTED_RESOURCE_METADATA_PATH: &str = "/.well-known/oauth-protected-res
 
 mod types;
 
-pub use types::{FetchInput, FetchOutput, SearchInput, SearchOutput, SearchResult};
+pub(crate) use types::FetchInput;
+pub(crate) use types::FetchOutput;
+pub(crate) use types::SearchInput;
+pub(crate) use types::SearchOutput;
+pub(crate) use types::SearchResult;
 
 /// Runtime configuration for the remote MCP transport.
 ///
@@ -68,7 +72,7 @@ pub struct RemoteMcpServerConfig {
     /// Canonical external HTTPS URL, normally the legacy `/sse/` endpoint.
     pub public_url: Url,
     /// External authorization server URL advertised in protected-resource metadata.
-    pub authorization_server: Url,
+    pub(crate) authorization_server: Url,
     proxy_bearer_token: Arc<str>,
     /// Optional URL prefix for escaped file citations.
     pub citation_url_prefix: Option<Url>,
@@ -138,12 +142,12 @@ impl RemoteMcpServerConfig {
 
     /// Validate URL, authentication, and resource bounds.
     pub fn validate(&self) -> WebmcpResult<()> {
-        if !is_valid_https_url(&self.public_url) {
+        if !is_plain_url(&self.public_url, &["https"]) {
             return Err(WebmcpError::InvalidRequest(
                 "remote MCP public URL must be absolute HTTPS without credentials, query, or fragment".to_string(),
             ));
         }
-        if !is_valid_https_url(&self.authorization_server) {
+        if !is_plain_url(&self.authorization_server, &["https"]) {
             return Err(WebmcpError::InvalidRequest(
                 "remote MCP authorization-server URL must be absolute HTTPS without credentials, query, or fragment"
                     .to_string(),
@@ -158,7 +162,7 @@ impl RemoteMcpServerConfig {
             ));
         }
         if let Some(prefix) = self.citation_url_prefix.as_ref()
-            && !is_valid_citation_url_prefix(prefix)
+            && !is_plain_url(prefix, &["http", "https"])
         {
             return Err(WebmcpError::InvalidRequest(
                 "remote MCP citation URL prefix must be an absolute HTTP(S) URL without credentials, query, or fragment"
@@ -188,22 +192,21 @@ impl RemoteMcpServerConfig {
         Ok(())
     }
 
-    /// Set the citation prefix after parsing it as a URL.
-    pub fn with_citation_url_prefix(mut self, prefix: Option<Url>) -> WebmcpResult<Self> {
-        self.citation_url_prefix = prefix;
-        self.validate()?;
-        Ok(self)
+    fn proxy_bearer_token(&self) -> &str {
+        &self.proxy_bearer_token
     }
 
-    /// Set the separate MCP Origin allowlist.
-    pub fn with_allowed_origins(mut self, origins: Vec<String>) -> WebmcpResult<Self> {
-        self.allowed_origins = origins;
-        self.validate()?;
-        Ok(self)
+    fn metadata_url(&self) -> Url {
+        let mut metadata_url = self.public_url.clone();
+        metadata_url.set_path(PROTECTED_RESOURCE_METADATA_PATH);
+        metadata_url.set_query(None);
+        metadata_url.set_fragment(None);
+        metadata_url
     }
 
+    #[cfg(test)]
     /// Set the search and legacy transport bounds.
-    pub fn with_limits(
+    pub(crate) fn with_limits(
         mut self,
         max_results: usize,
         max_scan_files: usize,
@@ -220,30 +223,19 @@ impl RemoteMcpServerConfig {
         Ok(self)
     }
 
-    fn proxy_bearer_token(&self) -> &str {
-        &self.proxy_bearer_token
-    }
-
-    fn metadata_url(&self) -> Url {
-        let mut metadata_url = self.public_url.clone();
-        metadata_url.set_path(PROTECTED_RESOURCE_METADATA_PATH);
-        metadata_url.set_query(None);
-        metadata_url.set_fragment(None);
-        metadata_url
+    #[cfg(test)]
+    /// Set the citation prefix after parsing it as a URL.
+    pub(crate) fn with_citation_url_prefix(mut self, prefix: Option<Url>) -> WebmcpResult<Self> {
+        self.citation_url_prefix = prefix;
+        self.validate()?;
+        Ok(self)
     }
 }
 
-fn is_valid_https_url(url: &Url) -> bool {
-    url.scheme() == "https"
-        && url.host_str().is_some_and(|host| !host.is_empty())
-        && url.username().is_empty()
-        && url.password().is_none()
-        && url.query().is_none()
-        && url.fragment().is_none()
-}
-
-fn is_valid_citation_url_prefix(url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https")
+/// Whether `url` is a plain endpoint: one of `schemes`, a host, and no
+/// credentials, query or fragment.
+pub(crate) fn is_plain_url(url: &Url, schemes: &[&str]) -> bool {
+    schemes.contains(&url.scheme())
         && url.host_str().is_some_and(|host| !host.is_empty())
         && url.username().is_empty()
         && url.password().is_none()
@@ -276,7 +268,7 @@ impl std::fmt::Debug for RemoteMcpHandler {
 #[tool_router]
 impl RemoteMcpHandler {
     /// Create a handler around the shared read-only runtime boundary.
-    pub fn new(adapter: Arc<dyn RuntimeAdapter>, config: Arc<RemoteMcpServerConfig>) -> Self {
+    pub(crate) fn new(adapter: Arc<dyn RuntimeAdapter>, config: Arc<RemoteMcpServerConfig>) -> Self {
         let mut handler = Self::local(adapter, config.companion.clone());
         handler.max_results = config.max_results;
         handler.max_scan_files = config.max_scan_files;
@@ -322,7 +314,8 @@ impl RemoteMcpHandler {
     }
 
     /// Return the exact tool definitions advertised by this handler.
-    pub fn tool_definitions(&self) -> Vec<Tool> {
+    #[cfg(test)]
+    pub(crate) fn tool_definitions(&self) -> Vec<rmcp::model::Tool> {
         self.tool_router.list_all()
     }
 
@@ -367,9 +360,8 @@ impl RemoteMcpHandler {
                 continue;
             }
 
-            let declared_size = match usize::try_from(file.size_bytes) {
-                Ok(size) => size,
-                Err(_) => continue,
+            let Ok(declared_size) = usize::try_from(file.size_bytes) else {
+                continue;
             };
             let remaining_bytes = self.max_scan_bytes.saturating_sub(scanned_bytes);
             if declared_size > remaining_bytes {
@@ -550,7 +542,7 @@ impl std::fmt::Debug for RemoteMcpEndpoint {
 
 impl RemoteMcpEndpoint {
     /// Construct the modern Streamable HTTP and legacy HTTP+SSE services.
-    pub fn new(adapter: Arc<dyn RuntimeAdapter>, config: RemoteMcpServerConfig) -> WebmcpResult<Self> {
+    pub(crate) fn new(adapter: Arc<dyn RuntimeAdapter>, config: RemoteMcpServerConfig) -> WebmcpResult<Self> {
         config.validate()?;
         let config = Arc::new(config);
         let service_config = StreamableHttpServerConfig::default()
@@ -576,7 +568,7 @@ impl RemoteMcpEndpoint {
     }
 
     /// Build routes before the containing WebMCP server supplies its state.
-    pub fn routes(self: &Arc<Self>) -> Router<Arc<Self>> {
+    pub(crate) fn routes(self: &Arc<Self>) -> Router<Arc<Self>> {
         Router::new()
             .nest_service("/mcp", self.streamable.clone())
             .route("/sse/", get(legacy_sse_handler))
@@ -718,13 +710,11 @@ async fn legacy_message_handler(
     if !content_type {
         return (StatusCode::UNSUPPORTED_MEDIA_TYPE, "MCP messages require application/json").into_response();
     }
-    let body = match body::to_bytes(request.into_body(), endpoint.config.max_request_body_bytes).await {
-        Ok(body) => body,
-        Err(_) => return (StatusCode::PAYLOAD_TOO_LARGE, "MCP request body is too large").into_response(),
+    let Ok(body) = body::to_bytes(request.into_body(), endpoint.config.max_request_body_bytes).await else {
+        return (StatusCode::PAYLOAD_TOO_LARGE, "MCP request body is too large").into_response();
     };
-    let message = match serde_json::from_slice::<ClientJsonRpcMessage>(&body) {
-        Ok(message) => message,
-        Err(_) => return (StatusCode::BAD_REQUEST, "invalid MCP JSON-RPC message").into_response(),
+    let Ok(message) = serde_json::from_slice::<ClientJsonRpcMessage>(&body) else {
+        return (StatusCode::BAD_REQUEST, "invalid MCP JSON-RPC message").into_response();
     };
     let Some(sender) = endpoint.legacy_sender(&session_id).await else {
         return (StatusCode::NOT_FOUND, "MCP session is unknown or expired").into_response();

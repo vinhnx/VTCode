@@ -86,8 +86,7 @@ impl ProgressPhase {
             .then(|| crate::message_timestamp::format_turn_elapsed(Duration::from_secs(elapsed_secs)));
         if let Self::Compacting { estimated_input_tokens, .. } = self {
             let estimate = estimated_input_tokens
-                .map(|tokens| format!(" · ~{} input tokens", crate::format_token_count(tokens)))
-                .unwrap_or_default();
+                .map_or_default(|tokens| format!(" · ~{} input tokens", crate::format_token_count(tokens)));
             return match elapsed {
                 None => format!("{}{}", self.label(), estimate),
                 Some(elapsed) => format!("{}{} · {elapsed}", self.label(), estimate),

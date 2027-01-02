@@ -23,16 +23,12 @@ pub mod ascii;
 pub mod async_utils;
 pub mod at_pattern;
 pub mod cached_style_parser;
-pub mod cgp;
-pub mod clipboard_5522;
 pub mod color256_theme;
 pub mod color_policy;
 pub mod colors;
 pub mod config_keys;
 pub mod content_search;
-pub mod diff;
 pub mod diff_paths;
-pub mod diff_preview;
 pub mod diff_theme;
 pub mod display_width;
 pub mod editor;
@@ -48,7 +44,6 @@ pub mod history_scope;
 pub mod http;
 pub mod http_body;
 pub mod image;
-pub mod interjection;
 pub mod interner;
 pub mod json_extract;
 pub mod lexical;
@@ -72,7 +67,6 @@ pub mod preview;
 pub mod process_exit;
 pub mod program_resume;
 pub mod program_status;
-pub mod project;
 pub mod prompt_history;
 pub mod prompt_tokens;
 pub mod provider;
@@ -87,15 +81,14 @@ pub mod slug;
 pub mod spawn_program;
 #[doc(hidden)]
 pub mod startup_trace;
+pub mod stdio_transport;
 pub mod stop_hints;
 pub mod styling;
 pub mod sync;
 pub mod task_guard;
-pub mod telemetry;
 pub mod terminal_capabilities;
 pub mod terminal_detection;
 pub mod text_fence;
-pub mod thread_safety;
 pub mod tokens;
 pub mod tool_headlines;
 pub mod tool_intent;
@@ -113,49 +106,37 @@ pub mod verification_signal;
 pub mod vtcode_paths;
 pub mod vtcodegitignore;
 pub mod walk;
-pub mod workspace_snapshot;
-pub use colors::{blend_colors, color_from_hex, style};
+pub use colors::{blend_colors, style};
 pub use editor::{
     EditorPoint, EditorTarget, normalize_editor_hash_fragment, parse_editor_target, resolve_editor_path,
     resolve_editor_target,
 };
 pub use error_category::{
-    BackoffStrategy, ErrorCategory, RejectedCredentialSource, Retryability, SafeguardDenial, SafeguardKind,
-    classify_anyhow_error, classify_error_message, is_context_capacity_error, is_context_capacity_message,
-    is_retryable_llm_error_message,
-};
-pub use errors::{DisplayErrorFormatter, ErrorFormatter, ErrorReporter, MultiErrors, NoopErrorReporter};
-pub use interjection::{
-    EventQueue, FormattedInterjection, InterjectionBuffer, LARGE_PROMPT_THRESHOLD, PendingInterjection,
-    drain_formatted, format_interjection, user_query,
+    ErrorCategory, RejectedCredentialSource, SafeguardDenial, SafeguardKind, classify_anyhow_error,
+    classify_error_message, is_context_capacity_error, is_context_capacity_message, is_retryable_llm_error_message,
 };
 pub use interner::{StringId, StringInterner};
 pub use misconfiguration::{
     ConfigGuidance, MisconfigurationKind, detect_misconfiguration, detect_misconfiguration_in_anyhow,
     detect_misconfiguration_in_llm_error, is_misconfiguration,
 };
-pub use modal_hints::{
-    APPROVAL_NAVIGATE_CANCEL, APPROVAL_NAVIGATE_DENY, APPROVAL_NAVIGATE_STOP, choose_handling_line, truncate_modal_text,
-};
+pub use modal_hints::{APPROVAL_NAVIGATE_CANCEL, APPROVAL_NAVIGATE_DENY, choose_handling_line, truncate_modal_text};
 pub use paths::{
-    PathExt, PathResolver, PathScope, StrPathExt, WorkspacePathDisplay, WorkspacePaths, canonicalize,
-    canonicalize_async, file_name_from_path, is_safe_relative_path, normalize_ascii_identifier, resolve_workspace_path,
-    safe_archive_relative_path, validate_no_escaping_symlink_ancestors, workspace_relative_display,
-    workspace_relative_slash,
+    PathExt, StrPathExt, WorkspacePathDisplay, WorkspacePaths, canonicalize, canonicalize_async, file_name_from_path,
+    is_safe_relative_path, normalize_ascii_identifier, resolve_workspace_path, safe_archive_relative_path,
+    validate_no_escaping_symlink_ancestors, workspace_relative_display, workspace_relative_slash,
 };
-pub use project::{ProjectOverview, build_project_overview};
-pub use reference::{MemoryErrorReporter, MemoryTelemetry, StaticWorkspacePaths};
+pub use reference::StaticWorkspacePaths;
 pub use stop_hints::{STOP_HINT_COMPACT, STOP_HINT_INLINE, with_stop_hint};
-pub use styling::{ColorPalette, DiffColorPalette, render_styled};
+pub use styling::{ColorPalette, render_styled};
 pub use task_guard::TaskGuard;
-pub use telemetry::{NoopTelemetry, TelemetrySink};
 pub use tokens::{
     CHARS_PER_TOKEN, estimate_tokens, format_token_count, heuristic_tokens_from_byte_len,
     heuristic_tokens_from_byte_len_u64, truncate_to_tokens,
 };
 pub use unicode::{UNICODE_MONITOR, UnicodeMonitor, UnicodeValidationContext};
 pub use utf8_stream::Utf8StreamDecoder;
-pub use validation::{EmptyCollectionError, NonEmptySlice, NonEmptyString, NonEmptyStringError, NonEmptyVec};
+pub use validation::{NonEmptySlice, NonEmptyString, NonEmptyVec};
 pub use vtcode_paths::{
     MigrationEntry, MigrationFailure, MigrationReport, MigrationSkip, MigrationSkipReason, VtCodePaths,
 };

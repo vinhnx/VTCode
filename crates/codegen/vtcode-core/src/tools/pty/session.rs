@@ -30,15 +30,13 @@ const CHILD_REAP_ESCALATED_TIMEOUT_MS: u64 = 1000;
 fn reap_child_poll(child: &mut Box<dyn Child + Send>, budget: Duration) -> bool {
     let deadline = Instant::now() + budget;
     loop {
-        match child.try_wait() {
-            Ok(Some(_)) => return true,
-            Ok(None) | Err(_) => {
-                if Instant::now() >= deadline {
-                    return false;
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
+        if let Ok(Some(_)) = child.try_wait() {
+            return true;
         }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -349,25 +347,22 @@ impl Drop for PtySessionHandle {
         // leave a zombie; previously Drop never called try_wait.
         {
             let mut child = self.child.lock();
-            let child_running = match child.try_wait() {
-                Ok(Some(_)) => {
-                    // The direct child may have exited while a descendant
-                    // still owns the PTY descriptors.
-                    if let Some(pid) = self.child_pid {
-                        let _ = vtcode_bash_runner::kill_process_group(pid);
-                    }
-                    false
+            let child_running = if let Ok(Some(_)) = child.try_wait() {
+                // The direct child may have exited while a descendant
+                // still owns the PTY descriptors.
+                if let Some(pid) = self.child_pid {
+                    let _ = vtcode_bash_runner::kill_process_group(pid);
                 }
-                Ok(None) | Err(_) => {
-                    if let Some(pid) = self.child_pid {
-                        vtcode_bash_runner::graceful_kill_process_group_default(pid);
-                        let _ = vtcode_bash_runner::kill_process_group(pid);
-                        let _ = child.kill();
-                    } else {
-                        let _ = child.kill();
-                    }
-                    true
+                false
+            } else {
+                if let Some(pid) = self.child_pid {
+                    vtcode_bash_runner::graceful_kill_process_group_default(pid);
+                    let _ = vtcode_bash_runner::kill_process_group(pid);
+                    let _ = child.kill();
+                } else {
+                    let _ = child.kill();
                 }
+                true
             };
             if child_running {
                 reap_child_bounded(&mut child, self.child_pid);

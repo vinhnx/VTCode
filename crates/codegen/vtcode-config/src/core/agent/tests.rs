@@ -91,26 +91,11 @@ fn string_config_enums_keep_as_str_and_serde_in_lockstep() {
     use crate::test_support::assert_string_enum_lockstep;
 
     assert_string_enum_lockstep!(
-        ContinuationPolicy,
-        [
-            ContinuationPolicy::Off,
-            ContinuationPolicy::ExecOnly,
-            ContinuationPolicy::All
-        ]
-    );
-    assert_string_enum_lockstep!(
         ContextResetMode,
         [
             ContextResetMode::Off,
             ContextResetMode::OnStall,
             ContextResetMode::OnCompaction
-        ]
-    );
-    assert_string_enum_lockstep!(
-        HarnessOrchestrationMode,
-        [
-            HarnessOrchestrationMode::Single,
-            HarnessOrchestrationMode::PlanBuildEvaluate
         ]
     );
 }

@@ -7,10 +7,7 @@ use std::fs;
 use tempfile::TempDir;
 
 fn make_tool(workspace: &TempDir) -> FileOpsTool {
-    FileOpsTool::new(
-        workspace.path().to_path_buf(),
-        std::sync::Arc::new(GrepSearchManager::new(workspace.path().to_path_buf())),
-    )
+    FileOpsTool::new(workspace.path().to_path_buf(), std::sync::Arc::new(GrepSearchManager::default()))
 }
 
 fn names(result: &Value) -> BTreeSet<String> {
@@ -193,7 +190,7 @@ async fn basic_list_preserves_symlink_classification_and_rejects_escape_targets(
 async fn missing_list_path_suggests_similar_workspace_path() {
     let temp_dir = TempDir::new().expect("workspace tempdir");
     fs::create_dir_all(temp_dir.path().join("src/agent")).expect("create agent dir");
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(temp_dir.path().to_path_buf()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(temp_dir.path().to_path_buf(), grep_manager);
 
     let err = file_ops
@@ -227,7 +224,7 @@ async fn basic_list_cache_respects_filter_shape() {
     fs::write(list_dir.join("alpha.rs"), "alpha").expect("write alpha");
     fs::write(list_dir.join("beta.rs"), "beta").expect("write beta");
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(temp_dir.path().to_path_buf()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(temp_dir.path().to_path_buf(), grep_manager);
     let base_input = |name_pattern| ListInput {
         path: "cache-key-shape".to_string(),

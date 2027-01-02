@@ -20,7 +20,7 @@ struct TrackerResumeCase {
 }
 
 fn runtime(messages: Vec<Message>) -> AgentRuntime {
-    let mut state = AgentSessionState::new("restore-test".to_string(), 10, 4096);
+    let mut state = AgentSessionState::new(10, 4096);
     state.messages = messages.into();
     AgentRuntime::new(state, None, None)
 }
@@ -272,17 +272,14 @@ async fn durable_intents_precede_interrupted_input_and_applied_ids_are_not_repla
     .unwrap();
 
     let pending = runtime.split_mut().1.pending_follow_up_intents_snapshot();
-    assert_eq!(
-        pending.iter().map(|intent| intent.id()).collect::<Vec<_>>(),
-        ["pending-synthetic", "interrupted-user"]
-    );
+    assert_eq!(pending.iter().map(|item| item.id()).collect::<Vec<_>>(), ["pending-synthetic", "interrupted-user"]);
     assert_eq!(pending[0].text(), "saved recovery");
     assert_eq!(pending[0].provenance(), FollowUpProvenance::Synthetic);
     assert_eq!(pending[1].text(), "latest user input");
     assert_eq!(pending[1].provenance(), FollowUpProvenance::UserInput);
     let persisted: SessionMemoryEnvelope = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(
-        persisted.pending_intents.iter().map(|intent| intent.id()).collect::<Vec<_>>(),
+        persisted.pending_intents.iter().map(|item| item.id()).collect::<Vec<_>>(),
         ["pending-synthetic", "interrupted-user"]
     );
     assert!(runtime.state.messages.is_empty());
@@ -306,10 +303,7 @@ async fn durable_intents_precede_interrupted_input_and_applied_ids_are_not_repla
     .await
     .unwrap();
     let restored = restarted.split_mut().1.pending_follow_up_intents_snapshot();
-    assert_eq!(
-        restored.iter().map(|intent| intent.id()).collect::<Vec<_>>(),
-        ["pending-synthetic", "interrupted-user"]
-    );
+    assert_eq!(restored.iter().map(|item| item.id()).collect::<Vec<_>>(), ["pending-synthetic", "interrupted-user"]);
     assert!(runtime.applied_follow_up_intent_ids().iter().any(|id| id == "already-applied"));
 }
 

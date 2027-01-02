@@ -8,13 +8,10 @@ Current fuzz targets focus on security parser surfaces in `vtcode-safety` and `v
 
 - `shell_parser`: `command_safety::shell_parser` parsing paths
 - `dangerous_commands`: `command_safety::dangerous_commands` classification invariants
-- `exec_policy_parser`: `exec_policy::PolicyParser` (simple/TOML/JSON)
-- `exec_policy_command_validation`: `exec_policy::command_validation::validate_command`
 - `unified_path_validation`: `vtcode_commons::paths::ensure_path_within_workspace_resolved` (the symlink-aware
   containment primitive composed by `tools/file_ops/path_policy.rs`)
 - `untrusted_byte_streams`: the `vtcode_commons` parsers of streamed bytes from a process, terminal, or model
-  (`utf8_stream::Utf8StreamDecoder`, `ansi::AnsiStripStream`, `sanitizer::StreamingSecretRedactor`, and
-  `clipboard_5522::parse_read_packet`)
+  (`utf8_stream::Utf8StreamDecoder`, `ansi::AnsiStripStream`, and `sanitizer::StreamingSecretRedactor`)
 
 Stable-toolchain generative tests (no nightly required) live next to the code:
 
@@ -93,8 +90,6 @@ cargo +nightly fuzz run shell_parser -- -max_total_time=60
 Other targets:
 
 ```bash
-cargo +nightly fuzz run exec_policy_parser -- -max_total_time=60
-cargo +nightly fuzz run exec_policy_command_validation -- -max_total_time=60
 cargo +nightly fuzz run unified_path_validation -- -max_total_time=60
 cargo +nightly fuzz run untrusted_byte_streams -- -max_total_time=60
 ```

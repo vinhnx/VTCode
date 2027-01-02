@@ -1,7 +1,7 @@
 use super::*;
 use crate::agent::runloop::unified::turn::tool_outcomes::handlers::guards::read_guard::DECLARED_EDIT_GRACE_INSPECTIONS;
 
-fn declared_edit_markers(ctx: &TurnProcessingContext<'_>) -> usize {
+fn declared_edit_markers(ctx: &TurnContext<'_>) -> usize {
     ctx.working_history
         .iter()
         .filter(|message| message.content.as_text().contains("declared_edit_pending"))
@@ -32,7 +32,7 @@ async fn declared_edit_refuses_reads_past_grace_until_mutation_lands() {
 
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state
         .arm_declared_edit("now applying the spacing fixes".to_string());
     let mut outcome_ctx = ToolOutcomeContext {
@@ -121,7 +121,7 @@ async fn declared_edit_failed_patch_keeps_pending_but_recovery_read_passes() {
 
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state
         .arm_declared_edit("now applying the spacing fixes".to_string());
     let mut outcome_ctx = ToolOutcomeContext {
@@ -205,7 +205,7 @@ async fn declared_edit_guard_requires_approved_execution() {
 
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state
         .arm_declared_edit("now applying the spacing fixes".to_string());
     let mut outcome_ctx = ToolOutcomeContext {
@@ -246,7 +246,7 @@ async fn declared_edit_keeps_tracker_usable_while_reads_refused() {
 
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state
         .arm_declared_edit("now applying the spacing fixes".to_string());
     let mut outcome_ctx = ToolOutcomeContext {

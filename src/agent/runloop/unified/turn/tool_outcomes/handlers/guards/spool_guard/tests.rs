@@ -69,7 +69,7 @@ async fn spool_guard_cap_preserves_bounded_evidence_in_tool_free_recovery() {
     let mut config = vtcode_core::config::VTCodeConfig::default();
     config.tools.max_sequential_spool_chunk_reads = 1;
     backing.set_vt_cfg_for_test(config);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let args = json!({"path":path,"offset":1,"limit":10});
     assert!(
         enforce_spool_chunk_read_guard(&mut ctx, "first", tool_names::READ_FILE, &args)

@@ -17,9 +17,7 @@ pub fn theme_matches_terminal_scheme(theme_id: &str) -> bool {
 
 /// Report whether a built-in theme should be treated as a light theme.
 pub fn is_light_theme(theme_id: &str) -> bool {
-    theme_definition(theme_id)
-        .map(|theme| relative_luminance(theme.palette.background) > 0.5)
-        .unwrap_or(false)
+    theme_definition(theme_id).is_some_and(|theme| relative_luminance(theme.palette.background) > 0.5)
 }
 
 /// Suggest a built-in theme that matches the current terminal scheme.
@@ -97,7 +95,5 @@ fn suite_qualifier<'a>(suite_id: &str, theme_id: &'a str) -> &'a str {
 /// Contrast of a theme's text against its own background; used only to rank
 /// variants inside one suite.
 fn variant_readability(theme_id: &str) -> f32 {
-    theme_definition(theme_id)
-        .map(|theme| contrast_ratio(theme.palette.foreground, theme.palette.background))
-        .unwrap_or(0.0)
+    theme_definition(theme_id).map_or(0.0, |theme| contrast_ratio(theme.palette.foreground, theme.palette.background))
 }

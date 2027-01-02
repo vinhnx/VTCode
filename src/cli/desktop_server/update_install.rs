@@ -49,7 +49,7 @@ pub(super) fn set_test_install_state(state: UpdateInstallState) {
 
 /// Whether an install is currently in flight. Callers use this to refuse a
 /// second concurrent install rather than racing two bundle replacements.
-pub(super) fn install_in_flight() -> bool {
+fn install_in_flight() -> bool {
     install_state().is_in_flight()
 }
 
@@ -128,7 +128,7 @@ where
 /// inside the handler would buffer every progress tick unsent (and wedge the
 /// final publish on a full queue). Idempotent while one runs: a second
 /// request is refused rather than starting a competing install.
-pub(super) async fn start_install(context: &ServiceContext) -> Result<UpdateInstallState> {
+pub(super) fn start_install(context: &ServiceContext) -> Result<UpdateInstallState> {
     if !desktop_supported() {
         anyhow::bail!("the VT Code desktop app requires macOS");
     }

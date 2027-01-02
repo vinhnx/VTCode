@@ -47,22 +47,22 @@ pub struct CliToolConfig {
     pub executable_path: PathBuf,
 
     /// Path to README/documentation
-    pub readme_path: Option<PathBuf>,
+    pub(crate) readme_path: Option<PathBuf>,
 
     /// Path to JSON schema for arguments
-    pub schema_path: Option<PathBuf>,
+    pub(crate) schema_path: Option<PathBuf>,
 
     /// Timeout for execution (seconds)
-    pub timeout_seconds: Option<u64>,
+    pub(crate) timeout_seconds: Option<u64>,
 
     /// Whether tool supports JSON I/O
-    pub supports_json: bool,
+    pub(crate) supports_json: bool,
 
     /// Environment variables to set
-    pub environment: Option<hashbrown::HashMap<String, String>>,
+    pub(crate) environment: Option<hashbrown::HashMap<String, String>>,
 
     /// Working directory for execution
-    pub working_dir: Option<PathBuf>,
+    pub(crate) working_dir: Option<PathBuf>,
 }
 
 /// Run `cmd` in its own process group and collect its output. Dropping the
@@ -100,19 +100,19 @@ async fn read_all(pipe: Option<impl AsyncRead + Unpin>) -> std::io::Result<Vec<u
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CliToolResult {
     /// Exit code
-    pub exit_code: i32,
+    pub(crate) exit_code: i32,
 
     /// Standard output
-    pub stdout: String,
+    pub(crate) stdout: String,
 
     /// Standard error
-    pub stderr: String,
+    pub(crate) stderr: String,
 
     /// Parsed JSON output (if available)
-    pub json_output: Option<Value>,
+    pub(crate) json_output: Option<Value>,
 
     /// Execution time in milliseconds
-    pub execution_time_ms: u64,
+    pub(crate) execution_time_ms: u64,
 }
 
 /// Bridge between CLI tools and VT Code skills
@@ -124,14 +124,14 @@ pub struct CliToolBridge {
 
 impl CliToolBridge {
     /// Create a new CLI tool bridge from configuration
-    pub fn new(config: CliToolConfig) -> Result<Self> {
+    pub(crate) fn new(config: CliToolConfig) -> Result<Self> {
         let schema = Self::load_schema(&config)?;
 
         Ok(CliToolBridge { config, schema })
     }
 
     /// Create a bridge from a tool directory
-    pub fn from_directory(tool_dir: &Path) -> Result<Self> {
+    pub(crate) fn from_directory(tool_dir: &Path) -> Result<Self> {
         let config_path = tool_dir.join("tool.json");
         let config: CliToolConfig = if config_path.exists() {
             read_json_file_sync(&config_path)?
@@ -245,7 +245,7 @@ impl CliToolBridge {
     }
 
     /// Execute the CLI tool with given arguments
-    pub async fn execute_internal(&self, args: Value) -> Result<CliToolResult> {
+    pub(crate) async fn execute_internal(&self, args: Value) -> Result<CliToolResult> {
         info!("Executing CLI tool: {} with args: {:?}", self.config.name, args);
 
         let start_time = std::time::Instant::now();

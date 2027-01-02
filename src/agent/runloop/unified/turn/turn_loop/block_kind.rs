@@ -39,7 +39,7 @@ pub(crate) enum BlockKind {
 }
 
 /// Every production blocked-reason constant with its intended decision.
-pub(crate) const KNOWN_BLOCK_REASONS: &[(&str, BlockKind)] = &[
+const KNOWN_BLOCK_REASONS: &[(&str, BlockKind)] = &[
     (ASSISTANT_TEXT_RESPONSE_CAP_REASON, BlockKind::Recoverable),
     (COMPLETED_TURN_FALLBACK_REASON, BlockKind::Recoverable),
     (PLANNING_COMPLETED_TURN_FALLBACK_REASON, BlockKind::Recoverable),

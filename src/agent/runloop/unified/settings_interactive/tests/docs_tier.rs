@@ -5,15 +5,9 @@ fn agent_view_hides_deprecated_auto_permissions_field() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("agent".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -25,15 +19,9 @@ fn provider_openai_view_includes_missing_service_tier_doc_field() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("provider.openai".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 

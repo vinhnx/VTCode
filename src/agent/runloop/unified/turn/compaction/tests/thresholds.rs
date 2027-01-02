@@ -194,7 +194,7 @@ async fn capability_driven_compaction_triggers_for_three_families_at_small_and_l
                     total_tokens: prompt_tokens as u32,
                     ..Usage::default()
                 }));
-                let outcome = maybe_auto_compact_history(
+                let outcome = compact_history(
                     CompactionContext::new(
                         &provider,
                         "dynamic-model",
@@ -206,6 +206,7 @@ async fn capability_driven_compaction_triggers_for_three_families_at_small_and_l
                         None,
                     ),
                     CompactionState::new(&mut history, &mut stats, &mut manager),
+                    CompactionRequest::Auto,
                 )
                 .await
                 .expect("offline compaction");

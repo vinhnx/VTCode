@@ -262,7 +262,7 @@ fn misreads_test_operator(root: BashNode<'_>) -> bool {
 /// error recovery instead of returning `None`, so the split between "did not
 /// parse at all" (`Err`) and "parsed with errors" (`Ok((.., true))`) is
 /// preserved for callers that must fail closed on malformed input.
-pub(crate) fn parse_bash_tree(script: &str) -> Result<(tree_sitter::Tree, bool), String> {
+fn parse_bash_tree(script: &str) -> Result<(tree_sitter::Tree, bool), String> {
     if let Some(tree) = {
         let mut cache = shell_tree_cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         cache.get(script).cloned()

@@ -14,9 +14,10 @@ pub const MAX_OVERFLOW_FOLLOW_UP_INTENTS: usize = 64;
 /// Total follow-up slots: primary plus overflow plus the one reserved
 /// recovery slot. The memory envelope retains the same count oldest-first
 /// per snapshot.
-pub const MAX_PENDING_FOLLOW_UP_INTENTS: usize = MAX_QUEUED_FOLLOW_UP_INTENTS + MAX_OVERFLOW_FOLLOW_UP_INTENTS + 1;
+pub(crate) const MAX_PENDING_FOLLOW_UP_INTENTS: usize =
+    MAX_QUEUED_FOLLOW_UP_INTENTS + MAX_OVERFLOW_FOLLOW_UP_INTENTS + 1;
 /// Maximum number of applied follow-up IDs retained for restart recovery.
-pub const MAX_APPLIED_FOLLOW_UP_INTENT_IDS: usize = 64;
+pub(crate) const MAX_APPLIED_FOLLOW_UP_INTENT_IDS: usize = 64;
 
 /// Origin of a queued follow-up, preserved when it is applied to conversation history.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,13 +49,13 @@ pub struct QueuedFollowUpIntent {
 impl QueuedFollowUpIntent {
     /// Create a new intent with a UUIDv4 identity.
     #[must_use]
-    pub fn new(text: String) -> Self {
+    pub(crate) fn new(text: String) -> Self {
         Self::new_with_provenance(text, FollowUpProvenance::UserInput)
     }
 
     /// Create a new intent with an explicit source and UUIDv4 identity.
     #[must_use]
-    pub fn new_with_provenance(text: String, provenance: FollowUpProvenance) -> Self {
+    pub(crate) fn new_with_provenance(text: String, provenance: FollowUpProvenance) -> Self {
         Self {
             id: Uuid::new_v4().to_string(),
             text,
@@ -65,7 +66,7 @@ impl QueuedFollowUpIntent {
 
     /// Attach the sender's pending-input identity (see [`Self::client_id`]).
     #[must_use]
-    pub fn with_client_id(mut self, client_id: Option<u64>) -> Self {
+    pub(crate) fn with_client_id(mut self, client_id: Option<u64>) -> Self {
         self.client_id = client_id;
         self
     }
@@ -140,7 +141,7 @@ pub struct DeliveredFollowUp {
 /// Error returned when a runtime cannot accept another follow-up intent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FollowUpQueueFull {
-    pub capacity: usize,
+    pub(crate) capacity: usize,
 }
 
 impl fmt::Display for FollowUpQueueFull {
@@ -205,7 +206,7 @@ pub type SteerReceipt = tokio::sync::oneshot::Receiver<SteerOutcome>;
 #[derive(Debug)]
 pub struct FollowUpSteer {
     pub text: String,
-    pub receipt: Option<SteerReceiptSender>,
+    pub(crate) receipt: Option<SteerReceiptSender>,
     /// Sender-assigned pending-input identity, propagated onto the admitted
     /// [`QueuedFollowUpIntent`] so application to history can retire the
     /// sender's queue row by identity instead of by text matching.
@@ -221,7 +222,7 @@ impl FollowUpSteer {
 
     /// A steer whose sender expects a terminal outcome.
     #[must_use]
-    pub fn with_receipt(text: String, receipt: SteerReceiptSender) -> Self {
+    pub(crate) fn with_receipt(text: String, receipt: SteerReceiptSender) -> Self {
         Self { text, receipt: Some(receipt), client_id: None }
     }
 

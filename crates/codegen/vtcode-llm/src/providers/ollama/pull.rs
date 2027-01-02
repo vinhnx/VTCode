@@ -26,15 +26,6 @@ pub enum OllamaPullEvent {
     Error(String),
 }
 
-/// A progress reporter for pull operations. Implementations decide how to render progress
-/// (CLI, TUI, logs, etc.).
-///
-/// `Send` is required so pull progress can run inside the `Send` provider futures
-/// (e.g. `ensure_oss_ready` invoked from `OllamaProvider::generate`).
-pub trait OllamaPullProgressReporter: Send {
-    fn on_event(&mut self, event: &OllamaPullEvent) -> io::Result<()>;
-}
-
 /// A minimal CLI reporter that writes inline progress to stderr.
 pub struct CliPullProgressReporter {
     printed_header: bool,
@@ -62,8 +53,8 @@ impl CliPullProgressReporter {
     }
 }
 
-impl OllamaPullProgressReporter for CliPullProgressReporter {
-    fn on_event(&mut self, event: &OllamaPullEvent) -> io::Result<()> {
+impl CliPullProgressReporter {
+    pub(crate) fn on_event(&mut self, event: &OllamaPullEvent) -> io::Result<()> {
         let mut out = io::stderr();
         match event {
             OllamaPullEvent::Status(status) => {
@@ -126,17 +117,6 @@ impl OllamaPullProgressReporter for CliPullProgressReporter {
                 out.flush()
             }
         }
-    }
-}
-
-/// For now the TUI reporter delegates to the CLI reporter. This keeps UI and
-/// CLI behavior aligned until a dedicated TUI integration is implemented.
-#[derive(Default)]
-pub struct TuiPullProgressReporter(CliPullProgressReporter);
-
-impl OllamaPullProgressReporter for TuiPullProgressReporter {
-    fn on_event(&mut self, event: &OllamaPullEvent) -> io::Result<()> {
-        self.0.on_event(event)
     }
 }
 

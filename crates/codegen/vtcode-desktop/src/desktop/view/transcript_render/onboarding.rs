@@ -177,9 +177,8 @@ impl DesktopView {
 
     fn render_onboarding_permission_trigger(&self, cx: &App) -> AnyElement {
         let mode = self.session_options().map(|options| options.permission_mode);
-        let label = mode
-            .map(permission_mode_label)
-            .unwrap_or_else(|| rust_i18n::t!(i18n::CONFIGURATION_LOADING_VALUE).to_string());
+        let label =
+            mode.map_or_else(|| rust_i18n::t!(i18n::CONFIGURATION_LOADING_VALUE).to_string(), permission_mode_label);
         let mut trigger = desktop_ghost_button("onboarding-permissions-button")
             .open(self.palette_open_for(&[PaletteKind::Permissions]));
         if let Some(mode) = mode {
@@ -219,8 +218,7 @@ impl DesktopView {
                     .find(|mode| mode.name == options.mode)
                     .map_or(options.mode.as_str(), |mode| mode.display_name.as_str())
             })
-            .map(capitalize_agent_label)
-            .unwrap_or_else(|| rust_i18n::t!(i18n::CONFIGURATION_LOADING_VALUE).to_string());
+            .map_or_else(|| rust_i18n::t!(i18n::CONFIGURATION_LOADING_VALUE).to_string(), capitalize_agent_label);
         desktop_ghost_button("onboarding-agent-button")
             .open(self.palette_open_for(&[PaletteKind::Modes]))
             .child(

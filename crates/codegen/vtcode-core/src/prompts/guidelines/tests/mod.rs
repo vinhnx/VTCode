@@ -36,7 +36,11 @@ fn rebuilt_model_tool_prompt(
     if snapshot.planning_active && profile == ToolGuidanceProfile::Default {
         return prompt;
     }
-    remove_prompt_section(&mut prompt, "## Active Tools", SectionBoundaryMode::BracketOrMarkdown);
+    crate::prompts::sections::remove_prompt_section(
+        &mut prompt,
+        "## Active Tools",
+        SectionBoundaryMode::BracketOrMarkdown,
+    );
     let presence = ToolPresence::of(names);
     let mut guidance = generate_tool_guidelines_with_capabilities(
         names,

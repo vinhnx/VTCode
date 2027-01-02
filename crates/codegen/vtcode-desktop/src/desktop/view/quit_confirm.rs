@@ -398,7 +398,7 @@ mod tests {
 
     #[test]
     fn quit_body_names_mixed_kinds_with_counts() {
-        crate::desktop::localization::initialize(crate::desktop::localization::UiLanguage::English);
+        crate::desktop::localization::initialize(UiLanguage::English);
         let lines = quit_confirm_body_lines(&assessment(protocol::QuitWorkState::Work), 2);
         let body = lines.join("\n");
         assert!(body.contains("active turn"), "{body}");
@@ -411,7 +411,7 @@ mod tests {
 
     #[test]
     fn quit_body_unknown_warns_without_claiming_idle() {
-        crate::desktop::localization::initialize(crate::desktop::localization::UiLanguage::English);
+        crate::desktop::localization::initialize(UiLanguage::English);
         let unknown = protocol::QuitAssessmentResult::unknown("s1", "boom");
         let body = quit_confirm_body_lines(&unknown, 0).join("\n");
         assert!(body.contains("could not confirm"), "{body}");

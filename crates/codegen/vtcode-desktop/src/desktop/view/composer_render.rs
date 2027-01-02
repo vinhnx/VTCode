@@ -102,7 +102,7 @@ impl DesktopView {
             // Zen tightens the bottom pad by the step the composer group
             // loosens below, so the bottom inset matches normal mode
             // instead of shrinking with the column.
-            .when(self.pane_layout.zen_mode, |panel| panel.pb_3());
+            .when(self.pane_layout.zen_mode, Styled::pb_3);
         if let Some(attachments) = self.composer_attachments(cx) {
             panel = panel.child(attachments);
         }
@@ -127,7 +127,7 @@ impl DesktopView {
             panel = panel.child(error_alert("composer-error", error.clone(), &colors));
         }
         if let Some(interaction) = self.interaction_panel.interaction.clone() {
-            panel = panel.child(self.render_interaction(&interaction, window, cx));
+            panel = panel.child(self.render_interaction(&interaction, cx));
         }
 
         let draft_ready = !self.composer_panel.composer.read(cx).value().trim().is_empty();
@@ -311,7 +311,7 @@ impl DesktopView {
                                     // share so the gap below the buttons stays
                                     // a few pixels instead of a visible band.
                                     .pb_1()
-                                    .when(self.pane_layout.zen_mode, |group| group.pt_1())
+                                    .when(self.pane_layout.zen_mode, Styled::pt_1)
                                     .input(input)
                                     .addon(
                                         InputGroupAddon::new("composer-actions")

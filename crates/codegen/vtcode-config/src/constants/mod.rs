@@ -1,7 +1,7 @@
 /// Application metadata constants shared across crates
 pub mod app;
 /// Chunking constants for large file handling
-pub mod chunking;
+pub(crate) mod chunking;
 /// Command execution defaults shared across the agent runtime
 pub(crate) mod commands;
 /// Context window management defaults
@@ -18,9 +18,6 @@ pub mod env_vars;
 pub mod execution;
 /// LLM generation parameters
 pub mod llm_generation;
-/// MCP constants
-/// Memory monitoring thresholds and constants
-pub mod memory;
 /// Message role constants to avoid hardcoding strings
 pub mod message_roles;
 /// Model validation and helper functions

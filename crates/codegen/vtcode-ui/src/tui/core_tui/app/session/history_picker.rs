@@ -204,7 +204,7 @@ impl HistoryPickerState {
     }
 
     /// Cycle to the next scope (Ctrl+S) and re-filter.
-    pub(crate) fn cycle_scope(&mut self, history: &[(String, Vec<ContentPart>, DateTime<Utc>)]) {
+    fn cycle_scope(&mut self, history: &[(String, Vec<ContentPart>, DateTime<Utc>)]) {
         self.scope = self.scope.cycle_next();
         self.update_search(history);
     }
@@ -239,24 +239,18 @@ pub(crate) fn handle_history_picker_key(
     }
 
     match key.code {
-        KeyCode::Esc => {
-            picker.cancel(input_manager);
-            true
-        }
         // Ctrl+C (and terminal ETX encoding) cancels the picker, mirroring
         // Esc. Without this, Ctrl+C falls through to the generic Char arm
         // below and is inserted as "c" into the search query, leaving the
         // modal open with no way to dismiss via keyboard interrupt.
-        KeyCode::Char('c') | KeyCode::Char('C') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            picker.cancel(input_manager);
-            true
-        }
-        KeyCode::Char('\u{3}') => {
+        KeyCode::Esc | KeyCode::Char('\u{3}') => {
             picker.cancel(input_manager);
             true
         }
         // Readline-style cancel, matching reverse-search behavior.
-        KeyCode::Char('g') | KeyCode::Char('G') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Char('c') | KeyCode::Char('C') | KeyCode::Char('g') | KeyCode::Char('G')
+            if key.modifiers.contains(KeyModifiers::CONTROL) =>
+        {
             picker.cancel(input_manager);
             true
         }
@@ -274,19 +268,11 @@ pub(crate) fn handle_history_picker_key(
             true
         }
         // Ctrl+K/J for vim-style navigation
-        KeyCode::Char('k') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Char('k') | KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             picker.move_up();
             true
         }
-        KeyCode::Char('j') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            picker.move_down();
-            true
-        }
-        KeyCode::Char('p') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-            picker.move_up();
-            true
-        }
-        KeyCode::Char('n') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+        KeyCode::Char('j') | KeyCode::Char('n') if key.modifiers.contains(KeyModifiers::CONTROL) => {
             picker.move_down();
             true
         }

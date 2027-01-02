@@ -32,7 +32,6 @@ an omission row and accurate document statistics.
 Features:
 
 - `serde`: serialization for public model types.
-- `ratatui`: conversion helpers for Ratatui text rows.
 - `ansi`: ANSI rendering with a caller-supplied palette.
 
 Practical Myers is the default algorithm. Computation and intraline refinement have separate timeouts, and costly

@@ -167,7 +167,7 @@ impl BrowserPage {
             if let Some(done) = done.take() {
                 // SAFETY: WebKit passes a live object, or null on failure.
                 let answer = unsafe { answer.as_ref() }.and_then(|answer| answer.downcast_ref::<NSString>());
-                let answer = answer.map(|answer| answer.to_string());
+                let answer = answer.map(|item| item.to_string());
                 let _delivered = done.send(FocusedField::from_script(answer.as_deref()));
             }
         });

@@ -10,7 +10,7 @@ fn default_profile_exposes_only_codex_baseline_tools() {
             .with_description("Write stdin")
             .with_parameter_schema(empty_object_schema()),
         registration(tools::APPLY_PATCH)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("Apply patch")
             .with_parameter_schema(apply_patch_parameters())
             .with_behavior(ToolBehavior::apply_patch(ToolMutationModel::Mutating, false, true)),
@@ -21,11 +21,11 @@ fn default_profile_exposes_only_codex_baseline_tools() {
             .with_description("Discover deferred tools")
             .with_parameter_schema(empty_object_schema()),
         registration(tools::READ_FILE)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("Read file")
             .with_parameter_schema(empty_object_schema()),
         registration(tools::WRITE_FILE)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("Write file")
             .with_parameter_schema(empty_object_schema()),
         registration(tools::DELETE_FILE)
@@ -138,7 +138,7 @@ fn default_profile_exposes_planning_tools_during_planning() {
             .with_description("Write stdin")
             .with_parameter_schema(empty_object_schema()),
         registration(tools::APPLY_PATCH)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("Apply patch")
             .with_parameter_schema(apply_patch_parameters())
             .with_behavior(ToolBehavior::apply_patch(ToolMutationModel::Mutating, false, true)),
@@ -367,7 +367,7 @@ fn default_operating_profile_core_tools_match_the_vtcode_catalog() {
 /// removed it from every interactive turn (2026-12-09 regression).
 #[tokio::test]
 async fn agent_survives_the_planning_superset_and_planning_hides_it_per_turn() {
-    use crate::core::agent::features::FeatureSet;
+    use crate::core::agent::harness_kernel::tool_enabled_for_mode;
 
     for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
         assert!(
@@ -379,11 +379,8 @@ async fn agent_survives_the_planning_superset_and_planning_hides_it_per_turn() {
             "{profile:?} planning superset"
         );
     }
-    assert!(
-        !FeatureSet::tool_enabled_for_mode(tools::AGENT, true, true),
-        "the non-stable planning filter hides agent"
-    );
-    assert!(FeatureSet::tool_enabled_for_mode(tools::AGENT, false, true), "execution mode offers agent");
+    assert!(!tool_enabled_for_mode(tools::AGENT, true, true), "the non-stable planning filter hides agent");
+    assert!(tool_enabled_for_mode(tools::AGENT, false, true), "execution mode offers agent");
 
     let temp = tempfile::TempDir::new().expect("tempdir");
     let registry = crate::tools::registry::ToolRegistry::new(temp.path().to_path_buf()).await;

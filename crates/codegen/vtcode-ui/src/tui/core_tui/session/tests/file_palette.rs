@@ -20,7 +20,7 @@ fn alt_enter_references_selected_folder_with_trailing_slash() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     load_app_file_palette(&mut session, vec!["/workspace/src/main.rs".to_string()], PathBuf::from("/workspace"));
     // Bare `@` browses the current directory, where `src/` is listed as a folder.
-    session.handle_command(app_types::InlineCommand::SetInput("@".to_string()));
+    session.handle_command(InlineCommand::SetInput("@".to_string()));
 
     assert!(session.file_palette_visible());
     // Alt+Enter must reach the palette handler; the global composer handler
@@ -35,7 +35,7 @@ fn alt_enter_references_selected_folder_with_trailing_slash() {
 fn plain_enter_on_folder_descends_instead_of_referencing() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     load_app_file_palette(&mut session, vec!["/workspace/src/main.rs".to_string()], PathBuf::from("/workspace"));
-    session.handle_command(app_types::InlineCommand::SetInput("@".to_string()));
+    session.handle_command(InlineCommand::SetInput("@".to_string()));
 
     session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 
@@ -51,7 +51,7 @@ fn set_input_command_activates_file_palette_for_at_query() {
     load_app_file_palette(&mut session, vec!["src/main.rs".to_string()], PathBuf::from("."));
 
     assert!(!session.file_palette_active);
-    session.handle_command(app_types::InlineCommand::SetInput("@src".to_string()));
+    session.handle_command(InlineCommand::SetInput("@src".to_string()));
     assert!(session.file_palette_active);
 }
 
@@ -59,7 +59,7 @@ fn set_input_command_activates_file_palette_for_at_query() {
 fn file_palette_renders_search_field_above_results() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     load_app_file_palette(&mut session, vec!["src/main.rs".to_string(), "src/lib.rs".to_string()], PathBuf::from("."));
-    session.handle_command(app_types::InlineCommand::SetInput("@src".to_string()));
+    session.handle_command(InlineCommand::SetInput("@src".to_string()));
 
     let lines = rendered_app_session_lines(&mut session, 20);
     let search_index = lines
@@ -86,7 +86,7 @@ fn file_palette_uses_full_width_header_background_and_divider() {
     };
     let mut session = AppSession::new(theme, None, VIEW_ROWS);
     load_app_file_palette(&mut session, vec!["src/main.rs".to_string(), "src/lib.rs".to_string()], PathBuf::from("."));
-    session.handle_command(app_types::InlineCommand::SetInput("@src".to_string()));
+    session.handle_command(InlineCommand::SetInput("@src".to_string()));
 
     let backend = TestBackend::new(VIEW_WIDTH, 20);
     let mut terminal = Terminal::new(backend).expect("failed to create test terminal");
@@ -125,7 +125,7 @@ fn file_palette_trigger_auto_shows_inline_lists() {
     let _ = session.process_key(KeyEvent::new(KeyCode::Char('/'), KeyModifiers::CONTROL));
     assert!(!session.inline_lists_visible());
 
-    session.handle_command(app_types::InlineCommand::SetInput("@src".to_string()));
+    session.handle_command(InlineCommand::SetInput("@src".to_string()));
     assert!(session.inline_lists_visible());
     assert!(session.file_palette_active);
 }
@@ -135,7 +135,7 @@ fn file_palette_keeps_base_input_and_cursor_active() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     load_app_file_palette(&mut session, vec!["src/main.rs".to_string()], PathBuf::from("."));
 
-    session.handle_command(app_types::InlineCommand::SetInput("@src".to_string()));
+    session.handle_command(InlineCommand::SetInput("@src".to_string()));
 
     assert!(session.file_palette_visible());
     assert!(session.core.input_enabled());
@@ -146,7 +146,7 @@ fn file_palette_keeps_base_input_and_cursor_active() {
 fn file_palette_renders_folder_glyph_in_browse_mode() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     load_app_file_palette(&mut session, vec!["/workspace/src/main.rs".to_string()], PathBuf::from("/workspace"));
-    session.handle_command(app_types::InlineCommand::SetInput("@".to_string()));
+    session.handle_command(InlineCommand::SetInput("@".to_string()));
 
     let lines = rendered_app_session_lines(&mut session, 20);
     // Folder rows carry the `▸` open glyph next to the name.

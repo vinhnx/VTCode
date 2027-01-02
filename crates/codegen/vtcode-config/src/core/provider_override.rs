@@ -110,8 +110,7 @@ mod tests {
     fn validate_rejects_empty_model_entry() {
         let config = ProviderOverrideConfig {
             models: vec!["model-a".to_string(), "   ".to_string()],
-            base_url: None,
-            api_key_env: None,
+            ..Default::default()
         };
         let err = config.validate("test-provider").expect_err("blank model should fail");
         assert!(err.contains("`models` entries must not be empty"));
@@ -161,8 +160,7 @@ mod tests {
     fn validate_rejects_duplicate_models() {
         let config = ProviderOverrideConfig {
             models: vec!["model-a".to_string(), "model-b".to_string(), "model-a".to_string()],
-            base_url: None,
-            api_key_env: None,
+            ..Default::default()
         };
         let err = config.validate("test-provider").expect_err("duplicate model should fail");
         assert!(err.contains("duplicate model"));
@@ -172,8 +170,7 @@ mod tests {
     fn validate_rejects_duplicate_models_case_insensitive() {
         let config = ProviderOverrideConfig {
             models: vec!["Model-A".to_string(), "model-a".to_string()],
-            base_url: None,
-            api_key_env: None,
+            ..Default::default()
         };
         let err = config
             .validate("test-provider")

@@ -1,6 +1,7 @@
 use super::tool_result_clearing::CLEARED_TOOL_INPUT_PLACEHOLDER;
 use super::*;
 use crate::config::VTCodeConfig;
+use crate::core::agent::state::tool_result_clearing::clear_old_tool_results;
 use crate::llm::provider::{LLMError, LLMProvider, LLMRequest, LLMResponse, MessageRole, ToolCall};
 
 struct CapacityProvider(usize);

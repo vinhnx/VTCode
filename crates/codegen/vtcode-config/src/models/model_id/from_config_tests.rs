@@ -41,8 +41,7 @@ fn prefers_active_provider_override_for_catalog_slug() {
         "merge-gateway".to_string(),
         ProviderOverrideConfig {
             models: vec!["gpt-5.6-sol".to_string()],
-            base_url: None,
-            api_key_env: None,
+            ..Default::default()
         },
     );
 
@@ -56,8 +55,7 @@ fn prefers_active_provider_override_for_catalog_slug() {
         "openai".to_string(),
         ProviderOverrideConfig {
             models: vec!["gpt-5.6-sol".to_string()],
-            base_url: None,
-            api_key_env: None,
+            ..Default::default()
         },
     );
     let catalog = ModelId::from_config("gpt-5.6-sol", "openai", &same_provider, &[]).unwrap();

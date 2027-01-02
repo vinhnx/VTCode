@@ -473,7 +473,7 @@ impl DesktopView {
                 .default_value(selected as f32)
         });
         self.appearance_controls.observed_effort_slider_value = Some(slider.read(cx).value());
-        let palette_id = self.palette_panel.palette.as_ref().map(|state| state.entity_id());
+        let palette_id = self.palette_panel.palette.as_ref().map(Entity::entity_id);
         let slider_observation = cx.observe(&slider, |view, slider, cx| {
             let value = slider.read(cx).value();
             if effort_slider_value_changed(&mut view.appearance_controls.observed_effort_slider_value, value) {
@@ -494,7 +494,7 @@ impl DesktopView {
                 // so the commit runs after the current update releases it.
                 cx.defer_in(window, move |view, window, cx| {
                     if view.palette_panel.palette_kind != PaletteKind::ModelOptions
-                        || view.palette_panel.palette.as_ref().map(|state| state.entity_id()) != palette_id
+                        || view.palette_panel.palette.as_ref().map(Entity::entity_id) != palette_id
                         || !view.model_is_current(&provider, &model)
                     {
                         return;

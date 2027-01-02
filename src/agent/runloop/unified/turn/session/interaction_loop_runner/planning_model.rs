@@ -7,7 +7,8 @@ use vtcode_core::exec::events::planning::PlanningOutcome;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
-use crate::agent::runloop::unified::turn::session::interaction_loop::{InteractionLoopContext, InteractionOutcome};
+use crate::agent::runloop::unified::turn::Session;
+use crate::agent::runloop::unified::turn::session::interaction_loop::InteractionOutcome;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum PlanningModelSelection {
@@ -52,12 +53,12 @@ pub(super) fn queue_planning_model_recovery(
     Ok(())
 }
 
-async fn persist_planning_model_selection(ctx: &InteractionLoopContext<'_>) -> Result<()> {
-    if let Some(emitter) = ctx.harness_emitter {
+async fn persist_planning_model_selection(s: &Session<'_>) -> Result<()> {
+    if let Some(emitter) = s.harness_emitter.as_ref() {
         emitter
             .persist_checkpoint(&crate::agent::runloop::unified::planning_workflow::recovery_state::checkpoint_event(
-                &ctx.plan_session.recovery,
-                ctx.thread_id,
+                &s.plan_session.recovery,
+                &s.turn_run_id.0,
                 "planning-input",
             ))
             .await?;
@@ -65,22 +66,19 @@ async fn persist_planning_model_selection(ctx: &InteractionLoopContext<'_>) -> R
     Ok(())
 }
 
-pub(super) async fn finish_planning_model_selection(
-    ctx: &mut InteractionLoopContext<'_>,
-    picker_active: bool,
-) -> Result<Option<InteractionOutcome>> {
-    if !ctx.plan_session.recovery.model_selection_pending || !ctx.plan_session.model_picker_opened {
+pub(super) async fn finish_planning_model_selection(s: &mut Session<'_>) -> Result<Option<InteractionOutcome>> {
+    if !s.plan_session.recovery.model_selection_pending || !s.plan_session.model_picker_opened {
         return Ok(None);
     }
-    let accepted = ctx.session_stats.take_accepted_model_selection();
-    let selection = planning_model_selection(ctx.plan_session, picker_active, accepted);
+    let accepted = s.session_stats.take_accepted_model_selection();
+    let selection = planning_model_selection(&mut s.plan_session, s.model_picker_state.is_some(), accepted);
     if selection == PlanningModelSelection::Waiting {
         return Ok(None);
     }
-    ctx.handle.set_activity_state(vtcode_commons::ui_protocol::ActivityState::Idle);
-    if let Err(error) = persist_planning_model_selection(ctx).await {
-        ctx.plan_session.recovery.outcome = PlanningOutcome::AwaitingInput;
-        ctx.renderer.line(
+    s.handle.set_activity_state(vtcode_commons::ui_protocol::ActivityState::Idle);
+    if let Err(error) = persist_planning_model_selection(s).await {
+        s.plan_session.recovery.outcome = PlanningOutcome::AwaitingInput;
+        s.renderer.line(
             MessageStyle::Error,
             &format!(
                 "Planning model selection could not be saved. Planning is waiting for your input. Details: {error}"
@@ -89,9 +87,9 @@ pub(super) async fn finish_planning_model_selection(
         return Ok(None);
     }
     if selection == PlanningModelSelection::Accepted {
-        if let Err(error) = queue_planning_model_recovery(ctx.plan_session, ctx.runtime_steering) {
-            persist_planning_model_selection(ctx).await?;
-            ctx.renderer.line(
+        if let Err(error) = queue_planning_model_recovery(&mut s.plan_session, s.runtime.split_mut().1) {
+            persist_planning_model_selection(s).await?;
+            s.renderer.line(
                 MessageStyle::Error,
                 &format!(
                     "The selected model is ready, but planning could not resume. Retry when ready. Details: {error}"

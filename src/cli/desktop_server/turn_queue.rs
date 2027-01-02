@@ -61,8 +61,8 @@ impl ServerState {
                 .clone()
                 .map(|queued| protocol::queue_preview_label(&queued.input.text))
                 .collect(),
-            entry_ids: bounded.clone().map(|queued| queued.entry_id()).collect(),
-            queued_for_secs: bounded.map(|queued| queued.wait_secs()).collect(),
+            entry_ids: bounded.clone().map(|item| item.entry_id()).collect(),
+            queued_for_secs: bounded.map(|item| item.wait_secs()).collect(),
             dropped_total: self.queue_dropped_total,
             dispatched_entry_ids: Some(Vec::new()),
             discarded_entry_ids: Vec::new(),

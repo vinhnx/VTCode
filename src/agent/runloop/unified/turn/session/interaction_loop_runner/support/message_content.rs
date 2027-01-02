@@ -35,49 +35,6 @@ pub(super) fn supports_native_openai_file_inputs(
     provider_name.eq_ignore_ascii_case("openai") && model_supports_responses_compaction
 }
 
-pub(super) async fn handle_inline_prompt_suggestion_request(
-    ctx: &mut InteractionLoopContext<'_>,
-    state: &mut InteractionState<'_>,
-    draft: &str,
-) -> Result<()> {
-    let Some(suggestion) = generate_inline_prompt_suggestion(
-        ctx.provider_client.as_ref(),
-        ctx.config,
-        ctx.vt_cfg.as_ref(),
-        &ctx.config.workspace,
-        ctx.conversation_history,
-        ctx.session_stats,
-        ctx.tool_registry,
-        draft,
-    )
-    .await
-    else {
-        ctx.handle.clear_inline_prompt_suggestion();
-        ctx.renderer
-            .line(MessageStyle::Info, "No inline prompt suggestion is available for the current draft.")?;
-        return Ok(());
-    };
-
-    if suggestion.source == PromptSuggestionSource::Llm
-        && ctx
-            .vt_cfg
-            .as_ref()
-            .map(|cfg| cfg.agent.prompt_suggestions.show_cost_notice)
-            .unwrap_or(true)
-        && !*state.inline_prompt_cost_notice_shown
-    {
-        ctx.renderer.line(
-            MessageStyle::Info,
-            "Inline prompt suggestions may use tokens when VT Code calls your configured LLM provider.",
-        )?;
-        *state.inline_prompt_cost_notice_shown = true;
-    }
-
-    ctx.handle
-        .set_inline_prompt_suggestion(suggestion.prompt, suggestion.source == PromptSuggestionSource::Llm);
-    Ok(())
-}
-
 pub(super) fn build_file_reference_metadata(input: &str, workspace: &Path) -> Option<String> {
     let mut alias_to_full_path = BTreeMap::new();
     for at_match in vtcode_commons::at_pattern::find_at_patterns(input) {
@@ -121,17 +78,17 @@ fn resolve_full_path_for_alias(alias: &str, workspace: &Path) -> Option<String> 
 }
 
 pub(in crate::agent::runloop::unified::turn::session::interaction_loop_runner) async fn build_user_message_content(
-    ctx: &mut InteractionLoopContext<'_>,
+    s: &mut Session<'_>,
     input: &SubmittedInput,
 ) -> uni::MessageContent {
     let text = input.text.as_str();
     let allow_structured_non_image_file_inputs = supports_native_openai_file_inputs(
-        &ctx.config.provider,
-        ctx.provider_client.supports_responses_compaction(&ctx.config.model),
+        &s.config.provider,
+        s.provider_client.supports_responses_compaction(&s.config.model),
     );
     let processed_content = match vtcode_core::utils::at_pattern::parse_at_patterns_with_options(
         text,
-        &ctx.config.workspace,
+        &s.config.workspace,
         vtcode_core::utils::at_pattern::AtPatternOptions {
             allow_local_non_image_file_inputs: allow_structured_non_image_file_inputs,
             allow_remote_non_image_file_inputs: allow_structured_non_image_file_inputs,
@@ -148,7 +105,7 @@ pub(in crate::agent::runloop::unified::turn::session::interaction_loop_runner) a
 
     let refined_content = match &processed_content {
         uni::MessageContent::Text(text) => {
-            let refined_text = refine_and_enrich_prompt(text, ctx.config, ctx.vt_cfg.as_ref()).await;
+            let refined_text = refine_user_prompt_if_enabled(text, s.config, s.vt_cfg.as_ref()).await;
             uni::MessageContent::text(refined_text)
         }
         uni::MessageContent::Parts(parts) => {
@@ -156,7 +113,7 @@ pub(in crate::agent::runloop::unified::turn::session::interaction_loop_runner) a
             for part in parts {
                 match part {
                     uni::ContentPart::Text { text } => {
-                        let refined_text = refine_and_enrich_prompt(text, ctx.config, ctx.vt_cfg.as_ref()).await;
+                        let refined_text = refine_user_prompt_if_enabled(text, s.config, s.vt_cfg.as_ref()).await;
                         refined_parts.push(uni::ContentPart::text(refined_text));
                     }
                     _ => refined_parts.push(part.clone()),
@@ -165,14 +122,14 @@ pub(in crate::agent::runloop::unified::turn::session::interaction_loop_runner) a
             uni::MessageContent::parts(refined_parts)
         }
     };
-    let selected_agents: Vec<String> = if let Some(controller) = ctx.tool_registry.subagent_controller() {
+    let selected_agents: Vec<String> = if let Some(controller) = s.tool_registry.subagent_controller() {
         controller.set_turn_delegation_hints_from_input(text).await
     } else {
         Vec::new()
     };
     let mut refined_content = refined_content;
     append_submitted_attachments(&mut refined_content, input.attachments.as_slice());
-    append_file_reference_metadata(&mut refined_content, text, &ctx.config.workspace);
+    append_file_reference_metadata(&mut refined_content, text, &s.config.workspace);
     append_agent_reference_metadata(&mut refined_content, selected_agents.as_slice());
     refined_content
 }

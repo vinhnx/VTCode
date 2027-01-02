@@ -79,8 +79,7 @@ async fn test_unreachable_provider_does_not_block_initialization() {
             name: "missing-binary".to_string(),
             transport: McpTransportConfig::Stdio(McpStdioServerConfig {
                 command: "this-command-should-not-exist-vtcode".to_string(),
-                args: vec![],
-                working_directory: None,
+                ..Default::default()
             }),
             env: HashMap::new(),
             enabled: true,
@@ -134,8 +133,7 @@ async fn test_partial_provider_failures_still_keep_healthy_provider() {
                 name: "broken".to_string(),
                 transport: McpTransportConfig::Stdio(McpStdioServerConfig {
                     command: "this-command-should-not-exist-vtcode".to_string(),
-                    args: vec![],
-                    working_directory: None,
+                    ..Default::default()
                 }),
                 env: HashMap::new(),
                 enabled: true,

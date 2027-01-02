@@ -205,7 +205,7 @@ impl DesktopView {
                 .on_click({
                     let view = view.clone();
                     move |_, _: &mut Window, cx: &mut App| {
-                        view.update(cx, |view, cx| view.toggle_vim_navigation(cx));
+                        view.update(cx, DesktopView::toggle_vim_navigation);
                     }
                 }),
             colors,
@@ -331,7 +331,7 @@ impl DesktopView {
             .shortcut_editor
             .shortcut_draft
             .get(id.as_str())
-            .is_some_and(|staged| staged.is_empty())
+            .is_some_and(String::is_empty)
         {
             return;
         }

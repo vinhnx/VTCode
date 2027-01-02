@@ -88,7 +88,7 @@ fn code_search_incomplete_declaration_inventory_preserves_text() {
     let scope = scope::resolve_scope(fixture.workspace.path(), "src/widget.rs").expect("scope");
     let canonical = identity::canonicalize_existing_prefix(&fixture.workspace.path().join("src/widget.rs"));
     let mut inventories = HashMap::new();
-    inventories.insert(canonical, DeclarationInventory { complete: false, exact_name_ranges: Vec::new() });
+    inventories.insert(canonical, DeclarationInventory::default());
     let mut candidates = Vec::new();
     backends::classify_literal_candidates(
         &scope,

@@ -55,11 +55,6 @@ vtcode-core/src/skills/skill_policy.rs:370 | additional permissions serialize
 # Config cache and thread-join poison handling; single-threaded initialization.
 vtcode-config/src/loader/manager/cache.rs | config cache lock/thread-join poison handling
 
-# Generated OpenRouter model metadata is always present.
-vtcode-config/src/models/model_id/as_str.rs:26 | generated OpenRouter model metadata
-vtcode-config/src/models/model_id/description.rs:27 | generated OpenRouter model metadata
-vtcode-config/src/models/model_id/display.rs:26 | generated OpenRouter model metadata
-
 # Test-helper oracles: this module is compiled into the library, but every
 # assertion below is the oracle of a `test_*` helper, not a production failure
 # path. Line-scoped so new panics in the file are still reported.

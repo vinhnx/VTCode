@@ -5,40 +5,35 @@ use super::*;
 
 impl ExecSessionManager {
     pub async fn terminate_session(&self, session_id: &str) -> Result<()> {
-        let record = self.session_record(session_id).await?;
-        self.clear_focused_session_if_matches(session_id);
-        record.termination_requested.store(true, Ordering::Release);
-        let result = match record.backend {
-            ExecSessionBackend::Pipe => self.pipe_sessions.terminate_session(session_id).await,
-            ExecSessionBackend::Pty => {
-                let manager = self.pty_sessions.manager().clone();
-                let id = session_id.to_string();
-                tokio::task::spawn_blocking(move || manager.terminate_session(&id))
-                    .await
-                    .map_err(|join_error| anyhow!("exec session terminate task failed: {join_error}"))?
-            }
-        };
-        if result.is_err() {
-            record.termination_requested.store(false, Ordering::Release);
-        }
-        result
+        self.request_termination(session_id, false).await
     }
 
     pub async fn force_terminate_session(&self, session_id: &str) -> Result<()> {
+        self.request_termination(session_id, true).await
+    }
+
+    async fn request_termination(&self, session_id: &str, force: bool) -> Result<()> {
         let record = self.session_record(session_id).await?;
         self.clear_focused_session_if_matches(session_id);
         record.termination_requested.store(true, Ordering::Release);
         let result = match record.backend {
-            ExecSessionBackend::Pipe => self.pipe_sessions.force_terminate_session(session_id).await,
+            ExecSessionBackend::Pipe if force => self.pipe_sessions.force_terminate_session(session_id).await,
+            ExecSessionBackend::Pipe => self.pipe_sessions.terminate_session(session_id).await,
             ExecSessionBackend::Pty => {
                 // PTY terminate performs a bounded child reap that sleeps;
                 // keep it off the async worker so ForceCancel over N sessions
                 // cannot stall the runloop.
                 let manager = self.pty_sessions.manager().clone();
                 let id = session_id.to_string();
-                tokio::task::spawn_blocking(move || manager.force_terminate_session(&id))
-                    .await
-                    .map_err(|join_error| anyhow!("exec session force-terminate task failed: {join_error}"))?
+                tokio::task::spawn_blocking(move || {
+                    if force {
+                        manager.force_terminate_session(&id)
+                    } else {
+                        manager.terminate_session(&id)
+                    }
+                })
+                .await
+                .map_err(|join_error| anyhow!("exec session terminate task failed: {join_error}"))?
             }
         };
         if result.is_err() {
@@ -55,7 +50,11 @@ impl ExecSessionManager {
     /// exit-driven teardown: it skips the `exit\n` courtesy and the SIGTERM
     /// grace window so a live PTY child cannot cost ~600 ms of shell-return
     /// latency per session. The OS reaps survivors at process exit.
-    pub async fn close_session_with_mode(&self, session_id: &str, mode: PtyCloseMode) -> Result<VTCodeExecSession> {
+    pub(crate) async fn close_session_with_mode(
+        &self,
+        session_id: &str,
+        mode: PtyCloseMode,
+    ) -> Result<VTCodeExecSession> {
         // Serialize removal with Ctrl+B promotion and new session creation so
         // a promotion cannot reserve a slot on a record that close has already
         // detached from the unified session map.
@@ -98,7 +97,7 @@ impl ExecSessionManager {
     /// this entire unit is time-bounded and the PTY close runs on
     /// `spawn_blocking` to keep the async worker responsive. Pipe close stays
     /// on the runtime (already async and internally timed).
-    pub(super) async fn close_session_backend_bounded(
+    async fn close_session_backend_bounded(
         &self,
         session_id: &str,
         record: &Arc<ExecSessionRecord>,
@@ -240,7 +239,7 @@ impl ExecSessionManager {
         self.terminate_all_sessions_with_mode_async(PtyCloseMode::Immediate).await
     }
 
-    pub(super) async fn terminate_all_sessions_with_mode_async(&self, mode: PtyCloseMode) -> Result<()> {
+    async fn terminate_all_sessions_with_mode_async(&self, mode: PtyCloseMode) -> Result<()> {
         let ids = {
             let sessions = self.sessions.read().await;
             sessions.keys().cloned().collect::<Vec<_>>()
@@ -262,7 +261,7 @@ impl ExecSessionManager {
         }))
         .await;
 
-        let mut failures: Vec<String> = results.into_iter().filter_map(|r| r.err()).collect();
+        let mut failures: Vec<String> = results.into_iter().filter_map(Result::err).collect();
 
         if let Err(err) = self.pipe_sessions.terminate_all_sessions().await {
             failures.push(err.to_string());
@@ -285,7 +284,7 @@ impl ExecSessionManager {
         self.terminate_active_sessions_with_mode_async(PtyCloseMode::Immediate).await
     }
 
-    pub(super) async fn terminate_active_sessions_with_mode_async(&self, mode: PtyCloseMode) -> Result<()> {
+    async fn terminate_active_sessions_with_mode_async(&self, mode: PtyCloseMode) -> Result<()> {
         let ids = {
             let sessions = self.sessions.read().await;
             sessions
@@ -306,8 +305,7 @@ impl ExecSessionManager {
                 let should_close = self
                     .session_record(session_id.as_str())
                     .await
-                    .map(|record| !record.background.load(Ordering::Acquire))
-                    .unwrap_or(false);
+                    .is_ok_and(|record| !record.background.load(Ordering::Acquire));
                 if !should_close {
                     return Ok(());
                 }
@@ -318,7 +316,7 @@ impl ExecSessionManager {
             }))
             .await;
 
-        let failures: Vec<String> = results.into_iter().filter_map(|r| r.err()).collect();
+        let failures: Vec<String> = results.into_iter().filter_map(Result::err).collect();
 
         if failures.is_empty() {
             Ok(())
@@ -348,7 +346,7 @@ impl ExecSessionManager {
     /// session's bounded close (up to [`EXEC_SESSION_CLOSE_TIMEOUT`]) must
     /// not starve the terminate signals owed to the remaining sessions under
     /// the escalation's 5s budget. Returns `(stopped, closed, failed)` counts.
-    pub(super) async fn force_cancel_sessions_matching(&self, keep: impl Fn(bool) -> bool) -> (usize, usize, usize) {
+    async fn force_cancel_sessions_matching(&self, keep: impl Fn(bool) -> bool) -> (usize, usize, usize) {
         let sessions = self.sessions.read().await;
         let ids: Vec<_> = sessions
             .values()

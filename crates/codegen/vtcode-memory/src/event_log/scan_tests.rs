@@ -89,7 +89,7 @@ fn scan_turn_base_invariants_hold_for_generated_states() {
                 .map(|e| e.turn_number);
             match first_retained {
                 Some(expected) => {
-                    assert_eq!(base, expected, "case {case}: shortened file resolves to first retained turn")
+                    assert_eq!(base, expected, "case {case}: shortened file resolves to first retained turn");
                 }
                 None if removed_prefix >= previous_len => {
                     assert_eq!(base, turns + 1, "case {case}: all-evicted preserves next ordinal");

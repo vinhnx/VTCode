@@ -59,7 +59,7 @@ async fn a_goal_that_only_waits_for_an_agent_idles_without_stalling() {
         let case = format!("held={held} used_tools={used_tools}");
         assert_eq!(tracker.lock().await.stall_turns(), streak, "{case}");
 
-        let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+        let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
         let flow = run_goal_gate_tail(GoalGateTail {
             session_stats: &mut stats,
             runtime: &mut runtime,
@@ -84,8 +84,7 @@ async fn a_goal_that_only_waits_for_an_agent_idles_without_stalling() {
             session_stats: &mut stats,
             can_resume: true,
             pending_approved_plan_execution_input: false,
-            queued_inputs: &std::collections::VecDeque::new(),
-            session: &headless_session(),
+            user_input_waits: false,
             tool_registry: &registry,
             goal_tracker: &tracker,
             runtime: &mut runtime,

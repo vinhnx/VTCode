@@ -74,7 +74,7 @@ async fn assert_parallel_read_lifecycle(cancelled: bool) {
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
     {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.full_auto = true;
         ctx.harness_emitter = Some(&emitter);
         if cancelled {
@@ -167,7 +167,7 @@ async fn assert_parallel_read_lifecycle(cancelled: bool) {
 
 async fn successful_tool_history_for_display_mode(mode: ToolDisplayMode) -> Vec<(Option<String>, String)> {
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.renderer.set_tool_display_mode(mode);
 
     let output = json!({
@@ -248,7 +248,7 @@ async fn compact_display_keeps_provider_history_identical_to_expanded_display() 
 #[tokio::test]
 async fn non_zero_read_result_is_diagnosed_without_successful_readonly_signature() {
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let args = json!({"path": "missing.rs"});
     let output = json!({
         "path": "missing.rs",
@@ -316,7 +316,7 @@ async fn single_tool_call_dispatch_records_requested_tool_calls() {
     let valid_args = json!({"path": valid_file.to_string_lossy()});
     cache_tool_permission(&mut backing, tool_names::READ_FILE, &valid_args, PermissionGrant::Permanent).await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
     let mut outcome_ctx = ToolOutcomeContext {

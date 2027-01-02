@@ -17,7 +17,7 @@ use vtcode_commons::walk::{build_default_walker, default_parallel_threads};
 /// A whole-repo walk at unbounded depth serializes the entire workspace and is
 /// then truncated mid-structure; ten levels covers real layouts while keeping
 /// the result usable.
-pub(super) const WALK_MAX_DEPTH: usize = 10;
+const WALK_MAX_DEPTH: usize = 10;
 
 /// A walked entry reduced to the facts every list mode needs.
 pub(super) struct WalkEntry {
@@ -69,12 +69,12 @@ pub(super) async fn walk_entries(root: PathBuf) -> Result<Vec<WalkEntry>> {
             Box::new(move |entry| {
                 if let Ok(entry) = entry {
                     let walked = WalkEntry::from_dir_entry(&entry);
-                    entries.lock().unwrap_or_else(|err| err.into_inner()).push(walked);
+                    entries.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(walked);
                 }
                 ignore::WalkState::Continue
             })
         });
-        let mut entries = entries.into_inner().unwrap_or_else(|err| err.into_inner());
+        let mut entries = entries.into_inner().unwrap_or_else(|poisoned| poisoned.into_inner());
         entries.sort_by(|left, right| left.path.cmp(&right.path));
         entries
     })

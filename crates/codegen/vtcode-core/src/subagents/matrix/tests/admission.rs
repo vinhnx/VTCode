@@ -16,8 +16,8 @@ async fn matrix_public_role_admission_and_worker_identity_are_enforced() {
         crate::config::ToolDocumentationMode::Full,
         Default::default(),
     );
-    let catalog = registry.model_tools(catalog_config.clone()).await;
-    let names = catalog.iter().map(|tool| tool.function_name()).collect::<Vec<_>>();
+    let catalog = registry.model_tools(catalog_config.clone());
+    let names = catalog.iter().map(|item| item.function_name()).collect::<Vec<_>>();
     for required in ["matrix", "agent", "task_tracker", "record_decision"] {
         assert!(names.contains(&required), "missing coordinator control: {required}");
     }
@@ -46,7 +46,7 @@ async fn matrix_public_role_admission_and_worker_identity_are_enforced() {
         generation: None,
     };
     registry.set_matrix_worker(MatrixWorkerContext::new(assignment));
-    let worker_catalog = registry.model_tools(catalog_config).await;
+    let worker_catalog = registry.model_tools(catalog_config);
     assert!(worker_catalog.iter().any(|tool| tool.function_name() == "matrix"));
     assert!(worker_catalog.iter().any(|tool| tool.function_name() == "exec_command"));
     assert!(worker_catalog.iter().all(|tool| tool.function_name() != "agent"));

@@ -27,7 +27,7 @@ async fn budget_stop_does_not_queue_a_corrective_follow_up() {
         ),
     ] {
         let mut stats = SessionStats::default();
-        let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+        let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
         let mut renderer = AnsiRenderer::stdout();
         let plan = PlanningWorkflowSessionState::default();
         let outcome = RunLoopTurnLoopResult::Blocked { reason: Some(reason.into()) };
@@ -82,7 +82,7 @@ async fn a_plan_left_for_the_user_stops_the_corrective_turn() {
         stats.preflight_recovery.synthesis();
         assert!(stats.preflight_recovery.corrective_pending());
         stats.set_plan_left_for_user(plan_left);
-        let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+        let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
         let flow = run_corrective_gate(CorrectiveGate {
             session_stats: &mut stats,
             runtime: &mut runtime,
@@ -173,7 +173,7 @@ async fn tracker_turns_that_repeat_themselves_hand_over_to_the_user() {
                 .await
                 .unwrap();
         }
-        let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+        let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
         Arc::make_mut(&mut runtime.state.messages).push(vtcode_core::llm::provider::Message::assistant(reply.into()));
         run_corrective_gate(CorrectiveGate {
             session_stats: &mut stats,
@@ -201,7 +201,7 @@ async fn tracker_turns_that_repeat_themselves_hand_over_to_the_user() {
     for (used_tools, queues) in [(false, false), (true, true)] {
         let mut stats = SessionStats::default();
         stats.turn_completion_held = true;
-        let mut runtime = AgentRuntime::new(AgentSessionState::new("test".into(), 4, 16_000), None, None);
+        let mut runtime = AgentRuntime::new(AgentSessionState::new(4, 16_000), None, None);
         run_corrective_gate(CorrectiveGate {
             session_stats: &mut stats,
             runtime: &mut runtime,

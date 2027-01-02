@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::TurnCompletionMode;
+use super::{SavedChoice, TurnCompletionMode};
 
 /// Client-local notification delivery preferences. Every toggle is optional
 /// so a missing value keeps existing installs on the default behavior.

@@ -71,7 +71,7 @@ pub(in crate::desktop::view) fn sidebar_section_header(
         .justify_between()
         .gap_2()
         .child(eyebrow_label(label, colors))
-        .when_some(trailing, |header, trailing| header.child(trailing))
+        .when_some(trailing, ParentElement::child)
         .into_any_element()
 }
 

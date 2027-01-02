@@ -18,10 +18,10 @@ use super::wire::models::{Content, SystemInstruction, Tool};
 /// Identity of a Gemini explicit cache segment.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct CacheFingerprint {
-    pub(super) model: String,
-    pub(super) system_hash: u64,
-    pub(super) tool_hash: u64,
-    pub(super) prefix_len: usize,
+    model: String,
+    system_hash: u64,
+    tool_hash: u64,
+    prefix_len: usize,
 }
 
 impl CacheFingerprint {
@@ -87,15 +87,15 @@ impl ExplicitCacheState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct CreateCachedContentRequest {
-    pub(super) model: String,
+    model: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) display_name: Option<String>,
+    display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) system_instruction: Option<SystemInstruction>,
+    system_instruction: Option<SystemInstruction>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) tools: Option<Vec<Tool>>,
-    pub(super) contents: Vec<Content>,
-    pub(super) ttl: String,
+    tools: Option<Vec<Tool>>,
+    contents: Vec<Content>,
+    ttl: String,
 }
 
 /// Response from `cachedContents.create`.
@@ -127,7 +127,7 @@ pub(super) fn build_create_request(
 /// Split full conversation contents into the cached prefix and the tail that
 /// must still be sent with `cachedContent`.
 #[cfg(test)]
-pub(super) fn split_contents_for_cache(contents: &[Content], prefix_len: usize) -> (&[Content], &[Content]) {
+fn split_contents_for_cache(contents: &[Content], prefix_len: usize) -> (&[Content], &[Content]) {
     let split = prefix_len.min(contents.len());
     contents.split_at(split)
 }

@@ -192,7 +192,7 @@ impl SessionStyles {
     /// sticks to every glyph drawn on top of it and mutes otherwise-bright
     /// text. Same no-DIM rule the diff gutter styles follow.
     pub(crate) fn muted_text_style(&self) -> Style {
-        let color = muted_color(&self.theme).map(ratatui_color_from_ansi).unwrap_or(Color::Gray);
+        let color = muted_color(&self.theme).map_or(Color::Gray, ratatui_color_from_ansi);
         self.default_style().fg(color)
     }
 
@@ -232,15 +232,13 @@ impl SessionStyles {
         match kind {
             // Assistant content should be legible and clearly distinct from subdued PTY output.
             InlineMessageKind::Agent => self.theme.foreground.or(self.theme.primary),
-            InlineMessageKind::Policy => self.theme.primary.or(self.theme.foreground),
-            InlineMessageKind::User => self.theme.foreground,
-            InlineMessageKind::Tool => self.theme.primary.or(self.theme.foreground),
+            InlineMessageKind::Policy | InlineMessageKind::Tool => self.theme.primary.or(self.theme.foreground),
+            InlineMessageKind::User | InlineMessageKind::Info => self.theme.foreground,
             InlineMessageKind::Error => self.theme.error.or(Some(AnsiColor::Red.into())).or(self.theme.foreground),
             InlineMessageKind::Warning => {
                 self.theme.warning.or(Some(AnsiColor::Yellow.into())).or(self.theme.foreground)
             }
             InlineMessageKind::Pty => self.theme.pty_body.or(self.theme.tool_body).or(self.theme.foreground),
-            InlineMessageKind::Info => self.theme.foreground,
         }
     }
 

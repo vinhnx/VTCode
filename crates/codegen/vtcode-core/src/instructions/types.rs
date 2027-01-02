@@ -36,7 +36,7 @@ pub struct InstructionSource {
     /// Kind of instruction file (agents, rule, or extra).
     pub kind: InstructionSourceKind,
     /// Whether a conditional rule matched the current file context.
-    pub matched: bool,
+    pub(crate) matched: bool,
 }
 
 /// A single instruction segment pairing a source with its expanded text content.
@@ -52,18 +52,18 @@ pub struct InstructionSegment {
 #[derive(Debug, Clone, Serialize)]
 pub struct InstructionBundle {
     /// Ordered list of instruction segments (lowest to highest precedence).
-    pub segments: Vec<InstructionSegment>,
+    pub(crate) segments: Vec<InstructionSegment>,
     /// Whether the bundle was truncated due to the byte budget.
-    pub truncated: bool,
+    pub(crate) truncated: bool,
     /// Total bytes read from disk across all segments.
-    pub bytes_read: usize,
+    pub(crate) bytes_read: usize,
     /// Instruction files cut partway or skipped by the byte budget, in load order.
-    pub omitted: Vec<PathBuf>,
+    pub(crate) omitted: Vec<PathBuf>,
 }
 
 impl InstructionBundle {
     /// Concatenates all segment contents into a single string separated by blank lines.
-    pub fn combined_text(&self) -> String {
+    pub(crate) fn combined_text(&self) -> String {
         let capacity = self
             .segments
             .iter()
@@ -84,14 +84,14 @@ impl InstructionBundle {
 
 #[derive(Debug, Clone)]
 pub struct InstructionDiscoveryOptions<'a> {
-    pub current_dir: &'a Path,
-    pub project_root: &'a Path,
-    pub home_dir: Option<&'a Path>,
-    pub extra_patterns: &'a [String],
-    pub fallback_filenames: &'a [String],
-    pub exclude_patterns: &'a [String],
-    pub match_paths: &'a [PathBuf],
-    pub import_max_depth: usize,
+    pub(crate) current_dir: &'a Path,
+    pub(crate) project_root: &'a Path,
+    pub(crate) home_dir: Option<&'a Path>,
+    pub(crate) extra_patterns: &'a [String],
+    pub(crate) fallback_filenames: &'a [String],
+    pub(crate) exclude_patterns: &'a [String],
+    pub(crate) match_paths: &'a [PathBuf],
+    pub(crate) import_max_depth: usize,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

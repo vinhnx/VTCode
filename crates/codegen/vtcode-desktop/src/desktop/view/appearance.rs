@@ -18,15 +18,15 @@ pub(super) struct AppearanceSettingsProps {
     pub(super) ui_font_size: u8,
     pub(super) ui_font_family: gpui_kit::SharedString,
     pub(super) code_font_size: u8,
-    pub(super) ui_language_select: Entity<UiLanguageSelectState>,
-    pub(super) chat_width_select: Entity<preferences::ChatWidthSelectState>,
+    pub(super) ui_language_select: Entity<ChoiceSelectState<UiLanguage>>,
+    pub(super) chat_width_select: Entity<ChoiceSelectState<preferences::ChatWidth>>,
     pub(super) code_themes: themes::CodeThemes,
     pub(super) light_code_theme: Entity<preferences::CodeThemeSelectState>,
     pub(super) dark_code_theme: Entity<preferences::CodeThemeSelectState>,
     pub(super) navigation_visible: bool,
     pub(super) navigation_on_right: bool,
     pub(super) translucent_sidebar: bool,
-    pub(super) file_destination_select: Entity<preferences::FileDestinationSelectState>,
+    pub(super) file_destination_select: Entity<ChoiceSelectState<preferences::FileOpenDestination>>,
     pub(super) diff: settings_diff::DiffSettingsProps,
     pub(super) app_icon: app_icon_settings::AppIconSettingsProps,
     pub(super) custom: appearance_themes::CustomThemesProps,
@@ -261,9 +261,10 @@ impl DesktopView {
             ("Agent: Idle", colors.muted_foreground)
         };
         let configuration = self.configuration.as_ref();
-        let provider_model = configuration
-            .map(|config| format!("{} · {}", config.provider, config.model))
-            .unwrap_or_else(|| "No provider configured".to_string());
+        let provider_model = configuration.map_or_else(
+            || "No provider configured".to_string(),
+            |config| format!("{} · {}", config.provider, config.model),
+        );
         let sandbox = configuration.and_then(|config| config.sandbox.clone());
         let context_percent = self.context_percent();
         let workspace_details = div()
@@ -588,7 +589,7 @@ impl DesktopView {
                         {
                             let view = view.clone();
                             move |_, _: &mut Window, cx: &mut App| {
-                                view.update(cx, |view, cx| view.toggle_separate_theme_profiles(cx));
+                                view.update(cx, DesktopView::toggle_separate_theme_profiles);
                             }
                         },
                     ))
@@ -719,8 +720,8 @@ impl DesktopView {
                                     .flex()
                                     .flex_col()
                                     .gap_4()
-                                    .when_some(light_group, |list, group| list.child(group))
-                                    .when_some(dark_group, |list, group| list.child(group)),
+                                    .when_some(light_group, ParentElement::child)
+                                    .when_some(dark_group, ParentElement::child),
                             ),
                     )
                     .child(Self::render_custom_themes_group_content(&props.custom, view.clone(), cx)),

@@ -8,7 +8,6 @@ use crate::core::agent::events::ExecEventRecorder;
 use crate::core::agent::harness_kernel::{FallbackRecommendation, project_model_tool_result, reduce_tool_result};
 use crate::core::agent::runtime::AgentRuntime;
 use crate::exec::events::ToolCallStatus;
-use anyhow::Result;
 use tokio::time::Duration;
 use tracing::{info, warn};
 
@@ -132,7 +131,7 @@ impl AgentRunner {
         result: serde_json::Value,
         tool_call_item: &ToolCallItemRef,
         is_gemini: bool,
-    ) -> Result<()> {
+    ) {
         if !self.quiet {
             info!(
                 agent = %agent_prefix,
@@ -159,7 +158,6 @@ impl AgentRunner {
             tool_args,
             tool_call_item,
             ToolCallStatus::Completed,
-            None,
         );
         event_recorder.tool_output_started(&tool_call_item.call_item_id, Some(call_id));
         let changed_paths = record_successful_tool_result(
@@ -171,7 +169,5 @@ impl AgentRunner {
             &optimized_result,
         );
         runtime.state.record_modified_files(&self._workspace, changed_paths);
-
-        Ok(())
     }
 }

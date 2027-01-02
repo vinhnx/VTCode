@@ -2,7 +2,7 @@
 //! skill tool calls run through the host registry and results feed back
 //! until the model produces visible final content.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
@@ -17,6 +17,7 @@ use crate::skills::skill_policy::{
 };
 use crate::skills::types::Skill;
 use crate::tools::ToolRegistry;
+use crate::tools::rate_limiter::RateLimiter;
 use crate::tools::registry::ToolExecutionError;
 
 use super::{
@@ -27,6 +28,7 @@ use super::{
 const BACKOFF_BASE_MS: u64 = 50; // initial back-off delay
 const MAX_RATE_LIMIT_WAIT_CYCLES: usize = 20;
 const SKILL_RATE_LIMIT_KEY: &str = "skill_sub_llm";
+static SKILL_RATE_LIMITER: LazyLock<RateLimiter> = LazyLock::new(RateLimiter::default);
 
 /// Outcome of one iteration's admission gates.
 enum SkillIterationGate {
@@ -130,29 +132,28 @@ pub async fn execute_skill_with_sub_llm(
 
         // Check if there are tool calls to handle
         if let Some(tool_calls) = effective_tool_calls {
-            if !tool_calls.is_empty() {
-                // History already lives in `request.messages` via `Arc::make_mut`
-                // pushes in `execute_skill_tool_calls`, so no Vec-to-Arc resync
-                // is needed here.
-                if let Some(reason) = execute_skill_tool_calls(
-                    skill,
-                    tool_registry,
-                    &skill_tool_scope,
-                    &mut loop_detector,
-                    &mut request,
-                    tool_calls,
-                )
-                .await
-                {
-                    force_tool_free_synthesis = Some(reason);
-                    continue;
-                }
-
-                // Continue loop to process tool results
-            } else {
+            if tool_calls.is_empty() {
                 // No tool calls, return the text response
                 return ensure_visible_skill_content(skill, content);
             }
+            // History already lives in `request.messages` via `Arc::make_mut`
+            // pushes in `execute_skill_tool_calls`, so no Vec-to-Arc resync
+            // is needed here.
+            if let Some(reason) = execute_skill_tool_calls(
+                skill,
+                tool_registry,
+                &skill_tool_scope,
+                &mut loop_detector,
+                &mut request,
+                tool_calls,
+            )
+            .await
+            {
+                force_tool_free_synthesis = Some(reason);
+                continue;
+            }
+
+            // Continue loop to process tool results
         } else {
             // No tool calls, return the final response
             return ensure_visible_skill_content(skill, content);
@@ -193,7 +194,7 @@ async fn prepare_skill_iteration(
     // Rate-limit tool-bearing iterations, but let the final no-tools recovery
     // pass complete immediately so a stalled skill can still synthesize a result.
     if !is_tool_free_synthesis {
-        if let Err(wait_hint) = crate::tools::adaptive_rate_limiter::try_acquire_global(SKILL_RATE_LIMIT_KEY) {
+        if let Err(wait_hint) = SKILL_RATE_LIMITER.try_acquire(SKILL_RATE_LIMIT_KEY) {
             *wait_cycles += 1;
             if *wait_cycles > MAX_RATE_LIMIT_WAIT_CYCLES {
                 return Err(anyhow!(
@@ -332,7 +333,7 @@ async fn execute_skill_tool_calls(
                 Ok(result) => result,
                 Err(e) => {
                     warn!("Tool '{}' failed: {}", tool_name, e);
-                    ToolExecutionError::from_anyhow(tool_name.to_string(), &e, 0, false, false, Some("skill_sub_llm"))
+                    ToolExecutionError::from_anyhow(tool_name.to_string(), &e, 0, false, Some("skill_sub_llm"))
                         .to_json_value()
                 }
             };

@@ -33,8 +33,7 @@ fn determine_bootstrap_targets(
 fn gitignore_path_for(config_path: &Path) -> PathBuf {
     config_path
         .parent()
-        .map(|parent| parent.join(DEFAULT_GITIGNORE_FILE_NAME))
-        .unwrap_or_else(|| PathBuf::from(DEFAULT_GITIGNORE_FILE_NAME))
+        .map_or_else(|| PathBuf::from(DEFAULT_GITIGNORE_FILE_NAME), |parent| parent.join(DEFAULT_GITIGNORE_FILE_NAME))
 }
 
 /// Ensures the parent directory for the provided path exists, creating it if

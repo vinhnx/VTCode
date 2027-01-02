@@ -13,39 +13,19 @@ use crate::tui::options::FullscreenInteractionSettings;
 /// Tracks terminal features changed while the TUI owns the terminal.
 #[derive(Debug, Clone)]
 pub(super) struct TerminalModeState {
-    /// Whether VT Code enabled bracketed paste.
-    bracketed_paste_enabled: bool,
     /// Whether VT Code enabled raw mode.
     raw_mode_enabled: bool,
-    /// Whether VT Code enabled mouse capture.
-    mouse_capture_enabled: bool,
-    /// Whether VT Code enabled focus change events.
-    focus_change_enabled: bool,
-    /// Whether VT Code enabled Contour color-scheme change reports (unix only).
-    color_scheme_reports_enabled: bool,
-    /// Whether VT Code enabled terminal visibility reports (unix only).
-    visibility_reports_enabled: bool,
-    /// Whether VT Code pushed keyboard enhancement flags.
-    keyboard_enhancements_pushed: bool,
+
     /// Whether the cursor position was saved before entering fullscreen
     cursor_position_saved: bool,
-    /// Whether the alternate screen buffer is active
-    alternate_screen_active: bool,
 }
 
 impl TerminalModeState {
     /// Create a new TerminalModeState with all modes disabled (clean state)
     fn new() -> Self {
         Self {
-            bracketed_paste_enabled: false,
             raw_mode_enabled: false,
-            mouse_capture_enabled: false,
-            focus_change_enabled: false,
-            color_scheme_reports_enabled: false,
-            visibility_reports_enabled: false,
-            keyboard_enhancements_pushed: false,
             cursor_position_saved: false,
-            alternate_screen_active: false,
         }
     }
 
@@ -64,7 +44,7 @@ impl TerminalModeState {
     pub(super) fn enter_alternate_screen(&mut self, stderr: &mut io::Stderr) -> Result<()> {
         execute!(stderr, EnterAlternateScreen)
             .map_err(|error| anyhow::anyhow!("failed to enter alternate inline screen: {error}"))?;
-        self.alternate_screen_active = true;
+
         crate::tui::ui::tui::panic_hook::mark_terminal_modified();
         Ok(())
     }
@@ -77,22 +57,10 @@ impl TerminalModeState {
     /// [`crate::tui::core_tui::panic_hook`] state flag.
     #[cfg(unix)]
     fn enable_color_scheme_reports(&mut self, stderr: &mut io::Stderr) {
-        use std::io::Write as _;
+        use crate::tui::ui::tui::panic_hook::mark_color_scheme_reports_enabled;
         use vtcode_commons::ansi_codes::COLOR_SCHEME_REPORTS_ENABLE;
 
-        match stderr
-            .write_all(COLOR_SCHEME_REPORTS_ENABLE.as_bytes())
-            .and_then(|()| stderr.flush())
-        {
-            Ok(()) => {
-                self.color_scheme_reports_enabled = true;
-                crate::tui::ui::tui::panic_hook::mark_color_scheme_reports_enabled(true);
-                crate::tui::ui::tui::panic_hook::mark_terminal_modified();
-            }
-            Err(error) => {
-                tracing::debug!(%error, "failed to enable color-scheme change reports");
-            }
-        }
+        enable_reports(stderr, COLOR_SCHEME_REPORTS_ENABLE, mark_color_scheme_reports_enabled);
     }
 
     /// Enable unsolicited terminal visibility reports (`CSI ? 2033 h`).
@@ -103,22 +71,10 @@ impl TerminalModeState {
     /// disables the mode via the [`crate::tui::core_tui::panic_hook`] state flag.
     #[cfg(unix)]
     fn enable_visibility_reports(&mut self, stderr: &mut io::Stderr) {
-        use std::io::Write as _;
+        use crate::tui::ui::tui::panic_hook::mark_visibility_reports_enabled;
         use vtcode_commons::ansi_codes::VISIBILITY_REPORTS_ENABLE;
 
-        match stderr
-            .write_all(VISIBILITY_REPORTS_ENABLE.as_bytes())
-            .and_then(|()| stderr.flush())
-        {
-            Ok(()) => {
-                self.visibility_reports_enabled = true;
-                crate::tui::ui::tui::panic_hook::mark_visibility_reports_enabled(true);
-                crate::tui::ui::tui::panic_hook::mark_terminal_modified();
-            }
-            Err(error) => {
-                tracing::debug!(%error, "failed to enable terminal visibility reports");
-            }
-        }
+        enable_reports(stderr, VISIBILITY_REPORTS_ENABLE, mark_visibility_reports_enabled);
     }
 
     pub(super) fn push_keyboard_enhancement_flags(
@@ -134,8 +90,7 @@ impl TerminalModeState {
 
         match execute!(stderr, PushKeyboardEnhancementFlags(keyboard_flags)) {
             Ok(_) => {
-                self.keyboard_enhancements_pushed = true;
-                crate::tui::ui::tui::panic_hook::mark_keyboard_enhancements_pushed(true);
+                crate::tui::ui::tui::panic_hook::mark_keyboard_enhancements_pushed();
                 crate::tui::ui::tui::panic_hook::mark_terminal_modified();
             }
             Err(error) => {
@@ -191,7 +146,6 @@ pub(super) fn enable_terminal_modes(
     // Enable bracketed paste
     match execute!(stderr, EnableBracketedPaste) {
         Ok(_) => {
-            state.bracketed_paste_enabled = true;
             crate::tui::ui::tui::panic_hook::mark_terminal_modified();
         }
         Err(error) => {
@@ -202,7 +156,6 @@ pub(super) fn enable_terminal_modes(
     if fullscreen.mouse_capture {
         match execute!(stderr, EnableMouseCapture) {
             Ok(_) => {
-                state.mouse_capture_enabled = true;
                 crate::tui::ui::tui::panic_hook::mark_terminal_modified();
             }
             Err(error) => {
@@ -214,7 +167,6 @@ pub(super) fn enable_terminal_modes(
     // Enable focus change events
     match execute!(stderr, EnableFocusChange) {
         Ok(_) => {
-            state.focus_change_enabled = true;
             crate::tui::ui::tui::panic_hook::mark_terminal_modified();
         }
         Err(error) => {
@@ -250,7 +202,21 @@ pub(super) fn enable_terminal_modes(
 /// emergency exit, error report, host backstop) goes through `restore_tui()`,
 /// which forces the transition, so a non-graceful exit can never leave the tty
 /// in raw mode.
-pub(super) fn restore_terminal_modes(_state: &TerminalModeState) -> Result<()> {
+pub(super) fn restore_terminal_modes() -> Result<()> {
     crate::tui::ui::tui::panic_hook::restore_tui_keep_raw_mode()?;
     Ok(())
+}
+
+/// Switch on a terminal report mode, and record it for the restore path.
+#[cfg(unix)]
+fn enable_reports(stderr: &mut io::Stderr, sequence: &str, mark_enabled: fn()) {
+    use std::io::Write as _;
+
+    match stderr.write_all(sequence.as_bytes()).and_then(|()| stderr.flush()) {
+        Ok(()) => {
+            mark_enabled();
+            crate::tui::ui::tui::panic_hook::mark_terminal_modified();
+        }
+        Err(error) => tracing::debug!(%error, ?sequence, "failed to enable terminal reports"),
+    }
 }

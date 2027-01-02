@@ -16,7 +16,7 @@ use super::{LEGACY_GREP_FILE, LEGACY_LIST_FILES, LEGACY_SEARCH_TOOLS};
 /// `unified_file::read` -> `unified_file`).
 #[inline]
 pub(super) fn base_tool_name(tool_name: &str) -> &str {
-    tool_name.split_once("::").map(|(base, _)| base).unwrap_or(tool_name)
+    tool_name.split_once("::").map_or(tool_name, |(base, _)| base)
 }
 
 pub(super) use tool_intent::is_command_session_tool as is_command_tool_name;
@@ -157,7 +157,7 @@ fn segment_readonly(tokens: &[&str]) -> Option<(Option<String>, String)> {
     };
     match verb {
         "cat" | "wc" | "stat" | "file" | "du" => Some((last_target(), verb.to_string())),
-        "head" | "tail" => {
+        "head" | "tail" | "grep" => {
             let target = last_target();
             let key = format!("{verb}{}", operand_suffix(&target));
             Some((target, key))
@@ -176,11 +176,6 @@ fn segment_readonly(tokens: &[&str]) -> Option<(Option<String>, String)> {
             } else {
                 Some((first_target(), verb.to_string()))
             }
-        }
-        "grep" => {
-            let target = last_target();
-            let key = format!("{verb}{}", operand_suffix(&target));
-            Some((target, key))
         }
         "rg" => {
             // `--pre` runs an arbitrary preprocessor command.
@@ -227,7 +222,7 @@ fn segment_readonly(tokens: &[&str]) -> Option<(Option<String>, String)> {
 /// verification, return `(primary_target, canonical_key)`: the first
 /// segment's target path and the `+`-joined segment verbs. Any mutating
 /// or unrecognized segment yields `None`.
-pub(super) fn verification_command_target(command: &str) -> Option<(Option<String>, String)> {
+fn verification_command_target(command: &str) -> Option<(Option<String>, String)> {
     let segments = command_segments(command);
     if segments.is_empty() {
         return None;
@@ -564,7 +559,7 @@ pub(super) fn normalize_args_for_detection(tool_name: &str, args: &serde_json::V
             if let Some(line_end) = normalized.remove("line_end").or_else(|| normalized.remove("end_line")) {
                 // start_line/end_line or line_start/line_end → offset + limit
                 if !normalized.contains_key("limit") {
-                    let start = normalized.get("offset").and_then(|v| v.as_u64()).unwrap_or(1);
+                    let start = normalized.get("offset").and_then(serde_json::Value::as_u64).unwrap_or(1);
                     let end = line_end.as_u64().unwrap_or(start);
                     let limit = end.saturating_sub(start).saturating_add(1);
                     normalized.insert("limit".into(), serde_json::json!(limit));

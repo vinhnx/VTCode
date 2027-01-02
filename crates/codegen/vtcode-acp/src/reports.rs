@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 pub(crate) const TOOL_FAILURE_PREFIX: &str = "Tool execution failed";
 pub(crate) const TOOL_SUCCESS_LABEL: &str = "success";
-pub(crate) const TOOL_ERROR_LABEL: &str = "error";
+const TOOL_ERROR_LABEL: &str = "error";
 pub(crate) const TOOL_RESPONSE_KEY_STATUS: &str = "status";
 pub(crate) const TOOL_RESPONSE_KEY_TOOL: &str = "tool";
 pub(crate) const TOOL_RESPONSE_KEY_PATH: &str = "path";
@@ -17,8 +17,6 @@ pub const TOOL_PERMISSION_ALLOW_OPTION_ID: &str = "allow-once";
 pub const TOOL_PERMISSION_ALLOW_ALWAYS_OPTION_ID: &str = "allow-always";
 pub const TOOL_PERMISSION_DENY_OPTION_ID: &str = "reject-once";
 pub const TOOL_PERMISSION_DENY_ALWAYS_OPTION_ID: &str = "reject-always";
-pub(crate) const TOOL_PERMISSION_ALLOW_PREFIX: &str = "Allow";
-pub(crate) const TOOL_PERMISSION_DENY_PREFIX: &str = "Deny";
 pub const TOOL_PERMISSION_DENIED_MESSAGE: &str = "Tool execution cancelled: permission denied by the user";
 pub const TOOL_PERMISSION_CANCELLED_MESSAGE: &str = "Tool execution cancelled: permission request interrupted";
 pub(crate) const TOOL_PERMISSION_REQUEST_FAILURE_LOG: &str =
@@ -101,7 +99,7 @@ impl ToolExecutionReport {
 
 pub(crate) fn create_diff_content(path: &str, old_text: Option<&str>, new_text: &str) -> acp::ToolCallContent {
     acp::ToolCallContent::Diff(
-        acp::Diff::new(PathBuf::from(path), new_text.to_string()).old_text(old_text.map(|s| s.to_string())),
+        acp::Diff::new(PathBuf::from(path), new_text.to_string()).old_text(old_text.map(ToString::to_string)),
     )
 }
 

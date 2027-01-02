@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn test_notification_manager_creation() {
     let manager = NotificationManager::new();
-    let config = manager.get_config().await;
+    let config = manager.get_config_sync();
 
     assert!(!config.command_failure_notifications);
     assert!(!config.tool_failure_notifications);
@@ -154,9 +154,7 @@ async fn desktop_delivery_does_not_fall_back_to_terminal_attention() {
     };
     let manager = NotificationManager::with_config(config);
 
-    let result = manager.send_message("Session started", &manager.get_config_sync()).await;
-
-    result.unwrap();
+    manager.send_message("Session started", &manager.get_config_sync());
 }
 
 #[cfg(target_os = "macos")]
@@ -213,7 +211,7 @@ async fn test_tool_failure_notification() {
 async fn test_terminal_notifications_toggle() {
     // Test with notifications enabled (default)
     let manager = NotificationManager::new();
-    let config = manager.get_config().await;
+    let config = manager.get_config_sync();
     assert!(config.terminal_notifications_enabled);
 
     // Test with notifications disabled
@@ -233,7 +231,7 @@ async fn test_terminal_notifications_toggle() {
     result.unwrap(); // Should not error, but notification won't be sent
 
     // Verify the setting worked by checking the config
-    let current_config = manager.get_config().await;
+    let current_config = manager.get_config_sync();
     assert!(!current_config.terminal_notifications_enabled);
 }
 

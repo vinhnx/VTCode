@@ -1,7 +1,6 @@
 pub const DEFAULT_INLINE_VIEWPORT_ROWS: u16 = 16;
 pub const DEFAULT_REASONING_VISIBLE: bool = true;
 pub const MODAL_MIN_WIDTH: u16 = 36;
-pub const MODAL_MIN_HEIGHT: u16 = 16;
 pub const MODAL_INSTRUCTIONS_BULLET: &str = "•";
 /// Transcript bottom padding rows. Live value:
 /// `vtcode_ui::tui::config::constants::ui::INLINE_TRANSCRIPT_BOTTOM_PADDING`
@@ -95,7 +94,7 @@ pub const THEME_MIN_CONTRAST_RATIO: f32 = 4.5;
 pub const DEFAULT_LIGHT_CODE_THEME: &str = "vitesse-light";
 pub const DEFAULT_DARK_CODE_THEME: &str = "ciapre-dark";
 /// WCAG AAA floor applied when `ui.high_contrast_mode` is enabled.
-pub const THEME_HIGH_CONTRAST_RATIO: f32 = 7.0;
+pub(crate) const THEME_HIGH_CONTRAST_RATIO: f32 = 7.0;
 /// Luminance where white and black text reach the same WCAG contrast ratio;
 /// drives the filled-control foreground choice (`filled_text`).
 pub const THEME_FILLED_TEXT_LUMINANCE_CROSSOVER: f32 = 0.179;
@@ -106,10 +105,6 @@ pub const THEME_MIX_RATIO: f32 = 0.35;
 pub const THEME_TOOL_BODY_MIX_RATIO: f32 = 0.35;
 pub const THEME_TOOL_BODY_LIGHTEN_RATIO: f32 = 0.2;
 pub const THEME_RESPONSE_COLOR_LIGHTEN_RATIO: f32 = 0.15;
-#[deprecated(since = "0.195.0", note = "user messages use the theme foreground")]
-pub const THEME_USER_COLOR_LIGHTEN_RATIO: f32 = 0.2;
-#[deprecated(since = "0.195.0", note = "user messages use the theme foreground")]
-pub const THEME_SECONDARY_USER_COLOR_LIGHTEN_RATIO: f32 = 0.4;
 pub const THEME_PRIMARY_STATUS_LIGHTEN_RATIO: f32 = 0.35;
 pub const THEME_PRIMARY_STATUS_SECONDARY_LIGHTEN_RATIO: f32 = 0.5;
 pub const THEME_LOGO_ACCENT_BANNER_LIGHTEN_RATIO: f32 = 0.35;

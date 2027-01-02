@@ -17,7 +17,7 @@ use vtcode_core::tools::result_facts::{
 use super::error_handling::{serialize_json_for_model, truncate_text_for_model};
 use super::helpers::serialize_output;
 use super::read_extent;
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 const TOOL_OUTPUT_SUMMARY_MAX_INPUT_CHARS: usize = 12_000;
 const TOOL_OUTPUT_SUMMARY_MAX_OUTPUT_TOKENS: u32 = 400;
@@ -66,11 +66,10 @@ pub(crate) fn compact_model_tool_payload(output: serde_json::Value) -> serde_jso
     let mut sanitized = serde_json::Map::with_capacity(obj.len());
     for (key, value) in obj {
         let skip = match key.as_str() {
-            "message" | "metadata" | "no_spool" | "follow_up_prompt" | "next_poll_args" | "rows" | "cols"
-            | "wall_time" | "modified_files" => true,
             "success" => value.as_bool().unwrap_or(false),
             "status" => value.as_str().is_some_and(|status| status == ToolOutcome::Success.as_str()),
-            "spool_hint" | "spooled_bytes" | "spooled_to_file" => true,
+            "message" | "metadata" | "no_spool" | "follow_up_prompt" | "next_poll_args" | "rows" | "cols"
+            | "wall_time" | "modified_files" | "spool_hint" | "spooled_bytes" | "spooled_to_file" => true,
             "id" => session_id.is_some_and(|sid| value == sid),
             "working_directory" => is_exec_like || value.is_null(),
             "critical_note" => !keep_exec_success_critical_note,
@@ -301,8 +300,7 @@ fn tool_output_summary_feature(
     let action = args_val.get("action").and_then(serde_json::Value::as_str);
     let command = args_val
         .get("command")
-        .map(serialize_json_for_model)
-        .unwrap_or_default()
+        .map_or_default(serialize_json_for_model)
         .to_ascii_lowercase();
     let is_git_diff = ToolResultFacts::from_value(output).is_git_diff();
 
@@ -353,7 +351,6 @@ async fn summarize_tool_output_with_provider(
         model: model.to_string(),
         max_tokens: Some(TOOL_OUTPUT_SUMMARY_MAX_OUTPUT_TOKENS),
         temperature: Some(0.0),
-        stream: false,
         ..Default::default()
     };
     // Anthropic Messages (API 2026-10-21) rejects sampling outright; the
@@ -367,7 +364,7 @@ async fn summarize_tool_output_with_provider(
 }
 
 async fn summarize_tool_output_with_route(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     route: &vtcode_core::llm::ModelRoute,
     tool_name: &str,
     serialized_output: &str,
@@ -385,7 +382,7 @@ async fn summarize_tool_output_with_route(
         .await;
     }
 
-    let provider = create_provider_for_model_route(route, ctx.config, ctx.vt_cfg)?;
+    let provider = create_provider_for_model_route(route, ctx.config, ctx.vt_cfg.as_ref())?;
     summarize_tool_output_with_provider(provider.as_ref(), &route.model, tool_name, serialized_output).await
 }
 
@@ -428,7 +425,7 @@ fn summarized_tool_response_payload(
 }
 
 async fn build_tool_response_content(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     args_val: &serde_json::Value,
     output: &serde_json::Value,
@@ -459,7 +456,7 @@ async fn build_tool_response_content(
         return fallback;
     };
 
-    let resolution = resolve_lightweight_route(ctx.config, ctx.vt_cfg, feature, None);
+    let resolution = resolve_lightweight_route(ctx.config, ctx.vt_cfg.as_ref(), feature, None);
     if let Some(warning) = &resolution.warning {
         tracing::warn!(warning = %warning, tool = %tool_name, "tool output route adjusted");
     }
@@ -505,20 +502,19 @@ async fn build_tool_response_content(
 }
 
 pub(super) async fn prepare_tool_response_content(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     args_val: &serde_json::Value,
     output: &serde_json::Value,
 ) -> String {
     let content = build_tool_response_content(ctx, tool_name, args_val, output).await;
-    record_prepared_tool_response_metrics(ctx.harness_state, output, &content);
+    record_prepared_tool_response_metrics(ctx.harness_state, output);
     content
 }
 
 fn record_prepared_tool_response_metrics(
     harness_state: &mut crate::agent::runloop::unified::run_loop_context::HarnessTurnState,
     output: &serde_json::Value,
-    _content: &str,
 ) {
     let spooled_output = SpooledOutputReference::from_value(output);
     let raw_spooled_bytes = spooled_output.and_then(|spooled| spooled.original_bytes).unwrap_or(0);
@@ -627,11 +623,11 @@ fn should_keep_search_recovery_success_next_action(obj: &serde_json::Map<String,
         && (obj
             .get("matches")
             .and_then(serde_json::Value::as_array)
-            .is_some_and(|matches| matches.is_empty())
+            .is_some_and(Vec::is_empty)
             || obj
                 .get("results")
                 .and_then(serde_json::Value::as_array)
-                .is_some_and(|results| results.is_empty()))
+                .is_some_and(Vec::is_empty))
         && has_non_empty_string_field(obj, "hint")
         && recovery.next_action().is_some()
 }

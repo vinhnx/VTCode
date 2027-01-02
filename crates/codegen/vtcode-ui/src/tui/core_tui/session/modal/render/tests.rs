@@ -161,25 +161,13 @@ fn modal_instruction_shell_marker_applies_only_to_first_code_row() {
 fn numbered_option(title: &str) -> InlineListItem {
     InlineListItem {
         title: title.to_string(),
-        subtitle: None,
-        badge: None,
-        indent: 0,
         selection: Some(InlineListSelection::SlashCommand(title.to_string())),
-        search_value: None,
         ..Default::default()
     }
 }
 
 fn separator_option() -> InlineListItem {
-    InlineListItem {
-        title: String::new(),
-        subtitle: None,
-        badge: None,
-        indent: 0,
-        selection: None,
-        search_value: None,
-        ..Default::default()
-    }
+    InlineListItem::default()
 }
 
 #[test]
@@ -410,7 +398,6 @@ fn render_modal_lines(search: ModalSearchState) -> Vec<String> {
             title: "Alpha".to_string(),
             subtitle: Some("First item".to_string()),
             badge: Some("OpenAI".to_string()),
-            indent: 0,
             selection: Some(InlineListSelection::Model(0)),
             search_value: Some("alpha".to_string()),
             ..Default::default()
@@ -490,9 +477,7 @@ fn config_list_summary_uses_navigation_hint_instead_of_density() {
             title: "Permission default".to_string(),
             subtitle: Some("permissions.default = ask".to_string()),
             badge: Some("Toggle".to_string()),
-            indent: 0,
             selection: Some(InlineListSelection::ConfigAction("permissions.default:cycle".to_string())),
-            search_value: None,
             ..Default::default()
         }],
         None,
@@ -539,9 +524,7 @@ fn config_list_summary_ignores_explicit_footer_hint() {
             title: "Permission default".to_string(),
             subtitle: Some("permissions.default = ask".to_string()),
             badge: Some("Toggle".to_string()),
-            indent: 0,
             selection: Some(InlineListSelection::ConfigAction("permissions.default:cycle".to_string())),
-            search_value: None,
             ..Default::default()
         }],
         None,
@@ -582,8 +565,6 @@ fn non_config_list_summary_omits_density_hint() {
         vec![InlineListItem {
             title: "gpt-5".to_string(),
             subtitle: Some("General reasoning".to_string()),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::Model(0)),
             search_value: Some("gpt-5".to_string()),
             ..Default::default()
@@ -697,8 +678,6 @@ fn filtered_modal_summary_shows_matches_without_repeating_query() {
         vec![InlineListItem {
             title: "gpt-5".to_string(),
             subtitle: Some("General reasoning".to_string()),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::Model(0)),
             search_value: Some("gpt-5".to_string()),
             ..Default::default()

@@ -58,7 +58,7 @@ impl ResolvedCopilotCommand {
 }
 
 pub fn resolve_copilot_command(config: &CopilotAuthConfig) -> Result<ResolvedCopilotCommand> {
-    let (program, args) = if let Some(override_command) = env_override_command()? {
+    let (program, args) = if let Some(override_command) = env_override_command() {
         split_command(&override_command, ENV_OVERRIDE)?
     } else if let Some(program) = configured_command(config)? {
         program
@@ -193,12 +193,10 @@ pub fn spawn_copilot_server_process(resolved: &ResolvedCopilotCommand, cwd: &Pat
         .with_context(|| format!("failed to spawn GitHub Copilot CLI server using `{}`", resolved.display()))
 }
 
-fn env_override_command() -> Result<Option<String>> {
-    let Some(value) = std::env::var_os(ENV_OVERRIDE) else {
-        return Ok(None);
-    };
+fn env_override_command() -> Option<String> {
+    let value = std::env::var_os(ENV_OVERRIDE)?;
     let value = value.to_string_lossy().trim().to_string();
-    if value.is_empty() { Ok(None) } else { Ok(Some(value)) }
+    if value.is_empty() { None } else { Some(value) }
 }
 
 fn configured_command(config: &CopilotAuthConfig) -> Result<Option<(String, Vec<String>)>> {

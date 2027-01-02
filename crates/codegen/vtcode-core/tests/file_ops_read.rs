@@ -24,7 +24,7 @@ async fn read_file_returns_base64_for_images() {
     ])
     .expect("write png header");
 
-    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let grep_manager = Arc::new(GrepSearchManager::default());
     let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
 
     let args = json!({
@@ -52,7 +52,7 @@ async fn read_file_reports_text_metadata() {
     let text_path = workspace.path().join("note.txt");
     std::fs::write(&text_path, b"hello world\n").expect("write text file");
 
-    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let grep_manager = Arc::new(GrepSearchManager::default());
     let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
 
     let args = json!({
@@ -76,7 +76,7 @@ async fn read_file_reads_svg_as_text_instead_of_an_image_part() {
     let svg_path = workspace.path().join("logo.svg");
     std::fs::write(&svg_path, b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>\n").expect("write svg");
 
-    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let grep_manager = Arc::new(GrepSearchManager::default());
     let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
 
     let args = json!({
@@ -134,7 +134,7 @@ async fn read_file_video_returns_metadata_then_sampled_frames() {
         return;
     }
 
-    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let grep_manager = Arc::new(GrepSearchManager::default());
     let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
     let path_arg = video_path.to_string_lossy();
 
@@ -188,7 +188,7 @@ async fn read_file_video_segment_beyond_duration_explains_instead_of_failing() {
         return;
     }
 
-    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let grep_manager = Arc::new(GrepSearchManager::default());
     let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
 
     let value = file_tool
@@ -217,7 +217,7 @@ async fn read_file_video_rejects_end_not_after_start() {
         return;
     }
 
-    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let grep_manager = Arc::new(GrepSearchManager::default());
     let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
 
     let outcome = file_tool
@@ -242,7 +242,7 @@ async fn read_file_rejects_bmp_with_an_actionable_error() {
     let bmp_path = workspace.path().join("bitmap.bmp");
     std::fs::write(&bmp_path, b"BM binary-image-bytes").expect("write bmp");
 
-    let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+    let grep_manager = Arc::new(GrepSearchManager::default());
     let file_tool = FileOpsTool::new(workspace.path().to_path_buf(), grep_manager);
 
     let args = json!({

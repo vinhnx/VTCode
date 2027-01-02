@@ -12,9 +12,18 @@ pub(crate) async fn handle_webmcp_command(startup: &StartupContext, cli: &Cli, c
         WebmcpCommand::Serve(args) => run_server(startup, cli, &args, None).await,
         WebmcpCommand::Stdio { companion } => run_stdio(startup, cli, companion).await,
         WebmcpCommand::Pair(args) => run_pair(startup, cli, &args).await,
-        WebmcpCommand::Status => print_status(startup),
-        WebmcpCommand::Tools => print_tools(),
-        WebmcpCommand::Roots => print_roots(startup),
+        WebmcpCommand::Status => {
+            print_status(startup);
+            Ok(())
+        }
+        WebmcpCommand::Tools => {
+            print_tools();
+            Ok(())
+        }
+        WebmcpCommand::Roots => {
+            print_roots(startup);
+            Ok(())
+        }
         WebmcpCommand::Unpair => {
             println!(
                 "WebMCP pairing revocation is owned by the running server process; stop that process to revoke all in-memory sessions."
@@ -262,7 +271,7 @@ fn full_auto_allows_tool(startup: &StartupContext, tool: &str) -> bool {
         })
 }
 
-fn print_status(startup: &StartupContext) -> Result<()> {
+fn print_status(startup: &StartupContext) {
     let config = &startup.config.webmcp;
     println!("WebMCP enabled: {}", config.enabled);
     println!("Bind: {}:{}", config.host, config.port);
@@ -278,10 +287,9 @@ fn print_status(startup: &StartupContext) -> Result<()> {
     }
     println!("Remote MCP proxy token environment: {}", config.remote_mcp.proxy_token_env);
     println!("Remote MCP allowed origins: {}", config.remote_mcp.allowed_origins.len());
-    Ok(())
 }
 
-fn print_tools() -> Result<()> {
+fn print_tools() {
     println!("WebMCP tools:");
     for tool in [
         "workspace.list_files",
@@ -297,7 +305,6 @@ fn print_tools() -> Result<()> {
     ] {
         println!("  {tool}");
     }
-    Ok(())
 }
 
 fn build_remote_mcp_config(
@@ -345,7 +352,7 @@ fn build_remote_mcp_config(
     Ok(Some(remote))
 }
 
-fn print_roots(startup: &StartupContext) -> Result<()> {
+fn print_roots(startup: &StartupContext) {
     let roots: &[PathBuf] = &startup.config.webmcp.allowed_roots;
     if roots.is_empty() {
         println!(
@@ -356,5 +363,4 @@ fn print_roots(startup: &StartupContext) -> Result<()> {
             println!("{}", root.display());
         }
     }
-    Ok(())
 }

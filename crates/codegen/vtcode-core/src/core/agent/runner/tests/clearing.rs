@@ -8,32 +8,32 @@ async fn headless_noop_compaction_preserves_shared_history() {
         enabled: bool,
         capacity: usize,
         projected_tokens: usize,
-        suppressed: u8,
+        suppressed: bool,
     }
     let cases = [
         NoOpCase {
             enabled: true,
             capacity: 32_000,
             projected_tokens: 1_000,
-            suppressed: crate::compaction::SUPPRESS_NONE,
+            suppressed: false,
         },
         NoOpCase {
             enabled: false,
             capacity: 32_000,
             projected_tokens: 30_000,
-            suppressed: crate::compaction::SUPPRESS_NONE,
+            suppressed: false,
         },
         NoOpCase {
             enabled: true,
             capacity: 32_000,
             projected_tokens: 30_000,
-            suppressed: crate::compaction::SUPPRESS_STICKY,
+            suppressed: true,
         },
         NoOpCase {
             enabled: true,
             capacity: 0,
             projected_tokens: 1_000,
-            suppressed: crate::compaction::SUPPRESS_NONE,
+            suppressed: false,
         },
     ];
     for case in cases {
@@ -50,7 +50,7 @@ async fn headless_noop_compaction_preserves_shared_history() {
         };
         runner.provider_client = Box::new(provider.clone());
         let mut bundle = runner.build_validated_runtime_prompt_bundle(false).await.unwrap();
-        let mut state = AgentSessionState::new("noop-sharing".into(), 1, case.capacity);
+        let mut state = AgentSessionState::new(1, case.capacity);
         state.messages = Arc::new(vec![Message::user("retained source ".repeat(1_000))]);
         state.auto_compact_suppressed = case.suppressed;
         let miss = crate::exec::events::Usage {
@@ -99,7 +99,7 @@ async fn headless_successful_compaction_starts_new_cache_health_streak() {
         requests: Arc::new(Mutex::new(Vec::new())),
     });
     let mut bundle = runner.build_validated_runtime_prompt_bundle(false).await.unwrap();
-    let mut state = AgentSessionState::new("cache-compaction".into(), 1, 32000);
+    let mut state = AgentSessionState::new(1, 32000);
     state.messages = Arc::new(evidence_history(32000, false));
     let miss = crate::exec::events::Usage {
         input_tokens: 12740,
@@ -253,7 +253,7 @@ async fn headless_clearing_stages_before_compaction_capacity_sweep() {
             let overhead = bundle.system_prompt_report.token_estimate as usize
                 + crate::llm::usage_cost::estimate_tool_definition_tokens(&bundle.request_envelope.ordered_tools())
                     as usize;
-            let mut state = AgentSessionState::new("projection".into(), 1, capacity);
+            let mut state = AgentSessionState::new(1, capacity);
             state.messages = Arc::new(full_history.clone());
             let projected = runner.project_request_history(&state, &ModelId::default().as_str(), overhead, 2_000);
             let projected_tokens = projected.iter().map(Message::estimate_tokens).sum::<usize>();
@@ -298,7 +298,20 @@ async fn headless_clearing_stages_before_compaction_capacity_sweep() {
             assert_eq!(final_request.max_tokens, Some(2_000));
             assert!(validate_history_invariants(&final_request.messages).is_valid());
             assert!(!result.warnings.iter().any(|warning| warning.starts_with("Pre-flight check:")));
-            if !protected_large {
+            if protected_large {
+                let boundary = result
+                    .thread_events
+                    .iter()
+                    .find_map(|event| match event {
+                        ThreadEvent::ThreadCompactBoundary(boundary) => Some(boundary),
+                        _ => None,
+                    })
+                    .expect("compaction boundary");
+                let artifact = boundary.history_artifact_path.as_ref().expect("full-history artifact");
+                let original = fs::read_to_string(workspace_root(&temp).join(artifact)).unwrap();
+                assert!(original.contains("raw_evidence_0_0"), "compaction receives full original evidence");
+                assert!(!original.contains("\"cleared\":\"tool_result\""));
+            } else {
                 let tool_results: Vec<_> = final_request
                     .messages
                     .iter()
@@ -324,19 +337,6 @@ async fn headless_clearing_stages_before_compaction_capacity_sweep() {
                         .iter()
                         .any(|event| matches!(event, ThreadEvent::ThreadCompactBoundary(_)))
                 );
-            } else {
-                let boundary = result
-                    .thread_events
-                    .iter()
-                    .find_map(|event| match event {
-                        ThreadEvent::ThreadCompactBoundary(boundary) => Some(boundary),
-                        _ => None,
-                    })
-                    .expect("compaction boundary");
-                let artifact = boundary.history_artifact_path.as_ref().expect("full-history artifact");
-                let original = fs::read_to_string(workspace_root(&temp).join(artifact)).unwrap();
-                assert!(original.contains("raw_evidence_0_0"), "compaction receives full original evidence");
-                assert!(!original.contains("\"cleared\":\"tool_result\""));
             }
             eprintln!(
                 "clearing fixture: capacity={capacity} protected_large={protected_large} raw_tokens={raw_tokens} projected_tokens={projected_tokens} overhead={overhead} retained_results={} summary_calls={summaries}",
@@ -400,7 +400,7 @@ async fn headless_clearing_invalidates_reasoning_items_only_on_responses_routes(
             .iter()
             .position(|message| message.role == MessageRole::Assistant)
             .unwrap();
-        let mut state = AgentSessionState::new("headless-invalidation".into(), 1, 32_000);
+        let mut state = AgentSessionState::new(1, 32_000);
         state.messages = Arc::new(history.clone());
 
         let projected = runner.project_request_history(&state, "gpt-5", 0, 2_000);

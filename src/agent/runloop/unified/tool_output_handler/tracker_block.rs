@@ -94,10 +94,8 @@ pub(super) fn task_tracker_block_segments(lines: &[TrackerLine]) -> Vec<Vec<Inli
     let warning = convert_style(theme_styles.warning);
     let render_options = RenderMarkdownOptions {
         preserve_code_indentation: true,
-        disable_code_block_table_reparse: false,
-        table_max_width: None,
         code_block_weight: CodeBlockWeight::Primary,
-        on_terminal_background: false,
+        ..Default::default()
     };
     lines
         .iter()
@@ -125,7 +123,7 @@ pub(super) fn task_tracker_block_segments(lines: &[TrackerLine]) -> Vec<Vec<Inli
 ///
 /// Headers, diagnostics, truncation, and pending rows keep the default
 /// rendering; other statuses tint through [`render_tracker_status_row`].
-pub(super) fn render_tracker_line(
+fn render_tracker_line(
     line: &TrackerLine,
     theme_styles: &vtcode_tui_runtime::ui::theme::ThemeStyles,
     info_fallback: &InlineTextStyle,
@@ -139,8 +137,6 @@ pub(super) fn render_tracker_line(
             return render_tracker_inline_row(&line.text, theme_styles, info_fallback, default_style, render_options);
         }
         Some(TaskItemStatus::Completed) => InlineTextStyle {
-            color: None,
-            bg_color: None,
             effects: Effects::STRIKETHROUGH | Effects::ITALIC | Effects::DIMMED,
             ..InlineTextStyle::default()
         },
@@ -202,7 +198,7 @@ pub(super) fn split_tracker_row_prefix(line: &str) -> Option<(&str, &str)> {
 /// markdown-rendered body so `` `code` ``, **bold**, and file paths display
 /// styled instead of raw source. Returns `None` when the row has no tree
 /// prefix or markdown yields no visible output (caller falls back to plain).
-pub(super) fn render_tracker_inline_row(
+fn render_tracker_inline_row(
     line: &str,
     theme_styles: &vtcode_tui_runtime::ui::theme::ThemeStyles,
     fallback: &InlineTextStyle,
@@ -269,7 +265,7 @@ pub(super) fn render_tracker_inline_row(
 /// rows strike through, current rows glow in the accent); genuinely distinct
 /// markdown spans keep their colors. Returns `None` when the row has no tree
 /// prefix or markdown yields no visible output (caller falls back to plain).
-pub(super) fn render_tracker_status_row(
+fn render_tracker_status_row(
     line: &str,
     row_style: &InlineTextStyle,
     theme_styles: &vtcode_tui_runtime::ui::theme::ThemeStyles,
@@ -408,7 +404,7 @@ pub(super) fn looks_like_tracker_progress_line(line: &str) -> bool {
     )
 }
 
-pub(super) fn looks_like_tracker_tree_row(line: &str) -> bool {
+fn looks_like_tracker_tree_row(line: &str) -> bool {
     let trimmed = line.trim_start();
     if trimmed.starts_with(crate::agent::runloop::tool_output::TRACKER_CURRENT_PREFIX) || trimmed.starts_with("▶ ") {
         return true;
@@ -431,7 +427,7 @@ pub(super) fn looks_like_tracker_content(line: &str) -> bool {
     looks_like_tracker_progress_line(line) || looks_like_tracker_tree_row(line)
 }
 
-pub(super) fn trailing_tracker_content_len() -> usize {
+fn trailing_tracker_content_len() -> usize {
     const MAX_SCAN: usize = 40;
     transcript::snapshot()
         .iter()

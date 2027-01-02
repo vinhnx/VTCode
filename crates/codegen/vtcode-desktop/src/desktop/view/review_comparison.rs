@@ -116,8 +116,7 @@ impl DesktopView {
         self.review_screen
             .workspace_review
             .as_ref()
-            .map(|review| review.refs.palette_groups())
-            .unwrap_or_default()
+            .map_or_default(|review| review.refs.palette_groups())
     }
 
     fn refresh_review_comparison_palette(&mut self) {

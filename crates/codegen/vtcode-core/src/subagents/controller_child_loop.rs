@@ -12,7 +12,7 @@ use crate::config::types::ReasoningEffortLevel;
 use crate::core::agent::runner::{AgentRunner, RunnerSettings};
 use crate::core::agent::task::Task;
 use crate::core::threads::{ThreadBootstrap, ThreadId, ThreadRuntimeHandle, ThreadSnapshot};
-use crate::hooks::{LifecycleHookEngine, SessionStartTrigger};
+use crate::hooks::{HookMessage, LifecycleHookEngine, SessionStartTrigger, SubagentHookContext};
 use crate::llm::provider::Message;
 use crate::primary_agent::ActivePrimaryAgent;
 use crate::tools::exec_session::ExecSessionManager;
@@ -56,7 +56,7 @@ impl SubagentController {
             .ok_or_else(|| anyhow!("Unknown subagent id {child_id}"))?;
         anyhow::ensure!(!record.closing, "Subagent {child_id} is closing");
         anyhow::ensure!(
-            record.handle.as_ref().is_none_or(|handle| handle.is_finished()),
+            record.handle.as_ref().is_none_or(JoinHandle::is_finished),
             "Subagent already has a running launch"
         );
         record.status = SubagentStatus::Queued;
@@ -122,44 +122,19 @@ impl SubagentController {
             ))
             .await;
 
-            let (has_more_work, hook_payload) = {
+            let (has_more_work, finished) = {
                 let mut state = self.state.write().await;
                 let Some(record) = state.children.get_mut(child_id) else {
                     return;
                 };
                 record.updated_at = Utc::now();
                 let has_more_work = record.apply_result(execute);
-                let hook_payload = (!has_more_work).then(|| record.build_hook_payload());
-                (has_more_work, hook_payload)
+                let finished = (!has_more_work).then(|| record.hook_context());
+                (has_more_work, finished)
             };
 
-            if let Some((
-                parent_session_id,
-                child_thread_id,
-                agent_name,
-                display_label,
-                background,
-                status,
-                transcript_path,
-            )) = hook_payload
-                && let Some(hooks) = self.lifecycle_hooks.as_ref()
-                && let Err(err) = hooks
-                    .run_subagent_stop(
-                        &parent_session_id,
-                        &child_thread_id,
-                        &agent_name,
-                        &display_label,
-                        background,
-                        &status,
-                        transcript_path.as_deref(),
-                    )
-                    .await
-            {
-                tracing::warn!(
-                    child_id,
-                    error = %err,
-                    "Failed to run subagent stop hooks"
-                );
+            if let Some((subagent, hooks)) = finished.zip(self.lifecycle_hooks.as_ref()) {
+                log_hook_messages(child_id, hooks.run_subagent_stop(&subagent).await);
             }
 
             if has_more_work {
@@ -282,13 +257,13 @@ impl SubagentController {
         ))
         .await?;
         let mut owned_commands = owned_commands::OwnedCommands::new(runner.tool_registry());
-        runner.set_quiet(true);
+        runner.set_quiet();
         runner.set_subagent_mode(true);
         if spec.is_read_only() {
             runner.set_read_only_child();
         }
         // The progress checkpoints below read the thread while the child runs.
-        runner.set_publish_live_history(true);
+        runner.set_publish_live_history();
         // Attach the child spec's own tool/permission policy so concrete
         // tool admission evaluates child-local denies — not just the global
         // policy. Name filtering alone cannot enforce argument- or
@@ -302,35 +277,34 @@ impl SubagentController {
         // `managed_background_runtime: true` so the unified `agent` tool cannot
         // launch background subprocesses from a child.
         let child_controller = if allow_nested_delegation {
-            match existing_child_controller {
-                Some(controller) => Some(controller),
-                None => {
-                    let nested_config = SubagentControllerConfig {
-                        workspace_root: effective_workspace.to_path_buf(),
-                        parent_session_id: session_id.clone(),
-                        parent_model: child_cfg.agent.default_model.clone(),
-                        parent_provider: child_cfg.agent.provider.clone(),
-                        parent_reasoning_effort: child_reasoning_effort,
-                        api_key: self.config.api_key.clone(),
-                        vt_cfg: child_cfg.clone(),
-                        depth: self.config.depth.saturating_add(1),
-                        workspace_gated: self.config.workspace_gated,
-                        exec_sessions: self.config.exec_sessions.clone(),
-                        pty_manager: self.config.pty_manager.clone(),
-                        managed_background_runtime: true,
-                    };
-                    match SubagentController::new(nested_config).await {
-                        Ok(controller) => Some(std::sync::Arc::new(controller)),
-                        Err(err) => {
-                            // Fail closed: without a controller the child keeps
-                            // the current non-nested toolset and cannot delegate.
-                            tracing::warn!(
-                                child_id,
-                                error = %err,
-                                "Failed to create nested subagent controller; child delegation disabled"
-                            );
-                            None
-                        }
+            if let Some(controller) = existing_child_controller {
+                Some(controller)
+            } else {
+                let nested_config = SubagentControllerConfig {
+                    workspace_root: effective_workspace.to_path_buf(),
+                    parent_session_id: session_id.clone(),
+                    parent_model: child_cfg.agent.default_model.clone(),
+                    parent_provider: child_cfg.agent.provider.clone(),
+                    parent_reasoning_effort: child_reasoning_effort,
+                    api_key: self.config.api_key.clone(),
+                    vt_cfg: child_cfg.clone(),
+                    depth: self.config.depth.saturating_add(1),
+                    workspace_gated: self.config.workspace_gated,
+                    exec_sessions: self.config.exec_sessions.clone(),
+                    pty_manager: self.config.pty_manager.clone(),
+                    managed_background_runtime: true,
+                };
+                match SubagentController::new(nested_config).await {
+                    Ok(controller) => Some(std::sync::Arc::new(controller)),
+                    Err(err) => {
+                        // Fail closed: without a controller the child keeps
+                        // the current non-nested toolset and cannot delegate.
+                        tracing::warn!(
+                            child_id,
+                            error = %err,
+                            "Failed to create nested subagent controller; child delegation disabled"
+                        );
+                        None
                     }
                 }
             }
@@ -361,24 +335,17 @@ impl SubagentController {
                 record.child_controller = Some(controller);
             }
         }
-        if let Some(hooks) = self.lifecycle_hooks.as_ref()
-            && let Err(err) = hooks
-                .run_subagent_start(
-                    parent_session_id.as_str(),
-                    thread_handle.thread_id().as_str(),
-                    spec.name.as_str(),
-                    &display_label,
-                    background,
-                    SubagentStatus::Running.as_str(),
-                    Some(archive_path.as_path()),
-                )
-                .await
-        {
-            tracing::warn!(
-                child_id,
-                error = %err,
-                "Failed to run subagent start hooks"
-            );
+        if let Some(hooks) = self.lifecycle_hooks.as_ref() {
+            let subagent = SubagentHookContext {
+                parent_session_id: parent_session_id.to_string(),
+                child_thread_id: thread_handle.thread_id().to_string(),
+                agent_name: spec.name.clone(),
+                display_label: display_label.to_string(),
+                background,
+                status: SubagentStatus::Running.as_str(),
+                transcript_path: Some(archive_path.clone()),
+            };
+            log_hook_messages(child_id, hooks.run_subagent_start(&subagent).await);
         }
 
         // Fail closed on tool exposure: only expose the delegation tools when
@@ -434,7 +401,7 @@ impl SubagentController {
         undelivered_inputs.extend(messaging::drain_closed_receiver(runner.take_steering_receiver()));
         let results = execute?;
         let messages = runner.session_messages();
-        let transcript_path = persist_child_archive(&archive, &messages, spec.name.as_str()).await?;
+        let transcript_path = persist_child_archive(&archive, &messages, spec.name.as_str())?;
 
         Ok(ChildRunResult {
             messages,
@@ -455,6 +422,11 @@ pub(super) fn child_handoff_text(results: &crate::core::agent::task::TaskResults
         .into_iter()
         .flatten()
         .find(|text| !text.trim().is_empty())
-        .map(str::to_owned)
-        .unwrap_or_else(|| results.outcome.description())
+        .map_or_else(|| results.outcome.description(), str::to_owned)
+}
+
+fn log_hook_messages(child_id: &str, messages: Vec<HookMessage>) {
+    for message in messages {
+        tracing::debug!(child_id, message = %message.text, "subagent hook message");
+    }
 }

@@ -40,7 +40,7 @@ impl DesktopView {
                         .iter()
                         .filter(|entry| {
                             self.palette_panel.palette_kind == PaletteKind::AddContext
-                                || self.palette_action_available(&entry.action, cx)
+                                || self.palette_action_available(&entry.action)
                         })
                         .cloned()
                         .collect::<Vec<_>>(),
@@ -102,7 +102,7 @@ impl DesktopView {
         }
 
         let palette_query = self.palette_panel.palette_query.clone();
-        command = self.add_palette_groups(command, &confirm_groups, palette_query, colors, cx);
+        command = self.add_palette_groups(command, &confirm_groups, palette_query, colors);
 
         let confirm_weak = weak.clone();
         let cancel_weak = weak.clone();

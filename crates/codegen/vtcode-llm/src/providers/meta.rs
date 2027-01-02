@@ -147,7 +147,6 @@ impl_openai_compat_provider!(MetaProvider, MetaSpec, {
 #[cfg(test)]
 mod tests {
     use super::{MetaProvider, MetaSpec};
-    use crate::BackendKind;
     use crate::provider::{LLMProvider, LLMRequest, Message, ToolChoice, ToolDefinition};
     use crate::providers::openai_compat::OpenAiCompatSpec;
     use std::sync::Arc;
@@ -209,11 +208,10 @@ mod tests {
     }
 
     #[test]
-    fn meta_uses_official_endpoint_and_backend_kind() {
+    fn meta_uses_official_endpoint() {
         let provider = provider();
         assert_eq!(provider.core.base_url, urls::META_API_BASE);
         assert_eq!(provider.core.api_key, "test-key");
-        assert_eq!(provider.backend_kind(), BackendKind::Meta);
         assert_eq!(MetaSpec::API_KEY_ENV, "META_API_KEY");
     }
 

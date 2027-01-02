@@ -16,7 +16,7 @@ pub struct ActiveToolHandle {
 
 impl ActiveToolHandle {
     #[must_use]
-    pub fn item_id(&self) -> &str {
+    pub(crate) fn item_id(&self) -> &str {
         &self.id
     }
 }
@@ -41,7 +41,7 @@ pub struct ExecEventRecorder {
 }
 
 impl ExecEventRecorder {
-    pub fn new(
+    pub(crate) fn new(
         thread_id: impl Into<String>,
         event_sink: Option<EventSink>,
         thread_handle: Option<ThreadRuntimeHandle>,
@@ -118,7 +118,13 @@ impl ExecEventRecorder {
     }
 
     /// Attach a session result to its original verifier's canonical output.
-    pub fn record_exec_session_output(&mut self, call_item_id: &str, tool_name: &str, args: &Value, output: &Value) {
+    pub(crate) fn record_exec_session_output(
+        &mut self,
+        call_item_id: &str,
+        tool_name: &str,
+        args: &Value,
+        output: &Value,
+    ) {
         if let Some(event) = self.context.exec_session_output_event(call_item_id, tool_name, args, output) {
             self.record(event);
         }
@@ -133,11 +139,11 @@ impl ExecEventRecorder {
         }
     }
 
-    pub fn record_thread_event(&mut self, event: ThreadEvent) {
+    pub(crate) fn record_thread_event(&mut self, event: ThreadEvent) {
         self.record(event);
     }
 
-    pub fn record_thread_events<I>(&mut self, events: I)
+    pub(crate) fn record_thread_events<I>(&mut self, events: I)
     where
         I: IntoIterator<Item = ThreadEvent>,
     {
@@ -156,7 +162,8 @@ impl ExecEventRecorder {
         self.lifecycle.next_item_id()
     }
 
-    pub fn turn_started(&mut self) {
+    #[cfg(test)]
+    pub(crate) fn turn_started(&mut self) {
         let turn_id = format!("turn-{}", Uuid::new_v4());
         self.context
             .begin(&self.thread_id, &turn_id, "", crate::exec::events::InputOrigin::Continuation);
@@ -183,7 +190,7 @@ impl ExecEventRecorder {
     }
 
     /// Start a task with its original public request.
-    pub fn task_started(&mut self, goal: &str) -> String {
+    pub(crate) fn task_started(&mut self, goal: &str) -> String {
         let context = self.context.begin(
             &self.thread_id,
             &format!("turn-{}", Uuid::new_v4()),
@@ -208,11 +215,11 @@ impl ExecEventRecorder {
     }
 
     /// Take the text of a final `message_user` post recorded since the last call.
-    pub fn take_final_post_text(&mut self) -> Option<String> {
+    pub(crate) fn take_final_post_text(&mut self) -> Option<String> {
         self.pending_final_post_text.take()
     }
 
-    pub fn turn_completed(&mut self, usage: Usage) {
+    pub(crate) fn turn_completed(&mut self, usage: Usage) {
         let final_response_item_id = self.final_response_item_id.take().map(Box::new);
         self.record(ThreadEvent::TurnCompleted(TurnCompletedEvent {
             final_response_item_id,
@@ -223,7 +230,7 @@ impl ExecEventRecorder {
         self.finish_turn();
     }
 
-    pub fn turn_failed(&mut self, message: &str, usage: Option<Usage>) {
+    pub(crate) fn turn_failed(&mut self, message: &str, usage: Option<Usage>) {
         self.record(ThreadEvent::TurnFailed(TurnFailedEvent {
             completed_at: None,
             message: message.to_string(),
@@ -232,11 +239,11 @@ impl ExecEventRecorder {
         self.finish_turn();
     }
 
-    pub fn turn_blocked(&mut self, event: TurnBlockedEvent) {
+    pub(crate) fn turn_blocked(&mut self, event: TurnBlockedEvent) {
         self.record(ThreadEvent::TurnBlocked(Box::new(event)));
     }
 
-    pub fn thread_completed(
+    pub(crate) fn thread_completed(
         &mut self,
         session_id: &str,
         subtype: ThreadCompletionSubtype,
@@ -262,7 +269,7 @@ impl ExecEventRecorder {
     }
 
     /// Record the terminal lifecycle events for an execution failure.
-    pub fn thread_failed(&mut self, session_id: &str, message: &str, num_turns: usize) {
+    pub(crate) fn thread_failed(&mut self, session_id: &str, message: &str, num_turns: usize) {
         self.turn_failed(message, None);
         self.thread_completed(
             session_id,
@@ -276,9 +283,8 @@ impl ExecEventRecorder {
         );
     }
 
-    pub fn compact_boundary(
+    pub(crate) fn compact_boundary(
         &mut self,
-        trigger: CompactionTrigger,
         mode: CompactionMode,
         original_message_count: usize,
         compacted_message_count: usize,
@@ -298,7 +304,7 @@ impl ExecEventRecorder {
             .map(|hash| format!("{hash:016x}"));
         self.record(ThreadEvent::ThreadCompactBoundary(Box::new(ThreadCompactBoundaryEvent {
             thread_id: self.thread_id.clone(),
-            trigger,
+            trigger: CompactionTrigger::Auto,
             mode,
             original_message_count,
             compacted_message_count,
@@ -322,7 +328,7 @@ impl ExecEventRecorder {
         self.pending_final_post_text = None;
     }
 
-    pub fn agent_message(&mut self, text: &str) {
+    pub(crate) fn agent_message(&mut self, text: &str) {
         self.lifecycle.emit_completed_agent_message(text);
         self.record_pending_lifecycle_events();
     }
@@ -338,21 +344,7 @@ impl ExecEventRecorder {
         }
     }
 
-    pub fn agent_message_stream_update(&mut self, text: &str) -> bool {
-        if text.trim().is_empty() || !self.lifecycle.replace_assistant_text(text) {
-            return false;
-        }
-        let emitted = self.lifecycle.emit_assistant_snapshot(None);
-        self.record_pending_lifecycle_events();
-        emitted
-    }
-
-    pub fn agent_message_stream_complete(&mut self) {
-        let _ = self.lifecycle.complete_assistant_stream();
-        self.record_pending_lifecycle_events();
-    }
-
-    pub fn tool_started(
+    pub(crate) fn tool_started(
         &mut self,
         tool_name: &str,
         arguments: Option<&Value>,
@@ -373,47 +365,17 @@ impl ExecEventRecorder {
         handle
     }
 
-    pub fn tool_finished(
-        &mut self,
-        handle: &ActiveToolHandle,
-        status: crate::exec::events::ToolCallStatus,
-        exit_code: Option<i32>,
-        aggregated_output: &str,
-        spool_path: Option<&str>,
-        app_previews: Vec<AppPreviewItem>,
-    ) {
-        let outcome = tool_outcome_from_status(&status);
-        self.record(tool_invocation_completed_event(
-            handle.id.clone(),
-            &handle.tool_name,
-            handle.arguments.as_ref(),
-            handle.tool_call_id.as_deref(),
-            status.clone(),
-            outcome,
-        ));
-        self.record(tool_output_completed_event(
-            handle.id.clone(),
-            handle.tool_call_id.as_deref(),
-            status,
-            exit_code,
-            spool_path,
-            aggregated_output,
-            app_previews,
-        ));
-    }
-
-    pub fn tool_output_started(&mut self, call_item_id: &str, tool_call_id: Option<&str>) {
+    pub(crate) fn tool_output_started(&mut self, call_item_id: &str, tool_call_id: Option<&str>) {
         self.record(tool_output_started_event(call_item_id.to_string(), tool_call_id));
     }
 
-    pub fn tool_output_finished(
+    pub(crate) fn tool_output_finished(
         &mut self,
         call_item_id: &str,
         tool_call_id: Option<&str>,
         status: crate::exec::events::ToolCallStatus,
         exit_code: Option<i32>,
         aggregated_output: &str,
-        spool_path: Option<&str>,
         app_previews: Vec<AppPreviewItem>,
     ) {
         self.tool_output_finished_with_subagents(
@@ -422,7 +384,7 @@ impl ExecEventRecorder {
             status,
             exit_code,
             aggregated_output,
-            spool_path,
+            None,
             app_previews,
             Vec::new(),
         );
@@ -430,7 +392,7 @@ impl ExecEventRecorder {
 
     /// [`Self::tool_output_finished`] for an `agent`-family result that names
     /// child agents.
-    pub fn tool_output_finished_with_subagents(
+    pub(crate) fn tool_output_finished_with_subagents(
         &mut self,
         call_item_id: &str,
         tool_call_id: Option<&str>,
@@ -455,7 +417,7 @@ impl ExecEventRecorder {
         ));
     }
 
-    pub fn tool_rejected(
+    pub(crate) fn tool_rejected(
         &mut self,
         tool_name: &str,
         arguments: Option<&Value>,
@@ -486,7 +448,7 @@ impl ExecEventRecorder {
         self.record(error_item_completed_event(error_item_id, detail.to_string()));
     }
 
-    pub fn command_started(&mut self, command: &str) -> ActiveCommandHandle {
+    pub(crate) fn command_started(&mut self, command: &str) -> ActiveCommandHandle {
         let id = self.next_item_id();
         // Producer-level redaction: shell commands routinely embed secrets
         // (`curl -H "Bearer ..."`) and flow into session events and archives.
@@ -507,7 +469,7 @@ impl ExecEventRecorder {
         ActiveCommandHandle { id, command }
     }
 
-    pub fn command_finished(
+    pub(crate) fn command_finished(
         &mut self,
         handle: &ActiveCommandHandle,
         status: CommandExecutionStatus,
@@ -529,7 +491,7 @@ impl ExecEventRecorder {
     }
 
     /// Record an operational incident update using the canonical event contract.
-    pub fn diagnostic(&mut self, diagnostic: &vtcode_commons::diagnostics::Diagnostic) {
+    pub(crate) fn diagnostic(&mut self, diagnostic: &vtcode_commons::diagnostics::Diagnostic) {
         let diagnostic = vtcode_commons::diagnostics::redact_diagnostic(diagnostic);
         let previous = self.events.iter().rev().find_map(|event| {
             let item = match event {
@@ -563,14 +525,14 @@ impl ExecEventRecorder {
     }
 
     #[track_caller]
-    pub fn warning(&mut self, message: &str) {
+    pub(crate) fn warning(&mut self, message: &str) {
         self.diagnostic(&vtcode_commons::diagnostics::legacy_ui_diagnostic(
             vtcode_commons::diagnostics::DiagnosticSeverity::Warning,
             message,
         ));
     }
 
-    pub fn harness_event(
+    pub(crate) fn harness_event(
         &mut self,
         event: HarnessEventKind,
         message: Option<String>,
@@ -605,7 +567,7 @@ impl ExecEventRecorder {
     }
 
     /// Emit the single terminal harness observation for one invocation.
-    pub fn record_tool_outcome(
+    pub(crate) fn record_tool_outcome(
         &mut self,
         tool_name: &str,
         attempts: u32,
@@ -638,13 +600,44 @@ impl ExecEventRecorder {
 
     /// Drain the collected events while keeping the recorder available for a
     /// terminal failure path that may run after the normal result assembly.
-    pub fn take_events(&mut self) -> Vec<ThreadEvent> {
+    pub(crate) fn take_events(&mut self) -> Vec<ThreadEvent> {
         self.lifecycle.complete_open_items();
         self.record_pending_lifecycle_events();
         std::mem::take(&mut self.events)
     }
 
-    pub fn into_events(mut self) -> Vec<ThreadEvent> {
+    #[cfg(test)]
+    pub(crate) fn into_events(mut self) -> Vec<ThreadEvent> {
         self.take_events()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn tool_finished(
+        &mut self,
+        handle: &ActiveToolHandle,
+        status: crate::exec::events::ToolCallStatus,
+        exit_code: Option<i32>,
+        aggregated_output: &str,
+        spool_path: Option<&str>,
+        app_previews: Vec<AppPreviewItem>,
+    ) {
+        let outcome = vtcode_exec_events::tool_outcome_from_status(&status);
+        self.record(tool_invocation_completed_event(
+            handle.id.clone(),
+            &handle.tool_name,
+            handle.arguments.as_ref(),
+            handle.tool_call_id.as_deref(),
+            status.clone(),
+            outcome,
+        ));
+        self.record(tool_output_completed_event(
+            handle.id.clone(),
+            handle.tool_call_id.as_deref(),
+            status,
+            exit_code,
+            spool_path,
+            aggregated_output,
+            app_previews,
+        ));
     }
 }

@@ -39,13 +39,12 @@ fn normalized_command_name(tokens: &[String]) -> Option<String> {
         .first()
         .and_then(|cmd| Path::new(cmd).file_name())
         .and_then(|name| name.to_str())
-        .map(|name| name.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
 }
 
 fn command_is_multicol_listing(tokens: &[String]) -> bool {
     normalized_command_name(tokens)
-        .map(|name| matches!(name.as_str(), "ls" | "dir" | "vdir" | "gls" | "colorls" | "exa" | "eza"))
-        .unwrap_or(false)
+        .is_some_and(|name| matches!(name.as_str(), "ls" | "dir" | "vdir" | "gls" | "colorls" | "exa" | "eza"))
 }
 
 fn listing_has_single_column_flag(tokens: &[String]) -> bool {
@@ -99,8 +98,8 @@ pub(super) fn preprocess_terminal_stdout<'a>(tokens: Option<&[String]>, stdout: 
         }
     };
 
-    let should_strip_numbers = tokens.map(command_can_emit_rust_diagnostics).unwrap_or(false)
-        && looks_like_rust_diagnostic(normalized.as_ref());
+    let should_strip_numbers =
+        tokens.is_some_and(command_can_emit_rust_diagnostics) && looks_like_rust_diagnostic(normalized.as_ref());
 
     if should_strip_numbers {
         if let Some(stripped) = strip_rust_diagnostic_columns_from_str(normalized.as_ref()) {
@@ -129,10 +128,7 @@ pub(super) fn preprocess_terminal_stdout<'a>(tokens: Option<&[String]>, stdout: 
 }
 
 fn command_can_emit_rust_diagnostics(tokens: &[String]) -> bool {
-    tokens
-        .first()
-        .map(|cmd| matches!(cmd.as_str(), "cargo" | "rustc"))
-        .unwrap_or(false)
+    tokens.first().is_some_and(|cmd| matches!(cmd.as_str(), "cargo" | "rustc"))
 }
 
 fn looks_like_rust_diagnostic(text: &str) -> bool {
@@ -179,7 +175,7 @@ fn strip_rust_diagnostic_columns_from_str(input: &str) -> Option<String> {
     let mut changed = false;
 
     for chunk in input.split_inclusive('\n') {
-        let (line, had_newline) = chunk.strip_suffix('\n').map(|line| (line, true)).unwrap_or((chunk, false));
+        let (line, had_newline) = chunk.strip_suffix('\n').map_or((chunk, false), |line| (line, true));
 
         if let Some(prefix_end) = rust_diagnostic_prefix_end(line) {
             changed = true;

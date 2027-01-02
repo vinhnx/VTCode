@@ -55,7 +55,7 @@ pub(crate) async fn plan_operations<'a>(
             PatchOperation::UpdateFile { path, new_path, chunks } => {
                 super::text::validate_added_lines(
                     path,
-                    chunks.iter().flat_map(|chunk| chunk.lines()).filter_map(|line| match line {
+                    chunks.iter().flat_map(PatchChunk::lines).filter_map(|line| match line {
                         PatchLine::Addition(text) => Some(text.as_str()),
                         PatchLine::Context(_) | PatchLine::Removal(_) => None,
                     }),

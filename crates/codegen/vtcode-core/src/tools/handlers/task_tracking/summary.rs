@@ -23,7 +23,7 @@ impl CreateOutcome {
     /// it) match; `exactly_equal` additionally matches statuses and metadata.
     /// A same-shape create that carries no statuses or metadata is a restart
     /// of the same plan, so it preserves the progress already recorded.
-    pub fn classify(
+    pub(crate) fn classify(
         existing_items: Option<usize>,
         same_shape: bool,
         exactly_equal: bool,
@@ -46,12 +46,12 @@ impl CreateOutcome {
     /// Reported when a repeat create keeps the active checklist and its
     /// progress but carries different notes, which are written through so a
     /// create never silently drops them.
-    pub const NOTES_UPDATED_MESSAGE: &'static str =
+    pub(crate) const NOTES_UPDATED_MESSAGE: &'static str =
         "Checklist already active; preserved current progress and updated notes.";
 
     /// Notes to write for an `Unchanged` create: `Some` only when the request
     /// supplied notes that differ from the persisted ones.
-    pub fn notes_to_update(
+    pub(crate) fn notes_to_update(
         requested: Option<&str>,
         normalized: &Option<String>,
         existing: &Option<String>,
@@ -60,22 +60,22 @@ impl CreateOutcome {
         (normalized != existing).then(|| normalized.clone())
     }
 
-    pub fn replaced_message(previous_items: usize) -> String {
+    pub(crate) fn replaced_message(previous_items: usize) -> String {
         format!("Previous checklist replaced with new structure (was {previous_items} items).")
     }
 }
 
 #[derive(Default)]
 pub struct TaskCounts {
-    pub total: usize,
-    pub completed: usize,
-    pub in_progress: usize,
-    pub pending: usize,
-    pub blocked: usize,
+    pub(crate) total: usize,
+    pub(crate) completed: usize,
+    pub(crate) in_progress: usize,
+    pub(crate) pending: usize,
+    pub(crate) blocked: usize,
 }
 
 impl TaskCounts {
-    pub fn add(&mut self, status: &TaskTrackingStatus) {
+    pub(crate) fn add(&mut self, status: &TaskTrackingStatus) {
         self.total += 1;
         match status {
             TaskTrackingStatus::Pending => self.pending += 1,
@@ -85,7 +85,7 @@ impl TaskCounts {
         }
     }
 
-    pub fn progress_percent(&self) -> usize {
+    pub(crate) fn progress_percent(&self) -> usize {
         if self.total > 0 {
             #[allow(
                 clippy::cast_sign_loss,
@@ -102,7 +102,7 @@ impl TaskCounts {
     /// The `checklist` object both tracker tools return. Callers supply their
     /// own `items` projection (flat `index` vs hierarchical `index_path` and
     /// `level`); every other key is owned here so the two shapes cannot drift.
-    pub fn checklist_summary(&self, title: &str, items: Vec<Value>, notes: Option<&str>) -> Value {
+    pub(crate) fn checklist_summary(&self, title: &str, items: Vec<Value>, notes: Option<&str>) -> Value {
         json!({
             "title": title,
             "total": self.total,

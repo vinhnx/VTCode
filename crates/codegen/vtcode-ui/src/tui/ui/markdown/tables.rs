@@ -453,8 +453,7 @@ fn render_table_row(
         .map(|(column, width)| {
             cells
                 .get(column)
-                .map(|cell| wrap_markdown_line(cell, (*width).max(1)))
-                .unwrap_or_else(|| vec![MarkdownLine::default()])
+                .map_or_else(|| vec![MarkdownLine::default()], |cell| wrap_markdown_line(cell, (*width).max(1)))
         })
         .collect::<Vec<_>>();
     let row_height = wrapped_cells.iter().map(Vec::len).max().unwrap_or(1);
@@ -554,9 +553,7 @@ fn render_aligned_field(
 ) -> Vec<MarkdownLine> {
     let value_indent = RECORD_FIELD_LEADING_PADDING + label_width + RECORD_FIELD_GAP;
     let value_width = record_width.saturating_sub(value_indent).max(1);
-    let value_lines = value
-        .map(|cell| wrap_markdown_line(cell, value_width))
-        .unwrap_or_else(|| vec![MarkdownLine::default()]);
+    let value_lines = value.map_or_else(|| vec![MarkdownLine::default()], |cell| wrap_markdown_line(cell, value_width));
     let has_value = value.is_some();
     let line_count = if has_value { value_lines.len() } else { 1 };
     let mut lines = Vec::with_capacity(line_count);
@@ -598,7 +595,7 @@ fn render_stacked_field(
         0
     };
     let value_width = record_width.saturating_sub(value_indent).max(1);
-    let mut lines = Vec::with_capacity(label_lines.len() + value.map_or(0, |cell| cell.width()));
+    let mut lines = Vec::with_capacity(label_lines.len() + value.map_or(0, MarkdownLine::width));
 
     for (index, label_line) in label_lines.iter().enumerate() {
         let mut line = MarkdownLine::default();

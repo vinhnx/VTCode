@@ -20,43 +20,6 @@ fn readonly_signature_fast_path_rejects_rw_tag() {
     assert!(!is_readonly_signature("file_operation:rw:len42-fnv1234abcd"));
 }
 #[test]
-fn validate_edit_file_args_accepts_legacy_old_new_string_keys() {
-    let args = json!({
-        "path": "src/lib.rs",
-        "old_string": "before",
-        "new_string": "after"
-    });
-
-    assert!(validate_tool_args_security(tool_names::EDIT_FILE, &args, None, None).is_none());
-}
-#[test]
-fn validate_edit_file_args_still_rejects_when_replacements_missing() {
-    let args = json!({
-        "path": "src/lib.rs"
-    });
-
-    let failures = validate_tool_args_security(tool_names::EDIT_FILE, &args, None, None).unwrap();
-    assert!(failures.iter().any(|msg| msg.contains("old_str")));
-    assert!(failures.iter().any(|msg| msg.contains("new_str")));
-}
-#[test]
-fn validate_command_session_args_without_registry_reports_single_missing_command() {
-    let failures = validate_tool_args_security(tool_names::UNIFIED_EXEC, &json!({"action": "run"}), None, None)
-        .expect("missing command should fail");
-
-    assert_eq!(failures, vec!["Missing required argument: command".to_string()]);
-}
-#[test]
-fn validate_command_session_args_without_registry_rejects_missing_action() {
-    let failures = validate_tool_args_security(tool_names::UNIFIED_EXEC, &json!({}), None, None)
-        .expect("missing action should fail");
-
-    assert_eq!(
-        failures,
-        vec!["Invalid arguments: missing action; provide `action` or inferable exec arguments".to_string()]
-    );
-}
-#[test]
 fn navigation_loop_guidance_mentions_task_tracker_in_planning_workflow() {
     let guidance = navigation_loop_guidance(true, 1);
     assert!(guidance.contains("task_tracker"));

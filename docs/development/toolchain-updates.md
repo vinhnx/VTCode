@@ -123,8 +123,7 @@ Recorded evidence keeps the compiler it was produced with:
 
 - Session fixtures under `src/agent/runloop/**/tests/` and `crates/codegen/vtcode-core/src/core/agent/state/fixtures/`
   replay real transcripts, including the toolchain line they captured.
-- Dated measurements in [performance](performance.md) and
-  [execution-policy matching](execution-policy-matching.md) name the compiler used for the numbers.
+- Dated measurements in [performance](performance.md) name the compiler used for the numbers.
 - Published posts under `docs/blog/` keep their original claim.
 
 ## Verification summary

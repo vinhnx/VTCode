@@ -39,7 +39,7 @@ impl VTCodeGitignore {
     }
 
     /// Create a VTCodeGitignore instance from a specific directory
-    pub async fn from_directory(root_dir: &Path) -> Result<Self> {
+    async fn from_directory(root_dir: &Path) -> Result<Self> {
         let gitignore_path = root_dir.join(".vtcodegitignore");
 
         let mut loaded = false;
@@ -96,11 +96,11 @@ impl VTCodeGitignore {
     }
 
     /// Check if a file path should be excluded based on the .vtcodegitignore patterns
-    pub fn should_exclude(&self, file_path: &Path) -> bool {
+    fn should_exclude(&self, file_path: &Path) -> bool {
         self.should_exclude_with_is_dir(file_path, file_path.is_dir())
     }
 
-    /// Same as [`Self::should_exclude`] using a file type the caller already has.
+    /// Same as `Self::should_exclude` using a file type the caller already has.
     ///
     /// Traversal code holds each entry's `FileType` from `readdir`, so calling
     /// `is_dir()` again costs one `stat` per entry for a fact already in hand.
@@ -122,7 +122,7 @@ impl VTCodeGitignore {
     /// The caller must have resolved the flag from the target, not from a
     /// symlink's own type; prefer [`Self::should_exclude_with_file_type`],
     /// which applies that rule.
-    pub fn should_exclude_with_is_dir(&self, file_path: &Path, is_dir: bool) -> bool {
+    fn should_exclude_with_is_dir(&self, file_path: &Path, is_dir: bool) -> bool {
         if !self.loaded {
             return false;
         }
@@ -192,21 +192,14 @@ impl Default for VTCodeGitignore {
 static VTCODE_GITIGNORE: std::sync::LazyLock<arc_swap::ArcSwap<VTCodeGitignore>> =
     std::sync::LazyLock::new(|| arc_swap::ArcSwap::from_pointee(VTCodeGitignore::default()));
 
-/// Initialize the global .vtcodegitignore instance
-pub async fn initialize_vtcode_gitignore() -> Result<()> {
-    let gitignore = VTCodeGitignore::new().await?;
-    VTCODE_GITIGNORE.store(Arc::new(gitignore));
-    Ok(())
-}
-
 /// Snapshot the global .vtcodegitignore instance.
-pub async fn snapshot_global_vtcode_gitignore() -> Arc<VTCodeGitignore> {
+pub fn snapshot_global_vtcode_gitignore() -> Arc<VTCodeGitignore> {
     VTCODE_GITIGNORE.load_full()
 }
 
 /// Check if a file should be excluded by the global .vtcodegitignore
-pub async fn should_exclude_file(file_path: &Path) -> bool {
-    let gitignore = snapshot_global_vtcode_gitignore().await;
+pub fn should_exclude_file(file_path: &Path) -> bool {
+    let gitignore = snapshot_global_vtcode_gitignore();
     gitignore.should_exclude(file_path)
 }
 
@@ -214,8 +207,8 @@ pub async fn should_exclude_file(file_path: &Path) -> bool {
 ///
 /// The caller must supply a target-resolved flag; prefer
 /// [`should_exclude_file_with_file_type`] in traversal loops.
-pub async fn should_exclude_file_with_is_dir(file_path: &Path, is_dir: bool) -> bool {
-    let gitignore = snapshot_global_vtcode_gitignore().await;
+pub fn should_exclude_file_with_is_dir(file_path: &Path, is_dir: bool) -> bool {
+    let gitignore = snapshot_global_vtcode_gitignore();
     gitignore.should_exclude_with_is_dir(file_path, is_dir)
 }
 
@@ -224,8 +217,8 @@ pub async fn should_exclude_file_with_is_dir(file_path: &Path, is_dir: bool) -> 
 /// This is the traversal-loop form of [`should_exclude_file`]: it skips the
 /// `stat` that learning `is_dir` would otherwise cost, except for symlinks whose
 /// target decides the answer.
-pub async fn should_exclude_file_with_file_type(file_path: &Path, file_type: Option<FileType>) -> bool {
-    let gitignore = snapshot_global_vtcode_gitignore().await;
+pub fn should_exclude_file_with_file_type(file_path: &Path, file_type: Option<FileType>) -> bool {
+    let gitignore = snapshot_global_vtcode_gitignore();
     gitignore.should_exclude_with_file_type(file_path, file_type)
 }
 

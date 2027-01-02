@@ -688,10 +688,8 @@ async fn legacy_sse_exposes_endpoint_and_isolates_sessions() {
 
 #[tokio::test]
 async fn supplied_origin_is_checked_separately_and_missing_origin_is_allowed() {
-    let remote_config = (*config())
-        .clone()
-        .with_allowed_origins(vec!["https://client.example".to_string()])
-        .expect("valid MCP origin");
+    let mut remote_config = (*config()).clone();
+    remote_config.allowed_origins = vec!["https://client.example".to_string()];
     let (client, base_url, task) = spawn_http_server(remote_config).await;
     let body = json!({
         "jsonrpc": "2.0",

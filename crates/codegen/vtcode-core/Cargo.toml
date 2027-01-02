@@ -61,7 +61,6 @@ dunce = "1.0"
 parking_lot = { workspace = true }
 sha2 = { workspace = true }
 lru = "0.19"
-num_cpus = { workspace = true }
 chrono = { workspace = true } # For timestamp handling in CLI
 humantime = "2.1"
 async-trait = { workspace = true }
@@ -75,9 +74,6 @@ tracing-subscriber = { workspace = true }
 colorchoice-clap = "1.0"
 quick_cache = "0.7"
 roff = "1.1"
-# Keep the optional SQLite feature on the stable toolchain: rusqlite 0.40
-# requires libsqlite3-sys 0.38, which uses unstable cfg_select.
-rusqlite = { version = "0.43", features = ["bundled"], optional = true }
 
 rig = { workspace = true }
 portable-pty = { workspace = true }
@@ -108,12 +104,10 @@ url = { workspace = true }
 jsonschema = "0.64"
 uuid = { workspace = true, features = ["v4", "serde"] }
 which = { workspace = true }
-textwrap = "0.16"
 # Phase 1 pilot: DDG HTML parsing in web_search only (pinned; revisit on 0.1+)
 astral-html = "=0.0.4"
 rustc-hash = { workspace = true }
 arc-swap = { workspace = true }
-linkme = { workspace = true }
 webbrowser = { workspace = true }
 
 notify = "9.0.0"
@@ -149,14 +143,12 @@ name = "dialoguer_example"
 path = "examples/dialoguer_example.rs"
 
 [features]
-mock = []
 policies = []
 schema = ["dep:schemars", "vtcode-config/schema", "vtcode-commons/schema"]
 a2a-server = ["http-server", "vtcode-a2a/a2a-server"]
 anthropic-api = ["http-server", "vtcode-llm/anthropic-api"]
 http-server = ["dep:axum", "dep:tower"]
 desktop-notifications = ["dep:notify-rust"]
-sqlite = ["dep:rusqlite"]
 hotpath = ["dep:hotpath"]
 profiling = ["hotpath", "hotpath/hotpath", "hotpath/hotpath-cpu", "hotpath/futures", "vtcode-llm/profiling"]
 # profiling — function timing + CPU sampling + future poll instrumentation + alloc tracking

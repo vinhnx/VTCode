@@ -259,28 +259,10 @@ mod tests {
         SubagentSpec {
             name: name.to_string(),
             description: "test".to_string(),
-            prompt: String::new(),
-            tools: None,
-            disallowed_tools: Vec::new(),
-            model: None,
-            color: None,
-            reasoning_effort: None,
             permissions: AgentPermissionsConfig::new(PermissionDefault::Ask),
-            skills: Vec::new(),
-            mcp_servers: Vec::new(),
-            hooks: None,
-            background: false,
             mode,
-            max_turns: None,
-            nickname_candidates: Vec::new(),
-            initial_prompt: None,
-            memory: None,
-            isolation: None,
-            aliases: Vec::new(),
             source: SubagentSource::Builtin,
-            file_path: None,
-            warnings: Vec::new(),
-            tool_policy_overrides: std::collections::BTreeMap::new(),
+            ..Default::default()
         }
     }
 

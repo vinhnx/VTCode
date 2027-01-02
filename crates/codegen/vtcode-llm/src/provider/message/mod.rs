@@ -96,16 +96,6 @@ impl MessageContent {
         MessageContent::Parts(parts)
     }
 
-    /// Returns a borrowed reference to the text content if this is a simple Text variant.
-    /// For Parts variant, returns None (use as_text() for combined content).
-    #[inline]
-    pub fn as_text_borrowed(&self) -> Option<&str> {
-        match self {
-            MessageContent::Text(text) => Some(text.as_str()),
-            MessageContent::Parts(_) => None,
-        }
-    }
-
     /// Returns the text content, avoiding allocation if possible.
     /// For Parts variant, concatenates text parts in order without adding spacing.
     pub fn as_text(&self) -> std::borrow::Cow<'_, str> {
@@ -185,7 +175,7 @@ impl MessageContent {
     pub(crate) fn has_images(&self) -> bool {
         match self {
             MessageContent::Text(_) => false,
-            MessageContent::Parts(parts) => parts.iter().any(|part| part.is_image()),
+            MessageContent::Parts(parts) => parts.iter().any(ContentPart::is_image),
         }
     }
 
@@ -195,7 +185,7 @@ impl MessageContent {
         match self {
             MessageContent::Text(_) => None,
             MessageContent::Parts(parts) => {
-                let has_image = parts.iter().any(|part| part.is_image());
+                let has_image = parts.iter().any(ContentPart::is_image);
                 if !has_image {
                     return None;
                 }
@@ -215,7 +205,7 @@ impl MessageContent {
         }
     }
 
-    pub fn get_images(&self) -> Vec<&ContentPart> {
+    fn get_images(&self) -> Vec<&ContentPart> {
         match self {
             MessageContent::Text(_) => vec![],
             MessageContent::Parts(parts) => parts.iter().filter(|part| part.is_image()).collect(),
@@ -343,7 +333,7 @@ impl Message {
     /// Create an assistant message with tool calls and reasoning details
     /// Used for preserving reasoning state in multi-turn conversations
     #[inline]
-    pub fn assistant_with_tools_and_reasoning(
+    pub(crate) fn assistant_with_tools_and_reasoning(
         content: String,
         tool_calls: Vec<ToolCall>,
         reasoning_details: Option<Vec<serde_json::Value>>,
@@ -548,7 +538,7 @@ impl Message {
     }
 
     /// Check if this message contains images
-    pub fn has_images(&self) -> bool {
+    fn has_images(&self) -> bool {
         self.content.has_images()
     }
 }

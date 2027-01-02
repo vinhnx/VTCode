@@ -171,7 +171,7 @@ pub(crate) async fn resolve_local_model(
 async fn cached_models(config: &LocalServerConfig) -> Option<Vec<String>> {
     let key = (config.provider(), config.base_url().to_string());
     {
-        let guard = READINESS_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let guard = READINESS_CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(entry) = guard.get(&key)
             && entry.verified_at.elapsed() < READINESS_CACHE_TTL
         {

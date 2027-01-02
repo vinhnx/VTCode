@@ -170,8 +170,7 @@ pub(super) async fn ensure_server_ready(
             let _ = server.status_tx.send(state.status.clone());
             return Ok(models.clone());
         }
-        ServerProbe::Loading => {}
-        ServerProbe::Unavailable(_) => {}
+        ServerProbe::Loading | ServerProbe::Unavailable(_) => {}
     }
 
     let startup_model_path = configured_startup_model_path(configured_model);
@@ -217,44 +216,41 @@ pub(super) async fn ensure_server_ready(
                 }
                 ServerPhase::Starting => {}
                 ServerPhase::NotStarted | ServerPhase::Failed => {
-                    match startup_model_path.clone() {
-                        Some(model_path) => {
-                            if !is_local_base_url(base_url) {
-                                return Err(provider_error(format!(
-                                    "{LLAMACPP_CONNECTION_ERROR} Auto-start is only available for localhost llama.cpp endpoints."
-                                )));
+                    if let Some(model_path) = startup_model_path.clone() {
+                        if !is_local_base_url(base_url) {
+                            return Err(provider_error(format!(
+                                "{LLAMACPP_CONNECTION_ERROR} Auto-start is only available for localhost llama.cpp endpoints."
+                            )));
+                        }
+                        state.status = ServerStatus::starting(Some(model_path));
+                        let _ = server.status_tx.send(state.status.clone());
+                        should_spawn = true;
+                    } else {
+                        let reason = match &initial_probe {
+                            ServerProbe::Unavailable(message) => message.clone(),
+                            ServerProbe::Loading => {
+                                "llama.cpp is still loading but no managed model path is configured".to_string()
                             }
-                            state.status = ServerStatus::starting(Some(model_path));
-                            let _ = server.status_tx.send(state.status.clone());
-                            should_spawn = true;
-                        }
-                        None => {
-                            let reason = match &initial_probe {
-                                ServerProbe::Unavailable(message) => message.clone(),
-                                ServerProbe::Loading => {
-                                    "llama.cpp is still loading but no managed model path is configured".to_string()
-                                }
-                                ServerProbe::Ready(models) => return Ok(models.clone()),
-                            };
-                            let message = format!(
-                                "{reason} Set {} or configure the provider model to a local .gguf path so VT Code can launch llama-server automatically.",
-                                env_vars::LLAMACPP_MODEL_PATH
-                            );
-                            // Tag with the unified local readiness code so the
-                            // runloop can offer the /local recovery path.
-                            return Err(LLMError::Provider {
-                                message,
-                                metadata: Some(LLMErrorMetadata::new(
-                                    "llama.cpp",
-                                    None,
-                                    Some("local_server_down".to_string()),
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                )),
-                            });
-                        }
+                            ServerProbe::Ready(models) => return Ok(models.clone()),
+                        };
+                        let message = format!(
+                            "{reason} Set {} or configure the provider model to a local .gguf path so VT Code can launch llama-server automatically.",
+                            env_vars::LLAMACPP_MODEL_PATH
+                        );
+                        // Tag with the unified local readiness code so the
+                        // runloop can offer the /local recovery path.
+                        return Err(LLMError::Provider {
+                            message,
+                            metadata: Some(LLMErrorMetadata::new(
+                                "llama.cpp",
+                                None,
+                                Some("local_server_down".to_string()),
+                                None,
+                                None,
+                                None,
+                                None,
+                            )),
+                        });
                     }
                 }
             }

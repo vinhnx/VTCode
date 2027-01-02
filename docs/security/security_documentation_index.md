@@ -26,7 +26,6 @@ Complete guide to VT Code's security documentation.
 - Complete security architecture
 - Defense-in-depth layers
 - Threat model
-- Adding new commands safely
 - Security testing procedures
 
 **[Unsafe Code Inventory](./unsafe_inventory.md)**
@@ -48,29 +47,28 @@ Complete guide to VT Code's security documentation.
 
 ## Security Features by Layer
 
-### Layer 1: Command Allowlist
+### Layer 1: Dangerous Command Detection
 
-- **Location**: `crates/codegen/vtcode-core/src/execpolicy/mod.rs`
-- **Documentation**: [Security Model - Layer 1](./security_model.md#layer-1-command-allowlist)
-- **Only 9 commands allowed**: ls, cat, cp, head, printenv, pwd, rg, sed, which
+- **Location**: `crates/codegen/vtcode-safety/src/command_safety/`
+- **Documentation**: [Security Model - Layer 1](./security_model.md#layer-1-dangerous-command-detection)
 
-### Layer 2: Argument Validation
+### Layer 2: Command Rules
 
-- **Location**: `crates/codegen/vtcode-core/src/execpolicy/mod.rs`
-- **Documentation**: [Security Model - Layer 2](./security_model.md#layer-2-per-command-argument-validation)
-- **Per-command validators**: Explicit flag allowlists, execution flag blocking
+- **Location**: `crates/codegen/vtcode-core/src/tools/command_policy.rs`
+- **Documentation**: [Security Model - Layer 2](./security_model.md#layer-2-command-rules)
+- **`[commands]` rules**: Allow and deny rules for every command of a pipeline; deny wins
 
-### Layer 3: Workspace Isolation
+### Layer 3: Workspace Boundary
 
-- **Location**: `crates/codegen/vtcode-core/src/execpolicy/mod.rs`
-- **Documentation**: [Security Model - Layer 3](./security_model.md#layer-3-workspace-boundary-enforcement)
-- **Path validation**: Normalization, symlink resolution, boundary checks
+- **Location**: `crates/codegen/vtcode-core/src/tools/file_ops/path_policy.rs`
+- **Documentation**: [Security Model - Layer 3](./security_model.md#layer-3-workspace-boundary)
+- **Path validation**: Normalization, symlink resolution, boundary checks for file tools
 
-### Layer 4: Sandbox Integration
+### Layer 4: Sandbox
 
-- **Location**: `crates/codegen/vtcode-core/src/sandboxing/`, `crates/codegen/vtcode-core/src/tools/registry/executors/exec_command.rs`
+- **Location**: `crates/codegen/vtcode-safety/src/sandboxing/`
 - **Documentation**: [Security Guide - Sandbox](../guides/security.md#sandbox-configuration)
-- **Anthropic sandbox**: Filesystem isolation, network allowlist
+- **Platform sandbox**: Seatbelt on macOS, Landlock and seccomp on Linux; off by default
 
 ### Layer 5: Human-in-the-Loop
 

@@ -99,12 +99,6 @@ if [ "$MODE" != "--cargo-fuzz" ]; then
     run_test "unit: shell_parser" \
         cargo nextest run --locked -p vtcode-safety -E 'test(/^command_safety::shell_parser::tests::/)'
 
-    run_test "unit: exec_policy::policy" \
-        cargo nextest run --locked -p vtcode-safety -E 'test(/^exec_policy::policy::tests::/)'
-
-    run_test "unit: exec_policy::parser" \
-        cargo nextest run --locked -p vtcode-safety -E 'test(/^exec_policy::parser::tests::/)'
-
     run_test "unit: tools::validation::paths" \
         cargo nextest run --locked -p vtcode-core --lib -E 'test(/^tools::validation::paths::tests::/)'
 fi

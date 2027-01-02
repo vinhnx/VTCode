@@ -30,8 +30,8 @@ pub struct PromptTemplate {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SystemPromptLayers {
-    pub override_body: Option<String>,
-    pub append_bodies: Vec<String>,
+    pub(crate) override_body: Option<String>,
+    pub(crate) append_bodies: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -93,7 +93,7 @@ pub async fn resolve_system_prompt_layers(workspace_root: &Path) -> SystemPrompt
 /// (`--system-prompt-file` / `agent.system_prompt_file`). When the file
 /// exists, its contents become the override body, taking precedence over
 /// workspace and user `SYSTEM.md` files.
-pub async fn resolve_system_prompt_layers_with_file(
+pub(crate) async fn resolve_system_prompt_layers_with_file(
     workspace_root: &Path,
     system_prompt_file: Option<&Path>,
 ) -> SystemPromptLayers {
@@ -134,7 +134,7 @@ impl SystemPromptLayers {
     /// [`apply_system_prompt_layers`] splices them. Empty when no layer file
     /// contributes. Token accounting measures this string so the figure tracks
     /// what the model sees, modulo separators and later identity substitutions.
-    pub fn applied_text(&self) -> String {
+    pub(crate) fn applied_text(&self) -> String {
         let mut text = String::new();
         let bodies = self.effective_override_body().into_iter().chain(self.effective_append_bodies());
         for body in bodies {
@@ -212,8 +212,7 @@ pub fn expand_prompt_template(body: &str, args: &[String]) -> String {
                     .ok()
                     .and_then(|value| value.checked_sub(1))
                     .and_then(|position| args.get(position))
-                    .map(String::as_str)
-                    .unwrap_or("");
+                    .map_or("", String::as_str);
                 expanded.push_str(replacement);
                 index = cursor;
             }

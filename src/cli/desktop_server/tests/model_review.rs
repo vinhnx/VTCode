@@ -29,7 +29,7 @@ fn model_catalog_orders_generations_newest_first_within_each_provider() {
     // The CLI picker lists one Copilot row; the others need a live sign-in.
     let mut expected_models = ModelId::all_models();
     expected_models.retain(|model| model.provider().as_ref() != "copilot" || *model == ModelId::CopilotAuto);
-    expected_models.sort_by_key(|model| model.generation_sort_key());
+    expected_models.sort_by_key(ModelId::generation_sort_key);
     let mut expected: Vec<(String, String)> = expected_models
         .into_iter()
         .map(|model| (model.provider().as_ref().to_string(), model.as_str().to_string()))
@@ -103,13 +103,8 @@ fn failed_interaction_delivery_keeps_response_retryable() {
         session_id: interaction.session_id.clone(),
         turn_id: interaction.turn_id.clone(),
         interaction_id: interaction.interaction_id.clone(),
-        choice_id: None,
-        choice_ids: Vec::new(),
-        choice_id_groups: Vec::new(),
-        text: None,
-        answer_texts: Vec::new(),
         cancelled: true,
-        hotkey: None,
+        ..Default::default()
     };
     let view = HostInteraction {
         kind: vtcode_ui::tui::app::HostInteractionKind::Question,
@@ -180,13 +175,8 @@ fn hotkey_response(interaction: &InteractionRequest) -> protocol::InteractionRes
         session_id: interaction.session_id.clone(),
         turn_id: interaction.turn_id.clone(),
         interaction_id: interaction.interaction_id.clone(),
-        choice_id: None,
-        choice_ids: Vec::new(),
-        choice_id_groups: Vec::new(),
-        text: None,
-        answer_texts: Vec::new(),
-        cancelled: false,
         hotkey: Some(protocol::InteractionHotkey::LaunchEditor),
+        ..Default::default()
     }
 }
 

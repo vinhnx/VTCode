@@ -5,15 +5,8 @@
 //! mechanisms (execution_context, execution_tracker, tool_ledger, execution_history).
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::fmt;
-use std::time::Instant;
 use uuid::Uuid;
-
-use crate::types::CompactStr;
-
-#[cfg(test)]
-use crate::config::constants::tools;
 
 /// Unique identifier for a tool invocation.
 ///
@@ -60,141 +53,9 @@ impl From<Uuid> for ToolInvocationId {
     }
 }
 
-/// Complete context for a single tool invocation.
-///
-/// Tracks all metadata needed for correlation, retry handling,
-/// and hierarchical execution (nested child calls).
-#[derive(Debug, Clone)]
-pub struct ToolInvocation {
-    /// Unique identifier for this invocation
-    pub id: ToolInvocationId,
-    /// Name of the tool being invoked
-    pub tool_name: CompactStr,
-    /// Arguments passed to the tool
-    pub args: Value,
-    /// Session identifier for grouping related invocations
-    pub session_id: CompactStr,
-    /// Attempt number (1-based, incremented on retry)
-    pub attempt: u32,
-    /// Parent invocation ID for nested child calls
-    pub parent_id: Option<ToolInvocationId>,
-    /// Timestamp when invocation was created
-    pub created_at: Instant,
-}
-
-impl ToolInvocation {
-    /// Create a new tool invocation with generated ID.
-    pub fn new(tool_name: impl Into<CompactStr>, args: Value, session_id: impl Into<CompactStr>) -> Self {
-        Self {
-            id: ToolInvocationId::new(),
-            tool_name: tool_name.into(),
-            args,
-            session_id: session_id.into(),
-            attempt: 1,
-            parent_id: None,
-            created_at: Instant::now(),
-        }
-    }
-
-    /// Create a retry of this invocation with incremented attempt.
-    pub fn retry(&self) -> Self {
-        Self {
-            id: ToolInvocationId::new(),
-            tool_name: self.tool_name.clone(),
-            args: self.args.clone(),
-            session_id: self.session_id.clone(),
-            attempt: self.attempt + 1,
-            parent_id: self.parent_id,
-            created_at: Instant::now(),
-        }
-    }
-
-    /// Create a child invocation for nested calls.
-    pub fn child(&self, tool_name: impl Into<CompactStr>, args: Value) -> Self {
-        Self {
-            id: ToolInvocationId::new(),
-            tool_name: tool_name.into(),
-            args,
-            session_id: self.session_id.clone(),
-            attempt: 1,
-            parent_id: Some(self.id),
-            created_at: Instant::now(),
-        }
-    }
-
-    /// Check if this is a nested/child invocation.
-    #[inline]
-    pub fn is_nested(&self) -> bool {
-        self.parent_id.is_some()
-    }
-}
-
-/// Builder for ergonomic ToolInvocation construction.
-#[derive(Debug, Clone)]
-#[must_use = "build the invocation before discarding the builder"]
-pub struct InvocationBuilder {
-    tool_name: CompactStr,
-    args: Value,
-    session_id: CompactStr,
-    attempt: u32,
-    parent_id: Option<ToolInvocationId>,
-}
-
-impl InvocationBuilder {
-    /// Start building a new invocation.
-    pub fn new(tool_name: impl Into<CompactStr>) -> Self {
-        Self {
-            tool_name: tool_name.into(),
-            args: Value::Null,
-            session_id: CompactStr::default(),
-            attempt: 1,
-            parent_id: None,
-        }
-    }
-
-    /// Set the tool arguments.
-    pub fn args(mut self, args: Value) -> Self {
-        self.args = args;
-        self
-    }
-
-    /// Set the session ID.
-    pub fn session_id(mut self, session_id: impl Into<CompactStr>) -> Self {
-        self.session_id = session_id.into();
-        self
-    }
-
-    /// Set the attempt number.
-    pub fn attempt(mut self, attempt: u32) -> Self {
-        self.attempt = attempt.max(1);
-        self
-    }
-
-    /// Set the parent invocation ID.
-    pub fn parent_id(mut self, parent_id: ToolInvocationId) -> Self {
-        self.parent_id = Some(parent_id);
-        self
-    }
-
-    /// Build the ToolInvocation.
-    #[must_use]
-    pub fn build(self) -> ToolInvocation {
-        ToolInvocation {
-            id: ToolInvocationId::new(),
-            tool_name: self.tool_name,
-            args: self.args,
-            session_id: self.session_id,
-            attempt: self.attempt,
-            parent_id: self.parent_id,
-            created_at: Instant::now(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn test_invocation_id_display() {
@@ -217,61 +78,6 @@ mod tests {
         let s = id.to_string();
         let parsed = ToolInvocationId::parse(&s).unwrap();
         assert_eq!(id, parsed);
-    }
-
-    #[test]
-    fn test_invocation_creation() {
-        let inv = ToolInvocation::new("read_file", json!({"path": "/tmp/test"}), "session-123");
-        assert_eq!(inv.tool_name, "read_file");
-        assert_eq!(inv.session_id, "session-123");
-        assert_eq!(inv.attempt, 1);
-        assert!(inv.parent_id.is_none());
-    }
-
-    #[test]
-    fn test_invocation_retry() {
-        let inv = ToolInvocation::new(tools::GREP_FILE, json!({"pattern": "TODO"}), "session-456");
-        let retry = inv.retry();
-
-        assert_ne!(inv.id, retry.id);
-        assert_eq!(retry.attempt, 2);
-        assert_eq!(retry.tool_name, inv.tool_name);
-        assert_eq!(retry.args, inv.args);
-    }
-
-    #[test]
-    fn test_invocation_child() {
-        let parent = ToolInvocation::new("task_tracker", json!({}), "session-789");
-        let child = parent.child("read_file", json!({"path": "/src/main.rs"}));
-
-        assert_eq!(child.parent_id, Some(parent.id));
-        assert_eq!(child.session_id, parent.session_id);
-        assert_eq!(child.attempt, 1);
-    }
-
-    #[test]
-    fn test_builder() {
-        let inv = InvocationBuilder::new("write_file")
-            .args(json!({"path": "/out.txt", "content": "hello"}))
-            .session_id("builder-session")
-            .attempt(3)
-            .build();
-
-        assert_eq!(inv.tool_name, "write_file");
-        assert_eq!(inv.session_id, "builder-session");
-        assert_eq!(inv.attempt, 3);
-    }
-
-    #[test]
-    fn test_builder_with_parent() {
-        let parent_id = ToolInvocationId::new();
-        let inv = InvocationBuilder::new("nested_tool")
-            .session_id("test")
-            .parent_id(parent_id)
-            .build();
-
-        assert_eq!(inv.parent_id, Some(parent_id));
-        assert!(inv.is_nested());
     }
 
     #[test]

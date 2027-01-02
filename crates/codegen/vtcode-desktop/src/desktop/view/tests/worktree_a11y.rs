@@ -445,8 +445,6 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
             let id = view.review_screen.workspace_review.as_ref().unwrap().request_id.clone();
             view.accept_workspace_review(
                 vtcode_desktop_protocol::WorkspaceReviewResult {
-                    include_untracked: false,
-                    scope: String::new(),
                     request_id: id,
                     workspace: "/workspace".into(),
                     captured_at: "now".into(),
@@ -470,13 +468,10 @@ fn working_tree_review_distinguishes_partial_clean_and_unavailable_snapshots(cx:
                 let id = view.review_screen.workspace_review.as_ref().unwrap().request_id.clone();
                 view.accept_workspace_review(
                     vtcode_desktop_protocol::WorkspaceReviewResult {
-                        include_untracked: false,
-                        scope: String::new(),
                         request_id: id,
                         workspace: "/workspace".into(),
                         captured_at: "now".into(),
                         patch: patch.clone(),
-                        truncated: false,
                         note: "Scope or unavailable reason".into(),
                         ..Default::default()
                     },

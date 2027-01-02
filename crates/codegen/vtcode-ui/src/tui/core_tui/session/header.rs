@@ -122,7 +122,7 @@ impl Session {
         resolved
     }
 
-    pub(crate) fn build_header_paragraph(&self, lines: &[Line<'static>]) -> Paragraph<'static> {
+    fn build_header_paragraph(&self, lines: &[Line<'static>]) -> Paragraph<'static> {
         let text_style = self.header_primary_style();
 
         if self.appearance.hide_header {
@@ -252,7 +252,7 @@ impl Session {
         };
         let model_summary_spans = self.header_compact_model_summary_spans();
         if !agent_label.trim().is_empty() {
-            let fallback = self.theme.primary.map(ratatui_color_from_ansi).unwrap_or(Color::LightMagenta);
+            let fallback = self.theme.primary.map_or(Color::LightMagenta, ratatui_color_from_ansi);
             let agent_style =
                 super::super::style::agent_color_style(self.header_context.primary_agent_color.as_deref(), fallback);
             spans.push(Span::styled(agent_label, agent_style));
@@ -394,12 +394,10 @@ impl Session {
         }
 
         let mut tail_spans = if self.should_show_suggestions() {
-            self.header_suggestions_line()
+            self.header_suggestions_line().spans
         } else {
-            self.header_highlights_line()
-        }
-        .map(|line| line.spans)
-        .unwrap_or_default();
+            self.header_highlights_line().map_or_default(|line| line.spans)
+        };
 
         if line_is_empty(&tail_spans) {
             tail_spans.clear();
@@ -546,8 +544,7 @@ impl Session {
                 .theme
                 .primary
                 .or(self.theme.foreground)
-                .map(ratatui_color_from_ansi)
-                .unwrap_or(Color::LightMagenta);
+                .map_or(Color::LightMagenta, ratatui_color_from_ansi);
             let agent_style = Style::default().fg(agent_badge_color).add_modifier(Modifier::BOLD);
             push_badge(
                 &mut spans,
@@ -566,8 +563,7 @@ impl Session {
                 .theme
                 .primary
                 .or(self.theme.foreground)
-                .map(ratatui_color_from_ansi)
-                .unwrap_or(Color::LightGreen);
+                .map_or(Color::LightGreen, ratatui_color_from_ansi);
             let badge_style = Style::default().fg(safe_badge_color).add_modifier(Modifier::BOLD);
             push_badge(&mut spans, "Safe".to_string(), badge_style, &mut first_section);
         }
@@ -599,8 +595,7 @@ impl Session {
                 .tool_accent
                 .or(self.theme.primary)
                 .or(self.theme.foreground)
-                .map(ratatui_color_from_ansi)
-                .unwrap_or(Color::LightCyan);
+                .map_or(Color::LightCyan, ratatui_color_from_ansi);
             let badge_style = Style::default().fg(auto_badge_color).add_modifier(Modifier::BOLD);
             badges.push(Span::styled("Full-auto".to_string(), badge_style));
         }
@@ -669,7 +664,7 @@ impl Session {
     }
 
     /// Generate header line with slash command and keyboard shortcut suggestions
-    pub(crate) fn header_suggestions_line(&self) -> Option<Line<'static>> {
+    pub(crate) fn header_suggestions_line(&self) -> Line<'static> {
         let dim = self.header_secondary_style();
         let key = self.header_primary_style().add_modifier(Modifier::BOLD);
         let label = self.header_secondary_style();
@@ -706,7 +701,7 @@ impl Session {
             spans.push(Span::styled(" background", label));
         }
 
-        Some(Line::from(spans))
+        Line::from(spans)
     }
 
     /// Make the shortcuts of [`Self::header_suggestions_line`] clickable in a

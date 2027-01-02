@@ -301,15 +301,12 @@ pub(crate) fn launch_backend(workspace: PathBuf, ui_events: BackendEventSender) 
             // drain: purely sequential I/O with no blocking or CPU work, so a
             // single-threaded runtime on this dedicated thread is sufficient
             // and avoids parking worker threads.
-            let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                Ok(runtime) => runtime,
-                Err(_) => {
-                    let _ = send_ui_event(
-                        &ui_events,
-                        BackendEvent::LaunchFailed(rust_i18n::t!("app.service.runtime_init").to_string()),
-                    );
-                    return;
-                }
+            let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else {
+                let _ = send_ui_event(
+                    &ui_events,
+                    BackendEvent::LaunchFailed(rust_i18n::t!("app.service.runtime_init").to_string()),
+                );
+                return;
             };
             runtime.block_on(run_client(executable, workspace, command_rx, ui_events));
         })
@@ -324,7 +321,7 @@ async fn run_client(
     mut commands: mpsc::Receiver<BackendCommand>,
     ui_events: BackendEventSender,
 ) {
-    let mut child = match spawn_backend(&executable, &workspace).await {
+    let mut child = match spawn_backend(&executable, &workspace) {
         Ok(child) => child,
         Err(error) => {
             let _ = send_ui_event(&ui_events, BackendEvent::LaunchFailed(error));
@@ -461,13 +458,12 @@ async fn run_client(
         }
     }
 
-    let status = match timeout(Duration::from_millis(250), child.wait()).await {
-        Ok(Ok(status)) => status.code(),
-        _ => {
-            let _kill_result = child.start_kill();
-            let _wait_for_exit = timeout(Duration::from_secs(2), child.wait()).await;
-            None
-        }
+    let status = if let Ok(Ok(status)) = timeout(Duration::from_millis(250), child.wait()).await {
+        status.code()
+    } else {
+        let _kill_result = child.start_kill();
+        let _wait_for_exit = timeout(Duration::from_secs(2), child.wait()).await;
+        None
     };
     let authentication_required = match stderr_capture {
         Some(capture) => timeout(Duration::from_secs(1), capture)
@@ -479,7 +475,7 @@ async fn run_client(
     let _ = send_ui_event(&ui_events, BackendEvent::Exited { status, authentication_required });
 }
 
-async fn spawn_backend(executable: &Path, workspace: &Path) -> Result<Child, String> {
+fn spawn_backend(executable: &Path, workspace: &Path) -> Result<Child, String> {
     Command::new(executable)
         .arg(BACKEND_SUBCOMMAND)
         .arg(BACKEND_WORKSPACE_ARG)
@@ -752,8 +748,7 @@ impl<'de> serde::de::Visitor<'de> for FrameVisitor<'_> {
             let safe_message = error
                 .get(keys::MESSAGE)
                 .and_then(Value::as_str)
-                .map(str::to_string)
-                .unwrap_or_else(|| rust_i18n::t!("app.service.request_rejected").to_string());
+                .map_or_else(|| rust_i18n::t!("app.service.request_rejected").to_string(), str::to_string);
             let message = vtcode_commons::sanitizer::sanitize_provider_diagnostic(safe_message)
                 .chars()
                 .filter(|character| !character.is_control())

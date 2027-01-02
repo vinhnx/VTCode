@@ -4,79 +4,23 @@
 //! following patterns from OpenAI's Codex project.
 //!
 //! Features:
-//! - Safe-by-default subcommand allowlists (e.g., `git` only allows `branch|status|log`)
-//! - Per-option blacklists (e.g., `find` forbids `-delete`, `-exec`)
+//! - Dangerous command detection that unwraps `sudo`, shells, and builtins
 //! - Shell chain parsing for `bash -lc "..."` scripts
-//! - Windows/PowerShell-specific dangerous command detection
-//! - Recursive dangerous command detection with `sudo` unwrapping
-//! - Audit logging for compliance
-//! - LRU caching for performance
+//! - PowerShell and `cmd` checks on Windows
 
-pub mod audit;
-pub mod cache;
 pub mod dangerous_commands;
 pub mod rm_approval;
-pub mod safe_command_registry;
 pub mod shell_parser;
-pub mod unified;
 mod vanishing_words;
 #[cfg(windows)]
-pub mod windows;
-#[cfg(windows)]
-pub mod windows_cmdlet_db;
-#[cfg(windows)]
-pub mod windows_com_analyzer;
-#[cfg(windows)]
-pub mod windows_enhanced;
-#[cfg(windows)]
-pub mod windows_registry_filter;
+mod windows;
 
-#[cfg(test)]
-mod integration_tests;
-
-pub use audit::{AuditEntry, SafetyAuditLogger};
-pub use cache::SafetyDecisionCache;
 pub use dangerous_commands::{
     command_might_be_dangerous, command_requires_approval, git_global_option_requires_prompt,
 };
 pub use rm_approval::recursive_rm_targets_require_approval_in_directory;
-pub use safe_command_registry::{SafeCommandRegistry, SafetyDecision};
 pub use shell_parser::{is_inline_script_shell, parse_bash_lc_commands, shell_inline_script};
-pub use unified::{EvaluationReason, EvaluationResult, UnifiedCommandEvaluator};
 pub use vanishing_words::without_vanishing_words;
-#[cfg(windows)]
-pub use windows_cmdlet_db::{CmdletCategory, CmdletDatabase, CmdletInfo, CmdletSeverity};
-#[cfg(windows)]
-pub use windows_com_analyzer::{ComObjectAnalyzer, ComObjectContext, ComObjectInfo, ComRiskLevel};
-#[cfg(windows)]
-pub use windows_enhanced::is_dangerous_windows_enhanced;
-#[cfg(windows)]
-pub use windows_registry_filter::{RegistryAccessFilter, RegistryAccessPattern, RegistryPathInfo, RegistryRiskLevel};
-
-/// Evaluates if a command is safe to execute.
-/// Returns true if the command passes all safety checks.
-#[cfg(test)]
-fn is_safe_command(registry: &SafeCommandRegistry, command: &[String]) -> bool {
-    if command.is_empty() {
-        return false;
-    }
-
-    // Check dangerous commands first
-    if command_might_be_dangerous(command) {
-        return false;
-    }
-
-    // Check safe command registry
-    matches!(registry.is_safe(command), SafetyDecision::Allow)
-}
-
-/// Evaluate a shell command string by parsing it into subcommands and checking
-/// each with the centralized dangerous-command detector.
-///
-/// Falls back to whitespace tokenization when structured parsing fails.
-pub fn shell_string_might_be_dangerous(command: &str) -> bool {
-    find_dangerous_subcommand(command).is_some() || whole_line_might_be_dangerous(command)
-}
 
 /// First parsed subcommand of a shell string that the dangerous-command
 /// detector matches, so a rejection can explain that subcommand.

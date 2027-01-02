@@ -64,8 +64,6 @@ pub(crate) async fn prompt_workspace_hook_approval<S: UiSession + ?Sized>(
             subtitle: Some(
                 "Run these lifecycle hooks and remember this approval for this exact command set".to_string(),
             ),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::ToolApproval(true)),
             search_value: Some("approve allow yes run 1".to_string()),
             ..Default::default()
@@ -73,8 +71,6 @@ pub(crate) async fn prompt_workspace_hook_approval<S: UiSession + ?Sized>(
         InlineListItem {
             title: "Deny".to_string(),
             subtitle: Some("Skip lifecycle hooks for this session".to_string()),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::ToolApproval(false)),
             search_value: Some("deny no skip block 2".to_string()),
             ..Default::default()
@@ -91,10 +87,7 @@ pub(crate) async fn prompt_workspace_hook_approval<S: UiSession + ?Sized>(
             footer_hint: Some(APPROVAL_NAVIGATE_DENY.to_string()),
             items,
             selected: Some(InlineListSelection::ToolApproval(false)),
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         }),
         ctrl_c_state,
         ctrl_c_notify,

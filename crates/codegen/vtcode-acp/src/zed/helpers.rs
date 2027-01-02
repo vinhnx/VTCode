@@ -63,8 +63,7 @@ impl PrimaryAgentCatalog {
         } else {
             options
                 .first()
-                .map(|option| option.id.clone())
-                .unwrap_or_else(|| DEFAULT_PRIMARY_AGENT_NAME.to_string())
+                .map_or_else(|| DEFAULT_PRIMARY_AGENT_NAME.to_string(), |option| option.id.clone())
         };
 
         Self { options, default_id }

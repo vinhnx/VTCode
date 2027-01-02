@@ -8,8 +8,8 @@ use vtcode_config::constants::{defaults::DEFAULT_PRIMARY_AGENT_NAME, tools};
 use vtcode_config::core::permissions::AgentPermissionsConfig;
 use vtcode_config::core::tools::ToolPolicy;
 use vtcode_config::{
-    DiscoveredSubagents, HookGroupConfig, HooksConfig, SubagentMcpServer, SubagentMemoryScope, SubagentSource,
-    SubagentSpec, builtin_primary_build_agent,
+    HookGroupConfig, HooksConfig, SubagentMcpServer, SubagentMemoryScope, SubagentSource, SubagentSpec,
+    builtin_primary_build_agent,
 };
 
 use crate::config::{ReasoningEffortLevel, VTCodeConfig};
@@ -23,14 +23,14 @@ use tracing::warn;
 pub struct ActivePrimaryAgentSpecIdentity {
     pub name: String,
     pub source: SubagentSource,
-    pub file_path: Option<PathBuf>,
+    pub(crate) file_path: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActivePrimaryAgent {
     pub identity: ActivePrimaryAgentSpecIdentity,
     pub display_name: String,
-    pub description: String,
+    pub(crate) description: String,
     pub color: Option<String>,
     pub aliases: Vec<String>,
     pub instructions: String,
@@ -39,9 +39,9 @@ pub struct ActivePrimaryAgent {
     pub permissions: AgentPermissionsConfig,
     pub model: Option<String>,
     pub reasoning_effort: Option<ReasoningEffortLevel>,
-    pub hooks: Option<HooksConfig>,
+    pub(crate) hooks: Option<HooksConfig>,
     pub skills: Vec<String>,
-    pub mcp_servers: Vec<SubagentMcpServer>,
+    pub(crate) mcp_servers: Vec<SubagentMcpServer>,
     pub memory: Option<SubagentMemoryScope>,
     pub tool_policy_overrides: BTreeMap<String, ToolPolicy>,
 }
@@ -53,7 +53,7 @@ impl ActivePrimaryAgent {
     }
 
     #[must_use]
-    pub fn from_runtime_view(runtime: &ResolvedAgentRuntimeView) -> Self {
+    pub(crate) fn from_runtime_view(runtime: &ResolvedAgentRuntimeView) -> Self {
         Self {
             identity: ActivePrimaryAgentSpecIdentity {
                 name: runtime.canonical_name.clone(),
@@ -118,12 +118,7 @@ impl ActivePrimaryAgentState {
     }
 
     #[must_use]
-    pub fn from_discovery(discovered: &DiscoveredSubagents) -> Self {
-        Self::from_specs(&discovered.effective)
-    }
-
-    #[must_use]
-    pub fn from_specs(specs: &[SubagentSpec]) -> Self {
+    pub(crate) fn from_specs(specs: &[SubagentSpec]) -> Self {
         Self::from_specs_with_default(specs, DEFAULT_PRIMARY_AGENT_NAME)
     }
 
@@ -134,21 +129,20 @@ impl ActivePrimaryAgentState {
         } else {
             requested_default.trim()
         };
-        let active = match resolve_primary_agent(specs, requested) {
-            Ok(active) => active,
-            Err(_) => {
-                if let Some(requested_name) = fallback_notice(requested) {
-                    warn!(
-                        requested = %requested_name,
-                        fallback = %DEFAULT_PRIMARY_AGENT_NAME,
-                        "Primary agent '{}' was not discovered; falling back to the built-in '{}' agent. \
-                         Set default_primary_agent to a discovered agent or add a matching primary agent.",
-                        requested_name,
-                        DEFAULT_PRIMARY_AGENT_NAME,
-                    );
-                }
-                ActivePrimaryAgent::from_spec(&builtin_primary_build_agent())
+        let active = if let Ok(active) = resolve_primary_agent(specs, requested) {
+            active
+        } else {
+            if let Some(requested_name) = fallback_notice(requested) {
+                warn!(
+                    requested = %requested_name,
+                    fallback = %DEFAULT_PRIMARY_AGENT_NAME,
+                    "Primary agent '{}' was not discovered; falling back to the built-in '{}' agent. \
+                     Set default_primary_agent to a discovered agent or add a matching primary agent.",
+                    requested_name,
+                    DEFAULT_PRIMARY_AGENT_NAME,
+                );
             }
+            ActivePrimaryAgent::from_spec(&builtin_primary_build_agent())
         };
         Self { active }
     }
@@ -184,6 +178,8 @@ pub enum PrimaryAgentResolutionError {
     UnknownAgent { requested: String },
 }
 
+impl Error for PrimaryAgentResolutionError {}
+
 impl fmt::Display for PrimaryAgentResolutionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -191,8 +187,6 @@ impl fmt::Display for PrimaryAgentResolutionError {
         }
     }
 }
-
-impl Error for PrimaryAgentResolutionError {}
 
 pub fn resolve_primary_agent(
     specs: &[SubagentSpec],

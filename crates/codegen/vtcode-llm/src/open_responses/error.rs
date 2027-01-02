@@ -44,25 +44,9 @@ impl OpenResponseError {
         Self::new(OpenResponseErrorType::ServerError, message)
     }
 
-    /// Creates an invalid request error with a parameter reference.
-    pub fn invalid_param(param: impl Into<String>, message: impl Into<String>) -> Self {
-        Self {
-            error_type: OpenResponseErrorType::InvalidRequest,
-            code: None,
-            param: Some(param.into()),
-            message: message.into(),
-        }
-    }
-
     /// Creates a model error.
     pub(crate) fn model_error(message: impl Into<String>) -> Self {
         Self::new(OpenResponseErrorType::ModelError, message)
-    }
-
-    /// Sets the error code.
-    pub fn with_code(mut self, code: OpenResponseErrorCode) -> Self {
-        self.code = Some(code);
-        self
     }
 }
 
@@ -156,22 +140,4 @@ impl std::fmt::Display for OpenResponseErrorCode {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_error_creation() {
-        let err = OpenResponseError::invalid_param("model", "Invalid model ID");
-        assert_eq!(err.error_type, OpenResponseErrorType::InvalidRequest);
-        assert_eq!(err.param, Some("model".to_string()));
-        assert_eq!(err.message, "Invalid model ID");
-    }
-
-    #[test]
-    fn test_error_serialization() {
-        let err = OpenResponseError::server_error("Internal error").with_code(OpenResponseErrorCode::Timeout);
-        let json = serde_json::to_string(&err).unwrap();
-        assert!(json.contains("\"type\":\"server_error\""));
-        assert!(json.contains("\"code\":\"timeout\""));
-    }
-}
+mod tests {}

@@ -26,25 +26,6 @@ fn namespaced_key(namespace: &str, lineage: &str) -> String {
     format!("vtcode:{namespace}:{digest}")
 }
 
-/// Build a stable OpenAI `prompt_cache_key` for requests that should share
-/// provider-side cache routing.
-#[must_use]
-pub fn build_openai_prompt_cache_key(
-    prompt_cache_enabled: bool,
-    prompt_cache_key_mode: &OpenAIPromptCacheKeyMode,
-    lineage_id: Option<&str>,
-) -> Option<String> {
-    if !prompt_cache_enabled {
-        return None;
-    }
-
-    let lineage_id = lineage_id.map(str::trim).filter(|value| !value.is_empty());
-    match prompt_cache_key_mode {
-        OpenAIPromptCacheKeyMode::Session => lineage_id.map(|lineage_id| namespaced_key("openai", lineage_id)),
-        OpenAIPromptCacheKeyMode::Off => None,
-    }
-}
-
 /// Wire namespace for a provider's session-affinity key (`vtcode:{namespace}:{lineage}`).
 /// `None` means the provider carries no session lineage. Single source of truth
 /// for the affinity provider set: the gate and key builders below derive
@@ -57,23 +38,6 @@ fn affinity_namespace(provider_name: &str) -> Option<&'static str> {
         "xai" => Some("xai"),
         _ => None,
     }
-}
-
-/// Rewrite an OpenAI-style cache key for routes that share the wire shape but
-/// need distinct routing stickiness. Keeps the stable session identifier while
-/// namespacing gateway/session-affinity traffic apart from native OpenAI.
-#[must_use]
-pub fn map_prompt_cache_key_for_provider(provider_name: &str, key: String) -> String {
-    match (affinity_namespace(provider_name), key.strip_prefix("vtcode:openai:")) {
-        (Some(namespace), Some(lineage)) => namespaced_key(namespace, lineage),
-        _ => key,
-    }
-}
-
-/// Providers that send lineage-stable session/cache identity on the wire.
-#[must_use]
-pub fn session_affinity_provider(provider_name: &str) -> bool {
-    affinity_namespace(provider_name).is_some()
 }
 
 /// Whether `LLMRequest.prompt_cache_key` should carry session lineage for this provider.

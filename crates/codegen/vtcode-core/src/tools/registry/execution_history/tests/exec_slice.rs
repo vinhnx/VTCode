@@ -8,19 +8,10 @@ fn exec_slice_read_reuses_identical_slice_cross_turn() {
     // re-emitted 148s later and re-executed because no reuse layer accepted
     // exec tools. The recorded args carry alias materialization, the query
     // re-emits the raw provider spelling — identity must bridge both.
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::EXEC_COMMAND.to_string(),
-        tools::EXEC_COMMAND.to_string(),
-        false,
-        None,
         json!({"action":"run","cmd":"sed -n '270,300p' README.md","command":"sed -n '270,300p' README.md"}),
-        json!({"output":"line 270\nline 271\n","exit_code":0}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"output":"line 270\nline 271\n","exit_code":0})),
     ));
 
     let query = json!({"cmd":"sed -n '270,300p' README.md"});
@@ -30,19 +21,10 @@ fn exec_slice_read_reuses_identical_slice_cross_turn() {
 #[test]
 fn exec_slice_read_rejects_other_slices_and_transforms() {
     let history = ToolExecutionHistory::new(10);
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::EXEC_COMMAND.to_string(),
-        tools::EXEC_COMMAND.to_string(),
-        false,
-        None,
         json!({"action":"run","cmd":"sed -n '270,300p' README.md","command":"sed -n '270,300p' README.md"}),
-        json!({"output":"line 270\n","exit_code":0}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"output":"line 270\n","exit_code":0})),
     ));
 
     // Different slice: no coverage proof exists for command reads.
@@ -81,19 +63,10 @@ fn exec_slice_read_rejects_other_slices_and_transforms() {
 #[test]
 fn exec_slice_read_rejects_expired_ttl_and_fresh_after_mutation() {
     let history = ToolExecutionHistory::new(10);
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::EXEC_COMMAND.to_string(),
-        tools::EXEC_COMMAND.to_string(),
-        false,
-        None,
         json!({"action":"run","cmd":"sed -n '1,5p' README.md","command":"sed -n '1,5p' README.md"}),
-        json!({"output":"top\n","exit_code":0}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"output":"top\n","exit_code":0})),
     ));
 
     // TTL expired: no reuse.
@@ -106,19 +79,10 @@ fn exec_slice_read_rejects_expired_ttl_and_fresh_after_mutation() {
 
     // A later success record for a *different* slice stays invisible to the
     // original query but does not poison it either.
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::WRITE_FILE.to_string(),
-        tools::WRITE_FILE.to_string(),
-        false,
-        None,
         json!({"path":"README.md","content":"mutated"}),
-        json!({"success":true}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"success":true})),
     ));
     let after_mutation = history.find_recent_successful_by_read_target(
         tools::EXEC_COMMAND,
@@ -133,19 +97,10 @@ fn exec_slice_read_rejects_expired_ttl_and_fresh_after_mutation() {
 #[test]
 fn mutation_invalidates_cached_exec_slice_read_of_same_path() {
     let history = ToolExecutionHistory::new(10);
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::EXEC_COMMAND.to_string(),
-        tools::EXEC_COMMAND.to_string(),
-        false,
-        None,
         json!({"action":"run","cmd":"sed -n '1,5p' README.md","command":"sed -n '1,5p' README.md"}),
-        json!({"output":"stale\n","exit_code":0}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"output":"stale\n","exit_code":0})),
     ));
 
     // A write to the same path must drop the exec-slice record; otherwise the
@@ -165,34 +120,16 @@ fn mutation_invalidates_cached_exec_slice_read_of_same_path() {
 #[test]
 fn invalidate_all_reads_drops_exec_slice_records() {
     let history = ToolExecutionHistory::new(10);
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::EXEC_COMMAND.to_string(),
-        tools::EXEC_COMMAND.to_string(),
-        false,
-        None,
         json!({"action":"run","cmd":"sed -n '1,5p' README.md","command":"sed -n '1,5p' README.md"}),
-        json!({"output":"stale\n","exit_code":0}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"output":"stale\n","exit_code":0})),
     ));
     // A non-slice command must survive (not a read record).
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::EXEC_COMMAND.to_string(),
-        tools::EXEC_COMMAND.to_string(),
-        false,
-        None,
         json!({"action":"run","cmd":"cargo build","command":"cargo build"}),
-        json!({"output":"built\n","exit_code":0}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"output":"built\n","exit_code":0})),
     ));
 
     history.invalidate_all_reads();

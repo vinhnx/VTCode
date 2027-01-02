@@ -35,8 +35,8 @@ pub enum EditFailureKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EditLocation {
-    pub start_line: usize,
-    pub end_line: usize,
+    pub(crate) start_line: usize,
+    pub(crate) end_line: usize,
 }
 
 /// Bounded literal-edit diagnostics; candidate locations come only from matches.
@@ -45,13 +45,13 @@ pub struct EditLocation {
     "Literal edit {failure_kind:?} in '{path}'; refresh current source and correct the edit. Use anchored apply_patch to disambiguate. Never retry unchanged failed input."
 )]
 pub struct EditFailure {
-    pub failure_kind: EditFailureKind,
-    pub path: String,
-    pub candidate_locations: Vec<EditLocation>,
+    pub(crate) failure_kind: EditFailureKind,
+    pub(crate) path: String,
+    pub(crate) candidate_locations: Vec<EditLocation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next_read_args: Option<Box<Value>>,
+    pub(crate) next_read_args: Option<Box<Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next_search_args: Option<Box<Value>>,
+    pub(crate) next_search_args: Option<Box<Value>>,
 }
 
 impl EditFailure {
@@ -103,7 +103,7 @@ pub struct ToolExecutionError {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub patch_failure: Option<PatchFailure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub inspection_failure: Option<Value>,
+    pub(crate) inspection_failure: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit_failure: Option<EditFailure>,
 }
@@ -123,7 +123,7 @@ pub enum ToolErrorType {
 impl ToolErrorType {
     /// Return the error type as a static string for serialization.
     #[must_use]
-    pub const fn as_str(&self) -> &'static str {
+    pub(crate) const fn as_str(&self) -> &'static str {
         match self {
             Self::InvalidParameters => "InvalidParameters",
             Self::ToolNotFound => "ToolNotFound",
@@ -198,7 +198,6 @@ impl ToolExecutionError {
         error: &Error,
         attempt_index: u32,
         partial_state_possible: bool,
-        rollback_performed: bool,
         surface: Option<&str>,
     ) -> Self {
         let tool_name = tool_name.into();
@@ -241,7 +240,7 @@ impl ToolExecutionError {
             structured.original_error =
                 Some(vtcode_commons::formatting::head_tail_truncate(&format!("{error:#}"), 640, " ... ").0);
             structured.partial_state_possible = partial_state_possible;
-            structured.rollback_performed = rollback_performed;
+            structured.rollback_performed = false;
             structured.recovery_suggestions = vec![Cow::Borrowed(
                 "Recover the exact session ID from the original response. Reuse recorded completion output; rerun only if fresh execution is still needed.",
             )];
@@ -317,7 +316,7 @@ impl ToolExecutionError {
         structured =
             RetryPolicy::default().apply_to_tool_execution_error(structured, attempt_index, Some(tool_name.as_str()));
         structured.partial_state_possible = partial_state_possible;
-        structured.rollback_performed = rollback_performed;
+        structured.rollback_performed = false;
         structured = apply_explicit_error_state(structured, tool_name.as_str(), error);
         if let Some(surface) = surface {
             structured = structured.with_surface(surface);
@@ -358,7 +357,7 @@ impl ToolExecutionError {
     }
 
     #[must_use]
-    pub fn with_retry_decision(mut self, decision: RetryDecision) -> Self {
+    pub(crate) fn with_retry_decision(mut self, decision: RetryDecision) -> Self {
         self.category = decision.category;
         // Keep the derived view in lockstep with the authoritative category.
         // `ToolErrorType::from` is the identity on every ToolErrorType ->
@@ -427,7 +426,7 @@ impl ToolExecutionError {
 
     #[must_use]
     pub fn retry_summary(&self) -> Option<String> {
-        let retry_count = self.attempts_made().map(|attempts| attempts.saturating_sub(1)).unwrap_or(0);
+        let retry_count = self.attempts_made().map_or(0, |attempts| attempts.saturating_sub(1));
 
         let mut summary = if matches!(self.category, ErrorCategory::CircuitOpen) {
             Some("The service is pausing new calls after repeated transient failures.".to_string())
@@ -480,12 +479,12 @@ impl ToolExecutionError {
     }
 
     #[must_use]
-    pub fn retry_delay(&self) -> Option<std::time::Duration> {
+    pub(crate) fn retry_delay(&self) -> Option<std::time::Duration> {
         self.retry_delay_ms.map(std::time::Duration::from_millis)
     }
 
     #[must_use]
-    pub fn retry_after(&self) -> Option<std::time::Duration> {
+    pub(crate) fn retry_after(&self) -> Option<std::time::Duration> {
         self.retry_after_ms.map(std::time::Duration::from_millis)
     }
 
@@ -519,7 +518,7 @@ impl ToolExecutionError {
     }
 
     #[must_use]
-    pub fn from_error_payload(error_payload: &Value) -> Option<Self> {
+    pub(crate) fn from_error_payload(error_payload: &Value) -> Option<Self> {
         if let Some(inner) = error_payload.get("error") {
             return Self::from_error_payload(inner);
         }
@@ -552,8 +551,7 @@ impl ToolExecutionError {
             let error_type = error_payload
                 .get("error_type")
                 .and_then(Value::as_str)
-                .map(parse_error_type)
-                .unwrap_or_else(|| ToolErrorType::from(category));
+                .map_or_else(|| ToolErrorType::from(category), parse_error_type);
             let mut structured = Self::new(tool_name.to_string(), error_type, message.to_string());
             structured.category = category;
             structured.original_error = error_payload
@@ -678,17 +676,17 @@ impl From<ErrorCategory> for ToolErrorType {
             ErrorCategory::InvalidParameters => ToolErrorType::InvalidParameters,
             ErrorCategory::ToolNotFound => ToolErrorType::ToolNotFound,
             ErrorCategory::ResourceNotFound => ToolErrorType::ResourceNotFound,
-            ErrorCategory::PermissionDenied => ToolErrorType::PermissionDenied,
-            ErrorCategory::Network | ErrorCategory::ServiceUnavailable => ToolErrorType::NetworkError,
+            ErrorCategory::PermissionDenied | ErrorCategory::Authentication => ToolErrorType::PermissionDenied,
+            ErrorCategory::Network | ErrorCategory::ServiceUnavailable | ErrorCategory::RateLimit => {
+                ToolErrorType::NetworkError
+            }
             ErrorCategory::Timeout => ToolErrorType::Timeout,
             ErrorCategory::PolicyViolation | ErrorCategory::PlanningPolicyViolation => ToolErrorType::PolicyViolation,
-            ErrorCategory::RateLimit => ToolErrorType::NetworkError,
-            ErrorCategory::CircuitOpen => ToolErrorType::ExecutionError,
-            ErrorCategory::Authentication => ToolErrorType::PermissionDenied,
+            ErrorCategory::CircuitOpen
+            | ErrorCategory::ResourceExhausted
+            | ErrorCategory::Cancelled
+            | ErrorCategory::ExecutionError => ToolErrorType::ExecutionError,
             ErrorCategory::SandboxFailure => ToolErrorType::PolicyViolation,
-            ErrorCategory::ResourceExhausted => ToolErrorType::ExecutionError,
-            ErrorCategory::Cancelled => ToolErrorType::ExecutionError,
-            ErrorCategory::ExecutionError => ToolErrorType::ExecutionError,
         }
     }
 }

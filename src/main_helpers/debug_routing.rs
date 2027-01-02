@@ -17,7 +17,7 @@ fn resolve_mode_hint(args: &Cli, startup: &StartupContext, print_mode: Option<&s
         "auto"
     } else {
         match args.command {
-            Some(Commands::Chat) => "chat",
+            Some(Commands::Chat) | None => "chat",
             Some(Commands::ChatVerbose) => "chat-verbose",
             Some(Commands::Ask { .. }) => "ask",
             Some(Commands::Exec { .. }) => "exec",
@@ -29,7 +29,6 @@ fn resolve_mode_hint(args: &Cli, startup: &StartupContext, print_mode: Option<&s
             Some(Commands::AgentClientProtocol { .. }) => "acp",
             Some(Commands::AppServer { .. }) => "app-server",
             Some(_) => "command",
-            None => "chat",
         }
     }
 }
@@ -65,7 +64,7 @@ async fn resolve_archive_session_id(args: &Cli, startup: &StartupContext, print_
                     return list_recent_sessions_in_scope(1, &scope)
                         .await
                         .ok()
-                        .and_then(|listings| listings.first().map(|listing| listing.identifier()));
+                        .and_then(|listings| listings.first().map(|item| item.identifier()));
                 }
                 SessionResumeMode::Interactive if startup.custom_session_id.is_none() => {
                     return None;
@@ -88,7 +87,7 @@ async fn resolve_archive_session_id(args: &Cli, startup: &StartupContext, print_
                 list_recent_sessions_in_scope(1, &scope)
                     .await
                     .ok()
-                    .and_then(|listings| listings.first().map(|listing| listing.identifier()))
+                    .and_then(|listings| listings.first().map(|item| item.identifier()))
             } else {
                 resume.session_or_prompt.clone()
             }

@@ -218,8 +218,7 @@ impl DesktopView {
     /// shown thread does.
     pub(super) fn thread_switch_allowed(&self) -> bool {
         let transition_done = match self.session_load.session_request {
-            None => true,
-            Some(protocol::method::SESSION_LOAD) => true,
+            None | Some(protocol::method::SESSION_LOAD) => true,
             // The first service of the window also discovers the workspace.
             Some(protocol::method::INITIALIZE) => self.service_info.is_some(),
             Some(_) => false,
@@ -731,6 +730,7 @@ use super::super::transport::launch_backend as launch_thread_service;
 
 /// Tests get a service that only records what it was asked.
 #[cfg(test)]
+#[expect(clippy::unnecessary_wraps, reason = "stands in for the fallible launcher")]
 fn launch_thread_service(_workspace: PathBuf, events: BackendEventSender) -> Result<BackendHandle, String> {
     let (commands, requests) = mpsc::channel(16);
     test_services::LAUNCHED.with_borrow_mut(|launched| {

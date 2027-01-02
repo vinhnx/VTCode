@@ -19,8 +19,8 @@ use super::responses::{
 };
 use super::usage_accounting::has_turn_usage;
 use super::{
-    ASSISTANT_TEXT_RESPONSE_CAP_REASON, MAX_RECOVERY_RETRIES, RECOVERY_CONTRACT_VIOLATION_REASON, TurnLoopContext,
-    UNDISPATCHED_TOOL_CALL_CLOSURE_TEXT, effective_vt_cfg,
+    ASSISTANT_TEXT_RESPONSE_CAP_REASON, MAX_RECOVERY_RETRIES, RECOVERY_CONTRACT_VIOLATION_REASON, TurnContext,
+    UNDISPATCHED_TOOL_CALL_CLOSURE_TEXT,
 };
 use crate::agent::runloop::unified::inline_events::harness::{
     harness_event, turn_blocked_event, turn_completed_event, turn_completed_event_with_sessions, turn_failed_event,
@@ -48,12 +48,7 @@ fn turn_program_state(result: &TurnLoopResult, waiting_on_agents: bool) -> Progr
 
 /// Finalize the turn: terminate sessions if needed, emit outcome events,
 /// and send notifications.
-pub(super) async fn finalize_turn(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &[uni::Message],
-    result: &TurnLoopResult,
-    turn_usage: &HarnessUsage,
-) {
+pub(super) async fn finalize_turn(ctx: &mut TurnContext<'_>, result: &TurnLoopResult, turn_usage: &HarnessUsage) {
     // The session is not done while an agent it started is still running. The
     // idle loop resumes the parent, or reports completion, when they settle.
     let waiting_on_agents = matches!(result, TurnLoopResult::Completed { .. })
@@ -224,8 +219,8 @@ pub(super) async fn finalize_turn(
         ctx.ctrl_c_state,
         ctx.ctrl_c_notify,
         emit_turn_outcome_notification(
-            effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg),
-            working_history,
+            ctx.vt_cfg.as_ref(),
+            ctx.working_history,
             ctx.config.workspace.as_path(),
             ctx.harness_state,
             result,
@@ -248,11 +243,10 @@ async fn terminate_exec_sessions_bounded(termination: impl Future<Output = Resul
 
 /// Convert a completed turn with only a fallback/unpublished final into `Blocked`.
 pub(super) fn convert_fallback_completion(
-    ctx: &TurnLoopContext,
+    ctx: &TurnContext,
     result: &mut TurnLoopResult,
     primary_agent_handoff: bool,
     final_response_was_fallback: bool,
-    working_history: &[uni::Message],
     turn_history_start_len: usize,
 ) {
     if !completed_turn_requires_final_response(result, primary_agent_handoff) {
@@ -267,7 +261,7 @@ pub(super) fn convert_fallback_completion(
         // triaged from logs instead of checkpoint archaeology.
         tracing::warn!(
             turn_history_start_len,
-            working_history_len = working_history.len(),
+            working_history_len = ctx.working_history.len(),
             rendered = ctx.harness_state.final_response_rendered(),
             event_emitted = ctx.harness_state.final_response_event_emitted(),
             planning_active = ctx.is_planning_active(),
@@ -277,7 +271,7 @@ pub(super) fn convert_fallback_completion(
     } else if !ctx.harness_state.final_response_rendered() || !ctx.harness_state.final_response_event_emitted() {
         tracing::warn!(
             turn_history_start_len,
-            working_history_len = working_history.len(),
+            working_history_len = ctx.working_history.len(),
             rendered = ctx.harness_state.final_response_rendered(),
             event_emitted = ctx.harness_state.final_response_event_emitted(),
             "Completed turn lacked a published final response; converting to Blocked"
@@ -295,8 +289,7 @@ pub(super) fn convert_fallback_completion(
 /// Normalize a `Break` turn outcome: retry tool-free contract violations,
 /// mark wall-clock exhaustion, and normalize the recovery break outcome.
 pub(super) async fn normalize_recovery_break(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
+    ctx: &mut TurnContext<'_>,
     outcome_result: TurnLoopResult,
     tool_free_recovery: bool,
 ) -> ControlFlow<TurnLoopResult> {
@@ -331,7 +324,8 @@ pub(super) async fn normalize_recovery_break(
         // non-plan-mode directives always apply here. `recovery_retry_count`
         // was captured before `retry_recovery_pass` incremented it, so the
         // first retry reads 0 and carries the base directive.
-        working_history.push(uni::Message::system(recovery_retry_directive(recovery_retry_count).to_string()));
+        ctx.working_history
+            .push(uni::Message::system(recovery_retry_directive(recovery_retry_count).to_string()));
         return ControlFlow::Continue(());
     }
     // Wall-clock-exhausted planning turns must finalize instead of
@@ -356,7 +350,7 @@ pub(super) async fn normalize_recovery_break(
     };
     ControlFlow::Break(
         normalize_tool_free_recovery_break_outcome_with_events(
-            working_history,
+            ctx.working_history,
             outcome_result,
             tool_free_recovery,
             salvaged,

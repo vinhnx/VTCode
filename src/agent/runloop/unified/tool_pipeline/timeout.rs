@@ -64,7 +64,7 @@ pub(crate) fn create_timeout_error(
     }
 }
 
-pub(super) fn spawn_timeout_warning_task(
+fn spawn_timeout_warning_task(
     tool_name: String,
     start_time: Instant,
     cancel_token: CancellationToken,

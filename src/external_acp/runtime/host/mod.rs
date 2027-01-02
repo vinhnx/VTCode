@@ -238,7 +238,7 @@ impl Host {
             match classify_input(&input, &metadata.available_commands) {
                 InputAction::Help => {
                     self.painter.with(|painter| {
-                        painter.line(MessageStyle::Info, render_help(label, &metadata.available_commands).trim_end())
+                        painter.line(MessageStyle::Info, render_help(label, &metadata.available_commands).trim_end());
                     });
                     self.publish_local_turn();
                     continue;
@@ -331,12 +331,7 @@ impl Host {
                 Some(request) = self.permissions.recv() => self.desk.push(request, &self.handle),
                 () = self.desk.active_abandoned() => self.desk.drop_abandoned(&self.handle),
                 event = self.ui.next_event() => match event {
-                    Some(InlineEvent::Submit(input) | InlineEvent::QueueSubmit(input) | InlineEvent::Steer(input)) => {
-                        if let Some(text) = self.accept_input(input) {
-                            return Some(text);
-                        }
-                    }
-                    Some(InlineEvent::RejectedSteerFallback { input, .. }) => {
+                    Some(InlineEvent::Submit(input) | InlineEvent::QueueSubmit(input) | InlineEvent::Steer(input)) | Some(InlineEvent::RejectedSteerFallback { input, .. }) => {
                         if let Some(text) = self.accept_input(input) {
                             return Some(text);
                         }
@@ -547,7 +542,7 @@ async fn open_host_event_log(config: &CoreAgentConfig, vt_cfg: Option<&VTCodeCon
     if persistence_enabled {
         HarnessEventEmitter::new_async(&config.workspace, &run_id.0, legacy_path).await
     } else {
-        HarnessEventEmitter::new_async_ephemeral(&config.workspace, &run_id.0).await
+        Ok(HarnessEventEmitter::new_async_ephemeral(&config.workspace, &run_id.0))
     }
 }
 

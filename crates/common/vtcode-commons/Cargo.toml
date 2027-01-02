@@ -24,7 +24,6 @@ default = []
 
 [dependencies]
 vtcode-exec-events = { workspace = true }
-vtcode-diff = { workspace = true, features = ["serde"] }
 anyhow = { workspace = true }
 arc-swap = { workspace = true }
 hashbrown = { workspace = true }
@@ -35,7 +34,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
 compact_str = { workspace = true }
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "sync", "time"] }
 tracing = { workspace = true }
 anstyle = { workspace = true }
 anstyle-git = { workspace = true }
@@ -53,7 +52,6 @@ thiserror = { workspace = true }
 regex = { workspace = true }
 left-right = "0.11.7"
 memchr = { workspace = true }
-send_wrapper = "0.6.0"
 shell-words = { workspace = true }
 unicode-width = { workspace = true }
 url = { workspace = true }

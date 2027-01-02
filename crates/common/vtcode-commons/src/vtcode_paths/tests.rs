@@ -133,17 +133,16 @@ fn native_windows_resolution_ignores_xdg_roots() {
 
 #[cfg(unix)]
 #[test]
-fn runtime_and_auth_storage_are_private() {
+fn auth_storage_are_private() {
     use std::os::unix::fs::PermissionsExt;
 
     let temp = tempdir().expect("tempdir");
     let paths = migration_paths(&temp);
-    let runtime = paths.ensure_runtime_dir().expect("create runtime");
     let auth = paths.ensure_auth_dir().expect("create auth");
-    let auth_file = paths.create_auth_file("credentials.json").expect("create auth file");
+    let auth_file = auth.join("credentials.json");
+    drop(VtCodePaths::create_private_file(&auth_file).expect("create auth file"));
 
-    assert_eq!(fs::metadata(runtime).expect("runtime metadata").permissions().mode() & 0o777, 0o700);
-    assert_eq!(fs::metadata(auth).expect("auth metadata").permissions().mode() & 0o777, 0o700);
+    assert_eq!(fs::metadata(&auth).expect("auth metadata").permissions().mode() & 0o777, 0o700);
     assert_eq!(fs::metadata(auth_file).expect("auth file metadata").permissions().mode() & 0o777, 0o600);
 }
 
@@ -158,15 +157,14 @@ fn newly_created_user_directories_are_private_but_existing_modes_are_preserved()
     fs::set_permissions(paths.config_dir(), fs::Permissions::from_mode(0o755)).expect("set existing mode");
 
     let _ = paths.ensure_config_dir().expect("preserve existing config directory");
-    let _ = paths.ensure_data_dir().expect("create data directory");
-    let _ = paths.ensure_state_child_dir("sessions").expect("create state child");
+    let _ = VtCodePaths::ensure_user_dir(paths.data_dir()).expect("create data directory");
+    let _ = paths.ensure_state_dir().expect("create state child");
     let _ = paths.ensure_cache_child_dir("prompts").expect("create cache child");
-    let _ = paths.ensure_executable_dir().expect("create executable directory");
 
     assert_eq!(fs::metadata(paths.config_dir()).expect("config metadata").permissions().mode() & 0o777, 0o755);
     assert_eq!(fs::metadata(paths.data_dir()).expect("data metadata").permissions().mode() & 0o777, 0o700);
     assert_eq!(
-        fs::metadata(paths.state_dir().join("sessions"))
+        fs::metadata(paths.state_dir())
             .expect("state child metadata")
             .permissions()
             .mode()
@@ -176,14 +174,6 @@ fn newly_created_user_directories_are_private_but_existing_modes_are_preserved()
     assert_eq!(
         fs::metadata(paths.cache_dir().join("prompts"))
             .expect("cache child metadata")
-            .permissions()
-            .mode()
-            & 0o777,
-        0o700
-    );
-    assert_eq!(
-        fs::metadata(paths.executable_dir())
-            .expect("executable metadata")
             .permissions()
             .mode()
             & 0o777,

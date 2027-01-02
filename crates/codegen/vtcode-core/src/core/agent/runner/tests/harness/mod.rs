@@ -11,8 +11,7 @@ fn assert_review_request_exposes_only_inspection_tools(request: &LLMRequest) {
     let tool_names = request
         .tools
         .as_deref()
-        .map(|definitions| definitions.iter().map(|tool| tool.function_name()).collect::<Vec<_>>())
-        .unwrap_or_default();
+        .map_or_default(|definitions| definitions.iter().map(|item| item.function_name()).collect::<Vec<_>>());
     for inspection_tool in [tools::CODE_SEARCH, tools::EXEC_COMMAND] {
         assert!(tool_names.contains(&inspection_tool), "review needs {inspection_tool}; got {tool_names:?}");
     }

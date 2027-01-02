@@ -84,11 +84,11 @@ fn app_session_modifier_click_emits_open_file_event_for_transcript_path() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let area = fixture.target_area();
 
-    left_click_app_session(&mut fixture.session, &tx, area.x, area.y, open_file_click_modifiers());
+    left_click_session(&mut fixture.session, &tx, area.x, area.y, open_file_click_modifiers());
 
     assert!(matches!(
         rx.try_recv(),
-        Ok(app_types::InlineEvent::OpenFileInEditor(path)) if path == fixture.path
+        Ok(InlineEvent::OpenFileInEditor(path)) if path == fixture.path
     ));
     assert_eq!(fixture.session.core.mouse_drag_target, MouseDragTarget::None);
     assert!(!fixture.session.core.mouse_selection.is_selecting);
@@ -105,12 +105,12 @@ fn app_session_double_click_emits_open_file_event_for_transcript_path() {
         row: area.y,
         modifiers: KeyModifiers::NONE,
     };
-    left_click_app_session(&mut fixture.session, &tx, click.column, click.row, click.modifiers);
-    left_click_app_session(&mut fixture.session, &tx, click.column, click.row, click.modifiers);
+    left_click_session(&mut fixture.session, &tx, click.column, click.row, click.modifiers);
+    left_click_session(&mut fixture.session, &tx, click.column, click.row, click.modifiers);
 
     assert!(matches!(
         rx.try_recv(),
-        Ok(app_types::InlineEvent::OpenFileInEditor(path)) if path == fixture.path
+        Ok(InlineEvent::OpenFileInEditor(path)) if path == fixture.path
     ));
     rx.try_recv().unwrap_err();
 }
@@ -134,12 +134,12 @@ fn app_session_double_click_emits_open_url_event_for_modal_auth_link() {
         row: target.area.y,
         modifiers: KeyModifiers::NONE,
     };
-    left_click_app_session(&mut session, &tx, click.column, click.row, click.modifiers);
-    left_click_app_session(&mut session, &tx, click.column, click.row, click.modifiers);
+    left_click_session(&mut session, &tx, click.column, click.row, click.modifiers);
+    left_click_session(&mut session, &tx, click.column, click.row, click.modifiers);
 
     assert!(matches!(
         rx.try_recv(),
-        Ok(app_types::InlineEvent::OpenUrl(clicked)) if clicked == url
+        Ok(InlineEvent::OpenUrl(clicked)) if clicked == url
     ));
     rx.try_recv().unwrap_err();
 }
@@ -153,11 +153,11 @@ fn app_session_command_key_press_then_plain_click_emits_open_file_event_on_macos
     fixture
         .session
         .handle_event(CrosstermEvent::Key(command_modifier_press_event()), &tx, None);
-    left_click_app_session(&mut fixture.session, &tx, area.x, area.y, KeyModifiers::NONE);
+    left_click_session(&mut fixture.session, &tx, area.x, area.y, KeyModifiers::NONE);
 
     assert!(matches!(
         rx.try_recv(),
-        Ok(app_types::InlineEvent::OpenFileInEditor(path)) if path == fixture.path
+        Ok(InlineEvent::OpenFileInEditor(path)) if path == fixture.path
     ));
 }
 #[cfg(target_os = "macos")]
@@ -185,7 +185,7 @@ fn app_session_ctrl_click_on_link_is_consumed_without_selection() {
 }
 #[test]
 fn scroll_between_clicks_clears_double_click_history() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("hello world")]);
 
     let (transcript_area, rendered) = rendered_transcript_lines(&mut session, VIEW_ROWS * 2);

@@ -134,7 +134,7 @@ impl AnsiRenderer {
     ///
     /// Used by transcript reloads (resume, rewind) so the viewport paints the
     /// final state once instead of scrolling through intermediate frames.
-    pub fn begin_transcript_batch(&mut self) {
+    pub(crate) fn begin_transcript_batch(&mut self) {
         if self.silent {
             return;
         }
@@ -144,7 +144,7 @@ impl AnsiRenderer {
     }
 
     /// Flush buffered transcript lines as a single UI command.
-    pub fn end_transcript_batch(&mut self) {
+    pub(crate) fn end_transcript_batch(&mut self) {
         if self.silent {
             return;
         }
@@ -238,7 +238,7 @@ impl AnsiRenderer {
     }
 
     /// Check if the last line rendered was empty
-    pub fn was_previous_line_empty(&self) -> bool {
+    pub(crate) fn was_previous_line_empty(&self) -> bool {
         self.last_line_was_empty
     }
 
@@ -304,7 +304,8 @@ impl AnsiRenderer {
         self.show_message_timestamps = enabled;
     }
 
-    pub fn show_message_timestamps(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) fn show_message_timestamps(&self) -> bool {
         self.show_message_timestamps
     }
 

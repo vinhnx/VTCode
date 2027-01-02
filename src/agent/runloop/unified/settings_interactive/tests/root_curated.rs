@@ -44,15 +44,8 @@ fn root_settings_contains_only_curated_groups_and_global_actions() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
-        view_path: None,
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -100,15 +93,8 @@ fn root_actions_diagnose_entry_launches_doctor() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
-        view_path: None,
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -124,15 +110,8 @@ fn root_settings_remove_quick_access_duplicates_and_nested_fields() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
-        view_path: None,
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft: TomlValue = toml::from_str(
         r#"
@@ -170,15 +149,8 @@ fn root_settings_do_not_show_missing_nested_optional_fields() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
-        view_path: None,
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(VTCodeConfig::default()).expect("default config should serialize");
 
@@ -190,15 +162,9 @@ fn nested_settings_titles_are_humanized() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("agent".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft: TomlValue = toml::from_str(
         r#"

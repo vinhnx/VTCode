@@ -147,14 +147,9 @@ pub(crate) fn build_local_compacted_history(
     summary: &str,
     retained_user_message_tokens: usize,
     retained_user_messages: usize,
-    include_continuity_tail: bool,
     tail_target_tokens: usize,
 ) -> Vec<Message> {
-    let (retention_history, continuity) = if include_continuity_tail {
-        split_continuity_history_with_target(history, tail_target_tokens)
-    } else {
-        (history, Vec::new())
-    };
+    let (retention_history, continuity) = split_continuity_history_with_target(history, tail_target_tokens);
     let retained_users =
         collect_retained_user_messages(retention_history, retained_user_message_tokens, retained_user_messages);
     let mut new_history = Vec::with_capacity(retained_users.len().saturating_add(1));
@@ -165,10 +160,8 @@ pub(crate) fn build_local_compacted_history(
     // within the route tail budget. Duplicate message text is still valid
     // across turns, so preserve the sequence by index rather than deduplicating
     // on role/content.
-    if include_continuity_tail {
-        for message in continuity {
-            new_history.push(message);
-        }
+    for message in continuity {
+        new_history.push(message);
     }
     new_history
 }

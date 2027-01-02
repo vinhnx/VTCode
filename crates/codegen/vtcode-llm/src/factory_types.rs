@@ -2,7 +2,7 @@
 //!
 //! `ProviderConfig` is defined here so that both vtcode-llm and vtcode-core
 //! can use it without circular dependencies. The `LLMFactory` and factory
-//! functions live in vtcode-core since they depend on the CGP registration system.
+//! functions live in vtcode-core next to the provider table.
 
 pub use crate::provider_config_types::ProviderConfig;
 

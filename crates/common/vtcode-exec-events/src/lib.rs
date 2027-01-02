@@ -9,11 +9,6 @@
 //! automation runtime. Downstream applications can deserialize these
 //! structures to drive dashboards, logging, or auditing pipelines without
 //! depending on the full `vtcode-core` crate.
-//!
-//! # Agent Trace Support
-//!
-//! This crate implements the [Agent Trace](https://agent-trace.dev/) specification
-//! for tracking AI-generated code attribution. See the [`trace`] module for details.
 
 use serde::{Deserialize, Serialize};
 pub mod atif;
@@ -35,7 +30,6 @@ pub use lifecycle_guard::{
 };
 pub mod matrix;
 pub mod planning;
-pub mod trace;
 pub mod tracker;
 
 /// Semantic version of the serialized event schema exported by this crate.
@@ -100,25 +94,7 @@ where
 }
 
 #[cfg(feature = "serde-json")]
-pub mod json;
-
-#[cfg(feature = "telemetry-log")]
-mod log_support;
-
-#[cfg(feature = "telemetry-log")]
-pub use log_support::PublicLogEmitter as LogEmitter;
-
-#[cfg(feature = "telemetry-tracing")]
-mod tracing_support;
-
-#[cfg(feature = "telemetry-tracing")]
-pub use tracing_support::PublicTracingEmitter as TracingEmitter;
-
-#[cfg(feature = "telemetry-otel")]
-mod otel_support;
-
-#[cfg(feature = "telemetry-otel")]
-pub use otel_support::PublicOtelEmitter as OtelEmitter;
+mod json;
 
 /// Structured events emitted during autonomous execution.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

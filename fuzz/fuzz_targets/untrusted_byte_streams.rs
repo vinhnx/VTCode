@@ -6,8 +6,7 @@
 //! read boundaries at once, and compared with its one-shot result.
 
 use libfuzzer_sys::fuzz_target;
-use vtcode_commons::ansi::{strip_ansi, strip_ansi_bytes, AnsiStripStream};
-use vtcode_commons::clipboard_5522::parse_read_packet;
+use vtcode_commons::ansi::{strip_ansi, AnsiStripStream};
 use vtcode_commons::sanitizer::{redact_secrets, StreamingSecretRedactor};
 use vtcode_commons::utf8_stream::Utf8StreamDecoder;
 
@@ -39,7 +38,6 @@ fuzz_target!(|data: &[u8]| {
     }
     stripped.push_str(&stream.finish());
     assert_eq!(stripped, strip_ansi(&text), "AnsiStripStream depends on the read boundary");
-    std::hint::black_box(strip_ansi_bytes(data));
 
     // A secret split across reads must redact as it does in one pass.
     let mut redactor = StreamingSecretRedactor::default();
@@ -49,9 +47,4 @@ fuzz_target!(|data: &[u8]| {
     }
     redacted.push_str(&redactor.finish());
     assert_eq!(redacted, redact_secrets(text), "streaming redaction depends on the read boundary");
-
-    // A clipboard read packet only ever parses or fails.
-    if let Ok(packet) = std::str::from_utf8(data) {
-        std::hint::black_box(parse_read_packet(packet));
-    }
 });

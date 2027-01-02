@@ -1,6 +1,7 @@
 use tempfile::TempDir;
 
 use super::*;
+use crate::core::agent::snapshots::types::SnapshotTurnContext;
 
 fn setup_manager() -> (TempDir, SnapshotManager) {
     let dir = TempDir::new().expect("tempdir");
@@ -326,41 +327,6 @@ async fn load_snapshot_hydrates_prompt_metadata_for_legacy_files() -> Result<()>
 }
 
 #[test]
-fn legacy_snapshot_versions_migrate_without_inventing_diagnostics() -> Result<()> {
-    let legacy = StoredSnapshot {
-        metadata: SnapshotMetadata {
-            id: "turn_1".to_string(),
-            turn_number: 1,
-            created_at: 1,
-            description: "legacy".to_string(),
-            message_count: 0,
-            file_count: 0,
-            touched_files: Vec::new(),
-            prompt_text: None,
-            prompt_message_index: None,
-            session_id: None,
-            runtime_turn_id: None,
-            session_turn_number: None,
-            turn_diagnostics: None,
-            skipped_paths: None,
-        },
-        conversation: Vec::new(),
-        files: Vec::new(),
-        schema_version: None,
-    };
-
-    let migrated_v0 = legacy.clone().migrate(SNAPSHOT_SCHEMA_VERSION)?;
-    assert_eq!(migrated_v0.schema_version, Some(SNAPSHOT_SCHEMA_VERSION));
-    assert!(migrated_v0.metadata.turn_diagnostics.is_none());
-
-    let migrated_v1 =
-        StoredSnapshot { schema_version: Some(SchemaVersion::V1), ..legacy }.migrate(SNAPSHOT_SCHEMA_VERSION)?;
-    assert_eq!(migrated_v1.schema_version, Some(SNAPSHOT_SCHEMA_VERSION));
-    assert!(migrated_v1.metadata.turn_diagnostics.is_none());
-    Ok(())
-}
-
-#[test]
 fn records_without_skipped_paths_parse_as_complete() -> Result<()> {
     let raw = serde_json::json!({
         "metadata": {
@@ -508,7 +474,7 @@ async fn legacy_inline_contents_still_restore() -> Result<()> {
     let files = BTreeSet::from([PathBuf::from("old.txt")]);
     manager.create_snapshot(1, "legacy", &[], &files, None, None, None).await?;
     let mut stored = manager.load_snapshot(1).await?.expect("snapshot");
-    stored.schema_version = Some(SchemaVersion::V2);
+    stored.schema_version = Some(2);
     stored.files[0].encoding = Some(FileEncoding::Utf8);
     stored.files[0].data = Some("legacy".into());
     fs::write(manager.snapshot_path(1), serde_json::to_vec(&stored)?)?;

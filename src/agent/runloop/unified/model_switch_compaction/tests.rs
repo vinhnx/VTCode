@@ -556,14 +556,7 @@ async fn already_compact_switch_still_segments_and_resumes_for_prompt_cache() {
         .request_envelope_shared("gpt-x", "openai", "build", "fixed".into(), None, 7, 11)
         .segment_id()
         .to_owned();
-    session_stats.prefire.store(vtcode_core::compaction::AsyncCompactionCache {
-        note1: "stale".to_string(),
-        prefix_len: 1,
-        fingerprint: 1,
-        model_slug: "gpt-x".to_string(),
-        pass1_latency_ms: 1,
-    });
-    session_stats.auto_compact_suppressed = vtcode_core::compaction::SUPPRESS_STICKY;
+    session_stats.auto_compact_suppressed = true;
     let mut context_manager = ContextManager::default_for_test();
     context_manager.record_prompt_estimate(9_999);
 
@@ -591,10 +584,9 @@ async fn already_compact_switch_still_segments_and_resumes_for_prompt_cache() {
     .unwrap();
 
     assert!(matches!(outcome, ModelSwitchCompactionOutcome::AlreadyCompact));
-    // Prompt-cache safety: stale prefire dropped, suppression cleared, pressure
+    // Prompt-cache safety: suppression cleared, pressure
     // reset, new Model segment started, resume appended for continuity.
-    assert!(!session_stats.prefire.has_cache());
-    assert_eq!(session_stats.auto_compact_suppressed, vtcode_core::compaction::SUPPRESS_NONE);
+    assert!(!session_stats.auto_compact_suppressed);
     assert_eq!(context_manager.current_token_usage(), 0);
     let segment_after = session_stats
         .request_envelope_shared("claude-x", "anthropic", "build", "fixed".into(), None, 7, 11)

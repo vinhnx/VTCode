@@ -49,6 +49,7 @@ fn report_change(view: &mut DesktopView, id: &str, change: FileChangeItem) {
 }
 
 /// Where a recorded item belongs in the thread.
+#[expect(clippy::unnecessary_wraps, reason = "matches the event field it fills")]
 fn item_context(turn: &str) -> Option<Box<ItemContext>> {
     Some(Box::new(ItemContext {
         task_id: "task".into(),

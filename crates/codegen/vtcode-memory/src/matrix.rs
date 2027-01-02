@@ -7,7 +7,7 @@ use vtcode_exec_events::{ThreadEvent, matrix::*};
 #[derive(Debug, Error)]
 #[error("{0}")]
 /// Specification, transition, or recovery validation failure.
-pub struct MatrixError(pub String);
+pub struct MatrixError(String);
 /// Result of a matrix state transition.
 pub type MatrixResult<T> = Result<T, MatrixError>;
 
@@ -20,7 +20,7 @@ fn require(condition: bool, message: impl Into<String>) -> MatrixResult<()> {
 }
 
 /// Validate source-independent specification structure before persistence or replay.
-pub fn validate_spec(spec: &MatrixSpec) -> MatrixResult<()> {
+fn validate_spec(spec: &MatrixSpec) -> MatrixResult<()> {
     require(!spec.id.trim().is_empty() && !spec.tasks.is_empty(), "matrix needs an ID and tasks")?;
     require(
         spec.resources.iter().all(|(id, n)| !id.trim().is_empty() && *n > 0),
@@ -485,9 +485,7 @@ impl MatrixState {
         attempt.outcome = Some(outcome);
         attempt.cleanup_confirmed = cleanup_confirmed;
         attempt.evidence = evidence;
-        task.status = if !cleanup_confirmed {
-            MatrixTaskStatus::CleanupUncertain
-        } else {
+        task.status = if cleanup_confirmed {
             match outcome {
                 MatrixOutcome::Success => {
                     if phase == MatrixPhase::Execute {
@@ -500,6 +498,8 @@ impl MatrixState {
                 MatrixOutcome::TimedOut => MatrixTaskStatus::TimedOut,
                 _ => MatrixTaskStatus::Failed,
             }
+        } else {
+            MatrixTaskStatus::CleanupUncertain
         };
         if !terminal {
             if cleanup_confirmed
@@ -634,8 +634,22 @@ impl MatrixState {
         self.changed();
         Ok(())
     }
+
+    fn has_blockers(&self) -> bool {
+        self.snapshot.tasks.iter().any(|task| {
+            matches!(
+                task.status,
+                MatrixTaskStatus::Failed
+                    | MatrixTaskStatus::Interrupted
+                    | MatrixTaskStatus::TimedOut
+                    | MatrixTaskStatus::CleanupUncertain
+            )
+        })
+    }
+
+    #[cfg(test)]
     /// Cleanup must be established by an ownership token, never a PID alone.
-    pub fn confirm_cleanup(&mut self, attempt_id: &str, worker_id: &str) -> MatrixResult<()> {
+    fn confirm_cleanup(&mut self, attempt_id: &str, worker_id: &str) -> MatrixResult<()> {
         let index = self
             .snapshot
             .tasks
@@ -694,18 +708,6 @@ impl MatrixState {
         }
         self.changed();
         Ok(())
-    }
-
-    fn has_blockers(&self) -> bool {
-        self.snapshot.tasks.iter().any(|task| {
-            matches!(
-                task.status,
-                MatrixTaskStatus::Failed
-                    | MatrixTaskStatus::Interrupted
-                    | MatrixTaskStatus::TimedOut
-                    | MatrixTaskStatus::CleanupUncertain
-            )
-        })
     }
 }
 

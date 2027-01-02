@@ -4,6 +4,5 @@
 //! Re-exports from vtcode-commons for backward compatibility.
 
 pub use vtcode_commons::styling::{
-    DiffColorLevel, DiffColorPalette, DiffTheme, diff_add_bg, diff_add_word_bg, diff_del_bg, diff_del_word_bg,
-    diff_gutter_bg_add_light, diff_gutter_bg_del_light, diff_gutter_fg_light, diff_hunk_bg,
+    DiffColorLevel, DiffTheme, diff_add_bg, diff_add_word_bg, diff_del_bg, diff_del_word_bg,
 };

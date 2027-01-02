@@ -8,14 +8,14 @@ use vtcode_core::config::constants::tools as tool_names;
 
 use super::super::ValidationResult;
 use super::super::looping::task_tracker_create_signature;
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 /// Enforce the duplicate task tracker create guard.
 ///
 /// Returns `Some(ValidationResult::Blocked)` when a duplicate create is detected,
 /// or `None` when the guard passes.
 pub(crate) fn enforce_duplicate_task_tracker_create_guard<'a>(
-    ctx: &mut TurnProcessingContext<'a>,
+    ctx: &mut TurnContext<'a>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     effective_args: &Value,

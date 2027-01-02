@@ -44,7 +44,7 @@ fn finish_reason_from(reason: &str) -> FinishReason {
 }
 
 impl OpenResponsesProvider {
-    pub(super) fn build_payload(&self, request: &LLMRequest, stream: bool) -> Result<Value, LLMError> {
+    pub(super) fn build_payload(&self, request: &LLMRequest, stream: bool) -> Value {
         let mut messages = Vec::new();
 
         if let Some(system) = &request.system_prompt {
@@ -126,12 +126,12 @@ impl OpenResponsesProvider {
             payload["tool_choice"] = choice.to_provider_format("openai");
         }
 
-        Ok(payload)
+        payload
     }
 
     pub(super) async fn generate_fallback(&self, request: LLMRequest) -> Result<LLMResponse, LLMError> {
         let model = request.model.clone();
-        let payload = self.build_payload(&request, false)?;
+        let payload = self.build_payload(&request, false);
         let url = chat_completions_url(&self.base_url);
 
         let response = self
@@ -172,7 +172,7 @@ impl OpenResponsesProvider {
             metadata: None,
         })?;
 
-        let content = message.get("content").and_then(|c| c.as_str()).map(|s| s.to_string());
+        let content = message.get("content").and_then(|c| c.as_str()).map(|item| item.to_string());
 
         let tool_calls = message
             .get("tool_calls")
@@ -204,27 +204,21 @@ impl OpenResponsesProvider {
         let finish_reason = choice
             .get("finish_reason")
             .and_then(|fr| fr.as_str())
-            .map(finish_reason_from)
-            .unwrap_or(FinishReason::Stop);
+            .map_or(FinishReason::Stop, finish_reason_from);
 
         Ok(LLMResponse {
             content,
             tool_calls,
             model,
-            usage: None,
             finish_reason,
-            reasoning: None,
-            reasoning_details: None,
-            tool_references: Vec::new(),
-            request_id: json.get("id").and_then(|v| v.as_str()).map(|s| s.to_string()),
-            organization_id: None,
-            compaction: None,
+            request_id: json.get("id").and_then(|v| v.as_str()).map(|item| item.to_string()),
+            ..Default::default()
         })
     }
 
     pub(super) async fn stream_fallback(&self, request: LLMRequest) -> Result<LLMStream, LLMError> {
         let model = request.model.clone();
-        let payload = self.build_payload(&request, true)?;
+        let payload = self.build_payload(&request, true);
         let url = chat_completions_url(&self.base_url);
 
         let response = self

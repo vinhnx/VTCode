@@ -156,12 +156,12 @@ mod tests {
             }
         });
 
-        let wait_token = match command_rx.recv().await.expect("permission wait command") {
-            InlineCommand::ProgramStatus(vtcode_commons::program_status::ProgramStatusUpdate::Wait {
-                token,
-                kind: vtcode_commons::program_status::InteractionKind::Permission,
-            }) => token,
-            _ => panic!("expected permission wait"),
+        let InlineCommand::ProgramStatus(vtcode_commons::program_status::ProgramStatusUpdate::Wait {
+            token: wait_token,
+            kind: vtcode_commons::program_status::InteractionKind::Permission,
+        }) = command_rx.recv().await.expect("permission wait command")
+        else {
+            panic!("expected permission wait")
         };
         let command = command_rx.recv().await.expect("show transient command");
         match command {

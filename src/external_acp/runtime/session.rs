@@ -13,14 +13,13 @@ use anyhow::{Context, Result, anyhow, bail};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use vtcode_commons::sanitizer::sanitize_terminal_text;
+use vtcode_commons::stdio_transport::RpcError;
 use vtcode_config::AgentExternalAcpConfig;
 use vtcode_core::exec::events::ThreadEvent;
 
 use super::handler::{PermissionPrompter, RuntimeHandler};
 use crate::external_acp::client::{ExternalAcpClient, SessionRoots, Unadvertised};
-use crate::external_acp::connection::{
-    AUTH_REQUIRED, AcpConnection, AgentLaunch, RpcError, StdioConnection, spawn_agent,
-};
+use crate::external_acp::connection::{AUTH_REQUIRED, AcpConnection, AgentLaunch, StdioConnection, spawn_agent};
 use crate::external_acp::permissions::PermissionGate;
 use crate::external_acp::preset::{PresetSpec, PresetStatus, SpawnOptions, derive_spawn_args};
 use crate::external_acp::router::spawn_router;
@@ -80,9 +79,9 @@ pub(super) struct LaunchPlan {
     pub(super) env: Vec<(OsString, OsString)>,
     pub(super) deadline: Duration,
     /// Shown before launch when the requested sandbox cannot be applied.
-    pub(super) sandbox_notice: Option<String>,
+    sandbox_notice: Option<String>,
     /// Trimmed configured model, when the user set one.
-    pub(super) configured_model: Option<String>,
+    configured_model: Option<String>,
 }
 
 impl LaunchPlan {

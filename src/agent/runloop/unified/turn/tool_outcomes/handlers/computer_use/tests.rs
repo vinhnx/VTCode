@@ -119,12 +119,12 @@ fn computer_use_approval_display_neutralizes_control_characters() {
         action_count: 1,
     };
     let justification = approval_justification(&request);
-    assert!(!justification.chars().any(|c| c.is_control()), "{justification}");
+    assert!(!justification.chars().any(char::is_control), "{justification}");
     assert!(justification.contains("/good"), "{justification}");
     let lines = computer_use_approval_lines("computer_use", Some(&approval_args(&request)));
     assert_eq!(lines.len(), 3);
     for line in &lines {
-        assert!(!line.chars().any(|c| c.is_control()), "{line}");
+        assert!(!line.chars().any(char::is_control), "{line}");
     }
     assert!(lines.iter().any(|line| line.contains("/good") && line.contains("/evil")));
     // Raw values keep their bytes for validation and audit.

@@ -81,18 +81,16 @@ fn upstream_preview_exhaustion_latches_before_body_checks_and_is_idempotent() {
     })
     .to_string();
 
-    assert!(state.observe_upstream_preview_budget_exhaustion("call-diff", &registry_stub, TURN_PREVIEW_BUDGET_BYTES,));
+    assert!(state.observe_upstream_preview_budget_exhaustion("call-diff", &registry_stub,));
     assert!(state.model_visible_preview_budget_exhausted());
     assert_eq!(state.suppressed_tool_previews, 1);
 
     // A terminal update for the same call must not inflate diagnostics.
-    assert!(state.observe_upstream_preview_budget_exhaustion("call-diff", &registry_stub, TURN_PREVIEW_BUDGET_BYTES,));
+    assert!(state.observe_upstream_preview_budget_exhaustion("call-diff", &registry_stub,));
     assert_eq!(state.suppressed_tool_previews, 1);
 
     // A distinct suppressed result is counted independently.
-    assert!(
-        state.observe_upstream_preview_budget_exhaustion("call-diff-2", &registry_stub, TURN_PREVIEW_BUDGET_BYTES,)
-    );
+    assert!(state.observe_upstream_preview_budget_exhaustion("call-diff-2", &registry_stub,));
     let diagnostics = state.snapshot_turn_diagnostics(Default::default(), 0);
     assert!(diagnostics.model_visible_tool_preview_budget_exhausted);
     assert_eq!(diagnostics.suppressed_tool_previews, 2);
@@ -109,7 +107,7 @@ fn upstream_preview_exhaustion_ignores_non_marker_payloads() {
     ];
     for (name, content) in cases {
         assert!(
-            !state.observe_upstream_preview_budget_exhaustion("call", content, TURN_PREVIEW_BUDGET_BYTES),
+            !state.observe_upstream_preview_budget_exhaustion("call", content),
             "{name} must not latch exhaustion"
         );
     }

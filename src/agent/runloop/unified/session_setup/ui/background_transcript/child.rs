@@ -68,9 +68,8 @@ impl ChildView {
         let entry = controller.status_for(id).await?;
         // A child has no thread to read until it starts.
         let thread = controller.snapshot_for_thread(id).await.ok();
-        let (messages, streaming) = thread
-            .map(|thread| (thread.snapshot.messages, streaming_text(&thread.recent_events)))
-            .unwrap_or_default();
+        let (messages, streaming) =
+            thread.map_or_default(|thread| (thread.snapshot.messages, streaming_text(&thread.recent_events)));
         Ok(Self {
             status: entry.status,
             messages,

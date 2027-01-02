@@ -51,7 +51,7 @@ impl OllamaProvider {
         Ok(Some(converted))
     }
 
-    pub(super) fn usage_from_counts(
+    fn usage_from_counts(
         prompt_tokens: Option<u32>,
         cached_prompt_tokens: Option<u32>,
         completion_tokens: Option<u32>,
@@ -73,7 +73,7 @@ impl OllamaProvider {
         })
     }
 
-    pub(super) fn finish_reason_from(reason: Option<&str>) -> FinishReason {
+    fn finish_reason_from(reason: Option<&str>) -> FinishReason {
         match reason {
             Some("stop") | None => FinishReason::Stop,
             Some("length") => FinishReason::Length,
@@ -82,7 +82,7 @@ impl OllamaProvider {
         }
     }
 
-    pub(super) fn build_response(
+    fn build_response(
         content: Option<String>,
         tool_calls: Option<Vec<ToolCall>>,
         reasoning: Option<String>,
@@ -106,10 +106,7 @@ impl OllamaProvider {
             finish_reason: finish,
             reasoning,
             reasoning_details,
-            tool_references: Vec::new(),
-            request_id: None,
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         }
     }
 

@@ -28,8 +28,6 @@ use super::native_spawn;
 /// Everything needed to start the child, independent of the launcher.
 pub(super) struct PreparedLaunch {
     pub(super) program: OsString,
-    #[cfg_attr(not(unix), expect(dead_code, reason = "argv[0] overrides are Unix-only"))]
-    pub(super) argv0: OsString,
     pub(super) args: Vec<OsString>,
     /// The child's complete environment; nothing else is inherited.
     pub(super) env: Vec<(OsString, OsString)>,
@@ -49,14 +47,9 @@ impl PreparedLaunch {
 
         let program = OsString::from(&opts.program);
         let args: Vec<OsString> = opts.args.iter().map(OsString::from).collect();
-        let argv0 = opts.arg0.as_ref().map_or_else(|| program.clone(), OsString::from);
 
         #[cfg(unix)]
-        if let Some(owned) = crate::process_owner::OwnedCommand::from_environment(
-            &program,
-            &args,
-            opts.arg0.as_deref().map(std::ffi::OsStr::new),
-        )? {
+        if let Some(owned) = crate::process_owner::OwnedCommand::from_environment(&program, &args)? {
             // Environment filtering remains authoritative; add only this private
             // lifetime endpoint after applying the admitted command's environment.
             let owner_key = std::ffi::OsStr::new(crate::process_owner::OWNER_SOCKET_ENV);
@@ -64,7 +57,6 @@ impl PreparedLaunch {
             env.push((owner_key.to_owned(), owned.owner_socket.into_os_string()));
             let executable = owned.executable.into_os_string();
             return Ok(Self {
-                argv0: executable.clone(),
                 program: executable,
                 args: owned.arguments,
                 env,
@@ -75,7 +67,6 @@ impl PreparedLaunch {
 
         Ok(Self {
             program,
-            argv0,
             args,
             env,
             cwd: opts.cwd.clone(),
@@ -153,7 +144,6 @@ fn launch_with_command(prepared: &PreparedLaunch) -> Result<LaunchedChild> {
     let mut command = Command::new(&prepared.program);
     #[cfg(unix)]
     {
-        let _ = command.arg0(&prepared.argv0);
         #[expect(
             unsafe_code,
             reason = "detach_from_tty only calls setsid/setpgid via safe nix wrappers to detach the child from the controlling terminal; it is a pure process-group operation with no undefined behavior"

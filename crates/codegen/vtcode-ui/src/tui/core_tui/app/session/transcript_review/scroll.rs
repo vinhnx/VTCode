@@ -54,7 +54,7 @@ impl ToolOutputViewerState {
             self.scroll_top = self.scroll_top.saturating_add(delta as usize).min(self.max_scroll(height));
         }
     }
-    pub(crate) fn page_step(height: u16) -> usize {
+    fn page_step(height: u16) -> usize {
         usize::from(height.max(2)).saturating_sub(1)
     }
 }

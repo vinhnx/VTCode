@@ -196,20 +196,20 @@ fn masked_checker_session_loss_and_cleanup_never_grant_verifier_recovery() {
         });
         update_repetition_tracker(&mut tracker, &rejected, tools::WRITE_STDIN, &args);
         assert!(tracker.pending_checker_session_ids.contains("diagnostic"));
-        let outcome = if !lost {
-            ToolExecutionStatus::Success {
-                output: json!({"exit_code":0}),
-                stdout: None,
-                modified_files: vec![],
-                command_success: true,
-            }
-        } else {
+        let outcome = if lost {
             ToolExecutionStatus::Failure {
                 error: vtcode_core::tools::registry::ToolExecutionError::new(
                     tools::WRITE_STDIN,
                     vtcode_core::tools::registry::ToolErrorType::ExecutionError,
                     "exec session 'diagnostic' not found".to_string(),
                 ),
+            }
+        } else {
+            ToolExecutionStatus::Success {
+                output: json!({"exit_code":0}),
+                stdout: None,
+                modified_files: vec![],
+                command_success: true,
             }
         };
         assert!(!update_repetition_tracker(

@@ -170,9 +170,10 @@ fn primary_rules(profile: &SeccompProfile) -> Result<BTreeMap<i64, Vec<SeccompRu
     let mut rules: BTreeMap<i64, Vec<SeccompRule>> = BTreeMap::new();
 
     for name in profile.blocked_syscalls() {
-        match syscall_number(name) {
-            Some(nr) => insert_rule(&mut rules, nr, unconditional_rule()?),
-            None => tracing::debug!(syscall = %name, "syscall absent on this architecture; not blocking"),
+        if let Some(nr) = syscall_number(name) {
+            insert_rule(&mut rules, nr, unconditional_rule()?);
+        } else {
+            tracing::debug!(syscall = %name, "syscall absent on this architecture; not blocking");
         }
     }
 
@@ -236,6 +237,10 @@ fn set_no_new_privs() -> Result<()> {
     nix::sys::prctl::set_no_new_privs().map_err(|error| anyhow!("PR_SET_NO_NEW_PRIVS failed: {error}"))
 }
 
+#[cfg_attr(
+    any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "riscv64"),
+    expect(clippy::unnecessary_wraps, reason = "other architectures have no seccomp target")
+)]
 fn target_arch() -> Option<TargetArch> {
     #[cfg(target_arch = "x86_64")]
     {
@@ -310,7 +315,7 @@ mod tests {
 
     #[test]
     fn every_default_blocked_syscall_maps_to_a_number() {
-        for name in super::super::policy::BLOCKED_SYSCALLS {
+        for name in super::super::policy::seccomp::BLOCKED_SYSCALLS {
             // iopl/ioperm legitimately do not exist on non-x86_64.
             let x86_only = matches!(*name, "iopl" | "ioperm");
             if x86_only && !cfg!(target_arch = "x86_64") {
@@ -324,7 +329,7 @@ mod tests {
     fn blocked_syscalls_have_no_duplicates() {
         use std::collections::HashSet;
         let mut seen = HashSet::new();
-        for name in super::super::policy::BLOCKED_SYSCALLS {
+        for name in super::super::policy::seccomp::BLOCKED_SYSCALLS {
             assert!(seen.insert(*name), "duplicate BLOCKED_SYSCALLS entry {name:?}");
         }
     }
@@ -362,7 +367,7 @@ mod tests {
     fn primary_rules_block_everything_requested() {
         let profile = SeccompProfile::strict();
         let rules = primary_rules(&profile).unwrap();
-        for name in super::super::policy::BLOCKED_SYSCALLS {
+        for name in super::super::policy::seccomp::BLOCKED_SYSCALLS {
             let Some(nr) = syscall_number(name) else { continue };
             assert!(rules.contains_key(&nr), "syscall {name} missing from primary rules");
         }
@@ -388,7 +393,7 @@ mod tests {
     fn primary_rules_cover_x32_aliased_numbers() {
         let profile = SeccompProfile::strict();
         let rules = primary_rules(&profile).unwrap();
-        for name in super::super::policy::BLOCKED_SYSCALLS {
+        for name in super::super::policy::seccomp::BLOCKED_SYSCALLS {
             let Some(nr) = syscall_number(name) else { continue };
             assert!(
                 rules.contains_key(&(nr | X32_SYSCALL_BIT)),

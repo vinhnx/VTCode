@@ -18,7 +18,7 @@ pub(super) enum AttemptDispatch {
     reason = "streaming dispatch mirrors the copilot runtime host construction"
 )]
 async fn run_streaming_dispatch(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     turn_snapshot: &TurnRequestSnapshot,
     state: &LlmRetryState,
     prep: &AttemptPrep,
@@ -63,15 +63,15 @@ async fn run_streaming_dispatch(
             ctx.ctrl_c_notify,
             ctx.default_placeholder.clone(),
             ctx.approval_recorder,
-            ctx.decision_ledger,
             ctx.tool_permission_cache,
             ctx.permissions_state,
             ctx.vt_cfg
+                .as_ref()
                 .and_then(|cfg| cfg.runtime_agent_permissions.as_ref())
                 .or(Some(&turn_snapshot.active_primary_agent.permissions)),
             ctx.safety_validator,
             ctx.lifecycle_hooks,
-            ctx.vt_cfg,
+            ctx.vt_cfg.as_ref(),
             ctx.traj,
             ctx.harness_state,
             loop_tracker.as_deref_mut(),
@@ -165,7 +165,7 @@ async fn run_streaming_dispatch(
 }
 
 async fn run_non_streaming_dispatch(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     turn_snapshot: &TurnRequestSnapshot,
     active_model: &str,
     prep: &AttemptPrep,
@@ -223,7 +223,7 @@ async fn run_non_streaming_dispatch(
     reason = "dispatch joins context, snapshot, retry state, and attempt preparation"
 )]
 pub(super) async fn dispatch_llm_attempt(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     turn_snapshot: &TurnRequestSnapshot,
     active_model: &str,
     state: &LlmRetryState,

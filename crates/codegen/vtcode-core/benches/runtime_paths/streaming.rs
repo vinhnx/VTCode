@@ -80,7 +80,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
             assert_eq!(pump(&bytes, chunk_size), event_count + 1);
             let _ = group.throughput(Throughput::Bytes(bytes.len() as u64));
             let _ = group.bench_function(BenchmarkId::new(name, event_count), |b| {
-                b.iter(|| black_box(pump(black_box(&bytes), chunk_size)))
+                b.iter(|| black_box(pump(black_box(&bytes), chunk_size)));
             });
         }
     }
@@ -293,7 +293,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                         assert_eq!(arguments, "{\"city\":\"café\"}");
                     }
                 }
-            })
+            });
         };
         consume();
         let _ = group.bench_function(mode, |b| b.iter(&consume));

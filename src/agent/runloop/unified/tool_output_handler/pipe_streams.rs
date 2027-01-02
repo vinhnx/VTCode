@@ -34,7 +34,7 @@ pub(super) struct CanonicalOutputStream<'a> {
     pub(super) text: &'a str,
 }
 
-pub(super) fn append_named_streams<'a>(
+fn append_named_streams<'a>(
     streams: &mut Vec<CanonicalOutputStream<'a>>,
     stdout: Option<&'a str>,
     stderr: Option<&'a str>,
@@ -47,7 +47,7 @@ pub(super) fn append_named_streams<'a>(
     }
 }
 
-pub(super) fn append_content_stream<'a>(streams: &mut Vec<CanonicalOutputStream<'a>>, content: Option<&'a str>) {
+fn append_content_stream<'a>(streams: &mut Vec<CanonicalOutputStream<'a>>, content: Option<&'a str>) {
     let Some(content) = content else {
         return;
     };

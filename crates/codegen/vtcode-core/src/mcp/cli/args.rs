@@ -9,36 +9,36 @@ use clap::{ArgGroup, Args};
 pub struct ListArgs {
     /// Output the configured providers as JSON.
     #[arg(long)]
-    pub json: bool,
+    pub(crate) json: bool,
 }
 
 /// Arguments for the `get` subcommand.
 #[derive(Debug, Clone, Args)]
 pub struct GetArgs {
     /// Name of the provider to display.
-    pub name: String,
+    pub(crate) name: String,
 
     /// Output the provider configuration as JSON.
     #[arg(long)]
-    pub json: bool,
+    pub(crate) json: bool,
 }
 
 /// Arguments for the `add` subcommand.
 #[derive(Debug, Clone, Args)]
 pub struct AddArgs {
     /// Name for the provider configuration.
-    pub name: String,
+    pub(crate) name: String,
 
     #[command(flatten)]
-    pub transport_args: AddMcpTransportArgs,
+    pub(crate) transport_args: AddMcpTransportArgs,
 
     /// Maximum concurrent requests handled by the provider.
     #[arg(long)]
-    pub max_concurrent_requests: Option<usize>,
+    pub(crate) max_concurrent_requests: Option<usize>,
 
     /// Persist the provider in a disabled state.
     #[arg(long)]
-    pub disabled: bool,
+    pub(crate) disabled: bool,
 }
 
 /// Mutually exclusive transport arguments for MCP providers.
@@ -53,10 +53,10 @@ pub struct AddArgs {
 )]
 pub struct AddMcpTransportArgs {
     #[command(flatten)]
-    pub stdio: Option<AddMcpStdioArgs>,
+    pub(crate) stdio: Option<AddMcpStdioArgs>,
 
     #[command(flatten)]
-    pub streamable_http: Option<AddMcpStreamableHttpArgs>,
+    pub(crate) streamable_http: Option<AddMcpStreamableHttpArgs>,
 }
 
 /// stdio transport arguments for MCP providers.
@@ -64,15 +64,15 @@ pub struct AddMcpTransportArgs {
 pub struct AddMcpStdioArgs {
     /// Command to launch the MCP server. Use `--url` for HTTP servers.
     #[arg(long = "command", num_args = 1.., allow_hyphen_values = true, value_name = "COMMAND")]
-    pub command: Vec<String>,
+    pub(crate) command: Vec<String>,
 
     /// Environment variables to export when launching the server.
     #[arg(long, value_parser = parse_env_pair, value_name = "KEY=VALUE")]
-    pub env: Vec<(String, String)>,
+    pub(crate) env: Vec<(String, String)>,
 
     /// Optional working directory for the command.
     #[arg(long, value_name = "PATH")]
-    pub working_directory: Option<String>,
+    pub(crate) working_directory: Option<String>,
 }
 
 /// Streamable HTTP transport arguments for MCP providers.
@@ -80,26 +80,26 @@ pub struct AddMcpStdioArgs {
 pub struct AddMcpStreamableHttpArgs {
     /// URL for the streamable HTTP MCP server.
     #[arg(long)]
-    pub url: String,
+    pub(crate) url: String,
 
     /// Optional environment variable containing the Bearer token.
     #[arg(long = "bearer-token-env-var", value_name = "ENV_VAR", requires = "url")]
-    pub bearer_token_env_var: Option<String>,
+    pub(crate) bearer_token_env_var: Option<String>,
 
     /// Additional headers to send with each request (KEY=VALUE form).
     #[arg(long, value_parser = parse_env_pair, value_name = "KEY=VALUE")]
-    pub header: Vec<(String, String)>,
+    pub(crate) header: Vec<(String, String)>,
 
     /// Headers whose values are sourced from environment variables (KEY=ENV_VAR form).
     #[arg(long, value_parser = parse_env_pair, value_name = "KEY=ENV_VAR")]
-    pub env_header: Vec<(String, String)>,
+    pub(crate) env_header: Vec<(String, String)>,
 }
 
 /// Arguments for the `remove` subcommand.
 #[derive(Debug, Clone, Args)]
 pub struct RemoveArgs {
     /// Name of the provider to remove.
-    pub name: String,
+    pub(crate) name: String,
 }
 
 /// Arguments for the `login` subcommand.
@@ -121,26 +121,26 @@ pub struct LogoutArgs {
 pub struct ResourcesArgs {
     /// Only show resources from this provider.
     #[arg(long)]
-    pub provider: Option<String>,
+    pub(crate) provider: Option<String>,
 
     /// Output the resources as JSON.
     #[arg(long)]
-    pub json: bool,
+    pub(crate) json: bool,
 }
 
 /// Arguments for the `app` subcommand.
 #[derive(Debug, Clone, Args)]
 pub struct AppArgs {
     /// Resource URI to inspect (e.g. `ui://server/page.html`).
-    pub uri: String,
+    pub(crate) uri: String,
 
     /// Print the raw resource body (e.g. HTML source) instead of the summary.
     #[arg(long, conflicts_with = "json")]
-    pub html: bool,
+    pub(crate) html: bool,
 
     /// Output the inspection as JSON.
     #[arg(long)]
-    pub json: bool,
+    pub(crate) json: bool,
 }
 
 fn parse_env_pair(raw: &str) -> Result<(String, String), String> {

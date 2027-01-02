@@ -212,8 +212,7 @@ pub(crate) fn handle_diff_preview_key(session: &mut Session, key: &KeyEvent) -> 
             session.mark_dirty();
             DiffPreviewKeyResult::Emit(InlineEvent::Transient(TransientEvent::Submitted(match mode {
                 DiffPreviewMode::EditApproval => TransientSubmission::DiffReject,
-                DiffPreviewMode::FileConflict => TransientSubmission::DiffAbort,
-                DiffPreviewMode::ReadonlyReview => TransientSubmission::DiffAbort,
+                DiffPreviewMode::FileConflict | DiffPreviewMode::ReadonlyReview => TransientSubmission::DiffAbort,
             })))
         }
         KeyCode::Char('1') if matches!(mode, DiffPreviewMode::EditApproval) => {

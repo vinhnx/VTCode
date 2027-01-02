@@ -2,11 +2,24 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::core::agent::features::FeatureSet;
+use crate::config::constants::tools;
 use crate::llm::provider::ToolDefinition;
-use crate::tools::tool_intent;
+use crate::tools::tool_intent::{self, ToolMutationModel, builtin_tool_behavior};
 
-pub fn should_expose_tool_in_mode(
+/// Whether a specific tool is allowed in the current planning mode.
+pub fn tool_enabled_for_mode(tool_name: &str, planning_active: bool, request_user_input_enabled: bool) -> bool {
+    match tool_name {
+        tools::REQUEST_USER_INPUT => request_user_input_enabled,
+        tools::WRITE_STDIN | tools::APPLY_PATCH if planning_active => false,
+        _ if !planning_active => true,
+        _ => {
+            builtin_tool_behavior(tool_name)
+                .is_some_and(|behavior| !matches!(behavior.mutation_model, ToolMutationModel::Mutating)) // fail-closed: deny unknown tools in planning mode
+        }
+    }
+}
+
+pub(crate) fn should_expose_tool_in_mode(
     tool: &ToolDefinition,
     planning_active: bool,
     request_user_input_enabled: bool,
@@ -15,26 +28,25 @@ pub fn should_expose_tool_in_mode(
         return true;
     };
 
-    FeatureSet::tool_enabled_for_mode(name, planning_active, request_user_input_enabled)
+    tool_enabled_for_mode(name, planning_active, request_user_input_enabled)
 }
 
 /// Whether a tool is on the wire in a cache-stable catalog (union of planning
 /// and execution exposure). Used when `prompt_cache.stable_tool_catalog_across_modes`
 /// is enabled so planning toggles do not rewrite the tool array.
-pub fn should_expose_tool_in_stable_catalog(tool: &ToolDefinition, request_user_input_enabled: bool) -> bool {
+pub(crate) fn should_expose_tool_in_stable_catalog(tool: &ToolDefinition, request_user_input_enabled: bool) -> bool {
     should_expose_tool_in_mode(tool, false, request_user_input_enabled)
         || should_expose_tool_in_mode(tool, true, request_user_input_enabled)
 }
 
-pub fn filter_tool_definitions_for_mode(
+pub(crate) fn filter_tool_definitions_for_mode(
     tools: Option<Arc<Vec<ToolDefinition>>>,
     planning_active: bool,
-    request_user_input_enabled: bool,
 ) -> Option<Arc<Vec<ToolDefinition>>> {
-    filter_tool_definitions_for_mode_with_stability(tools, planning_active, request_user_input_enabled, false)
+    filter_tool_definitions_for_mode_with_stability(tools, planning_active, false, false)
 }
 
-pub fn filter_tool_definitions_for_mode_with_stability(
+pub(crate) fn filter_tool_definitions_for_mode_with_stability(
     tools: Option<Arc<Vec<ToolDefinition>>>,
     planning_active: bool,
     request_user_input_enabled: bool,
@@ -78,7 +90,7 @@ pub fn filter_tool_definitions_for_mode_with_stability(
     let filtered: Vec<ToolDefinition> = tools
         .iter()
         .filter(|tool| should_expose_tool_in_mode(tool, true, request_user_input_enabled))
-        .map(|tool| mask_tool_actions_for_mode(tool, true))
+        .map(mask_tool_actions_for_mode)
         .collect();
     if filtered.is_empty() {
         None
@@ -98,10 +110,7 @@ fn planning_action_mask(tool: &ToolDefinition) -> Option<&'static [&'static str]
     action_enum.is_array().then_some(allowed)
 }
 
-fn mask_tool_actions_for_mode(tool: &ToolDefinition, planning_active: bool) -> ToolDefinition {
-    if !planning_active {
-        return tool.clone();
-    }
+fn mask_tool_actions_for_mode(tool: &ToolDefinition) -> ToolDefinition {
     let Some(allowed) = planning_action_mask(tool) else {
         return tool.clone();
     };
@@ -116,13 +125,11 @@ fn mask_tool_actions_for_mode(tool: &ToolDefinition, planning_active: bool) -> T
     masked
 }
 
-pub use crate::core::agent::hash_utils::{hash_tool_definitions, hash_value, stable_system_prefix_hash};
-pub use crate::core::agent::request_plan::{HarnessRequestPlan, HarnessRequestPlanInput, build_harness_request_plan};
-pub use crate::core::agent::result_reducers::{
-    project_model_tool_result, reduce_tool_result, strip_tui_display_fields,
-};
+pub(crate) use crate::core::agent::hash_utils::hash_tool_definitions;
+pub use crate::core::agent::hash_utils::{hash_value, stable_system_prefix_hash};
+pub use crate::core::agent::result_reducers::{project_model_tool_result, reduce_tool_result};
 pub use crate::core::agent::tool_batching::{
-    FallbackRecommendation, FallbackStep, PreparedToolBatch, PreparedToolBatchKind, PreparedToolCall,
+    FallbackRecommendation, FallbackStep, PreparedToolBatchKind, PreparedToolCall, plan_batch_layout,
 };
 pub use crate::core::agent::tool_catalog::SessionToolCatalogSnapshot;
 
@@ -130,191 +137,9 @@ pub use crate::core::agent::tool_catalog::SessionToolCatalogSnapshot;
 mod tests {
     use super::*;
     use crate::config::constants::tools;
-    use crate::llm::provider::{Message, ToolChoice};
 
     fn function_tool(name: &str) -> ToolDefinition {
         ToolDefinition::function(name.to_string(), name.to_string(), serde_json::json!({}))
-    }
-
-    #[test]
-    fn request_plan_keeps_stable_prefix_hash() {
-        let plan = build_harness_request_plan(HarnessRequestPlanInput {
-            messages: Arc::new(vec![Message::user("hello".to_string())]),
-            system_prompt: Arc::from("base\n[Runtime Context]\n- turns: 1"),
-            tools: Some(Arc::new(vec![function_tool(tools::CODE_SEARCH)])),
-            model: "gpt-5".to_string(),
-            max_tokens: Some(128),
-            temperature: Some(0.7),
-            top_p: None,
-            top_k: None,
-            presence_penalty: None,
-            frequency_penalty: None,
-            stream: true,
-            tool_choice: Some(ToolChoice::auto()),
-            parallel_tool_config: None,
-            reasoning_effort: None,
-            persistent_deadline_unix_secs: None,
-            verbosity: None,
-            metadata: None,
-            context_management: None,
-            previous_response_id: None,
-            prompt_cache_key: None,
-            prompt_cache_profile: None,
-            tool_catalog_hash: None,
-            system_prompt_prefix_hash: None,
-        });
-
-        assert!(plan.has_tools);
-        assert!(plan.tool_catalog_hash.is_some());
-        assert_eq!(plan.stable_prefix_hash, stable_system_prefix_hash("base\n[Runtime Context]\n- turns: 1"));
-    }
-
-    #[test]
-    fn request_plan_drops_empty_tool_catalog() {
-        let plan = build_harness_request_plan(HarnessRequestPlanInput {
-            messages: Arc::new(vec![Message::user("hello".to_string())]),
-            system_prompt: Arc::from("base"),
-            tools: Some(Arc::new(Vec::new())),
-            model: "gpt-5".to_string(),
-            max_tokens: Some(128),
-            temperature: Some(0.7),
-            top_p: None,
-            top_k: None,
-            presence_penalty: None,
-            frequency_penalty: None,
-            stream: true,
-            tool_choice: Some(ToolChoice::auto()),
-            parallel_tool_config: None,
-            reasoning_effort: None,
-            persistent_deadline_unix_secs: None,
-            verbosity: None,
-            metadata: None,
-            context_management: None,
-            previous_response_id: None,
-            prompt_cache_key: None,
-            prompt_cache_profile: None,
-            tool_catalog_hash: None,
-            system_prompt_prefix_hash: None,
-        });
-
-        assert!(!plan.has_tools);
-        assert!(plan.request.tools.is_none());
-        assert!(plan.tool_catalog_hash.is_none());
-    }
-
-    #[test]
-    fn request_plan_carries_sampling_overrides_into_request() {
-        let plan = build_harness_request_plan(HarnessRequestPlanInput {
-            messages: Arc::new(vec![Message::user("hello".to_string())]),
-            system_prompt: Arc::from("base"),
-            tools: None,
-            model: "gpt-5".to_string(),
-            max_tokens: Some(4_096),
-            temperature: Some(0.2),
-            top_p: Some(0.9),
-            top_k: Some(40),
-            presence_penalty: Some(0.1),
-            frequency_penalty: Some(-0.5),
-            stream: true,
-            tool_choice: None,
-            parallel_tool_config: None,
-            reasoning_effort: None,
-            persistent_deadline_unix_secs: None,
-            verbosity: None,
-            metadata: None,
-            context_management: None,
-            previous_response_id: None,
-            prompt_cache_key: None,
-            prompt_cache_profile: None,
-            tool_catalog_hash: None,
-            system_prompt_prefix_hash: None,
-        });
-
-        assert_eq!(plan.request.temperature, Some(0.2));
-        assert_eq!(plan.request.top_p, Some(0.9));
-        assert_eq!(plan.request.top_k, Some(40));
-        assert_eq!(plan.request.presence_penalty, Some(0.1));
-        assert_eq!(plan.request.frequency_penalty, Some(-0.5));
-        assert_eq!(plan.request.max_tokens, Some(4_096));
-    }
-
-    #[test]
-    fn prepared_tool_batches_group_contiguous_parallel_reads() {
-        let batches = PreparedToolBatch::plan(
-            vec![
-                PreparedToolCall::new("read_a".to_string(), true, true, serde_json::json!({})),
-                PreparedToolCall::new("read_b".to_string(), true, true, serde_json::json!({})),
-                PreparedToolCall::new("edit".to_string(), false, false, serde_json::json!({})),
-            ],
-            true,
-        );
-
-        assert_eq!(batches.len(), 2);
-        assert_eq!(batches[0].kind, PreparedToolBatchKind::ParallelReadonly);
-        assert_eq!(batches[0].calls.len(), 2);
-        assert_eq!(batches[1].kind, PreparedToolBatchKind::Sequential);
-    }
-
-    #[test]
-    fn prepared_tool_batches_preserve_order_around_mutating_calls() {
-        let batches = PreparedToolBatch::plan(
-            vec![
-                PreparedToolCall::new("read_a".to_string(), true, true, serde_json::json!({})),
-                PreparedToolCall::new("edit".to_string(), false, false, serde_json::json!({})),
-                PreparedToolCall::new("read_b".to_string(), true, true, serde_json::json!({})),
-            ],
-            true,
-        );
-
-        assert_eq!(batches.len(), 3);
-        assert!(batches.iter().all(|batch| batch.kind == PreparedToolBatchKind::Sequential));
-        assert_eq!(batches[0].calls[0].canonical_name, "read_a");
-        assert_eq!(batches[1].calls[0].canonical_name, "edit");
-        assert_eq!(batches[2].calls[0].canonical_name, "read_b");
-    }
-
-    #[test]
-    fn prepared_tool_batches_group_duplicate_parallel_tool_names() {
-        let batches = PreparedToolBatch::plan(
-            vec![
-                PreparedToolCall::new("read_file".to_string(), true, true, serde_json::json!({})),
-                PreparedToolCall::new("read_file".to_string(), true, true, serde_json::json!({})),
-            ],
-            true,
-        );
-
-        assert_eq!(batches.len(), 1);
-        assert_eq!(batches[0].kind, PreparedToolBatchKind::ParallelReadonly);
-        assert_eq!(batches[0].calls.len(), 2);
-    }
-
-    #[test]
-    fn prepared_tool_batches_keep_duplicate_nonparallel_calls_sequential() {
-        let batches = PreparedToolBatch::plan(
-            vec![
-                PreparedToolCall::new("exec_command".to_string(), false, false, serde_json::json!({})),
-                PreparedToolCall::new("exec_command".to_string(), false, false, serde_json::json!({})),
-            ],
-            true,
-        );
-
-        assert_eq!(batches.len(), 2);
-        assert!(batches.iter().all(|batch| batch.kind == PreparedToolBatchKind::Sequential));
-        assert!(batches.iter().all(|batch| batch.calls.len() == 1));
-    }
-
-    #[test]
-    fn prepared_tool_batches_serializes_all_calls_when_parallel_disabled() {
-        let batches = PreparedToolBatch::plan(
-            vec![
-                PreparedToolCall::new("read_a".to_string(), true, true, serde_json::json!({})),
-                PreparedToolCall::new("read_b".to_string(), true, true, serde_json::json!({})),
-            ],
-            false,
-        );
-
-        assert_eq!(batches.len(), 2);
-        assert!(batches.iter().all(|batch| batch.kind == PreparedToolBatchKind::Sequential));
     }
 
     #[test]
@@ -324,8 +149,8 @@ mod tests {
             function_tool(tools::REQUEST_USER_INPUT),
         ]);
 
-        let filtered = filter_tool_definitions_for_mode(Some(tools), true, false).expect("filtered tools");
-        let names: Vec<&str> = filtered.iter().map(|tool| tool.function_name()).collect();
+        let filtered = filter_tool_definitions_for_mode(Some(tools), true).expect("filtered tools");
+        let names: Vec<&str> = filtered.iter().map(ToolDefinition::function_name).collect();
 
         assert!(names.contains(&tools::CODE_SEARCH));
         assert!(!names.contains(&tools::REQUEST_USER_INPUT));
@@ -341,8 +166,8 @@ mod tests {
             function_tool(tools::WRITE_FILE),
         ]);
 
-        let filtered = filter_tool_definitions_for_mode(Some(tools), true, false).expect("filtered tools");
-        let names: Vec<&str> = filtered.iter().map(|tool| tool.function_name()).collect();
+        let filtered = filter_tool_definitions_for_mode(Some(tools), true).expect("filtered tools");
+        let names: Vec<&str> = filtered.iter().map(ToolDefinition::function_name).collect();
 
         assert!(names.contains(&tools::CODE_SEARCH));
         assert!(names.contains(&tools::UNIFIED_FILE));
@@ -452,8 +277,8 @@ mod tests {
             .expect("stable planning catalog");
         let execution = filter_tool_definitions_for_mode_with_stability(Some(tools), false, false, true)
             .expect("stable execution catalog");
-        let planning_names: Vec<&str> = planning.iter().map(|tool| tool.function_name()).collect();
-        let execution_names: Vec<&str> = execution.iter().map(|tool| tool.function_name()).collect();
+        let planning_names: Vec<&str> = planning.iter().map(ToolDefinition::function_name).collect();
+        let execution_names: Vec<&str> = execution.iter().map(ToolDefinition::function_name).collect();
         assert_eq!(planning_names, execution_names, "stable catalog must match across modes");
         assert!(planning_names.contains(&tools::APPLY_PATCH));
         assert!(planning_names.contains(&tools::WRITE_FILE));
@@ -481,7 +306,7 @@ mod tests {
         let pruned = filter_tool_definitions_for_mode_with_stability(Some(mixed.clone()), true, false, true)
             .expect("stable catalog");
         assert!(!Arc::ptr_eq(&mixed, &pruned));
-        let names: Vec<&str> = pruned.iter().map(|tool| tool.function_name()).collect();
+        let names: Vec<&str> = pruned.iter().map(ToolDefinition::function_name).collect();
         assert!(names.contains(&tools::CODE_SEARCH));
         assert!(!names.contains(&tools::REQUEST_USER_INPUT));
 
@@ -518,7 +343,7 @@ mod tests {
                 }),
             )
             .with_strict(true)
-            .with_defer_loading(true),
+            .with_defer_loading(),
         ];
 
         let expected = serde_json::to_string(&tools).ok().map(|text| hash_value(&text));
@@ -562,7 +387,7 @@ mod tests {
             &["read", "write", "edit", "patch", "delete", "move", "copy"],
         )]);
 
-        let filtered = filter_tool_definitions_for_mode(Some(tools), true, false).expect("filtered tools");
+        let filtered = filter_tool_definitions_for_mode(Some(tools), true).expect("filtered tools");
         assert_eq!(filtered.len(), 1);
 
         let action_enum = filtered[0]
@@ -587,7 +412,7 @@ mod tests {
             &["run", "write", "poll", "continue", "inspect", "list", "close", "code"],
         )]);
 
-        let filtered = filter_tool_definitions_for_mode(Some(tools), true, false).expect("filtered tools");
+        let filtered = filter_tool_definitions_for_mode(Some(tools), true).expect("filtered tools");
         assert_eq!(filtered.len(), 1);
 
         let action_enum = filtered[0]
@@ -612,7 +437,7 @@ mod tests {
             &["read", "write", "edit", "patch", "delete", "move", "copy"],
         )]);
 
-        let filtered = filter_tool_definitions_for_mode(Some(tools), false, false).expect("filtered tools");
+        let filtered = filter_tool_definitions_for_mode(Some(tools), false).expect("filtered tools");
         assert_eq!(filtered.len(), 1);
 
         let action_enum = filtered[0]
@@ -634,7 +459,7 @@ mod tests {
     fn filter_tool_definitions_skips_masking_for_non_multi_action_tools() {
         let tools = Arc::new(vec![function_tool(tools::CODE_SEARCH)]);
 
-        let filtered = filter_tool_definitions_for_mode(Some(Arc::clone(&tools)), true, false).expect("filtered tools");
+        let filtered = filter_tool_definitions_for_mode(Some(Arc::clone(&tools)), true).expect("filtered tools");
         assert_eq!(filtered.len(), 1);
         // No action property to mask — just verify the tool is still present.
         assert_eq!(filtered[0].function_name(), tools::CODE_SEARCH);
@@ -654,7 +479,7 @@ mod tests {
             }),
         )]);
 
-        let filtered = filter_tool_definitions_for_mode(Some(tools), true, false).expect("filtered tools");
+        let filtered = filter_tool_definitions_for_mode(Some(tools), true).expect("filtered tools");
         let action = filtered[0]
             .function
             .as_ref()
@@ -675,7 +500,7 @@ mod tests {
             tool_with_action_enum(tools::UNIFIED_FILE, &["read", "write", "edit"]),
         ]);
 
-        let filtered = filter_tool_definitions_for_mode(Some(tools), true, false).expect("filtered tools");
+        let filtered = filter_tool_definitions_for_mode(Some(tools), true).expect("filtered tools");
         assert_eq!(filtered.len(), 2);
 
         let unified_file = filtered
@@ -696,5 +521,22 @@ mod tests {
 
         let action_strings: Vec<&str> = action_enum.iter().filter_map(|v| v.as_str()).collect();
         assert_eq!(action_strings, vec!["read"]);
+    }
+
+    #[test]
+    fn planning_workflow_hides_mutating_only_tools_but_keeps_conditional_tools() {
+        assert!(!tool_enabled_for_mode(tools::WRITE_STDIN, true, true));
+        assert!(!tool_enabled_for_mode(tools::APPLY_PATCH, true, true));
+        assert!(tool_enabled_for_mode(tools::EXEC_COMMAND, true, true));
+        assert!(tool_enabled_for_mode(tools::WRITE_STDIN, false, true));
+        assert!(tool_enabled_for_mode(tools::APPLY_PATCH, false, true));
+        assert!(!tool_enabled_for_mode(tools::WRITE_FILE, true, true));
+        assert!(!tool_enabled_for_mode(tools::COMPUTER_USE, true, true));
+        assert!(tool_enabled_for_mode(tools::UNIFIED_FILE, true, true));
+        assert!(tool_enabled_for_mode(tools::UNIFIED_EXEC, true, true));
+        assert!(tool_enabled_for_mode(tools::TASK_TRACKER, true, true));
+        // Web research is read-only and must survive the planning mode gate.
+        assert!(tool_enabled_for_mode(tools::WEB_FETCH, true, true));
+        assert!(tool_enabled_for_mode(tools::WEB_SEARCH, true, true));
     }
 }

@@ -115,8 +115,7 @@ pub fn describe_computer_use(args: &Value) -> (String, &'static [&'static str]) 
     let kinds: Vec<String> = args
         .get("action_kinds")
         .and_then(Value::as_array)
-        .map(|kinds| kinds.iter().filter_map(|kind| kind.as_str().map(str::to_string)).collect())
-        .unwrap_or_default();
+        .map_or_default(|kinds| kinds.iter().filter_map(|kind| kind.as_str().map(str::to_string)).collect());
     let noun = |count: u64| if count == 1 { "action" } else { "actions" };
     match (count, kinds.is_empty()) {
         (Some(count), false) => (

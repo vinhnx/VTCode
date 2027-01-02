@@ -28,7 +28,6 @@ async fn test_unvalidated_full_auto_call_is_safety_admitted_once_by_registry() {
 
     let permission_cache_arc = Arc::new(tokio::sync::RwLock::new(ToolPermissionCache::new()));
     let result_cache = Arc::new(tokio::sync::RwLock::new(ToolResultCache::new(10)));
-    let decision_ledger = Arc::new(tokio::sync::RwLock::new(DecisionTracker::new()));
     let mut session_stats = crate::agent::runloop::unified::state::SessionStats::default();
     let mut plan_session =
         crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState::default();
@@ -46,7 +45,6 @@ async fn test_unvalidated_full_auto_call_is_safety_admitted_once_by_registry() {
         &result_cache,
         &permission_cache_arc,
         &test_ctx.permissions_state,
-        &decision_ledger,
         &mut session_stats,
         &mut plan_session,
         &mut mcp_panel,

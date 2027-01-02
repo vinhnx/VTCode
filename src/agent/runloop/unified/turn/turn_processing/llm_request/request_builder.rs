@@ -22,9 +22,7 @@ use vtcode_core::config::build_session_affinity_prompt_cache_key;
 use vtcode_core::config::constants::llm_generation;
 use vtcode_core::config::models::{Provider, ProviderModelSupport};
 use vtcode_core::config::{ToolDisplayMode, ToolOutputMode};
-use vtcode_core::core::agent::harness_kernel::{
-    HarnessRequestPlanInput, build_harness_request_plan, stable_system_prefix_hash,
-};
+use vtcode_core::core::agent::harness_kernel::stable_system_prefix_hash;
 use vtcode_core::llm::provider::{self as uni, ParallelToolConfig};
 use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
@@ -43,7 +41,7 @@ use super::request_context::{
 use super::response_chain::prepare_responses_request_history;
 use super::snapshot::TurnRequestSnapshot;
 use super::tool_shaping::{client_local_wire_tools, uses_out_of_band_copilot_tools};
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 pub(super) struct TurnRequestBuildResult {
     pub request: uni::LLMRequest,
@@ -66,7 +64,6 @@ fn is_collapsed_tool_output_notice(message: &uni::Message) -> bool {
 }
 
 fn should_add_collapsed_tool_output_notice(
-    supports_inline_ui: bool,
     tool_display_mode: ToolDisplayMode,
     tool_output_mode: Option<ToolOutputMode>,
     history: &[uni::Message],
@@ -100,7 +97,7 @@ fn should_add_collapsed_tool_output_notice(
     // `None` uses the renderer's compact default, and unknown config values
     // fail closed to the bounded display path.
     let compact_output = !matches!(tool_output_mode, Some(ToolOutputMode::Full));
-    let compact_display = supports_inline_ui && matches!(tool_display_mode, ToolDisplayMode::Compact);
+    let compact_display = matches!(tool_display_mode, ToolDisplayMode::Compact);
     compact_output || compact_display || command_output_is_bounded
 }
 
@@ -122,20 +119,15 @@ fn keep_latest_collapsed_tool_output_notice(messages: &mut Vec<uni::Message>) {
     });
 }
 
-fn append_collapsed_tool_output_notice(ctx: &mut TurnProcessingContext<'_>) {
-    let output_mode = ctx.vt_cfg.map(|config| config.ui.tool_output_mode);
+fn append_collapsed_tool_output_notice(ctx: &mut TurnContext<'_>) {
+    let output_mode = ctx.vt_cfg.as_ref().map(|config| config.ui.tool_output_mode);
     // Copies already sent are never removed or moved: on models that bind
     // replayed thinking to the exact prior prefix (Claude Sonnet 5.5, Claude
     // Opus 5.5, Claude Fable 5.1) and for every prompt cache, deleting an
     // prefix that later turns were produced against. Earlier turns' copies are
     // cleared by the provider (`clear_at`) or collapsed to one copy per
     // request on other routes; see `keep_latest_collapsed_tool_output_notice`.
-    if should_add_collapsed_tool_output_notice(
-        ctx.renderer.supports_inline_ui(),
-        ctx.renderer.tool_display_mode(),
-        output_mode,
-        ctx.working_history,
-    ) {
+    if should_add_collapsed_tool_output_notice(ctx.renderer.tool_display_mode(), output_mode, ctx.working_history) {
         // One typed marker per user turn in canonical history. Provider/model
         // routes that advertise native support serialize it with `clear_at`;
         // all other routes receive the same text as an ordinary
@@ -146,7 +138,7 @@ fn append_collapsed_tool_output_notice(ctx: &mut TurnProcessingContext<'_>) {
 }
 
 pub(super) async fn build_turn_request(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     step_count: usize,
     _active_model: &str,
     turn_snapshot: &TurnRequestSnapshot,
@@ -164,14 +156,16 @@ pub(super) async fn build_turn_request(
     let reasoning_effort = sampling_overrides
         .reasoning_effort
         .or(turn_snapshot.active_primary_agent.reasoning_effort)
-        .or_else(|| ctx.vt_cfg.map(|cfg| cfg.agent.reasoning_effort));
+        .or_else(|| ctx.vt_cfg.as_ref().map(|cfg| cfg.agent.reasoning_effort));
     let reasoning_effort = reasoning_effort
         .and_then(|requested| {
             vtcode_core::llm::reasoning_effort::ReasoningEffortMapper::resolve_or_omit(
                 ctx.provider_client.as_ref(),
                 request_model,
                 requested,
-                ctx.vt_cfg.is_some_and(|cfg| cfg.agent.allow_reasoning_effort_downgrade),
+                ctx.vt_cfg
+                    .as_ref()
+                    .is_some_and(|cfg| cfg.agent.allow_reasoning_effort_downgrade),
             )
         })
         .map(|mapping| {
@@ -224,8 +218,8 @@ pub(super) async fn build_turn_request(
     let _ = writeln!(prompt_output.system_prompt, "\n{primary_agent_context}");
     let global_temperature = ctx
         .vt_cfg
-        .map(|cfg| cfg.agent.temperature)
-        .unwrap_or(llm_generation::DEFAULT_TEMPERATURE);
+        .as_ref()
+        .map_or(llm_generation::DEFAULT_TEMPERATURE, |cfg| cfg.agent.temperature);
     let suppress_sampling = sampling_overrides.drops_sampling_params(
         matches!(turn_snapshot.provider_name.as_str(), "anthropic" | "minimax"),
         reasoning_active,
@@ -412,7 +406,7 @@ pub(super) async fn build_turn_request(
     );
     // Local stand-in for Anthropic `clear_tool_uses` when the wire will not
     // carry native context edits. Request-only: durable history is untouched.
-    if let Some(vt_cfg) = ctx.vt_cfg
+    if let Some(vt_cfg) = ctx.vt_cfg.as_ref()
         && vtcode_core::core::agent::state::should_apply_local_tool_result_clearing(
             &turn_snapshot.provider_name,
             turn_snapshot.capabilities.context_edits
@@ -470,6 +464,7 @@ pub(super) async fn build_turn_request(
     }
     ctx.tool_registry.set_inspection_mode(
         ctx.vt_cfg
+            .as_ref()
             .map_or(vtcode_core::config::core::agent::InspectionMode::Warn, |cfg| cfg.agent.harness.inspection.mode),
     );
     ctx.tool_registry.reconcile_source_inspection(&normalized_history);
@@ -600,9 +595,9 @@ pub(super) async fn build_turn_request(
             turn_scoped_system_messages,
         );
     }
-    let mut request_plan = build_harness_request_plan(HarnessRequestPlanInput {
+    let mut request = uni::LLMRequest {
         messages: request_messages,
-        system_prompt: request_envelope.system_prompt(),
+        system_prompt: Some(request_envelope.system_prompt()),
         tools: (!request_envelope.ordered_tools().is_empty()).then(|| request_envelope.ordered_tools()),
         model: turn_snapshot.active_model.clone(),
         max_tokens: max_tokens_opt,
@@ -624,20 +619,19 @@ pub(super) async fn build_turn_request(
         parallel_tool_config: parallel_config,
         reasoning_effort,
         persistent_deadline_unix_secs,
-        verbosity: ctx.vt_cfg.map(|cfg| cfg.agent.verbosity),
+        verbosity: ctx.vt_cfg.as_ref().map(|cfg| cfg.agent.verbosity),
         metadata,
         context_management,
         previous_response_id,
         // Keep the wire key stable per session. OpenAI/Merge Gateway route by
         // (prefix hash + key); the key must stay consistent across requests
         // sharing a prefix. Per-prefix suffixes fragment routing buckets when
-        // the tool catalog or system prompt churns. Prefix identity stays
-        // tracked via `tool_catalog_hash` / `system_prompt_prefix_hash`.
+        // the tool catalog or system prompt churns. Prefix identity is
+        // recorded separately in the prompt-cache fingerprint.
         prompt_cache_key,
         prompt_cache_profile: ctx.session_stats.prompt_cache_profile(),
-        tool_catalog_hash,
-        system_prompt_prefix_hash: Some(stable_prefix_hash),
-    });
+        ..Default::default()
+    };
 
     // Canonical `provider.openai.service_tier` applies to any OpenAI-compatible
     // route that advertises support (native OpenAI honors it via provider
@@ -646,14 +640,13 @@ pub(super) async fn build_turn_request(
     // `ultrafast`, which is native-OpenAI-only and never forwarded. Ultrafast
     // residency is model-scoped (6.2 Astra/Sol US-only, Astra US/global,
     // 6.1-sol US/EU/global); the backend rejects out-of-region requests.
-    if let Some(cfg) = ctx.vt_cfg
+    if let Some(cfg) = ctx.vt_cfg.as_ref()
         && let Some(tier) = cfg.provider.openai.service_tier
     {
         let builtin_supported = turn_snapshot
             .provider_name
             .parse::<Provider>()
-            .map(|provider| provider.supports_service_tier_value(&turn_snapshot.active_model, tier))
-            .unwrap_or(false);
+            .is_ok_and(|provider| provider.supports_service_tier_value(&turn_snapshot.active_model, tier));
         let custom_openai = tier != vtcode_config::OpenAIServiceTier::Ultrafast
             && cfg.custom_provider(&turn_snapshot.provider_name).is_some_and(|custom| {
                 !matches!(
@@ -662,7 +655,7 @@ pub(super) async fn build_turn_request(
                 )
             });
         if builtin_supported || custom_openai {
-            request_plan.request.service_tier = Some(tier.as_str().to_string());
+            request.service_tier = Some(tier.as_str().to_string());
         }
     }
 
@@ -670,17 +663,14 @@ pub(super) async fn build_turn_request(
     // spent across system prompt, tool schemas, and message history, using the
     // assembled request before provider-specific serialization. Cache read/write/miss are already surfaced
     // via `SessionStats` prompt-cache diagnostics, so they are not duplicated.
-    let request = &request_plan.request;
     let system_prompt_tokens = request
         .system_prompt
         .as_ref()
-        .map(|sp| heuristic_tokens_from_byte_len(sp.len()))
-        .unwrap_or(0);
+        .map_or(0, |sp| heuristic_tokens_from_byte_len(sp.len()));
     let (on_wire_tools, tool_schema_tokens) = request
         .tools
         .as_ref()
-        .map(|tools| (tools.len(), estimate_tool_schema_tokens(tools.as_slice())))
-        .unwrap_or((0, 0));
+        .map_or((0, 0), |tools| (tools.len(), estimate_tool_schema_tokens(tools.as_slice())));
     let message_history_tokens = estimate_message_history_tokens(request.messages.as_slice());
     // Keep prompt growth visible to the next compaction check even when the
     // provider rejects this request before returning usage. The message
@@ -718,7 +708,7 @@ pub(super) async fn build_turn_request(
         });
 
     Ok(TurnRequestBuildResult {
-        request: request_plan.request,
+        request,
         has_tools: prompt_output.tool_snapshot.has_tools(),
         runtime_tools: prompt_output.tool_snapshot.snapshot,
         continuation_messages,

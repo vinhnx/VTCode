@@ -319,12 +319,11 @@ impl CompanionService {
                 let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
             }
             let cleanup_ok = process_group.terminate().is_ok();
-            let reap_ok = match tokio::time::timeout(Duration::from_secs(2), child.wait()).await {
-                Ok(Ok(_)) => true,
-                _ => {
-                    let _ = child.start_kill();
-                    matches!(tokio::time::timeout(Duration::from_secs(2), child.wait()).await, Ok(Ok(_)))
-                }
+            let reap_ok = if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_secs(2), child.wait()).await {
+                true
+            } else {
+                let _ = child.start_kill();
+                matches!(tokio::time::timeout(Duration::from_secs(2), child.wait()).await, Ok(Ok(_)))
             };
             let mut tasks = records.lock().await;
             if let Some(task) = tasks.get_mut(&task_id) {
@@ -377,8 +376,7 @@ impl CompanionTasks for CompanionService {
     async fn get(&self, task_id: &str) -> Result<TaskSnapshot, String> {
         let mut tasks = self.tasks.lock().await;
         let task = tasks.get_mut(task_id).ok_or("unknown companion task")?;
-        if task.snapshot.state == TaskState::Running && task.worker.as_ref().is_some_and(|worker| worker.is_finished())
-        {
+        if task.snapshot.state == TaskState::Running && task.worker.as_ref().is_some_and(|item| item.is_finished()) {
             task.snapshot.state = TaskState::Failed;
             task.snapshot.mark_incomplete();
             task.snapshot.progress = "task supervisor stopped without a terminal result".into();
@@ -500,7 +498,7 @@ impl EventProjection {
         .into();
         match event {
             ThreadEvent::ThreadStarted(event) => {
-                snapshot.session_id = Some(public_text(&event.thread_id, 256, &mut snapshot.evidence_truncated))
+                snapshot.session_id = Some(public_text(&event.thread_id, 256, &mut snapshot.evidence_truncated));
             }
             ThreadEvent::ThreadCompleted(event) => {
                 self.completion = Some(event.subtype);
@@ -530,11 +528,11 @@ impl EventProjection {
             ThreadEvent::ItemCompleted(event) => match event.item.details {
                 ThreadItemDetails::AgentMessage(message) => {
                     snapshot.final_response =
-                        Some(public_text(&message.text, MAX_TEXT_BYTES, &mut snapshot.evidence_truncated))
+                        Some(public_text(&message.text, MAX_TEXT_BYTES, &mut snapshot.evidence_truncated));
                 }
                 ThreadItemDetails::UserMessage(message) => {
                     snapshot.final_response =
-                        Some(public_text(&message.text, MAX_TEXT_BYTES, &mut snapshot.evidence_truncated))
+                        Some(public_text(&message.text, MAX_TEXT_BYTES, &mut snapshot.evidence_truncated));
                 }
                 ThreadItemDetails::FileChange(change) => {
                     snapshot.invalidate_verification();

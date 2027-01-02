@@ -1,6 +1,5 @@
-use super::elicitation::{elicitation_response_result, restore_context_meta};
+use super::elicitation::elicitation_response_result;
 use super::*;
-use rmcp::model::{BooleanSchema, ElicitationSchema, PrimitiveSchemaDefinition};
 
 #[test]
 fn peer_cache_config_is_bounded_fail_closed_and_partitioned() {
@@ -67,30 +66,6 @@ fn clamp_initialize_protocol_version_keeps_supported_versions() {
     ] {
         assert_eq!(clamp_initialize_protocol_version(version.clone()), version);
     }
-}
-
-#[test]
-fn restore_context_meta_adds_request_meta_and_removes_progress_token() {
-    let request = form_request(Some(meta(json!({ "existing": true }))));
-    let restored = restore_context_meta(
-        request,
-        meta(json!({
-            "persist": "always",
-            "progressToken": "token-1"
-        })),
-    );
-
-    let ElicitRequestParams::FormElicitationParams { meta, .. } = restored else {
-        panic!("expected form elicitation request");
-    };
-
-    assert_eq!(
-        serde_json::to_value(meta.expect("meta should be present")).expect("meta should serialize"),
-        json!({
-            "existing": true,
-            "persist": "always"
-        })
-    );
 }
 
 #[test]
@@ -162,24 +137,6 @@ fn list_changed_state_refills_after_cooldown() {
     state.mark_changed(ListChangedNamespace::Tools, now);
     assert!(!state.take_changed(ListChangedNamespace::Tools, now));
     assert!(state.take_changed(ListChangedNamespace::Tools, now + LIST_CHANGED_REFILL_INTERVAL));
-}
-
-fn form_request(meta: Option<RequestMetaObject>) -> ElicitRequestParams {
-    ElicitRequestParams::FormElicitationParams {
-        meta,
-        message: "Confirm?".to_string(),
-        requested_schema: ElicitationSchema::builder()
-            .required_property("confirmed", PrimitiveSchemaDefinition::Boolean(BooleanSchema::new()))
-            .build()
-            .expect("schema should build"),
-    }
-}
-
-fn meta(value: Value) -> RequestMetaObject {
-    let Value::Object(map) = value else {
-        panic!("meta must be an object");
-    };
-    RequestMetaObject(MetaObject(map))
 }
 
 /// Regression test for CVE-2026-64684 (GHSA-9g45-5xwm-f3wc): the MCP
@@ -268,7 +225,6 @@ async fn streamable_http_client_does_not_follow_redirects_with_custom_headers() 
         headers,
         None,
     )
-    .await
     .expect("client builds");
     let params = InitializeRequestParams::new(
         rmcp::model::ClientCapabilities::default(),
@@ -365,7 +321,6 @@ async fn request_errors_do_not_repeat_credentials_from_the_endpoint() {
         HeaderMap::new(),
         None,
     )
-    .await
     .expect("client builds");
     let params = InitializeRequestParams::new(
         rmcp::model::ClientCapabilities::default(),

@@ -244,49 +244,46 @@ pub(super) async fn handle_turn_steer(context: &ServiceContext, params: protocol
                             // outcome. A late admission still changed model
                             // history, so its paired queued row must be consumed.
                             let mut receipt = std::pin::pin!(receipt);
-                            match timeout(STEER_RECEIPT_TIMEOUT, &mut receipt).await {
-                                Ok(outcome) => {
-                                    let outcome = outcome
-                                        .unwrap_or(SteerOutcome::Rejected { reason: SteerRejection::Superseded });
-                                    tracing::debug!(
-                                        target: "vtcode.desktop",
-                                        session_id = %pending.session_id,
-                                        turn_id = %pending.turn_id,
-                                        receipt_id = %pending.receipt_id,
-                                        elapsed_ms = receipt_started.elapsed().as_millis() as u64,
-                                        outcome = ?outcome,
-                                        "steer receipt resolved"
-                                    );
-                                    resolve_steer_receipt(state, notifications, turn_finished, pending, outcome).await;
-                                }
-                                Err(_) => {
+                            if let Ok(outcome) = timeout(STEER_RECEIPT_TIMEOUT, &mut receipt).await {
+                                let outcome =
+                                    outcome.unwrap_or(SteerOutcome::Rejected { reason: SteerRejection::Superseded });
+                                tracing::debug!(
+                                    target: "vtcode.desktop",
+                                    session_id = %pending.session_id,
+                                    turn_id = %pending.turn_id,
+                                    receipt_id = %pending.receipt_id,
+                                    elapsed_ms = receipt_started.elapsed().as_millis() as u64,
+                                    outcome = ?outcome,
+                                    "steer receipt resolved"
+                                );
+                                resolve_steer_receipt(state, notifications, turn_finished, pending, outcome).await;
+                            } else {
+                                tracing::warn!(
+                                    target: "vtcode.desktop",
+                                    session_id = %pending.session_id,
+                                    turn_id = %pending.turn_id,
+                                    receipt_id = %pending.receipt_id,
+                                    elapsed_ms = receipt_started.elapsed().as_millis() as u64,
+                                    "steer receipt lease expired; releasing queue reservation"
+                                );
+                                let late = pending.clone();
+                                resolve_steer_receipt(
+                                    state.clone(),
+                                    notifications.clone(),
+                                    turn_finished.clone(),
+                                    pending,
+                                    SteerOutcome::Rejected { reason: SteerRejection::Superseded },
+                                )
+                                .await;
+                                if matches!(receipt.await, Ok(SteerOutcome::Accepted { .. })) {
                                     tracing::warn!(
                                         target: "vtcode.desktop",
-                                        session_id = %pending.session_id,
-                                        turn_id = %pending.turn_id,
-                                        receipt_id = %pending.receipt_id,
-                                        elapsed_ms = receipt_started.elapsed().as_millis() as u64,
-                                        "steer receipt lease expired; releasing queue reservation"
+                                        session_id = %late.session_id,
+                                        turn_id = %late.turn_id,
+                                        receipt_id = %late.receipt_id,
+                                        "steer admitted after receipt lease expiry; consuming queued row"
                                     );
-                                    let late = pending.clone();
-                                    resolve_steer_receipt(
-                                        state.clone(),
-                                        notifications.clone(),
-                                        turn_finished.clone(),
-                                        pending,
-                                        SteerOutcome::Rejected { reason: SteerRejection::Superseded },
-                                    )
-                                    .await;
-                                    if matches!(receipt.await, Ok(SteerOutcome::Accepted { .. })) {
-                                        tracing::warn!(
-                                            target: "vtcode.desktop",
-                                            session_id = %late.session_id,
-                                            turn_id = %late.turn_id,
-                                            receipt_id = %late.receipt_id,
-                                            "steer admitted after receipt lease expiry; consuming queued row"
-                                        );
-                                        consume_late_steer_row(&state, &notifications, &turn_finished, &late).await;
-                                    }
+                                    consume_late_steer_row(&state, &notifications, &turn_finished, &late).await;
                                 }
                             }
                         });

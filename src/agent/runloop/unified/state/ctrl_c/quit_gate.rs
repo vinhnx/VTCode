@@ -139,21 +139,4 @@ impl CtrlCState {
     pub(crate) fn is_quit_dialog_open(&self) -> bool {
         self.quit_dialog_open.load(Ordering::SeqCst)
     }
-
-    /// Whether a text-mode quit warning was already shown this session.
-    /// Sticky on purpose: the warning clears the pending intent (so
-    /// queued work keeps flowing), and the next quit intent commits.
-    pub(crate) fn quit_text_ever_warned(&self) -> bool {
-        self.quit_text_warned_generation.load(Ordering::SeqCst) != 0
-    }
-
-    /// Clear the text-mode warning memory once an idle assessment
-    /// passes, so a later work episode warns again before committing.
-    pub(crate) fn clear_quit_text_warned(&self) {
-        self.quit_text_warned_generation.store(0, Ordering::SeqCst);
-    }
-
-    pub(crate) fn mark_quit_text_warned(&self, generation: u64) {
-        self.quit_text_warned_generation.store(generation, Ordering::SeqCst);
-    }
 }

@@ -13,12 +13,12 @@ async fn malformed_tool_calls_trip_preflight_circuit_at_configured_cap() {
         ))
     };
     let max_failures = {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         max_consecutive_blocked_tool_calls_per_turn(&ctx)
     };
 
     for failure in 1..max_failures {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -30,7 +30,7 @@ async fn malformed_tool_calls_trip_preflight_circuit_at_configured_cap() {
         assert!(outcome.is_none(), "failure {failure} should remain recoverable");
     }
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -82,7 +82,7 @@ async fn unrelated_admitted_tool_call_preserves_preflight_circuit_streak() {
     };
 
     for _ in 0..2 {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -99,7 +99,7 @@ async fn unrelated_admitted_tool_call_preserves_preflight_circuit_streak() {
     let valid_file = backing.sample_file.clone();
     let valid_args = json!({"path": valid_file.to_string_lossy()});
     cache_tool_permission(&mut backing, tool_names::READ_FILE, &valid_args, PermissionGrant::Permanent).await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -113,12 +113,12 @@ async fn unrelated_admitted_tool_call_preserves_preflight_circuit_streak() {
     );
 
     let max_failures = {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         max_consecutive_blocked_tool_calls_per_turn(&ctx)
     };
     assert_eq!(backing.harness_state.consecutive_preflight_failures, 2);
     for failure in 3..max_failures {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -132,7 +132,7 @@ async fn unrelated_admitted_tool_call_preserves_preflight_circuit_streak() {
             "failure {failure} should remain recoverable"
         );
     }
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -161,12 +161,12 @@ async fn batched_preflight_failures_trip_the_same_circuit() {
         ))
     };
     let max_failures = {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         max_consecutive_blocked_tool_calls_per_turn(&ctx)
     };
 
     for _ in 0..max_failures {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.full_auto = true;
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
@@ -195,7 +195,7 @@ async fn preflight_circuit_drains_remaining_batch_tool_responses() {
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
     let max_failures = {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         max_consecutive_blocked_tool_calls_per_turn(&ctx)
     };
     let mut tool_calls = Vec::with_capacity(max_failures + 2);
@@ -216,7 +216,7 @@ async fn preflight_circuit_drains_remaining_batch_tool_responses() {
     }
     let expected_ids = tool_calls.iter().map(|call| call.call_id().to_string()).collect::<Vec<_>>();
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.full_auto = true;
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
@@ -280,7 +280,7 @@ async fn prose_blob_tool_names_do_not_trip_circuit_or_skip_valid_siblings() {
     ];
     let expected_ids = tool_calls.iter().map(|call| call.call_id().to_string()).collect::<Vec<_>>();
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.full_auto = true;
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
@@ -355,8 +355,8 @@ async fn cleared_history_stub_echo_is_bounded_by_preflight_circuit() {
     let mut config = vtcode_core::config::VTCodeConfig::default();
     config.tools.max_consecutive_blocked_tool_calls_per_turn = 3;
     for index in 0..3 {
-        let mut ctx = backing.turn_processing_context();
-        ctx.vt_cfg = Some(&config);
+        let mut ctx = backing.turn_context();
+        *ctx.vt_cfg = Some(config.clone());
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -367,7 +367,7 @@ async fn cleared_history_stub_echo_is_bounded_by_preflight_circuit() {
             .expect("cleared echo should be recoverable");
         assert_eq!(outcome.is_some(), index == 2, "the third invalid call must arm recovery");
     }
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     assert_eq!(
         ctx.harness_state.consecutive_preflight_failures, 3,
         "cleared echoes count toward the preflight streak"
@@ -386,7 +386,7 @@ async fn cleared_history_stub_echo_is_bounded_by_preflight_circuit() {
     let mut tracker_backing = TestContextBacking::new().await;
     let mut tracker_attempts = LoopTracker::new();
     let mut tracker_files = BTreeSet::new();
-    let mut tracker_ctx = tracker_backing.turn_processing_context();
+    let mut tracker_ctx = tracker_backing.turn_context();
     let mut tracker_outcome_ctx = ToolOutcomeContext {
         ctx: &mut tracker_ctx,
         repeated_tool_attempts: &mut tracker_attempts,
@@ -424,7 +424,7 @@ async fn exec_command_missing_command_correction_names_cmd_contract() {
     let mut backing = TestContextBacking::new().await;
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -472,7 +472,7 @@ async fn preflight_circuit_does_not_block_approved_plan_execution() {
         ))
     };
     let max_failures = {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         max_consecutive_blocked_tool_calls_per_turn(&ctx)
     };
 
@@ -482,7 +482,7 @@ async fn preflight_circuit_does_not_block_approved_plan_execution() {
     assert!(backing.harness_state.is_approved_plan_execution());
 
     for failure in 1..max_failures {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -494,7 +494,7 @@ async fn preflight_circuit_does_not_block_approved_plan_execution() {
         assert!(outcome.is_none(), "failure {failure} should remain recoverable");
     }
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     // Re-assert the approved-plan flag survived into the turn context.
     assert!(ctx.harness_state.is_approved_plan_execution());
     let mut outcome_ctx = ToolOutcomeContext {
@@ -526,7 +526,7 @@ async fn flush_preflight_circuit_recovery_is_idempotent_and_arms_tool_free_mode(
     // The flush must be safe to call multiple times (dispatch calls it at
     // several exit points) and must arm request-only tool-free recovery once.
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     // Arming without flushing must not push the directive.
     ctx.harness_state.arm_preflight_circuit_recovery();
@@ -603,7 +603,7 @@ fn policy_preflight_feedback_does_not_recommend_json_repair() {
 async fn planning_preflight_recovery_requires_plan_artifact() {
     let mut backing = TestContextBacking::new().await;
     backing.tool_registry.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state.arm_preflight_circuit_recovery();
 
     flush_preflight_circuit_recovery(&mut ctx);
@@ -616,57 +616,6 @@ async fn planning_preflight_recovery_requires_plan_artifact() {
 }
 
 #[tokio::test]
-async fn unified_validation_ignores_preseeded_legacy_loop_detector_state() {
-    let mut backing = TestContextBacking::new().await;
-    backing.select_build_primary_agent();
-    let valid_file = backing.sample_file.clone();
-    let valid_args = json!({"path": valid_file.to_string_lossy()});
-    cache_tool_permission(&mut backing, tool_names::READ_FILE, &valid_args, PermissionGrant::Permanent).await;
-
-    backing.autonomous_executor.set_loop_limit(tool_names::READ_FILE, 2);
-    let seeded_args = json!({"path": valid_file.to_string_lossy()});
-    assert!(
-        backing
-            .autonomous_executor
-            .record_tool_call(tool_names::READ_FILE, &seeded_args)
-            .is_none()
-    );
-    let _ = backing
-        .autonomous_executor
-        .record_tool_call(tool_names::READ_FILE, &seeded_args);
-    let warning = backing
-        .autonomous_executor
-        .record_tool_call(tool_names::READ_FILE, &seeded_args);
-    assert!(warning.is_some());
-    assert!(backing.autonomous_executor.is_hard_limit_exceeded(tool_names::READ_FILE));
-
-    let mut repeated_tool_attempts = LoopTracker::new();
-    let mut turn_modified_files = BTreeSet::new();
-    let mut tp_ctx = backing.turn_processing_context();
-    let mut outcome_ctx = ToolOutcomeContext {
-        ctx: &mut tp_ctx,
-        repeated_tool_attempts: &mut repeated_tool_attempts,
-        turn_modified_files: &mut turn_modified_files,
-    };
-
-    let outcome =
-        handle_single_tool_call(&mut outcome_ctx, "legacy_detector_seeded", tool_names::READ_FILE, valid_args)
-            .await
-            .expect("unified validation should ignore legacy detector state");
-
-    assert!(outcome.is_none());
-    assert_eq!(outcome_ctx.ctx.harness_state.tool_calls, 1);
-    assert!(
-        !outcome_ctx
-            .ctx
-            .working_history
-            .iter()
-            .any(|message| { message.content.as_text().contains("Loop detector stopped repeated") })
-    );
-    assert!(backing.autonomous_executor.is_hard_limit_exceeded(tool_names::READ_FILE));
-}
-
-#[tokio::test]
 async fn active_primary_agent_policy_blocks_hallucinated_denied_tool_call() {
     let mut backing = TestContextBacking::new().await;
     let mut spec = test_primary_agent_spec("reader");
@@ -676,7 +625,7 @@ async fn active_primary_agent_policy_blocks_hallucinated_denied_tool_call() {
 
     let valid_file = backing.sample_file.clone();
     let args = json!({"path": valid_file.to_string_lossy()});
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let result = validate_tool_call(&mut ctx, "denied_read", tool_names::READ_FILE, &args)
         .await
@@ -695,7 +644,7 @@ async fn active_primary_agent_policy_blocks_hallucinated_denied_tool_call() {
 async fn invalid_preflight_arguments_do_not_trip_blocked_tool_guard() {
     let mut backing = TestContextBacking::new().await;
     backing.tool_registry.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let result = validate_tool_call(
         &mut ctx,

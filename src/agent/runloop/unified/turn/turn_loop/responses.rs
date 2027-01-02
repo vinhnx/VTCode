@@ -4,10 +4,10 @@
 //! reason and directive constants. Extracted from the `turn_loop.rs` root; main
 //! loop policy stays there. Covered by `turn_loop/tests/`.
 
-use super::TurnLoopContext;
 use super::post_tool_recovery::POST_TOOL_CONTEXT_COMPACTION_FAILED_REASON;
 use crate::agent::runloop::unified::run_loop_context::HarnessTurnState;
 use crate::agent::runloop::unified::run_loop_context::budget_exhaustion_cause;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::context::TurnLoopResult;
 use anyhow::Result;
 use vtcode_core::core::agent::refusal;
@@ -259,7 +259,7 @@ pub(super) fn promote_latest_commentary_to_final(history: &mut [uni::Message], t
     true
 }
 
-fn publish_final_assistant_response(ctx: &mut TurnLoopContext<'_>, text: &str) -> Result<bool> {
+fn publish_final_assistant_response(ctx: &mut TurnContext<'_>, text: &str) -> Result<bool> {
     if text.trim().is_empty() {
         return Ok(false);
     }
@@ -330,20 +330,19 @@ fn reason_clause(reason: &str) -> String {
 }
 
 pub(super) fn ensure_blocked_turn_response(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
+    ctx: &mut TurnContext<'_>,
     turn_history_start_len: usize,
     reason: &str,
 ) -> Result<()> {
     if ctx.harness_state.turn_refused() {
         return publish_refusal_notice(ctx, reason);
     }
-    let existing_final = latest_final_assistant_response(working_history, turn_history_start_len);
+    let existing_final = latest_final_assistant_response(ctx.working_history, turn_history_start_len);
     let generated_fallback = existing_final.is_none();
     let final_text = existing_final.unwrap_or_else(|| format_blocked_turn_final_response(reason));
     if generated_fallback {
         ctx.harness_state.mark_final_response_fallback();
-        working_history
+        ctx.working_history
             .push(uni::Message::assistant(final_text.clone()).with_phase(Some(uni::AssistantPhase::FinalAnswer)));
     }
     if generated_fallback && ctx.harness_state.final_response_event_emitted() {
@@ -368,7 +367,7 @@ pub(super) fn ensure_blocked_turn_response(
 /// the outcome. The notice goes to the transcript and the harness event
 /// stream only. It is not appended to `working_history`, because the session
 /// loop rolls the refused turn out of model-visible history.
-fn publish_refusal_notice(ctx: &mut TurnLoopContext<'_>, reason: &str) -> Result<()> {
+fn publish_refusal_notice(ctx: &mut TurnContext<'_>, reason: &str) -> Result<()> {
     let notice = format_blocked_turn_final_response(reason);
     ctx.harness_state.mark_final_response_fallback();
     ctx.renderer.line(MessageStyle::Response, &notice)?;
@@ -400,13 +399,9 @@ fn publish_refusal_notice(ctx: &mut TurnLoopContext<'_>, reason: &str) -> Result
 /// ending with `COMPLETED_TURN_FALLBACK_REASON`). Unpublished valid answers
 /// are still caught by the outer `!rendered || !event_emitted` guard with the
 /// distinct `NO_RESPONSE` reason.
-pub(super) fn ensure_completed_turn_response(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
-    turn_history_start_len: usize,
-) -> Result<bool> {
+pub(super) fn ensure_completed_turn_response(ctx: &mut TurnContext<'_>, turn_history_start_len: usize) -> Result<bool> {
     let mut response_was_fallback = ctx.harness_state.final_response_was_fallback();
-    let final_text = latest_final_assistant_response(working_history, turn_history_start_len);
+    let final_text = latest_final_assistant_response(ctx.working_history, turn_history_start_len);
 
     let mut final_text = if let Some(final_text) = final_text {
         final_text
@@ -419,7 +414,7 @@ pub(super) fn ensure_completed_turn_response(
         } else {
             COMPLETED_TURN_FALLBACK_RESPONSE.to_string()
         };
-        working_history
+        ctx.working_history
             .push(uni::Message::assistant(fallback.clone()).with_phase(Some(uni::AssistantPhase::FinalAnswer)));
         fallback
     };
@@ -446,7 +441,8 @@ pub(super) fn ensure_completed_turn_response(
         } else {
             format!("{notice}\n\n{retained_text}")
         };
-        if let Some(message) = working_history
+        if let Some(message) = ctx
+            .working_history
             .get_mut(turn_history_start_len..)
             .unwrap_or_default()
             .iter_mut()

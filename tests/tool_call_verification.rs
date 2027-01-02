@@ -18,8 +18,7 @@ use vtcode_core::llm::{
 
 #[test]
 fn test_openai_tool_call_format() {
-    let provider =
-        create_provider_for_model(models::GPT_OSS_20B, "test_key".to_string(), None, None).expect("openai provider");
+    let provider = create_provider_for_model(models::GPT_OSS_20B, "test_key".to_string()).expect("openai provider");
 
     // Test tool definition
     let tool = ToolDefinition::function(
@@ -248,8 +247,7 @@ fn test_gemini_tool_call_format() {
 #[test]
 fn test_all_providers_tool_validation() {
     let gemini = GeminiProvider::new("test_key".to_string());
-    let openai =
-        create_provider_for_model(models::GPT_OSS_20B, "test_key".to_string(), None, None).expect("openai provider");
+    let openai = create_provider_for_model(models::GPT_OSS_20B, "test_key".to_string()).expect("openai provider");
     let anthropic = AnthropicProvider::new("test_key".to_string());
     let openrouter = OpenRouterProvider::new("test_key".to_string());
     let ollama = OllamaProvider::from_config(None, None, None, None, None, None, None);

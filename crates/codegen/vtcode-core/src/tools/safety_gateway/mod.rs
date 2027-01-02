@@ -1,749 +1,168 @@
-//! Unified Safety Gateway
-//!
-//! Consolidates all safety checking mechanisms into a single gateway:
-//! - Rate limiting (from runloop's tool_call_safety)
-//! - Destructive tool detection
-//! - Command policy enforcement
-//! - Planning workflow restrictions
-//!
-//! This provides consistent safety decisions across all tool execution paths.
+//! The single safety decision point for tool calls: dotfile protection, risk
+//! scoring, the destructive-tool gate, and short-window rate limits.
 
 mod file_targets;
-#[cfg(test)]
-use file_targets::patch_file_access_targets;
-use file_targets::{command_text_for_tool, file_access_targets, proposed_changes_preview};
+mod rate_window;
 
-use hashbrown::HashSet;
-use parking_lot::{Mutex, RwLock};
-use std::future::Future;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::fmt;
+use std::time::Instant;
 
-use serde::{Deserialize, Serialize};
+use parking_lot::Mutex;
 use serde_json::Value;
-use thiserror::Error;
 
-use crate::config::CommandsConfig;
-use crate::config::constants::tools;
-use crate::dotfile_protection::{AccessContext, AccessType, DotfileGuardian, ProtectionDecision, get_global_guardian};
-use crate::tools::apply_patch::{Patch, PatchOperation, decode_apply_patch_input};
-use crate::tools::command_policy::CommandPolicyEvaluator;
+use crate::dotfile_protection::{AccessRequest, DotfileGuardian, get_global_guardian};
 use crate::tools::invocation::ToolInvocationId;
-use crate::tools::rate_limit_config::{tool_calls_per_minute_from_env, tool_calls_per_second_from_env};
-use crate::tools::registry::{RiskLevel, ToolRiskContext, ToolRiskScorer, ToolSource, WorkspaceTrust};
-use crate::tools::tool_intent::{
-    ToolIntent, action_qualified_policy_name, classify_tool_intent, command_session_action_in,
-    command_session_action_is, file_operation_action_is,
-};
+use crate::tools::registry::{RiskLevel, ToolSource, calculate_risk};
+use crate::tools::tool_intent::{ToolIntent, action_qualified_policy_name, classify_tool_intent};
+use file_targets::{command_text_for_tool, file_access_targets, proposed_changes_preview};
+use rate_window::RateWindows;
 
-/// Trust level used by the safety gateway for approval bypass decisions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SafetyTrustLevel {
-    Untrusted,
-    #[default]
-    Standard,
-    Elevated,
-    Full,
-}
+pub use rate_window::{RateLimitExceeded, RateWindow};
 
-impl SafetyTrustLevel {
-    #[inline]
-    #[must_use]
-    pub const fn can_bypass_approval(self) -> bool {
-        matches!(self, Self::Elevated | Self::Full)
-    }
-}
-
-/// Minimal execution context required for safety decisions.
-#[derive(Debug, Clone)]
-pub struct SafetyContext {
-    pub session_id: String,
-    pub trust_level: SafetyTrustLevel,
-}
-
-impl SafetyContext {
-    #[must_use]
-    pub fn new(session_id: impl Into<String>) -> Self {
-        Self {
-            session_id: session_id.into(),
-            trust_level: SafetyTrustLevel::default(),
-        }
-    }
-}
-
-/// Safety decision for a tool invocation
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Safety decision for one tool call.
+#[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use = "safety decisions must be enforced before execution"]
 pub enum SafetyDecision {
-    /// Tool execution is allowed without user approval
     Allow,
-    /// Tool execution is denied with a reason
-    Deny(String),
-    /// Tool execution requires user approval with justification
+    /// The user must approve first; carries the text to show them.
     NeedsApproval(String),
+    Deny(SafetyDenial),
 }
 
-impl SafetyDecision {
-    /// Whether execution can proceed (Allow only)
-    #[inline]
-    #[must_use]
-    pub fn is_allowed(&self) -> bool {
-        matches!(self, SafetyDecision::Allow)
-    }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SafetyDenial {
+    /// The dotfile guardian could not decide, so the call fails closed.
+    DotfileCheckFailed(String),
+    RateLimited(RateLimitExceeded),
+}
 
-    /// Whether execution is blocked (Deny)
-    #[inline]
-    #[must_use]
-    pub fn is_denied(&self) -> bool {
-        matches!(self, SafetyDecision::Deny(_))
-    }
-
-    /// Whether user approval is needed
-    #[inline]
-    pub fn needs_approval(&self) -> bool {
-        matches!(self, SafetyDecision::NeedsApproval(_))
-    }
-
-    /// Get the reason/justification if present
-    pub fn reason(&self) -> Option<&str> {
+impl fmt::Display for SafetyDenial {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SafetyDecision::Allow => None,
-            SafetyDecision::Deny(reason) | SafetyDecision::NeedsApproval(reason) => Some(reason),
+            Self::DotfileCheckFailed(error) => write!(f, "Dotfile protection check failed: {error}"),
+            Self::RateLimited(exceeded) => exceeded.fmt(f),
         }
     }
 }
 
-/// Errors from safety checks
-#[derive(Debug, Error, Clone)]
-pub enum SafetyError {
-    #[error("Rate limit exceeded: {current} calls in {window} (max: {max})")]
-    RateLimitExceeded {
-        current: usize,
-        max: usize,
-        window: &'static str,
-    },
-    #[error("Planning workflow violation: {0}")]
-    PlanningPolicyViolation(String),
-    #[error("Command policy denied: {0}")]
-    CommandPolicyDenied(String),
-    #[error("Dotfile protection violation: {0}")]
-    DotfileProtectionViolation(String),
-}
-
-/// Result of a safety check with optional retry hint metadata.
-#[derive(Debug, Clone)]
-pub struct SafetyCheckResult {
-    /// Final decision for this invocation.
-    pub decision: SafetyDecision,
-    /// Suggested delay before retrying if the decision is a rate-limit denial.
-    pub retry_after: Option<Duration>,
-    /// Structured error when denial is produced by a safety limit.
-    pub violation: Option<SafetyError>,
-}
-
-impl SafetyCheckResult {
-    /// How long to wait for a free slot when only the one-second window is
-    /// full, or `None` for any other outcome. Never zero, so a caller that
-    /// waits and checks again always makes progress.
-    pub(crate) fn pacing_delay(&self) -> Option<Duration> {
-        match self.violation {
-            Some(SafetyError::RateLimitExceeded { window: "1s", .. }) => {
-                self.retry_after.map(|delay| delay.max(Duration::from_millis(1)))
-            }
-            _ => None,
-        }
-    }
-}
-
-/// Configuration for the safety gateway
-#[derive(Debug, Clone)]
-pub struct SafetyGatewayConfig {
-    /// Rate limit: calls per second
-    pub rate_limit_per_second: usize,
-    /// Rate limit: calls per minute (optional burst protection)
-    pub rate_limit_per_minute: Option<usize>,
-    /// Whether planning workflow is active (read-only)
-    pub planning_active: bool,
-    /// Workspace trust level
-    pub workspace_trust: WorkspaceTrust,
-    /// Risk threshold for requiring approval
-    pub approval_risk_threshold: RiskLevel,
-    /// Enforce short-window rate limiting (per-second/per-minute).
-    pub enforce_rate_limits: bool,
-    /// Whether local reads take slots in the one-second window. They always
-    /// count toward the per-minute limit.
-    pub pace_local_reads: bool,
-}
-
-impl Default for SafetyGatewayConfig {
-    fn default() -> Self {
-        let rate_limit_per_second = tool_calls_per_second_from_env().unwrap_or(5);
-
-        Self {
-            rate_limit_per_second,
-            rate_limit_per_minute: tool_calls_per_minute_from_env(),
-            planning_active: false,
-            workspace_trust: WorkspaceTrust::Trusted,
-            approval_risk_threshold: RiskLevel::Medium,
-            enforce_rate_limits: true,
-            pace_local_reads: true,
-        }
-    }
-}
-
-/// Rate limiter state (shared across async contexts)
-#[derive(Debug, Default)]
-struct RateLimiterState {
-    calls_per_second: std::collections::VecDeque<Instant>,
-    calls_per_minute: std::collections::VecDeque<Instant>,
-}
-
-/// Unified Safety Gateway
-///
-/// Consolidates rate limiting, destructive tool detection, command policy
-/// enforcement, planning workflow restrictions, and dotfile protection into a single
-/// safety decision point.
+#[derive(Default)]
 pub struct SafetyGateway {
-    /// Configuration
-    config: RwLock<SafetyGatewayConfig>,
-    /// Command policy evaluator (optional, for shell commands)
-    command_policy: Option<CommandPolicyEvaluator>,
-    /// Rate limiter state
-    rate_state: Mutex<RateLimiterState>,
-    /// Preapproved tools for this session
-    preapproved: Mutex<HashSet<String>>,
-    /// Dotfile guardian for protected file access
-    dotfile_guardian: Option<Arc<DotfileGuardian>>,
+    rate_windows: Mutex<RateWindows>,
 }
 
 impl SafetyGateway {
-    /// Create a new safety gateway with default configuration
-    pub fn new() -> Self {
-        Self::with_config(SafetyGatewayConfig::default())
-    }
-
-    /// Create a new safety gateway with custom configuration
-    pub fn with_config(config: SafetyGatewayConfig) -> Self {
-        Self {
-            config: RwLock::new(config),
-            command_policy: None,
-            rate_state: Mutex::new(RateLimiterState::default()),
-            preapproved: Mutex::new(HashSet::new()),
-            dotfile_guardian: None,
-        }
-    }
-
-    /// Set the dotfile guardian for protected file access
-    pub fn with_dotfile_guardian(mut self, guardian: Arc<DotfileGuardian>) -> Self {
-        self.dotfile_guardian = Some(guardian);
-        self
-    }
-
-    /// Set the command policy evaluator for shell command checks
-    pub fn with_command_policy(mut self, policy: CommandPolicyEvaluator) -> Self {
-        self.command_policy = Some(policy);
-        self
-    }
-
-    /// Create from commands config
-    pub fn with_commands_config(mut self, config: &CommandsConfig) -> Self {
-        self.command_policy = Some(CommandPolicyEvaluator::from_config(config));
-        self
-    }
-
-    /// Enable or disable planning workflow
-    pub fn set_planning_workflow(&self, active: bool) {
-        self.config.write().planning_active = active;
-    }
-
-    /// Update rate-limiter thresholds.
-    pub fn set_rate_limits(&self, rate_limit_per_second: usize, rate_limit_per_minute: Option<usize>) {
-        let mut config = self.config.write();
-        if rate_limit_per_second > 0 {
-            config.rate_limit_per_second = rate_limit_per_second;
-        }
-        config.rate_limit_per_minute = rate_limit_per_minute.filter(|v| *v > 0);
+    /// Update rate-limiter thresholds. A zero limit keeps the per-second limit
+    /// and removes the per-minute one.
+    pub fn set_rate_limits(&self, per_second: usize, per_minute: Option<usize>) {
+        self.rate_windows.lock().set_limits(per_second, per_minute);
     }
 
     /// Enable or disable rate-limit enforcement while preserving counters.
     pub fn set_rate_limit_enforcement(&self, enabled: bool) {
-        self.config.write().enforce_rate_limits = enabled;
+        self.rate_windows.lock().enforced = enabled;
     }
 
     /// Choose whether local reads take slots in the one-second window.
-    pub fn set_local_read_pacing(&self, enabled: bool) {
-        self.config.write().pace_local_reads = enabled;
+    pub(crate) fn set_local_read_pacing(&self, enabled: bool) {
+        self.rate_windows.lock().pace_local_reads = enabled;
     }
 
-    /// Whether a call takes a slot in the one-second window. Only the named
-    /// built-in reads can be exempt: commands, network reads, MCP tools, and
-    /// anything unknown stay paced.
-    fn takes_burst_slot(&self, tool_name: &str) -> bool {
-        self.config.read().pace_local_reads
-            || !matches!(tool_name, tools::READ_FILE | tools::LIST_FILES | tools::CODE_SEARCH)
-    }
-
-    /// Reset rate-limiter windows (call at start of new turn)
+    /// Reset the rate-limiter windows; call at the start of a turn.
     pub fn start_turn(&self) {
-        let mut state = self.rate_state.lock();
-        state.calls_per_second.clear();
-        state.calls_per_minute.clear();
+        self.rate_windows.lock().clear();
     }
 
-    /// Reset all transient rate-limiter state for a newly reconstructed
-    /// execution context.
-    pub fn reset_for_fresh_execution(&self) {
-        self.start_turn();
-    }
-
-    /// Preapprove a tool for this session
-    pub fn preapprove(&self, tool_name: &str) {
-        let mut preapproved = self.preapproved.lock();
-        preapproved.insert(tool_name.to_string());
-    }
-
-    /// Check if a tool is preapproved
-    pub fn is_preapproved(&self, tool_name: &str) -> bool {
-        let preapproved = self.preapproved.lock();
-        preapproved.contains(tool_name)
-    }
-
-    /// Main entry point: check safety for a tool invocation.
-    ///
-    /// Returns a [`SafetyDecision`] indicating whether execution can proceed.
-    /// Inline-delegating wrapper that returns the inner future directly to
-    /// avoid an extra coroutine state machine (audit section 16).
-    pub fn check_safety<'a>(
-        &'a self,
-        ctx: &'a SafetyContext,
-        tool_name: &'a str,
-        args: &'a Value,
-    ) -> impl Future<Output = SafetyDecision> + 'a {
-        self.check_safety_with_id(ctx, tool_name, args, None)
-    }
-
-    /// Check safety with explicit invocation ID for correlation
-    pub async fn check_safety_with_id(
+    /// Check one call and reserve its rate-limit slot under one lock.
+    pub async fn check_and_record(
         &self,
-        ctx: &SafetyContext,
-        tool_name: &str,
-        args: &Value,
-        invocation_id: Option<ToolInvocationId>,
-    ) -> SafetyDecision {
-        let inv_id = invocation_id.map(|id| id.short()).unwrap_or_else(|| "unknown".to_string());
-
-        tracing::trace!(
-            invocation_id = %inv_id,
-            tool = %tool_name,
-            "SafetyGateway: checking safety"
-        );
-
-        if let Err(err) = self.check_rate_limits(self.takes_burst_slot(tool_name)) {
-            tracing::warn!(
-                invocation_id = %inv_id,
-                error = %err,
-                "SafetyGateway: rate limit exceeded"
-            );
-            return SafetyDecision::Deny(err.to_string());
-        }
-
-        self.evaluate_non_rate_decision(ctx, tool_name, args, &inv_id).await
-    }
-
-    /// Check safety and atomically reserve a rate-limit slot on success.
-    ///
-    /// This avoids split check/record races by validating rate limits and recording
-    /// execution under a single lock acquisition.
-    pub async fn check_and_record(&self, ctx: &SafetyContext, tool_name: &str, args: &Value) -> SafetyCheckResult {
-        self.check_and_record_with_id(ctx, tool_name, args, None).await
-    }
-
-    /// Check safety with correlation ID and atomically reserve a rate-limit slot.
-    pub async fn check_and_record_with_id(
-        &self,
-        ctx: &SafetyContext,
-        tool_name: &str,
-        args: &Value,
-        invocation_id: Option<ToolInvocationId>,
-    ) -> SafetyCheckResult {
-        let inv_id = invocation_id.map(|id| id.short()).unwrap_or_else(|| "unknown".to_string());
-        tracing::trace!(
-            invocation_id = %inv_id,
-            tool = %tool_name,
-            "SafetyGateway: checking and recording safety"
-        );
-
-        let decision = self.evaluate_non_rate_decision(ctx, tool_name, args, &inv_id).await;
-
-        if decision.is_denied() {
-            return SafetyCheckResult { decision, retry_after: None, violation: None };
-        }
-
-        let takes_burst_slot = self.takes_burst_slot(tool_name);
-        let now = Instant::now();
-        let mut state = self.rate_state.lock();
-        match self.check_rate_limits_locked(&mut state, now, takes_burst_slot) {
-            Ok(()) => {
-                self.record_execution_locked(&mut state, now, takes_burst_slot);
-                SafetyCheckResult { decision, retry_after: None, violation: None }
-            }
-            Err(err) => {
-                tracing::debug!(
-                    invocation_id = %inv_id,
-                    error = %err,
-                    "SafetyGateway: rate limit exceeded during atomic reservation"
-                );
-                SafetyCheckResult {
-                    decision: SafetyDecision::Deny(err.to_string()),
-                    retry_after: self.retry_after_for_violation(&err, &state, now),
-                    violation: Some(err),
-                }
-            }
-        }
-    }
-
-    async fn evaluate_non_rate_decision(
-        &self,
-        ctx: &SafetyContext,
-        tool_name: &str,
-        args: &Value,
-        inv_id: &str,
-    ) -> SafetyDecision {
-        // Extract the command text once: the policy check, the risk context,
-        // and the approval justification all read the same value, and each
-        // extraction re-parses the command payload (shell_words split plus
-        // action re-derivation).
-        let command = command_text_for_tool(tool_name, args);
-
-        if let Some(decision) = self.check_dotfile_protection(tool_name, args, &ctx.session_id).await {
-            tracing::info!(
-                invocation_id = %inv_id,
-                tool = %tool_name,
-                "SafetyGateway: dotfile protection triggered"
-            );
-            return decision;
-        }
-
-        if let Some(ref policy) = self.command_policy
-            && let Some(command) = command.as_deref()
-            && !policy.allows_text(command)
-        {
-            let reason = format!("Command '{command}' blocked by policy");
-            tracing::info!(
-                invocation_id = %inv_id,
-                command = %command,
-                "SafetyGateway: command policy denied"
-            );
-            return SafetyDecision::Deny(reason);
-        }
-
-        if self.is_preapproved(tool_name) {
-            tracing::trace!(
-                invocation_id = %inv_id,
-                tool = %tool_name,
-                "SafetyGateway: tool preapproved"
-            );
-            return SafetyDecision::Allow;
-        }
-
-        if ctx.trust_level.can_bypass_approval() {
-            tracing::trace!(
-                invocation_id = %inv_id,
-                tool = %tool_name,
-                trust_level = ?ctx.trust_level,
-                "SafetyGateway: trust level allows bypass"
-            );
-            return SafetyDecision::Allow;
-        }
-
-        // Classify once for the risk context, the justification, and the
-        // destructive gate below: all three read the same tool name and args,
-        // and each re-classification re-parses command payloads.
-        let intent = classify_tool_intent(tool_name, args);
-        let command = command.as_deref();
-        let risk_ctx = self.build_risk_context(tool_name, args, &intent, command);
-        let risk_level = ToolRiskScorer::calculate_risk(&risk_ctx);
-
-        if ToolRiskScorer::requires_justification(risk_level, self.config.read().approval_risk_threshold) {
-            let justification = self.build_approval_justification(tool_name, &risk_level, args, &intent, command);
-            tracing::info!(
-                invocation_id = %inv_id,
-                tool = %tool_name,
-                risk = %risk_level,
-                "SafetyGateway: requires approval"
-            );
-            return SafetyDecision::NeedsApproval(justification);
-        }
-
-        if intent.destructive {
-            let justification = format!("Tool '{tool_name}' is destructive and may modify files or execute commands.");
-            tracing::info!(
-                invocation_id = %inv_id,
-                tool = %tool_name,
-                "SafetyGateway: destructive tool requires approval"
-            );
-            return SafetyDecision::NeedsApproval(justification);
-        }
-
-        SafetyDecision::Allow
-    }
-
-    /// Record that a tool call was executed (for rate limiting)
-    pub fn record_execution(&self) {
-        let mut state = self.rate_state.lock();
-        self.record_execution_locked(&mut state, Instant::now(), true);
-    }
-
-    /// Check rate limits without recording
-    fn check_rate_limits(&self, takes_burst_slot: bool) -> Result<(), SafetyError> {
-        let mut state = self.rate_state.lock();
-        self.check_rate_limits_locked(&mut state, Instant::now(), takes_burst_slot)
-    }
-
-    fn check_rate_limits_locked(
-        &self,
-        state: &mut RateLimiterState,
-        now: Instant,
-        takes_burst_slot: bool,
-    ) -> Result<(), SafetyError> {
-        let config = self.config.read();
-        self.prune_rate_windows(state, now);
-
-        if config.enforce_rate_limits {
-            if takes_burst_slot && state.calls_per_second.len() >= config.rate_limit_per_second {
-                return Err(SafetyError::RateLimitExceeded {
-                    current: state.calls_per_second.len(),
-                    max: config.rate_limit_per_second,
-                    window: "1s",
-                });
-            }
-
-            if let Some(limit) = config.rate_limit_per_minute
-                && state.calls_per_minute.len() >= limit
-            {
-                return Err(SafetyError::RateLimitExceeded {
-                    current: state.calls_per_minute.len(),
-                    max: limit,
-                    window: "60s",
-                });
-            }
-        }
-
-        Ok(())
-    }
-
-    fn record_execution_locked(&self, state: &mut RateLimiterState, now: Instant, takes_burst_slot: bool) {
-        if takes_burst_slot {
-            state.calls_per_second.push_back(now);
-        }
-        state.calls_per_minute.push_back(now);
-    }
-
-    fn prune_rate_windows(&self, state: &mut RateLimiterState, now: Instant) {
-        while let Some(front) = state.calls_per_second.front() {
-            if now.duration_since(*front) > Duration::from_secs(1) {
-                state.calls_per_second.pop_front();
-            } else {
-                break;
-            }
-        }
-        while let Some(front) = state.calls_per_minute.front() {
-            if now.duration_since(*front) > Duration::from_secs(60) {
-                state.calls_per_minute.pop_front();
-            } else {
-                break;
-            }
-        }
-    }
-
-    fn retry_after_for_violation(
-        &self,
-        violation: &SafetyError,
-        state: &RateLimiterState,
-        now: Instant,
-    ) -> Option<Duration> {
-        match violation {
-            SafetyError::RateLimitExceeded { window: "1s", .. } => state
-                .calls_per_second
-                .front()
-                .map(|first| Duration::from_secs(1).saturating_sub(now.duration_since(*first))),
-            SafetyError::RateLimitExceeded { window: "60s", .. } => state
-                .calls_per_minute
-                .front()
-                .map(|first| Duration::from_secs(60).saturating_sub(now.duration_since(*first))),
-            _ => None,
-        }
-    }
-
-    /// Check dotfile protection for file operations.
-    /// Returns Some(SafetyDecision) if dotfile protection applies, None otherwise.
-    async fn check_dotfile_protection(
-        &self,
-        tool_name: &str,
-        args: &Value,
         session_id: &str,
-    ) -> Option<SafetyDecision> {
-        // Use local guardian if set, otherwise try global guardian
-        let guardian = match self.dotfile_guardian.as_ref() {
-            Some(g) => g.clone(),
-            None => get_global_guardian()?,
-        };
-
-        let file_targets = file_access_targets(tool_name, args);
-        if file_targets.is_empty() {
-            return None;
-        }
-
-        let proposed_changes = proposed_changes_preview(args);
-
-        for target in file_targets {
-            if !guardian.is_protected(Path::new(&target.path)) {
-                continue;
-            }
-
-            let context = AccessContext::new(&target.path, target.access_type, tool_name, session_id)
-                .with_proposed_changes(&proposed_changes);
-
-            match guardian.request_access(&context).await {
-                Ok(ProtectionDecision::Allowed) => continue,
-                Ok(ProtectionDecision::RequiresConfirmation(req)) => {
-                    return Some(SafetyDecision::NeedsApproval(format!(
-                        "DOTFILE PROTECTION\n\n\
-                        File: {}\n\
-                        Operation: {}\n\
-                        Reason: {}\n\n\
-                        Proposed changes:\n{}\n\n\
-                        {}",
-                        req.file_path, req.access_type, req.protection_reason, req.proposed_changes, req.warning
-                    )));
-                }
-                Ok(ProtectionDecision::RequiresSecondaryAuth(req)) => {
-                    return Some(SafetyDecision::NeedsApproval(format!(
-                        "DOTFILE SECONDARY AUTHENTICATION REQUIRED\n\n\
-                        File: {} (whitelisted)\n\
-                        Operation: {}\n\
-                        Reason: {}\n\n\
-                        This file is on the whitelist but requires secondary authentication.\n\n\
-                        Proposed changes:\n{}\n\n\
-                        {}",
-                        req.file_path, req.access_type, req.protection_reason, req.proposed_changes, req.warning
-                    )));
-                }
-                Ok(ProtectionDecision::Blocked(violation)) => {
-                    return Some(SafetyDecision::Deny(format!(
-                        "DOTFILE MODIFICATION BLOCKED\n\n\
-                            File: {}\n\
-                            Reason: {}\n\n\
-                            Suggestion: {}",
-                        violation.file_path, violation.reason, violation.suggestion
-                    )));
-                }
-                Ok(ProtectionDecision::Denied(violation)) => {
-                    return Some(SafetyDecision::Deny(format!(
-                        "DOTFILE ACCESS DENIED\n\n\
-                            File: {}\n\
-                            Reason: {}\n\n\
-                            Suggestion: {}",
-                        violation.file_path, violation.reason, violation.suggestion
-                    )));
-                }
-                Err(e) => {
-                    tracing::error!("Dotfile protection check failed: {}", e);
-                    return Some(SafetyDecision::Deny(format!("Dotfile protection check failed: {e}")));
-                }
-            }
-        }
-
-        None
-    }
-
-    /// Build risk context from tool name and arguments
-    ///
-    /// `command` is the command extracted once by the caller
-    /// ([`Self::evaluate_non_rate_decision`]); re-deriving it here would
-    /// re-parse the command payload for every risk evaluation.
-    fn build_risk_context(
-        &self,
         tool_name: &str,
         args: &Value,
-        intent: &ToolIntent,
-        command: Option<&str>,
-    ) -> ToolRiskContext {
-        let source = if tool_name.starts_with("mcp_") {
-            ToolSource::Mcp
-        } else if tool_name.starts_with("acp_") {
-            ToolSource::Acp
-        } else {
-            ToolSource::Internal
+        invocation_id: ToolInvocationId,
+    ) -> SafetyDecision {
+        let decision = match evaluate(session_id, tool_name, args).await {
+            SafetyDecision::Deny(denial) => SafetyDecision::Deny(denial),
+            admitted => match self.rate_windows.lock().admit(tool_name, Instant::now()) {
+                Ok(()) => admitted,
+                Err(exceeded) => SafetyDecision::Deny(SafetyDenial::RateLimited(exceeded)),
+            },
         };
-
-        let risk_tool_name = action_qualified_policy_name(tool_name, Some(args)).unwrap_or(tool_name);
-
-        let mut ctx = ToolRiskContext::new(risk_tool_name.to_string(), source, self.config.read().workspace_trust);
-
-        // Set flags based on tool type
-        if intent.mutating {
-            ctx = ctx.as_write();
-        }
-        if intent.destructive {
-            ctx = ctx.as_destructive();
-        }
-
-        if ToolRiskScorer::is_network_tool(risk_tool_name) {
-            ctx = ctx.accesses_network();
-        }
-
-        // Extract command args for shell tools
-        if let Some(command) = command {
-            ctx = ctx.with_args(command.split_whitespace().map(String::from).collect());
-        }
-
-        ctx
-    }
-
-    /// Build justification message for approval prompt
-    ///
-    /// `command` is the command extracted once by the caller
-    /// ([`Self::evaluate_non_rate_decision`]); re-deriving it here would
-    /// re-parse the command payload on every approval prompt.
-    fn build_approval_justification(
-        &self,
-        tool_name: &str,
-        risk_level: &RiskLevel,
-        args: &Value,
-        intent: &ToolIntent,
-        command: Option<&str>,
-    ) -> String {
-        let mut parts = Vec::new();
-
-        parts.push(format!("Tool: {tool_name}"));
-        parts.push(format!("Risk level: {risk_level}"));
-
-        if intent.destructive {
-            parts.push("This tool may modify or delete files.".to_string());
-        }
-
-        if let Some(command) = command {
-            parts.push(format!("Command: {command}"));
-        }
-
-        let file_targets = file_access_targets(tool_name, args);
-        if let Some(target) = file_targets.first() {
-            parts.push(format!("Path: {}", target.path.display()));
-            if file_targets.len() > 1 {
-                parts.push(format!("Additional targets: {}", file_targets.len() - 1));
-            }
-        }
-
-        parts.join("\n")
+        tracing::debug!(invocation_id = %invocation_id.short(), tool = %tool_name, ?decision, "safety gateway decision");
+        decision
     }
 }
 
-impl Default for SafetyGateway {
-    fn default() -> Self {
-        Self::new()
+async fn evaluate(session_id: &str, tool_name: &str, args: &Value) -> SafetyDecision {
+    if let Some(guardian) = get_global_guardian() {
+        match dotfile_approval_prompt(&guardian, session_id, tool_name, args).await {
+            Ok(None) => {}
+            Ok(Some(prompt)) => return SafetyDecision::NeedsApproval(prompt),
+            Err(error) => {
+                tracing::error!("Dotfile protection check failed: {error}");
+                return SafetyDecision::Deny(SafetyDenial::DotfileCheckFailed(error.to_string()));
+            }
+        }
     }
+
+    let source = if tool_name.starts_with("mcp_") {
+        ToolSource::Mcp
+    } else if tool_name.starts_with("acp_") {
+        ToolSource::Acp
+    } else {
+        ToolSource::Internal
+    };
+    let intent = classify_tool_intent(tool_name, args);
+    let risk_name = action_qualified_policy_name(tool_name, Some(args)).unwrap_or(tool_name);
+    let risk = calculate_risk(risk_name, source, Some(&intent));
+    if risk >= RiskLevel::Medium {
+        return SafetyDecision::NeedsApproval(approval_justification(tool_name, risk, args, &intent));
+    }
+    if intent.destructive {
+        return SafetyDecision::NeedsApproval(format!(
+            "Tool '{tool_name}' is destructive and may modify files or execute commands."
+        ));
+    }
+    SafetyDecision::Allow
+}
+
+/// Prompt for the first protected dotfile the call would change, if any.
+async fn dotfile_approval_prompt(
+    guardian: &DotfileGuardian,
+    session_id: &str,
+    tool_name: &str,
+    args: &Value,
+) -> anyhow::Result<Option<String>> {
+    let proposed_changes = proposed_changes_preview(args);
+    for target in file_access_targets(tool_name, args) {
+        let request = AccessRequest {
+            path: &target.path,
+            access_type: target.access_type,
+            initiator: tool_name,
+            session_id,
+            proposed_changes: &proposed_changes,
+        };
+        if let Some(prompt) = guardian.approval_prompt(&request).await? {
+            return Ok(Some(prompt));
+        }
+    }
+    Ok(None)
+}
+
+fn approval_justification(tool_name: &str, risk: RiskLevel, args: &Value, intent: &ToolIntent) -> String {
+    let mut lines = vec![format!("Tool: {tool_name}"), format!("Risk level: {risk}")];
+    if intent.destructive {
+        lines.push("This tool may modify or delete files.".to_string());
+    }
+    if let Some(command) = command_text_for_tool(tool_name, args) {
+        lines.push(format!("Command: {command}"));
+    }
+    if let [target, rest @ ..] = file_access_targets(tool_name, args).as_slice() {
+        lines.push(format!("Path: {}", target.path.display()));
+        if !rest.is_empty() {
+            lines.push(format!("Additional targets: {}", rest.len()));
+        }
+    }
+    lines.join("\n")
 }
 
 #[cfg(test)]

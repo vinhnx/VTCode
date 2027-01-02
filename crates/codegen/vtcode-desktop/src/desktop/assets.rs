@@ -140,7 +140,7 @@ mod tests {
                 .expect("read desktop source dir")
                 .map(|entry| entry.expect("read desktop source entry"))
                 .collect::<Vec<_>>();
-            entries.sort_by_key(|entry| entry.file_name());
+            entries.sort_by_key(|item| item.file_name());
             for entry in entries {
                 let path = entry.path();
                 if path.is_dir() {
@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn desktop_asset_listing_is_sorted_and_contains_every_referenced_icon() {
         let paths = DesktopAssets.list("icons/").expect("list icon assets");
-        let names: Vec<_> = paths.iter().map(|path| path.as_ref()).collect();
+        let names: Vec<_> = paths.iter().map(|item| item.as_ref()).collect();
 
         assert!(names.windows(2).all(|pair| pair[0] <= pair[1]), "asset paths stay sorted");
         assert_eq!(names.len(), names.iter().copied().collect::<std::collections::HashSet<_>>().len());

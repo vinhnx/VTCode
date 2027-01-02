@@ -7,7 +7,7 @@ use super::helpers::*;
 
 #[test]
 fn arrow_keys_navigate_input_history() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.set_input("first message".to_string());
     let submit_first = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -189,7 +189,7 @@ fn history_picker_seeds_filter_from_composer_draft() {
 
 #[test]
 fn arrow_up_stays_within_multiline_without_history() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("first message".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     session.set_input("second".to_string());
@@ -219,7 +219,7 @@ fn arrow_up_stays_within_multiline_without_history() {
 
 #[test]
 fn arrow_down_stays_within_multiline_without_history() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("only entry".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 
@@ -243,7 +243,7 @@ fn arrow_down_stays_within_multiline_without_history() {
 
 #[test]
 fn multiline_up_down_with_active_history_stays_in_buffer() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("first".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     session.set_input("second".to_string());
@@ -282,7 +282,7 @@ fn multiline_up_down_with_active_history_stays_in_buffer() {
 
 #[test]
 fn ctrl_p_navigates_history_even_when_multiline() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("alpha".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     session.set_input("beta".to_string());
@@ -298,7 +298,7 @@ fn ctrl_p_navigates_history_even_when_multiline() {
 
 #[test]
 fn wrapped_single_line_up_moves_within_visual_rows() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("first".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     session.set_input("second".to_string());
@@ -333,7 +333,7 @@ fn wrapped_single_line_up_moves_within_visual_rows() {
 
 #[test]
 fn wrapped_single_line_down_moves_within_visual_rows() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("only entry".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
 
@@ -368,7 +368,7 @@ fn wrapped_single_line_down_moves_within_visual_rows() {
 
 #[test]
 fn single_visual_row_up_still_navigates_history() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("alpha".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     session.set_input("beta".to_string());
@@ -387,7 +387,7 @@ fn single_visual_row_up_still_navigates_history() {
 
 #[test]
 fn ctrl_p_navigates_history_even_when_wrapped() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("alpha".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     session.set_input("beta".to_string());
@@ -459,7 +459,7 @@ fn app_session_multiline_up_down_never_traverses_history() {
 
 #[test]
 fn single_line_up_down_still_navigates_history() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("alpha".to_string());
     let _ = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     session.set_input("beta".to_string());
@@ -483,7 +483,7 @@ fn single_line_up_down_still_navigates_history() {
 
 #[test]
 fn shift_up_does_not_consume_multiline_cursor_move() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("line1\nline2\nline3".to_string());
     assert_eq!(session.input_manager.cursor_row(), 2);
 

@@ -71,7 +71,7 @@ pub(super) async fn compute_replacements(
     chunks: &[PatchChunk],
     path: &str,
 ) -> Result<ReplacementPlan, PatchError> {
-    compute_replacements_with_inspection(source_path, original_lines, chunks, path).await
+    compute_replacements_with_inspection(source_path, original_lines, chunks, path)
 }
 
 /// A validated edit script: replacements are sorted by start index,
@@ -208,7 +208,7 @@ pub(super) fn validate_added_lines<'lines>(
     Ok(())
 }
 
-async fn compute_replacements_with_inspection(
+fn compute_replacements_with_inspection(
     source_path: &Path,
     original_lines: &[String],
     chunks: &[PatchChunk],
@@ -400,7 +400,7 @@ pub(super) async fn render_patched_text_from_content(
 ) -> Result<String, PatchError> {
     let (original_lines, had_trailing_newline, line_ending) = lines_from_content(content);
     let plan = compute_replacements(source_path, &original_lines, chunks, path).await?;
-    let ensure_trailing_newline = had_trailing_newline || chunks.iter().any(|chunk| chunk.is_end_of_file());
+    let ensure_trailing_newline = had_trailing_newline || chunks.iter().any(PatchChunk::is_end_of_file);
     Ok(render_patched_content(original_lines, &plan, ensure_trailing_newline, line_ending))
 }
 
@@ -445,13 +445,13 @@ fn render_patched_content(
     let ending = line_ending.as_str();
     let estimated_capacity = original_lines
         .iter()
-        .map(|line| line.len())
+        .map(String::len)
         .sum::<usize>()
         .saturating_add(original_lines.len().saturating_sub(1).saturating_mul(ending.len()))
         .saturating_add(
             plan.replacements
                 .iter()
-                .flat_map(|(_, _, added)| added.iter().map(|line| line.len()))
+                .flat_map(|(_, _, added)| added.iter().map(String::len))
                 .sum::<usize>(),
         )
         .saturating_add(ending.len());
@@ -511,7 +511,7 @@ pub(crate) async fn inspect_and_render_patch_update(
     path: &str,
 ) -> Result<(crate::tools::source_inspection::mutations::PatchInspection, String), PatchError> {
     let (original_lines, had_trailing_newline, line_ending) = lines_from_content(content);
-    let plan = compute_replacements_with_inspection(source_path, &original_lines, chunks, path).await?;
+    let plan = compute_replacements_with_inspection(source_path, &original_lines, chunks, path)?;
     let inspection = crate::tools::source_inspection::mutations::PatchInspection {
         replacements: plan
             .replacements
@@ -524,7 +524,7 @@ pub(crate) async fn inspect_and_render_patch_update(
             .collect(),
         required_ranges: plan.required_ranges.clone(),
     };
-    let ensure_trailing_newline = had_trailing_newline || chunks.iter().any(|chunk| chunk.is_end_of_file());
+    let ensure_trailing_newline = had_trailing_newline || chunks.iter().any(PatchChunk::is_end_of_file);
     let rendered = render_patched_content(original_lines, &plan, ensure_trailing_newline, line_ending);
     Ok((inspection, rendered))
 }

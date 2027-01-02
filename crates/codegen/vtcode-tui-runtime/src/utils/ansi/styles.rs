@@ -7,21 +7,18 @@ use anstyle::{Ansi256Color, AnsiColor, Color as AnsiColorEnum, Effects, RgbColor
 use ratatui::style::{Color as RatColor, Modifier as RatModifier, Style as RatatuiStyle};
 
 impl InlineSink {
-    pub(super) fn ansi_from_ratatui_color(color: RatColor) -> Option<AnsiColorEnum> {
+    fn ansi_from_ratatui_color(color: RatColor) -> Option<AnsiColorEnum> {
         match color {
             RatColor::Reset => None,
             RatColor::Black => Some(AnsiColorEnum::Ansi(AnsiColor::Black)),
-            RatColor::Red => Some(AnsiColorEnum::Ansi(AnsiColor::Red)),
-            RatColor::Green => Some(AnsiColorEnum::Ansi(AnsiColor::Green)),
-            RatColor::Yellow => Some(AnsiColorEnum::Ansi(AnsiColor::Yellow)),
+            RatColor::Red | RatColor::LightRed => Some(AnsiColorEnum::Ansi(AnsiColor::Red)),
+            RatColor::Green | RatColor::LightGreen => Some(AnsiColorEnum::Ansi(AnsiColor::Green)),
+            RatColor::Yellow | RatColor::LightYellow => Some(AnsiColorEnum::Ansi(AnsiColor::Yellow)),
             RatColor::Blue => Some(AnsiColorEnum::Ansi(AnsiColor::Blue)),
             RatColor::Magenta => Some(AnsiColorEnum::Ansi(AnsiColor::Magenta)),
             RatColor::Cyan => Some(AnsiColorEnum::Ansi(AnsiColor::Cyan)),
             RatColor::Gray => Some(AnsiColorEnum::Rgb(RgbColor(0x88, 0x88, 0x88))),
             RatColor::DarkGray => Some(AnsiColorEnum::Rgb(RgbColor(0x66, 0x66, 0x66))),
-            RatColor::LightRed => Some(AnsiColorEnum::Ansi(AnsiColor::Red)),
-            RatColor::LightGreen => Some(AnsiColorEnum::Ansi(AnsiColor::Green)),
-            RatColor::LightYellow => Some(AnsiColorEnum::Ansi(AnsiColor::Yellow)),
             RatColor::LightBlue => Some(AnsiColorEnum::Ansi(AnsiColor::Blue)),
             RatColor::LightMagenta => Some(AnsiColorEnum::Ansi(AnsiColor::Magenta)),
             RatColor::LightCyan => Some(AnsiColorEnum::Ansi(AnsiColor::Cyan)),

@@ -24,8 +24,8 @@ use vtcode_utility_tool_specs::report_outcome;
 /// Access to the existing authoritative drain, not a second persisted store.
 #[derive(Clone)]
 pub struct MatrixPersistence {
-    pub persist: Arc<dyn Fn(MatrixSnapshot) -> BoxFuture<'static, Result<()>> + Send + Sync>,
-    pub load: Arc<dyn Fn() -> BoxFuture<'static, Result<Vec<MatrixSnapshot>>> + Send + Sync>,
+    pub(crate) persist: Arc<dyn Fn(MatrixSnapshot) -> BoxFuture<'static, Result<()>> + Send + Sync>,
+    pub(crate) load: Arc<dyn Fn() -> BoxFuture<'static, Result<Vec<MatrixSnapshot>>> + Send + Sync>,
 }
 
 #[derive(Default)]
@@ -139,7 +139,7 @@ impl SubagentController {
         }
         Ok(())
     }
-    pub fn matrix_is_executing(&self) -> bool {
+    pub(crate) fn matrix_is_executing(&self) -> bool {
         self.matrix.executing.load(Ordering::Acquire)
     }
     pub(super) fn ensure_ordinary_delegation_allowed(&self) -> Result<()> {
@@ -184,7 +184,7 @@ impl SubagentController {
         }
         Ok(())
     }
-    pub async fn matrix_control(&self, args: Value) -> Result<Value> {
+    pub(crate) async fn matrix_control(&self, args: Value) -> Result<Value> {
         let action = args.get("action").and_then(Value::as_str).context("matrix requires action")?;
         ensure!(action != "report", "matrix report is worker-only");
         if ["start", "resume", "retry"].contains(&action) {
@@ -287,7 +287,7 @@ impl SubagentController {
                     }
                 }
                 "retry" => {
-                    next.retry(args.get("task_id").and_then(Value::as_str).context("retry requires task_id")?)?
+                    next.retry(args.get("task_id").and_then(Value::as_str).context("retry requires task_id")?)?;
                 }
                 "cancel" => {
                     self.matrix.cancellation.read().cancel();
@@ -426,10 +426,10 @@ impl SubagentController {
                     .all(|task| task.status == MatrixTaskStatus::Verified)
             {
                 let generation = fingerprint::fingerprint(&self.config.workspace_root, &next.snapshot().spec).await?;
-                if next.snapshot().generation.as_deref() != Some(generation.as_str()) {
-                    next.invalidate_verification(generation)?;
-                } else {
+                if next.snapshot().generation.as_deref() == Some(generation.as_str()) {
                     next.finalize_verification(&generation)?;
+                } else {
+                    next.invalidate_verification(generation)?;
                 }
             }
             let available = self.admission.available_permits();

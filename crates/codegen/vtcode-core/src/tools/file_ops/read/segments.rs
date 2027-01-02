@@ -1,6 +1,5 @@
 use super::super::read_byte_range;
 use super::FileOpsTool;
-use crate::tools::result::ToolMetadataBuilder;
 use crate::tools::types::Input;
 use anyhow::{Context, Result, anyhow};
 use serde_json::{Value, json};
@@ -24,48 +23,36 @@ impl FileOpsTool {
         let (final_content, is_truncated, line_truncated) =
             if input.offset_lines.is_some() || input.page_size_lines.is_some() {
                 // Line-based paging
-                self.read_file_by_lines(file_path, input, file_size as usize).await?
+                self.read_file_by_lines(file_path, input).await?
             } else {
                 // Byte-based paging (default)
-                self.read_file_by_bytes(file_path, input, file_size).await?
+                self.read_file_by_bytes(file_path, input).await?
             };
 
-        // Build only the metadata this legacy path returns. Constructing a
-        // complete tool response here would serialize and clone content that
-        // the caller immediately discards.
-        let mut builder = ToolMetadataBuilder::new()
-            .data("size_bytes", json!(file_size))
-            .data("size_lines", json!(final_content.lines().count()))
-            .data("is_truncated", json!(is_truncated))
-            .data("line_truncated", json!(line_truncated))
-            .data("content_kind", json!("text"))
-            .data("encoding", json!("utf8"));
-
-        // Copy paging parameters to metadata
-        if let Some(offset_bytes) = input.offset_bytes {
-            builder = builder.data("offset_bytes", json!(offset_bytes));
-        }
-        if let Some(page_size_bytes) = input.page_size_bytes {
-            builder = builder.data("page_size_bytes", json!(page_size_bytes));
-        }
-        if let Some(offset_lines) = input.offset_lines {
-            builder = builder.data("offset_lines", json!(offset_lines));
-        }
-        if let Some(page_size_lines) = input.page_size_lines {
-            builder = builder.data("page_size_lines", json!(page_size_lines));
+        let mut metadata = json!({
+            "size_bytes": file_size,
+            "size_lines": final_content.lines().count(),
+            "is_truncated": is_truncated,
+            "line_truncated": line_truncated,
+            "content_kind": "text",
+            "encoding": "utf8",
+        });
+        for (key, value) in [
+            ("offset_bytes", input.offset_bytes.map(|value| json!(value))),
+            ("page_size_bytes", input.page_size_bytes.map(|value| json!(value))),
+            ("offset_lines", input.offset_lines.map(|value| json!(value))),
+            ("page_size_lines", input.page_size_lines.map(|value| json!(value))),
+        ] {
+            if let Some(value) = value {
+                metadata[key] = value;
+            }
         }
 
-        let metadata = Value::Object(builder.build().data.into_iter().collect());
         Ok((final_content, metadata, is_truncated, line_truncated))
     }
 
     /// Read file content by lines with offset and page size
-    async fn read_file_by_lines(
-        &self,
-        file_path: &Path,
-        input: &Input,
-        _file_size: usize,
-    ) -> Result<(String, bool, bool)> {
+    async fn read_file_by_lines(&self, file_path: &Path, input: &Input) -> Result<(String, bool, bool)> {
         // Validate and extract parameters
         let offset_lines = input.offset_lines.unwrap_or(0);
         let page_size_lines = input.page_size_lines.unwrap_or(1000); // Reasonable default: 1000 lines
@@ -83,7 +70,7 @@ impl FileOpsTool {
             return Err(anyhow!("Offset_lines + page_size_lines would overflow: {offset_lines} + {page_size_lines}"));
         }
 
-        let page_size_lines = page_size_lines.min(crate::tools::read_limits::absolute_line_cap());
+        let page_size_lines = page_size_lines.min(crate::tools::read_limits::read_limit_lines());
         let file = tokio::fs::File::open(file_path)
             .await
             .with_context(|| format!("Failed to read file content: {}", file_path.display()))?;
@@ -121,12 +108,7 @@ impl FileOpsTool {
     }
 
     /// Read file content by bytes with offset and page size
-    async fn read_file_by_bytes(
-        &self,
-        file_path: &Path,
-        input: &Input,
-        _file_size: u64,
-    ) -> Result<(String, bool, bool)> {
+    async fn read_file_by_bytes(&self, file_path: &Path, input: &Input) -> Result<(String, bool, bool)> {
         let offset_bytes = input.offset_bytes.unwrap_or(0);
         let page_size_bytes = input.page_size_bytes.unwrap_or(8192);
 
@@ -153,10 +135,7 @@ mod tests {
         let workspace = TempDir::new().expect("temp dir");
         let file_path = workspace.path().join("page.txt");
         std::fs::write(&file_path, "zero\none\ntwo\n").expect("write page");
-        let file_ops = FileOpsTool::new(
-            workspace.path().to_path_buf(),
-            Arc::new(GrepSearchManager::new(workspace.path().to_path_buf())),
-        );
+        let file_ops = FileOpsTool::new(workspace.path().to_path_buf(), Arc::new(GrepSearchManager::default()));
         let input: Input = serde_json::from_value(json!({
             "path": file_path,
             "offset_lines": 1,

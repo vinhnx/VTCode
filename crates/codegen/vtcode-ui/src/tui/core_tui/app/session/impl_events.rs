@@ -5,7 +5,7 @@ use crate::tui::core_tui::session::MouseDragTarget;
 use crate::tui::core_tui::session::render::modal_render_styles;
 use crate::tui::core_tui::session::{TranscriptLinkClickAction, list_panel, modal};
 use crate::tui::core_tui::types::EventCallbackRef;
-use crate::tui::core_tui::types::{InlineEvent as CoreInlineEvent, OverlayEvent, OverlaySelectionChange};
+use crate::tui::core_tui::types::{TransientEvent, TransientSelectionChange};
 use crate::tui::ui::theme;
 use std::time::Instant;
 
@@ -90,7 +90,7 @@ impl Session {
                 // before returning so the render picks up the preview in the
                 // same frame as the cursor movement.
                 if let Some(ref cb) = self.preview_callback
-                    && let CoreInlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(
+                    && let InlineEvent::Transient(TransientEvent::SelectionChanged(TransientSelectionChange::List(
                         ref selection,
                     ))) = event
                 {
@@ -99,23 +99,20 @@ impl Session {
                         self.sync_theme_from_runtime();
                     }
                 }
-                let outbound: InlineEvent = event.into();
-                events::emit_inline_event(&outbound, events, callback);
+                events::emit_inline_event(&event, events, callback);
                 true
             }
             modal::ModalListKeyResult::Submit(event) => {
                 self.close_overlay();
                 self.mark_dirty();
-                let outbound: InlineEvent = event.into();
-                events::emit_inline_event(&outbound, events, callback);
+                events::emit_inline_event(&event, events, callback);
                 true
             }
             modal::ModalListKeyResult::Cancel(event) => {
                 self.cancel_theme_preview();
                 self.close_overlay();
                 self.mark_dirty();
-                let outbound: InlineEvent = event.into();
-                events::emit_inline_event(&outbound, events, callback);
+                events::emit_inline_event(&event, events, callback);
                 true
             }
         }
@@ -134,7 +131,7 @@ impl Session {
                     self.core.mouse_drag_target = MouseDragTarget::None;
                 }
                 self.mark_dirty();
-                let outbound: InlineEvent = outbound.into();
+                let outbound: InlineEvent = outbound;
                 events::emit_inline_event(&outbound, events, callback);
                 self.core.mouse_selection.clear_click_history();
                 true
@@ -550,7 +547,7 @@ impl Session {
                                     .flatten()
                             {
                                 self.handle_link_click_action(
-                                    TranscriptLinkClickAction::Open(CoreInlineEvent::OpenUrl(target.to_string())),
+                                    TranscriptLinkClickAction::Open(InlineEvent::OpenUrl(target.to_string())),
                                     true,
                                     events,
                                     callback,
@@ -811,7 +808,7 @@ impl Session {
         }
     }
 
-    fn handle_transcript_click(&mut self, mouse_event: MouseEvent) -> bool {
+    pub(crate) fn handle_transcript_click(&mut self, mouse_event: MouseEvent) -> bool {
         if !matches!(mouse_event.kind, MouseEventKind::Down(crossterm::event::MouseButton::Left)) {
             return false;
         }
@@ -884,7 +881,7 @@ impl Session {
 
         let cursor_at_end = self.core.input_manager.cursor() == self.core.input_manager.content().len();
         if self.core.input_compact_mode() && cursor_at_end && self.input_compact_placeholder().is_some() {
-            self.core.set_input_compact_mode(false);
+            self.core.set_input_compact_mode();
             self.mark_dirty();
             return true;
         }

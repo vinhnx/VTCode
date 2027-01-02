@@ -44,7 +44,7 @@ use crate::agent::runloop::unified::extract_action_from_messages;
 use crate::agent::runloop::unified::incremental_system_prompt::PromptCacheShapingMode;
 use crate::agent::runloop::unified::reasoning::resolve_reasoning_visibility;
 use crate::agent::runloop::unified::run_loop_context::StreamedToolCallItem;
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::LoopTracker;
 use crate::agent::runloop::unified::ui_interaction::{PlaceholderSpinner, StreamProgressEvent, StreamSpinnerOptions};
 use crate::agent::runloop::unified::ui_interaction_stream::{
@@ -70,13 +70,11 @@ use retry::{
 };
 use snapshot::capture_turn_request_snapshot;
 #[cfg(test)]
-use snapshot::{is_openai_prompt_cache_enabled, is_session_affinity_key_enabled, resolve_prompt_cache_shaping_mode};
+use snapshot::{is_session_affinity_key_enabled, resolve_prompt_cache_shaping_mode};
 use streaming::HarnessStreamingBridge;
-#[cfg(test)]
-use vtcode_core::config::build_openai_prompt_cache_key;
 
 async fn run_standard_stream_attempt(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     request: uni::LLMRequest,
     first_progress_timeout_secs: u64,
     spinner: &PlaceholderSpinner,
@@ -99,7 +97,7 @@ async fn run_standard_stream_attempt(
     .map_err(anyhow::Error::new)
 }
 
-fn finish_streaming_bridge_success(ctx: &mut TurnProcessingContext<'_>, stream_bridge: &mut HarnessStreamingBridge) {
+fn finish_streaming_bridge_success(ctx: &mut TurnContext<'_>, stream_bridge: &mut HarnessStreamingBridge) {
     let streamed_items = stream_bridge
         .take_streamed_tool_call_items()
         .into_iter()
@@ -114,12 +112,11 @@ fn finish_streaming_bridge_success(ctx: &mut TurnProcessingContext<'_>, stream_b
 /// Execute an LLM request and return the response.
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 pub(crate) async fn execute_llm_request(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     step_count: usize,
     active_model: &str,
     max_tokens_opt: Option<u32>,
     tool_free_recovery: bool,
-    parallel_cfg_opt: Option<Box<ParallelToolConfig>>,
 ) -> Result<(uni::LLMResponse, bool)> {
     execute_llm_request_with_options_impl(
         ctx,
@@ -127,7 +124,6 @@ pub(crate) async fn execute_llm_request(
         active_model,
         max_tokens_opt,
         tool_free_recovery,
-        parallel_cfg_opt,
         false,
         None,
         #[cfg(test)]
@@ -136,7 +132,7 @@ pub(crate) async fn execute_llm_request(
     .await
 }
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     /// Execute an LLM request with per-request output handling options.
     pub(crate) async fn execute_llm_request_with_options(
         &mut self,
@@ -144,7 +140,6 @@ impl TurnProcessingContext<'_> {
         active_model: &str,
         max_tokens_opt: Option<u32>,
         tool_free_recovery: bool,
-        parallel_cfg_opt: Option<Box<ParallelToolConfig>>,
         suppress_output: bool,
         loop_tracker: Option<&mut LoopTracker>,
     ) -> Result<(uni::LLMResponse, bool)> {
@@ -154,7 +149,6 @@ impl TurnProcessingContext<'_> {
             active_model,
             max_tokens_opt,
             tool_free_recovery,
-            parallel_cfg_opt,
             suppress_output,
             loop_tracker,
             #[cfg(test)]
@@ -166,12 +160,11 @@ impl TurnProcessingContext<'_> {
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 async fn execute_llm_request_with_options_impl(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     step_count: usize,
     active_model: &str,
     max_tokens_opt: Option<u32>,
     tool_free_recovery: bool,
-    parallel_cfg_opt: Option<Box<ParallelToolConfig>>,
     suppress_output: bool,
     mut loop_tracker: Option<&mut LoopTracker>,
     #[cfg(test)] request_messages_override: Option<Arc<Vec<uni::Message>>>,
@@ -182,7 +175,7 @@ async fn execute_llm_request_with_options_impl(
         active_model,
         max_tokens_opt,
         tool_free_recovery,
-        parallel_cfg_opt,
+        None,
         suppress_output,
         #[cfg(test)]
         request_messages_override,
@@ -230,14 +223,7 @@ async fn execute_llm_request_with_options_impl(
             dispatch::AttemptDispatch::Finished(result) => *result,
             dispatch::AttemptDispatch::Abort(error) => return Err(error),
         };
-        execution::record_attempt_outcome(
-            ctx,
-            &active_model,
-            &state,
-            &step_result,
-            prep.attempt_started_at,
-            step_count,
-        );
+        execution::record_attempt_outcome(ctx, &state, &step_result, prep.attempt_started_at, step_count);
         #[cfg(debug_assertions)]
         {
             debug!(
@@ -261,9 +247,7 @@ async fn execute_llm_request_with_options_impl(
             &continuation_messages,
             supports_non_streaming,
             step_result,
-        )
-        .await?
-        {
+        )? {
             execution::AttemptContinuation::Retry => continue,
             execution::AttemptContinuation::Break => break,
         }

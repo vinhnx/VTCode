@@ -276,8 +276,7 @@ pub(super) fn capitalize_agent_label(label: &str) -> String {
     let mut characters = label.chars();
     characters
         .next()
-        .map(|first| first.to_uppercase().chain(characters).collect())
-        .unwrap_or_default()
+        .map_or_default(|first| first.to_uppercase().chain(characters).collect())
 }
 
 pub(super) fn runtime_option_label(label: &str) -> String {
@@ -398,7 +397,7 @@ pub(super) fn model_options_header(
     let model = model_label
         .or_else(|| config.map(|config| config.model.as_str()))
         .unwrap_or(&model_fallback);
-    let summary_label = format!("{model}{}{}", effort.map(|_| display::MIDDOT).unwrap_or(""), effort.unwrap_or(""));
+    let summary_label = format!("{model}{}{}", effort.map_or("", |_| display::MIDDOT), effort.unwrap_or(""));
     let mut summary = div()
         .id("model-options-summary")
         .test_support()
@@ -498,7 +497,7 @@ fn effort_options(
             })
             .when(!effort_row_highlighted(selected, enabled), |row| row.text_color(colors.muted_foreground))
             .when(enabled && !selected, |row| row.hover(|hover| hover.bg(colors.accent).text_color(colors.foreground)))
-            .when(enabled, |row| row.cursor_pointer())
+            .when(enabled, Styled::cursor_pointer)
             .aria_position_in_set(level_count - index)
             .aria_size_of_set(level_count)
             .on_change(move |checked: &bool, window, cx| {
@@ -513,11 +512,10 @@ fn effort_options(
         .id("effort-options")
         .test_support()
         .role(gpui_kit::Role::RadioGroup)
-        .aria_label(
-            effort
-                .map(|effort| rust_i18n::t!(i18n::COMPOSER_REASONING_EFFORT, effort = effort).to_string())
-                .unwrap_or_else(|| rust_i18n::t!("app.composer.reasoning_effort_generic").to_string()),
-        )
+        .aria_label(effort.map_or_else(
+            || rust_i18n::t!("app.composer.reasoning_effort_generic").to_string(),
+            |effort| rust_i18n::t!(i18n::COMPOSER_REASONING_EFFORT, effort = effort).to_string(),
+        ))
         .aria_description(rust_i18n::t!("app.composer.reasoning_effort_hint").to_string())
         .track_focus(focus)
         .focus_visible(|style| style.border_1().border_color(colors.ring))

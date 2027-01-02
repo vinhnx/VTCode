@@ -36,14 +36,14 @@ fn diff_line_style(kind: &DiffLineKind) -> Style {
 /// Plan-approval header rows already carry their own markers (`1. …`, `… and
 /// N more`), so prepending the generic `•` bullet would double-mark them.
 /// Detect those rows and render them as plain body text without a bullet.
-pub(super) fn is_numbered_step_row(trimmed: &str) -> bool {
+fn is_numbered_step_row(trimmed: &str) -> bool {
     let Some((number, rest)) = trimmed.split_once('.') else {
         return false;
     };
     !number.is_empty() && number.chars().all(|character| character.is_ascii_digit()) && !rest.trim().is_empty()
 }
 
-pub(super) fn is_plan_overflow_row(trimmed: &str) -> bool {
+fn is_plan_overflow_row(trimmed: &str) -> bool {
     trimmed.starts_with('…') || trimmed.starts_with("...") || trimmed.starts_with("·")
 }
 
@@ -51,7 +51,7 @@ pub(super) fn is_plan_overflow_row(trimmed: &str) -> bool {
 /// agent goal, the approval sandbox posture, …) so the label can render
 /// muted and the value in body style. Returns the trimmed label and value;
 /// `Tool:` stays a header and never matches here.
-pub(super) fn split_context_row(trimmed: &str) -> Option<(&str, &str)> {
+fn split_context_row(trimmed: &str) -> Option<(&str, &str)> {
     const CONTEXT_LABELS: &[&str] = &[
         "Reason",
         "Risk",
@@ -174,11 +174,11 @@ pub(super) fn modal_instruction_lines(
             // that literally starts with `$ ` keeps its token colors.
             // Generic path: any modal's first `$ `-prefixed code fence gets
             // this treatment; today only the approval preview emits one.
-            let (marker, body) = if !first_code_row_seen {
-                first_code_row_seen = true;
-                command.strip_prefix("$ ").map(|rest| ("$ ", rest)).unwrap_or(("", command))
-            } else {
+            let (marker, body) = if first_code_row_seen {
                 ("", command)
+            } else {
+                first_code_row_seen = true;
+                command.strip_prefix("$ ").map_or(("", command), |rest| ("$ ", rest))
             };
             if !marker.is_empty() {
                 spans.push(Span::styled(marker.to_string(), styles.detail));

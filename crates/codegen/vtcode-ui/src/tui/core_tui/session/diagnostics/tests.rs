@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::core_tui::app::session::AppSession;
 use crate::tui::core_tui::style::ratatui_color_from_ansi;
 use crate::tui::core_tui::types::{InlineCommand, InlineTheme};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -32,7 +33,7 @@ fn affordance_row(lines: &[TranscriptLine]) -> Option<usize> {
 
 #[test]
 fn diagnostic_toggle_preserves_payload_across_expansion() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     let payload = diagnostic();
     session.upsert_diagnostic(payload.clone());
 
@@ -50,7 +51,7 @@ fn diagnostic_toggle_preserves_payload_across_expansion() {
 #[test]
 fn silent_routine_incident_stays_stored_but_paints_no_main_transcript_rows() {
     use vtcode_commons::ui_protocol::CommunicationStyle;
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     assert_eq!(session.appearance.communication_style, CommunicationStyle::Balanced);
     let mut payload = diagnostic();
     payload.code = "tool.execution_failed".into();
@@ -73,7 +74,7 @@ fn silent_routine_incident_stays_stored_but_paints_no_main_transcript_rows() {
 #[test]
 fn command_and_policy_incidents_paint_while_routine_stays_silent() {
     use vtcode_commons::ui_protocol::CommunicationStyle;
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     for (code, summary, paints) in [
         ("tool.command_failed", "Tool 'exec_command' failed.", true),
         ("tool.policy_denied", "Tool 'web_fetch' blocked by policy.", true),
@@ -119,7 +120,7 @@ fn command_and_policy_incidents_paint_while_routine_stays_silent() {
 
 #[test]
 fn diagnostic_details_disclosure_uses_a_muted_affordance_and_muted_highlighted_code() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     let mut payload = diagnostic();
     payload.agent_details = "```rust\nfn main() { let answer = 42; }\n```\n".into();
     session.upsert_diagnostic(payload);
@@ -179,7 +180,7 @@ fn diagnostic_details_disclosure_uses_a_muted_affordance_and_muted_highlighted_c
 
 #[test]
 fn diagnostic_structured_details_stay_out_of_an_informational_transcript() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     let mut payload = diagnostic();
     payload.severity = DiagnosticSeverity::Info;
     payload.agent_details = "{\"phase\":\"ready:8_registered\",\"error\":null}".into();
@@ -215,7 +216,7 @@ fn diagnostic_structured_details_stay_out_of_an_informational_transcript() {
 
 #[test]
 fn diagnostic_actionable_structured_details_stay_disclosed_in_the_transcript() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     let mut payload = diagnostic();
     payload.severity = DiagnosticSeverity::Warning;
     // A payload a producer appended to after the JSON still counts as
@@ -238,7 +239,7 @@ fn diagnostic_actionable_structured_details_stay_disclosed_in_the_transcript() {
 
 #[test]
 fn diagnostic_informational_prose_with_bracket_prefix_stays_disclosed() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     let mut payload = diagnostic();
     payload.severity = DiagnosticSeverity::Info;
     // Prose that begins with a bracket is not a payload: it must stay
@@ -259,7 +260,7 @@ fn diagnostic_informational_prose_with_bracket_prefix_stays_disclosed() {
 
 #[test]
 fn diagnostic_f8_targets_the_latest_incident_without_retargeting_an_older_one() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     let mut prose = diagnostic();
     prose.correlation_id = "plan-1".into();
     session.upsert_diagnostic(prose);
@@ -278,7 +279,7 @@ fn diagnostic_f8_targets_the_latest_incident_without_retargeting_an_older_one() 
 
 #[test]
 fn diagnostic_code_highlighting_honors_the_user_opt_out() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     let mut payload = diagnostic();
     payload.agent_details = "```rust\nfn main() {}\n```\n".into();
     session.upsert_diagnostic(payload);
@@ -319,7 +320,7 @@ fn diagnostic_code_highlighting_honors_the_user_opt_out() {
 }
 #[test]
 fn diagnostic_click_maps_past_wrapped_text_and_zero_row_incidents() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     session.push_line(
         InlineMessageKind::Agent,
         vec![InlineSegment {
@@ -351,7 +352,7 @@ fn diagnostic_click_maps_past_wrapped_text_and_zero_row_incidents() {
 
 #[test]
 fn diagnostic_summary_details_resize_review_and_dedup() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     session.handle_command(InlineCommand::Diagnostic(Box::new(diagnostic())));
     for width in [24, 100] {
         let collapsed = text(session.reflow_message_lines(0, width, true));
@@ -392,7 +393,7 @@ fn screen_reader_mode_labels_inline_diagnostic_severity() {
         (DiagnosticSeverity::Warning, "[Warning]"),
         (DiagnosticSeverity::Error, "[Error]"),
     ] {
-        let mut session = Session::new(InlineTheme::default(), None, 100);
+        let mut session = AppSession::new(InlineTheme::default(), None, 100);
         session.appearance.screen_reader_mode = true;
         let mut item = diagnostic();
         item.severity = severity;
@@ -401,7 +402,7 @@ fn screen_reader_mode_labels_inline_diagnostic_severity() {
         assert!(rendered.contains(label), "screen reader mode must spell out severity: {rendered}");
     }
 
-    let mut plain = Session::new(InlineTheme::default(), None, 100);
+    let mut plain = AppSession::new(InlineTheme::default(), None, 100);
     plain.upsert_diagnostic(diagnostic());
     let rendered = text(plain.reflow_message_lines(0, 100, true));
     assert!(!rendered.contains("[Error]"), "severity label is screen-reader-only");
@@ -411,7 +412,7 @@ fn screen_reader_mode_labels_inline_diagnostic_severity() {
 fn diagnostic_mouse_render_resize_and_screen_reader_keep_summary_visible() {
     use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     use ratatui::{Terminal, backend::TestBackend};
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     session.appearance.screen_reader_mode = true;
     session.upsert_diagnostic(diagnostic());
     for width in [24, 100] {
@@ -446,7 +447,7 @@ fn diagnostic_mouse_render_resize_and_screen_reader_keep_summary_visible() {
 
 #[test]
 fn diagnostic_all_severities_keep_summary_and_redact_hidden_details() {
-    let mut session = Session::new(InlineTheme::default(), None, 30);
+    let mut session = AppSession::new(InlineTheme::default(), None, 30);
     for (index, severity) in [
         DiagnosticSeverity::Info,
         DiagnosticSeverity::Warning,

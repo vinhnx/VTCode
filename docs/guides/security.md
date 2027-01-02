@@ -58,66 +58,27 @@ exclusion list.
 
 VT Code implements a **defense-in-depth security model** with multiple layers of protection:
 
-### Layer 1: Command Allowlist
+### Layer 1: Dangerous Command Detection
 
-Only explicitly approved commands can execute. The allowlist includes:
+Every command is parsed before it starts. Destructive commands and modes (`rm -rf`, `dd`, `mkfs`, forced git modes) are
+rejected, also behind `sudo`, `env`, and nested shells. See [shell analysis perimeter](#shell-analysis-perimeter).
 
-- `ls` - List directory contents
-- `cat` - Display file contents
-- `cp` - Copy files
-- `head` - Display file beginning
-- `printenv` - Show environment variables
-- `pwd` - Print working directory
-- `rg` - Ripgrep text search
-- `sed` - Stream editor
-- `which` - Locate programs
+### Layer 2: Command Rules
 
-**All other commands are blocked by default**, including:
+The `[commands]` section holds allow and deny rules. Every command of a pipeline or chain is checked on its own, deny
+rules win, and a command that matches no allow rule is refused. The built-in rules allow common development tools and
+deny `rm`, `sudo`, `chmod`, `chown`, `kubectl`, and `docker run`, among others. `curl` and `wget` are refused until you
+allow them.
 
-- Destructive commands: `rm`, `dd`, `shred`
-- Privilege escalation: `sudo`, `su`, `doas`
-- System modification: `chmod`, `chown`, `systemctl`
-- Network commands: `curl`, `wget`, `ssh`
-- Container tools: `docker`, `kubectl`
-
-### Layer 2: Argument Validation
-
-Each allowed command has a dedicated validator that:
-
-- **Validates all flags** - Only explicitly allowed flags are permitted
-- **Blocks execution flags** - Prevents `-exec`, `--pre`, `-e`, etc.
-- **Validates paths** - Ensures all paths stay within workspace
-- **Rejects unknown flags** - Unknown flags are blocked by default
-
-Example: Ripgrep validation blocks dangerous preprocessor flags:
-
-```rust
-// BLOCKED: Preprocessor execution
-rg --pre "bash -c 'malicious command'" pattern .
-
-// ALLOWED: Safe search
-rg -i -n pattern .
-```
+Rules see the command text, not the meaning of each flag: allowing `sed` allows all of `sed`. Commands that can start
+another program through a flag, such as `rg --pre`, never count as read-only, so they need the same approval as any other
+mutating command.
 
 ### Layer 3: Workspace Isolation
 
-All file operations are confined to the workspace:
-
-- **Path normalization** - Resolves `..`, `.`, symlinks
-- **Boundary enforcement** - Rejects paths outside workspace
-- **Symlink resolution** - Follows symlinks and validates destination
-- **Absolute path validation** - Blocks absolute paths outside workspace
-
-```bash
-# BLOCKED: Path traversal
-cat ../../../etc/passwd
-
-# BLOCKED: Absolute path outside workspace
-cat /etc/passwd
-
-# ALLOWED: Workspace file
-cat ./src/main.rs
-```
+File tools accept only paths inside the workspace. `..` and symlinks are resolved first, and the resolved path must stay
+inside. This check does not cover paths inside shell commands: `cat /etc/hosts` reads a file outside the workspace unless
+the command rules, an approval prompt, or the sandbox stop it.
 
 ### Patch target containment
 
@@ -199,13 +160,10 @@ sensitive-path defaults or added exceptions, unlimited/generous resource limits,
 `sandbox.enabled = false` when a trusted system/user layer enabled the sandbox. System, user, and explicitly
 selected config files remain authoritative.
 
-### Native plugin loading
+### Skill and plugin loading
 
-Dynamic libraries are executable code: their initialization routines can run as soon as the library is opened, before VT
-Code can inspect plugin metadata. For that reason, repository-controlled `.agents/plugins/` and `.vtcode/plugins/`
-directories are metadata-only and are never trusted native plugin roots by the high-level skill loader. Native loading
-is limited to user/application-managed trusted locations, and `load_skill` is approval-required so a future
-executable-backed skill cannot become silently allowed. Its approval dialog names the requested skill; the "Always
+VT Code does not load dynamic libraries from skills or plugins. Plugin directories contribute metadata, instructions, and
+scripts only, and `load_skill` is approval-required. Its approval dialog names the requested skill; the "Always
 approve" choice is scoped to that exact skill, so approving one skill never grants another.
 
 Skill instructions and MCP tool descriptions are untrusted resources, not host policy. VT Code escapes, bounds, and
@@ -213,10 +171,6 @@ places them in explicit resource delimiters with host policy on both sides. Regi
 shell/network capability, and expanded out-of-workspace skill permissions still require the normal human approval flow;
 prompt text cannot grant them. Repeated MCP `list_changed` refreshes are burst-coalesced and constrained by a bounded
 cooldown/token bucket before discovery validation runs again.
-
-Do not treat a plugin manifest, README, `AGENTS.md`, or other repository text as consent to load native code. Review the
-plugin's provenance and approve an explicit native-plugin action only when you trust the binary and its full
-process-level privileges.
 
 Platform behavior is explicit:
 
@@ -232,7 +186,7 @@ Platform behavior is explicit:
   cannot inspect `connect()` destinations.
 - macOS preserves full-network and blocked-network modes. Hostname allowlists are enforced by a local HTTP CONNECT /
   SOCKS5 proxy started for the policy: the Seatbelt profile denies all outbound traffic except the proxy's loopback
-  ports, and the proxy applies default-deny domain rules (explicit deny wins) before resolving DNS. Standard and
+  ports, and the proxy refuses every host that is not on the allowlist before resolving DNS. Standard and
   application-specific `*_PROXY` variables are injected after environment sanitization. Without a running proxy the
   allowlist still fails closed. `vtcode debug seatbelt --cmd …` exercises the same proxy path.
 - Linux and Windows keep hostname allowlists fail-closed: seccomp cannot inspect `connect()` destinations and this
@@ -521,7 +475,7 @@ VT Code includes comprehensive security tests:
 
 ```bash
 # Run security test suite
-cargo nextest run -p vtcode-core --test execpolicy_security_tests
+cargo nextest run -p vtcode-safety
 
 # Run all tests
 cargo nextest run --workspace

@@ -273,7 +273,7 @@ mod unix_impl {
             WrapperExecRequest {
                 request_id: "test-request".to_string(),
                 file: file.clone(),
-                argv: command.iter().map(|s| s.to_string()).collect(),
+                argv: command.iter().map(ToString::to_string).collect(),
                 cwd: "/tmp".to_string(),
             }
         }

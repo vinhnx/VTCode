@@ -400,7 +400,7 @@ impl DesktopView {
             .on_click({
                 let view = view.clone();
                 move |_, _: &mut Window, cx: &mut App| {
-                    view.update(cx, |view, cx| view.toggle_custom_themes_section(cx));
+                    view.update(cx, DesktopView::toggle_custom_themes_section);
                 }
             });
         // A default (Normal) group is a transparent column with no fill, border,
@@ -434,7 +434,7 @@ impl DesktopView {
             }
         } else {
             body = body.children(props.custom_themes.iter().map(|theme| {
-                Self::render_custom_theme_row_content(theme, colors, props.theme_id == theme.id, view.clone(), cx)
+                Self::render_custom_theme_row_content(theme, colors, props.theme_id == theme.id, view.clone())
             }));
         }
         body.child(
@@ -456,7 +456,6 @@ impl DesktopView {
         colors: &gpui_kit::component::theme::ThemeColor,
         active: bool,
         view: Entity<Self>,
-        _cx: &mut App,
     ) -> AnyElement {
         let mode_label = rust_i18n::t!(match theme.mode {
             ThemeMode::Light => "app.settings.appearance.light",
@@ -696,7 +695,7 @@ impl DesktopView {
                             .on_click({
                                 let view = view.clone();
                                 move |_, _: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.cancel_custom_theme_editor(cx));
+                                    view.update(cx, DesktopView::cancel_custom_theme_editor);
                                 }
                             }),
                     )

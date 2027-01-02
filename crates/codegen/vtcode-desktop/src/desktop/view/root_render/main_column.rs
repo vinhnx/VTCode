@@ -75,7 +75,7 @@ impl DesktopView {
             .left_0()
             .right_0()
             .border_color(themes::hairline(colors.background, colors.foreground))
-            .when(!zen_mode, |frame| frame.border_t_1())
+            .when(!zen_mode, Styled::border_t_1)
             // The navigation reserves a 1px lane beside this column for the line.
             .when(self.navigation_lane_visible(), |frame| {
                 if navigation_on_right {

@@ -12,13 +12,12 @@
 //! `Retry-After` extraction) live in `vtcode-core::retry` as an extension
 //! trait over this policy.
 //!
-//! Wire-level HTTP clients that only need "should I retry this call?" use
-//! [`RetryPolicy::classify_anyhow`] / [`RetryPolicy::classify_status`];
-//! richer loops use [`RetryPolicy::decision_for_category`].
+//! Retry loops ask [`RetryPolicy::decision_for_category`] whether and when to
+//! try again.
 
 use std::time::Duration;
 
-use crate::error_category::{ErrorCategory, classify_anyhow_error};
+use crate::error_category::ErrorCategory;
 
 /// Typed retry policy shared across runtime layers.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -56,15 +55,6 @@ impl RetryPolicy {
 
     pub const fn from_retries(max_retries: u32, initial_delay: Duration, max_delay: Duration, multiplier: f64) -> Self {
         Self::new(max_retries.saturating_add(1), initial_delay, max_delay, multiplier)
-    }
-
-    /// Millisecond-based constructor for wire clients.
-    ///
-    /// Uses a 2.0 multiplier and no jitter, so
-    /// [`Self::delay_for_attempt`] reproduces the classic
-    /// `base_ms << attempt` doubling curve capped at `max_delay_ms`.
-    pub fn simple(max_retries: u32, base_delay_ms: u64, max_delay_ms: u64) -> Self {
-        Self::from_retries(max_retries, Duration::from_millis(base_delay_ms), Duration::from_millis(max_delay_ms), 2.0)
     }
 
     #[must_use]
@@ -123,26 +113,10 @@ impl RetryPolicy {
         }
     }
 
-    /// Classify an `anyhow::Error` for retry eligibility.
-    ///
-    /// Attempt-agnostic: `retryable` reflects only the error category, not
-    /// the remaining attempt budget. Wire clients that manage their own
-    /// attempt counting use this; loops that want budget-aware decisions
-    /// use [`Self::decision_for_category`].
-    pub fn classify_anyhow(&self, error: &anyhow::Error) -> RetryDecision {
-        let category = classify_anyhow_error(error);
-        RetryDecision {
-            category,
-            retryable: category.is_retryable(),
-            delay: None,
-            retry_after: None,
-        }
-    }
-
     /// Classify an HTTP status code for retry eligibility.
     ///
-    /// Attempt-agnostic, like [`Self::classify_anyhow`].
-    pub fn classify_status(&self, status: u16) -> RetryDecision {
+    /// Attempt-agnostic: the caller counts attempts.
+    pub(crate) fn classify_status(&self, status: u16) -> RetryDecision {
         let category = match status {
             429 => ErrorCategory::RateLimit,
             500 | 502 | 504 => ErrorCategory::Network,
@@ -222,29 +196,6 @@ mod tests {
         }
         for status in [400, 401, 403, 404, 422] {
             assert!(!policy.classify_status(status).retryable, "HTTP {status} must fail fast");
-        }
-    }
-
-    #[test]
-    fn classify_anyhow_network_error() {
-        let policy = RetryPolicy::default();
-        let err = anyhow::anyhow!("connection refused");
-        let decision = policy.classify_anyhow(&err);
-        assert!(decision.retryable);
-    }
-
-    #[test]
-    fn simple_policy_matches_bit_shift_doubling() {
-        // Parity with the historical `base_ms << attempt` curve used by
-        // wire clients before consolidation.
-        let policy = RetryPolicy::simple(10, 1000, 5000);
-        let legacy = |attempt: u32| -> u64 { 1000u64.saturating_mul(1u64 << attempt.min(16)).min(5000) };
-        for attempt in 0..6 {
-            assert_eq!(
-                policy.delay_for_attempt(attempt),
-                Duration::from_millis(legacy(attempt)),
-                "delay mismatch at attempt {attempt}"
-            );
         }
     }
 

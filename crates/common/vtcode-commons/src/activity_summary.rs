@@ -38,14 +38,14 @@ impl FileTally {
 /// Calls that have not finished.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LiveActivity {
-    pub editing: FileTally,
-    pub commands: usize,
+    editing: FileTally,
+    commands: usize,
     /// Commands that outlived their call.
-    pub background_commands: usize,
-    pub reading: FileTally,
-    pub searches: usize,
-    pub other_tools: usize,
-    pub awaiting_approval: usize,
+    background_commands: usize,
+    reading: FileTally,
+    searches: usize,
+    other_tools: usize,
+    awaiting_approval: usize,
 }
 
 /// What a run of tool calls did. A call that failed counts as failed only,
@@ -158,7 +158,7 @@ impl LiveActivity {
 }
 
 /// `a file`, `4 files`.
-pub(crate) fn counted(count: usize, noun: &str) -> String {
+fn counted(count: usize, noun: &str) -> String {
     if count == 1 {
         format!("a {noun}")
     } else {
@@ -268,7 +268,6 @@ fn shell_steps(command: &str) -> Vec<Step> {
         match (quote, c) {
             (Some(open), _) if c == open => quote = None,
             (Some('"') | None, '\\') => word.extend(chars.next()),
-            (Some(_), _) => word.push(c),
             (None, '\'' | '"') => quote = Some(c),
             (None, '&') if word.ends_with('>') || chars.peek() == Some(&'>') => word.push(c),
             (None, _) if c.is_whitespace() || matches!(c, ';' | '&' | '|') => {
@@ -286,7 +285,7 @@ fn shell_steps(command: &str) -> Vec<Step> {
                     steps.push(Step { pipeline: vec![Vec::new()] });
                 }
             }
-            (None, _) => word.push(c),
+            (Some(_), _) | (None, _) => word.push(c),
         }
     }
     if let Some(words) = steps.last_mut().and_then(|step| step.pipeline.last_mut())

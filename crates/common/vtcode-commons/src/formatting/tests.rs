@@ -235,21 +235,6 @@ fn compact_reasoning_text_strips_leading_trailing_blanks() {
 }
 
 #[test]
-fn wrap_text_words_basic_and_continuation_width() {
-    assert_eq!(wrap_text_words("the quick brown fox", 9, 9), vec!["the quick", "brown fox"]);
-    // First line wider than continuation lines.
-    assert_eq!(wrap_text_words("alpha beta gamma delta", 11, 5), vec!["alpha beta", "gamma", "delta"]);
-}
-
-#[test]
-fn wrap_text_words_blank_and_unicode() {
-    assert!(wrap_text_words("   ", 5, 5).is_empty());
-    // Must not panic on multi-byte chars and counts chars, not bytes.
-    let wrapped = wrap_text_words("あいう えお かきく", 3, 3);
-    assert_eq!(wrapped, vec!["あいう", "えお", "かきく"]);
-}
-
-#[test]
 fn wrap_shell_command_keeps_screenshot_pipeline_in_full() {
     // Screenshot 2026-09-24 16:37: the quoted grep pattern holds spaces
     // and pipes but must never split mid-quote; every pipe segment must

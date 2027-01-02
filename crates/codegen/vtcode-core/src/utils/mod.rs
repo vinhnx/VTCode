@@ -58,22 +58,6 @@
 //! let bold_text = vtcode_core::utils::ansi::bold("Important message");
 //! let red_error = colorize("Error occurred", Color::Red);
 //! ```
-//!
-//! ### Git Integration
-//! ```rust,ignore
-//! use vtcode_core::utils::vtcodegitignore::initialize_vtcode_gitignore;
-//!
-//! #[tokio::main]
-//! async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let workspace = std::env::current_dir()?;
-//!
-//!     // Initialize .vtcodegitignore
-//!     initialize_vtcode_gitignore(&workspace).await?;
-//!
-//!     println!("Git integration initialized");
-//!     Ok(())
-//! }
-//! ```
 
 pub mod ansi_capabilities;
 pub mod ansi_codes;
@@ -90,17 +74,15 @@ pub mod error_log_collector;
 pub mod error_messages;
 pub mod file_input;
 pub mod file_utils;
-pub mod file_workflow;
 pub mod formatting;
 pub mod gatekeeper;
 pub mod http_client;
 pub mod image_processing;
-pub mod migration;
 pub mod path;
 pub mod serde_helpers;
 pub mod session_archive;
 pub mod session_debug;
-pub mod session_transcript_norm;
+pub(crate) mod session_transcript_norm;
 pub mod style_helpers;
 pub mod terminal_color_probe;
 pub mod tokens;
@@ -112,5 +94,6 @@ pub mod validation;
 pub mod vtcodegitignore;
 
 pub use cached_style_parser::CachedStyleParser;
-pub use common::{ProjectOverview, build_project_overview, current_timestamp, merge_env_patterns};
+pub use common::current_timestamp;
+pub(crate) use common::merge_env_patterns;
 pub use style_helpers::*;

@@ -7,15 +7,15 @@ fn advanced_profile_exposes_code_search_without_internal_search_names() {
             .with_description("Search code")
             .with_parameter_schema(empty_object_schema()),
         registration(tools::LIST_FILES)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("List files")
             .with_parameter_schema(list_files_parameters()),
         registration(tools::READ_FILE)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("Read file")
             .with_parameter_schema(empty_object_schema()),
         registration(tools::WRITE_FILE)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("Write file")
             .with_parameter_schema(empty_object_schema()),
         registration(tools::DELETE_FILE)
@@ -50,7 +50,7 @@ fn advanced_profile_retains_eligible_specialised_and_dynamic_tools() {
             .with_parameter_schema(empty_object_schema()),
         registration("mcp::context7::search")
             .with_catalog_source(ToolCatalogSource::Mcp)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("Search documentation")
             .with_parameter_schema(empty_object_schema())
             .with_aliases(["mcp__context7__search"]),
@@ -110,7 +110,7 @@ fn acp_surface_exposes_code_search_with_advanced_profile() {
             .with_description("Write stdin")
             .with_parameter_schema(empty_object_schema()),
         registration(tools::APPLY_PATCH)
-            .with_llm_visibility(false)
+            .hidden_from_llm()
             .with_description("Apply patch")
             .with_parameter_schema(apply_patch_parameters())
             .with_behavior(ToolBehavior::apply_patch(ToolMutationModel::Mutating, false, true)),
@@ -147,7 +147,7 @@ fn acp_surface_exposes_code_search_with_advanced_profile() {
 fn rebuild_catalog_uses_public_mcp_alias() {
     let registration = registration("mcp::context7::search")
         .with_catalog_source(ToolCatalogSource::Mcp)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("search docs")
         .with_parameter_schema(empty_object_schema())
         .with_aliases(["mcp__context7__search"]);

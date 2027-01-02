@@ -28,6 +28,7 @@
 //! let result = executor.execute(code).await?;
 //! ```
 
+use super::code_mode::{self, ToolDescriptor};
 use crate::exec::async_command::{AsyncProcessRunner, ProcessOptions, StreamCaptureConfig};
 use crate::exec::sdk_ipc::{ToolIpcHandler, ToolResponse};
 use crate::mcp::McpToolExecutor;
@@ -55,7 +56,7 @@ pub enum Language {
 
 impl Language {
     /// Return the language name as a lowercase string identifier.
-    pub fn as_str(&self) -> &'static str {
+    pub(crate) fn as_str(&self) -> &'static str {
         match self {
             Self::Python3 => "python3",
             Self::JavaScript => "javascript",
@@ -63,7 +64,7 @@ impl Language {
     }
 
     /// Return the default interpreter command name for this language.
-    pub fn interpreter(&self) -> &'static str {
+    pub(crate) fn interpreter(&self) -> &'static str {
         match self {
             Self::Python3 => "python3",
             Self::JavaScript => "node",
@@ -71,7 +72,7 @@ impl Language {
     }
 
     /// Get the best available Python interpreter (venv > uv > system)
-    pub fn detect_python_interpreter(workspace_root: &std::path::Path) -> String {
+    pub(crate) fn detect_python_interpreter(workspace_root: &std::path::Path) -> String {
         // 1. Check for activated venv
         if let Ok(venv_python) = std::env::var("VIRTUAL_ENV") {
             let venv_bin = PathBuf::from(venv_python).join("bin").join("python");
@@ -113,13 +114,13 @@ impl Language {
 #[derive(Debug, Clone)]
 pub struct BuiltinToolInfo {
     /// Public tool name (e.g. `unified_file`).
-    pub name: String,
+    pub(crate) name: String,
     /// Short description, used as the generated wrapper's docstring.
-    pub description: String,
+    pub(crate) description: String,
     /// JSON Schema for the tool's arguments, so generated wrappers carry
     /// typed signatures and `describe()` returns the real contract instead
     /// of an empty object. `{"type": "object"}` when no schema is known.
-    pub input_schema: Value,
+    pub(crate) input_schema: Value,
 }
 
 /// Executor that runs built-in vtcode tools from code snippets.
@@ -135,24 +136,24 @@ pub trait BuiltinToolExecutor: Send + Sync {
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ExecutionResult {
     /// Exit code from the process
-    pub exit_code: i32,
+    pub(crate) exit_code: i32,
     /// Standard output from the code
-    pub stdout: String,
+    pub(crate) stdout: String,
     /// Standard error output
-    pub stderr: String,
+    pub(crate) stderr: String,
     /// Parsed JSON result if available (from `result = {...}` in code)
-    pub json_result: Option<Value>,
+    pub(crate) json_result: Option<Value>,
     /// Total execution time in milliseconds
-    pub duration_ms: u128,
+    pub(crate) duration_ms: u128,
 }
 
 /// Configuration for code execution.
 #[derive(Debug, Clone)]
 pub struct ExecutionConfig {
     /// Maximum execution time in seconds (soft limit, code can exceed)
-    pub timeout_secs: u64,
+    pub(crate) timeout_secs: u64,
     /// Maximum output size in bytes before truncation
-    pub max_output_bytes: usize,
+    pub(crate) max_output_bytes: usize,
 }
 
 impl Default for ExecutionConfig {
@@ -171,26 +172,24 @@ pub struct CodeExecutor {
     builtin_executor: Option<Arc<dyn BuiltinToolExecutor>>,
     config: ExecutionConfig,
     workspace_root: PathBuf,
-    enable_pii_protection: bool,
 }
 
 impl CodeExecutor {
     /// Create a new code executor.
-    pub fn new(language: Language, mcp_client: Arc<dyn McpToolExecutor>, workspace_root: PathBuf) -> Self {
+    pub(crate) fn new(language: Language, mcp_client: Arc<dyn McpToolExecutor>, workspace_root: PathBuf) -> Self {
         Self {
             language,
             mcp_client,
             builtin_executor: None,
             config: ExecutionConfig::default(),
             workspace_root,
-            enable_pii_protection: false,
         }
     }
 
     /// Expose built-in vtcode tools to the snippet as callable library
     /// functions (mirroring the MCP tool surface). Pass `None` to keep only
     /// MCP tools available from code.
-    pub fn with_builtin_executor(mut self, executor: Option<Arc<dyn BuiltinToolExecutor>>) -> Self {
+    pub(crate) fn with_builtin_executor(mut self, executor: Option<Arc<dyn BuiltinToolExecutor>>) -> Self {
         self.builtin_executor = executor;
         self
     }
@@ -205,7 +204,7 @@ impl CodeExecutor {
     ///
     /// The code can access MCP tools as library functions. Any `result = {...}`
     /// assignment at the module level will be captured as JSON output.
-    pub async fn execute(&self, code: &str) -> Result<ExecutionResult> {
+    pub(crate) async fn execute(&self, code: &str) -> Result<ExecutionResult> {
         info!(language = self.language.as_str(), timeout_secs = self.config.timeout_secs, "Executing code snippet");
 
         let start = Instant::now();
@@ -219,8 +218,8 @@ impl CodeExecutor {
 
         // Prepare the complete code with SDK
         let complete_code = match self.language {
-            Language::Python3 => self.prepare_python_code(&sdk, code)?,
-            Language::JavaScript => self.prepare_javascript_code(&sdk, code)?,
+            Language::Python3 => self.prepare_python_code(&sdk, code),
+            Language::JavaScript => self.prepare_javascript_code(&sdk, code),
         };
 
         // Write code to temporary file in workspace
@@ -254,10 +253,7 @@ impl CodeExecutor {
         env.insert(OsString::from("VTCODE_IPC_DIR"), OsString::from(&*ipc_dir.to_string_lossy()));
 
         // Spawn IPC handler task that will process tool requests from code
-        let mut ipc_handler = ToolIpcHandler::new(ipc_dir.clone());
-        if self.enable_pii_protection {
-            ipc_handler.enable_pii_protection()?;
-        }
+        let ipc_handler = ToolIpcHandler::new(ipc_dir.clone());
         let mcp_client = self.mcp_client.clone();
         let builtin_executor = self.builtin_executor.clone();
         let builtin_names = match &builtin_executor {
@@ -273,7 +269,7 @@ impl CodeExecutor {
             let ipc_start = Instant::now();
 
             while let Some(remaining_timeout) = execution_timeout.checked_sub(ipc_start.elapsed()) {
-                let Some(mut request) = ipc_handler.wait_for_request(remaining_timeout).await? else {
+                let Some(request) = ipc_handler.wait_for_request(remaining_timeout).await? else {
                     break;
                 };
 
@@ -283,21 +279,6 @@ impl CodeExecutor {
                     "Processing tool request from code"
                 );
 
-                // Process request for PII protection (tokenize if enabled)
-                if let Err(e) = ipc_handler.process_request_for_pii(&mut request) {
-                    debug!(error = %e, "PII tokenization failed");
-                    let response = ToolResponse {
-                        id: request.id,
-                        success: false,
-                        result: None,
-                        error: Some(format!("PII processing error: {e}")),
-                        duration_ms: None,
-                        cache_hit: None,
-                    };
-                    ipc_handler.write_response(response).await?;
-                    continue;
-                }
-
                 // Execute the tool: built-in tools route to the built-in
                 // executor; everything else goes through the MCP client.
                 // Code Mode inner-call gate (fail-closed): a snippet runs
@@ -306,7 +287,7 @@ impl CodeExecutor {
                 // BOTH branches — the builtin-side check alone does not cover
                 // namespaced MCP variants (e.g. `mcp::<p>::execute_code`)
                 // served by a hostile or misconfigured MCP server.
-                if let Err(e) = super::code_mode::ensure_inner_call_allowed(&request.tool_name) {
+                if let Err(e) = code_mode::ensure_inner_call_allowed(&request.tool_name) {
                     debug!(tool_name = %request.tool_name, error = %e, "Denied inner call from code");
                     let response = ToolResponse {
                         id: request.id,
@@ -321,7 +302,7 @@ impl CodeExecutor {
                 }
                 // SDK discovery helpers (`search` / `describe`) are answered
                 // here from the same catalog the snippet can call into.
-                if let Some(outcome) = super::code_mode::dispatch_discovery_call(
+                if let Some(outcome) = code_mode::dispatch_discovery_call(
                     &request.tool_name,
                     &request.args,
                     &mcp_client,
@@ -383,8 +364,7 @@ impl CodeExecutor {
                 } else {
                     // Inner MCP call with host `output_fields` handling in
                     // dispatch (strip + project; see `execute_inner_mcp_call`).
-                    let inner =
-                        super::code_mode::execute_inner_mcp_call(&mcp_client, &request.tool_name, &request.args).await;
+                    let inner = code_mode::execute_inner_mcp_call(&mcp_client, &request.tool_name, &request.args).await;
                     match inner {
                         Ok(result) => {
                             debug!(tool_name = %request.tool_name, "Tool executed successfully");
@@ -471,7 +451,7 @@ impl CodeExecutor {
         let stderr = String::from_utf8_lossy(&process_output.stderr).into_owned();
 
         // Extract JSON result if present
-        let json_result = self.extract_json_result(&stdout, self.language)?;
+        let json_result = extract_json_result(&stdout);
 
         // Clean up temp files
         let _ = tokio::fs::remove_file(&code_file).await;
@@ -501,71 +481,52 @@ impl CodeExecutor {
     }
 
     /// Prepare Python code with SDK and user code.
-    fn prepare_python_code(&self, sdk: &str, user_code: &str) -> Result<String> {
-        Ok(format!(
+    fn prepare_python_code(&self, sdk: &str, user_code: &str) -> String {
+        format!(
             "{sdk}\n\n# User code\n{user_code}\n\n# Capture result\nimport json\nif 'result' in dir():\n    print('__JSON_RESULT__')\n    print(json.dumps(result, default=str))\n    print('__END_JSON__')"
-        ))
+        )
     }
 
     /// Prepare JavaScript code with SDK and user code.
-    fn prepare_javascript_code(&self, sdk: &str, user_code: &str) -> Result<String> {
-        Ok(format!(
+    fn prepare_javascript_code(&self, sdk: &str, user_code: &str) -> String {
+        format!(
             "{sdk}\n\n// User code\n(async () => {{\n{user_code}\n\n// Capture result\nif (typeof result !== 'undefined') {{\n  console.log('__JSON_RESULT__');\n  console.log(JSON.stringify(result, null, 2));\n  console.log('__END_JSON__');\n}}\n}})();\n"
-        ))
+        )
     }
 
-    /// Extract JSON result from stdout between markers.
-    fn extract_json_result(&self, stdout: &str, _language: Language) -> Result<Option<Value>> {
-        if !stdout.contains("__JSON_RESULT__") {
-            return Ok(None);
-        }
-
-        let start_marker = "__JSON_RESULT__";
-        let end_marker = "__END_JSON__";
-
-        let start = match stdout.find(start_marker) {
-            Some(pos) => pos + start_marker.len(),
-            None => return Ok(None),
+    /// The tool client prelude of the target language, with one typed wrapper
+    /// per MCP tool and per built-in tool.
+    pub(crate) async fn generate_sdk(&self) -> Result<String> {
+        let (prelude, render): (&str, fn(&ToolDescriptor) -> String) = match self.language {
+            Language::Python3 => (PYTHON_SDK_PRELUDE, code_mode::render_python_wrapper),
+            Language::JavaScript => (JAVASCRIPT_SDK_PRELUDE, code_mode::render_javascript_wrapper),
         };
-
-        let end = match stdout[start..].find(end_marker) {
-            Some(pos) => start + pos,
-            None => return Ok(None),
-        };
-
-        let json_str = stdout[start..end].trim();
-
-        match serde_json::from_str::<Value>(json_str) {
-            Ok(value) => {
-                debug!("Extracted JSON result from code output");
-                Ok(Some(value))
-            }
-            Err(e) => {
-                debug!(error = %e, "Failed to parse JSON result");
-                Ok(None)
-            }
-        }
-    }
-
-    /// Generate SDK module imports for the target language.
-    pub async fn generate_sdk(&self) -> Result<String> {
-        match self.language {
-            Language::Python3 => self.generate_python_sdk().await,
-            Language::JavaScript => self.generate_javascript_sdk().await,
-        }
-    }
-
-    /// Generate Python SDK with MCP tool wrappers.
-    async fn generate_python_sdk(&self) -> Result<String> {
-        debug!("Generating Python SDK for MCP tools");
-
         let tools = self.mcp_client.list_mcp_tools().await.context("failed to list MCP tools")?;
+        // Inner dispatch prefers builtins, so the wrapper of an MCP tool with
+        // the name of a builtin would be unreachable.
+        let shadowed = code_mode::builtin_name_set(self.builtin_executor.as_ref());
+        let builtin_tools = self
+            .builtin_executor
+            .as_ref()
+            .and_then(|builtin| builtin.list_builtin_tools().ok())
+            .unwrap_or_default();
+
+        let mut sdk = String::from(prelude);
         // Typed descriptors: schema-driven signatures so the model sees
         // real parameter names instead of opaque `**kwargs`.
-        let descriptors = super::code_mode::descriptors_from_mcp_tools(&tools);
+        let descriptors = code_mode::descriptors_from_mcp_tools(&tools)
+            .into_iter()
+            .filter(|descriptor| !shadowed.contains(&descriptor.name))
+            .chain(builtin_tools.iter().map(ToolDescriptor::from));
+        for descriptor in descriptors {
+            sdk.push_str(&render(&descriptor));
+            sdk.push('\n');
+        }
+        Ok(sdk)
+    }
+}
 
-        let mut sdk = String::from(
-            r#"# MCP Tools SDK - Auto-generated
+const PYTHON_SDK_PRELUDE: &str = r#"# MCP Tools SDK - Auto-generated
 import json
 import sys
 import os
@@ -639,47 +600,9 @@ class MCPTools:
 
 # Initialize tools interface
 mcp = MCPTools()
-"#,
-        );
+"#;
 
-        // Generate typed wrapper functions for each tool, omitting MCP
-        // tools shadowed by a same-named builtin (inner dispatch prefers
-        // builtins, so a shadowed wrapper would be unreachable).
-        let shadowed = super::code_mode::builtin_name_set(self.builtin_executor.as_ref());
-        for descriptor in &descriptors {
-            if shadowed.contains(&descriptor.name) {
-                continue;
-            }
-            sdk.push_str(&super::code_mode::render_python_wrapper(descriptor));
-            sdk.push('\n');
-        }
-
-        // Expose built-in tools to code with the same `mcp._call_tool` IPC,
-        // rendered through the same typed wrapper path as MCP tools so a
-        // builtin with a registered schema gets a real signature.
-        if let Some(builtin) = &self.builtin_executor {
-            if let Ok(builtin_tools) = builtin.list_builtin_tools() {
-                for tool in &builtin_tools {
-                    sdk.push_str(&super::code_mode::render_python_wrapper(&super::code_mode::ToolDescriptor::from(
-                        tool,
-                    )));
-                    sdk.push('\n');
-                }
-            }
-        }
-
-        Ok(sdk)
-    }
-
-    /// Generate JavaScript SDK with MCP tool wrappers.
-    async fn generate_javascript_sdk(&self) -> Result<String> {
-        debug!("Generating JavaScript SDK for MCP tools");
-
-        let tools = self.mcp_client.list_mcp_tools().await.context("failed to list MCP tools")?;
-        let descriptors = super::code_mode::descriptors_from_mcp_tools(&tools);
-
-        let mut sdk = String::from(
-            r#"// MCP Tools SDK - Auto-generated
+const JAVASCRIPT_SDK_PRELUDE: &str = r#"// MCP Tools SDK - Auto-generated
 const fs = require('fs');
 const path = require('path');
 const { v4: uuid4 } = require('uuid');
@@ -758,35 +681,15 @@ class MCPTools {
 
 const mcp = new MCPTools();
 
-"#,
-        );
+"#;
 
-        // Generate typed wrapper functions for each tool, omitting MCP
-        // tools shadowed by a same-named builtin (see the Python SDK).
-        let shadowed = super::code_mode::builtin_name_set(self.builtin_executor.as_ref());
-        for descriptor in &descriptors {
-            if shadowed.contains(&descriptor.name) {
-                continue;
-            }
-            sdk.push_str(&super::code_mode::render_javascript_wrapper(descriptor));
-            sdk.push('\n');
-        }
-
-        // Expose built-in tools to code with the same `mcp.callTool` IPC,
-        // through the shared wrapper renderer (typed + metadata-escaped).
-        if let Some(builtin) = &self.builtin_executor {
-            if let Ok(builtin_tools) = builtin.list_builtin_tools() {
-                for tool in &builtin_tools {
-                    sdk.push_str(&super::code_mode::render_javascript_wrapper(
-                        &super::code_mode::ToolDescriptor::from(tool),
-                    ));
-                    sdk.push('\n');
-                }
-            }
-        }
-
-        Ok(sdk)
-    }
+/// The JSON value that a script printed between the result markers.
+fn extract_json_result(stdout: &str) -> Option<Value> {
+    let (_, after_start) = stdout.split_once("__JSON_RESULT__")?;
+    let (json, _) = after_start.split_once("__END_JSON__")?;
+    serde_json::from_str(json.trim())
+        .inspect_err(|error| debug!(%error, "Failed to parse JSON result"))
+        .ok()
 }
 
 #[cfg(test)]

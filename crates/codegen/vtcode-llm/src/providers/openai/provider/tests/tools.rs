@@ -81,7 +81,7 @@ fn responses_payload_serializes_hosted_tool_search_and_deferred_function() {
             "search_docs".to_owned(),
             "Search internal docs".to_owned(),
             json!({"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}),
-        ).with_defer_loading(true),
+        ).with_defer_loading(),
     ];
     let payload =
         tool_serialization::serialize_tools_for_responses(&tools, None).expect("tools should serialize for responses");
@@ -230,7 +230,7 @@ fn chat_payload_serializes_deferred_function_for_tool_search() {
         "search_docs".to_owned(),
         "Search internal docs".to_owned(),
         json!({"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}),
-    ).with_defer_loading(true);
+    ).with_defer_loading();
     let payload =
         tool_serialization::serialize_tools(&[deferred], models::openai::GPT_5_6_SOL).expect("tools should serialize");
     assert_eq!(payload.as_array().expect("array")[0]["defer_loading"], json!(true));

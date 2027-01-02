@@ -32,7 +32,6 @@ pub(crate) mod errors;
 mod harmony;
 pub(crate) mod headers;
 mod native;
-mod native_stream;
 pub(crate) mod prompt_cache_usage;
 pub(crate) mod request_builder;
 pub(crate) mod response_parser;

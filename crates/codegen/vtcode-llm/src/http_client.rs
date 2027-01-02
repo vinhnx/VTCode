@@ -52,17 +52,6 @@ impl HttpClientFactory {
         }
     }
 
-    /// Create an HTTP client optimized for streaming requests.
-    ///
-    /// Uses the `streaming_ceiling_seconds` from TimeoutsConfig.
-    /// Streaming requests typically take longer as they wait for incremental output.
-    pub fn for_streaming(config: &TimeoutsConfig) -> Client {
-        vtcode_commons::http::create_origin_bound_streaming_client_with_timeouts(
-            Self::connect_timeout(config),
-            Self::streaming_timeout(config),
-        )
-    }
-
     fn streaming_timeout(config: &TimeoutsConfig) -> Duration {
         let timeout_secs = if config.streaming_ceiling_seconds > 0 {
             config.streaming_ceiling_seconds
@@ -72,16 +61,6 @@ impl HttpClientFactory {
 
         Duration::from_secs(timeout_secs)
     }
-
-    /// Create a default HTTP client with reasonable defaults.
-    ///
-    /// Uses 180s request timeout and 30s connect timeout.
-    pub fn default_client() -> Client {
-        vtcode_commons::http::create_origin_bound_client_with_timeouts(
-            Duration::from_secs(30),
-            Duration::from_secs(180),
-        )
-    }
 }
 
 #[cfg(test)]
@@ -89,23 +68,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_client_is_created() {
-        let client = HttpClientFactory::default_client();
-        // Just verify it doesn't panic
-        drop(client);
-    }
-
-    #[test]
     fn for_llm_uses_config_timeout() {
         let config = TimeoutsConfig::default();
         let client = HttpClientFactory::for_llm(&config);
-        drop(client);
-    }
-
-    #[test]
-    fn for_streaming_uses_longer_timeout() {
-        let config = TimeoutsConfig::default();
-        let client = HttpClientFactory::for_streaming(&config);
         drop(client);
     }
 
@@ -199,8 +164,6 @@ mod tests {
 
         let config = TimeoutsConfig::default();
         assert_no_follow(HttpClientFactory::for_llm(&config)).await;
-        assert_no_follow(HttpClientFactory::for_streaming(&config)).await;
-        assert_no_follow(HttpClientFactory::default_client()).await;
     }
 
     /// Same-origin redirects (trailing-slash normalization, gateway rewrites)

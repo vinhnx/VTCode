@@ -51,59 +51,6 @@ fn nibble_to_hex(nibble: u8) -> char {
     char::from(DIGITS.get(usize::from(nibble & 0x0f)).copied().unwrap_or(b'?'))
 }
 
-/// Extract a string value from a simple TOML key assignment within the
-/// `[package]` section. Only the lines between the `[package]` header and the
-/// next table header are searched, so `version = "..."` under a later
-/// `[dependencies.x]` or `[workspace.package]` table is never picked up.
-/// Only single-line assignments match, mirroring valid TOML basic strings.
-pub fn extract_toml_str(content: &str, key: &str) -> Option<String> {
-    // Example target: name = "vtcode". Only lines inside `[package]` count
-    // when the header exists; without one, the whole content is searched.
-    let header = content.lines().position(|line| line.trim() == "[package]");
-    let stop_at_header = header.is_some();
-    for line in content.lines().skip(header.map_or(0, |index| index + 1)) {
-        if stop_at_header && line.trim_start().starts_with('[') {
-            break;
-        }
-        let Some((lhs, rhs)) = line.split_once('=') else {
-            continue;
-        };
-        if lhs.trim() != key {
-            continue;
-        }
-        // The anchored pattern this replaces required a non-empty quoted
-        // value with nothing but whitespace after the closing quote.
-        let value = rhs.trim();
-        let Some(inner) = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) else {
-            continue;
-        };
-        if inner.is_empty() || inner.contains('"') {
-            continue;
-        }
-        return Some(inner.to_string());
-    }
-    None
-}
-
-/// Get the first meaningful section of the README/markdown as an excerpt
-pub fn extract_readme_excerpt(md: &str, max_len: usize) -> String {
-    // Take from start until we pass the first major sections or hit max_len
-    let mut excerpt = String::with_capacity(max_len.min(md.len()));
-    for line in md.lines() {
-        // Stop if we reach a deep section far into the doc
-        if excerpt.len() > max_len {
-            break;
-        }
-        excerpt.push_str(line);
-        excerpt.push('\n');
-        // Prefer stopping after an initial overview section
-        if line.trim().starts_with("## ") && excerpt.len() > (max_len / 2) {
-            break;
-        }
-    }
-    crate::formatting::truncate_byte_budget(&excerpt, max_len, "...\n")
-}
-
 /// Whether the environment variable `var_name` is set to an affirmative flag.
 ///
 /// Accepts `1`, `true`, `yes`, `on`, or `debug` (case-insensitive, surrounding
@@ -172,54 +119,9 @@ pub fn parse_env_bool(name: &str, default: bool) -> bool {
         .unwrap_or(default)
 }
 
-/// Safe text replacement with validation
-pub fn safe_replace_text(content: &str, old_str: &str, new_str: &str) -> Result<String> {
-    if old_str.is_empty() {
-        return Err(anyhow::anyhow!("old_string cannot be empty"));
-    }
-
-    if !content.contains(old_str) {
-        return Err(anyhow::anyhow!("Text '{old_str}' not found in content"));
-    }
-
-    Ok(content.replace(old_str, new_str))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn toml_lookup_stays_inside_the_package_table() {
-        let manifest = r#"
-[package]
-name = "vtcode"
-version.workspace = true
-description = "agent"
-
-[dependencies.serde]
-version = "1.0.0"
-
-[workspace.package]
-version = "9.9.9"
-"#;
-        assert_eq!(extract_toml_str(manifest, "name").as_deref(), Some("vtcode"));
-        assert_eq!(extract_toml_str(manifest, "description").as_deref(), Some("agent"));
-        assert_eq!(extract_toml_str(manifest, "version"), None, "later tables must not leak in");
-
-        let plain = "[package]\nname = \"x\"\nversion = \"0.1.0\"\n";
-        assert_eq!(extract_toml_str(plain, "version").as_deref(), Some("0.1.0"));
-        assert_eq!(extract_toml_str("name = \"loose\"", "name").as_deref(), Some("loose"));
-
-        // Keys match literally (regex metacharacters carry no meaning), and
-        // empty values or trailing comments never matched the anchored
-        // quoted pattern, so they still do not match.
-        assert_eq!(extract_toml_str("a.b = \"v1\"", "a.b").as_deref(), Some("v1"));
-        assert_eq!(extract_toml_str("aXb = \"v1\"", "a.b"), None);
-        assert_eq!(extract_toml_str("name = \"\"", "name"), None);
-        assert_eq!(extract_toml_str("name = \"x\" # note", "name"), None);
-        assert_eq!(extract_toml_str("names = \"x\"\nname = \"y\"", "name").as_deref(), Some("y"));
-    }
 
     #[test]
     fn nibble_to_hex_covers_the_full_four_bit_domain() {
@@ -235,13 +137,6 @@ version = "9.9.9"
     #[should_panic(expected = "hex nibble outside 0..=15")]
     fn nibble_to_hex_fails_loud_when_its_contract_is_violated() {
         let _ = nibble_to_hex(16);
-    }
-
-    #[test]
-    fn readme_excerpt_does_not_split_utf8() {
-        let markdown = "你".repeat(700);
-
-        assert_eq!(extract_readme_excerpt(&markdown, 1201), format!("{}...\n", "你".repeat(400)));
     }
 
     #[test]

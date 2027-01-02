@@ -72,8 +72,7 @@ impl SectionKind {
             // Shell safety guidance and the active-tool contract are required
             // for the model to use the available tools safely. They must never
             // disappear as a side effect of prompt budgeting.
-            Self::ShellProfile | Self::ToolGuidelines => None,
-            Self::BaseContract => None,
+            Self::ShellProfile | Self::ToolGuidelines | Self::BaseContract => None,
         }
     }
 
@@ -108,7 +107,7 @@ pub struct SystemPromptReport {
     /// unless `agent.trim_system_prompt` is enabled and trimming occurred.
     pub trimmed_sections: Vec<&'static str>,
     /// `estimate_token_count` of the user/workspace prompt-layer text spliced
-    /// into the prompt (see [`crate::prompts::resources::SystemPromptLayers::applied_text`]),
+    /// into the prompt (see `crate::prompts::resources::SystemPromptLayers::applied_text`),
     /// measured before trimming. Layers are never trimmed, so this figure stays
     /// valid after trimming; the built-in share is `token_estimate - layer_token_estimate`
     /// modulo estimator rounding. Zero when the prompt was assembled outside
@@ -128,8 +127,8 @@ impl SystemPromptReport {
     /// Useful when a system prompt was assembled or overridden outside the
     /// normal section-based pipeline (e.g. downstream embedders calling
     /// `AgentRunner::set_system_prompt`, or appendix text appended after
-    /// [`crate::prompts::system::compose_system_instruction_with_report`] already measured the
-    /// sectioned prompt).
+    /// the sectioned prompt was
+    /// already measured).
     #[must_use]
     pub fn measure(text: &str, max_tokens: u64) -> Self {
         let token_estimate = estimate_token_count(text);
@@ -168,21 +167,13 @@ mod tests {
 
     #[test]
     fn over_budget_warning_names_layer_share() {
-        let within = SystemPromptReport {
-            token_estimate: 100,
-            over_budget: false,
-            trimmed_sections: Vec::new(),
-            layer_token_estimate: 0,
-            section_token_estimates: Vec::new(),
-        };
+        let within = SystemPromptReport { token_estimate: 100, ..Default::default() };
         assert!(within.over_budget_warning(1000).is_none());
 
         let bare = SystemPromptReport {
             token_estimate: 1500,
             over_budget: true,
-            trimmed_sections: Vec::new(),
-            layer_token_estimate: 0,
-            section_token_estimates: Vec::new(),
+            ..Default::default()
         };
         assert_eq!(
             bare.over_budget_warning(1000).expect("warning"),
@@ -192,9 +183,8 @@ mod tests {
         let layered = SystemPromptReport {
             token_estimate: 1500,
             over_budget: true,
-            trimmed_sections: Vec::new(),
             layer_token_estimate: 400,
-            section_token_estimates: Vec::new(),
+            ..Default::default()
         };
         let warning = layered.over_budget_warning(1000).expect("warning");
         assert!(warning.ends_with("trim_system_prompt. User/workspace prompt layers contribute ~400 of those tokens."));

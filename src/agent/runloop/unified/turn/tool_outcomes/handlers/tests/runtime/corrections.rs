@@ -27,8 +27,8 @@ async fn preflight_archived_tracker_fixture_stops_after_one_corrective_turn() {
             tool_names::TASK_TRACKER.to_string(),
             args.to_string(),
         ));
-        let mut ctx = backing.turn_processing_context();
-        ctx.vt_cfg = Some(&config);
+        let mut ctx = backing.turn_context();
+        *ctx.vt_cfg = Some(config.clone());
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -94,7 +94,7 @@ async fn preflight_corrective_turn_revalidates_live_schema_and_stops_unchanged_c
         let mut backing = TestContextBacking::new().await;
         backing.select_build_primary_agent();
         let args = json!({"action":"list","index":2});
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         assert!(
             ctx.tool_registry
                 .admit_public_tool_call(tool_names::TASK_TRACKER, &args)
@@ -178,8 +178,8 @@ async fn preflight_batch_closes_every_invocation_and_retains_parsed_arguments() 
         let mut repeated_tool_attempts = LoopTracker::new();
         let mut turn_modified_files = BTreeSet::new();
         {
-            let mut ctx = backing.turn_processing_context();
-            ctx.vt_cfg = Some(&config);
+            let mut ctx = backing.turn_context();
+            *ctx.vt_cfg = Some(config.clone());
             ctx.harness_emitter = Some(&emitter);
             if cancelled {
                 ctx.ctrl_c_state.request_local_cancel();
@@ -241,7 +241,7 @@ async fn preflight_batch_closes_every_invocation_and_retains_parsed_arguments() 
 async fn preflight_corrective_turn_uses_current_schema_before_identity_check() {
     let mut backing = TestContextBacking::new().await;
     backing.select_build_primary_agent();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let args = json!({"action":"update","index":0,"status":"completed"});
     ctx.tool_registry.enable_planning();
     assert!(
@@ -276,7 +276,7 @@ async fn preflight_failed_corrective_execution_does_not_clear_episode() {
     std::fs::create_dir_all(backing.config.workspace.join(".vtcode/tasks/current_task.md")).unwrap();
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.session_stats.preflight_recovery.reject(
         tool_names::TASK_TRACKER,
         crate::agent::runloop::unified::state::ValidationCategory::Arguments,
@@ -337,7 +337,7 @@ async fn preflight_tracker_corrections_match_live_operations_and_canonical_alias
         backing.select_build_primary_agent();
         let mut repeated_tool_attempts = LoopTracker::new();
         let mut turn_modified_files = BTreeSet::new();
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -390,7 +390,7 @@ async fn preflight_tracker_corrections_match_live_operations_and_canonical_alias
 async fn preflight_alias_spelling_cannot_bypass_unchanged_call_detection() {
     let mut backing = TestContextBacking::new().await;
     backing.select_build_primary_agent();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let arguments = json!({"action":"list","index":1});
     validate_tool_call(&mut ctx, "alias-rejected", "track_tasks", &arguments)
         .await
@@ -417,7 +417,7 @@ async fn source_inspection_refresh_survives_read_cap_without_replenishing_quota(
     cache_tool_permission(&mut backing, tool_names::APPLY_PATCH, &patch, PermissionGrant::Permanent).await;
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.tool_registry
         .set_inspection_mode(vtcode_core::config::core::agent::InspectionMode::Enforce);
     for _ in 0..6 {
@@ -466,7 +466,7 @@ async fn source_inspection_refresh_survives_read_cap_without_replenishing_quota(
 #[tokio::test]
 async fn placeholder_policy_failure_keeps_policy_correction_and_single_prefix() {
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let args = json!({"cleared":"tool_input"});
     super::super::super::handle_preflight_failure(
         &mut ctx,
@@ -509,7 +509,7 @@ async fn policy_preflight_denials_are_non_retryable_without_poisoning_permitted_
         backing.select_build_primary_agent();
         let mut tracker = LoopTracker::new();
         let mut files = BTreeSet::new();
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let attempts = if at_limit {
             max_consecutive_blocked_tool_calls_per_turn(&ctx)
         } else {
@@ -578,7 +578,7 @@ async fn preflight_failure_deduplicates_nested_kernel_prefixes() {
     // …" and hop rejections re-wrap it, so the payload must strip every
     // existing prefix layer before adding its own exactly once.
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let args = json!({"cmd":"`./script.sh --dry-run`"});
     for (index, error) in [
         "Tool preflight validation failed for 'exec_command': Command security check failed: Command injection pattern detected",
@@ -623,7 +623,7 @@ async fn preflight_placeholder_and_invalid_arguments_allow_schema_correct_execut
         backing.select_build_primary_agent();
         let mut tracker = LoopTracker::new();
         let mut files = BTreeSet::new();
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut outcomes = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut tracker,

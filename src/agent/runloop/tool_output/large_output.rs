@@ -362,18 +362,12 @@ pub(crate) fn cleanup_old_temp_spools(base_dir: &Path, max_age_secs: u64) -> Res
     };
 
     for entry in entries {
-        let entry = match entry {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
+        let Ok(entry) = entry else { continue };
         let path = entry.path();
         if !path.is_dir() {
             continue;
         }
-        let metadata = match entry.metadata() {
-            Ok(m) => m,
-            Err(_) => continue,
-        };
+        let Ok(metadata) = entry.metadata() else { continue };
         let modified = metadata.modified().unwrap_or(UNIX_EPOCH);
         if modified <= cutoff && fs::remove_dir_all(&path).is_ok() {
             removed += 1;

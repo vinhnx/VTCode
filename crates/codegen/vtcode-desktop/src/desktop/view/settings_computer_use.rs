@@ -223,7 +223,7 @@ impl DesktopView {
                 gpui_kit::component::switch::Switch::new("computer-use-enabled")
                     .checked(props.enabled)
                     .disabled(!props.can_edit)
-                    .when(props.can_edit, |switch| switch.cursor_pointer())
+                    .when(props.can_edit, Styled::cursor_pointer)
                     .accessibility_label(title)
                     .on_click({
                         let view = view.clone();
@@ -239,7 +239,7 @@ impl DesktopView {
                 gpui_kit::component::switch::Switch::new("computer-use-decisions")
                     .checked(props.decisions_review)
                     .disabled(!props.can_edit || !props.enabled)
-                    .when(props.can_edit && props.enabled, |switch| switch.cursor_pointer())
+                    .when(props.can_edit && props.enabled, Styled::cursor_pointer)
                     .accessibility_label(rust_i18n::t!("app.settings.computer_use.decisions").to_string())
                     .on_click({
                         let view = view.clone();
@@ -292,7 +292,7 @@ impl DesktopView {
                         .label(rust_i18n::t!("app.settings.computer_use.configure").to_string())
                         .on_click(move |_, window: &mut Window, cx: &mut App| {
                             view.update(cx, |view, cx| {
-                                view.open_config_link(Some(COMPUTER_USE_BROWSER_BUILD_PATH.to_string()), window, cx)
+                                view.open_config_link(Some(COMPUTER_USE_BROWSER_BUILD_PATH.to_string()), window, cx);
                             });
                         }),
                 ),

@@ -20,12 +20,11 @@ use vtcode_core::llm::provider::{
 pub(super) fn update_previous_response_chain_after_success_shared(
     session_stats: &mut crate::agent::runloop::unified::state::SessionStats,
     provider_name: &str,
-    provider_supports_responses_compaction: bool,
     active_model: &str,
     response_request_id: Option<&str>,
     messages: Arc<Vec<uni::Message>>,
 ) {
-    if records_responses_continuation_state(provider_name, provider_supports_responses_compaction) {
+    if records_responses_continuation_state(provider_name) {
         session_stats.set_previous_response_chain_shared(provider_name, active_model, response_request_id, messages);
     }
 }
@@ -43,10 +42,6 @@ pub(super) fn prepare_responses_request_history<'a>(
         messages,
         session_stats.previous_response_chain_for(provider_name, active_model),
     );
-    if prepared.clear_stale_chain {
-        session_stats.clear_previous_response_chain_for(provider_name, active_model);
-    }
-
     (prepared.messages, prepared.previous_response_id)
 }
 
@@ -66,7 +61,6 @@ mod tests {
         update_previous_response_chain_after_success_shared(
             &mut session_stats,
             "openai",
-            true,
             "gpt-5.6-sol",
             Some("resp_123"),
             Arc::new(messages),

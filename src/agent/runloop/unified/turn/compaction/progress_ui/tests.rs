@@ -203,12 +203,12 @@ async fn cancelled_compaction_future_releases_owned_or_scoped_progress() {
             let _progress = CompactionProgressGuard::start(&worker_handle, Some(9_876));
             std::future::pending::<()>().await;
         });
-        let operation = match receiver.recv().await {
-            Some(InlineCommand::UpdateProgress(
-                ProgressUpdate::Begin { operation, phase: ProgressPhase::Compacting { .. } }
-                | ProgressUpdate::Phase { operation, phase: ProgressPhase::Compacting { .. } },
-            )) => operation,
-            _ => panic!("expected active compaction progress"),
+        let Some(InlineCommand::UpdateProgress(
+            ProgressUpdate::Begin { operation, phase: ProgressPhase::Compacting { .. } }
+            | ProgressUpdate::Phase { operation, phase: ProgressPhase::Compacting { .. } },
+        )) = receiver.recv().await
+        else {
+            panic!("expected active compaction progress")
         };
         worker.abort();
         assert!(worker.await.expect_err("worker should be cancelled").is_cancelled());

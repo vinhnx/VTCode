@@ -93,14 +93,13 @@ pub(crate) async fn create_harness_archive(
     if !history_enabled {
         return Ok(None);
     }
-    let archive_id = match reserved_id {
-        Some(reserved_id) => reserved_id,
-        None => {
-            let workspace_label = workspace_archive_label(config.workspace.as_path());
-            reserve_session_archive_identifier(&workspace_label, custom_suffix.clone())
-                .await
-                .unwrap_or_else(|_| generate_session_archive_identifier(&workspace_label, custom_suffix))
-        }
+    let archive_id = if let Some(reserved_id) = reserved_id {
+        reserved_id
+    } else {
+        let workspace_label = workspace_archive_label(config.workspace.as_path());
+        reserve_session_archive_identifier(&workspace_label, custom_suffix.clone())
+            .await
+            .unwrap_or_else(|_| generate_session_archive_identifier(&workspace_label, custom_suffix))
     };
     let metadata = harness_archive_metadata(config, owner, external_thread_id);
     Ok(Some(

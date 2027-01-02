@@ -258,13 +258,11 @@ pub(super) fn user_global_instruction_roots(home: &Path) -> Vec<PathBuf> {
     let canonical_config = VtCodePaths::resolve()
         .ok()
         .filter(|_paths| dirs::home_dir().as_deref() == Some(home))
-        .map(|paths| paths.config_dir().to_path_buf())
-        .unwrap_or_else(|| home.join(GLOBAL_CONFIG_DIRECTORY));
+        .map_or_else(|| home.join(GLOBAL_CONFIG_DIRECTORY), |paths| paths.config_dir().to_path_buf());
     let legacy = VtCodePaths::resolve()
         .ok()
         .filter(|_paths| dirs::home_dir().as_deref() == Some(home))
-        .map(|paths| paths.legacy_dir().to_path_buf())
-        .unwrap_or_else(|| home.join(".vtcode"));
+        .map_or_else(|| home.join(".vtcode"), |paths| paths.legacy_dir().to_path_buf());
 
     let mut roots = vec![
         home.to_path_buf(),
@@ -375,7 +373,7 @@ async fn discover_rule_sources(
                 }
 
                 let mut builder = build_walker_single_threaded(root);
-                builder.follow_links(true).sort_by_file_name(|a, b| a.cmp(b));
+                builder.follow_links(true).sort_by_file_name(Ord::cmp);
                 if let Some(workspace_root) = &workspace_root {
                     let workspace_root = workspace_root.clone();
                     builder.filter_entry(move |entry| {

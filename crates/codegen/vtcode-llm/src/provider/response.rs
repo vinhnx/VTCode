@@ -99,7 +99,6 @@ mod tests {
             response: Box::new(LLMResponse {
                 content: Some("done".to_string()),
                 model: "gpt-5.6-sol".to_string(),
-                tool_calls: None,
                 usage: Some(Usage {
                     prompt_tokens: 10,
                     completion_tokens: 5,
@@ -110,12 +109,7 @@ mod tests {
                     iterations: None,
                 }),
                 finish_reason: FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             }),
         }
         .into_normalized();

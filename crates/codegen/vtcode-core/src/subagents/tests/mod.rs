@@ -189,9 +189,11 @@ Inspect the repository.
 
 async fn wait_for_effective_model(controller: &SubagentController, target: &str) -> Result<String> {
     for _ in 0..50 {
-        if let Ok(snapshot) = controller.snapshot_for_thread(target).await {
-            return Ok(snapshot.effective_config.agent.default_model);
+        let state = controller.state.read().await;
+        if let Some(config) = state.children.get(target).and_then(|child| child.effective_config.as_ref()) {
+            return Ok(config.agent.default_model.clone());
         }
+        drop(state);
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 
@@ -202,28 +204,11 @@ pub(super) fn read_only_test_spec(name: &str) -> SubagentSpec {
     SubagentSpec {
         name: name.to_string(),
         description: "test".to_string(),
-        prompt: String::new(),
         tools: Some(vec![tools::READ_FILE.to_string()]),
-        disallowed_tools: Vec::new(),
-        model: None,
-        color: None,
-        reasoning_effort: None,
         permissions: readonly_agent_permissions(),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: vtcode_config::AgentMode::Subagent,
-        max_turns: None,
-        nickname_candidates: Vec::new(),
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
-        aliases: Vec::new(),
         source: SubagentSource::Builtin,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: BTreeMap::new(),
+        ..Default::default()
     }
 }
 

@@ -6,17 +6,7 @@ use serde_json::{Map, Value};
 use crate::provider::MessageClearAt;
 
 mod tool_blocks;
-pub use tool_blocks::{AnthropicToolResultBlock, AnthropicToolUseBlock};
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(tag = "type", rename_all = "lowercase")]
-pub enum AnthropicFallback {
-    #[serde(rename = "fallback")]
-    Fallback {
-        from: AnthropicFallbackModel,
-        to: AnthropicFallbackModel,
-    },
-}
+pub(crate) use tool_blocks::{AnthropicToolResultBlock, AnthropicToolUseBlock};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AnthropicFallbackModel {
@@ -483,54 +473,33 @@ pub enum AnthropicStreamDelta {
 
 #[derive(Debug, Deserialize)]
 pub struct AnthropicMessageDelta {
-    pub stop_reason: Option<String>,
-    pub stop_sequence: Option<String>,
+    pub(crate) stop_reason: Option<String>,
     /// Refusal category, explanation and fallback-credit fields. Streaming
     /// responses deliver `stop_details` here rather than on `message_start`.
     #[serde(default)]
-    pub stop_details: Option<Value>,
-}
-
-#[derive(Debug, Deserialize, Clone)]
-pub struct AnthropicStopDetails {
-    #[serde(rename = "type")]
-    pub stop_details_type: Option<String>,
-    pub category: Option<String>,
-    pub explanation: Option<String>,
-    /// Opaque token that represents fallback credit when retrying on another model.
-    /// Present when the refusal qualifies for fallback credit.
-    pub fallback_credit_token: Option<String>,
-    /// Whether the retry can append an assistant message continuing the refused model's
-    /// partial output (`true`) or must use the unchanged request body (`false`).
-    pub fallback_has_prefill_claim: Option<bool>,
+    pub(crate) stop_details: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct AnthropicMessageResponse {
-    pub id: String,
-    pub role: String,
-    pub content: Vec<AnthropicContentBlock>,
-    pub model: String,
-    pub stop_reason: Option<String>,
-    pub stop_sequence: Option<String>,
-    pub stop_details: Option<AnthropicStopDetails>,
-    pub usage: AnthropicUsage,
+    pub(crate) model: String,
+    pub(crate) usage: AnthropicUsage,
     /// Blocks the API removed or let through on the preserved-thinking check;
     /// present with the `thinking-binding-controls-2026-08-01` beta.
     #[serde(default)]
-    pub input_transformations: Option<Value>,
+    pub(crate) input_transformations: Option<Value>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct AnthropicUsage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) speed: Option<String>,
+    speed: Option<String>,
     #[serde(default, deserialize_with = "deserialize_nullable_u32")]
-    pub(crate) input_tokens: u32,
+    input_tokens: u32,
     #[serde(default, deserialize_with = "deserialize_nullable_u32")]
-    pub(crate) output_tokens: u32,
-    pub(crate) cache_creation_input_tokens: Option<u32>,
-    pub(crate) cache_read_input_tokens: Option<u32>,
+    output_tokens: u32,
+    cache_creation_input_tokens: Option<u32>,
+    cache_read_input_tokens: Option<u32>,
     /// Per-iteration token usage, populated when compaction, advisor, or
     /// server-side fallback runs. Each entry represents one sampling pass.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -590,8 +559,8 @@ where
 #[derive(Debug, Deserialize)]
 pub struct AnthropicErrorBody {
     #[serde(rename = "type")]
-    pub error_type: String,
-    pub message: String,
+    pub(crate) error_type: String,
+    pub(crate) message: String,
 }
 
 /// Output configuration for Anthropic API (e.g., effort parameter)
@@ -634,32 +603,12 @@ pub enum AnthropicOutputFormat {
     Unknown,
 }
 
-/// Request body for Anthropic's count_tokens endpoint
-/// <https://docs.anthropic.com/en/api/messages-count-tokens>
-#[derive(Debug, Serialize, Deserialize)]
-pub struct CountTokensRequest {
-    model: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    system: Option<Value>,
-    messages: Vec<AnthropicMessage>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tools: Option<Vec<AnthropicTool>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    thinking: Option<ThinkingConfig>,
-}
-
 fn deserialize_boxed_output_config_opt<'de, D>(deserializer: D) -> Result<Option<Box<AnthropicOutputConfig>>, D::Error>
 where
     D: Deserializer<'de>,
 {
     Option::<AnthropicOutputConfig>::deserialize(deserializer)
         .map(|value| value.and_then(AnthropicOutputConfig::into_boxed_if_non_empty))
-}
-
-/// Response from Anthropic's count_tokens endpoint
-#[derive(Debug, Deserialize)]
-pub struct CountTokensResponse {
-    pub input_tokens: u32,
 }
 
 #[cfg(test)]

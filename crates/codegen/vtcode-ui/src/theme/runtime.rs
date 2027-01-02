@@ -195,13 +195,10 @@ pub fn validate_theme_contrast(theme_id: &str) -> ThemeValidationResult {
         errors: Vec::new(),
     };
 
-    let theme = match theme_definition(theme_id) {
-        Some(theme) => theme,
-        None => {
-            result.is_valid = false;
-            result.errors.push(format!("Unknown theme: {theme_id}"));
-            return result;
-        }
+    let Some(theme) = theme_definition(theme_id) else {
+        result.is_valid = false;
+        result.errors.push(format!("Unknown theme: {theme_id}"));
+        return result;
     };
 
     let palette = &theme.palette;

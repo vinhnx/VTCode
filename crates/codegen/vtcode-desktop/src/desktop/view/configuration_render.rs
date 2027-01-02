@@ -153,7 +153,7 @@ impl DesktopView {
                             .on_click({
                                 let view = view.clone();
                                 move |_, _: &mut Window, cx: &mut App| {
-                                    view.update(cx, |view, cx| view.open_config_target_file(cx));
+                                    view.update(cx, DesktopView::open_config_target_file);
                                 }
                             }),
                     )
@@ -447,7 +447,7 @@ impl DesktopView {
                     div()
                         .id(label_id)
                         .test_support()
-                        .when(nested, |label| label.w_full())
+                        .when(nested, Styled::w_full)
                         .min_w_0()
                         .truncate()
                         .when(!active, |label| label.text_color(themes::muted_text(&colors)))
@@ -480,7 +480,7 @@ impl DesktopView {
         });
         let rail = div()
             .id("config-rail")
-            .when(!nested, |rail| rail.lock_scroll_axis())
+            .when(!nested, |item| item.lock_scroll_axis())
             .test_support()
             .role(gpui_kit::Role::Navigation)
             .aria_label(rust_i18n::t!("app.configuration.groups").to_string())
@@ -547,7 +547,7 @@ impl DesktopView {
                     .min_w_0()
                     .truncate()
                     .text_sm()
-                    .when(overridden, |value| value.font_semibold())
+                    .when(overridden, |item| item.font_semibold())
                     .text_color(colors.foreground)
                     .child(setting_value_label(setting)),
             );
@@ -560,7 +560,7 @@ impl DesktopView {
                     .small()
                     .checked(enabled)
                     .disabled(!can_edit)
-                    .when(can_edit, |switch| switch.cursor_pointer())
+                    .when(can_edit, Styled::cursor_pointer)
                     .accessibility_label(label.clone())
                     .tooltip(switch_tooltip(enabled))
                     .on_click({
@@ -870,7 +870,7 @@ impl DesktopView {
                                         desktop_secondary_button("cancel-cli-config-edit")
                                             .label(rust_i18n::t!(i18n::CONFIGURATION_CANCEL).to_string())
                                             .on_click(cx.listener(|view, _, window, cx| {
-                                                view.close_cli_config_editor(window, cx)
+                                                view.close_cli_config_editor(window, cx);
                                             })),
                                     )
                                     .child(
@@ -884,7 +884,7 @@ impl DesktopView {
                                                 rust_i18n::t!("app.configuration.save_reload").to_string()
                                             })
                                             .on_click(cx.listener(|view, _, window, cx| {
-                                                view.submit_cli_config_edit(window, cx)
+                                                view.submit_cli_config_edit(window, cx);
                                             })),
                                     ),
                             ),

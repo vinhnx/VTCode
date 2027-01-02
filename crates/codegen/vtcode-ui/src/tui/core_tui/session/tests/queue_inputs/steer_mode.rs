@@ -8,7 +8,7 @@ fn default_busy_enter_behavior_is_steer() {
 
 #[test]
 fn steer_mode_busy_enter_emits_steer() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Steer;
     set_busy_status(&mut session);
     session.set_input("refine the search".to_string());
@@ -28,30 +28,29 @@ fn steer_mode_busy_enter_emits_steer() {
 }
 
 #[test]
-fn steer_mode_busy_slash_stays_queued() {
+fn steer_mode_busy_slash_never_steers() {
     // Slash commands are runloop actions, not model input: they must never
     // steer, even when the mode is steer.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Steer;
     set_busy_status(&mut session);
-    session.set_input("/model gpt-4o".to_string());
+    session.set_input("/copy".to_string());
 
     let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
     match &event {
-        Some(InlineEvent::QueueSubmit(value)) => {
-            assert_eq!(value.text, "/model gpt-4o");
+        Some(InlineEvent::Submit(value)) => {
+            assert_eq!(value.text, "/copy");
             assert!(!value.batchable, "slash commands clear the legacy batchable marker");
         }
-        other => panic!("expected QueueSubmit for slash in steer mode, got: {other:?}"),
+        other => panic!("expected Submit for slash in steer mode, got: {other:?}"),
     }
-    assert_eq!(session.queued_input_labels(), vec!["/model gpt-4o".to_string()]);
 }
 
 #[test]
 fn steer_mode_bare_slash_stays_queued() {
     // A lone "/" has no command name, but it still starts with a slash:
     // both surfaces must queue it rather than steering model text.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Steer;
     set_busy_status(&mut session);
     session.set_input("/".to_string());
@@ -67,7 +66,7 @@ fn steer_mode_bare_slash_stays_queued() {
 fn steer_mode_busy_attachment_stays_queued() {
     // The steering channel is text-only: attachment payloads stay queued so
     // they dispatch whole instead of bouncing back as a restored draft.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Steer;
     set_busy_status(&mut session);
     session.set_input("see image".to_string());
@@ -89,7 +88,7 @@ fn steer_mode_busy_attachment_stays_queued() {
 #[test]
 fn steer_mode_busy_control_enter_still_queues() {
     // Ctrl+Enter keeps its explicit queue role regardless of the mode.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Steer;
     set_busy_status(&mut session);
     session.set_input("batch me".to_string());
@@ -110,7 +109,7 @@ fn steer_mode_busy_control_enter_still_queues() {
 #[test]
 fn steer_mode_busy_tab_still_queues() {
     // Tab keeps its explicit queue role regardless of the mode.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.busy_enter_behavior = BusyEnterBehavior::Steer;
     set_busy_status(&mut session);
     session.set_input("tabbed follow-up".to_string());
@@ -175,7 +174,7 @@ fn app_steer_mode_bare_slash_stays_queued() {
 fn typed_quit_during_a_turn_is_a_quit_request() {
     for behavior in [BusyEnterBehavior::Steer, BusyEnterBehavior::Queue] {
         for text in ["exit", "quit", "/exit", "/quit"] {
-            let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+            let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
             session.appearance.busy_enter_behavior = behavior;
             set_busy_status(&mut session);
             session.set_input(text.to_string());
@@ -190,7 +189,7 @@ fn typed_quit_during_a_turn_is_a_quit_request() {
 fn enter_steers_an_active_turn_that_shows_no_busy_status() {
     // Reduced motion hides the animated status, so routing must follow the
     // published turn state rather than the text on screen.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.reduce_motion_mode = true;
     session.handle_command(InlineCommand::SetTurnActive(true));
     session.set_input("use the other file".to_string());
@@ -205,7 +204,7 @@ fn enter_steers_an_active_turn_that_shows_no_busy_status() {
 
 #[test]
 fn composer_status_tells_steering_from_queued_turns() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::SetTurnActive(true));
     session.push_queued_steer_input("one".to_string());
     session.push_queued_steer_input("two".to_string());

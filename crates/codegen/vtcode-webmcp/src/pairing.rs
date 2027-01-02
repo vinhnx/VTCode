@@ -67,12 +67,12 @@ pub struct PairingSession {
 
 impl PairingSession {
     /// Returns the bearer token. Callers should keep it in memory only.
-    pub fn token(&self) -> &str {
+    pub(crate) fn token(&self) -> &str {
         &self.token
     }
 
     /// Returns the remaining inactivity-lease lifetime.
-    pub fn expires_in(&self) -> Duration {
+    pub(crate) fn expires_in(&self) -> Duration {
         self.expires_at.saturating_duration_since(Instant::now())
     }
 }
@@ -97,7 +97,7 @@ pub struct PairingManager {
 
 impl PairingManager {
     /// Create a manager with an explicit origin allowlist and inactivity lease.
-    pub fn new<I, S>(allowed_origins: I, ttl: Duration) -> Result<Self>
+    pub(crate) fn new<I, S>(allowed_origins: I, ttl: Duration) -> Result<Self>
     where
         I: IntoIterator<Item = S>,
         S: Into<String>,
@@ -119,7 +119,7 @@ impl PairingManager {
     }
 
     /// Starts a fresh pairing code, invalidating any older unconsumed code.
-    pub fn begin_pairing(&self) -> PairingDisplay {
+    pub(crate) fn begin_pairing(&self) -> PairingDisplay {
         self.begin_pairing_inner(None, false)
     }
 
@@ -147,21 +147,21 @@ impl PairingManager {
     }
 
     /// Starts a code bound to a specific allowed origin.
-    pub fn begin_pairing_for_origin(&self, origin: impl Into<String>) -> Result<PairingDisplay> {
+    pub(crate) fn begin_pairing_for_origin(&self, origin: impl Into<String>) -> Result<PairingDisplay> {
         let origin = origin.into();
         self.ensure_origin_allowed(&origin)?;
         Ok(self.begin_pairing_inner(Some(origin), false))
     }
 
     /// Revoke all browser sessions and issue a fresh code in one state update.
-    pub fn replace_pairing_for_origin(&self, origin: impl Into<String>) -> Result<PairingDisplay> {
+    pub(crate) fn replace_pairing_for_origin(&self, origin: impl Into<String>) -> Result<PairingDisplay> {
         let origin = origin.into();
         self.ensure_origin_allowed(&origin)?;
         Ok(self.begin_pairing_inner(Some(origin), true))
     }
 
     /// Consumes a code and creates a session token bound to the browser origin.
-    pub fn pair(&self, code: &str, origin: &str) -> Result<PairingSession> {
+    pub(crate) fn pair(&self, code: &str, origin: &str) -> Result<PairingSession> {
         self.ensure_origin_allowed(origin)?;
         let now = Instant::now();
         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -196,7 +196,7 @@ impl PairingManager {
     }
 
     /// Validates a session token and its origin binding without extending it.
-    pub fn validate(&self, token: &str, origin: &str) -> Result<()> {
+    pub(crate) fn validate(&self, token: &str, origin: &str) -> Result<()> {
         self.validate_session(token, origin, false)
     }
 
@@ -205,7 +205,7 @@ impl PairingManager {
     /// Pairing codes remain one-time and expire according to the configured
     /// TTL. An authenticated browser session may remain connected longer than
     /// that TTL as long as it continues making authenticated requests.
-    pub fn refresh(&self, token: &str, origin: &str) -> Result<()> {
+    pub(crate) fn refresh(&self, token: &str, origin: &str) -> Result<()> {
         self.validate_session(token, origin, true)
     }
 
@@ -228,7 +228,7 @@ impl PairingManager {
     }
 
     /// Rehydrates an existing in-memory session for a reconnecting socket.
-    pub fn resume(&self, token: &str, origin: &str) -> Result<PairingSession> {
+    pub(crate) fn resume(&self, token: &str, origin: &str) -> Result<PairingSession> {
         self.refresh(token, origin)?;
         let state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let session = state.sessions.get(token).ok_or(WebmcpError::Unauthorized)?;
@@ -239,21 +239,15 @@ impl PairingManager {
         })
     }
 
-    /// Revokes one session token.
-    pub fn revoke(&self, token: &str) -> bool {
-        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        state.sessions.remove(token).is_some()
-    }
-
     /// Revokes every active browser session and pending code.
-    pub fn revoke_all(&self) {
+    pub(crate) fn revoke_all(&self) {
         let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         state.sessions.clear();
         state.pending = None;
     }
 
     /// Returns whether the origin is explicitly allowed.
-    pub fn is_origin_allowed(&self, origin: &str) -> bool {
+    pub(crate) fn is_origin_allowed(&self, origin: &str) -> bool {
         self.allowed_origins.contains(origin)
     }
 
@@ -323,15 +317,6 @@ mod tests {
         let display = manager.begin_pairing();
         std::thread::sleep(Duration::from_millis(3));
         assert!(matches!(manager.pair(display.code(), "https://example.test"), Err(WebmcpError::PairingExpired)));
-    }
-
-    #[test]
-    fn revocation_invalidates_session() {
-        let manager = PairingManager::new(["https://example.test"], Duration::from_secs(60)).expect("manager");
-        let display = manager.begin_pairing();
-        let session = manager.pair(display.code(), "https://example.test").expect("pair");
-        assert!(manager.revoke(session.token()));
-        assert!(matches!(manager.validate(session.token(), "https://example.test"), Err(WebmcpError::Unauthorized)));
     }
 
     #[test]

@@ -26,7 +26,7 @@ pub enum SafeguardKind {
 impl SafeguardKind {
     /// Error category recovery and presentation decisions key on.
     #[must_use]
-    pub const fn category(self) -> ErrorCategory {
+    pub(crate) const fn category(self) -> ErrorCategory {
         match self {
             Self::PlanningWorkflow => ErrorCategory::PlanningPolicyViolation,
             Self::CommandSecurity | Self::ToolPolicy | Self::PermissionReview | Self::SafetyValidation => {

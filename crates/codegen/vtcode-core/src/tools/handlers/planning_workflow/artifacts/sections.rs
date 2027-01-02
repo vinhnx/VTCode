@@ -125,7 +125,7 @@ pub(super) fn meaningful_section_lines(body: &str) -> Vec<&str> {
         .collect()
 }
 
-pub(super) fn numbered_line_parts(line: &str) -> Option<(&str, &str)> {
+fn numbered_line_parts(line: &str) -> Option<(&str, &str)> {
     let trimmed = line.trim();
     // Tolerate a `Step ` prefix (`Step 1: ...`), a common model variant. The
     // digit check requires a leading digit after whitespace trimming so words
@@ -281,6 +281,6 @@ pub(super) fn find_placeholder_tokens(content: &str) -> Vec<String> {
     PLACEHOLDER_TOKENS
         .iter()
         .filter(|token| lower.contains(**token))
-        .map(|token| token.to_string())
+        .map(ToString::to_string)
         .collect()
 }

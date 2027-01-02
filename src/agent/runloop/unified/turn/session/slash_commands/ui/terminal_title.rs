@@ -7,7 +7,7 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{InlineListItem, InlineListSelection};
 
 use crate::agent::runloop::unified::status_line::sync_terminal_title_items;
-use crate::agent::runloop::unified::turn::session::slash_commands::{SlashCommandContext, SlashCommandControl};
+use crate::agent::runloop::unified::turn::session::slash_commands::{Session, SlashCommandControl};
 
 use super::{config_action_item, ensure_selection_ui_available, wait_for_list_modal_selection};
 
@@ -68,32 +68,24 @@ enum TerminalTitleSetupAction {
     Cancel,
 }
 
-pub(crate) async fn handle_start_terminal_title_setup(mut ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        ctx.renderer
-            .line(MessageStyle::Info, "Terminal title setup is available in inline UI only.")?;
-        return Ok(SlashCommandControl::Continue);
-    }
-    if !ensure_selection_ui_available(&mut ctx, "configuring the terminal title")? {
+pub(crate) async fn handle_start_terminal_title_setup(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    if !ensure_selection_ui_available(s, "configuring the terminal title")? {
         return Ok(SlashCommandControl::Continue);
     }
 
-    let original_items = ctx.vt_cfg.as_ref().and_then(|cfg| cfg.ui.terminal_title.items.clone());
+    let original_items = s.vt_cfg.as_ref().and_then(|cfg| cfg.ui.terminal_title.items.clone());
     let mut draft_items = effective_terminal_title_items(original_items.clone());
-    let global_indicator = ctx.vt_cfg.as_ref().is_none_or(|cfg| cfg.ui.terminal_title.global_indicator);
+    let global_indicator = s.vt_cfg.as_ref().is_none_or(|cfg| cfg.ui.terminal_title.global_indicator);
 
     loop {
         // Filter only the preview. The raw draft must retain a disabled
         // spinner so saving another setting cannot silently erase it.
         let preview_items = effective_title_items(Some(&draft_items), global_indicator);
         let preview = build_terminal_title_preview(
-            &ctx.config.workspace,
-            ctx.active_thread_label,
-            ctx.input_status_state
-                .git_summary
-                .as_ref()
-                .map(|summary| summary.branch.as_str()),
-            &ctx.config.model,
+            &s.config.workspace,
+            &s.active_thread_label,
+            s.input_status_state.git_summary.as_ref().map(|summary| summary.branch.as_str()),
+            &s.config.model,
             &preview_items,
         );
         let current_items = if draft_items.is_empty() {
@@ -102,7 +94,7 @@ pub(crate) async fn handle_start_terminal_title_setup(mut ctx: SlashCommandConte
             draft_items.join(", ")
         };
 
-        ctx.handle.show_list_modal(
+        s.handle.show_list_modal(
             "Terminal title setup".to_string(),
             vec![
                 "Choose the ordered items VT Code should manage in the terminal title.".to_string(),
@@ -113,32 +105,32 @@ pub(crate) async fn handle_start_terminal_title_setup(mut ctx: SlashCommandConte
             None,
         );
 
-        let Some(selection) = wait_for_list_modal_selection(&mut ctx).await else {
-            sync_title_items(&mut ctx, original_items.as_deref(), global_indicator);
-            ctx.renderer.line(MessageStyle::Info, "Terminal title setup cancelled.")?;
+        let Some(selection) = wait_for_list_modal_selection(s).await else {
+            sync_title_items(s, original_items.as_deref(), global_indicator);
+            s.renderer.line(MessageStyle::Info, "Terminal title setup cancelled.")?;
             return Ok(SlashCommandControl::Continue);
         };
 
         let InlineListSelection::ConfigAction(action) = selection else {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, "Unsupported terminal title setup selection.")?;
             continue;
         };
 
         match apply_terminal_title_action(&action, &mut draft_items)? {
             TerminalTitleSetupAction::Continue => {
-                sync_title_items(&mut ctx, Some(&draft_items), global_indicator);
+                sync_title_items(s, Some(&draft_items), global_indicator);
             }
             TerminalTitleSetupAction::Save => {
-                persist_terminal_title_items(&ctx.config.workspace, ctx.vt_cfg, draft_items.clone())?;
-                sync_title_items(&mut ctx, Some(&draft_items), global_indicator);
-                ctx.renderer
+                persist_terminal_title_items(&s.config.workspace, s.vt_cfg, draft_items.clone())?;
+                sync_title_items(s, Some(&draft_items), global_indicator);
+                s.renderer
                     .line(MessageStyle::Info, "Saved terminal title configuration to vtcode.toml.")?;
                 return Ok(SlashCommandControl::Continue);
             }
             TerminalTitleSetupAction::Cancel => {
-                sync_title_items(&mut ctx, original_items.as_deref(), global_indicator);
-                ctx.renderer.line(MessageStyle::Info, "Terminal title setup cancelled.")?;
+                sync_title_items(s, original_items.as_deref(), global_indicator);
+                s.renderer.line(MessageStyle::Info, "Terminal title setup cancelled.")?;
                 return Ok(SlashCommandControl::Continue);
             }
         }
@@ -147,9 +139,9 @@ pub(crate) async fn handle_start_terminal_title_setup(mut ctx: SlashCommandConte
 
 /// Show `raw_items` in the live title under the same policy as the status
 /// refresh, so a disabled spinner stays off while drafting and after closing.
-fn sync_title_items(ctx: &mut SlashCommandContext<'_>, raw_items: Option<&[String]>, global_indicator: bool) {
+fn sync_title_items(s: &mut Session<'_>, raw_items: Option<&[String]>, global_indicator: bool) {
     let items = effective_title_items(raw_items, global_indicator);
-    sync_terminal_title_items(ctx.handle, ctx.input_status_state, Some(&items));
+    sync_terminal_title_items(&s.handle, &mut s.input_status_state, Some(&items));
 }
 
 fn build_terminal_title_setup_items(draft_items: &[String]) -> Vec<InlineListItem> {

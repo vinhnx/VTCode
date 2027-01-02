@@ -40,9 +40,6 @@ pub const EXTENDED_THINKING_MODELS: &[&str] = &["gemini-3-flash-preview", GEMINI
 /// Hydrogen and Neon default to `high` and add `xhigh` for hard multi-step problems.
 pub const XHIGH_THINKING_MODELS: &[&str] = &["gemini-4-neon", "gemini-4-hydrogen"];
 
-/// Google API models that support image generation; VT Code does not yet expose generated image artifacts.
-pub const IMAGE_GENERATION_MODELS: &[&str] = &[GEMINI_NANO_BANANA_2_1];
-
 /// Models that support context caching
 /// Context caching reduces costs for repeated API calls with similar contexts
 /// Reference: <https://ai.google.dev/gemini-api/docs/caching>
@@ -77,7 +74,7 @@ pub const IMPLICIT_CACHING_ONLY_MODELS: &[&str] = &[
 // Convenience constants for commonly used models
 pub const GEMINI_4_NEON: &str = "gemini-4-neon";
 pub const GEMINI_4_HYDROGEN: &str = "gemini-4-hydrogen";
-pub const GEMINI_4_CARBON: &str = "gemini-4-carbon";
+pub(crate) const GEMINI_4_CARBON: &str = "gemini-4-carbon";
 pub const GEMINI_4_ARGON: &str = "gemini-4-argon";
 pub const GEMINI_3_8_FLASH: &str = "gemini-3.8-flash";
 pub const GEMINI_3_FLASH_PREVIEW: &str = "gemini-3-flash-preview";

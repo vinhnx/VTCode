@@ -42,20 +42,14 @@ impl LegacyWriter {
     }
 
     /// Queue a line without performing production filesystem I/O on the caller.
-    pub(crate) fn write_line(&self, line: String) -> Result<()> {
+    pub(crate) fn write_line(&self, line: String) {
         match self {
-            Self::Async(writer) => {
-                writer.write_line(line);
-                Ok(())
-            }
+            Self::Async(writer) => writer.write_line(line),
             #[cfg(test)]
             Self::Sync(writer) => {
-                let mut writer = writer
-                    .lock()
-                    .map_err(|error| anyhow::anyhow!("legacy harness writer lock poisoned: {error}"))?;
-                writeln!(writer, "{line}").context("failed to write legacy harness event")?;
-                writer.flush().context("failed to flush legacy harness test writer")?;
-                Ok(())
+                let mut writer = writer.lock().expect("legacy harness writer lock");
+                writeln!(writer, "{line}").expect("write legacy harness event");
+                writer.flush().expect("flush legacy harness test writer");
             }
         }
     }

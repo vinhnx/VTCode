@@ -4,7 +4,7 @@
 //! `\n`.
 
 /// What the parser does with the text it finds.
-pub(super) trait LineSink {
+trait LineSink {
     fn push_char(&mut self, ch: char);
     fn pop_char(&mut self);
     fn clear_line(&mut self);
@@ -32,7 +32,7 @@ pub(super) struct TerminalLineParser {
 }
 
 impl TerminalLineParser {
-    pub(super) fn feed(&mut self, chunk: &str, sink: &mut impl LineSink) {
+    fn feed(&mut self, chunk: &str, sink: &mut impl LineSink) {
         for ch in chunk.chars() {
             self.state = match std::mem::take(&mut self.state) {
                 State::Text => Self::text(ch, sink),
@@ -81,7 +81,7 @@ impl TerminalLineParser {
 
     /// Whether the current line still waits for its rewrite: a trailing bare
     /// `\r` leaves nothing on it.
-    pub(super) fn line_is_rewritten(&self) -> bool {
+    fn line_is_rewritten(&self) -> bool {
         matches!(self.state, State::CarriageReturn)
     }
 }

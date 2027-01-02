@@ -5,11 +5,11 @@ use super::super::types::TaskPanelMetadata;
 use crate::tui::config::constants::ui;
 use vtcode_commons::ui_protocol::TaskItemStatus;
 
-pub(super) fn compact_tree_continuation_prefix(line: &str) -> Option<String> {
+fn compact_tree_continuation_prefix(line: &str) -> Option<String> {
     text_utils::compact_tree_continuation_prefix(line)
 }
 
-pub(super) fn wrap_line(line: &str, width: u16) -> Vec<Line<'static>> {
+fn wrap_line(line: &str, width: u16) -> Vec<Line<'static>> {
     if width == 0 {
         return vec![Line::from(line.to_string())];
     }
@@ -145,9 +145,10 @@ pub(super) fn header(metadata: Option<&TaskPanelMetadata>, item_count: usize) ->
         .filter(|title| !title.trim().is_empty())
         .unwrap_or(ui::PLAN_BLOCK_TITLE)
         .to_string();
-    let progress = metadata
-        .map(|metadata| format!("{}/{} complete", metadata.completed, metadata.total))
-        .unwrap_or_else(|| format!("{} item{}", item_count, if item_count == 1 { "" } else { "s" }));
+    let progress = metadata.map_or_else(
+        || format!("{} item{}", item_count, if item_count == 1 { "" } else { "s" }),
+        |metadata| format!("{}/{} complete", metadata.completed, metadata.total),
+    );
     (title, progress)
 }
 

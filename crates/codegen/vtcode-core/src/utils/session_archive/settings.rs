@@ -30,8 +30,7 @@ static SESSION_HISTORY_SETTINGS: OnceLock<Mutex<SessionHistorySettings>> = OnceL
 pub(crate) fn session_history_settings() -> SessionHistorySettings {
     SESSION_HISTORY_SETTINGS
         .get()
-        .map(|settings| *settings.lock().unwrap_or_else(|e| e.into_inner()))
-        .unwrap_or_default()
+        .map_or_default(|settings| *settings.lock().unwrap_or_else(|poisoned| poisoned.into_inner()))
 }
 
 pub fn apply_session_history_config_from_vtcode(config: &VTCodeConfig) {

@@ -9,30 +9,6 @@ use std::fmt;
 
 use crate::sanitizer::sanitize_provider_diagnostic;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum BackendKind {
-    Gemini,
-    OpenAI,
-    Anthropic,
-    DeepSeek,
-    Meta,
-    Mistral,
-    OpenRouter,
-    Ollama,
-    LlamaCpp,
-    ZAI,
-    Moonshot,
-    HuggingFace,
-    Minimax,
-    MiMo,
-    Qwen,
-    StepFun,
-    Xai,
-    Nvidia,
-    MergeGateway,
-    Vercel,
-}
-
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Usage {
     pub prompt_tokens: u32,
@@ -56,7 +32,7 @@ pub struct Usage {
 pub struct UsageTotals {
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
-    pub total_tokens: u32,
+    total_tokens: u32,
     pub cache_read_tokens: u32,
     pub cache_creation_tokens: u32,
 }
@@ -100,12 +76,7 @@ impl Usage {
             }
         }
 
-        if !recognized_iteration {
-            totals.prompt_tokens = self.prompt_tokens;
-            totals.completion_tokens = self.completion_tokens;
-            totals.cache_read_tokens = self.cache_read_tokens_or_fallback();
-            totals.cache_creation_tokens = self.cache_creation_tokens_or_zero();
-        } else {
+        if recognized_iteration {
             // Some Anthropic streaming events carry iteration token counts but
             // leave cache metrics only at the top level. Use those fields when
             // no iteration supplied the corresponding metric, without
@@ -116,6 +87,11 @@ impl Usage {
             if !saw_iteration_cache_creation {
                 totals.cache_creation_tokens = self.cache_creation_tokens_or_zero();
             }
+        } else {
+            totals.prompt_tokens = self.prompt_tokens;
+            totals.completion_tokens = self.completion_tokens;
+            totals.cache_read_tokens = self.cache_read_tokens_or_fallback();
+            totals.cache_creation_tokens = self.cache_creation_tokens_or_zero();
         }
 
         totals.total_tokens = totals.prompt_tokens.saturating_add(totals.completion_tokens);
@@ -196,34 +172,6 @@ impl Usage {
             None
         }
     }
-
-    #[inline]
-    pub fn is_cache_hit(&self) -> Option<bool> {
-        self.has_any_cache_metrics().then(|| self.cache_read_tokens_or_fallback() > 0)
-    }
-
-    #[inline]
-    pub fn is_cache_miss(&self) -> Option<bool> {
-        self.has_any_cache_metrics()
-            .then(|| self.cache_creation_tokens_or_zero() > 0 && self.cache_read_tokens_or_fallback() == 0)
-    }
-
-    #[inline]
-    pub fn total_cache_tokens(&self) -> u32 {
-        let read = self.cache_read_tokens_or_fallback();
-        let creation = self.cache_creation_tokens_or_zero();
-        read + creation
-    }
-
-    #[inline]
-    pub fn cache_savings_ratio(&self) -> Option<f64> {
-        if !self.has_cache_read_metric() {
-            return None;
-        }
-        let read = self.cache_read_tokens_or_fallback() as f64;
-        let prompt = self.prompt_tokens as f64;
-        if prompt > 0.0 { Some(read / prompt) } else { None }
-    }
 }
 
 /// Provider-agnostic balance information for account status display.
@@ -254,18 +202,17 @@ pub struct DeepSeekCurrencyBalance {
 
 impl From<DeepSeekBalanceResponse> for BalanceInfo {
     fn from(resp: DeepSeekBalanceResponse) -> Self {
-        let display = resp
-            .balance_infos
-            .first()
-            .map(|b| {
+        let display = resp.balance_infos.first().map_or_else(
+            || "N/A".to_string(),
+            |b| {
                 let symbol = match b.currency.as_str() {
                     "CNY" => "¥",
                     "USD" => "$",
                     _ => &b.currency,
                 };
                 format!("{}{}", b.total_balance, symbol)
-            })
-            .unwrap_or_else(|| "N/A".to_string());
+            },
+        );
         BalanceInfo { display, is_available: resp.is_available }
     }
 }

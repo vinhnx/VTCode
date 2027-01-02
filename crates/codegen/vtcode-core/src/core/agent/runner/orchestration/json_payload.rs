@@ -57,8 +57,7 @@ where
     let stripped = trimmed
         .strip_prefix("```json")
         .or_else(|| trimmed.strip_prefix("```"))
-        .map(str::trim)
-        .unwrap_or(trimmed);
-    let stripped = stripped.strip_suffix("```").map(str::trim).unwrap_or(stripped);
+        .map_or(trimmed, str::trim);
+    let stripped = stripped.strip_suffix("```").map_or(stripped, str::trim);
     serde_json::from_str::<T>(stripped).context("decode json payload")
 }

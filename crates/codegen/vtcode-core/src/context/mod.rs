@@ -10,17 +10,11 @@
 //! - `workspace_state`: Tracks file activity and value changes
 //! - `conversation_memory`: Maintains entity mentions across conversation
 
-pub mod conversation_memory;
 pub mod dynamic_init;
-pub mod entity_resolver;
 pub mod history_files;
-pub mod workspace_state;
 
 // Re-export key types for convenience
-pub use conversation_memory::{ConversationMemory, EntityMention, MentionHistory};
 pub use dynamic_init::{
     DynamicContextDirs, ensure_mcp_dynamic_context, ensure_skills_dynamic_context, initialize_dynamic_context,
 };
-pub use entity_resolver::{EntityIndex, EntityMatch, EntityResolver, FileLocation};
 pub use history_files::{HistoryConfig, HistoryFileManager, HistoryMessage, HistoryWriteResult};
-pub use workspace_state::{FileActivity, ValueHistory, WorkspaceState};

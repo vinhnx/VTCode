@@ -65,20 +65,19 @@ Do not edit by hand — regenerate after dependency changes.
 --------------------------------------------------------------------------------
 License Overview
 --------------------------------------------------------------------------------
-  Apache License 2.0 (793 crates) — SPDX: Apache-2.0
-  MIT License (303 crates) — SPDX: MIT
+  Apache License 2.0 (778 crates) — SPDX: Apache-2.0
+  MIT License (290 crates) — SPDX: MIT
   Unicode License v3 (23 crates) — SPDX: Unicode-3.0
-  BSD 3-Clause "New" or "Revised" License (11 crates) — SPDX: BSD-3-Clause
-  ISC License (9 crates) — SPDX: ISC
-  BSD 2-Clause "Simplified" License (4 crates) — SPDX: BSD-2-Clause
+  BSD 3-Clause "New" or "Revised" License (9 crates) — SPDX: BSD-3-Clause
+  ISC License (8 crates) — SPDX: ISC
   Mozilla Public License 2.0 (4 crates) — SPDX: MPL-2.0
   zlib License (4 crates) — SPDX: Zlib
   Boost Software License 1.0 (3 crates) — SPDX: BSL-1.0
   BSD Zero Clause License (2 crates) — SPDX: 0BSD
   Creative Commons Zero v1.0 Universal (2 crates) — SPDX: CC0-1.0
   Community Data License Agreement Permissive 2.0 (2 crates) — SPDX: CDLA-Permissive-2.0
+  BSD 2-Clause "Simplified" License (1 crates) — SPDX: BSD-2-Clause
   MIT No Attribution (1 crates) — SPDX: MIT-0
-  University of Illinois/NCSA Open Source License (1 crates) — SPDX: NCSA
 
 --------------------------------------------------------------------------------
 Detailed Dependency Listing
@@ -218,9 +217,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-core 0.57.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows-core 0.61.2
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows-core 0.62.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
@@ -248,9 +244,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-interface 0.59.3
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows-link 0.1.3
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows-link 0.101.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
@@ -275,16 +268,10 @@ Apache License 2.0 — SPDX: Apache-2.0
   windows-result 0.101.0
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
-  windows-result 0.3.4
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
   windows-result 0.4.1
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-strings 0.101.0
-    Source: https://github.com/microsoft/windows-rs
-    License: MIT OR Apache-2.0
-  windows-strings 0.4.2
     Source: https://github.com/microsoft/windows-rs
     License: MIT OR Apache-2.0
   windows-strings 0.5.1
@@ -467,9 +454,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   codespan-reporting 0.13.1
     Source: https://github.com/brendanzab/codespan
     License: Apache-2.0
-  imgref 1.12.2
-    Source: https://github.com/kornelski/imgref
-    License: CC0-1.0 OR Apache-2.0
   rustls-platform-verifier 0.7.1
     Source: https://github.com/rustls/rustls-platform-verifier
     License: MIT OR Apache-2.0
@@ -647,9 +631,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   jni-sys 0.4.1
     Source: https://github.com/jni-rs/jni-sys
     License: MIT OR Apache-2.0
-  no_std_io2 0.9.4
-    Source: https://github.com/wcampbell0x2a/no-std-io2
-    License: Apache-2.0 OR MIT
   once_cell_polyfill 1.70.2
     Source: https://github.com/polyfill-rs/once_cell_polyfill
     License: MIT OR Apache-2.0
@@ -725,7 +706,7 @@ Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
 Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
-  vtcode 0.193.0
+  vtcode 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
   filesnap 0.5.1
@@ -890,20 +871,11 @@ Apache License 2.0 — SPDX: Apache-2.0
   ahash 0.8.12
     Source: https://github.com/tkaitchuck/ahash
     License: MIT OR Apache-2.0
-  aligned 0.4.3
-    Source: https://github.com/rust-embedded-community/aligned
-    License: MIT OR Apache-2.0
-  arbitrary 1.4.2
-    Source: https://github.com/rust-fuzz/arbitrary/
-    License: MIT OR Apache-2.0
   arc-swap 1.9.5
     Source: https://github.com/vorner/arc-swap
     License: MIT OR Apache-2.0
   arrayvec 0.7.8
     Source: https://github.com/bluss/arrayvec
-    License: MIT OR Apache-2.0
-  as-slice 0.2.1
-    Source: https://github.com/japaric/as-slice
     License: MIT OR Apache-2.0
   async-channel 2.5.0
     Source: https://github.com/smol-rs/async-channel
@@ -955,9 +927,6 @@ Apache License 2.0 — SPDX: Apache-2.0
     License: MIT OR Apache-2.0
   bitflags 2.13.2
     Source: https://github.com/bitflags/bitflags
-    License: MIT OR Apache-2.0
-  bitstream-io 4.10.0
-    Source: https://github.com/tuffy/bitstream-io
     License: MIT OR Apache-2.0
   blocking 1.6.2
     Source: https://github.com/smol-rs/blocking
@@ -1190,9 +1159,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   left-right 0.11.8
     Source: https://github.com/jonhoo/left-right.git
     License: MIT OR Apache-2.0
-  libfuzzer-sys 0.4.13
-    Source: https://github.com/rust-fuzz/libfuzzer
-    License: (MIT OR Apache-2.0) AND NCSA
   linux-raw-sys 0.12.1
     Source: https://github.com/sunfishcode/linux-raw-sys
     License: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
@@ -1225,9 +1191,6 @@ Apache License 2.0 — SPDX: Apache-2.0
     License: MIT OR Apache-2.0
   num-complex 0.4.6
     Source: https://github.com/rust-num/num-complex
-    License: MIT OR Apache-2.0
-  num-derive 0.4.2
-    Source: https://github.com/rust-num/num-derive
     License: MIT OR Apache-2.0
   num-integer 0.1.46
     Source: https://github.com/rust-num/num-integer
@@ -1375,9 +1338,6 @@ Apache License 2.0 — SPDX: Apache-2.0
     License: MIT OR Apache-2.0
   serde_with_macros 3.21.0
     Source: https://github.com/jonasbb/serde_with/
-    License: MIT OR Apache-2.0
-  shell-escape 0.1.5
-    Source: https://github.com/sfackler/shell-escape
     License: MIT OR Apache-2.0
   shellexpand 3.1.2
     Source: https://gitlab.com/ijackson/rust-shellexpand
@@ -1907,81 +1867,83 @@ Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
 Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
-  vtcode-a2a 0.193.0
+  vtcode-a2a 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-acp 0.193.0
+  vtcode-acp 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-auth 0.193.0
+  vtcode-auth 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-bash-runner 0.193.0
+  vtcode-bash-runner 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-computer-use 0.193.0
+  vtcode-browser-policy 0.196.0
+    License: MIT OR Apache-2.0
+  vtcode-computer-use 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-config 0.193.0
+  vtcode-config 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-core 0.193.0
+  vtcode-core 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-desktop 0.193.0
+  vtcode-desktop 0.196.0
     License: MIT OR Apache-2.0
-  vtcode-eval 0.193.0
+  vtcode-eval 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-indexer 0.193.0
+  vtcode-indexer 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-llm 0.193.0
+  vtcode-llm 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-mcp 0.193.0
+  vtcode-mcp 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-memory 0.193.0
+  vtcode-memory 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-safety 0.193.0
+  vtcode-safety 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-skills 0.193.0
+  vtcode-skills 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-tui-runtime 0.193.0
+  vtcode-tui-runtime 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-ui 0.193.0
+  vtcode-ui 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-webmcp 0.193.0
+  vtcode-webmcp 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-agent-plugins 0.193.0
+  vtcode-agent-plugins 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-commons 0.193.0
+  vtcode-commons 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-desktop-protocol 0.193.0
+  vtcode-desktop-protocol 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-diff 0.193.0
+  vtcode-diff 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-exec-events 0.193.0
+  vtcode-exec-events 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-macros 0.193.0
+  vtcode-macros 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-threads 0.193.0
+  vtcode-threads 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
-  vtcode-utility-tool-specs 0.193.0
+  vtcode-utility-tool-specs 0.196.0
     Source: https://github.com/vinhnx/vtcode
     License: MIT OR Apache-2.0
   mac-notification-sys 0.6.15
@@ -2263,12 +2225,6 @@ Apache License 2.0 — SPDX: Apache-2.0
   linebender_resource_handle 0.1.1
     Source: https://github.com/linebender/raw_resource_handle
     License: Apache-2.0 OR MIT
-  linkme-impl 0.3.38
-    Source: https://github.com/dtolnay/linkme
-    License: MIT OR Apache-2.0
-  linkme 0.3.38
-    Source: https://github.com/dtolnay/linkme
-    License: MIT OR Apache-2.0
   litrs 1.0.0
     Source: https://github.com/LukasKalbertodt/litrs
     License: MIT OR Apache-2.0
@@ -2362,17 +2318,14 @@ Apache License 2.0 — SPDX: Apache-2.0
   objc2-user-notifications 0.3.2
     Source: https://github.com/madsmtm/objc2
     License: Zlib OR Apache-2.0 OR MIT
+  objc2-web-kit 0.3.2
+    Source: https://github.com/madsmtm/objc2
+    License: Zlib OR Apache-2.0 OR MIT
   paste 1.0.15
     Source: https://github.com/dtolnay/paste
     License: MIT OR Apache-2.0
-  pastey 0.1.1
-    Source: https://github.com/as1100k/pastey
-    License: MIT OR Apache-2.0
   pastey 0.2.3
     Source: https://github.com/as1100k/pastey
-    License: MIT OR Apache-2.0
-  path-clean 1.0.1
-    Source: https://github.com/danreeves/path-clean
     License: MIT OR Apache-2.0
   pathfinder_geometry 0.5.1
     Source: https://github.com/servo/pathfinder
@@ -2699,24 +2652,6 @@ Apache License 2.0 — SPDX: Apache-2.0
 --------------------------------------------------------------------------------
 BSD 2-Clause "Simplified" License — SPDX: BSD-2-Clause
 --------------------------------------------------------------------------------
-  v_frame 0.3.9
-    Source: https://github.com/rust-av/v_frame
-    License: BSD-2-Clause
---------------------------------------------------------------------------------
-BSD 2-Clause "Simplified" License — SPDX: BSD-2-Clause
---------------------------------------------------------------------------------
-  rav1e 0.8.1
-    Source: https://github.com/xiph/rav1e/
-    License: BSD-2-Clause
---------------------------------------------------------------------------------
-BSD 2-Clause "Simplified" License — SPDX: BSD-2-Clause
---------------------------------------------------------------------------------
-  av1-grain 0.2.5
-    Source: https://github.com/rust-av/av1-grain
-    License: BSD-2-Clause
---------------------------------------------------------------------------------
-BSD 2-Clause "Simplified" License — SPDX: BSD-2-Clause
---------------------------------------------------------------------------------
   arrayref 0.3.9
     Source: https://github.com/droundy/arrayref
     License: BSD-2-Clause
@@ -2726,18 +2661,6 @@ BSD 3-Clause "New" or "Revised" License — SPDX: BSD-3-Clause
   matchit 0.8.4
     Source: https://github.com/ibraheemdev/matchit
     License: MIT AND BSD-3-Clause
---------------------------------------------------------------------------------
-BSD 3-Clause "New" or "Revised" License — SPDX: BSD-3-Clause
---------------------------------------------------------------------------------
-  avif-serialize 0.8.9
-    Source: https://github.com/kornelski/avif-serialize
-    License: BSD-3-Clause
---------------------------------------------------------------------------------
-BSD 3-Clause "New" or "Revised" License — SPDX: BSD-3-Clause
---------------------------------------------------------------------------------
-  ravif 0.13.0
-    Source: https://github.com/kornelski/cavif-rs
-    License: BSD-3-Clause
 --------------------------------------------------------------------------------
 BSD 3-Clause "New" or "Revised" License — SPDX: BSD-3-Clause
 --------------------------------------------------------------------------------
@@ -2840,9 +2763,6 @@ ISC License — SPDX: ISC
 ISC License — SPDX: ISC
 --------------------------------------------------------------------------------
   libloading 0.8.9
-    Source: https://github.com/nagisa/rust_libloading/
-    License: ISC
-  libloading 0.9.1
     Source: https://github.com/nagisa/rust_libloading/
     License: ISC
 --------------------------------------------------------------------------------
@@ -3208,28 +3128,28 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  zbus 5.19.0
+  zbus 5.19.3
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
-  zbus 6.3.0
+  zbus 6.12.0
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
-  zbus_macros 5.19.0
+  zbus_macros 5.19.3
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
-  zbus_macros 6.5.0
+  zbus_macros 6.12.0
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
   zbus_names 4.3.5
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
-  zbus_utils 6.1.0
+  zbus_utils 6.3.0
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
   zbus_xml 5.2.1
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
-  zvariant 5.15.1
+  zvariant 5.15.2
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
   zvariant_derive 5.15.1
@@ -3244,22 +3164,28 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  zcheapstr 1.2.0
+  zcheapstr 1.4.0
     Source: https://github.com/z-galaxy/zcheapstr/
     License: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  zgvariant 2.0.0
+  zgvariant 2.1.0
     Source: https://github.com/z-galaxy/zgvariant/
     License: MIT
-  zgvariant_derive 2.0.0
+  zgvariant_derive 2.1.0
     Source: https://github.com/z-galaxy/zgvariant/
     License: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  zruntime 0.2.4
+  zocket 0.3.0
+    Source: https://github.com/z-galaxy/zocket
+    License: MIT
+--------------------------------------------------------------------------------
+MIT License — SPDX: MIT
+--------------------------------------------------------------------------------
+  zruntime 0.3.1
     Source: https://github.com/z-galaxy/zruntime
     License: MIT
 --------------------------------------------------------------------------------
@@ -3301,12 +3227,6 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  textwrap 0.16.4
-    Source: https://github.com/mgeisler/textwrap
-    License: MIT
---------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
   hostname 0.4.2
     Source: https://github.com/djc/hostname
     License: MIT
@@ -3337,12 +3257,6 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  smawk 0.3.3
-    Source: https://github.com/mgeisler/smawk
-    License: MIT
---------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
   darling 0.23.0
     Source: https://github.com/TedDriggs/darling
     License: MIT
@@ -3366,21 +3280,6 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
   syntect 5.3.0
     Source: https://github.com/trishume/syntect
-    License: MIT
---------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
-  built 0.8.1
-    Source: https://github.com/lukaslueg/built
-    License: MIT
---------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
-  arg_enum_proc_macro 0.3.4
-    Source: https://github.com/lu-zero/arg_enum_proc_macro
-    License: MIT
-  interpolate_name 0.2.4
-    Source: https://github.com/lu-zero/interpolate_name
     License: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
@@ -3439,20 +3338,8 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  noop_proc_macro 0.3.0
-    Source: https://github.com/lu-zero/noop_proc_macro
-    License: MIT
---------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
   ruzstd 0.9.1
     Source: https://github.com/KillingSpark/zstd-rs
-    License: MIT
---------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
-  av-scenechange 0.14.1
-    Source: https://github.com/rust-av/av-scenechange
     License: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
@@ -3535,12 +3422,6 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  maybe-rayon 0.1.1
-    Source: https://github.com/shssoichiro/maybe-rayon
-    License: MIT
---------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
   rust-i18n 4.2.4
     Source: https://github.com/longbridge/rust-i18n
     License: MIT
@@ -3619,9 +3500,6 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
-  aligned-vec 0.6.4
-    Source: https://github.com/sarah-ek/aligned-vec/
-    License: MIT
   reborrow 0.5.5
     Source: https://github.com/sarah-ek/reborrow/
     License: MIT
@@ -3645,15 +3523,6 @@ MIT License — SPDX: MIT
     License: MIT
   is-wsl 0.4.0
     Source: https://github.com/TheLarkInn/is-wsl
-    License: MIT
---------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
-  equator-macro 0.4.2
-    Source: https://github.com/sarah-ek/equator/
-    License: MIT
-  equator 0.4.2
-    Source: https://github.com/sarah-ek/equator/
     License: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
@@ -3781,9 +3650,6 @@ MIT License — SPDX: MIT
   seahash 4.1.0
     Source: https://gitlab.redox-os.org/redox-os/seahash
     License: MIT
-  simd_helpers 0.1.0
-    Source: https://github.com/lu-zero/simd_helpers
-    License: MIT
   taffy 0.16.1
     Source: https://github.com/DioxusLabs/taffy
     License: MIT
@@ -3859,7 +3725,7 @@ MIT License — SPDX: MIT
   zmij 1.0.23
     Source: https://github.com/dtolnay/zmij
     License: MIT
-  zvariant_utils 4.2.0
+  zvariant_utils 4.2.1
     Source: https://github.com/z-galaxy/zbus/
     License: MIT
 --------------------------------------------------------------------------------
@@ -4032,12 +3898,6 @@ MIT License — SPDX: MIT
 --------------------------------------------------------------------------------
   combine 4.6.7
     Source: https://github.com/Marwes/combine
-    License: MIT
---------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
-  y4m 0.8.0
-    Source: https://github.com/image-rs/y4m.git
     License: MIT
 --------------------------------------------------------------------------------
 MIT License — SPDX: MIT
@@ -4265,12 +4125,6 @@ MIT License — SPDX: MIT
     Source: https://github.com/kornelski/rust_urlencoding
     License: MIT
 --------------------------------------------------------------------------------
-MIT License — SPDX: MIT
---------------------------------------------------------------------------------
-  loop9 0.1.5
-    Source: https://gitlab.com/kornelski/loop9.git
-    License: MIT
---------------------------------------------------------------------------------
 MIT No Attribution — SPDX: MIT-0
 --------------------------------------------------------------------------------
   borrow-or-share 0.2.4
@@ -4294,12 +4148,6 @@ Mozilla Public License 2.0 — SPDX: MPL-2.0
   option-ext 0.2.0
     Source: https://github.com/soc/option-ext.git
     License: MPL-2.0
---------------------------------------------------------------------------------
-University of Illinois/NCSA Open Source License — SPDX: NCSA
---------------------------------------------------------------------------------
-  libfuzzer-sys 0.4.13
-    Source: https://github.com/rust-fuzz/libfuzzer
-    License: (MIT OR Apache-2.0) AND NCSA
 --------------------------------------------------------------------------------
 Unicode License v3 — SPDX: Unicode-3.0
 --------------------------------------------------------------------------------

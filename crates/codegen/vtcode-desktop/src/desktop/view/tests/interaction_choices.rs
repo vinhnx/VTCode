@@ -73,7 +73,7 @@ pub(super) fn tool_loop_interaction(selected: Option<&str>) -> InteractionReques
             false,
         )],
         selected_choice_id: selected.map(str::to_string),
-        selected_choice_ids: selected.map(|id| vec![id.to_string()]).unwrap_or_default(),
+        selected_choice_ids: selected.map_or_default(|id| vec![id.to_string()]),
         plan_markdown: None,
     }
 }
@@ -578,7 +578,7 @@ fn confirm_ignores_wizard_questions(cx: &mut TestAppContext) {
             window.try_find("confirm-interaction").is_none(),
             "wizards commit through Next/Submit, never an immediate Confirm"
         );
-        view.update(cx, |view, cx| view.confirm_immediate_choice(window, cx));
+        view.update(cx, |view, cx| view.confirm_immediate_choice(cx));
     })
     .unwrap();
     assert!(requests.try_recv().is_err(), "confirm never submits a wizard step");
@@ -934,7 +934,7 @@ fn multi_select_checkboxes_toggle_and_submit_grouped_choices(cx: &mut TestAppCon
         assert_eq!(
             view.interaction_panel.interaction_choice_groups,
             vec![vec!["first".to_string(), "second".to_string()]]
-        )
+        );
     });
     assert!(requests.try_recv().is_err());
     cx.update_window(window, |_, window, cx| {

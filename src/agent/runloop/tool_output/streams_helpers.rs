@@ -115,9 +115,7 @@ pub(super) async fn spool_output_if_needed(
     tool_name: &str,
     config: Option<&VTCodeConfig>,
 ) -> Result<Option<PathBuf>> {
-    let threshold = config
-        .map(|cfg| cfg.ui.tool_output_spool_bytes)
-        .unwrap_or(super::DEFAULT_SPOOL_THRESHOLD);
+    let threshold = config.map_or(super::DEFAULT_SPOOL_THRESHOLD, |cfg| cfg.ui.tool_output_spool_bytes);
 
     if content.len() < threshold {
         return Ok(None);
@@ -137,8 +135,7 @@ pub(super) async fn spool_output_if_needed(
     // Fall back to legacy spool directory for smaller outputs or if new handler fails
     let spool_dir = config
         .and_then(|cfg| cfg.ui.tool_output_spool_dir.as_deref())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(".vtcode/tool-output"));
+        .map_or_else(|| PathBuf::from(".vtcode/tool-output"), PathBuf::from);
 
     let content_owned = content.to_string();
     let tool_name_owned = tool_name.to_string();
@@ -171,7 +168,7 @@ pub(super) async fn spool_output_if_needed(
     Ok(Some(path))
 }
 
-pub(super) fn tail_lines_streaming<'a>(text: &'a str, limit: usize) -> (SmallVec<[&'a str; 32]>, usize) {
+fn tail_lines_streaming<'a>(text: &'a str, limit: usize) -> (SmallVec<[&'a str; 32]>, usize) {
     if text.is_empty() {
         return (SmallVec::new(), 0);
     }

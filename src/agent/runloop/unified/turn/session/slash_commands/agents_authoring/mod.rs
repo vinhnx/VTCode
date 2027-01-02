@@ -12,14 +12,13 @@ use vtcode_config::load_subagent_from_file;
 use vtcode_config::{SubagentMemoryScope, SubagentSource, SubagentSpec};
 use vtcode_core::constants::tools;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
-use vtcode_ui::tui::app::{InlineListItem, InlineListSearchConfig, InlineListSelection, WizardModalMode, WizardStep};
+use vtcode_ui::tui::app::{Freeform, InlineListItem, InlineListSearchConfig, InlineListSelection, WizardStep};
 
 use super::super::ui::{ensure_selection_ui_available, wait_for_list_modal_selection};
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use crate::agent::runloop::model_picker::{SubagentModelSelection, pick_subagent_model};
 use crate::agent::runloop::slash_commands::AgentDefinitionScope;
 use crate::agent::runloop::unified::session_setup::refresh_local_agents;
-use crate::agent::runloop::unified::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
 
 const AUTHOR_ACTION_PREFIX: &str = "agents:author:";
 const FIELD_PROMPT_ID: &str = "agent-field";
@@ -103,9 +102,8 @@ impl NativeAgentDraft {
     fn from_spec(workspace_root: PathBuf, spec: &SubagentSpec, content: &str) -> Result<Self> {
         let scope = scope_from_source(&spec.source)?;
         let (frontmatter, prompt_body) = split_markdown_frontmatter(content)?;
-        let mut extra_frontmatter = match serde_saphyr::from_str::<YamlValue>(frontmatter)? {
-            YamlValue::Object(mapping) => mapping,
-            _ => bail!("native agent frontmatter must be a YAML mapping"),
+        let YamlValue::Object(mut extra_frontmatter) = serde_saphyr::from_str::<YamlValue>(frontmatter)? else {
+            bail!("native agent frontmatter must be a YAML mapping")
         };
         strip_editable_keys(&mut extra_frontmatter);
 
@@ -191,68 +189,37 @@ impl NativeAgentDraft {
 }
 
 pub(super) async fn handle_create_agent(
-    mut ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     scope: Option<AgentDefinitionScope>,
     name: Option<&str>,
 ) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        let Some(scope) = scope else {
-            ctx.renderer.line(
-                MessageStyle::Info,
-                "Interactive agent authoring requires inline UI. Use `/agent create project <name>` or `/agent create user <name>` when inline UI is unavailable.",
-            )?;
-            return Ok(SlashCommandControl::Continue);
-        };
-        let Some(name) = name else {
-            ctx.renderer
-                .line(MessageStyle::Info, "Provide an agent name when inline UI is unavailable.")?;
-            return Ok(SlashCommandControl::Continue);
-        };
-        return super::legacy_create_agent_scaffold(&mut ctx, scope, name).await;
-    }
-
-    if !ensure_selection_ui_available(&mut ctx, "opening guided agent authoring")? {
+    if !ensure_selection_ui_available(s, "opening guided agent authoring")? {
         return Ok(SlashCommandControl::Continue);
     }
 
-    let mut draft = NativeAgentDraft::new(ctx.config.workspace.clone(), scope, name);
-    run_authoring_flow(&mut ctx, &mut draft, true).await
+    let mut draft = NativeAgentDraft::new(s.config.workspace.clone(), scope, name);
+    run_authoring_flow(s, &mut draft, true).await
 }
 
-pub(super) async fn handle_edit_agent(
-    mut ctx: SlashCommandContext<'_>,
-    name: Option<&str>,
-) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        let Some(name) = name else {
-            ctx.renderer.line(
-                MessageStyle::Info,
-                "Interactive agent editing requires inline UI. Provide an agent name to open its file directly.",
-            )?;
-            return Ok(SlashCommandControl::Continue);
-        };
-        return super::legacy_open_agent_editor(ctx, name).await;
-    }
-
-    if !ensure_selection_ui_available(&mut ctx, "opening guided agent editing")? {
+pub(super) async fn handle_edit_agent(s: &mut Session<'_>, name: Option<&str>) -> Result<SlashCommandControl> {
+    if !ensure_selection_ui_available(s, "opening guided agent editing")? {
         return Ok(SlashCommandControl::Continue);
     }
 
-    let spec = match name {
-        Some(name) => resolve_named_custom_agent(&ctx, name).await?,
-        None => {
-            let Some(name) = select_native_agent_name(&mut ctx).await? else {
-                return Ok(SlashCommandControl::Continue);
-            };
-            resolve_named_custom_agent(&ctx, &name).await?
-        }
+    let spec = if let Some(name) = name {
+        resolve_named_custom_agent(s, name).await?
+    } else {
+        let Some(name) = select_native_agent_name(s).await? else {
+            return Ok(SlashCommandControl::Continue);
+        };
+        resolve_named_custom_agent(s, &name).await?
     };
 
     if !is_native_vtcode_spec(&spec) {
         let Some(name) = name.or(Some(spec.name.as_str())) else {
             return Ok(SlashCommandControl::Continue);
         };
-        return super::legacy_open_agent_editor(ctx, name).await;
+        return super::legacy_open_agent_editor(s, name).await;
     }
 
     let path = spec
@@ -260,38 +227,37 @@ pub(super) async fn handle_edit_agent(
         .as_ref()
         .ok_or_else(|| anyhow!("Native VT Code agent is missing a file path"))?;
     let content = fs::read_to_string(path)?;
-    let mut draft = NativeAgentDraft::from_spec(ctx.config.workspace.clone(), &spec, &content)?;
-    run_authoring_flow(&mut ctx, &mut draft, false).await
+    let mut draft = NativeAgentDraft::from_spec(s.config.workspace.clone(), &spec, &content)?;
+    run_authoring_flow(s, &mut draft, false).await
 }
 
 async fn run_authoring_flow(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     draft: &mut NativeAgentDraft,
     creating: bool,
 ) -> Result<SlashCommandControl> {
     loop {
-        let Some(save_behavior) = edit_native_agent_draft(ctx, draft, creating).await? else {
+        let Some(save_behavior) = edit_native_agent_draft(s, draft, creating).await? else {
             return Ok(SlashCommandControl::Continue);
         };
 
-        match save_native_agent(ctx, draft, creating, save_behavior).await {
+        match save_native_agent(s, draft, creating, save_behavior).await {
             Ok(control) => return Ok(control),
             Err(err) => {
-                ctx.renderer
-                    .line(MessageStyle::Error, &format!("Failed to save agent: {err}"))?;
+                s.renderer.line(MessageStyle::Error, &format!("Failed to save agent: {err}"))?;
             }
         }
     }
 }
 
 async fn edit_native_agent_draft(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     draft: &mut NativeAgentDraft,
     creating: bool,
 ) -> Result<Option<SaveBehavior>> {
     loop {
-        show_authoring_menu(ctx, draft, creating)?;
-        let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+        show_authoring_menu(s, draft, creating);
+        let Some(selection) = wait_for_list_modal_selection(s).await else {
             return Ok(None);
         };
 
@@ -301,13 +267,13 @@ async fn edit_native_agent_draft(
 
         match action.as_str() {
             "agents:author:scope" if creating => {
-                if let Some(scope) = prompt_scope(ctx, draft.scope).await? {
+                if let Some(scope) = prompt_scope(s, draft.scope).await? {
                     draft.scope = scope;
                 }
             }
             "agents:author:name" if creating => {
                 if let Some(result) = prompt_text_value(
-                    ctx,
+                    s,
                     "Agent name",
                     "Enter a lowercase hyphenated agent name.",
                     draft.name.as_str(),
@@ -318,8 +284,7 @@ async fn edit_native_agent_draft(
                 .await?
                 {
                     match result {
-                        PromptTextResult::KeepCurrent => {}
-                        PromptTextResult::Clear => {}
+                        PromptTextResult::KeepCurrent | PromptTextResult::Clear => {}
                         PromptTextResult::Value(value) => {
                             super::validate_agent_name(&value)?;
                             draft.name = value;
@@ -329,7 +294,7 @@ async fn edit_native_agent_draft(
             }
             "agents:author:description" => {
                 if let Some(result) = prompt_text_value(
-                    ctx,
+                    s,
                     "Description",
                     "Describe when VT Code should delegate to this agent.",
                     draft.description.as_str(),
@@ -340,8 +305,7 @@ async fn edit_native_agent_draft(
                 .await?
                 {
                     match result {
-                        PromptTextResult::KeepCurrent => {}
-                        PromptTextResult::Clear => {}
+                        PromptTextResult::KeepCurrent | PromptTextResult::Clear => {}
                         PromptTextResult::Value(value) => {
                             draft.description = value;
                         }
@@ -349,19 +313,19 @@ async fn edit_native_agent_draft(
                 }
             }
             "agents:author:tools" => {
-                if let Some(tools) = edit_tools_checklist(ctx, &draft.tools).await? {
+                if let Some(tools) = edit_tools_checklist(s, &draft.tools).await? {
                     draft.tools = tools;
                 }
             }
             "agents:author:model" => {
                 if let Some(SubagentModelSelection { model, reasoning_effort }) = pick_subagent_model(
-                    ctx.renderer,
-                    ctx.handle,
-                    ctx.session,
-                    ctx.ctrl_c_state,
-                    ctx.ctrl_c_notify,
-                    ctx.vt_cfg.as_ref(),
-                    Some(ctx.config.workspace.as_path()),
+                    &mut s.renderer,
+                    &s.handle,
+                    &mut s.session,
+                    &s.ctrl_c_state,
+                    &s.ctrl_c_notify,
+                    s.vt_cfg.as_ref(),
+                    Some(s.config.workspace.as_path()),
                     draft.model.as_str(),
                     draft.reasoning_effort.as_deref(),
                 )
@@ -374,7 +338,7 @@ async fn edit_native_agent_draft(
             "agents:author:color" => {
                 let current = draft.color.as_deref().unwrap_or_default();
                 if let Some(result) = prompt_text_value(
-                    ctx,
+                    s,
                     "Color",
                     "Set the TUI badge color for this agent.",
                     current,
@@ -392,17 +356,17 @@ async fn edit_native_agent_draft(
                 }
             }
             "agents:author:background" => {
-                if let Some(background) = prompt_background_mode(ctx, draft.background).await? {
+                if let Some(background) = prompt_background_mode(s, draft.background).await? {
                     draft.background = background;
                 }
             }
             "agents:author:max-turns" => {
-                if let Some(max_turns) = prompt_max_turns(ctx, draft.max_turns).await? {
+                if let Some(max_turns) = prompt_max_turns(s, draft.max_turns).await? {
                     draft.max_turns = max_turns;
                 }
             }
             "agents:author:memory" => {
-                if let Some(memory) = prompt_memory_scope(ctx, draft.memory.as_ref()).await? {
+                if let Some(memory) = prompt_memory_scope(s, draft.memory.as_ref()).await? {
                     draft.memory = memory;
                 }
             }
@@ -414,7 +378,7 @@ async fn edit_native_agent_draft(
     }
 }
 
-fn show_authoring_menu(ctx: &mut SlashCommandContext<'_>, draft: &NativeAgentDraft, creating: bool) -> Result<()> {
+fn show_authoring_menu(s: &mut Session<'_>, draft: &NativeAgentDraft, creating: bool) {
     let path = draft.current_path().ok();
     let title = if creating {
         "Create native VT Code agent".to_string()
@@ -480,22 +444,20 @@ fn show_authoring_menu(ctx: &mut SlashCommandContext<'_>, draft: &NativeAgentDra
     ));
 
     let selected = items.first().and_then(|item| item.selection.clone());
-    ctx.handle.show_list_modal(
+    s.handle.show_list_modal(
         title,
         lines,
         items,
         selected,
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some("name, tools, model, memory".to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
-    Ok(())
 }
 
 async fn save_native_agent(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     draft: &mut NativeAgentDraft,
     creating: bool,
     save_behavior: SaveBehavior,
@@ -533,28 +495,25 @@ async fn save_native_agent(
     }
     draft.file_path = Some(path.clone());
 
-    if let Some(controller) = ctx.tool_registry.subagent_controller() {
+    if let Some(controller) = s.tool_registry.subagent_controller() {
         let _ = controller.reload().await;
-        refresh_local_agents(ctx.handle, Some(&controller), ctx.tool_registry.exec_session_manager()).await?;
-        super::refresh_agent_palette(ctx.handle, controller.as_ref()).await;
+        refresh_local_agents(&s.handle, Some(&controller), s.tool_registry.exec_session_manager()).await?;
+        super::refresh_agent_palette(&s.handle, controller.as_ref()).await;
     }
 
     let action = if creating { "Created" } else { "Updated" };
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Info, &format!("{} native agent definition at {}.", action, path.display()))?;
 
     match save_behavior {
         SaveBehavior::SaveOnly => Ok(SlashCommandControl::Continue),
         SaveBehavior::SaveAndOpenEditor => {
-            super::super::apps::handle_launch_editor(ctx.reborrow(), Some(path.display().to_string())).await
+            super::super::apps::handle_launch_editor(s, Some(path.display().to_string())).await
         }
     }
 }
 
-async fn prompt_scope(
-    ctx: &mut SlashCommandContext<'_>,
-    current: AgentDefinitionScope,
-) -> Result<Option<AgentDefinitionScope>> {
+async fn prompt_scope(s: &mut Session<'_>, current: AgentDefinitionScope) -> Result<Option<AgentDefinitionScope>> {
     let items = vec![
         ui_list::action(
             "Project scope",
@@ -577,7 +536,7 @@ async fn prompt_scope(
         AgentDefinitionScope::Project => "agents:author:scope:project".to_string(),
         AgentDefinitionScope::User => "agents:author:scope:user".to_string(),
     }));
-    ctx.handle.show_list_modal(
+    s.handle.show_list_modal(
         "Agent scope".to_string(),
         vec!["Choose where VT Code should save the native agent definition.".to_string()],
         items,
@@ -585,7 +544,7 @@ async fn prompt_scope(
         None,
     );
 
-    let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+    let Some(selection) = wait_for_list_modal_selection(s).await else {
         return Ok(None);
     };
     Ok(match selection {
@@ -599,7 +558,7 @@ async fn prompt_scope(
     })
 }
 
-async fn prompt_background_mode(ctx: &mut SlashCommandContext<'_>, current: bool) -> Result<Option<bool>> {
+async fn prompt_background_mode(s: &mut Session<'_>, current: bool) -> Result<Option<bool>> {
     let items = vec![
         ui_list::action(
             "Disabled",
@@ -619,7 +578,7 @@ async fn prompt_background_mode(ctx: &mut SlashCommandContext<'_>, current: bool
         .with_search_value("background enabled".to_string()),
     ];
     let selected = Some(InlineListSelection::ConfigAction(format!("agents:author:background:{current}")));
-    ctx.handle.show_list_modal(
+    s.handle.show_list_modal(
         "Background mode".to_string(),
         vec!["Choose whether this agent should default to background execution.".to_string()],
         items,
@@ -627,7 +586,7 @@ async fn prompt_background_mode(ctx: &mut SlashCommandContext<'_>, current: bool
         None,
     );
 
-    let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+    let Some(selection) = wait_for_list_modal_selection(s).await else {
         return Ok(None);
     };
     Ok(match selection {
@@ -638,7 +597,7 @@ async fn prompt_background_mode(ctx: &mut SlashCommandContext<'_>, current: bool
 }
 
 async fn prompt_memory_scope(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     current: Option<&SubagentMemoryScope>,
 ) -> Result<Option<Option<SubagentMemoryScope>>> {
     let items = vec![
@@ -656,7 +615,7 @@ async fn prompt_memory_scope(
         ),
     ];
     let selected = Some(InlineListSelection::ConfigAction(memory_action_key(current)));
-    ctx.handle.show_list_modal(
+    s.handle.show_list_modal(
         "Memory scope".to_string(),
         vec!["Choose the persistent memory scope for this agent.".to_string()],
         items,
@@ -664,7 +623,7 @@ async fn prompt_memory_scope(
         None,
     );
 
-    let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+    let Some(selection) = wait_for_list_modal_selection(s).await else {
         return Ok(None);
     };
     Ok(match selection {
@@ -673,10 +632,10 @@ async fn prompt_memory_scope(
     })
 }
 
-async fn prompt_max_turns(ctx: &mut SlashCommandContext<'_>, current: Option<usize>) -> Result<Option<Option<usize>>> {
-    let current_value = current.map(|value| value.to_string()).unwrap_or_default();
+async fn prompt_max_turns(s: &mut Session<'_>, current: Option<usize>) -> Result<Option<Option<usize>>> {
+    let current_value = current.map_or_default(|value| value.to_string());
     let Some(result) = prompt_text_value(
-        ctx,
+        s,
         "Max turns",
         "Set the maximum number of turns for this agent, or leave it unset.",
         current_value.as_str(),
@@ -705,7 +664,7 @@ async fn prompt_max_turns(ctx: &mut SlashCommandContext<'_>, current: Option<usi
 }
 
 async fn prompt_text_value(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     title: &str,
     question: &str,
     current: &str,
@@ -751,34 +710,27 @@ async fn prompt_text_value(
             .with_search_value("custom value input".to_string()),
         );
 
-        let outcome = show_wizard_modal_and_wait(
-            ctx.handle,
-            ctx.session,
-            title.to_string(),
-            vec![WizardStep {
-                multi_select: false,
-                title: title.to_string(),
-                question: question.to_string(),
-                items,
-                completed: false,
-                answer: None,
-                allow_freeform: true,
-                freeform_label: Some("Value".to_string()),
-                freeform_placeholder: Some(placeholder.to_string()),
-                mask_input: false,
-                freeform_default: None,
-            }],
-            0,
-            None,
-            WizardModalMode::MultiStep,
-            ctx.ctrl_c_state,
-            ctx.ctrl_c_notify,
-        )
-        .await?;
+        let outcome = s
+            .ask(
+                title,
+                vec![WizardStep {
+                    title: title.to_string(),
+                    question: question.to_string(),
+                    items,
+
+                    freeform: Some(Freeform {
+                        label: Some("Value".to_string()),
+                        placeholder: Some(placeholder.to_string()),
+                        ..Freeform::default()
+                    }),
+                    ..WizardStep::default()
+                }],
+            )
+            .await?;
 
         let Some(selection) = (match outcome {
-            WizardModalOutcome::Submitted(selections) => selections.into_iter().next(),
-            WizardModalOutcome::Cancelled { .. } => None,
+            Some(selections) => selections.into_iter().next(),
+            None => None,
         }) else {
             return Ok(None);
         };
@@ -797,7 +749,7 @@ async fn prompt_text_value(
                     .trim()
                     .to_string();
                 if required && value.is_empty() {
-                    ctx.renderer.line(MessageStyle::Error, "A value is required for this field.")?;
+                    s.renderer.line(MessageStyle::Error, "A value is required for this field.")?;
                     continue;
                 }
                 return Ok(Some(PromptTextResult::Value(value)));
@@ -807,15 +759,11 @@ async fn prompt_text_value(
     }
 }
 
-async fn edit_tools_checklist(
-    ctx: &mut SlashCommandContext<'_>,
-    current_tools: &[String],
-) -> Result<Option<Vec<String>>> {
+async fn edit_tools_checklist(s: &mut Session<'_>, current_tools: &[String]) -> Result<Option<Vec<String>>> {
     let mut selected = current_tools.iter().cloned().collect::<BTreeSet<_>>();
     let mut search_config = Some(InlineListSearchConfig {
-        label: String::new(),
         placeholder: Some("tool id or capability".to_string()),
-        fuzzy: false,
+        ..Default::default()
     });
 
     loop {
@@ -826,7 +774,6 @@ async fn edit_tools_checklist(
                 title: format!("[{}] {}", if selected.contains(tool_id) { "x" } else { " " }, tool_id),
                 subtitle: Some(subtitle.clone()),
                 badge: Some(badge.clone()),
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction(format!("{TOOL_TOGGLE_PREFIX}{tool_id}"))),
                 search_value: Some(format!("{tool_id} {subtitle} {badge}")),
                 ..Default::default()
@@ -864,7 +811,7 @@ async fn edit_tools_checklist(
         );
 
         let selected_item = items.first().and_then(|item| item.selection.clone());
-        ctx.handle.show_list_modal(
+        s.handle.show_list_modal(
             "Agent tools".to_string(),
             vec![
                 format!("{} tool(s) selected.", selected.len()),
@@ -875,7 +822,7 @@ async fn edit_tools_checklist(
             search_config.take(),
         );
 
-        let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+        let Some(selection) = wait_for_list_modal_selection(s).await else {
             return Ok(None);
         };
         let InlineListSelection::ConfigAction(action) = selection else {
@@ -890,7 +837,7 @@ async fn edit_tools_checklist(
         if action == TOOL_ADD_CUSTOM_ACTION {
             let current = "";
             if let Some(PromptTextResult::Value(value)) = prompt_text_value(
-                ctx,
+                s,
                 "Custom tool id",
                 "Enter an exact VT Code tool id to add to the allowlist.",
                 current,
@@ -910,9 +857,8 @@ async fn edit_tools_checklist(
             selected.insert(tool_id.to_string());
         }
         search_config = Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some("tool id or capability".to_string()),
-            fuzzy: false,
+            ..Default::default()
         });
     }
 }

@@ -16,12 +16,12 @@ pub(crate) const REASONING_MODELS: &[&str] = &[KIMI_K3_2_FLASH, KIMI_K3_1_PRO, K
 pub const KIMI_K3_2_FLASH: &str = "kimi-k3.2-flash";
 pub const KIMI_K3_1_PRO: &str = "kimi-k3.1-pro";
 pub const KIMI_K3: &str = "kimi-k3";
-pub const KIMI_K2_5: &str = "kimi-k2.5";
+pub(crate) const KIMI_K2_5: &str = "kimi-k2.5";
 
 /// Kimi K3 and K3.1 Pro accept only three reasoning effort levels.
-pub const KIMI_K3_EFFORTS: &[&str] = &["low", "high", "max"];
+const KIMI_K3_EFFORTS: &[&str] = &["low", "high", "max"];
 /// Kimi K3.2 Flash exposes the full five-level effort scale.
-pub const KIMI_K3_2_FLASH_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
+const KIMI_K3_2_FLASH_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
 /// Native `reasoning_effort` levels accepted by a Moonshot model.
 ///

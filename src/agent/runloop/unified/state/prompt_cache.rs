@@ -154,12 +154,11 @@ impl SessionStats {
         match reason {
             "model" => &mut self.prompt_cache_model_changes,
             "unchanged" => &mut self.prompt_cache_unchanged,
-            "stable_prefix" => &mut self.prompt_cache_stable_prefix_changes,
+            "stable_prefix" | "tools_omitted" | "recovery_reason" => &mut self.prompt_cache_stable_prefix_changes,
             "tool_catalog" => &mut self.prompt_cache_tool_catalog_changes,
             "stable_prefix+tool_catalog" => &mut self.prompt_cache_combined_changes,
             // Attributed miss causes: tool definitions dropped from the wire,
             // or the frozen `[Recovery Mode]` reason rotated mid-activation.
-            "tools_omitted" | "recovery_reason" => &mut self.prompt_cache_stable_prefix_changes,
             _ => &mut self.prompt_cache_unchanged,
         }
     }

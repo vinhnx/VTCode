@@ -44,12 +44,4 @@ impl Tool for RequestUserInputTool {
     fn is_mutating(&self) -> bool {
         false
     }
-
-    fn is_parallel_safe(&self) -> bool {
-        false
-    }
-
-    fn kind(&self) -> &'static str {
-        "hitl"
-    }
 }

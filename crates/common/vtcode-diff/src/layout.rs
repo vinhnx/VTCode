@@ -4,17 +4,11 @@ use std::collections::VecDeque;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use super::display::{display_lines_from_hunks_with_timeout, for_each_side_by_side_pair};
+use super::display::for_each_side_by_side_pair;
 use super::format::diff_display_line_number_width;
 use super::types::{
-    DiffCell, DiffDisplayKind, DiffDisplayLine, DiffDocument, DiffLayout, DiffRow, DiffRowKind, DiffSegment,
-    LayoutOptions,
+    DiffCell, DiffDisplayKind, DiffDisplayLine, DiffLayout, DiffRow, DiffRowKind, DiffSegment, LayoutOptions,
 };
-
-pub(crate) fn layout_document(document: &DiffDocument, options: LayoutOptions) -> Vec<DiffRow> {
-    let display = display_lines_from_hunks_with_timeout(&document.hunks, document.inline_timeout);
-    layout_display_lines(&display, options)
-}
 
 /// Lays out precomputed display lines without repeating intraline analysis.
 ///
@@ -84,7 +78,7 @@ fn layout_unified(lines: &[DiffDisplayLine], options: LayoutOptions, rows: &mut 
             continue;
         }
         let marker = marker_for_kind(line.kind);
-        for (continuation, segments) in wrap_segments(&line.text, &line.changed, content_width, options.wrap)
+        for (continuation, segments) in wrap_segments(&line.text, &line.changed, content_width, true)
             .into_iter()
             .enumerate()
         {
@@ -122,14 +116,10 @@ fn layout_side_by_side(lines: &[DiffDisplayLine], options: LayoutOptions, rows: 
             }
             return;
         }
-        let left_parts = left.map_or_else(
-            || vec![Vec::new()],
-            |line| wrap_segments(&line.text, &line.changed, content_width, options.wrap),
-        );
-        let right_parts = right.map_or_else(
-            || vec![Vec::new()],
-            |line| wrap_segments(&line.text, &line.changed, content_width, options.wrap),
-        );
+        let left_parts =
+            left.map_or_else(|| vec![Vec::new()], |line| wrap_segments(&line.text, &line.changed, content_width, true));
+        let right_parts = right
+            .map_or_else(|| vec![Vec::new()], |line| wrap_segments(&line.text, &line.changed, content_width, true));
         let count = left_parts.len().max(right_parts.len());
         for offset in 0..count {
             let left_cell = left.and_then(|line| {

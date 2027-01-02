@@ -140,10 +140,7 @@ fn unset_documented_fields_keep_the_cli_type_and_read_only_schema_is_not_editabl
     };
     let snapshot = super::protocol::ConfigSettingsSnapshot {
         settings: vec![optional_string, read_only],
-        target_versions: Vec::new(),
-        omitted_sensitive: 0,
-        omitted_large: 0,
-        omitted_limit: 0,
+        ..Default::default()
     };
     let groups = config_palette_groups(&snapshot);
     assert_eq!(groups.len(), 1);
@@ -255,7 +252,7 @@ fn row_values_read_as_words_while_names_keep_their_spelling() {
             type_name: None,
             default_value: None,
             description: None,
-            options: options.iter().map(|option| option.to_string()).collect(),
+            options: options.iter().map(|item| item.to_string()).collect(),
             group: None,
             group_description: None,
             editable: true,

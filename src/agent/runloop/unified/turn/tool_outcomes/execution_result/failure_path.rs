@@ -2,7 +2,7 @@ use vtcode_core::core::agent::error_recovery::ErrorType as RecoveryErrorType;
 use vtcode_core::notifications::notify_tool_failure;
 use vtcode_core::tools::registry::ToolExecutionError;
 
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 use super::failure_diagnosis::{ToolFailureDiagnosis, push_tool_response_with_diagnosis};
 
@@ -51,7 +51,7 @@ pub(super) fn log_structured_failure(
 }
 
 pub(super) async fn record_recovery_tool_error(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     error: &ToolExecutionError,
     error_type: RecoveryErrorType,
@@ -91,7 +91,7 @@ async fn push_tool_error_response(
     {
         (Some(tool), Some(args))
     } else {
-        let fallback = t_ctx.ctx.tool_registry.suggest_fallback_tool(tool_name).await;
+        let fallback = t_ctx.ctx.tool_registry.suggest_fallback_tool(tool_name);
         (fallback, None)
     };
 

@@ -14,6 +14,14 @@ pub fn json_to_string_pretty(value: &serde_json::Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
 }
 
+/// A count given as a JSON number or as a quoted number.
+pub fn maybe_quoted_usize(value: &serde_json::Value) -> Option<usize> {
+    match value {
+        serde_json::Value::String(text) => text.parse().ok(),
+        number => usize::try_from(number.as_u64()?).ok(),
+    }
+}
+
 /// Deserializes a value that can be represented as either its native type or a quoted string.
 /// This is particularly useful for LLM tool calls which sometimes quote numeric arguments.
 pub fn deserialize_maybe_quoted<'de, T, D>(deserializer: D) -> Result<T, D::Error>

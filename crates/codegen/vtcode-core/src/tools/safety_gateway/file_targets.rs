@@ -1,21 +1,23 @@
-use super::*;
+use std::path::PathBuf;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+use serde_json::Value;
+
+use crate::config::constants::tools;
+use crate::dotfile_protection::AccessType;
+use crate::tools::apply_patch::{Patch, PatchOperation, decode_apply_patch_input};
+use crate::tools::command_args;
+use crate::tools::tool_intent::{command_session_action_in, command_session_action_is, file_operation_action_is};
+
+#[derive(Debug, PartialEq, Eq)]
 pub(super) struct FileAccessTarget {
     pub(super) path: PathBuf,
     pub(super) access_type: AccessType,
 }
 
 fn primary_path_arg(args: &Value) -> Option<&str> {
-    args.get("path")
-        .and_then(|value| value.as_str())
-        .or_else(|| args.get("file_path").and_then(|value| value.as_str()))
-        .or_else(|| args.get("filepath").and_then(|value| value.as_str()))
-        .or_else(|| args.get("target_path").and_then(|value| value.as_str()))
-}
-
-fn destination_path_arg(args: &Value) -> Option<&str> {
-    args.get("destination").and_then(|value| value.as_str())
+    ["path", "file_path", "filepath", "target_path"]
+        .into_iter()
+        .find_map(|key| args.get(key).and_then(Value::as_str))
 }
 
 fn push_file_access_target(targets: &mut Vec<FileAccessTarget>, path: &str, access_type: AccessType) {
@@ -25,31 +27,24 @@ fn push_file_access_target(targets: &mut Vec<FileAccessTarget>, path: &str, acce
     }
 
     let path = PathBuf::from(path_str);
-    // For small number of targets, linear search is faster than HashSet.
-    // In large patches, we'll use a local HashSet in patch_file_access_targets.
-    if targets
-        .iter()
-        .any(|existing| existing.path == path && existing.access_type == access_type)
-    {
-        return;
+    let target = FileAccessTarget { path, access_type };
+    if !targets.contains(&target) {
+        targets.push(target);
     }
-
-    targets.push(FileAccessTarget { path, access_type });
 }
 
 pub(super) fn command_text_for_tool(tool_name: &str, args: &Value) -> Option<String> {
-    match tool_name {
-        tools::EXEC_COMMAND => crate::tools::command_args::command_text(args).ok().flatten(),
-        tools::WRITE_STDIN => crate::tools::command_args::interactive_input_text(args).map(str::to_owned),
-        tools::SHELL | tools::RUN_PTY_CMD => crate::tools::command_args::command_text(args).ok().flatten(),
-        tools::SEND_PTY_INPUT => crate::tools::command_args::interactive_input_text(args).map(str::to_owned),
-        tools::UNIFIED_EXEC if command_session_action_is(args, "run") => {
-            crate::tools::command_args::command_text(args).ok().flatten()
-        }
-        tools::UNIFIED_EXEC if command_session_action_in(args, &["write", "continue"]) => {
-            crate::tools::command_args::interactive_input_text(args).map(str::to_owned)
-        }
-        _ => None,
+    let runs_command = match tool_name {
+        tools::EXEC_COMMAND | tools::SHELL | tools::RUN_PTY_CMD => true,
+        tools::WRITE_STDIN | tools::SEND_PTY_INPUT => false,
+        tools::UNIFIED_EXEC if command_session_action_is(args, "run") => true,
+        tools::UNIFIED_EXEC if command_session_action_in(args, &["write", "continue"]) => false,
+        _ => return None,
+    };
+    if runs_command {
+        command_args::command_text(args).ok().flatten()
+    } else {
+        command_args::interactive_input_text(args).map(str::to_owned)
     }
 }
 
@@ -82,72 +77,31 @@ pub(super) fn patch_file_access_targets(args: &Value) -> Vec<FileAccessTarget> {
     targets
 }
 
+/// Files a call would change. Reads have no targets.
 pub(super) fn file_access_targets(tool_name: &str, args: &Value) -> Vec<FileAccessTarget> {
+    let acts = |action| tool_name == tools::UNIFIED_FILE && file_operation_action_is(args, action);
+    let (source, destination) = match tool_name {
+        tools::APPLY_PATCH => return patch_file_access_targets(args),
+        tools::WRITE_FILE | tools::CREATE_FILE => (Some(AccessType::Write), false),
+        tools::EDIT_FILE | "search_replace" => (Some(AccessType::Modify), false),
+        tools::DELETE_FILE => (Some(AccessType::Delete), false),
+        tools::MOVE_FILE => (Some(AccessType::Modify), true),
+        tools::COPY_FILE => (None, true),
+        _ if acts("write") => (Some(AccessType::Write), false),
+        _ if acts("edit") => (Some(AccessType::Modify), false),
+        _ if acts("delete") => (Some(AccessType::Delete), false),
+        _ if acts("move") => (Some(AccessType::Modify), true),
+        _ if acts("copy") => (None, true),
+        _ => return Vec::new(),
+    };
+
     let mut targets = Vec::new();
-
-    match tool_name {
-        tools::WRITE_FILE | tools::CREATE_FILE => {
-            if let Some(path) = primary_path_arg(args) {
-                push_file_access_target(&mut targets, path, AccessType::Write);
-            }
-        }
-        tools::EDIT_FILE | "search_replace" => {
-            if let Some(path) = primary_path_arg(args) {
-                push_file_access_target(&mut targets, path, AccessType::Modify);
-            }
-        }
-        tools::DELETE_FILE => {
-            if let Some(path) = primary_path_arg(args) {
-                push_file_access_target(&mut targets, path, AccessType::Delete);
-            }
-        }
-        tools::MOVE_FILE => {
-            if let Some(path) = primary_path_arg(args) {
-                push_file_access_target(&mut targets, path, AccessType::Modify);
-            }
-            if let Some(path) = destination_path_arg(args) {
-                push_file_access_target(&mut targets, path, AccessType::Write);
-            }
-        }
-        tools::COPY_FILE => {
-            if let Some(path) = destination_path_arg(args) {
-                push_file_access_target(&mut targets, path, AccessType::Write);
-            }
-        }
-        tools::APPLY_PATCH => {
-            targets.extend(patch_file_access_targets(args));
-        }
-        tools::UNIFIED_FILE => {
-            // Single home of the unified-file mapping; mirrors the legacy
-            // file-helper arms above. Keep them in sync.
-            if file_operation_action_is(args, "write") {
-                if let Some(path) = primary_path_arg(args) {
-                    push_file_access_target(&mut targets, path, AccessType::Write);
-                }
-            } else if file_operation_action_is(args, "edit") {
-                if let Some(path) = primary_path_arg(args) {
-                    push_file_access_target(&mut targets, path, AccessType::Modify);
-                }
-            } else if file_operation_action_is(args, "delete") {
-                if let Some(path) = primary_path_arg(args) {
-                    push_file_access_target(&mut targets, path, AccessType::Delete);
-                }
-            } else if file_operation_action_is(args, "move") {
-                if let Some(path) = primary_path_arg(args) {
-                    push_file_access_target(&mut targets, path, AccessType::Modify);
-                }
-                if let Some(path) = destination_path_arg(args) {
-                    push_file_access_target(&mut targets, path, AccessType::Write);
-                }
-            } else if file_operation_action_is(args, "copy") {
-                if let Some(path) = destination_path_arg(args) {
-                    push_file_access_target(&mut targets, path, AccessType::Write);
-                }
-            }
-        }
-        _ => {}
+    if let (Some(access_type), Some(path)) = (source, primary_path_arg(args)) {
+        push_file_access_target(&mut targets, path, access_type);
     }
-
+    if destination && let Some(path) = args.get("destination").and_then(Value::as_str) {
+        push_file_access_target(&mut targets, path, AccessType::Write);
+    }
     targets
 }
 

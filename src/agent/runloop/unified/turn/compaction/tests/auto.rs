@@ -74,11 +74,7 @@ async fn interactive_compaction_forks_matching_parent_prompt_and_ordered_tools()
             None,
         );
         let state = CompactionState::new(&mut history, &mut stats, &mut manager);
-        let outcome = if trigger == CompactionTrigger::Auto {
-            maybe_auto_compact_history(context, state).await
-        } else {
-            compact_history_in_place_with_events(context, state, trigger).await
-        };
+        let outcome = compact_history(context, state, request_for(trigger)).await;
         outcome.unwrap().expect("compaction commits");
         let requests = requests.read().await;
         assert!(!requests.is_empty());
@@ -101,7 +97,7 @@ async fn provider_compaction_error_preserves_existing_history() {
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let err = compact_history_in_place_with_events(
+    let err = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -113,7 +109,10 @@ async fn provider_compaction_error_preserves_existing_history() {
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        vtcode_core::exec::events::CompactionTrigger::Manual,
+        CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: false,
+        },
     )
     .await
     .expect_err("failing provider should fail");
@@ -144,7 +143,7 @@ async fn successful_manual_recovery_and_model_switch_compaction_reset_cache_stre
         assert!(stats.record_cache_turn_health("openai", usage.as_ref()).is_none());
         assert!(stats.record_cache_turn_health("openai", usage.as_ref()).is_none());
         let mut context = test_context_manager();
-        compact_history_in_place_with_events(
+        compact_history(
             CompactionContext::new(
                 &ProviderCompactionProvider,
                 "stub-model",
@@ -156,7 +155,7 @@ async fn successful_manual_recovery_and_model_switch_compaction_reset_cache_stre
                 None,
             ),
             CompactionState::new(&mut history, &mut stats, &mut context),
-            trigger,
+            request_for(trigger),
         )
         .await
         .unwrap()
@@ -180,7 +179,7 @@ async fn recovery_compaction_falls_back_to_local_when_inline_request_errors() {
     // A near-exhausted-budget recovery on a NativeInline-dispatched provider that
     // rejects the inline compact edit must not abort; it falls back to Local
     // summarization and compacts the earlier history.
-    let outcome = compact_history_for_recovery_in_place(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -192,7 +191,7 @@ async fn recovery_compaction_falls_back_to_local_when_inline_request_errors() {
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        original_len,
+        CompactionRequest::Recovery { preserve_from_index: original_len },
     )
     .await
     .expect("recovery compaction should fall back to local")
@@ -229,7 +228,7 @@ async fn auto_compaction_replaces_history_and_clears_response_chain() {
         ..Usage::default()
     }));
 
-    let outcome = maybe_auto_compact_history(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -241,6 +240,7 @@ async fn auto_compaction_replaces_history_and_clears_response_chain() {
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
+        CompactionRequest::Auto,
     )
     .await
     .expect("auto compaction succeeds")
@@ -281,7 +281,7 @@ async fn auto_compaction_uses_the_effective_session_safety_ceiling() {
         ..Usage::default()
     }));
 
-    let outcome = maybe_auto_compact_history(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -293,6 +293,7 @@ async fn auto_compaction_uses_the_effective_session_safety_ceiling() {
             None,
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
+        CompactionRequest::Auto,
     )
     .await
     .expect("auto compaction succeeds")
@@ -306,73 +307,6 @@ async fn auto_compaction_uses_the_effective_session_safety_ceiling() {
         outcome.compacted_len
     );
     assert!(context_manager.current_token_usage() <= 495_904);
-}
-
-#[tokio::test]
-async fn targeted_compaction_preserves_prefix_and_replaces_suffix() {
-    let temp = tempdir().expect("tempdir");
-    let provider = RoomyLocalCompactionProvider;
-    let mut history = vec![Message::user("keep this prefix".to_string())];
-    history.extend(tool_heavy_history(ROOMY_HISTORY_CYCLES));
-    let original_len = history.len();
-    let estimated_tokens_before: usize = history.iter().map(Message::estimate_tokens).sum();
-    let preserved_prefix = history[..1].to_vec();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = test_context_manager();
-    context_manager.update_token_usage(Some(&Usage {
-        prompt_tokens: 900,
-        completion_tokens: 10,
-        total_tokens: 910,
-        ..Usage::default()
-    }));
-
-    let outcome = compact_history_from_index_in_place(
-        &provider,
-        "stub-model",
-        "session-alpha",
-        temp.path(),
-        Some(&VTCodeConfig::default()),
-        &mut history,
-        1,
-        &mut session_stats,
-        &mut context_manager,
-    )
-    .await
-    .expect("targeted compaction succeeds")
-    .expect("history should compact");
-
-    assert_eq!(&history[..1], preserved_prefix.as_slice());
-    assert_eq!(outcome.original_len, original_len);
-    let estimated_tokens_after: usize = history.iter().map(Message::estimate_tokens).sum();
-    assert_eq!(outcome.estimated_tokens_before, Some(estimated_tokens_before));
-    assert_eq!(outcome.estimated_tokens_after, Some(estimated_tokens_after));
-    // The suffix exceeds the continuity tail, so it compacts to a summary
-    // plus tail instead of being kept verbatim.
-    assert!(
-        outcome.compacted_len < outcome.original_len,
-        "expected shrink, got {} -> {}",
-        outcome.original_len,
-        outcome.compacted_len
-    );
-    // The suffix's oldest turns are summarized away while its newest turn
-    // remains verbatim.
-    assert!(
-        history
-            .iter()
-            .any(|m| m.content.as_text() == "Summarize the investigation so far")
-    );
-    assert!(!history.iter().any(|m| m.content.as_text().contains("Investigate failure 0")));
-    assert!(
-        history
-            .iter()
-            .any(|m| m.content.as_text().contains("[Session Memory Envelope]"))
-    );
-    assert!(
-        history
-            .iter()
-            .any(|m| { m.content.as_text().contains("Previous conversation summary") })
-    );
-    assert!(latest_memory_envelope_path_for_session(temp.path(), "session-alpha").is_none());
 }
 
 #[tokio::test]
@@ -400,7 +334,7 @@ async fn recovery_compaction_preserves_current_turn_suffix_and_emits_event() {
         ..Usage::default()
     }));
 
-    let outcome = compact_history_for_recovery_in_place(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -412,7 +346,7 @@ async fn recovery_compaction_preserves_current_turn_suffix_and_emits_event() {
             Some(&harness_emitter),
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        prefix_len,
+        CompactionRequest::Recovery { preserve_from_index: prefix_len },
     )
     .await
     .expect("recovery compaction succeeds")
@@ -452,7 +386,7 @@ async fn recovery_compaction_uses_provider_mode_when_supported() {
     let mut session_stats = SessionStats::default();
     let mut context_manager = test_context_manager();
 
-    let outcome = compact_history_for_recovery_in_place(
+    let outcome = compact_history(
         CompactionContext::new(
             &provider,
             "stub-model",
@@ -464,7 +398,7 @@ async fn recovery_compaction_uses_provider_mode_when_supported() {
             Some(&harness_emitter),
         ),
         CompactionState::new(&mut history, &mut session_stats, &mut context_manager),
-        12,
+        CompactionRequest::Recovery { preserve_from_index: 12 },
     )
     .await
     .expect("provider recovery compaction succeeds")

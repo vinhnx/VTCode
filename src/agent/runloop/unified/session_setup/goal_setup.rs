@@ -15,7 +15,6 @@ use vtcode_config::constants::tools as tool_constants;
 use vtcode_core::config::types::CapabilityLevel;
 use vtcode_core::tool_policy::ToolPolicy;
 use vtcode_core::tools::ToolRegistry;
-use vtcode_core::tools::native_cgp_tool_factory;
 use vtcode_core::tools::registry::{ToolCatalogSource, ToolRegistration};
 use vtcode_core::tools::traits::Tool;
 use vtcode_utility_tool_specs::{
@@ -69,14 +68,6 @@ impl Tool for GetGoalTool {
 
     fn is_mutating(&self) -> bool {
         false
-    }
-
-    fn is_parallel_safe(&self) -> bool {
-        true
-    }
-
-    fn kind(&self) -> &'static str {
-        "goal"
     }
 }
 
@@ -197,14 +188,6 @@ impl Tool for UpdateGoalTool {
     fn is_mutating(&self) -> bool {
         true
     }
-
-    fn is_parallel_safe(&self) -> bool {
-        false
-    }
-
-    fn kind(&self) -> &'static str {
-        "goal"
-    }
 }
 
 /// Restore the tracker, wire its model tools, publish the same state to the
@@ -254,12 +237,7 @@ async fn register_goal_tools(
 ) -> Result<()> {
     let get_tool = GetGoalTool::new(goal_tracker.clone(), token_total.clone());
     let get_reg = ToolRegistration::from_tool_instance(tool_constants::GET_GOAL, CapabilityLevel::Basic, get_tool)
-        .with_catalog_source(ToolCatalogSource::Builtin)
-        .with_native_cgp_factory(native_cgp_tool_factory({
-            let goal_tracker = goal_tracker.clone();
-            let token_total = token_total.clone();
-            move || GetGoalTool::new(goal_tracker.clone(), token_total.clone())
-        }));
+        .with_catalog_source(ToolCatalogSource::Builtin);
     tool_registry
         .register_tool(get_reg)
         .await
@@ -270,19 +248,7 @@ async fn register_goal_tools(
         UpdateGoalTool::new(goal_tracker.clone(), token_total.clone(), emitter.clone(), verification_pending.clone());
     let update_reg =
         ToolRegistration::from_tool_instance(tool_constants::UPDATE_GOAL, CapabilityLevel::Basic, update_tool)
-            .with_catalog_source(ToolCatalogSource::Builtin)
-            .with_native_cgp_factory(native_cgp_tool_factory({
-                let goal_tracker = goal_tracker.clone();
-                let emitter = emitter.clone();
-                move || {
-                    UpdateGoalTool::new(
-                        goal_tracker.clone(),
-                        token_total.clone(),
-                        emitter.clone(),
-                        verification_pending.clone(),
-                    )
-                }
-            }));
+            .with_catalog_source(ToolCatalogSource::Builtin);
     tool_registry
         .register_tool(update_reg)
         .await

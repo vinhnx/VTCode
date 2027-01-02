@@ -2,7 +2,7 @@ use anyhow::Result;
 use std::time::Duration;
 use vtcode_core::tools::recovery_guidance::FAILURE_KIND_KEY;
 
-use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnLoopResult, TurnProcessingContext};
+use crate::agent::runloop::unified::turn::context::{TurnContext, TurnHandlerOutcome, TurnLoopResult};
 
 use super::ValidationResult;
 
@@ -10,7 +10,7 @@ const MAX_RATE_LIMIT_ACQUIRE_ATTEMPTS: usize = 4;
 const MAX_RATE_LIMIT_WAIT: Duration =
     Duration::from_secs(vtcode_config::constants::execution::MAX_RATE_LIMIT_WAIT_SECS);
 
-fn ctrl_c_break_outcome(ctx: &TurnProcessingContext<'_>, prefer_exit: bool) -> Option<ValidationResult> {
+fn ctrl_c_break_outcome(ctx: &TurnContext<'_>, prefer_exit: bool) -> Option<ValidationResult> {
     let (first_requested, first_outcome, second_requested, second_outcome) = if prefer_exit {
         (
             ctx.ctrl_c_state.is_exit_requested(),
@@ -50,7 +50,7 @@ fn build_rate_limit_error_content(tool_name: &str, retry_after_ms: u64) -> Strin
 }
 
 pub(crate) async fn acquire_adaptive_rate_limit_slot<'a>(
-    ctx: &mut TurnProcessingContext<'a>,
+    ctx: &mut TurnContext<'a>,
     tool_call_id: &str,
     tool_name: &str,
 ) -> Result<Option<ValidationResult>> {

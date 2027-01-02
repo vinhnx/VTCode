@@ -91,16 +91,10 @@ impl ModelPickerState {
                 }
                 InlineListSelection::DisableReasoning => self.apply_reasoning_off_choice(renderer),
                 InlineListSelection::ConfigAction(action) if action == rendering::PICKER_BACK_ACTION => {
-                    self.back_to_model_list(renderer)
+                    Ok(self.back_to_model_list(renderer))
                 }
-                InlineListSelection::OpenAIServiceTier(_) => {
-                    renderer.line(
-                        MessageStyle::Error,
-                        "Reasoning selection is active. Choose a reasoning level or press Esc to cancel.",
-                    )?;
-                    Ok(ModelPickerProgress::InProgress)
-                }
-                InlineListSelection::Model(_)
+                InlineListSelection::OpenAIServiceTier(_)
+                | InlineListSelection::Model(_)
                 | InlineListSelection::DynamicModel(_)
                 | InlineListSelection::CustomProvider(_)
                 | InlineListSelection::RefreshDynamicModels
@@ -121,8 +115,8 @@ impl ModelPickerState {
                 }
                 _ => Ok(ModelPickerProgress::InProgress),
             },
-            PickerStep::AwaitMiMoAuthMethod => match choice {
-                InlineListSelection::ConfigAction(action) => {
+            PickerStep::AwaitMiMoAuthMethod => {
+                if let InlineListSelection::ConfigAction(action) = choice {
                     if let Some(method_str) = action.strip_prefix("mimo-auth:") {
                         let auth_method = match method_str {
                             "token-plan" => MiMoAuthMethod::TokenPlan,
@@ -142,22 +136,21 @@ impl ModelPickerState {
                         renderer.line(MessageStyle::Error, "Choose an auth method for MiMo or press Esc to cancel.")?;
                         Ok(ModelPickerProgress::InProgress)
                     }
-                }
-                _ => {
+                } else {
                     renderer.line(MessageStyle::Error, "Choose an auth method for MiMo or press Esc to cancel.")?;
                     Ok(ModelPickerProgress::InProgress)
                 }
-            },
+            }
             PickerStep::AwaitAnthropicSpeed => match choice {
                 InlineListSelection::ConfigAction(action) if action == rendering::PICKER_BACK_ACTION => {
-                    self.back_to_model_list(renderer)
+                    Ok(self.back_to_model_list(renderer))
                 }
                 InlineListSelection::ConfigAction(action) => self.handle_anthropic_speed(renderer, &action),
                 _ => Ok(ModelPickerProgress::InProgress),
             },
             PickerStep::AwaitServiceTier => match choice {
                 InlineListSelection::ConfigAction(action) if action == rendering::PICKER_BACK_ACTION => {
-                    self.back_to_model_list(renderer)
+                    Ok(self.back_to_model_list(renderer))
                 }
                 InlineListSelection::OpenAIServiceTier(choice) => {
                     let service_tier = match choice {
@@ -216,7 +209,7 @@ impl ModelPickerState {
             }
             PickerStep::AwaitDecisionsProbe => match choice {
                 InlineListSelection::ConfigAction(action) if action == rendering::PICKER_BACK_ACTION => {
-                    self.back_to_model_list(renderer)
+                    Ok(self.back_to_model_list(renderer))
                 }
                 InlineListSelection::ConfigAction(action) if action == rendering::DECISIONS_PROBE_ENABLE_ACTION => {
                     self.apply_decisions_probe_choice(Some(true))

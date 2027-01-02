@@ -49,7 +49,7 @@ const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 /// Hold `slave` while `child_running` returns `Some(true)`. `Some(false)` means
 /// the child exited and `None` means the session is gone; either releases it.
-pub(super) fn release_slave_after_exit(
+fn release_slave_after_exit(
     slave: Box<dyn SlavePty + Send>,
     mut child_running: impl FnMut() -> Option<bool> + Send + 'static,
 ) {
@@ -161,7 +161,7 @@ mod tests {
         let (done_sender, done_receiver) = mpsc::channel();
         thread::spawn(move || {
             let mut buffer = [0_u8; 16];
-            let _ = done_sender.send(reader.read(&mut buffer).map(|read| read == 0).unwrap_or(true));
+            let _ = done_sender.send(reader.read(&mut buffer).map_or(true, |read| read == 0));
         });
         assert_eq!(done_receiver.recv_timeout(Duration::from_secs(5)), Ok(true));
     }

@@ -95,11 +95,11 @@ pub(super) fn parse_response_native(response_json: Value, model: String) -> Resu
                     reasoning_parts.push(thinking.to_string());
                 }
             }
-            Some("tool_use") => match decode_call(block).map_err(|error| LLMError::Provider {
-                message: format!("Invalid Anthropic computer call: {error}"),
-                metadata: None,
-            })? {
-                Some(call) => {
+            Some("tool_use") => {
+                if let Some(call) = decode_call(block).map_err(|error| LLMError::Provider {
+                    message: format!("Invalid Anthropic computer call: {error}"),
+                    metadata: None,
+                })? {
                     let name = block.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
                     native_calls.push(NativeCall {
                         id: call.id().to_string(),
@@ -110,8 +110,7 @@ pub(super) fn parse_response_native(response_json: Value, model: String) -> Resu
                             action: call.action.map_err(|error| error.to_string()),
                         },
                     });
-                }
-                None => {
+                } else {
                     let id = block.get("id").and_then(Value::as_str).unwrap_or("").to_string();
                     let name = block.get("name").and_then(Value::as_str).unwrap_or("").to_string();
                     if name == "structured_output" {
@@ -123,7 +122,7 @@ pub(super) fn parse_response_native(response_json: Value, model: String) -> Resu
                         tool_calls.push(ToolCall::function(id, name, arguments));
                     }
                 }
-            },
+            }
             _ => {}
         }
     }

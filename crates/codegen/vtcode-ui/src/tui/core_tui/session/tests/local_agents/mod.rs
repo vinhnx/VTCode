@@ -6,8 +6,8 @@ pub(super) use super::super::*;
 pub(super) use super::helpers::*;
 
 fn load_primary_agent_palette(session: &mut AppSession) {
-    session.handle_command(app_types::InlineCommand::ShowTransient {
-        request: Box::new(app_types::TransientRequest::AgentPalette(app_types::AgentPaletteTransientRequest {
+    session.handle_command(InlineCommand::ShowTransient {
+        request: Box::new(TransientRequest::AgentPalette(app_types::AgentPaletteTransientRequest {
             agents: vec![
                 app_types::AgentPaletteItem { name: "beta".to_string(), description: None },
                 app_types::AgentPaletteItem { name: "alpha".to_string(), description: None },

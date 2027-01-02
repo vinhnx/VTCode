@@ -2,11 +2,7 @@
 //!
 //! [`builtin_theme_colors`] is the consumer API: the desktop app (and any
 //! other UI consumer) renders these colors, which run through the same
-//! accessible style pipeline as the TUI. The [`gpui_kit_theme_colors`] family
-//! instead exposes the raw upstream spec rows and exists to verify the port
-//! (scheme agreement, upstream hue pins); for curated themes (Catppuccin,
-//! Gruvbox, Solarized) the registry intentionally overrides the spec rows, so
-//! the two answers differ there by design.
+//! accessible style pipeline as the TUI.
 
 use anstyle::{Color, RgbColor};
 
@@ -16,9 +12,7 @@ use anstyle::{Color, RgbColor};
 /// mid-gray background cannot get there.
 pub(super) const TEXT_HEADROOM_RATIO: f32 = 12.0;
 
-use crate::theme::color_math::{aa_muted_text, contrast_ratio, filled_text, mix, relative_luminance};
-use crate::theme::gpui_kit::{UiThemePalette, UiThemeSpec, theme_specs};
-use crate::theme::registry::pick_readable_accent;
+use crate::theme::color_math::{aa_muted_text, contrast_ratio, mix, relative_luminance};
 use crate::theme::registry::theme_definition;
 use crate::theme::types::ColorAccessibilityConfig;
 
@@ -33,51 +27,15 @@ pub struct UiThemeColors {
     pub secondary: RgbColor,
     pub danger: RgbColor,
     pub warning: RgbColor,
-    pub info: RgbColor,
+    info: RgbColor,
     pub success: RgbColor,
     /// Muted text that still clears the WCAG AA floor.
-    pub muted: RgbColor,
-    /// Nearest readable text color on a filled accent surface.
-    pub accent_contrast: RgbColor,
-}
-
-/// The six ANSI hue slots carried by every VT Code theme.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct UiAnsiSlots {
-    pub red: RgbColor,
-    pub green: RgbColor,
-    pub yellow: RgbColor,
-    pub blue: RgbColor,
-    pub magenta: RgbColor,
-    pub cyan: RgbColor,
+    muted: RgbColor,
 }
 
 /// Pack an RGB color as `0xRRGGBB`, the form GPUI/theme pickers consume.
 pub const fn rgb_u32(color: RgbColor) -> u32 {
     (color.0 as u32) << 16 | (color.1 as u32) << 8 | color.2 as u32
-}
-
-/// Whether a theme id belongs to the upstream gpui-kit theme sets.
-pub fn is_gpui_kit_theme(theme_id: &str) -> bool {
-    find_spec(theme_id).is_some()
-}
-
-/// Display label of a gpui-kit theme id, for pickers and docs.
-pub fn gpui_kit_theme_label(theme_id: &str) -> Option<&'static str> {
-    find_spec(theme_id).map(|spec| spec.label)
-}
-
-/// Derive the raw upstream palette tokens for a gpui-kit theme id.
-/// Port-verification oracle only; UI consumers must use
-/// [`builtin_theme_colors`], which reflects the curated registry entries.
-pub fn gpui_kit_theme_colors(theme_id: &str) -> Option<UiThemeColors> {
-    find_spec(theme_id).map(|spec| colors_for(&spec.palette))
-}
-
-/// Every gpui-kit theme as `(id, dark, colors)`, in upstream order.
-/// Port-verification oracle only; see [`gpui_kit_theme_colors`].
-pub fn gpui_kit_theme_colors_all() -> impl Iterator<Item = (&'static str, bool, UiThemeColors)> {
-    theme_specs().iter().map(|spec| (spec.id, spec.dark, colors_for(&spec.palette)))
 }
 
 /// Shared desktop-ready colors for any built-in CLI theme.
@@ -125,40 +83,5 @@ pub fn builtin_theme_colors(theme_id: &str) -> Option<UiThemeColors> {
             RgbColor(0x63, 0xc7, 0x79)
         },
         muted: aa_muted_text(palette.background, foreground),
-        accent_contrast: filled_text(accent),
     })
-}
-
-fn find_spec(theme_id: &str) -> Option<&'static UiThemeSpec> {
-    let trimmed = theme_id.trim();
-    theme_specs().iter().find(|spec| spec.id.eq_ignore_ascii_case(trimmed))
-}
-
-fn colors_for(palette: &UiThemePalette) -> UiThemeColors {
-    let accent = pick_readable_accent(&[palette.accent], palette);
-    UiThemeColors {
-        background: palette.background,
-        foreground: palette.foreground,
-        accent,
-        secondary: pick_readable_accent(&[palette.magenta, palette.cyan, palette.blue], palette),
-        danger: pick_readable_accent(&[palette.red], palette),
-        warning: warning_for(palette),
-        info: pick_readable_accent(&[palette.blue, palette.cyan], palette),
-        success: pick_readable_accent(&[palette.green], palette),
-        muted: aa_muted_text(palette.background, palette.foreground),
-        accent_contrast: filled_text(accent),
-    }
-}
-
-/// Warning keeps the dedicated amber semantics the CLI token uses, falling
-/// back to the theme yellow and then the default amber before readability.
-fn warning_for(palette: &UiThemePalette) -> RgbColor {
-    const AMBER: RgbColor = RgbColor(0xD9, 0x9A, 0x4E);
-    const DARK_AMBER: RgbColor = RgbColor(0x98, 0x63, 0x11);
-    let (candidate, alternate) = if relative_luminance(palette.background) < 0.5 {
-        (AMBER, DARK_AMBER)
-    } else {
-        (DARK_AMBER, AMBER)
-    };
-    pick_readable_accent(&[candidate, alternate, palette.yellow], palette)
 }

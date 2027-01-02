@@ -108,7 +108,7 @@ impl AgentRunner {
 
         // All correctable response shapes share the persisted allowance.
         // The outer loop still enforces turn, time, token, and cost budgets.
-        let planning_text_only = effective_tool_calls.as_ref().is_none_or(|calls| calls.is_empty());
+        let planning_text_only = effective_tool_calls.as_ref().is_none_or(Vec::is_empty);
         if self.tool_registry.is_planning_active() && (planning_synthesis_turn || planning_text_only) {
             let report = validate_plan_content(response.content_text());
             let failure = if !planning_text_only {

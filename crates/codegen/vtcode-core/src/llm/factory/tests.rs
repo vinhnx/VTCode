@@ -1,4 +1,3 @@
-use super::super::provider_config::{AnthropicProviderConfig, GeminiProviderConfig, OpenAIProviderConfig};
 use super::super::providers::OllamaProvider;
 use super::*;
 use std::collections::BTreeMap;
@@ -15,7 +14,7 @@ fn blank_runtime_api_key_allows_command_auth() {
 }
 
 #[test]
-fn builtin_cgp_registration_exposes_expected_provider_keys() {
+fn builtin_registration_exposes_expected_provider_keys() {
     let factory = LLMFactory::new();
     let mut providers = factory.list_providers();
     providers.sort();
@@ -52,11 +51,11 @@ fn builtin_cgp_registration_exposes_expected_provider_keys() {
 }
 
 #[test]
-fn standard_provider_builds_through_cgp_registration() {
+fn standard_provider_builds_through_builtin_registration() {
     let factory = LLMFactory::new();
     let provider = factory
         .create_provider(
-            <GeminiProviderConfig as CanDescribeProvider>::PROVIDER_KEY,
+            "gemini",
             ProviderConfig {
                 api_key: Some("test-key".to_string()),
                 copilot_auth: None,
@@ -72,7 +71,7 @@ fn standard_provider_builds_through_cgp_registration() {
             },
             &[],
         )
-        .expect("built-in cgp registration should build");
+        .expect("built-in registration should build");
 
     assert_eq!(provider.name(), "gemini");
 }
@@ -82,7 +81,7 @@ fn openai_build_preserves_provider_specific_config_path() {
     let factory = LLMFactory::new();
     let provider = factory
         .create_provider(
-            <OpenAIProviderConfig as CanDescribeProvider>::PROVIDER_KEY,
+            "openai",
             ProviderConfig {
                 api_key: Some("test-key".to_string()),
                 copilot_auth: None,
@@ -98,7 +97,7 @@ fn openai_build_preserves_provider_specific_config_path() {
             },
             &[],
         )
-        .expect("openai cgp registration should build");
+        .expect("openai registration should build");
 
     assert_eq!(provider.name(), "openai");
 }
@@ -108,7 +107,7 @@ fn anthropic_build_preserves_provider_specific_config_path() {
     let factory = LLMFactory::new();
     let provider = factory
         .create_provider(
-            <AnthropicProviderConfig as CanDescribeProvider>::PROVIDER_KEY,
+            "anthropic",
             ProviderConfig {
                 api_key: Some("test-key".to_string()),
                 copilot_auth: None,
@@ -127,13 +126,13 @@ fn anthropic_build_preserves_provider_specific_config_path() {
             },
             &[],
         )
-        .expect("anthropic cgp registration should build");
+        .expect("anthropic registration should build");
 
     assert_eq!(provider.name(), "anthropic");
 }
 
 #[test]
-fn custom_provider_registration_still_coexists_with_cgp_builtins() {
+fn custom_provider_registration_still_coexists_with_builtins() {
     let mut factory = LLMFactory::new();
     factory.register_provider("custom-test", |_config| {
         Box::new(OllamaProvider::from_config(
@@ -194,33 +193,13 @@ fn custom_provider_registration_still_coexists_with_cgp_builtins() {
 #[serial_test::serial(global_llm_factory)]
 fn custom_openai_compatible_provider_uses_configured_display_name() {
     register_custom_providers(&[CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorporateName".to_string(),
         base_url: "https://llm.corp.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
         api_key_env: "MYCORP_API_KEY".to_string(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
-        profiles: BTreeMap::new(),
+        ..Default::default()
     }]);
 
     let provider = create_provider_with_config(
@@ -251,33 +230,14 @@ fn custom_openai_compatible_provider_uses_configured_display_name() {
 #[serial_test::serial(global_llm_factory)]
 fn custom_openai_compatible_provider_uses_configured_context_window() {
     register_custom_providers(&[CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorporateName".to_string(),
         base_url: "https://llm.corp.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
         context_window: Some(256_000),
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
         api_key_env: "MYCORP_API_KEY".to_string(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
-        profiles: BTreeMap::new(),
+        ..Default::default()
     }]);
 
     let provider = create_provider_with_config(
@@ -309,25 +269,10 @@ fn profile_config(
     supports_tools: Option<bool>,
 ) -> CustomProviderProfileConfig {
     CustomProviderProfileConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         api_format,
         context_window,
         supports_tools,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
+        ..Default::default()
     }
 }
 
@@ -343,33 +288,15 @@ fn mixed_profile_provider_config() -> CustomProviderConfig {
     );
 
     CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mixed".to_string(),
         display_name: "Mixed".to_string(),
         base_url: "https://llm.corp.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
         api_key_env: "MIXED_API_KEY".to_string(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
         models: vec!["gpt-5-mini".to_string(), "claude-sonnet-5".to_string()],
         profiles,
+        ..Default::default()
     }
 }
 
@@ -397,7 +324,6 @@ fn custom_provider_backend_kind_and_identity_follow_selected_default_model() {
     .expect("mixed provider should build");
 
     assert_eq!(provider.name(), "mixed");
-    assert_eq!(provider.backend_kind(), vtcode_commons::llm::BackendKind::Anthropic);
 
     register_custom_providers(&[]);
 }
@@ -474,30 +400,11 @@ fn custom_provider_validation_errors_use_custom_display_name() {
 /// `vtcode.toml.example`.
 fn atlas_cloud_provider_config() -> CustomProviderConfig {
     CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "atlascloud".to_string(),
         display_name: "Atlas Cloud".to_string(),
         base_url: "https://api.atlascloud.ai/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
         api_key_env: "ATLASCLOUD_API_KEY".to_string(),
-        auth: None,
         model: "deepseek-ai/deepseek-flash".to_string(),
         models: vec![
             "deepseek-ai/deepseek-flash".to_string(),
@@ -535,7 +442,7 @@ fn atlas_cloud_provider_config() -> CustomProviderConfig {
             "kwaipilot/kat-coder-pro-v2".to_string(),
             "Alibaba-NLP/Tongyi-DeepResearch-30B-A3B".to_string(),
         ],
-        profiles: BTreeMap::new(),
+        ..Default::default()
     }
 }
 
@@ -638,7 +545,7 @@ fn register_custom_providers_with_empty_input_clears_custom_but_keeps_builtins()
         !providers.iter().any(|k| k == "atlascloud"),
         "custom provider should be unregistered after sync with empty input"
     );
-    for builtin in BUILTIN_PROVIDER_KEYS {
+    for (builtin, _) in BUILTIN_PROVIDERS {
         assert!(
             providers.iter().any(|k| k == builtin),
             "built-in provider {builtin} must survive custom-provider sync"
@@ -648,7 +555,7 @@ fn register_custom_providers_with_empty_input_clears_custom_but_keeps_builtins()
 
 #[test]
 fn create_provider_for_bare_minimax_model_uses_minimax_provider() {
-    let provider = create_provider_for_model("MiniMax-M3", "test-key".to_string(), None, None)
+    let provider = create_provider_for_model("MiniMax-M3", "test-key".to_string())
         .expect("bare minimax model should resolve to minimax provider");
 
     assert_eq!(provider.name(), "minimax");
@@ -656,7 +563,7 @@ fn create_provider_for_bare_minimax_model_uses_minimax_provider() {
 
 #[test]
 fn create_provider_for_mistral_model_uses_mistral_provider() {
-    let provider = create_provider_for_model("mistral-large-2512", "test-key".to_string(), None, None)
+    let provider = create_provider_for_model("mistral-large-2512", "test-key".to_string())
         .expect("mistral models should resolve through mistral provider");
 
     assert_eq!(provider.name(), "mistral");
@@ -664,7 +571,7 @@ fn create_provider_for_mistral_model_uses_mistral_provider() {
 
 #[test]
 fn create_provider_for_nvidia_model_uses_nvidia_provider() {
-    let provider = create_provider_for_model("nvidia/nemotron-3-ultra-550b-a55b", "test-key".to_string(), None, None)
+    let provider = create_provider_for_model("nvidia/nemotron-3-ultra-550b-a55b", "test-key".to_string())
         .expect("NVIDIA model should resolve to NVIDIA provider");
 
     assert_eq!(provider.name(), "nvidia");
@@ -691,12 +598,11 @@ fn create_provider_with_config_registers_merge_gateway() {
     .expect("Merge Gateway should be registered in the factory");
 
     assert_eq!(provider.name(), "merge-gateway");
-    assert_eq!(provider.backend_kind(), vtcode_commons::llm::BackendKind::MergeGateway);
 }
 
 #[test]
 fn create_provider_for_openai_repo_id_uses_openrouter_provider() {
-    let provider = create_provider_for_model("openai/gpt-oss-20b", "test-key".to_string(), None, None)
+    let provider = create_provider_for_model("openai/gpt-oss-20b", "test-key".to_string())
         .expect("repo identifiers should preserve openrouter routing");
 
     assert_eq!(provider.name(), "openrouter");
@@ -704,7 +610,7 @@ fn create_provider_for_openai_repo_id_uses_openrouter_provider() {
 
 #[test]
 fn create_provider_for_unknown_model_returns_error() {
-    match create_provider_for_model("totally-unknown-model", "test-key".to_string(), None, None) {
+    match create_provider_for_model("totally-unknown-model", "test-key".to_string()) {
         Err(LLMError::InvalidRequest { .. }) => {}
         Err(error) => panic!("expected invalid request error, got {error:?}"),
         Ok(_) => panic!("unknown models should remain rejected"),
@@ -714,7 +620,7 @@ fn create_provider_for_unknown_model_returns_error() {
 #[test]
 fn unknown_provider_error_lists_available_providers() {
     let factory = LLMFactory::new();
-    let error = match factory.create_provider(
+    let Err(error) = factory.create_provider(
         "merge-api",
         ProviderConfig {
             api_key: None,
@@ -730,9 +636,8 @@ fn unknown_provider_error_lists_available_providers() {
             workspace_root: None,
         },
         &[],
-    ) {
-        Err(error) => error,
-        Ok(_) => panic!("unknown provider should be rejected"),
+    ) else {
+        panic!("unknown provider should be rejected")
     };
 
     let message = format!("{error:?}");

@@ -68,10 +68,6 @@ impl IrreversibilityClassifier {
     pub fn classify(tool_name: &str, args: &serde_json::Value) -> IrreversibilityClass {
         // --- Irreversible patterns ---
         match tool_name {
-            "delete_file" | "remove" | "rm" => return IrreversibilityClass::Irreversible,
-
-            "move_file" | "mv" | "rename" => return IrreversibilityClass::Irreversible,
-
             "apply_patch" => {
                 // Large destructive patches are irreversible
                 if let Some(patch) = args.get("patch").and_then(|v| v.as_str()) {
@@ -82,7 +78,9 @@ impl IrreversibilityClassifier {
                 return IrreversibilityClass::HighCost;
             }
 
-            "git_push" | "git_force_push" => return IrreversibilityClass::Irreversible,
+            "delete_file" | "remove" | "rm" | "move_file" | "mv" | "rename" | "git_push" | "git_force_push" => {
+                return IrreversibilityClass::Irreversible;
+            }
 
             _ => {}
         }
@@ -127,9 +125,8 @@ impl IrreversibilityClassifier {
 
 /// Heuristic confidence estimator for tool call success probability.
 ///
-/// Uses error history, circuit-breaker state, and tool-class heuristics to
-/// estimate p_success in `[0.0, 1.0]`.  When `use_llm_confidence` is true
-/// the harness may also solicit an LLM judgment (not yet implemented).
+/// Uses error history and tool-class heuristics to
+/// estimate p_success in `[0.0, 1.0]`.
 pub struct ConfidenceEstimator;
 
 impl ConfidenceEstimator {
@@ -137,7 +134,7 @@ impl ConfidenceEstimator {
     ///
     /// Returns a value in `[0.0, 1.0]` where 0.0 = certain failure,
     /// 1.0 = certain success.
-    pub fn estimate(tool_name: &str, error_state: &ErrorRecoveryState, _use_llm: bool) -> f64 {
+    pub fn estimate(tool_name: &str, error_state: &ErrorRecoveryState) -> f64 {
         let mut confidence = 1.0_f64;
 
         // --- Penalty from recent errors for this tool ---
@@ -146,13 +143,6 @@ impl ConfidenceEstimator {
             // Each recent error reduces confidence by 15%, min 0.1
             let penalty = 0.15_f64.mul_add(recent_count as f64, 0.0);
             confidence = (confidence - penalty).max(0.1);
-        }
-
-        // --- Penalty from open circuits for this tool ---
-        let circuit_count = error_state.circuit_events.iter().filter(|e| e.tool_name == tool_name).count();
-        if circuit_count > 0 {
-            let penalty = 0.25_f64.mul_add(circuit_count as f64, 0.0);
-            confidence = (confidence - penalty).max(0.05);
         }
 
         // --- Tool-class baseline adjustments ---
@@ -242,9 +232,8 @@ impl EscalationGate {
         estimated_cost_usd: Option<f64>,
     ) -> EscalationDecision {
         // Extract function details; proceed if no function data is available
-        let func = match tc.function.as_ref() {
-            Some(f) => f,
-            None => return EscalationDecision::Proceed,
+        let Some(func) = tc.function.as_ref() else {
+            return EscalationDecision::Proceed;
         };
         let tool_name = &func.name;
         let args_value: serde_json::Value = func.parsed_arguments().unwrap_or(serde_json::Value::Null);
@@ -268,7 +257,7 @@ impl EscalationGate {
         }
 
         // --- Rule 2: p_success < tau_conf ---
-        let p_success = ConfidenceEstimator::estimate(tool_name, error_state, config.use_llm_confidence);
+        let p_success = ConfidenceEstimator::estimate(tool_name, error_state);
         if p_success < config.confidence_threshold {
             return EscalationDecision::Escalate {
                 reason: format!(
@@ -306,7 +295,6 @@ impl EscalationGate {
 mod tests {
     use super::*;
     use crate::core::agent::error_recovery::{ErrorType, RecentError};
-    use std::time::Instant;
 
     // -- IrreversibilityClassifier tests --
 
@@ -352,7 +340,7 @@ mod tests {
     #[test]
     fn estimate_full_confidence_with_no_errors() {
         let state = ErrorRecoveryState::new();
-        let confidence = ConfidenceEstimator::estimate("read_file", &state, false);
+        let confidence = ConfidenceEstimator::estimate("read_file", &state);
         assert!((confidence - 1.0).abs() < f64::EPSILON);
     }
 
@@ -361,12 +349,10 @@ mod tests {
         let mut state = ErrorRecoveryState::new();
         state.recent_errors.push_back(RecentError {
             tool_name: "write_file".into(),
-            timestamp: Instant::now(),
             error_message: "permission denied".into(),
             error_type: ErrorType::ToolExecution,
-            category: None,
         });
-        let confidence = ConfidenceEstimator::estimate("write_file", &state, false);
+        let confidence = ConfidenceEstimator::estimate("write_file", &state);
         // 1.0 - 0.15 = 0.85, then * 0.9 (write penality) = 0.765
         assert!(confidence < 0.9);
         assert!(confidence > 0.0);
@@ -378,13 +364,11 @@ mod tests {
         for _ in 0..100 {
             state.recent_errors.push_back(RecentError {
                 tool_name: "bash".into(),
-                timestamp: Instant::now(),
                 error_message: "error".into(),
                 error_type: ErrorType::ToolExecution,
-                category: None,
             });
         }
-        let confidence = ConfidenceEstimator::estimate("bash", &state, false);
+        let confidence = ConfidenceEstimator::estimate("bash", &state);
         assert!(confidence >= 0.0);
         // After many errors: 1.0 - 100 * 0.15 = negative, clamped to 0.1,
         // then * 0.85 (bash penalty) = 0.085, clamped to 0.0 = 0.085
@@ -450,10 +434,8 @@ mod tests {
         let mut state = ErrorRecoveryState::new();
         state.recent_errors.push_back(RecentError {
             tool_name: "exec_command".into(),
-            timestamp: Instant::now(),
             error_message: "error".into(),
             error_type: ErrorType::ToolExecution,
-            category: None,
         });
         let tc = make_tool("exec_command", r#"{"command":"cargo build"}"#);
 

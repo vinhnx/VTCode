@@ -96,7 +96,7 @@ pub(crate) const MAX_PLAN_VALIDATION_REPAIR_REPROMPTS: u8 = 2;
 /// Maximum number of consecutive revisions of an approved plan that continue
 /// without asking. Each one starts another turn, so a model that keeps
 /// planning instead of implementing must come back to the user.
-pub(crate) const MAX_AUTOMATIC_PLAN_REVISIONS: u8 = 2;
+const MAX_AUTOMATIC_PLAN_REVISIONS: u8 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PendingPlanApproval {
@@ -106,51 +106,30 @@ pub(crate) struct PendingPlanApproval {
 
 impl PlanningWorkflowSessionState {
     pub(crate) fn enter(&mut self, entry_source: PlanningEntrySource) {
-        self.recovery = Default::default();
-        self.interview_shown = false;
-        self.interview_pending = false;
-        self.turns = 0;
-        self.interview_cycles_completed = 0;
-        self.last_interview_cancelled = false;
-        self.entry_source = Some(entry_source);
-        self.budget_exhausted = false;
-        self.recovery_exhausted = false;
-        self.interview_denied = false;
-        self.plan_synthesis_retry_used = false;
-        self.empty_synthesis_salvage_used = false;
-        self.plan_validation_repair_reprompts = 0;
-        self.bounded_planning_follow_ups_pending = 0;
-        self.pseudo_tool_call_reprompts = 0;
-        self.previous_primary_agent = None;
-        self.fallback_primary_agent = None;
-        self.pending_approval = None;
-        self.plan_entry_agent_switch_pending = false;
-        self.recovery_input_pending = false;
-        self.execution_plan_rejection_pending = false;
+        *self = Self {
+            entry_source: Some(entry_source),
+            model_picker_opened: self.model_picker_opened,
+            automatic_plan_revisions: self.automatic_plan_revisions,
+            ..Self::default()
+        };
     }
 
-    pub(crate) fn exit(&mut self) {
-        self.recovery = Default::default();
-        self.entry_source = None;
-        self.budget_exhausted = false;
-        self.recovery_exhausted = false;
-        self.interview_denied = false;
-        self.plan_synthesis_retry_used = false;
-        self.empty_synthesis_salvage_used = false;
-        self.plan_validation_repair_reprompts = 0;
-        self.bounded_planning_follow_ups_pending = 0;
-        self.pseudo_tool_call_reprompts = 0;
-        self.previous_primary_agent = None;
-        self.fallback_primary_agent = None;
-        self.pending_approval = None;
-        self.plan_entry_agent_switch_pending = false;
-        self.recovery_input_pending = false;
-        self.execution_plan_rejection_pending = false;
+    fn exit(&mut self) {
+        *self = Self {
+            interview_shown: self.interview_shown,
+            interview_pending: self.interview_pending,
+            turns: self.turns,
+            interview_cycles_completed: self.interview_cycles_completed,
+            last_interview_cancelled: self.last_interview_cancelled,
+            model_picker_opened: self.model_picker_opened,
+            automatic_plan_revisions: self.automatic_plan_revisions,
+            ..Self::default()
+        };
     }
 
     /// Leave Planning after the artifact/tracker handoff while retaining the
     /// approval identity until the caller emits its resolved event.
-    pub(crate) fn exit_preserving_pending_approval(&mut self) {
+    fn exit_preserving_pending_approval(&mut self) {
         let pending_approval = self.pending_approval.take();
         self.exit();
         self.pending_approval = pending_approval;
@@ -202,11 +181,11 @@ impl PlanningWorkflowSessionState {
         self.last_interview_cancelled = cancelled || answered_questions == 0;
         self.interview_pending = false;
 
-        if !self.last_interview_cancelled {
+        if self.last_interview_cancelled {
+            self.interview_shown = false;
+        } else {
             self.interview_cycles_completed = self.interview_cycles_completed.saturating_add(1);
             self.interview_shown = true;
-        } else {
-            self.interview_shown = false;
         }
     }
 
@@ -400,7 +379,7 @@ impl PlanningWorkflowSessionState {
         self.previous_primary_agent.as_deref()
     }
 
-    pub(crate) fn set_fallback_primary_agent(&mut self, agent: Option<String>) {
+    fn set_fallback_primary_agent(&mut self, agent: Option<String>) {
         self.fallback_primary_agent = agent.filter(|name| !name.trim().is_empty());
     }
 
@@ -453,8 +432,8 @@ impl PlanningWorkflowSessionState {
     }
 }
 
-pub(crate) const PLANNING_WORKFLOW_REVIEW_AND_EXECUTE_HINT: &str = "Planning workflow is active. Continue refining the plan; approval controls appear only after a validated draft is persisted.";
-pub(crate) const PLANNING_WORKFLOW_SHORT_CONFIRMATION_HINT: &str = "Planning workflow: type `implement` (or `yes`/`continue`/`go`/`start`) to execute, or say `keep planning` to revise.";
+const PLANNING_WORKFLOW_REVIEW_AND_EXECUTE_HINT: &str = "Planning workflow is active. Continue refining the plan; approval controls appear only after a validated draft is persisted.";
+const PLANNING_WORKFLOW_SHORT_CONFIRMATION_HINT: &str = "Planning workflow: type `implement` (or `yes`/`continue`/`go`/`start`) to execute, or say `keep planning` to revise.";
 pub(crate) const PLANNING_WORKFLOW_NO_APPROVAL_READY_PLAN_HINT: &str =
     "Planning workflow remains active: no approval-ready plan was produced. Keep planning and describe what to revise.";
 
@@ -509,7 +488,7 @@ pub(crate) const PLAN_PRIMARY_AGENT_NAME: &str = "plan";
 /// Badge only, on purpose: the mid-turn `start_planning` path has no runloop
 /// header copy in scope, and leaving that copy on the previous agent is what
 /// lets the end-of-turn harness switch retag inputs queued in the meantime
-/// (`PrimaryAgentDisplay::publish_harness_switch` reads it as `previous`).
+/// (`Session::publish_harness_switch` reads it as `previous`).
 /// Every other writer goes through `primary_agent_display`.
 pub(crate) fn apply_plan_agent_header(handle: &InlineHandle) {
     let color = vtcode_config::constants::ui::AGENT_COLOR_PLAN.to_string();

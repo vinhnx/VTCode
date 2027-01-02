@@ -21,7 +21,6 @@ impl ToolRegistry {
     pub fn sandbox_config(&self) -> vtcode_config::SandboxConfig {
         self.runtime_sandbox_config
             .read()
-            .map(|guard| guard.clone())
-            .unwrap_or_else(|_| runtime_sandbox_config_default())
+            .map_or_else(|_| runtime_sandbox_config_default(), |guard| guard.clone())
     }
 }

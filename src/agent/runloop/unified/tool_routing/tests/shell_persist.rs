@@ -32,7 +32,7 @@ async fn full_auto_allowlist_denies_outside_tools_before_auto_review() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,

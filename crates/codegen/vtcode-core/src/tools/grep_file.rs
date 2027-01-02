@@ -1,201 +1,31 @@
-//! Helper that owns the debounce/cancellation logic for `grep_file` operations.
-//!
-//! This module manages the orchestration of content searches, implementing
-//! debounce and cancellation logic to ensure responsive and efficient searches.
-//!
-//! It works as follows:
-//! 1. First query starts a debounce timer.
-//! 2. While the timer is pending, the latest query from the user is stored.
-//! 3. When the timer fires, it is cleared, and a search is done for the most
-//!    recent query.
-//! 4. If there is an in-flight search that is not a prefix of the latest thing
-//!    the user typed, it is cancelled.
+//! Cached content search behind the `grep_file` and file-listing tools.
 
-use super::file_search_bridge::{self, FileSearchConfig};
-use super::grep_cache::GrepSearchCache;
-use crate::cache::estimate_json_size;
+use crate::cache::{DEFAULT_CACHE_TTL, UnifiedCache, estimate_json_size};
 use anyhow::Result;
 use serde_json::Value;
-use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
-use std::thread;
-use std::time::Duration;
-use tracing::warn;
 
 // Backend items (input/result types, streaming helpers) are re-exported here
 // so existing `crate::tools::grep_file::*` paths keep resolving.
 pub(crate) use super::grep_backend::*;
 
-/// How long to wait after a keystroke before firing the first search when none
-/// is currently running. Keeps early queries more meaningful.
-const SEARCH_DEBOUNCE: Duration = Duration::from_millis(150);
+/// How many recent searches are kept.
+const CACHED_SEARCHES: usize = 100;
 
-/// Poll interval when waiting for an active search to complete
-const ACTIVE_SEARCH_COMPLETE_POLL_INTERVAL: Duration = Duration::from_millis(20);
-
-/// State machine for grep_file orchestration.
+/// Content search with an LRU cache of recent results.
 pub struct GrepSearchManager {
-    /// Unified state guarded by one mutex.
-    state: Arc<Mutex<SearchState>>,
-
-    search_dir: PathBuf,
-
-    /// LRU cache for search results to avoid redundant searches
-    cache: Arc<GrepSearchCache>,
+    cache: UnifiedCache<GrepSearchInput, GrepSearchResult>,
 }
 
-struct SearchState {
-    /// Latest query typed by user (updated every keystroke).
-    latest_query: String,
-
-    /// true if a search is currently scheduled.
-    is_search_scheduled: bool,
-
-    /// If there is an active search, this will be the query being searched.
-    active_search: Option<ActiveSearch>,
-    last_result: Option<GrepSearchResult>,
-}
-
-struct ActiveSearch {
-    query: String,
-    cancellation_token: Arc<AtomicBool>,
+impl Default for GrepSearchManager {
+    fn default() -> Self {
+        Self {
+            cache: UnifiedCache::new(CACHED_SEARCHES, DEFAULT_CACHE_TTL),
+        }
+    }
 }
 
 impl GrepSearchManager {
-    pub fn new(search_dir: PathBuf) -> Self {
-        Self {
-            state: Arc::new(Mutex::new(SearchState {
-                latest_query: String::new(),
-                is_search_scheduled: false,
-                active_search: None,
-                last_result: None,
-            })),
-            search_dir,
-            cache: Arc::new(GrepSearchCache::new(100)), // Cache up to 100 recent searches
-        }
-    }
-
-    fn cached_result(cache: &GrepSearchCache, input: &GrepSearchInput) -> Option<GrepSearchResult> {
-        cache.get(input).map(|cached| GrepSearchResult {
-            query: cached.query.clone(),
-            matches: cached.matches.clone(),
-            truncated: cached.truncated,
-            total_matches: cached.total_matches,
-        })
-    }
-
-    /// Call whenever the user edits the search query.
-    pub fn on_user_query(&self, query: &str) {
-        {
-            let mut st = match self.state.lock() {
-                Ok(state) => state,
-                Err(err) => {
-                    warn!("grep search state lock poisoned while handling query update: {err}");
-                    return;
-                }
-            };
-            if query != st.latest_query {
-                st.latest_query.clear();
-                st.latest_query.push_str(query);
-            } else {
-                return;
-            }
-
-            // If there is an in-flight search that is definitely obsolete,
-            // cancel it now.
-            if let Some(active_search) = &st.active_search
-                && !query.starts_with(&active_search.query)
-            {
-                active_search.cancellation_token.store(true, Ordering::Relaxed);
-                st.active_search = None;
-            }
-
-            // Schedule a search to run after debounce.
-            if !st.is_search_scheduled {
-                st.is_search_scheduled = true;
-            } else {
-                return;
-            }
-        }
-
-        // If we are here, we set `st.is_search_scheduled = true` before
-        // dropping the lock. This means we are the only thread that can spawn a
-        // debounce timer.
-        let state = self.state.clone();
-        let search_dir = self.search_dir.clone();
-        let cache = self.cache.clone();
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            warn!("grep search query ignored: no active Tokio runtime");
-            if let Ok(mut st) = self.state.lock() {
-                st.is_search_scheduled = false;
-                // Clear so the same query is not deduped away once a runtime exists.
-                st.latest_query.clear();
-            }
-            return;
-        };
-        // Run debounce and search spawn on a blocking thread to avoid
-        // blocking the async runtime or reader threads.
-        let search_runtime = runtime.clone();
-        drop(runtime.spawn_blocking(move || {
-            // Always do a minimum debounce, but then poll until the
-            // `active_search` is cleared.
-            thread::sleep(SEARCH_DEBOUNCE);
-            loop {
-                let active_is_none = match state.lock() {
-                    Ok(st) => st.active_search.is_none(),
-                    Err(err) => {
-                        warn!("grep search state lock poisoned while waiting for active search: {err}");
-                        return;
-                    }
-                };
-                if active_is_none {
-                    break;
-                }
-                thread::sleep(ACTIVE_SEARCH_COMPLETE_POLL_INTERVAL);
-            }
-
-            // The debounce timer has expired, so start a search using the
-            // latest query.
-            let cancellation_token = Arc::new(AtomicBool::new(false));
-            let token = cancellation_token.clone();
-            let query = {
-                let mut st = match state.lock() {
-                    Ok(state) => state,
-                    Err(err) => {
-                        warn!("grep search state lock poisoned while preparing debounced search: {err}");
-                        return;
-                    }
-                };
-                let query = st.latest_query.clone();
-                st.is_search_scheduled = false;
-                st.active_search = Some(ActiveSearch { query: query.clone(), cancellation_token: token });
-                query
-            };
-
-            // Spawn the search on the async runtime so it can be killed on
-            // timeout or cancellation. The debounce loop above already ensured
-            // no active search is running.
-            drop(search_runtime.spawn(GrepSearchManager::spawn_grep_file(
-                query,
-                search_dir,
-                cancellation_token,
-                state,
-                Some(cache),
-            )));
-        }));
-    }
-
-    async fn execute_with_backends(
-        input: &GrepSearchInput,
-        cancel_flag: Option<&Arc<AtomicBool>>,
-    ) -> Result<(Vec<Value>, bool, usize)> {
-        let matches = run_search_backend(input, cancel_flag).await?;
-        Ok(Self::finalize_matches(matches, input))
-    }
-
     fn finalize_matches(mut matches: Vec<Value>, input: &GrepSearchInput) -> (Vec<Value>, bool, usize) {
         let mut truncated = false;
         let max_results = input.max_results.unwrap_or(MAX_SEARCH_RESULTS.get());
@@ -264,130 +94,20 @@ impl GrepSearchManager {
         (matches, truncated, total_match_count)
     }
 
-    async fn spawn_grep_file(
-        query: String,
-        search_dir: PathBuf,
-        cancellation_token: Arc<AtomicBool>,
-        search_state: Arc<Mutex<SearchState>>,
-        cache: Option<Arc<GrepSearchCache>>,
-    ) {
-        // Check if cancelled before starting
-        if cancellation_token.load(Ordering::Relaxed) {
-            // Reset the active search state
-            {
-                let mut st = match search_state.lock() {
-                    Ok(state) => state,
-                    Err(err) => {
-                        warn!("grep search state lock poisoned while cancelling search: {err}");
-                        return;
-                    }
-                };
-                if let Some(active_search) = &st.active_search
-                    && Arc::ptr_eq(&active_search.cancellation_token, &cancellation_token)
-                {
-                    st.active_search = None;
-                }
-            }
-            return;
-        }
-
-        let input = GrepSearchInput::with_defaults(query.clone(), search_dir.to_string_lossy().into_owned());
-
-        // Check cache first if available
-        if let Some(ref cache) = cache
-            && let Some(cached_result) = Self::cached_result(cache, &input)
-        {
-            let mut st = match search_state.lock() {
-                Ok(state) => state,
-                Err(err) => {
-                    warn!("grep search state lock poisoned while loading cached result: {err}");
-                    return;
-                }
-            };
-            st.last_result = Some(cached_result);
-            return;
-        }
-
-        // Run with a hard deadline so a runaway rg on a huge tree cannot burn
-        // CPU forever. The async backend owns the child with `kill_on_drop`, so
-        // both the timeout and mid-search cancellation stop the scan.
-        let timeout = input.timeout.unwrap_or(DEFAULT_SEARCH_TIMEOUT);
-        let search_result = match tokio::time::timeout(
-            timeout,
-            GrepSearchManager::execute_with_backends(&input, Some(&cancellation_token)),
-        )
-        .await
-        {
-            Ok(result) => result,
-            Err(_elapsed) => Err(anyhow::anyhow!("content search timed out after {}s", timeout.as_secs())),
-        };
-
-        let is_cancelled = cancellation_token.load(Ordering::Relaxed);
-        if !is_cancelled
-            && let Ok((matches, truncated, total_match_count)) = search_result
-            && !matches.is_empty()
-        {
-            let result = GrepSearchResult {
-                query,
-                matches,
-                truncated,
-                total_matches: if truncated { Some(total_match_count) } else { None },
-            };
-
-            // Cache the result if cache is available
-            // Cache only results with real hits: a no-match query carries
-            // begin/end stream events but must stay uncached so it cannot
-            // serve a stale negative after files change (see
-            // [`GrepSearchCache::should_cache`]).
-            if let Some(ref cache) = cache
-                && GrepSearchCache::should_cache(&result)
-            {
-                cache.put(&input, result.clone());
-            }
-
-            let mut st = match search_state.lock() {
-                Ok(state) => state,
-                Err(err) => {
-                    warn!("grep search state lock poisoned while storing search result: {err}");
-                    return;
-                }
-            };
-            st.last_result = Some(result);
-        }
-
-        // Reset the active search state
-        {
-            let mut st = match search_state.lock() {
-                Ok(state) => state,
-                Err(err) => {
-                    warn!("grep search state lock poisoned while clearing active search: {err}");
-                    return;
-                }
-            };
-            if let Some(active_search) = &st.active_search
-                && Arc::ptr_eq(&active_search.cancellation_token, &cancellation_token)
-            {
-                st.active_search = None;
-            }
-        }
-    }
-
     /// Perform an actual content search with the given input parameters
-    pub async fn perform_search(&self, input: GrepSearchInput) -> Result<GrepSearchResult> {
-        // Check cache first
-        if let Some(cached_result) = Self::cached_result(&self.cache, &input) {
-            return Ok(cached_result);
+    pub(crate) async fn perform_search(&self, input: GrepSearchInput) -> Result<GrepSearchResult> {
+        let timeout = input.timeout.unwrap_or(DEFAULT_SEARCH_TIMEOUT);
+        // The timeout does not affect the result, so it is not part of the key.
+        let input = GrepSearchInput { timeout: None, ..input };
+        if let Some(cached) = self.cache.get(&input) {
+            return Ok((*cached).clone());
         }
 
-        let query = input.pattern.clone();
-        let input_clone = input.clone();
-
-        let timeout = input.timeout.unwrap_or(DEFAULT_SEARCH_TIMEOUT);
         // The search runs on a blocking thread owned by the future, so a
         // timeout stops the scan instead of leaving it running.
-        let outcome = tokio::time::timeout(timeout, Self::execute_with_backends(&input_clone, None)).await;
+        let outcome = tokio::time::timeout(timeout, run_search_backend(&input)).await;
         let (matches, truncated, total_match_count) = match outcome {
-            Ok(Ok(result)) => result,
+            Ok(Ok(matches)) => Self::finalize_matches(matches, &input),
             Ok(Err(worker_err)) => {
                 return Err(worker_err.context("content search worker failed"));
             }
@@ -400,87 +120,21 @@ impl GrepSearchManager {
         };
 
         let result = GrepSearchResult {
-            query,
+            query: input.pattern.clone(),
             matches,
             truncated,
             total_matches: if truncated { Some(total_match_count) } else { None },
         };
 
-        // Cache only results with real hits (see
-        // [`GrepSearchCache::should_cache`]): a no-hit result still carries
-        // begin/end stream events, and caching it would serve stale
-        // negatives. Errors return `Err` above and never reach the cache.
-        if GrepSearchCache::should_cache(&result) {
-            self.cache.put(&input, result.clone());
+        // Cache only searches with a real hit. A search without one still
+        // carries begin/end events, and the cache does not see file changes, so
+        // caching it would hide matches that are created before it expires.
+        if total_match_count > 0 {
+            let size_bytes = result.matches.iter().map(estimate_json_size).sum();
+            self.cache.insert(input, Arc::new(result.clone()), size_bytes);
         }
 
         Ok(result)
-    }
-
-    /// Perform file enumeration using the optimized file search bridge
-    ///
-    /// This method uses vtcode-indexer::file_search for parallel, fuzzy file discovery.
-    /// It's optimized for:
-    /// - Listing files in large directories
-    /// - Fuzzy filename matching
-    /// - Respecting .gitignore and .ignore files
-    /// - Parallel directory traversal
-    ///
-    /// # Arguments
-    ///
-    /// * `pattern` - Fuzzy search pattern for filenames (e.g., "main", "test.rs")
-    /// * `max_results` - Maximum number of files to return
-    /// * `cancel_flag` - Optional cancellation token for early termination
-    ///
-    /// # Returns
-    ///
-    /// A vector of file paths matching the pattern, sorted by match quality
-    pub fn enumerate_files_with_pattern(
-        &self,
-        pattern: String,
-        max_results: usize,
-        cancel_flag: Option<Arc<AtomicBool>>,
-    ) -> Result<Vec<String>> {
-        let config = FileSearchConfig::new(pattern, self.search_dir.clone())
-            .with_limit(max_results)
-            .respect_gitignore(true);
-
-        let results = file_search_bridge::search_files(config, cancel_flag)?;
-
-        Ok(file_search_bridge::file_matches_only(results.matches)
-            .into_iter()
-            .map(|m| m.path)
-            .collect())
-    }
-
-    /// List all files in the search directory using the file search bridge
-    ///
-    /// This is useful for operations that need to enumerate all discoverable files
-    /// without a specific pattern match.
-    ///
-    /// # Arguments
-    ///
-    /// * `max_results` - Maximum number of files to return
-    /// * `exclude_patterns` - Patterns to exclude from results (glob-style)
-    ///
-    /// # Returns
-    ///
-    /// A vector of file paths
-    pub fn list_all_files(&self, max_results: usize, exclude_patterns: Vec<String>) -> Result<Vec<String>> {
-        let mut config = FileSearchConfig::new("".to_string(), self.search_dir.clone())
-            .with_limit(max_results)
-            .respect_gitignore(true);
-
-        for pattern in exclude_patterns {
-            config = config.exclude(pattern);
-        }
-
-        let results = file_search_bridge::search_files(config, None)?;
-
-        Ok(file_search_bridge::file_matches_only(results.matches)
-            .into_iter()
-            .map(|m| m.path)
-            .collect())
     }
 }
 
@@ -495,13 +149,11 @@ mod tests {
     async fn perform_search_caches_matches_but_leaves_no_hit_results_uncached() {
         let workspace = TempDir::new().expect("workspace");
         std::fs::write(workspace.path().join("hit.rs"), "needle\n").expect("fixture");
-        let manager = GrepSearchManager::new(workspace.path().to_path_buf());
+        let manager = GrepSearchManager::default();
 
         // Negative side: a no-match search returns Ok with the empty stream
         // events (begin/end/summary) but no `match` records, and must leave
-        // the cache empty. The gate lives at the put sites, not only in
-        // `should_cache`, so pin the observable cache size across a repeated
-        // identical query.
+        // the cache empty. Pin the observable cache size across a repeated identical query.
         let miss_input =
             GrepSearchInput::with_defaults("absent-token".to_string(), workspace.path().to_string_lossy().into_owned());
         let first_miss = manager.perform_search(miss_input.clone()).await.expect("no-match search");
@@ -521,7 +173,7 @@ mod tests {
                 .any(|entry| entry.get("type").and_then(Value::as_str) == Some("match"))
         );
         assert_eq!(
-            manager.cache.stats().0,
+            manager.cache.stats().current_size,
             0,
             "no-hit results must never be cached: a stale negative would hide new matches within the TTL window"
         );
@@ -536,7 +188,7 @@ mod tests {
                 .any(|entry| entry.get("type").and_then(Value::as_str) == Some("match")),
             "a hit search must carry at least one match record"
         );
-        assert_eq!(manager.cache.stats().0, 1, "results with real matches are cached");
+        assert_eq!(manager.cache.stats().current_size, 1, "results with real matches are cached");
     }
 
     #[tokio::test]
@@ -631,8 +283,7 @@ mod tests {
                 candidate
                     .path
                     .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default()
+                    .map_or_default(|name| name.to_string_lossy().into_owned())
             })
             .collect();
         assert!(matched_paths.contains(&"a.rs".to_string()), "tokio term should match: {matched_paths:?}");
@@ -746,30 +397,6 @@ mod tests {
         assert_eq!(kept[1]["type"], "match");
         assert_eq!(kept[2]["type"], "context");
         assert_eq!(total, 2); // 2 match-type entries in the raw input
-    }
-
-    #[test]
-    fn test_grep_search_manager_creation() {
-        let manager = GrepSearchManager::new(PathBuf::from("."));
-        assert_eq!(manager.search_dir, PathBuf::from("."));
-    }
-
-    #[test]
-    fn on_user_query_without_runtime_does_not_panic_and_allows_retry() {
-        let manager = GrepSearchManager::new(PathBuf::from("."));
-        manager.on_user_query("first");
-        manager.on_user_query("first");
-        let state = manager.state.lock().expect("state lock");
-        assert!(state.latest_query.is_empty());
-        assert!(!state.is_search_scheduled);
-    }
-
-    #[test]
-    fn test_grep_search_input_new() {
-        let input = GrepSearchInput::new("pattern".to_string(), "/path/to/search".to_string());
-        assert_eq!(input.pattern, "pattern");
-        assert_eq!(input.path, "/path/to/search");
-        assert!(input.case_sensitive.is_none());
     }
 
     #[test]

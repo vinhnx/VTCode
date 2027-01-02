@@ -252,11 +252,11 @@ fn test_process_tool_output_loop_detection() {
     // increment the consecutive_blocked_tool_calls fuse.
     if let ToolExecutionStatus::Success { output, .. } = status {
         assert_eq!(
-            output.get("loop_detected").and_then(|v| v.as_bool()),
+            output.get("loop_detected").and_then(Value::as_bool),
             Some(true),
             "loop_detected flag must be preserved in the output"
         );
-        assert_eq!(output.get("repeat_count").and_then(|v| v.as_u64()), Some(5));
+        assert_eq!(output.get("repeat_count").and_then(Value::as_u64), Some(5));
         assert_eq!(output.get("tool").and_then(|v| v.as_str()), Some("read_file"));
     } else {
         panic!("Expected Success variant for loop detection (to avoid blocked-streak increment), got: {status:?}");

@@ -6,7 +6,6 @@
 use anyhow::Context;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -16,23 +15,16 @@ pub use vtcode_utility_tool_specs::{
     SEMANTIC_ANCHOR_GUIDANCE, with_semantic_anchor_guidance,
 };
 
-/// Input structure for the apply_patch tool
-#[derive(Debug, Deserialize, Serialize)]
-pub struct ApplyPatchInput {
-    #[serde(alias = "patch")]
-    pub input: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodedApplyPatchInput {
-    pub text: String,
-    pub source_bytes: usize,
-    pub was_base64: bool,
+    pub(crate) text: String,
+    pub(crate) source_bytes: usize,
+    pub(crate) was_base64: bool,
 }
 
 pub const APPLY_PATCH_ARGUMENT_CORRECTION: &str = r#"Missing or invalid apply_patch input. Call the apply_patch tool directly with JSON such as {"input":"*** Begin Patch\n*** Update File: src/example.rs\n@@\n-old\n+new\n*** End Patch\n"}. Copy exact current context, correct the payload, and retry once; do not run apply_patch in a shell."#;
 
-pub fn patch_source_from_args(args: &Value) -> Option<&str> {
+pub(crate) fn patch_source_from_args(args: &Value) -> Option<&str> {
     let input = args.get("input").and_then(|value| value.as_str());
     let patch = args.get("patch").and_then(|value| value.as_str());
 
@@ -56,7 +48,7 @@ pub fn patch_source_from_args(args: &Value) -> Option<&str> {
     }
 }
 
-pub fn decode_apply_patch_input(args: &Value) -> anyhow::Result<Option<DecodedApplyPatchInput>> {
+pub(crate) fn decode_apply_patch_input(args: &Value) -> anyhow::Result<Option<DecodedApplyPatchInput>> {
     let Some(source) = patch_source_from_args(args) else {
         return Err(anyhow::anyhow!(APPLY_PATCH_ARGUMENT_CORRECTION));
     };
@@ -91,8 +83,7 @@ pub fn mutation_target_paths(tool_name: &str, args: &Value) -> Vec<PathBuf> {
             .ok()
             .flatten()
             .and_then(|decoded| Patch::parse(&decoded.text).ok())
-            .map(|patch| patch_mutation_target_paths(&patch))
-            .unwrap_or_default();
+            .map_or_default(|patch| patch_mutation_target_paths(&patch));
     }
 
     const SINGULAR_KEYS: [&str; 7] = [
@@ -140,7 +131,7 @@ pub fn mutation_target_paths(tool_name: &str, args: &Value) -> Vec<PathBuf> {
 /// Move operations include both their source and destination. The result is
 /// sorted and deduplicated so execution metadata and replay invalidation share
 /// one stable path set without parsing the patch payload a second time.
-pub fn patch_mutation_target_paths(patch: &Patch) -> Vec<PathBuf> {
+pub(crate) fn patch_mutation_target_paths(patch: &Patch) -> Vec<PathBuf> {
     let mut paths = patch
         .operations()
         .iter()
@@ -179,17 +170,17 @@ fn enforce_decoded_size_limit(
 
 /// Hard upper bound for any single `apply_patch` payload after base64 decoding.
 /// The preflight cap mirrors this same value; both share the same env-var override.
-pub const UNIFIED_FILE_MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
+pub(crate) const UNIFIED_FILE_MAX_PAYLOAD_BYTES: usize = 1024 * 1024;
 
 /// Env var name that overrides both the preflight cap and the post-decode cap.
-pub const UNIFIED_FILE_MAX_PAYLOAD_BYTES_ENV: &str = "VTCODE_UNIFIED_FILE_MAX_PAYLOAD_BYTES";
+pub(crate) const UNIFIED_FILE_MAX_PAYLOAD_BYTES_ENV: &str = "VTCODE_UNIFIED_FILE_MAX_PAYLOAD_BYTES";
 
 /// Resolve the effective cap, honoring the env-var override. A 1 KiB safety
 /// floor is enforced so a sub-floor override can never silently disable the
 /// post-decode cap; values below the floor fall back to the default. The same
 /// floor is applied by the preflight resolver in `execution_kernel` so both
 /// stages agree on the effective cap.
-pub fn effective_max_payload_bytes() -> usize {
+pub(crate) fn effective_max_payload_bytes() -> usize {
     std::env::var(UNIFIED_FILE_MAX_PAYLOAD_BYTES_ENV)
         .ok()
         .and_then(|v| v.trim().parse::<usize>().ok())
@@ -197,15 +188,11 @@ pub fn effective_max_payload_bytes() -> usize {
         .unwrap_or(UNIFIED_FILE_MAX_PAYLOAD_BYTES)
 }
 
-pub fn parameter_schema(input_description: &str) -> Value {
-    vtcode_utility_tool_specs::apply_patch_parameter_schema(input_description)
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
         APPLY_PATCH_ALIAS_DESCRIPTION, SEMANTIC_ANCHOR_GUIDANCE, decode_apply_patch_input, mutation_target_paths,
-        parameter_schema, patch_mutation_target_paths, patch_source_from_args, with_semantic_anchor_guidance,
+        patch_mutation_target_paths, patch_source_from_args, with_semantic_anchor_guidance,
     };
     use serde_json::json;
     use std::path::PathBuf;
@@ -354,7 +341,7 @@ mod tests {
 
     #[test]
     fn parameter_schema_keeps_alias_and_guidance_consistent() {
-        let schema = parameter_schema("Patch in VT Code format");
+        let schema = vtcode_utility_tool_specs::apply_patch_parameter_schema("Patch in VT Code format");
 
         // Both `input` and `patch` are alias fields for the same payload, so
         // both must carry the format description AND the semantic-anchor

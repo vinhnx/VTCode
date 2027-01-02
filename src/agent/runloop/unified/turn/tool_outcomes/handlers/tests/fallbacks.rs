@@ -70,7 +70,7 @@ fn preflight_fallback_normalizes_request_user_input_single_question_shape() {
     assert_eq!(fallback.1["questions"][0]["id"], "question_1");
     assert_eq!(fallback.1["questions"][0]["header"], "Scope");
     assert_eq!(fallback.1["questions"][0]["question"], "Which direction should we take?");
-    assert_eq!(fallback.1["questions"][0]["options"].as_array().map(|v| v.len()), Some(2));
+    assert_eq!(fallback.1["questions"][0]["options"].as_array().map(Vec::len), Some(2));
 }
 
 #[test]
@@ -95,7 +95,7 @@ fn preflight_fallback_normalizes_request_user_input_tabs_shape() {
     assert_eq!(fallback.1["questions"][0]["id"], "priority");
     assert_eq!(fallback.1["questions"][0]["header"], "Priority");
     assert_eq!(fallback.1["questions"][0]["question"], "Which area should we prioritize first?");
-    assert_eq!(fallback.1["questions"][0]["options"].as_array().map(|v| v.len()), Some(2));
+    assert_eq!(fallback.1["questions"][0]["options"].as_array().map(Vec::len), Some(2));
 }
 
 #[test]

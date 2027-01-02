@@ -19,7 +19,7 @@ const TOOL_OUTPUT_SCROLLBACK_EXIT_HINT: &str = "[Native tool-output view. Press 
 
 /// The editor settings, or `None` and a warning when the editor is disabled.
 fn enabled_editor(renderer: &mut AnsiRenderer, vt_cfg: Option<&VTCodeConfig>) -> Result<Option<EditorToolConfig>> {
-    let editor = vt_cfg.map(|config| config.tools.editor.clone()).unwrap_or_default();
+    let editor = vt_cfg.map_or_default(|config| config.tools.editor.clone());
     if editor.enabled {
         return Ok(Some(editor));
     }
@@ -179,7 +179,7 @@ pub(crate) async fn scroll_tool_output(
     vt_cfg: Option<&VTCodeConfig>,
     text: String,
 ) -> Result<()> {
-    let mouse_capture = vt_cfg.map(|config| config.ui.fullscreen.mouse_capture).unwrap_or(true);
+    let mouse_capture = vt_cfg.is_none_or(|config| config.ui.fullscreen.mouse_capture);
     let result = run_blocking_with_event_loop_suspended(handle, true, move || {
         show_tool_output_in_scrollback(&text, mouse_capture)
     })

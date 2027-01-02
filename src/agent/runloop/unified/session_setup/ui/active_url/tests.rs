@@ -10,6 +10,7 @@ use crate::agent::runloop::unified::url_guard::{URL_GUARD_APPROVE_ACTION, URL_GU
 /// Links opened by the test that approves one.
 static OPENED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+#[expect(clippy::unnecessary_wraps, reason = "stands in for the fallible URL opener")]
 fn record_open(url: &str) -> anyhow::Result<()> {
     OPENED.lock().expect("opened").push(url.to_owned());
     Ok(())

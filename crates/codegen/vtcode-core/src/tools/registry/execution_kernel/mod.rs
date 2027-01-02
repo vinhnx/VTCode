@@ -33,7 +33,7 @@ pub(super) const PATH_ALIAS_KEYS: [&str; 5] = ["path", "file_path", "filepath", 
 /// and `list_files` are offered to models only on
 /// `SessionSurface::ReadOnlyChild`; the rest are always model-hidden. Only names in this allowlist may
 /// fall back to the inventory registration on the harness path; every other
-/// `with_llm_visibility(false)` helper stays inaccessible through the public
+/// `hidden_from_llm(false)` helper stays inaccessible through the public
 /// execution entrypoint. This turns internal dispatch into an explicit,
 /// reviewed surface instead of "any inventory registration not in the public
 /// routes".
@@ -75,12 +75,12 @@ impl DispatchMode {
 pub struct ToolPreflightOutcome {
     pub normalized_tool_name: String,
     pub readonly_classification: bool,
-    pub parallel_safe_after_preflight: bool,
+    pub(crate) parallel_safe_after_preflight: bool,
     pub effective_args: Value,
     /// The intent classified on the validation args that become the executed
     /// text. Consumers must reuse it instead of re-classifying, so planning
     /// enforcement cannot disagree with `readonly_classification`.
-    pub intent: ToolIntent,
+    pub(crate) intent: ToolIntent,
 }
 
 fn required_args_for_tool(tool_name: &str) -> &'static [&'static str] {
@@ -156,14 +156,12 @@ fn normalize_details_aliases(args: &Value, parameter_schema: Option<&Value>) -> 
 }
 
 fn serialized_payload_size_bytes(args: &Value) -> usize {
-    serde_json::to_vec(args)
-        .map(|bytes| bytes.len())
-        .unwrap_or_else(|_| args.to_string().len())
+    serde_json::to_vec(args).map_or_else(|_| args.to_string().len(), |bytes| bytes.len())
 }
 
 fn file_operation_action_for_limit(normalized_tool_name: &str, args: &Value) -> Option<String> {
     if normalized_tool_name == tool_names::UNIFIED_FILE {
-        return crate::tools::tool_intent::file_operation_action(args).map(|a| a.to_ascii_lowercase());
+        return crate::tools::tool_intent::file_operation_action(args).map(str::to_ascii_lowercase);
     }
     if normalized_tool_name == tool_names::APPLY_PATCH {
         return Some("patch".to_string());
@@ -209,12 +207,11 @@ pub(super) fn remap_public_file_operation_alias_args(
         .into_iter()
         .find_map(|candidate| match candidate.as_str() {
             tool_names::READ_FILE => Some("read"),
-            tool_names::WRITE_FILE => Some("write"),
+            tool_names::WRITE_FILE | tool_names::CREATE_FILE => Some("write"),
             tool_names::EDIT_FILE => Some("edit"),
             tool_names::DELETE_FILE => Some("delete"),
             tool_names::MOVE_FILE => Some("move"),
             tool_names::COPY_FILE => Some("copy"),
-            tool_names::CREATE_FILE => Some("write"),
             _ => None,
         })?;
 
@@ -443,11 +440,10 @@ fn resolve_mcp_proxy_dispatch_target(registry: &ToolRegistry) -> Option<Result<S
         .iter()
         .flat_map(|registration| {
             registration
-                .metadata()
                 .aliases()
                 .iter()
                 .find(|alias| alias.starts_with(MCP_QUALIFIED_TOOL_PREFIX))
-                .map(|alias| alias.to_string())
+                .map(ToString::to_string)
                 .or_else(|| Some(registration.name().to_string()))
         })
         .collect::<Vec<_>>()
@@ -462,7 +458,7 @@ fn resolve_mcp_proxy_dispatch_target(registry: &ToolRegistry) -> Option<Result<S
 /// [`HARNESS_DISPATCHABLE_INTERNAL_TOOLS`] AND actually registered in the
 /// inventory. This never exposes the tool publicly; it merely lets the harness
 /// dispatch the intentionally model-hidden file helpers. Any other
-/// `with_llm_visibility(false)` helper (e.g. diagnostics-only tools) is NOT
+/// `hidden_from_llm(false)` helper (e.g. diagnostics-only tools) is NOT
 /// reachable through this path, so registering a new hidden tool cannot silently
 /// widen the harness-dispatchable surface.
 fn resolve_internal_dispatch_tool(registry: &ToolRegistry, name: &str) -> Option<String> {
@@ -648,8 +644,7 @@ pub(super) fn preflight_validate_resolved_call(
         };
         if !error_msg.is_empty() {
             let hint_msg = condensed_schema_hint(schema)
-                .map(|hint| format!("\nExpected schema (required fields and types): {hint}"))
-                .unwrap_or_default();
+                .map_or_default(|hint| format!("\nExpected schema (required fields and types): {hint}"));
             let patch_hint = if validation_tool_name == tool_names::APPLY_PATCH {
                 crate::tools::apply_patch::APPLY_PATCH_ARGUMENT_CORRECTION
             } else if validation_tool_name == tool_names::TASK_TRACKER

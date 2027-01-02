@@ -1,7 +1,7 @@
 use super::*;
 use vtcode_core::config::constants::tools as tool_names;
 
-pub(super) fn format_command_preview_line(line: &str) -> String {
+fn format_command_preview_line(line: &str) -> String {
     // Same control-char mapping as `truncate_middle`: a lone `\r` survives
     // `str::lines` and could otherwise hide a suffix at render time.
     // No length cap: per-line truncation splits shell tokens and quoted
@@ -45,7 +45,7 @@ pub(super) fn format_command_preview_lines(command_lines: Vec<String>) -> Vec<St
 /// Prefix the first preview row with the `$ ` shell marker, inside the
 /// backtick code fence so the modal renderer keeps highlighting the body.
 /// Index-free: rows that do not open with a backtick are left untouched.
-pub(super) fn prefix_shell_marker(first_row: Option<&mut String>) {
+fn prefix_shell_marker(first_row: Option<&mut String>) {
     if let Some(row) = first_row
         && let Some(body) = row.strip_prefix('`')
     {
@@ -73,31 +73,12 @@ pub(super) fn push_capped_context_line(
     max_chars: usize,
 ) -> bool {
     let first = value.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("");
-    if !first.is_empty() {
+    if first.is_empty() {
+        false
+    } else {
         description_lines.push(format!("{label}: {}", vtcode_commons::formatting::truncate_middle(first, max_chars)));
         true
-    } else {
-        false
     }
-}
-
-/// Compact agent-justification lines for the approval dialog: agent goal +
-/// `Risk` only so the popup stays minimal and scannable. Full reasoning
-/// (including expected outcome) remains in logs.
-pub(super) fn compact_justification_lines(just: &vtcode_core::tools::ToolJustification) -> Vec<String> {
-    let mut lines = Vec::new();
-    let reason = just.reason.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("");
-    if !reason.is_empty() {
-        lines.push(format!(
-            "{AGENT_GOAL_LABEL}: {}",
-            vtcode_commons::formatting::truncate_middle(reason, MAX_CONTEXT_LINE_CHARS)
-        ));
-    }
-    let risk = just.risk_level.trim();
-    if !risk.is_empty() {
-        lines.push(format!("Risk: {}", vtcode_commons::formatting::truncate_middle(risk, MAX_RISK_LINE_CHARS)));
-    }
-    lines
 }
 
 pub(super) fn tool_args_diff_preview(tool_name: &str, tool_args: Option<&Value>) -> Option<Vec<String>> {

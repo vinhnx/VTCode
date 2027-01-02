@@ -1,13 +1,12 @@
 use std::sync::Once;
 
-use gpui_kit::SharedString;
 use gpui_kit::component as gpui_component;
-use gpui_kit::component::IndexPath;
-use gpui_kit::component::searchable_list::SearchableListItem;
-use gpui_kit::component::select::{SearchableVec, SelectState};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use super::preferences::SavedChoice;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum UiLanguage {
+    #[default]
     English,
     Vietnamese,
     Spanish,
@@ -78,94 +77,48 @@ impl UiLanguage {
     }
 
     pub(super) const fn locale(self) -> &'static str {
-        match self {
-            Self::English => "en",
-            Self::Vietnamese => "vi",
-            Self::Spanish => "es",
-            Self::French => "fr",
-            Self::Japanese => "ja",
-            Self::German => "de",
-            Self::Italian => "it",
-            Self::SimplifiedChinese => "zh-CN",
-            Self::TraditionalChineseTaiwan => "zh-TW",
-            Self::TraditionalChineseHongKong => "zh-HK",
-            Self::BrazilianPortuguese => "pt-BR",
-            Self::Korean => "ko",
-            Self::Dutch => "nl",
-            Self::Russian => "ru",
-            Self::Indonesian => "id",
-            Self::Turkish => "tr",
-            Self::Polish => "pl",
-            Self::Hindi => "hi",
-            Self::Ukrainian => "uk",
-            Self::Swedish => "sv",
-        }
+        self.names().0
     }
 
-    pub(super) const fn label(self) -> &'static str {
+    /// The locale id and the name that speakers of the language read.
+    const fn names(self) -> (&'static str, &'static str) {
         match self {
-            Self::English => "English",
-            Self::Vietnamese => "Tiếng Việt",
-            Self::Spanish => "Español",
-            Self::French => "Français",
-            Self::Japanese => "日本語",
-            Self::German => "Deutsch",
-            Self::Italian => "Italiano",
-            Self::SimplifiedChinese => "简体中文",
-            Self::TraditionalChineseTaiwan => "繁體中文（台灣）",
-            Self::TraditionalChineseHongKong => "繁體中文（香港）",
-            Self::BrazilianPortuguese => "Português (Brasil)",
-            Self::Korean => "한국어",
-            Self::Dutch => "Nederlands",
-            Self::Russian => "Русский",
-            Self::Indonesian => "Bahasa Indonesia",
-            Self::Turkish => "Türkçe",
-            Self::Polish => "Polski",
-            Self::Hindi => "हिन्दी",
-            Self::Ukrainian => "Українська",
-            Self::Swedish => "Svenska",
+            Self::English => ("en", "English"),
+            Self::Vietnamese => ("vi", "Tiếng Việt"),
+            Self::Spanish => ("es", "Español"),
+            Self::French => ("fr", "Français"),
+            Self::Japanese => ("ja", "日本語"),
+            Self::German => ("de", "Deutsch"),
+            Self::Italian => ("it", "Italiano"),
+            Self::SimplifiedChinese => ("zh-CN", "简体中文"),
+            Self::TraditionalChineseTaiwan => ("zh-TW", "繁體中文（台灣）"),
+            Self::TraditionalChineseHongKong => ("zh-HK", "繁體中文（香港）"),
+            Self::BrazilianPortuguese => ("pt-BR", "Português (Brasil)"),
+            Self::Korean => ("ko", "한국어"),
+            Self::Dutch => ("nl", "Nederlands"),
+            Self::Russian => ("ru", "Русский"),
+            Self::Indonesian => ("id", "Bahasa Indonesia"),
+            Self::Turkish => ("tr", "Türkçe"),
+            Self::Polish => ("pl", "Polski"),
+            Self::Hindi => ("hi", "हिन्दी"),
+            Self::Ukrainian => ("uk", "Українська"),
+            Self::Swedish => ("sv", "Svenska"),
         }
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(super) struct UiLanguageOption(UiLanguage);
+impl SavedChoice for UiLanguage {
+    const CHOICES: &'static [Self] = &Self::ALL;
+    const ROW: &'static str = "language-option";
 
-impl UiLanguageOption {
-    pub(super) fn all() -> SearchableVec<Self> {
-        SearchableVec::new(UiLanguage::ALL.map(Self).to_vec())
+    fn id(self) -> &'static str {
+        self.locale()
     }
 
-    pub(super) fn selected_index(language: UiLanguage) -> Option<IndexPath> {
-        UiLanguage::ALL
-            .iter()
-            .position(|option| *option == language)
-            .map(IndexPath::new)
+    fn label(self) -> String {
+        self.names().1.to_string()
     }
 }
-
-impl SearchableListItem for UiLanguageOption {
-    type Value = UiLanguage;
-
-    fn title(&self) -> SharedString {
-        self.0.label().into()
-    }
-
-    fn render(&self, _: &mut gpui_kit::Window, _: &mut gpui_kit::App) -> impl gpui_kit::IntoElement {
-        super::accessible_select_option("language-option", self.0.locale(), self.title())
-    }
-
-    fn value(&self) -> &Self::Value {
-        &self.0
-    }
-
-    fn matches(&self, query: &str) -> bool {
-        let query = query.trim().to_lowercase();
-        self.0.label().to_lowercase().contains(&query) || self.0.locale().to_lowercase().contains(&query)
-    }
-}
-
-pub(super) type UiLanguageSelectState = SelectState<SearchableVec<UiLanguageOption>>;
 
 static KIT_TRANSLATIONS: Once = Once::new();
 

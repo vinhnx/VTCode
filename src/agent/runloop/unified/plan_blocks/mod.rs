@@ -113,7 +113,7 @@ pub(crate) fn looks_like_attempted_plan(text: &str) -> bool {
         // Accept the same step punctuation as the artifact validator
         // (`numbered_line_parts` in planning_workflow/artifacts.rs).
         match chars.next() {
-            Some('.') | Some(')') | Some(':') if chars.next().is_some_and(|next| next.is_whitespace()) => {
+            Some('.') | Some(')') | Some(':') if chars.next().is_some_and(char::is_whitespace) => {
                 numbered_steps += 1;
                 if numbered_steps >= 2 {
                     return true;
@@ -251,7 +251,7 @@ impl ProposedPlanStreamParser {
         }
     }
 
-    pub(crate) fn has_unclosed_plan_block(&self) -> bool {
+    fn has_unclosed_plan_block(&self) -> bool {
         matches!(self.mode, Some(ParseMode::InPlan { .. })) || has_partial_open_tag(&self.pending)
     }
 
@@ -698,14 +698,14 @@ fn is_ordered_list_item(trimmed: &str) -> bool {
     if !saw_digit {
         return false;
     }
-    let rest: String = trimmed.chars().skip_while(|c| c.is_ascii_digit()).collect();
+    let rest: String = trimmed.chars().skip_while(char::is_ascii_digit).collect();
     rest.starts_with(". ") || rest.starts_with(") ")
 }
 
 /// Width of the ordered marker (`1. ` -> 3, `10. ` -> 4) so nested bullets
 /// align under the item content instead of a fixed 3-space guess.
 fn ordered_marker_width(trimmed: &str) -> usize {
-    let digits = trimmed.chars().take_while(|c| c.is_ascii_digit()).count();
+    let digits = trimmed.chars().take_while(char::is_ascii_digit).count();
     digits + 2
 }
 
@@ -828,8 +828,7 @@ fn safe_char_boundary(text: &str, idx: usize) -> usize {
     text.char_indices()
         .take_while(|(pos, _)| *pos < idx)
         .last()
-        .map(|(pos, _)| pos)
-        .unwrap_or(0)
+        .map_or(0, |(pos, _)| pos)
 }
 
 #[cfg(test)]

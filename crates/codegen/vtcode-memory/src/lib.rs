@@ -23,7 +23,6 @@
 //! context. Reads happen only for revert, compaction, analytics, and
 //! long-term-learning queries.
 
-pub mod conversation;
 pub mod error;
 pub mod event_log;
 pub mod explanation;
@@ -46,28 +45,24 @@ pub use event_log::{
     DEFAULT_MAX_EVENTS, EvictionSummaryHook, SessionEventLog, SessionManifest, TurnIndex, TurnIndexEntry,
 };
 pub use mailbox::{
-    DEFAULT_TTL_SECS, InboxDrain, MAILBOX_DIR, MAILBOX_SCHEMA_VERSION, MAX_INBOX_DEPTH, MAX_MAIL_BYTES,
-    MAX_OPTION_DESCRIPTION_CHARS, MAX_OPTION_LABEL_CHARS, MAX_OPTIONS, MAX_QUESTION_CHARS, MAX_QUESTION_ID_CHARS,
-    MAX_QUESTIONS, MAX_TEXT_CHARS, MAX_TTL_SECS, MIN_TTL_SECS, MailKind, MailMessage, MailOption, MailQuestion,
-    MailReceipt, NewMail, ack_mail, drain_inbox, find_mail, read_mail, send_mail,
+    InboxDrain, MAILBOX_DIR, MAILBOX_SCHEMA_VERSION, MailKind, MailMessage, MailOption, MailQuestion, MailReceipt,
+    NewMail, ack_mail, drain_inbox, find_mail, send_mail,
 };
 pub use migration::{MigrationReport, migrate_legacy};
 pub use pack::{
-    AUDIT_PACK_SCHEMA_VERSION, AuditPackEntry, AuditVerification, SessionAuditPack, audit_pack_path, create_audit_pack,
-    read_audit_pack, verify_audit_pack, write_audit_pack,
+    AuditPackEntry, AuditVerification, SessionAuditPack, read_audit_pack, verify_audit_pack, write_audit_pack,
 };
 pub use progress::{
     GoalEvent, GoalHistoryEntry, GoalOrchestration, GoalPauseReason, GoalPhase, GoalStatus, GoalTracker, Milestone,
-    MilestoneStatus, ProgressLedger, goal_residual_fingerprint, load_progress, progress_path, save_progress,
+    MilestoneStatus, ProgressLedger, goal_residual_fingerprint, load_progress, save_progress,
 };
 pub use query::{
-    FactRecord, MemorySearchResult, SessionMemoryView, SessionSummary, live_sessions, query_facts, recent_sessions,
-    search_memory, session_memory_facts, write_session_memory_view,
+    FactRecord, SessionMemoryView, SessionSummary, live_sessions, query_facts, recent_sessions, session_memory_facts,
+    write_session_memory_view,
 };
 pub use retention::{
     RETENTION_PIN_FILE, RetentionPolicy, apply_retention, apply_retention_preserving, evict_zero_turn_completed_store,
-    mark_abandoned_active_sessions, pin_session_retention, retention_pinned_session_ids, session_retention_pinned,
-    unpin_session_retention,
+    pin_session_retention, retention_pinned_session_ids, session_retention_pinned, unpin_session_retention,
 };
 
 use std::path::{Path, PathBuf};
@@ -129,7 +124,8 @@ pub fn open_exclusive(
 
 /// Open a session log with a callback that persists summaries before cap
 /// eviction. A callback failure leaves the canonical event log unchanged.
-pub fn open_with_eviction_summary(
+#[cfg(test)]
+pub(crate) fn open_with_eviction_summary(
     workspace: &Path,
     session_id: &str,
     max_events: usize,

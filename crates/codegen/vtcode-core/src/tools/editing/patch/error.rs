@@ -112,7 +112,7 @@ pub enum PatchError {
 
 impl PatchError {
     /// A redaction mismatch never contains the underlying source text.
-    pub fn redacted_context_path(&self) -> Option<&str> {
+    pub(crate) fn redacted_context_path(&self) -> Option<&str> {
         match self {
             Self::RedactedContext { path } => Some(path),
             Self::RolledBack { original } => original.redacted_context_path(),
@@ -121,7 +121,7 @@ impl PatchError {
     }
 
     /// Only exact text/context failures qualify for a fresh recovery read.
-    pub fn context_mismatch(&self) -> Option<(&str, &str)> {
+    pub(crate) fn context_mismatch(&self) -> Option<(&str, &str)> {
         match self {
             Self::ContextNotFound { path, context } => Some((path, context)),
             Self::SegmentNotFound { path, snippet } => Some((path, snippet)),

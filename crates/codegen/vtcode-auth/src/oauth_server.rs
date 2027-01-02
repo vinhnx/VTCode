@@ -348,12 +348,9 @@ fn base_html(
     accent: &str,
     error: Option<&str>,
 ) -> String {
-    let close_note_html = close_note
-        .map(|value| format!(r#"<p class="close-note">{}</p>"#, html_escape(value)))
-        .unwrap_or_default();
-    let error_html = error
-        .map(|value| format!(r#"<div class="error">{}</div>"#, html_escape(value)))
-        .unwrap_or_default();
+    let close_note_html =
+        close_note.map_or_default(|value| format!(r#"<p class="close-note">{}</p>"#, html_escape(value)));
+    let error_html = error.map_or_default(|value| format!(r#"<div class="error">{}</div>"#, html_escape(value)));
     let auto_close = if close_note.is_some() {
         r#"<script>setTimeout(() => window.close(), 3000);</script>"#
     } else {

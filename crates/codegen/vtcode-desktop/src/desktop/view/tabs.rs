@@ -317,8 +317,7 @@ impl DesktopView {
                 .sessions
                 .iter()
                 .find(|session| session.session_id == id)
-                .map(|session| session.workspace.clone())
-                .unwrap_or_default();
+                .map_or_default(|session| session.workspace.clone());
             let menu_workspace = workspace.clone();
             let trigger_workspace = workspace.clone();
             let pinned = self.preferences.pinned.is_thread_pinned(&workspace, &id);
@@ -351,7 +350,7 @@ impl DesktopView {
                 .label(title.clone())
                 .aria_label(tab_name)
                 .aria_selected(selected)
-                .when(keyboard_focused, |tab| tab.aria_active_descendant())
+                .when(keyboard_focused, StatefulInteractiveElement::aria_active_descendant)
                 .prefix(
                     div()
                         .flex()

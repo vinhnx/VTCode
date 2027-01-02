@@ -89,10 +89,10 @@ impl CopilotRuntimeHost<'_> {
         Ok(CopilotTerminalCreateResponse { terminal_id })
     }
 
-    pub(super) async fn handle_terminal_output(&self, terminal_id: &str) -> Result<CopilotTerminalOutputResponse> {
+    pub(super) fn handle_terminal_output(&self, terminal_id: &str) -> Result<CopilotTerminalOutputResponse> {
         self.local_terminal_sessions
             .get(terminal_id)
-            .map(|s| s.snapshot_output())
+            .map(LocalTerminalSession::snapshot_output)
             .ok_or_else(|| anyhow!("copilot terminal '{terminal_id}' not found"))
     }
 
@@ -421,11 +421,7 @@ struct TerminalOutputForwarder<'a> {
 impl TerminalOutputForwarder<'_> {
     /// Forward any pending output. Returns whether a non-empty chunk arrived.
     async fn read_once(&self) -> Result<bool> {
-        let chunk = match self
-            .tool_registry
-            .read_harness_exec_session_output(self.exec_session_id, true)
-            .await
-        {
+        let chunk = match self.tool_registry.read_harness_exec_session_output(self.exec_session_id).await {
             Ok(Some(chunk)) if !chunk.is_empty() => chunk,
             Ok(_) => return Ok(false),
             Err(err) => {
@@ -530,7 +526,7 @@ fn terminal_command_display(command: &str, args: &[String]) -> String {
     if args.is_empty() {
         command.to_string()
     } else {
-        let parts: Vec<&str> = std::iter::once(command).chain(args.iter().map(|s| s.as_str())).collect();
+        let parts: Vec<&str> = std::iter::once(command).chain(args.iter().map(String::as_str)).collect();
         shell_words::join(&parts)
     }
 }

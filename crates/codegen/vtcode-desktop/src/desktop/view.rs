@@ -31,7 +31,7 @@ use gpui_kit::component::input::{
     MoveLeft, MoveRight, MoveToEnd, MoveUp, OutdentInline, Paste, Position, Redo, SelectAll, Textarea, TextareaState,
     Undo,
 };
-use gpui_kit::component::marker::{Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant};
+use gpui_kit::component::marker::{Marker, MarkerContent, MarkerLoadingStyle, MarkerVariant};
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::message::{Message, MessageAlignment, MessageContent, MessageFooter};
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
@@ -279,7 +279,8 @@ use workspace_picker::{
 };
 mod workspace_review;
 mod workspace_trust;
-use super::localization::{UiLanguageOption, UiLanguageSelectState};
+use super::localization::UiLanguage;
+use super::preferences::{ChoiceSelectState, SavedChoice, choice_index, choice_options};
 #[cfg(test)]
 use backend_events::*;
 pub(crate) use bootstrap::run;

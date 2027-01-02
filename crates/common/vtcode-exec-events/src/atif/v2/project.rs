@@ -186,7 +186,7 @@ fn v1_extensions(step: &V1Step) -> Option<Extensions> {
         let _ = payload.insert("extra".to_string(), extra.clone());
     }
     if let Some(observation) = &step.observation {
-        if step.tool_calls.as_ref().is_none_or(|calls| calls.is_empty()) {
+        if step.tool_calls.as_ref().is_none_or(Vec::is_empty) {
             // Observations without a colocated action (web search, harness
             // notices) survive under the v1 extension instead of vanishing.
             let results: Vec<Value> = observation
@@ -249,8 +249,8 @@ fn project_step(step: &V1Step) -> Step {
 pub fn project(trajectory: &Trajectory) -> Vec<AtifRecord> {
     let session_id = trajectory.session_id.clone();
     let timestamps: Vec<&String> = trajectory.steps.iter().filter_map(|step| step.timestamp.as_ref()).collect();
-    let start_time = timestamps.first().map(|value| value.to_string());
-    let end_time = timestamps.last().map(|value| value.to_string());
+    let start_time = timestamps.first().map(ToString::to_string);
+    let end_time = timestamps.last().map(ToString::to_string);
     let final_metrics = trajectory
         .final_metrics
         .as_ref()

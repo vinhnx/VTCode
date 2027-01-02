@@ -60,7 +60,7 @@ pub(crate) fn decrypt(encrypted: &EncryptedCredential, key_bytes: Option<&[u8; 3
         .context("failed to decode credential ciphertext")?;
 
     let key = match encrypted.version {
-        LEGACY_ENCRYPTED_CREDENTIAL_VERSION => derive_legacy_key(encrypted.salt.as_deref())?,
+        LEGACY_ENCRYPTED_CREDENTIAL_VERSION => derive_legacy_key(LEGACY_CONTEXT, encrypted.salt.as_deref())?,
         ENCRYPTED_CREDENTIAL_VERSION => {
             let key_bytes = key_bytes.ok_or_else(|| anyhow!("credential encryption key is missing"))?;
             aead_key(key_bytes)?
@@ -80,8 +80,12 @@ fn aead_key(key_bytes: &[u8; 32]) -> Result<LessSafeKey> {
     Ok(LessSafeKey::new(unbound))
 }
 
-/// Derive the legacy v1 key so existing credential files remain readable.
-fn derive_legacy_key(salt: Option<&str>) -> Result<LessSafeKey> {
+/// Key context of legacy credential files.
+const LEGACY_CONTEXT: &[u8] = b"vtcode-credentials-v1";
+
+/// Derive a legacy v1 key from this machine and user, so files written before
+/// the keyed store remain readable. `context` names the credential store.
+pub(crate) fn derive_legacy_key(context: &[u8], salt: Option<&str>) -> Result<LessSafeKey> {
     use ring::digest::SHA256;
     use ring::digest::digest;
 
@@ -101,7 +105,7 @@ fn derive_legacy_key(salt: Option<&str>) -> Result<LessSafeKey> {
         }
     }
 
-    key_material.extend_from_slice(b"vtcode-credentials-v1");
+    key_material.extend_from_slice(context);
 
     if let Some(salt) = salt {
         key_material.extend_from_slice(salt.as_bytes());

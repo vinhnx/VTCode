@@ -4,6 +4,7 @@
 )]
 use super::super::*;
 use crate::tui::core::InlineSegment;
+use crate::tui::core_tui::app::session::AppSession;
 use crossterm::event::{KeyModifiers, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ fn make_policy_line(text: &str) -> InlineSegment {
     }
 }
 
-fn push_policy_lines(session: &mut Session, texts: &[&str]) {
+fn push_policy_lines(session: &mut AppSession, texts: &[&str]) {
     for text in texts {
         session.push_line(InlineMessageKind::Policy, vec![make_policy_line(text)]);
     }
@@ -37,7 +38,7 @@ fn all_text(transcript: &[TranscriptLine]) -> String {
 
 #[test]
 fn collapsed_by_default_renders_summary_line() {
-    let session = Session::new(InlineTheme::default(), None, 24);
+    let session = AppSession::new(InlineTheme::default(), None, 24);
     let mut session = session;
     push_policy_lines(&mut session, &["reasoning step one", "reasoning step two"]);
 
@@ -54,7 +55,7 @@ fn collapsed_by_default_renders_summary_line() {
 
 #[test]
 fn extended_config_renders_full_body() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.appearance.thinking_display = ThinkingBlockState::Extended;
     push_policy_lines(&mut session, &["reasoning step one", "reasoning step two"]);
 
@@ -68,7 +69,7 @@ fn extended_config_renders_full_body() {
 
 #[test]
 fn toggle_flips_collapse_state() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.transcript_width = 100;
     push_policy_lines(&mut session, &["reasoning step one", "reasoning step two"]);
     let start = session.lines.len() - 2;
@@ -99,7 +100,7 @@ fn toggle_flips_collapse_state() {
 
 #[test]
 fn toggle_updates_reflow_cache() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.transcript_width = 100;
     push_policy_lines(&mut session, &["reasoning step one", "reasoning step two"]);
     let start = session.lines.len() - 2;
@@ -138,7 +139,7 @@ fn toggle_updates_reflow_cache() {
 #[test]
 fn click_on_summary_expands_via_event_handler() {
     use crossterm::event::MouseButton::Left;
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.set_transcript_area(Some(Rect::new(0, 0, 100, 24)));
     session.transcript_width = 100;
     session.transcript_rows = 24;
@@ -172,7 +173,7 @@ fn click_on_summary_expands_via_event_handler() {
 
 #[test]
 fn collapsed_thinking_separated_from_agent_message() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     push_policy_lines(&mut session, &["a", "b", "c"]);
     let start = session.lines.len() - 3;
 
@@ -198,7 +199,7 @@ fn collapsed_thinking_separated_from_agent_message() {
 
 #[test]
 fn agent_message_has_trailing_blank_line() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.push_line(
         InlineMessageKind::Agent,
         vec![InlineSegment {
@@ -227,7 +228,7 @@ fn agent_message_has_trailing_blank_line() {
 #[test]
 fn thinking_block_layout_snapshot() {
     // Collapsed: a single arrow-prefixed summary line, no body.
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     push_policy_lines(&mut session, &["reasoning step one", "reasoning step two"]);
     let start = session.lines.len() - 2;
     let collapsed = session.reflow_message_lines(start, 100, true);
@@ -235,7 +236,7 @@ fn thinking_block_layout_snapshot() {
     assert_eq!(collapsed_lines[0], "Thinking");
 
     // Expanded: header followed by the body lines.
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.appearance.thinking_display = ThinkingBlockState::Extended;
     push_policy_lines(&mut session, &["reasoning step one", "reasoning step two"]);
     let start = session.lines.len() - 2;
@@ -249,7 +250,7 @@ fn thinking_block_layout_snapshot() {
 #[test]
 fn expanded_thinking_wraps_within_width() {
     let long = "the quick brown fox jumps over the lazy dog near the river bank";
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.appearance.thinking_display = ThinkingBlockState::Extended;
     push_policy_lines(&mut session, &[long]);
     let start = session.lines.len() - 1;
@@ -268,7 +269,7 @@ fn display_width(line: &str) -> usize {
 
 #[test]
 fn trailing_empty_policy_line_removed_when_non_policy_arrives_via_append_inline() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.transcript_width = 100;
 
     // Simulate streaming reasoning: each line + trailing \n creates an empty
@@ -318,7 +319,7 @@ fn trailing_empty_policy_line_removed_when_non_policy_arrives_via_append_inline(
 
 #[test]
 fn expanded_view_skips_trailing_empty_policy_line() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.appearance.thinking_display = ThinkingBlockState::Extended;
     session.transcript_width = 100;
 
@@ -342,7 +343,7 @@ fn expanded_view_skips_trailing_empty_policy_line() {
 
 #[test]
 fn trailing_empty_policy_line_removed_when_non_policy_arrives_via_push_line() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     push_policy_lines(&mut session, &["reasoning one", "reasoning two"]);
     // Manually add the trailing empty line.
     session.push_line(InlineMessageKind::Policy, vec![]);
@@ -367,7 +368,7 @@ fn trailing_empty_policy_line_removed_when_non_policy_arrives_via_push_line() {
 
 #[test]
 fn reasoning_stream_expands_run_len() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.transcript_width = 100;
     push_policy_lines(&mut session, &["first reasoning line"]);
     let start = session.lines.len() - 1;
@@ -387,7 +388,7 @@ fn reasoning_stream_expands_run_len() {
 fn expanded_thinking_wraps_at_word_boundaries() {
     let long_word = "Supercalifragilisticexpialidocious";
     let text = format!("consider the term {long_word} in this reasoning");
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.appearance.thinking_display = ThinkingBlockState::Extended;
     push_policy_lines(&mut session, &[&text]);
     let start = session.lines.len() - 1;
@@ -403,7 +404,7 @@ fn expanded_thinking_wraps_at_word_boundaries() {
 #[test]
 fn expanded_thinking_continuation_lines_match_first_line_width() {
     let long = "the quick brown fox jumps over the lazy dog near the river bank and keeps on going";
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.appearance.thinking_display = ThinkingBlockState::Extended;
     push_policy_lines(&mut session, &[long]);
     let start = session.lines.len() - 1;
@@ -418,7 +419,7 @@ fn expanded_thinking_continuation_lines_match_first_line_width() {
 #[test]
 fn expanded_thinking_numbered_list_preserves_structural_indent() {
     let list_text = "here is the plan:\n1. first step\n2. second step\n3. third step";
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.appearance.thinking_display = ThinkingBlockState::Extended;
     push_policy_lines(&mut session, &[list_text]);
     let start = session.lines.len() - 1;
@@ -432,7 +433,7 @@ fn expanded_thinking_numbered_list_preserves_structural_indent() {
 #[test]
 fn expanded_thinking_strips_leading_whitespace_for_consistent_indent() {
     let text_with_newlines = "First line\n second line\n third line";
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.appearance.thinking_display = ThinkingBlockState::Extended;
     push_policy_lines(&mut session, &[text_with_newlines]);
     let start = session.lines.len() - 1;
@@ -449,7 +450,7 @@ fn thinking_block_uses_distinct_dimmed_italic_style() {
     use ratatui::style::Modifier;
 
     // Collapsed header must be distinct from regular output.
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     push_policy_lines(&mut session, &["reasoning step one", "reasoning step two"]);
     let start = session.lines.len() - 2;
     let collapsed = session.reflow_message_lines(start, 100, true);
@@ -464,7 +465,7 @@ fn thinking_block_uses_distinct_dimmed_italic_style() {
     );
 
     // Expanded body must stay distinct even when source segments carry no effects.
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.appearance.thinking_display = ThinkingBlockState::Extended;
     push_policy_lines(&mut session, &["reasoning step one"]);
     let start = session.lines.len() - 1;
@@ -479,7 +480,7 @@ fn thinking_block_uses_distinct_dimmed_italic_style() {
     assert!(body_has_reasoning_style, "expanded reasoning body should be dimmed+italic");
 
     // Asymmetric control: regular agent prose must not share the full reasoning treatment.
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.push_line(
         InlineMessageKind::Agent,
         vec![InlineSegment {
@@ -501,7 +502,7 @@ fn thinking_block_uses_distinct_dimmed_italic_style() {
 
 #[test]
 fn thinking_expand_pins_viewport_while_following() {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.apply_transcript_width(100);
     for index in 0..40 {
         session.push_line(
@@ -532,7 +533,7 @@ fn thinking_expand_pins_viewport_while_following() {
             }],
         );
     }
-    let top_row = |session: &mut Session| session.current_max_scroll_offset() - session.scroll_manager.offset();
+    let top_row = |session: &mut AppSession| session.current_max_scroll_offset() - session.scroll_manager.offset();
     assert_eq!(session.scroll_manager.offset(), 0, "the transcript starts bottom-following");
     let pinned_top = top_row(&mut session);
 

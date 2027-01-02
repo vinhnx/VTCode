@@ -7,7 +7,6 @@
 //! - **Lifecycle**: What survives between runs
 
 use crate::env_helpers::default_true;
-use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::fmt;
 
@@ -142,7 +141,7 @@ pub enum NetworkPolicy {
 
 /// Network egress configuration
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct NetworkConfig {
     /// Network egress policy.
     /// Defaults to [`NetworkPolicy::AllowlistOnly`] (default-deny, then allowlist).
@@ -155,94 +154,33 @@ pub struct NetworkConfig {
     pub allowlist: Vec<NetworkAllowlistEntryConfig>,
 }
 
-impl Default for NetworkConfig {
-    fn default() -> Self {
-        Self {
-            policy: NetworkPolicy::AllowlistOnly,
-            allowlist: Vec::new(),
-        }
-    }
+/// The accepted `[sandbox.network]` keys, including the legacy bool switches.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawNetworkConfig {
+    #[serde(default)]
+    policy: NetworkPolicy,
+    #[serde(default)]
+    allowlist: Vec<NetworkAllowlistEntryConfig>,
+    #[serde(default)]
+    allow_all: bool,
+    #[serde(default)]
+    block_all: bool,
 }
 
 impl<'de> Deserialize<'de> for NetworkConfig {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        #[derive(Deserialize)]
-        #[serde(field_identifier, rename_all = "snake_case")]
-        enum Field {
-            Policy,
-            Allowlist,
-            AllowAll,
-            BlockAll,
-        }
-
-        struct NetworkConfigVisitor;
-
-        impl<'de> Visitor<'de> for NetworkConfigVisitor {
-            type Value = NetworkConfig;
-
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("NetworkConfig struct")
-            }
-
-            fn visit_map<V>(self, mut map: V) -> Result<NetworkConfig, V::Error>
-            where
-                V: MapAccess<'de>,
-            {
-                let mut policy: Option<NetworkPolicy> = None;
-                let mut allowlist: Option<Vec<NetworkAllowlistEntryConfig>> = None;
-                let mut allow_all: Option<bool> = None;
-                let mut block_all: Option<bool> = None;
-
-                while let Some(key) = map.next_key()? {
-                    match key {
-                        Field::Policy => {
-                            if policy.is_some() {
-                                return Err(de::Error::duplicate_field("policy"));
-                            }
-                            policy = Some(map.next_value()?);
-                        }
-                        Field::Allowlist => {
-                            if allowlist.is_some() {
-                                return Err(de::Error::duplicate_field("allowlist"));
-                            }
-                            allowlist = Some(map.next_value()?);
-                        }
-                        Field::AllowAll => {
-                            if allow_all.is_some() {
-                                return Err(de::Error::duplicate_field("allow_all"));
-                            }
-                            allow_all = Some(map.next_value()?);
-                        }
-                        Field::BlockAll => {
-                            if block_all.is_some() {
-                                return Err(de::Error::duplicate_field("block_all"));
-                            }
-                            block_all = Some(map.next_value()?);
-                        }
-                    }
-                }
-
-                // Legacy bool fields take precedence for backward compatibility:
-                // block_all > allow_all > policy field > default (AllowlistOnly).
-                let resolved_policy = if block_all.unwrap_or(false) {
-                    NetworkPolicy::BlockAll
-                } else if allow_all.unwrap_or(false) {
-                    NetworkPolicy::AllowAll
-                } else {
-                    policy.unwrap_or_default()
-                };
-
-                Ok(NetworkConfig {
-                    policy: resolved_policy,
-                    allowlist: allowlist.unwrap_or_default(),
-                })
-            }
-        }
-
-        deserializer.deserialize_map(NetworkConfigVisitor)
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = RawNetworkConfig::deserialize(deserializer)?;
+        // Legacy bool fields take precedence for backward compatibility:
+        // block_all > allow_all > policy field > default (AllowlistOnly).
+        let policy = if raw.block_all {
+            NetworkPolicy::BlockAll
+        } else if raw.allow_all {
+            NetworkPolicy::AllowAll
+        } else {
+            raw.policy
+        };
+        Ok(Self { policy, allowlist: raw.allowlist })
     }
 }
 

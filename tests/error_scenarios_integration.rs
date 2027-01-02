@@ -15,7 +15,7 @@
 mod error_scenarios {
     use std::time::Duration;
 
-    use vtcode_commons::{BackoffStrategy, ErrorCategory, Retryability};
+    use vtcode_commons::ErrorCategory;
 
     // -----------------------------------------------------------------------
     // 1. Unified error categorization round-trips
@@ -47,25 +47,6 @@ mod error_scenarios {
         }
     }
 
-    #[test]
-    fn category_round_trip_via_unified_error_kind() {
-        use vtcode_core::tools::unified_error::UnifiedErrorKind;
-
-        let categories = [
-            ErrorCategory::Network,
-            ErrorCategory::Timeout,
-            ErrorCategory::Authentication,
-            ErrorCategory::PermissionDenied,
-            ErrorCategory::ExecutionError,
-        ];
-
-        for cat in &categories {
-            let kind: UnifiedErrorKind = UnifiedErrorKind::from(*cat);
-            let back: ErrorCategory = ErrorCategory::from(kind);
-            assert!(!back.user_label().is_empty(), "Round-trip for {cat:?} via UnifiedErrorKind produced empty label");
-        }
-    }
-
     // -----------------------------------------------------------------------
     // 2. classify_error_message covers real-world error strings
     // -----------------------------------------------------------------------
@@ -92,29 +73,6 @@ mod error_scenarios {
     // -----------------------------------------------------------------------
     // 3. Retryability backoff strategies are sane
     // -----------------------------------------------------------------------
-
-    #[test]
-    fn retryable_categories_have_bounded_attempts() {
-        let retryable = [
-            ErrorCategory::Network,
-            ErrorCategory::Timeout,
-            ErrorCategory::RateLimit,
-            ErrorCategory::ServiceUnavailable,
-        ];
-
-        for cat in &retryable {
-            match cat.retryability() {
-                Retryability::Retryable { max_attempts, backoff } => {
-                    assert!((1..=10).contains(&max_attempts), "{cat:?} has unreasonable max_attempts={max_attempts}");
-                    // Verify backoff strategy is set
-                    match backoff {
-                        BackoffStrategy::Exponential { .. } | BackoffStrategy::Fixed { .. } => {}
-                    }
-                }
-                other => panic!("{cat:?} should be retryable, got {other:?}"),
-            }
-        }
-    }
 
     #[test]
     fn non_retryable_categories_are_not_retryable() {
@@ -208,40 +166,17 @@ mod error_scenarios {
             },
         );
 
-        breaker.record_failure_category_for_tool("read_file", ErrorCategory::ExecutionError);
+        assert!(breaker.admit("read_file").is_ok());
+        breaker.record_failure("read_file", ErrorCategory::ExecutionError);
 
-        assert!(!breaker.allow_request_for_tool("read_file"));
-        let diagnostics = breaker.get_diagnostics("read_file");
-        assert!(diagnostics.is_open);
-        assert_eq!(diagnostics.tool_name, "read_file");
-        assert_eq!(diagnostics.last_error_category, Some(ErrorCategory::ExecutionError));
+        assert!(breaker.admit("read_file").is_err());
+        assert!(breaker.admit("grep_file").is_ok());
+        assert_eq!(breaker.open_circuits(), ["read_file"]);
     }
 
     // -----------------------------------------------------------------------
     // 6. MCP ErrorCode user guidance
     // -----------------------------------------------------------------------
-
-    #[test]
-    fn mcp_error_codes_have_guidance() {
-        use vtcode_core::mcp::errors::ErrorCode;
-
-        let codes = [
-            ErrorCode::ToolNotFound,
-            ErrorCode::ToolInvocationFailed,
-            ErrorCode::ProviderNotFound,
-            ErrorCode::ProviderUnavailable,
-            ErrorCode::SchemaInvalid,
-            ErrorCode::ConfigurationError,
-            ErrorCode::InitializationTimeout,
-        ];
-
-        for code in &codes {
-            let guidance = code.user_guidance();
-            assert!(!guidance.is_empty(), "{code:?} should have non-empty user_guidance");
-            // Guidance should be a complete sentence or phrase.
-            assert!(guidance.len() > 10, "{code:?} guidance too short to be helpful: {guidance:?}");
-        }
-    }
 
     // -----------------------------------------------------------------------
     // 7. is_retryable_llm_error_message consistency with classify

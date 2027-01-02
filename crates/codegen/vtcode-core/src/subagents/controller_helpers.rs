@@ -135,7 +135,7 @@ where
     }
 }
 
-pub(super) async fn persist_child_archive(
+pub(super) fn persist_child_archive(
     archive: &SessionArchive,
     messages: &[Message],
     agent_name: &str,

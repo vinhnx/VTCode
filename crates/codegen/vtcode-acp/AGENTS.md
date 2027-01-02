@@ -23,7 +23,5 @@
 - Legacy wire types (`capabilities/`, `session/`, `jsonrpc/`) are not an ACP transport; do not extend them.
 - Legacy `PROTOCOL_VERSION` date strings are not upstream `ProtocolVersion::V1`.
 - `SessionUpdateNotification` has a direct wire shape: new variants update it and its regression tests.
-- Stdio EOF, timeout, and cancel must clear pending calls; keep frames and stderr bounded (`line_framing`
-  with `ExcludeLf`).
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-acp.md) — read before changing a subsystem.

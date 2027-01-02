@@ -5,24 +5,22 @@
 
 use std::time::Instant;
 
-use vtcode_core::llm::provider as uni;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use super::post_tool_recovery::{POST_TOOL_CONTEXT_COMPACTION_FAILED_REASON, ensure_post_tool_resume_directive};
 use super::recovery_compaction::{RecoveryCompactionRequest, compact_before_tool_enabled_retry};
-use super::{TurnLoopContext, effective_vt_cfg};
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::context::TurnLoopResult;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::LoopTracker;
 
 pub(super) async fn compact_before_request(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
+    ctx: &mut TurnContext<'_>,
     turn_history_start_len: &mut usize,
     repeated_tool_attempts: &mut LoopTracker,
     active_model: &str,
     context_budget: usize,
 ) -> Option<TurnLoopResult> {
-    let vt_cfg = effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg);
+    let vt_cfg = ctx.vt_cfg.as_ref();
     let harness_snapshot = ctx.tool_registry.harness_context_snapshot();
     let steering_update = vtcode_core::compaction::memory_envelope::SessionMemoryEnvelopeUpdate {
         pending_intents: Some(ctx.runtime_steering.pending_follow_up_intents_snapshot()),
@@ -35,10 +33,10 @@ pub(super) async fn compact_before_request(
         // The transcript row stays owned while recovery compacts the older prefix.
         let progress = crate::agent::runloop::unified::turn::compaction::CompactionProgressGuard::start(
             ctx.handle,
-            crate::agent::runloop::unified::turn::compaction::estimate_history_tokens(working_history),
+            crate::agent::runloop::unified::turn::compaction::estimate_history_tokens(ctx.working_history),
         );
         let recovery_result = compact_before_tool_enabled_retry(RecoveryCompactionRequest {
-            history: working_history,
+            history: ctx.working_history,
             turn_history_start_len,
             compaction_context: crate::agent::runloop::unified::turn::compaction::CompactionContext::new(
                 ctx.provider_client.as_ref(),
@@ -73,7 +71,7 @@ pub(super) async fn compact_before_request(
                     "Recovery compaction found no reducible history; the current history was preserved.",
                 );
                 ctx.harness_state.mark_post_tool_context_compaction_failed();
-                ensure_post_tool_resume_directive(working_history);
+                ensure_post_tool_resume_directive(ctx.working_history);
                 return Some(TurnLoopResult::Blocked {
                     reason: Some(POST_TOOL_CONTEXT_COMPACTION_FAILED_REASON.to_string()),
                 });
@@ -89,7 +87,7 @@ pub(super) async fn compact_before_request(
                 if context_capacity_failure {
                     let _ = ctx.renderer.line(MessageStyle::Error, &prefix);
                     ctx.harness_state.mark_post_tool_context_compaction_failed();
-                    ensure_post_tool_resume_directive(working_history);
+                    ensure_post_tool_resume_directive(ctx.working_history);
                     return Some(TurnLoopResult::Blocked {
                         reason: Some(POST_TOOL_CONTEXT_COMPACTION_FAILED_REASON.to_string()),
                     });
@@ -108,12 +106,12 @@ pub(super) async fn compact_before_request(
             "Resolved per-turn context budget denominator"
         );
         // Only show the progress row when compaction is likely to run.
-        // `maybe_auto_compact_history` returns `None` fast below threshold,
+        // `compact_history` returns `None` fast below threshold,
         // when disabled, or when suppressed; starting a progress row
         // unconditionally would flicker on every turn.
         let auto_start = Instant::now();
         let auto_compaction_allowed = vt_cfg.is_some_and(|cfg| cfg.agent.harness.auto_compaction_enabled)
-            && ctx.session_stats.auto_compact_suppressed == vtcode_core::compaction::SUPPRESS_NONE;
+            && !ctx.session_stats.auto_compact_suppressed;
         let auto_threshold = crate::agent::runloop::unified::turn::compaction::effective_compaction_threshold(
             vt_cfg,
             ctx.provider_client.as_ref(),
@@ -125,10 +123,10 @@ pub(super) async fn compact_before_request(
         let auto_progress = auto_likely.then(|| {
             crate::agent::runloop::unified::turn::compaction::CompactionProgressGuard::start(
                 ctx.handle,
-                crate::agent::runloop::unified::turn::compaction::estimate_history_tokens(working_history),
+                crate::agent::runloop::unified::turn::compaction::estimate_history_tokens(ctx.working_history),
             )
         });
-        let auto_result = crate::agent::runloop::unified::turn::compaction::maybe_auto_compact_history(
+        let auto_result = crate::agent::runloop::unified::turn::compaction::compact_history(
             crate::agent::runloop::unified::turn::compaction::CompactionContext::new(
                 ctx.provider_client.as_ref(),
                 active_model,
@@ -140,16 +138,15 @@ pub(super) async fn compact_before_request(
                 ctx.harness_emitter,
             ),
             crate::agent::runloop::unified::turn::compaction::CompactionState::new(
-                working_history,
+                ctx.working_history,
                 ctx.session_stats,
                 ctx.context_manager,
             )
             .with_steering_update(steering_update),
+            crate::agent::runloop::unified::turn::compaction::CompactionRequest::Auto,
         )
         .await;
-        let auto_elapsed = auto_progress
-            .map(|guard| guard.finish())
-            .unwrap_or_else(|| auto_start.elapsed());
+        let auto_elapsed = auto_progress.map_or_else(|| auto_start.elapsed(), |guard| guard.finish());
         match auto_result {
             Ok(Some(outcome)) => {
                 repeated_tool_attempts.clear_navigation_evidence();

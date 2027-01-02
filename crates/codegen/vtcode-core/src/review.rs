@@ -78,7 +78,7 @@ pub fn build_review_spec_with_instructions(
 /// Matching is whole-word: substring matching would escalate ordinary prose
 /// such as "review the implementation" (`implement` ⊂ `implementation`) or
 /// "how we apply theming" (`apply them` ⊂ `apply theming`).
-pub fn review_allows_mutation(spec: &ReviewSpec) -> bool {
+pub(crate) fn review_allows_mutation(spec: &ReviewSpec) -> bool {
     let Some(instructions) = spec.instructions.as_deref() else {
         return false;
     };

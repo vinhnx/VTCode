@@ -7,13 +7,14 @@ use vtcode_core::copilot::{CopilotAuthStatusKind, probe_auth_status};
 use vtcode_core::llm::factory::{ProviderConfig, create_provider_with_config};
 use vtcode_core::llm::provider::LLMProvider;
 use vtcode_core::llm::reasoning_effort::ReasoningEffortMapper;
-use vtcode_core::llm::rig_adapter::RigProviderCapabilities;
+use vtcode_core::llm::rig_adapter::reasoning_parameters;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{InlineHandle, InlineHeaderContext};
 
 use crate::agent::runloop::unified::model_switch_compaction::{ModelRouteSwitch, apply_model_switch_compaction};
 
-use crate::agent::runloop::model_picker::{ModelPickerState, ModelSelectionResult};
+use crate::agent::runloop::model_picker::{ModelPickerProgress, ModelPickerState, ModelSelectionResult};
+use crate::agent::runloop::unified::turn::Session;
 
 // Re-exported so call sites can keep importing `ModelSwitchCompactionTargets`
 // from this module even though its definition lives in `model_switch_compaction`.
@@ -31,23 +32,130 @@ fn service_tier_message_label(service_tier: Option<vtcode_config::OpenAIServiceT
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "Intentional compatibility, platform, test, or API-shape suppression."
-)]
+/// What applying a picked model reads and changes.
+pub(crate) struct ModelSwitch<'a> {
+    pub renderer: &'a mut AnsiRenderer,
+    pub handle: &'a InlineHandle,
+    pub header_context: &'a mut InlineHeaderContext,
+    pub config: &'a mut CoreAgentConfig,
+    pub vt_cfg: &'a mut Option<VTCodeConfig>,
+    pub provider_client: &'a mut Box<dyn LLMProvider>,
+    pub session_bootstrap: &'a SessionBootstrap,
+    pub compaction: ModelSwitchCompactionTargets<'a>,
+}
+
+/// Open the model picker, or report that it is open already.
+pub(crate) async fn open_model_picker(s: &mut Session<'_>) -> Result<()> {
+    if s.model_picker_state.is_some() {
+        return s.renderer.line(
+            MessageStyle::Error,
+            "A model picker session is already active. Complete or type 'cancel' to exit it before starting another.",
+        );
+    }
+    let settings = s.vt_cfg.as_ref();
+    let started = ModelPickerState::new(
+        &mut s.renderer,
+        settings.cloned(),
+        settings.map_or(s.config.reasoning_effort, |cfg| cfg.agent.reasoning_effort),
+        settings.and_then(|cfg| cfg.provider.openai.service_tier),
+        Some(s.config.workspace.clone()),
+        s.config.provider.clone(),
+        s.config.model.clone(),
+    )
+    .await;
+    match started {
+        Ok(picker) => s.model_picker_state = Some(picker),
+        Err(err) => s
+            .renderer
+            .line(MessageStyle::Error, &format!("Failed to start model picker: {err}"))?,
+    }
+    Ok(())
+}
+
+/// Act on what an answer did to the open model picker.
+pub(crate) async fn advance_model_picker(s: &mut Session<'_>, progress: ModelPickerProgress) -> Result<()> {
+    match progress {
+        ModelPickerProgress::InProgress => {}
+        ModelPickerProgress::NeedsRefresh => {
+            if let Some(picker) = s.model_picker_state.as_mut() {
+                picker.refresh_dynamic_models(&mut s.renderer).await?;
+            }
+        }
+        ModelPickerProgress::Cancelled => s.model_picker_state = None,
+        ModelPickerProgress::ExternalPreset(preset) => {
+            if let Some(picker) = s.model_picker_state.take()
+                && let Err(err) = picker.persist_external_preset(preset).await
+            {
+                s.renderer
+                    .line(MessageStyle::Error, &format!("Could not save the external agent selection: {err}"))?;
+            }
+        }
+        ModelPickerProgress::Completed(selection) => {
+            if let Some(picker) = s.model_picker_state.take() {
+                apply_picked_model(s, &picker, selection).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Switch the session to the picked model. A failure keeps the old model and is
+/// only reported.
+async fn apply_picked_model(
+    s: &mut Session<'_>,
+    picker: &ModelPickerState,
+    selection: ModelSelectionResult,
+) -> Result<()> {
+    let recovery = (!selection.env_key.is_empty()).then(|| {
+        format!(
+            "Recovery: set {} in your shell environment, or run `/secret add {}` in a session to store it securely.",
+            selection.env_key, selection.provider,
+        )
+    });
+    let session_id = s.harness_session_id();
+    let switch = ModelSwitch {
+        renderer: &mut s.renderer,
+        handle: &s.handle,
+        header_context: &mut s.header_context,
+        config: s.config,
+        vt_cfg: s.vt_cfg,
+        provider_client: &mut s.provider_client,
+        session_bootstrap: &s.session_bootstrap,
+        compaction: ModelSwitchCompactionTargets {
+            history: s.runtime.state.messages_mut(),
+            session_stats: &mut s.session_stats,
+            context_manager: &mut s.context_manager,
+            session_id: &session_id,
+            thread_id: &s.turn_run_id.0,
+            lifecycle_hooks: s.lifecycle_hooks.as_ref(),
+            harness_emitter: s.harness_emitter.as_ref(),
+        },
+    };
+    if let Err(err) = finalize_model_selection(switch, picker, selection).await {
+        s.renderer
+            .line(MessageStyle::Error, &format!("Failed to apply model selection: {err}"))?;
+        if let Some(recovery) = recovery {
+            s.renderer.line(MessageStyle::Info, &recovery)?;
+        }
+    }
+    Ok(())
+}
+
 pub(crate) async fn finalize_model_selection(
-    renderer: &mut AnsiRenderer,
+    switch: ModelSwitch<'_>,
     picker: &ModelPickerState,
     mut selection: ModelSelectionResult,
-    config: &mut CoreAgentConfig,
-    vt_cfg: &mut Option<VTCodeConfig>,
-    provider_client: &mut Box<dyn LLMProvider>,
-    session_bootstrap: &SessionBootstrap,
-    handle: &InlineHandle,
-    header_context: &mut InlineHeaderContext,
-    _full_auto: bool,
-    mut compaction: ModelSwitchCompactionTargets<'_>,
 ) -> Result<()> {
+    let ModelSwitch {
+        renderer,
+        handle,
+        header_context,
+        config,
+        vt_cfg,
+        provider_client,
+        session_bootstrap,
+        mut compaction,
+    } = switch;
     // Captured before `compaction` is moved into the compaction request below
     // (Phase E4): whether a request was already dispatched this session, used
     // to decide if a later reasoning-effort change invalidates a live cache.
@@ -68,45 +176,34 @@ pub(crate) async fn finalize_model_selection(
             selected_provider_config(&selection, &auth_cfg, config, &api_key),
         )
         .context("Failed to initialize provider for the selected model")?;
-        let mapping = match ReasoningEffortMapper::resolve(
+        let mapping = if let Ok(mapping) = ReasoningEffortMapper::resolve(
             new_client.as_ref(),
             &selection.model,
             selection.reasoning,
             auth_cfg.agent.allow_reasoning_effort_downgrade,
         ) {
-            Ok(mapping) => mapping,
-            Err(_) => {
-                // Best-effort for any effort the new model does not support,
-                // inherited or explicitly picked in the picker: a stored
-                // `medium` must not block switching to routes like
-                // `merge-gateway/zai/glm-5.3-flash` (`low/high/max`) or
-                // `moonshot/kimi-k3`, and an unsupported inherited effort
-                // must fall back to the model's highest supported effort
-                // (nearest-lower mapping) instead of failing the switch.
-                let requested = selection.reasoning;
-                let supported = new_client.supported_reasoning_efforts(&selection.model);
-                match best_effort_reasoning(requested, supported) {
-                    Some(effective) => {
-                        selection.reasoning = effective;
-                        vtcode_core::llm::reasoning_effort::ReasoningEffortMapping { requested, effective }
-                    }
-                    None => {
-                        selection.reasoning = vtcode_core::config::types::ReasoningEffortLevel::None;
-                        vtcode_core::llm::reasoning_effort::ReasoningEffortMapping {
-                            requested,
-                            effective: selection.reasoning,
-                        }
-                    }
-                }
-            }
+            mapping
+        } else {
+            // Best-effort for any effort the new model does not support,
+            // inherited or explicitly picked in the picker: a stored
+            // `medium` must not block switching to routes like
+            // `merge-gateway/zai/glm-5.3-flash` (`low/high/max`) or
+            // `moonshot/kimi-k3`, and an unsupported inherited effort
+            // must fall back to the model's highest supported effort
+            // (nearest-lower mapping) instead of failing the switch.
+            let requested = selection.reasoning;
+            let supported = new_client.supported_reasoning_efforts(&selection.model);
+            let effective = best_effort_reasoning(requested, supported)
+                .unwrap_or(vtcode_core::config::types::ReasoningEffortLevel::None);
+            selection.reasoning = effective;
+            vtcode_core::llm::reasoning_effort::ReasoningEffortMapping { requested, effective }
         };
         let rig_payload = selection
             .provider_enum
             .filter(|_| selection.reasoning != vtcode_core::config::types::ReasoningEffortLevel::None)
             .map(|provider| {
                 let supported_efforts = new_client.supported_reasoning_efforts(&selection.model);
-                RigProviderCapabilities::new(provider, &selection.model)
-                    .reasoning_parameters_for_supported_efforts(mapping.effective, supported_efforts)
+                reasoning_parameters(provider, &selection.model, mapping.effective, supported_efforts)
                     .map(|payload| payload.map(|value| value.to_string()))
             })
             .transpose()?
@@ -125,14 +222,13 @@ pub(crate) async fn finalize_model_selection(
         // persists into the saved config for the new model.
         if selection.reasoning != vtcode_core::config::types::ReasoningEffortLevel::None {
             let supported = vtcode_config::models::model_catalog_entry(&provider_name, &selection.model)
-                .map(|entry| {
+                .map_or_default(|entry| {
                     entry
                         .reasoning_efforts
                         .iter()
                         .map(|effort| (*effort).to_owned())
                         .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
+                });
             let supported_refs: Vec<&str> = supported.iter().map(String::as_str).collect();
             if let Some(effective) = best_effort_reasoning(selection.reasoning, &supported_refs) {
                 selection.reasoning = effective;
@@ -359,7 +455,7 @@ async fn resolve_runtime_api_key(
         return Ok(String::new());
     }
 
-    let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
+    let storage_mode = vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode);
     let resolved = vtcode_config::api_keys::resolve_credential_with_mode(
         &selection.provider,
         &selection.env_key,

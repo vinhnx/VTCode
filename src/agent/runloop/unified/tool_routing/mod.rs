@@ -4,9 +4,7 @@
 )]
 mod approval_cache;
 mod approval_persistence;
-mod approval_policy;
 mod external_permission;
-mod hook_messages;
 mod permission_events;
 mod permission_prompt;
 pub(crate) use external_permission::prompt_external_tool_permission;
@@ -20,13 +18,13 @@ use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::{Notify, RwLock};
 
+use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
 use serde_json::Value;
 use vtcode_core::acp::{PermissionGrant, ToolPermissionCache};
 use vtcode_core::config::PermissionsConfig;
 use vtcode_core::config::constants::tools;
 use vtcode_core::config::loader::ConfigManager;
 use vtcode_core::exec::events::PermissionDecision;
-use vtcode_core::exec_policy::AskForApproval;
 use vtcode_core::hooks::{
     LifecycleHookEngine, PermissionDecisionBehavior, PermissionDecisionScope, PreToolHookDecision,
 };
@@ -37,7 +35,6 @@ use vtcode_core::permissions::{
 use vtcode_core::tool_policy::ToolPolicy;
 use vtcode_core::tools::registry::{ToolPermissionDecision, ToolRegistry};
 use vtcode_core::tools::tool_intent::is_command_run_tool_call;
-use vtcode_core::tools::{JustificationExtractor, ToolRiskScorer};
 use vtcode_tui_runtime::interfaces::ui::UiSession;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::InlineHandle;
@@ -48,13 +45,12 @@ use crate::agent::runloop::unified::run_loop_context::AutoPermissionRuntimeConte
 use crate::agent::runloop::unified::state::SessionStats;
 
 use super::state::CtrlCState;
+use crate::agent::runloop::unified::turn::utils::render_hook_messages;
 use approval_cache::{
     cache_key, canonical_run_directory, permanent_web_fetch_cache_keys, record_approval_blocking,
     session_approval_cache_keys,
 };
 use approval_persistence::{persist_shell_approval_prefix_rule, persisted_shell_approval};
-use approval_policy::{approval_policy_rejects_prompt, build_tool_risk_context};
-use hook_messages::render_hook_messages;
 use permission_events::{emit_permission_requested, emit_permission_resolved};
 use permission_prompt::{
     extract_shell_approval_command_words, extract_shell_command_text, extract_shell_permission_scope_signature,
@@ -208,13 +204,11 @@ pub(crate) struct ToolPermissionsContext<'a, S: UiSession + ?Sized> {
     pub ctrl_c_state: &'a Arc<CtrlCState>,
     pub ctrl_c_notify: &'a Arc<Notify>,
     pub hooks: Option<&'a LifecycleHookEngine>,
-    pub justification: Option<&'a vtcode_core::tools::ToolJustification>,
     pub approval_recorder: Option<&'a vtcode_core::tools::ApprovalRecorder>,
-    pub decision_ledger: Option<&'a Arc<RwLock<vtcode_core::core::decision_tracker::DecisionTracker>>>,
     pub tool_permission_cache: Option<&'a Arc<RwLock<ToolPermissionCache>>>,
     pub permissions_state: Option<&'a Arc<RwLock<PermissionsConfig>>>,
     pub active_agent_permissions: Option<&'a vtcode_config::core::permissions::AgentPermissionsConfig>,
-    pub approval_policy: AskForApproval,
+    pub approval_prompts: ApprovalPrompts,
     pub skip_confirmations: bool,
     pub permissions_config: Option<&'a PermissionsConfig>,
     pub auto_permission_runtime: Option<AutoPermissionRuntimeContext<'a>>,
@@ -256,69 +250,43 @@ pub(crate) enum PreToolHookPhaseResult {
     },
 }
 
-/// Run the PreToolUse hook phase, surfacing Deny decisions explicitly so
-/// callers can refuse the tool call.
-pub(crate) async fn run_pre_tool_hook_phase(
+/// Run the PreToolUse hooks. Callers do this before safety validation, so the
+/// gateway and [`ensure_tool_permission_with_call_id`] both see the rewritten
+/// arguments and every hook runs once per call.
+pub(crate) async fn run_pre_tool_hooks(
     hooks: Option<&LifecycleHookEngine>,
     renderer: &mut AnsiRenderer,
     tool_name: &str,
-    tool_args: Option<&Value>,
+    tool_args: &Value,
     tool_call_id: Option<&str>,
-) -> Result<PreToolHookPhaseResult> {
-    let mut rewritten: Option<Value> = None;
-    let mut requires_prompt = false;
-    if let Some(hooks) = hooks {
-        match hooks.run_pre_tool_use(tool_name, tool_args, tool_call_id).await {
-            Ok(outcome) => {
-                render_hook_messages(renderer, &outcome.messages)?;
-                rewritten = outcome.updated_input;
-                match outcome.decision {
-                    PreToolHookDecision::Allow => {}
-                    PreToolHookDecision::Deny => return Ok(PreToolHookPhaseResult::Deny),
-                    PreToolHookDecision::Ask => requires_prompt = true,
-                    PreToolHookDecision::Continue => {}
-                }
-            }
-            Err(err) => {
-                renderer.line(MessageStyle::Error, &format!("Failed to run pre-tool hooks: {err}"))?;
-            }
-        }
+) -> PreToolHookPhaseResult {
+    let Some(hooks) = hooks else {
+        return PreToolHookPhaseResult::Proceed { rewritten_args: None, requires_prompt: false };
+    };
+    let outcome = hooks.run_pre_tool_use(tool_name, Some(tool_args), tool_call_id).await;
+    render_hook_messages(renderer, &outcome.messages);
+    match outcome.decision {
+        PreToolHookDecision::Deny => PreToolHookPhaseResult::Deny,
+        decision => PreToolHookPhaseResult::Proceed {
+            rewritten_args: outcome.updated_input,
+            requires_prompt: matches!(decision, PreToolHookDecision::Ask),
+        },
     }
-    Ok(PreToolHookPhaseResult::Proceed { rewritten_args: rewritten, requires_prompt })
-}
-
-/// Run the PreToolUse hook phase and return the phase result for
-/// [`ensure_tool_permission_with_call_id`]. The tool pipeline calls this
-/// before safety validation so the gateway evaluates rewritten arguments,
-/// then forwards the result into the permission flow.
-pub(crate) async fn pipeline_pre_tool_hooks(
-    hooks: Option<&LifecycleHookEngine>,
-    renderer: &mut AnsiRenderer,
-    tool_name: &str,
-    args_val: &Value,
-    tool_call_id: &str,
-) -> Result<Option<PreToolHookPhaseResult>> {
-    let phase = run_pre_tool_hook_phase(hooks, renderer, tool_name, Some(args_val), Some(tool_call_id)).await?;
-    Ok(Some(phase))
 }
 
 /// Runs the full permission flow for a tool call.
 ///
-/// `pipeline_pre_tool_hook_result` carries the PreToolUse hook phase result
-/// when the caller (the tool pipeline) already ran it before safety
-/// validation, so hooks see exactly one invocation per call and the safety
-/// gateway evaluates the rewritten arguments. Pass `None` when the caller has
-/// not run the hook phase.
+/// `tool_args` are the arguments after [`run_pre_tool_hooks`], and
+/// `hook_requires_prompt` tells whether one of those hooks asked for a prompt.
 pub(crate) async fn ensure_tool_permission_with_call_id<S: UiSession + ?Sized>(
     ctx: ToolPermissionsContext<'_, S>,
     tool_name: &str,
     tool_args: Option<&Value>,
     tool_call_id: Option<&str>,
-    pipeline_pre_tool_hook_result: Option<PreToolHookPhaseResult>,
+    hook_requires_prompt: bool,
 ) -> Result<ToolPermissionFlow> {
     let tool_registry = ctx.tool_registry;
-    let flow =
-        resolve_tool_permission_flow(ctx, tool_name, tool_args, tool_call_id, pipeline_pre_tool_hook_result).await;
+    let flow = resolve_tool_permission_flow(ctx, tool_name, tool_args, tool_call_id, hook_requires_prompt).await;
     // Only an approved call may leave a `load_skill` content pin behind.
     if tool_name == tools::LOAD_SKILL && !matches!(flow, Ok(ToolPermissionFlow::Approved { .. })) {
         tool_registry.clear_skill_approval();

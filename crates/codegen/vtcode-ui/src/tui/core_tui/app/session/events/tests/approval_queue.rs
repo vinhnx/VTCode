@@ -13,17 +13,12 @@ fn approval_item(title: &str, selection: InlineListSelection) -> InlineListItem 
 fn show_approval_modal(session: &mut Session) {
     session.show_transient(TransientRequest::List(ListOverlayRequest {
         title: "Command approval".to_string(),
-        lines: Vec::new(),
-        footer_hint: None,
         items: vec![
             approval_item("Approve once", InlineListSelection::ToolApproval(true)),
             approval_item("Deny", InlineListSelection::ToolApproval(false)),
         ],
         selected: Some(InlineListSelection::ToolApproval(true)),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     }));
 }
 
@@ -63,17 +58,15 @@ fn blocking_overlay_preserves_queued_overlays() {
     session.show_transient(modal("Active"));
     // A core-level request queues behind the active overlay. Its caller is
     // waiting on that prompt and must not be stranded by the replacement.
-    session.core.show_overlay(crate::tui::core_tui::types::OverlayRequest::Modal(
-        crate::tui::core_tui::types::ModalOverlayRequest {
-            title: "Queued".to_string(),
-            lines: Vec::new(),
-            secure_prompt: None,
-            is_help_modal: false,
-        },
-    ));
+    session.core.show_overlay(crate::tui::core_tui::types::ModalOverlayRequest {
+        title: "Queued".to_string(),
+        lines: Vec::new(),
+        secure_prompt: None,
+        is_help_modal: false,
+    });
     session.show_transient(modal("Blocking"));
 
-    let title = |session: &Session| session.modal_state().map(|modal| modal.title.clone()).unwrap_or_default();
+    let title = |session: &Session| session.modal_state().map_or_default(|modal| modal.title.clone());
     assert_eq!(title(&session), "Blocking");
 
     session.handle_command(InlineCommand::CloseTransient);
@@ -88,7 +81,7 @@ fn help_modal_queues_behind_an_active_prompt() {
     show_approval_modal(&mut session);
     session.show_help_modal();
 
-    let title = |session: &Session| session.modal_state().map(|modal| modal.title.clone()).unwrap_or_default();
+    let title = |session: &Session| session.modal_state().map_or_default(|modal| modal.title.clone());
     assert_eq!(title(&session), "Command approval", "help must not replace the approval prompt");
 
     session.handle_command(InlineCommand::CloseTransient);
@@ -107,7 +100,7 @@ fn a_text_modal_queues_behind_a_prompt_that_awaits_an_answer() {
         is_help_modal: false,
     }));
 
-    let title = |session: &Session| session.modal_state().map(|modal| modal.title.clone()).unwrap_or_default();
+    let title = |session: &Session| session.modal_state().map_or_default(|modal| modal.title.clone());
     assert_eq!(title(&session), "Command approval");
     session.handle_command(InlineCommand::CloseTransient);
     assert_eq!(title(&session), "Preview");
@@ -130,7 +123,7 @@ fn approval_prompt_replaces_a_stale_overlay() {
 
     show_approval_modal(&mut session);
 
-    let visible = session.modal_state().map(|modal| modal.title.clone()).unwrap_or_default();
+    let visible = session.modal_state().map_or_default(|modal| modal.title.clone());
     assert_eq!(
         visible, "Command approval",
         "permission overlay must be the visible modal, not a stale overlay ({visible})"
@@ -141,7 +134,7 @@ fn approval_prompt_replaces_a_stale_overlay() {
     let selection = session
         .modal_state()
         .and_then(|modal| modal.list.as_ref())
-        .and_then(|list| list.current_selection());
+        .and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::ToolApproval(true)));
 }
 

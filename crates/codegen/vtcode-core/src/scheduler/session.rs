@@ -46,21 +46,23 @@ pub struct SessionScheduler {
 
 impl SessionScheduler {
     #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { tasks: BTreeMap::new() }
     }
 
     #[must_use]
-    pub fn len(&self) -> usize {
+    #[cfg(test)]
+    pub(crate) fn len(&self) -> usize {
         self.tasks.len()
     }
 
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
         self.tasks.is_empty()
     }
 
-    pub fn create_prompt_task(
+    pub(crate) fn create_prompt_task(
         &mut self,
         name: Option<String>,
         prompt: String,
@@ -78,7 +80,7 @@ impl SessionScheduler {
             None,
             created_at,
             expires_at,
-        )?;
+        );
         let runtime = initialize_runtime_state(&definition)?;
         let record = ScheduledTaskRecord { definition: definition.clone(), runtime };
         let summary = record.summary();
@@ -86,11 +88,11 @@ impl SessionScheduler {
         Ok(summary)
     }
 
-    pub fn list(&self) -> Vec<ScheduledTaskSummary> {
+    pub(crate) fn list(&self) -> Vec<ScheduledTaskSummary> {
         self.tasks.values().map(ScheduledTaskRecord::summary).collect()
     }
 
-    pub fn delete(&mut self, query: &str) -> Option<ScheduledTaskSummary> {
+    pub(crate) fn delete(&mut self, query: &str) -> Option<ScheduledTaskSummary> {
         let query = query.trim();
         if query.is_empty() {
             return None;
@@ -111,7 +113,7 @@ impl SessionScheduler {
         self.tasks.remove(&key).map(|record| record.summary())
     }
 
-    pub fn collect_due_prompts(&mut self, now: DateTime<Utc>) -> Result<Vec<DueSessionPrompt>> {
+    pub(crate) fn collect_due_prompts(&mut self, now: DateTime<Utc>) -> Result<Vec<DueSessionPrompt>> {
         let mut due = Vec::new();
         let mut completed = Vec::new();
         for record in self.tasks.values_mut() {
@@ -165,7 +167,7 @@ pub struct ScheduleCreateInput {
 }
 
 impl ScheduleCreateInput {
-    pub fn build_definition(
+    pub(crate) fn build_definition(
         self,
         now: DateTime<Local>,
         default_workspace: Option<PathBuf>,
@@ -214,7 +216,7 @@ impl ScheduleCreateInput {
             bail!("Prompt task workspace does not exist or is not a directory: {}", workspace.display());
         }
 
-        ScheduledTaskDefinition::new(self.name, schedule, action, workspace, now.with_timezone(&Utc), None)
+        Ok(ScheduledTaskDefinition::new(self.name, schedule, action, workspace, now.with_timezone(&Utc), None))
     }
 }
 
@@ -240,7 +242,7 @@ fn expand_scheduled_workspace_home(path: &Path, home_dir: Option<&Path>) -> Path
     };
 
     if raw == "~" {
-        return home_dir.map(Path::to_path_buf).unwrap_or_else(|| path.to_path_buf());
+        return home_dir.map_or_else(|| path.to_path_buf(), Path::to_path_buf);
     }
 
     if let Some(rest) = raw.strip_prefix("~/")
@@ -264,11 +266,10 @@ pub fn parse_session_language_command(input: &str, now: DateTime<Local>) -> Opti
     }
 
     if let Some(captures) = REMIND_AT_RE.captures(trimmed) {
-        let when = captures.name("when").map(|value| value.as_str()).unwrap_or_default();
+        let when = captures.name("when").map_or_default(|value| value.as_str());
         let prompt = captures
             .name("prompt")
-            .map(|value| value.as_str().trim().to_string())
-            .unwrap_or_default();
+            .map_or_default(|value| value.as_str().trim().to_string());
         return Some(
             parse_local_datetime(when, now)
                 .map(|run_at| SessionLanguageCommand::CreateOneShotPrompt { prompt, run_at }),
@@ -312,61 +313,6 @@ fn strip_cancel_prefix(trimmed: &str) -> Option<&str> {
     } else {
         None
     }
-}
-
-pub fn parse_schedule_create_args(args: &str) -> Result<ScheduleCreateInput> {
-    let tokens = shell_words::split(args).with_context(|| format!("Failed to parse arguments: {args}"))?;
-    parse_schedule_create_tokens(&tokens)
-}
-
-pub fn parse_schedule_create_tokens(tokens: &[String]) -> Result<ScheduleCreateInput> {
-    let mut name = None;
-    let mut prompt = None;
-    let mut reminder = None;
-    let mut every = None;
-    let mut cron = None;
-    let mut at = None;
-    let mut workspace = None;
-    let mut index = 0usize;
-
-    while index < tokens.len() {
-        let token = &tokens[index];
-        let (flag, inline_value) = if let Some((left, right)) = token.split_once('=') {
-            (left, Some(right.to_string()))
-        } else {
-            (token.as_str(), None)
-        };
-
-        let take_value = |idx: &mut usize| -> Result<String> {
-            if let Some(value) = inline_value.clone() {
-                return Ok(value);
-            }
-            let Some(value) = tokens.get(*idx + 1) else {
-                bail!("Missing value for {flag}");
-            };
-            *idx += 1;
-            Ok(value.clone())
-        };
-
-        match flag {
-            "--name" => name = Some(take_value(&mut index)?),
-            "--prompt" => prompt = Some(take_value(&mut index)?),
-            "--reminder" => reminder = Some(take_value(&mut index)?),
-            "--every" => every = Some(take_value(&mut index)?),
-            "--cron" => cron = Some(take_value(&mut index)?),
-            "--at" => at = Some(take_value(&mut index)?),
-            "--workspace" => workspace = Some(PathBuf::from(take_value(&mut index)?)),
-            "--help" | "help" => {
-                bail!(
-                    "Usage: /schedule create --prompt <text>|--reminder <text> --every <dur>|--cron <expr>|--at <time> [--name <label>] [--workspace <path>]"
-                );
-            }
-            _ => bail!("Unknown option: {token}"),
-        }
-        index += 1;
-    }
-
-    Ok(ScheduleCreateInput { name, prompt, reminder, every, cron, at, workspace })
 }
 
 pub fn parse_local_datetime(raw: &str, now: DateTime<Local>) -> Result<DateTime<Utc>> {

@@ -18,6 +18,7 @@ TERMINAL = re.compile(r"\b(?:eprintln!|println!|styled_eprintln!|styled_println!
 
 # Reviewed failure-like Info contexts. New candidates require an explicit rationale.
 INFO_CONTEXT_REVIEWS = {
+    "src/agent/runloop/unified/turn/session_loop_runner/orchestration/session_iteration/outcome.rs": "Status of verification recovery that was queued successfully; turns that stay blocked take the other branches.",
     "crates/codegen/vtcode-tui-runtime/src/terminal_setup/wizard.rs": "Positive operation progress or instructions; adjacent failure branches use Error/Warning canonical adapters.",
     "crates/codegen/vtcode-tui-runtime/src/utils/ansi/output.rs": "Info reference is presentation/style selection; actual failure messages use canonical Error/Warning or explicit Diagnostic payloads.",
     "src/agent/runloop/model_picker/state_machine.rs": "Positive operation progress or instructions; adjacent failure branches use Error/Warning canonical adapters.",
@@ -25,6 +26,7 @@ INFO_CONTEXT_REVIEWS = {
     "src/agent/runloop/slash_commands/rendering.rs": "Positive operation progress or instructions; adjacent failure branches use Error/Warning canonical adapters.",
     "src/agent/runloop/unified/diagnostics.rs": "User-requested status/configuration/results/help, including negative counts or disabled capabilities; actual operation failures use separate canonical diagnostics.",
     "src/agent/runloop/unified/inline_events/context.rs": "Positive operation progress or instructions; adjacent failure branches use Error/Warning canonical adapters.",
+    "src/agent/runloop/unified/inline_events/events.rs": "Confirms input delivered to an exec session; the adjacent failure branch uses Error.",
     "src/agent/runloop/unified/inline_events/exec_session_actions.rs": "Confirms a stop or unfocus the user asked for; a failed action returns through render_error.",
     "src/agent/runloop/unified/mcp_support.rs": "User-requested status/configuration/results/help, including negative counts or disabled capabilities; actual operation failures use separate canonical diagnostics.",
     "src/agent/runloop/unified/mcp_support_overview.rs": "User-requested status/configuration/results/help, including negative counts or disabled capabilities; actual operation failures use separate canonical diagnostics.",

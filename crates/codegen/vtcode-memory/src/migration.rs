@@ -242,8 +242,7 @@ fn migrated_manifest(session_id: &str, source: &Path, status: &str) -> SessionMa
         .metadata()
         .ok()
         .and_then(|m| m.modified().ok())
-        .map(|t| chrono::DateTime::<Utc>::from(t).to_rfc3339())
-        .unwrap_or_else(|| Utc::now().to_rfc3339());
+        .map_or_else(|| Utc::now().to_rfc3339(), |t| chrono::DateTime::<Utc>::from(t).to_rfc3339());
     let mut manifest = SessionManifest::new(session_id);
     manifest.created_at = ts.clone();
     manifest.updated_at = ts;

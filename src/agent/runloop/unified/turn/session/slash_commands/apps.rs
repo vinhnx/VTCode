@@ -1,5 +1,6 @@
 use crate::agent::runloop::ui_list;
 use crate::agent::runloop::ui_list::Tone;
+use crate::agent::runloop::unified::turn::session::ask::TextQuestion;
 use std::path::Path;
 
 use anyhow::Result;
@@ -7,26 +8,24 @@ use vtcode_commons::resolve_editor_target;
 use vtcode_core::config::EditorToolConfig;
 use vtcode_core::config::loader::ConfigManager;
 use vtcode_tui_runtime::terminal_setup::terminal_app::{EditorLaunchConfig, TerminalAppLauncher};
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
+use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{
-    InlineListItem, InlineListSelection, ListOverlayRequest, TransientRequest, TransientSubmission, WizardModalMode,
-    WizardStep,
+    InlineListItem, InlineListSelection, ListOverlayRequest, TransientRequest, TransientSubmission, WizardStep,
 };
 
 use vtcode_core::hooks::SessionEndReason;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use crate::agent::runloop::unified::external_editor::run_blocking_with_event_loop_suspended;
 use crate::agent::runloop::unified::external_url_guard::{
     ExternalUrlGuardContext, ExternalUrlOpenOutcome, request_external_url_open,
 };
 use crate::agent::runloop::unified::overlay_prompt::{OverlayWaitOutcome, show_overlay_and_wait};
-use crate::agent::runloop::unified::palettes::{ActivePalette, refresh_runtime_config_from_manager};
+use crate::agent::runloop::unified::palettes::{ActivePalette, refresh_runtime_config};
 use crate::agent::runloop::unified::settings_interactive::{
     create_settings_palette_state, resolve_settings_view_path, show_settings_palette,
 };
 use crate::agent::runloop::unified::url_guard::open_external_url;
-use crate::agent::runloop::unified::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
 
 const DOCS_URL: &str = "https://deepwiki.com/vinhnx/vtcode";
 const FEEDBACK_URL: &str = "https://github.com/vinhnx/VTCode/issues/new/choose";
@@ -38,123 +37,63 @@ const EDITOR_ENABLED_ID: &str = "tools_editor_enabled";
 const EDITOR_PRESET_ID: &str = "tools_editor_preset";
 const EDITOR_SUSPEND_ID: &str = "tools_editor_suspend";
 const EDITOR_FOLLOW_UP_ID: &str = "tools_editor_follow_up";
-const EDITOR_CUSTOM_COMMAND_ID: &str = "tools_editor_custom_command";
 const WORKFLOW_ENABLED: &str = "enabled";
 const WORKFLOW_DISABLED: &str = "disabled";
 const WORKFLOW_DONE: &str = "done";
 const WORKFLOW_FILE_OPENER: &str = "file_opener";
 
-pub(crate) async fn handle_new_session(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    ctx.renderer.line(MessageStyle::Info, "Starting new session...")?;
+pub(crate) async fn handle_new_session(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    s.renderer.line(MessageStyle::Info, "Starting new session...")?;
     // Instant feedback before the teardown + re-bootstrap gap: the fresh
     // prompt can take seconds to rebuild (registry + hydrate + MCP), so
     // paint the transition state now. Otherwise `/new` looks untriggered
     // while the old transcript sits frozen through teardown.
-    ctx.handle
+    s.handle
         .set_activity_state(vtcode_commons::ui_protocol::ActivityState::PreparingFreshExecutionThread);
-    ctx.handle.force_redraw();
+    s.handle.force_redraw();
     Ok(SlashCommandControl::BreakWithReason(SessionEndReason::NewSession))
 }
 
-/// Headless browser open for an explicitly typed command: there is no surface to
-/// confirm on, and waiting on the guard modal would wedge the turn until
-/// cancel. The slash command itself is the user intent, so open directly and
-/// report the outcome as text.
-fn report_direct_url_open(renderer: &mut AnsiRenderer, url: &str, opened: &str) -> Result<()> {
-    match open_external_url(url) {
-        Ok(()) => {
-            renderer.line(MessageStyle::Info, &format!("{opened}: {url}"))?;
-        }
-        Err(err) => {
-            renderer.line(MessageStyle::Error, &format!("Failed to open browser: {err}"))?;
-            renderer.line(MessageStyle::Info, &format!("Please visit: {url}"))?;
-        }
-    }
-    renderer.line_if_not_empty(MessageStyle::Output)?;
-    Ok(())
+pub(crate) async fn handle_open_docs(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    open_link(s, DOCS_URL, "Opening documentation in browser", "documentation").await
 }
 
-pub(crate) async fn handle_open_docs(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        report_direct_url_open(ctx.renderer, DOCS_URL, "Opening documentation in browser")?;
-        return Ok(SlashCommandControl::Continue);
-    }
-    match request_external_url_open(
-        ExternalUrlGuardContext::new(ctx.handle, ctx.session, ctx.ctrl_c_state, ctx.ctrl_c_notify),
-        DOCS_URL,
+pub(crate) async fn handle_open_feedback(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    open_link(s, FEEDBACK_URL, "Opening a new GitHub issue", "feedback").await
+}
+
+async fn open_link(s: &mut Session<'_>, url: &str, opening: &str, name: &str) -> Result<SlashCommandControl> {
+    let outcome = request_external_url_open(
+        ExternalUrlGuardContext::new(&s.handle, &mut s.session, &s.ctrl_c_state, &s.ctrl_c_notify),
+        url,
     )
-    .await?
-    {
-        ExternalUrlOpenOutcome::Opened => {
-            ctx.renderer
-                .line(MessageStyle::Info, &format!("Opening documentation in browser: {DOCS_URL}"))?;
-        }
+    .await?;
+    match outcome {
+        ExternalUrlOpenOutcome::Opened => s.renderer.line(MessageStyle::Info, &format!("{opening}: {url}"))?,
         ExternalUrlOpenOutcome::OpenFailed(err) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, &format!("Failed to open browser: {err}"))?;
-            ctx.renderer.line(MessageStyle::Info, &format!("Please visit: {DOCS_URL}"))?;
+            s.renderer.line(MessageStyle::Info, &format!("Please visit: {url}"))?;
         }
-        ExternalUrlOpenOutcome::Cancelled => {
-            ctx.renderer.line(MessageStyle::Info, "Cancelled opening documentation link.")?;
-        }
+        ExternalUrlOpenOutcome::Cancelled => s
+            .renderer
+            .line(MessageStyle::Info, &format!("Cancelled opening the {name} link."))?,
         ExternalUrlOpenOutcome::Exit => {
             return Ok(SlashCommandControl::BreakWithReason(SessionEndReason::Exit));
         }
-        ExternalUrlOpenOutcome::Unsupported => {
-            ctx.renderer
-                .line(MessageStyle::Error, "Blocked unsupported documentation link target.")?;
-        }
+        ExternalUrlOpenOutcome::Unsupported => s
+            .renderer
+            .line(MessageStyle::Error, &format!("Blocked unsupported {name} link target."))?,
     }
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_open_feedback(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        report_direct_url_open(ctx.renderer, FEEDBACK_URL, "Opening a new GitHub issue")?;
-        return Ok(SlashCommandControl::Continue);
-    }
-    match request_external_url_open(
-        ExternalUrlGuardContext::new(ctx.handle, ctx.session, ctx.ctrl_c_state, ctx.ctrl_c_notify),
-        FEEDBACK_URL,
-    )
-    .await?
-    {
-        ExternalUrlOpenOutcome::Opened => {
-            ctx.renderer
-                .line(MessageStyle::Info, &format!("Opening a new GitHub issue: {FEEDBACK_URL}"))?;
-        }
-        ExternalUrlOpenOutcome::OpenFailed(err) => {
-            ctx.renderer
-                .line(MessageStyle::Error, &format!("Failed to open browser: {err}"))?;
-            ctx.renderer
-                .line(MessageStyle::Info, &format!("Please visit: {FEEDBACK_URL}"))?;
-        }
-        ExternalUrlOpenOutcome::Cancelled => {
-            ctx.renderer.line(MessageStyle::Info, "Cancelled opening the feedback link.")?;
-        }
-        ExternalUrlOpenOutcome::Exit => {
-            return Ok(SlashCommandControl::BreakWithReason(SessionEndReason::Exit));
-        }
-        ExternalUrlOpenOutcome::Unsupported => {
-            ctx.renderer
-                .line(MessageStyle::Error, "Blocked unsupported feedback link target.")?;
-        }
-    }
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
-    Ok(SlashCommandControl::Continue)
-}
-
-pub(crate) async fn handle_open_donate_links(ctx: SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    // Two link targets and no picker: print both instead of opening either
-    // unprompted or wedging the turn on a selection modal.
-    if !ctx.renderer.supports_inline_ui() {
-        ctx.renderer.line(MessageStyle::Info, "Support VT Code in your browser:")?;
-        ctx.renderer.line(MessageStyle::Output, &format!("Coffee: {DONATE_URL}"))?;
-        ctx.renderer.line(MessageStyle::Output, &format!("Project: {PROJECT_URL}"))?;
-        ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
-        return Ok(SlashCommandControl::Continue);
-    }
+pub(crate) async fn handle_open_donate_links(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    s.renderer.line(
+        MessageStyle::Info,
+        "I build VT Code in my spare time. It supports open-weight models and will stay open source, no matter what. If it has saved you some time, you can buy me a coffee:",
+    )?;
     let request = TransientRequest::List(ListOverlayRequest {
         title: "Support VT Code".to_string(),
         lines: vec![
@@ -180,14 +119,11 @@ pub(crate) async fn handle_open_donate_links(ctx: SlashCommandContext<'_>) -> Re
             ),
         ],
         selected: Some(InlineListSelection::ConfigAction(DONATE_URL.to_string())),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     });
 
     let outcome =
-        show_overlay_and_wait(ctx.handle, ctx.session, request, ctx.ctrl_c_state, ctx.ctrl_c_notify, |submission| {
+        show_overlay_and_wait(&s.handle, &mut s.session, request, &s.ctrl_c_state, &s.ctrl_c_notify, |submission| {
             match submission {
                 TransientSubmission::Selection(InlineListSelection::ConfigAction(url))
                     if url == DONATE_URL || url == PROJECT_URL =>
@@ -199,13 +135,13 @@ pub(crate) async fn handle_open_donate_links(ctx: SlashCommandContext<'_>) -> Re
         })
         .await?;
 
-    ctx.handle.close_modal();
-    ctx.handle.force_redraw();
+    s.handle.close_modal();
+    s.handle.force_redraw();
 
     match outcome {
         OverlayWaitOutcome::Submitted(url) => match open_external_url(&url) {
-            Ok(()) => ctx.renderer.line(MessageStyle::Info, &format!("Opening browser: {url}"))?,
-            Err(err) => ctx
+            Ok(()) => s.renderer.line(MessageStyle::Info, &format!("Opening browser: {url}"))?,
+            Err(err) => s
                 .renderer
                 .line(MessageStyle::Error, &format!("Failed to open browser: {err}"))?,
         },
@@ -213,49 +149,42 @@ pub(crate) async fn handle_open_donate_links(ctx: SlashCommandContext<'_>) -> Re
             return Ok(SlashCommandControl::BreakWithReason(SessionEndReason::Exit));
         }
         OverlayWaitOutcome::Cancelled | OverlayWaitOutcome::Interrupted | OverlayWaitOutcome::Deferred => {
-            ctx.renderer.line(MessageStyle::Info, "Cancelled opening support link.")?;
+            s.renderer.line(MessageStyle::Info, "Cancelled opening support link.")?;
         }
     }
 
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_launch_editor(
-    ctx: SlashCommandContext<'_>,
-    file: Option<String>,
-) -> Result<SlashCommandControl> {
-    let mut ctx = ctx;
-    launch_editor_from_context(&mut ctx, file).await
+pub(crate) async fn handle_launch_editor(s: &mut Session<'_>, file: Option<String>) -> Result<SlashCommandControl> {
+    launch_editor_from_context(s, file).await
 }
 
 pub(crate) async fn launch_editor_from_context(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     file: Option<String>,
 ) -> Result<SlashCommandControl> {
-    let launcher = TerminalAppLauncher::new(ctx.config.workspace.clone());
-    let editor_config = ctx
-        .vt_cfg
-        .as_ref()
-        .map(|config| config.tools.editor.clone())
-        .unwrap_or_default();
+    let launcher = TerminalAppLauncher::new(s.config.workspace.clone());
+    let editor_config = s.vt_cfg.as_ref().map_or_default(|config| config.tools.editor.clone());
     if !editor_config.enabled {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Warning, "External editor is disabled (`tools.editor.enabled = false`).")?;
-        ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+        s.renderer.line_if_not_empty(MessageStyle::Output)?;
         return Ok(SlashCommandControl::Continue);
     }
 
     let file_target = match file.as_deref() {
-        Some(value) => match resolve_editor_target(value, &ctx.config.workspace) {
-            Some(target) => Some(target),
-            None => {
-                ctx.renderer
+        Some(value) => {
+            if let Some(target) = resolve_editor_target(value, &s.config.workspace) {
+                Some(target)
+            } else {
+                s.renderer
                     .line(MessageStyle::Error, &format!("Invalid file target for editor: {value}"))?;
-                ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+                s.renderer.line_if_not_empty(MessageStyle::Output)?;
                 return Ok(SlashCommandControl::Continue);
             }
-        },
+        }
         None => None,
     };
 
@@ -264,7 +193,7 @@ pub(crate) async fn launch_editor_from_context(
     let is_transient_open = opening_existing_file && !wait_for_editor;
 
     if !is_transient_open {
-        ctx.renderer.line(
+        s.renderer.line(
             MessageStyle::Info,
             if opening_existing_file {
                 "Launching editor, with the existing file, close the tab or editor to continue on the VT Code session..."
@@ -277,54 +206,39 @@ pub(crate) async fn launch_editor_from_context(
     let launch_config = launch_config_from_settings(&editor_config, wait_for_editor);
 
     let launch_result =
-        run_blocking_with_event_loop_suspended(ctx.handle, editor_config.suspend_tui && wait_for_editor, move || {
+        run_blocking_with_event_loop_suspended(&s.handle, editor_config.suspend_tui && wait_for_editor, move || {
             launcher.launch_editor_target_with_config(file_target, launch_config)
         })
         .await;
 
     if launch_result.is_ok() && is_transient_open {
-        ctx.handle.force_redraw();
+        s.handle.force_redraw();
         return Ok(SlashCommandControl::Continue);
     }
 
     let (message_style, message) = match launch_result {
         Ok(Some(edited_content)) => {
-            ctx.handle.set_input(edited_content);
+            s.handle.set_input(edited_content);
             (MessageStyle::Info, "Editor closed. Input updated with edited content.".to_owned())
         }
         Ok(None) => (MessageStyle::Info, "Editor closed.".to_owned()),
         Err(err) => (MessageStyle::Error, format!("Failed to launch editor: {err}")),
     };
 
-    ctx.handle.force_redraw();
-    ctx.renderer.line(message_style, &message)?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.handle.force_redraw();
+    s.renderer.line(message_style, &message)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(SlashCommandControl::Continue)
 }
 
-pub(crate) async fn handle_configure_editor(ctx: &mut SlashCommandContext<'_>) -> Result<SlashCommandControl> {
-    let editor_config = ctx
-        .vt_cfg
-        .as_ref()
-        .map(|config| config.tools.editor.clone())
-        .unwrap_or_default();
+pub(crate) async fn handle_configure_editor(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    let editor_config = s.vt_cfg.as_ref().map_or_default(|config| config.tools.editor.clone());
     let current_preset = EditorPreset::from_saved(&editor_config.preferred_editor);
 
     let steps = build_editor_config_steps(&editor_config, current_preset);
-    let outcome = show_wizard_modal_and_wait(
-        ctx.handle,
-        ctx.session,
-        EXTERNAL_EDITOR_TITLE.to_string(),
-        steps,
-        0,
-        None,
-        WizardModalMode::MultiStep,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
-    )
-    .await?;
+    let outcome = s.ask(EXTERNAL_EDITOR_TITLE, steps).await?;
 
-    let WizardModalOutcome::Submitted(selections) = outcome else {
+    let Some(selections) = outcome else {
         return Ok(SlashCommandControl::Continue);
     };
     let Some(mut choices) = parse_editor_workflow_answers(&selections) else {
@@ -332,7 +246,7 @@ pub(crate) async fn handle_configure_editor(ctx: &mut SlashCommandContext<'_>) -
     };
 
     if choices.preset == EditorPreset::Custom {
-        let custom_command = prompt_for_custom_editor_command(ctx, &editor_config).await?;
+        let custom_command = prompt_for_custom_editor_command(s, &editor_config).await?;
         let Some(custom_command) = custom_command else {
             return Ok(SlashCommandControl::Continue);
         };
@@ -340,32 +254,23 @@ pub(crate) async fn handle_configure_editor(ctx: &mut SlashCommandContext<'_>) -
     }
 
     let open_file_opener_settings = choices.open_file_opener_settings;
-    persist_editor_workflow_choices(&ctx.config.workspace, choices)?;
-    refresh_runtime_config_from_manager(
-        ctx.renderer,
-        ctx.handle,
-        ctx.config,
-        ctx.vt_cfg,
-        ctx.provider_client.as_ref(),
-        ctx.session_bootstrap,
-        ctx.full_auto,
-    )
-    .await?;
+    persist_editor_workflow_choices(&s.config.workspace, choices)?;
+    refresh_runtime_config(s).await?;
 
-    ctx.renderer.line(MessageStyle::Info, "Saved external editor settings.")?;
-    ctx.renderer.line(
+    s.renderer.line(MessageStyle::Info, "Saved external editor settings.")?;
+    s.renderer.line(
         MessageStyle::Output,
         "Use `/config file_opener` if you also want terminal hyperlinks to target a specific editor URI scheme.",
     )?;
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
 
     if open_file_opener_settings {
-        let workspace_path = ctx.config.workspace.clone();
-        let vt_snapshot = ctx.vt_cfg.clone();
+        let workspace_path = s.config.workspace.clone();
+        let vt_snapshot = s.vt_cfg.clone();
         let mut settings_state = create_settings_palette_state(&workspace_path, vt_snapshot.as_ref())?;
         settings_state.view_path = Some(resolve_settings_view_path(FILE_OPENER_SETTINGS_PATH));
-        if show_settings_palette(ctx.renderer, &settings_state, None)? {
-            *ctx.palette_state = Some(ActivePalette::Settings { state: Box::new(settings_state), esc_armed: false });
+        if show_settings_palette(&mut s.renderer, &settings_state, None)? {
+            s.palette_state = Some(ActivePalette::Settings { state: Box::new(settings_state), esc_armed: false });
         }
     }
 
@@ -480,16 +385,7 @@ impl EditorPreset {
     }
 
     fn from_value(value: &str) -> Option<Self> {
-        match value {
-            "auto" => Some(Self::Auto),
-            "vscode" => Some(Self::Vscode),
-            "zed" => Some(Self::Zed),
-            "neovim" => Some(Self::Neovim),
-            "vim" => Some(Self::Vim),
-            "sublime_text" => Some(Self::SublimeText),
-            "custom" => Some(Self::Custom),
-            _ => None,
-        }
+        EDITOR_PRESET_CHOICES.iter().copied().find(|preset| preset.value() == value)
     }
 
     fn default_command(self) -> Option<&'static str> {
@@ -534,7 +430,6 @@ struct EditorWorkflowChoices {
 fn build_editor_config_steps(editor_config: &EditorToolConfig, current_preset: EditorPreset) -> Vec<WizardStep> {
     vec![
         WizardStep {
-            multi_select: false,
             title: "Enable".to_string(),
             question: format!(
                 "External editor launch is currently {}.",
@@ -554,7 +449,7 @@ fn build_editor_config_steps(editor_config: &EditorToolConfig, current_preset: E
                     WORKFLOW_DISABLED,
                 ),
             ],
-            completed: false,
+
             answer: Some(InlineListSelection::RequestUserInputAnswer {
                 question_id: EDITOR_ENABLED_ID.to_string(),
                 selected: vec![if editor_config.enabled {
@@ -564,31 +459,21 @@ fn build_editor_config_steps(editor_config: &EditorToolConfig, current_preset: E
                 }],
                 other: None,
             }),
-            allow_freeform: false,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+            ..WizardStep::default()
         },
         WizardStep {
-            multi_select: false,
             title: "Preset".to_string(),
             question: format!("Current editor preset: {}.", current_preset.label()),
             items: EDITOR_PRESET_CHOICES.into_iter().map(preset_choice_item).collect(),
-            completed: false,
+
             answer: Some(InlineListSelection::RequestUserInputAnswer {
                 question_id: EDITOR_PRESET_ID.to_string(),
                 selected: vec![current_preset.value().to_string()],
                 other: None,
             }),
-            allow_freeform: false,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+            ..WizardStep::default()
         },
         WizardStep {
-            multi_select: false,
             title: "Suspend TUI".to_string(),
             question: format!(
                 "Suspending the event loop is currently {}.",
@@ -608,7 +493,7 @@ fn build_editor_config_steps(editor_config: &EditorToolConfig, current_preset: E
                     WORKFLOW_DISABLED,
                 ),
             ],
-            completed: false,
+
             answer: Some(InlineListSelection::RequestUserInputAnswer {
                 question_id: EDITOR_SUSPEND_ID.to_string(),
                 selected: vec![if editor_config.suspend_tui {
@@ -618,14 +503,9 @@ fn build_editor_config_steps(editor_config: &EditorToolConfig, current_preset: E
                 }],
                 other: None,
             }),
-            allow_freeform: false,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+            ..WizardStep::default()
         },
         WizardStep {
-            multi_select: false,
             title: "Next".to_string(),
             question: "Do you also want to jump to terminal hyperlink settings after saving?".to_string(),
             items: vec![
@@ -642,23 +522,19 @@ fn build_editor_config_steps(editor_config: &EditorToolConfig, current_preset: E
                     WORKFLOW_FILE_OPENER,
                 ),
             ],
-            completed: false,
+
             answer: Some(InlineListSelection::RequestUserInputAnswer {
                 question_id: EDITOR_FOLLOW_UP_ID.to_string(),
                 selected: vec![WORKFLOW_DONE.to_string()],
                 other: None,
             }),
-            allow_freeform: false,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+            ..WizardStep::default()
         },
     ]
 }
 
 async fn prompt_for_custom_editor_command(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     editor_config: &EditorToolConfig,
 ) -> Result<Option<String>> {
     let placeholder = if editor_config.preferred_editor.trim().is_empty() {
@@ -666,74 +542,21 @@ async fn prompt_for_custom_editor_command(
     } else {
         editor_config.preferred_editor.clone()
     };
-    let step = build_custom_editor_command_step(placeholder);
-
-    let outcome = show_wizard_modal_and_wait(
-        ctx.handle,
-        ctx.session,
-        EXTERNAL_EDITOR_TITLE.to_string(),
-        vec![step],
-        0,
-        None,
-        WizardModalMode::MultiStep,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
-    )
-    .await?;
-
-    let (value, submitted) = match outcome {
-        WizardModalOutcome::Submitted(selections) => (
-            selections.into_iter().find_map(|selection| match selection {
-                InlineListSelection::RequestUserInputAnswer { question_id, selected, other }
-                    if question_id == EDITOR_CUSTOM_COMMAND_ID =>
-                {
-                    other
-                        .or_else(|| selected.first().cloned())
-                        .map(|value| value.trim().to_string())
-                        .filter(|value| !value.is_empty())
-                }
-                _ => None,
-            }),
-            true,
-        ),
-        WizardModalOutcome::Cancelled { .. } => (None, false),
-    };
-
-    if submitted && value.is_none() {
-        ctx.renderer
+    let command = s
+        .ask_text(TextQuestion {
+            title: EXTERNAL_EDITOR_TITLE,
+            question: "Enter the raw editor command. Include any flags you want VT Code to keep using.",
+            label: "Editor command",
+            placeholder: &placeholder,
+            default: Some(placeholder.clone()),
+        })
+        .await?;
+    if command.as_deref() == Some("") {
+        s.renderer
             .line(MessageStyle::Warning, "Custom editor command was not saved because the command was empty.")?;
+        return Ok(None);
     }
-
-    Ok(value)
-}
-
-fn build_custom_editor_command_step(placeholder: String) -> WizardStep {
-    WizardStep {
-        multi_select: false,
-        title: "Custom command".to_string(),
-        question: "Enter the raw editor command. Include any flags you want VT Code to keep using.".to_string(),
-        items: vec![
-            ui_list::action(
-                "Save command",
-                "Press Tab to type the command, then Enter to save.".to_string(),
-                None,
-                Tone::Neutral,
-                Some(InlineListSelection::RequestUserInputAnswer {
-                    question_id: EDITOR_CUSTOM_COMMAND_ID.to_string(),
-                    selected: vec![],
-                    other: Some(String::new()),
-                }),
-            )
-            .with_search_value("editor command custom raw command".to_string()),
-        ],
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some("Editor command".to_string()),
-        freeform_placeholder: Some(placeholder.clone()),
-        mask_input: false,
-        freeform_default: Some(placeholder),
-    }
+    Ok(command)
 }
 
 fn parse_editor_workflow_answers(selections: &[InlineListSelection]) -> Option<EditorWorkflowChoices> {

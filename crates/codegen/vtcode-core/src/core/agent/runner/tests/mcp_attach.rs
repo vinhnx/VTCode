@@ -5,7 +5,6 @@ use vtcode_config::mcp::{McpProviderConfig, McpStdioServerConfig, McpTransportCo
 
 use super::super::attach_mcp_client;
 use crate::config::loader::VTCodeConfig;
-use crate::core::agent::session_config::ResolvedSessionConfig;
 use crate::tools::ToolRegistry;
 
 const HEALTHY_SERVER: &str = r#"while read -r line; do
@@ -46,7 +45,7 @@ async fn a_hung_server_does_not_cost_the_run_its_healthy_mcp_tools() {
             shell_provider("healthy", HEALTHY_SERVER, None),
         ];
         let registry = ToolRegistry::new(workspace.path().to_path_buf()).await;
-        let session = ResolvedSessionConfig::from_config(config);
+        let session = config;
 
         tokio::time::timeout(Duration::from_secs(20), attach_mcp_client(&registry, &session, workspace.path()))
             .await

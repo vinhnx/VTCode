@@ -2,10 +2,7 @@
 
 use vtcode_config::core::{PromptCachingConfig, ProviderPromptCachingConfig};
 
-pub(crate) fn extract_prompt_cache_settings_default(
-    prompt_cache: Option<PromptCachingConfig>,
-    _provider_key: &str,
-) -> (bool, bool) {
+pub(crate) fn extract_prompt_cache_settings_default(prompt_cache: Option<PromptCachingConfig>) -> (bool, bool) {
     match prompt_cache {
         Some(cfg) if cfg.enabled => (true, cfg.enabled),
         _ => (false, false),

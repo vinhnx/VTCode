@@ -7,8 +7,8 @@ mod help;
 mod modal_renderer;
 
 pub(crate) use modal_renderer::modal_render_styles;
+pub(crate) use modal_renderer::render_modal;
 pub(crate) use modal_renderer::{clip_transcript_area, floating_modal_area};
-pub(crate) use modal_renderer::{render_modal, split_inline_modal_area};
 
 pub(super) fn render_message_spans(session: &Session, index: usize) -> Vec<Span<'static>> {
     let Some(line) = session.lines.get(index) else {
@@ -28,14 +28,6 @@ pub(super) fn strip_ansi_codes(text: &str) -> Cow<'_, str> {
 
 pub(super) fn render_tool_segments(session: &Session, line: &MessageLine) -> Vec<Span<'static>> {
     message_renderer::render_tool_segments(line, &session.theme)
-}
-
-#[expect(
-    dead_code,
-    reason = "Intentional compatibility, platform, test, or API-shape suppression."
-)]
-pub fn render(session: &mut Session, frame: &mut Frame<'_>) {
-    session.render(frame);
 }
 
 fn modal_list_highlight_style(session: &Session) -> Style {

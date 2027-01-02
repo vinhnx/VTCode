@@ -27,7 +27,7 @@ pub fn instruction_source_label(source: &InstructionSource) -> String {
     }
 }
 
-pub(super) fn instruction_file_label(path: &Path) -> &'static str {
+fn instruction_file_label(path: &Path) -> &'static str {
     if path
         .file_name()
         .and_then(|name| name.to_str())

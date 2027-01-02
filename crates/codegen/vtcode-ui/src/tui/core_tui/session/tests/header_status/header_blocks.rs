@@ -84,7 +84,8 @@ fn header_height_expands_when_wrapping_required() {
         ],
     }];
     session.input_manager.set_content("notes".to_string());
-    session.input_manager.set_cursor(session.input_manager.content().len());
+    let end = session.input_manager.content().len();
+    session.input_manager.set_cursor(end);
 
     let wide = session.header_height_for_width(120);
     let narrow = session.header_height_for_width(40);
@@ -100,7 +101,7 @@ fn agent_label_uses_accent_color_without_border() {
     let accent = AnsiColorEnum::Rgb(RgbColor(0x12, 0x34, 0x56));
     let theme = InlineTheme { primary: Some(accent), ..Default::default() };
 
-    let mut session = Session::new(theme, None, VIEW_ROWS);
+    let mut session = AppSession::new(theme, None, VIEW_ROWS);
     session.labels.agent = Some("Agent".to_string());
     let mut segment = make_segment("Response");
     segment.style = Arc::new(InlineTextStyle { color: Some(accent), ..InlineTextStyle::default() });

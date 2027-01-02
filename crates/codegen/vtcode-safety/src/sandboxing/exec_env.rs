@@ -3,53 +3,11 @@
 use hashbrown::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::time::Duration;
 
-use tokio_util::sync::CancellationToken;
 use vtcode_commons::spawn_program::{ChildPath, command_for_spawn};
 
-/// Mechanism to terminate an exec invocation before it finishes naturally.
-#[derive(Debug, Clone, Default)]
-pub enum ExecExpiration {
-    /// Timeout after a specified duration.
-    Timeout(Duration),
-
-    /// Use the default timeout.
-    #[default]
-    DefaultTimeout,
-
-    /// Cancel via a cancellation token.
-    Cancellation(CancellationToken),
-}
-
-impl From<Option<u64>> for ExecExpiration {
-    fn from(timeout_ms: Option<u64>) -> Self {
-        match timeout_ms {
-            Some(ms) => Self::Timeout(Duration::from_millis(ms)),
-            None => Self::DefaultTimeout,
-        }
-    }
-}
-
-impl From<u64> for ExecExpiration {
-    fn from(timeout_ms: u64) -> Self {
-        Self::Timeout(Duration::from_millis(timeout_ms))
-    }
-}
-
-impl ExecExpiration {
-    /// Get the timeout in milliseconds, if applicable.
-    pub fn timeout_ms(&self) -> Option<u64> {
-        match self {
-            Self::Timeout(d) => Some(u64::try_from(d.as_millis()).unwrap_or(u64::MAX)),
-            Self::DefaultTimeout => Some(30_000), // 30 second default
-            Self::Cancellation(_) => None,
-        }
-    }
-}
-
 /// Specification for a command to be executed.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct CommandSpec {
     /// The program to execute.
     pub(crate) program: OsString,
@@ -62,21 +20,6 @@ pub struct CommandSpec {
 
     /// Environment variables to set.
     pub(crate) env: HashMap<String, String>,
-
-    /// Expiration mechanism for the command.
-    pub(crate) expiration: ExecExpiration,
-}
-
-impl Default for CommandSpec {
-    fn default() -> Self {
-        Self {
-            program: OsString::new(),
-            args: Vec::new(),
-            cwd: PathBuf::new(),
-            env: HashMap::new(),
-            expiration: ExecExpiration::DefaultTimeout,
-        }
-    }
 }
 
 impl CommandSpec {
@@ -100,12 +43,6 @@ impl CommandSpec {
     /// Set environment variables.
     pub fn with_env(mut self, env: HashMap<String, String>) -> Self {
         self.env = env;
-        self
-    }
-
-    /// Set the expiration.
-    pub fn with_expiration(mut self, expiration: ExecExpiration) -> Self {
-        self.expiration = expiration;
         self
     }
 
@@ -133,14 +70,8 @@ pub struct ExecEnv {
     /// Environment variables.
     pub env: HashMap<String, String>,
 
-    /// Expiration mechanism.
-    pub expiration: ExecExpiration,
-
     /// Whether the sandbox is active.
     pub sandbox_active: bool,
-
-    /// Type of sandbox applied.
-    pub sandbox_type: SandboxType,
 }
 
 impl ExecEnv {
@@ -168,10 +99,10 @@ impl ExecEnv {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinuxSandboxLauncher {
     /// The helper program to execute.
-    pub program: PathBuf,
+    pub(crate) program: PathBuf,
     /// Arguments inserted before the helper-protocol flags (e.g. the
     /// `sandbox-exec` subcommand token for busybox dispatch).
-    pub prefix_args: Vec<String>,
+    pub(crate) prefix_args: Vec<String>,
 }
 
 impl LinuxSandboxLauncher {
@@ -327,15 +258,6 @@ mod tests {
         assert_eq!(spec.program, program.into_os_string());
     }
 
-    #[test]
-    fn test_exec_expiration() {
-        let timeout = ExecExpiration::Timeout(Duration::from_secs(10));
-        assert_eq!(timeout.timeout_ms(), Some(10_000));
-
-        let default = ExecExpiration::DefaultTimeout;
-        assert_eq!(default.timeout_ms(), Some(30_000));
-    }
-
     /// The child sees only the transformed environment (nothing inherited from
     /// vtcode), and a bare program is found through that environment's PATH.
     #[cfg(unix)]
@@ -354,9 +276,7 @@ mod tests {
                 ("PATH".to_string(), ".".to_string()),
                 ("ONLY_VAR".to_string(), "kept".to_string()),
             ]),
-            expiration: ExecExpiration::DefaultTimeout,
             sandbox_active: false,
-            sandbox_type: SandboxType::None,
         };
 
         let mut command = exec_env.to_command();

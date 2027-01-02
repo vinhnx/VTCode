@@ -16,10 +16,9 @@ pub fn apply_file_opener_config(file_opener: vtcode_config::FileOpener) {
 }
 
 pub(super) fn current_file_opener() -> vtcode_config::FileOpener {
-    FILE_OPENER
-        .get()
-        .map(|cell| *cell.lock().unwrap_or_else(|e| e.into_inner()))
-        .unwrap_or(vtcode_config::FileOpener::None)
+    FILE_OPENER.get().map_or(vtcode_config::FileOpener::None, |cell| {
+        *cell.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    })
 }
 
 pub(super) fn make_clickable_target(target: &str) -> Option<String> {

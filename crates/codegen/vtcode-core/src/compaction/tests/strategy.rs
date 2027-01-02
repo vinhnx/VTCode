@@ -33,7 +33,6 @@ fn signed_provider_compaction_strips_old_thinking_but_preserves_other_details() 
             "signature": "new-signature"
         }),
         &CompactionConfig::default(),
-        true,
         20_000,
     );
 
@@ -67,7 +66,6 @@ fn provider_compaction_replaces_old_provider_marker_in_continuity_tail() {
             "signature": "new-signature"
         }),
         &CompactionConfig::default(),
-        true,
         20_000,
     );
     let markers = compacted

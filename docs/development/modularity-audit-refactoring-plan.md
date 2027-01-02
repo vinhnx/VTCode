@@ -110,16 +110,8 @@ The actionable duplication is near-identical pairs (similarity ≥0.92), e.g.:
 - `append_output_item_text` — `crates/codegen/vtcode-llm/src/providers/openai/responses_api/mod.rs:228` and
   `crates/codegen/vtcode-llm/src/providers/shared/tool_output.rs:177` (0.96); a shared version already
   exists **[review]** but is private and unexported.
-- Twin event modules in `vtcode-ui`: `tui/core_tui/session/events.rs` (856 lines) vs
-  `tui/core_tui/app/session/events/mod.rs` (950), with near-identical `process_key`,
-  `modal_visible_index_at`, and `handle_transcript_click`; same pattern for `impl_events.rs` (539 vs 972).
-  **[review]** neither twin is dead. `session/events.rs` routes keys for the core `Session` and
-  `app/session/events/mod.rs` for `AppSession`, which wraps it. `AppSession` is the production funnel
-  (`spawn_session_with_options`); the core router is reached in production only through
-  `spawn_core_session` (`tui/core.rs:68`), which has no callers in the workspace, and by the core
-  `session/tests/` suites. The real duplication is five paste/submit helpers (`enqueue_tab_draft`,
-  `take_submitted_input`, `clear_submitted_input`, `handle_paste`, `copy_selected_input_if_requested`)
-  that `vtcode-ui/AGENTS.md` says belong in a shared core helper.
+- Twin event modules in `vtcode-ui`: resolved. The unused standalone core router, runner and protocol were
+  removed; `AppSession` is the only event router.
 - Test helpers: **[review]** `debug_assert_nextest_profile` does not exist in the checkout (false positive).
   `test_primary_agent_spec` has three copies, not two, and they are deliberately different fixtures
   (different `tools` / `disallowed_tools`; one takes a prompt argument), so they stay as they are.
@@ -407,19 +399,10 @@ production pairs with identical bodies, verified by reading both sides:
 | `TtyCapabilities` + `detect()` | `vtcode-core` `utils/tty.rs:27,52`, `vtcode-ui` `tui/utils/tty.rs:27,52` | Single definition in `vtcode-commons` (both crates already depend on it); re-export from both current paths — Done (`fa7cf0504`); `pub` re-export from core, `pub(crate)` from ui |
 | `send_raw` frame writer (+ size const) | `vtcode-acp` `transport.rs:268`, `vtcode-llm` `copilot/transport.rs:223` | Shared JSON-RPC framing helper in `vtcode-commons`; keep per-crate error types at the edges — Done (`29b5a3f45`): limit const, `JsonRpcFrameError`, `try_send_jsonrpc_frame` in `vtcode_commons::line_framing` |
 
-**Transport twins (found during N1.4, larger follow-up):** the two `StdioTransport`
-implementations (`vtcode-acp/src/transport.rs` 727 lines,
-`vtcode-llm/src/copilot/transport.rs` 625 lines) are near-clones beyond
-`send_raw` — whole-file diff is 547 lines, diverging mainly in pending-key type
-(`String` vs `i64`), the acp `jsonrpc`-field strip option, and reader dispatch.
-Unifying them (one transport in commons or acp, llm depending on it, generic
-over pending key) is a separate high-value phase; the bounded-line reader and
-send framing are already shared (`line_framing.rs`). Assessed 2026-12-12 and
-deferred: `vtcode-acp` is published, so its `StdioTransport` shape is API; the
-copilot copy keys pending requests by `i64` and converts through its own error
-type; and acp's `new_for_testing` is `#[cfg(test)]`-private, which dependent
-crates' tests cannot see (needs a feature-gated test-support surface). That
-API/compatibility cost outweighs the duplication saving for now.
+**Transport twins (found during N1.4):** the two `StdioTransport` copies in
+`vtcode-acp` and `vtcode-llm` are now one, in
+`vtcode_commons::stdio_transport`. Tests connect to it over in-memory streams,
+so no test-only constructor is needed.
 
 Risk is low: each pair is byte-identical after whitespace normalization, so
 behavior cannot drift between the copies today. The preserved-parts pair is

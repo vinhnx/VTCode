@@ -62,18 +62,17 @@ pub(super) async fn run_status_line_command(
         tokio::time::timeout(timeout_duration, &mut wait).await
     };
 
-    let status = match wait_result {
-        Ok(status_res) => status_res.with_context(|| format!("failed to wait for status line command `{command}`"))?,
-        Err(_) => {
-            child
-                .start_kill()
-                .with_context(|| format!("failed to kill timed out status line command `{command}`"))?;
-            child
-                .wait()
-                .await
-                .with_context(|| format!("failed to wait for killed status line command `{command}` after timeout"))?;
-            return Err(anyhow!("status line command `{command}` timed out after {timeout_ms}ms"));
-        }
+    let status = if let Ok(status_res) = wait_result {
+        status_res.with_context(|| format!("failed to wait for status line command `{command}`"))?
+    } else {
+        child
+            .start_kill()
+            .with_context(|| format!("failed to kill timed out status line command `{command}`"))?;
+        child
+            .wait()
+            .await
+            .with_context(|| format!("failed to wait for killed status line command `{command}` after timeout"))?;
+        return Err(anyhow!("status line command `{command}` timed out after {timeout_ms}ms"));
     };
 
     let mut stdout_bytes = Vec::new();

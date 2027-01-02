@@ -11,7 +11,7 @@ use vtcode_core::llm::provider::LLMProvider;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{InlineEvent, InlineHandle, InlineSession, TransientEvent};
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use crate::agent::runloop::slash_commands::SecretCommandAction;
 use crate::agent::runloop::unified::quit_guard::redeliver_quit;
 use crate::agent::runloop::unified::session_setup::create_provider_client;
@@ -25,7 +25,7 @@ use crate::agent::secret_store::{
 pub(crate) const DELETE_CONFIRMATION: &str = "confirm";
 
 impl SecretTarget {
-    pub(crate) fn static_key_hint(&self) -> Option<&'static str> {
+    fn static_key_hint(&self) -> Option<&'static str> {
         if self.local {
             Some("Local provider • no key required")
         } else if self.managed_auth {
@@ -42,11 +42,10 @@ impl SecretTarget {
     }
 
     pub(crate) fn add_question(&self) -> String {
-        let platform = self
-            .provider
-            .and_then(|provider| provider.platform_url())
-            .map(|url| format!("Get your key at {url}."))
-            .unwrap_or_else(|| format!("Get your key from the {} platform.", self.label));
+        let platform = self.provider.and_then(|provider| provider.platform_url()).map_or_else(
+            || format!("Get your key from the {} platform.", self.label),
+            |url| format!("Get your key at {url}."),
+        );
         format!("Enter the {} API key ({}). {platform}", self.label, self.env_key)
     }
 
@@ -55,9 +54,8 @@ impl SecretTarget {
     }
 
     pub(crate) fn status(&self, workspace: &Path, mode: AuthCredentialsStoreMode) -> (&'static str, &'static str) {
-        let source = match self.source(workspace, mode) {
-            Ok(source) => source,
-            Err(_) => return ("Unavailable", "Could not read credential sources"),
+        let Ok(source) = self.source(workspace, mode) else {
+            return ("Unavailable", "Could not read credential sources");
         };
         match source {
             Some(source) => ("Ready", source_label(source)),
@@ -73,41 +71,41 @@ impl SecretTarget {
 }
 
 pub(crate) fn storage_mode(config: Option<&VTCodeConfig>) -> AuthCredentialsStoreMode {
-    config.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default()
+    config.map_or_default(|cfg| cfg.agent.credential_storage_mode)
 }
 
 pub(crate) async fn handle_manage_secrets(
-    mut ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     action: SecretCommandAction,
 ) -> Result<SlashCommandControl> {
     match action {
         SecretCommandAction::Interactive => {
-            return super::handlers::show_settings_at_path_from_context(&mut ctx, Some(SECRETS_VIEW)).await;
+            return super::show_settings_at_path_from_context(s, Some(SECRETS_VIEW)).await;
         }
-        SecretCommandAction::List => render_secret_status_table(&mut ctx, None, None)?,
+        SecretCommandAction::List => render_secret_status_table(s, None, None)?,
         SecretCommandAction::Status { provider, key_name } => {
-            render_secret_status_table(&mut ctx, provider.as_deref(), key_name.as_deref())?;
+            render_secret_status_table(s, provider.as_deref(), key_name.as_deref())?;
         }
         SecretCommandAction::Add { provider, key_name } => {
-            prompt_for_secret(&mut ctx, &provider, key_name.as_deref(), false).await?;
+            prompt_for_secret(s, &provider, key_name.as_deref(), false).await?;
         }
         SecretCommandAction::Delete { provider, key_name } => {
-            prompt_for_secret(&mut ctx, &provider, key_name.as_deref(), true).await?;
+            prompt_for_secret(s, &provider, key_name.as_deref(), true).await?;
         }
         SecretCommandAction::Migrate { provider } => {
             let targets = if let Some(name) = provider {
-                match SecretTarget::resolve_name(ctx.vt_cfg.as_ref(), &name, None) {
+                match SecretTarget::resolve_name(s.vt_cfg.as_ref(), &name, None) {
                     Ok(target) => vec![target],
                     Err(error) => {
-                        ctx.renderer.line(MessageStyle::Error, &error.to_string())?;
+                        s.renderer.line(MessageStyle::Error, &error.to_string())?;
                         return Ok(SlashCommandControl::Continue);
                     }
                 }
             } else {
-                SecretTarget::all(ctx.vt_cfg.as_ref())
+                SecretTarget::all(s.vt_cfg.as_ref())
             };
-            let result = migrate_env_core(&targets, ctx.config, ctx.vt_cfg.as_ref(), ctx.provider_client);
-            render_operation_result(&mut ctx, Ok(result))?;
+            let result = migrate_env_core(&targets, s.config, s.vt_cfg.as_ref(), &mut s.provider_client);
+            render_operation_result(s, Ok(result))?;
         }
     }
     Ok(SlashCommandControl::Continue)
@@ -247,39 +245,27 @@ fn rebuild_active_credential(
     Ok(source)
 }
 
-async fn prompt_for_secret(
-    ctx: &mut SlashCommandContext<'_>,
-    name: &str,
-    key_name: Option<&str>,
-    delete: bool,
-) -> Result<()> {
-    let target = match SecretTarget::resolve_name(ctx.vt_cfg.as_ref(), name, key_name) {
+async fn prompt_for_secret(s: &mut Session<'_>, name: &str, key_name: Option<&str>, delete: bool) -> Result<()> {
+    let target = match SecretTarget::resolve_name(s.vt_cfg.as_ref(), name, key_name) {
         Ok(target) => target,
-        Err(error) => return ctx.renderer.line(MessageStyle::Error, &error.to_string()),
+        Err(error) => return s.renderer.line(MessageStyle::Error, &error.to_string()),
     };
     if let Some(hint) = target.static_key_hint() {
-        return ctx.renderer.line(MessageStyle::Info, &format!("{} • {hint}.", target.label));
+        return s.renderer.line(MessageStyle::Info, &format!("{} • {hint}.", target.label));
     }
-    if !ctx.renderer.supports_inline_ui() {
-        let command = if delete { "delete" } else { "add" };
-        let explicit_key = key_name.map(|key| format!(" --key-name {key}")).unwrap_or_default();
-        return ctx.renderer.line(
-            MessageStyle::Info,
-            &format!("Use VT Code Desktop Settings → VT Code or run `vtcode secret {command} {}{explicit_key}` in a terminal.", target.provider_name),
-        );
-    }
-    if !super::handlers::ui::ensure_selection_ui_available(ctx, "managing secrets")? {
+
+    if !super::ui::ensure_selection_ui_available(s, "managing secrets")? {
         return Ok(());
     }
     if delete {
-        match target.has_stored_key(storage_mode(ctx.vt_cfg.as_ref())) {
+        match target.has_stored_key(storage_mode(s.vt_cfg.as_ref())) {
             Ok(true) => {}
             Ok(false) => {
-                return ctx
+                return s
                     .renderer
                     .line(MessageStyle::Info, &format!("No stored API key found for {}.", target.label));
             }
-            Err(error) => return ctx.renderer.line(MessageStyle::Error, &error),
+            Err(error) => return s.renderer.line(MessageStyle::Error, &error),
         }
     }
 
@@ -288,21 +274,21 @@ async fn prompt_for_secret(
     } else {
         ("Add or replace a key", target.add_question(), "API key")
     };
-    ctx.renderer.show_secure_prompt_modal(title, vec![question], label.to_string());
-    let Some(value) = wait_for_secure_prompt_input(ctx.handle, ctx.session, ctx.ctrl_c_state, ctx.ctrl_c_notify).await
+    s.renderer.show_secure_prompt_modal(title, vec![question], label.to_string());
+    let Some(value) = wait_for_secure_prompt_input(&s.handle, &mut s.session, &s.ctrl_c_state, &s.ctrl_c_notify).await
     else {
-        return ctx.renderer.line(MessageStyle::Info, "Secret operation cancelled.");
+        return s.renderer.line(MessageStyle::Info, "Secret operation cancelled.");
     };
 
     let result = if delete {
-        clear_secret_core(&target, &value, ctx.config, ctx.vt_cfg.as_ref(), ctx.provider_client)
+        clear_secret_core(&target, &value, s.config, s.vt_cfg.as_ref(), &mut s.provider_client)
     } else {
-        store_secret_core(&target, &value, ctx.config, ctx.vt_cfg.as_ref(), ctx.provider_client)
+        store_secret_core(&target, &value, s.config, s.vt_cfg.as_ref(), &mut s.provider_client)
     };
-    render_operation_result(ctx, result)
+    render_operation_result(s, result)
 }
 
-fn render_operation_result(ctx: &mut SlashCommandContext<'_>, result: SecretOperationResult) -> Result<()> {
+fn render_operation_result(s: &mut Session<'_>, result: SecretOperationResult) -> Result<()> {
     match result {
         Ok(status) => {
             let style = if status.tone == InlineTone::Warning {
@@ -310,9 +296,9 @@ fn render_operation_result(ctx: &mut SlashCommandContext<'_>, result: SecretOper
             } else {
                 MessageStyle::Info
             };
-            ctx.renderer.line(style, &status.message)
+            s.renderer.line(style, &status.message)
         }
-        Err(error) => ctx.renderer.line(MessageStyle::Error, &error),
+        Err(error) => s.renderer.line(MessageStyle::Error, &error),
     }
 }
 
@@ -344,27 +330,12 @@ async fn wait_for_secure_prompt_input(
         };
 
         match event {
-            InlineEvent::Interrupt => {
+            InlineEvent::Interrupt | InlineEvent::Cancel | InlineEvent::Transient(TransientEvent::Cancelled) => {
                 ctrl_c_state.reset();
                 dismiss_modal(handle);
                 return None;
             }
-            InlineEvent::Cancel => {
-                ctrl_c_state.reset();
-                dismiss_modal(handle);
-                return None;
-            }
-            InlineEvent::Transient(TransientEvent::Cancelled) => {
-                ctrl_c_state.reset();
-                dismiss_modal(handle);
-                return None;
-            }
-            InlineEvent::Submit(submitted) => {
-                ctrl_c_state.reset();
-                dismiss_modal(handle);
-                return Some(submitted.text);
-            }
-            InlineEvent::QueueSubmit(submitted) => {
+            InlineEvent::Submit(submitted) | InlineEvent::QueueSubmit(submitted) => {
                 ctrl_c_state.reset();
                 dismiss_modal(handle);
                 return Some(submitted.text);
@@ -392,41 +363,37 @@ fn dismiss_modal(handle: &InlineHandle) {
 }
 
 pub(super) fn render_secret_status_table(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     filter: Option<&str>,
     key_name: Option<&str>,
 ) -> Result<()> {
     let targets = match filter {
-        Some(name) => match SecretTarget::resolve_name(ctx.vt_cfg.as_ref(), name, key_name) {
+        Some(name) => match SecretTarget::resolve_name(s.vt_cfg.as_ref(), name, key_name) {
             Ok(target) => vec![target],
-            Err(error) => return ctx.renderer.line(MessageStyle::Error, &error.to_string()),
+            Err(error) => return s.renderer.line(MessageStyle::Error, &error.to_string()),
         },
-        None => SecretTarget::all(ctx.vt_cfg.as_ref()),
+        None => SecretTarget::all(s.vt_cfg.as_ref()),
     };
 
-    ctx.renderer.line(MessageStyle::Info, "API Key Status")?;
-    let mode = storage_mode(ctx.vt_cfg.as_ref());
+    s.renderer.line(MessageStyle::Info, "API Key Status")?;
+    let mode = storage_mode(s.vt_cfg.as_ref());
     for target in targets {
-        let (status, source) = target.status(&ctx.config.workspace, mode);
-        ctx.renderer
+        let (status, source) = target.status(&s.config.workspace, mode);
+        s.renderer
             .line(MessageStyle::Output, &format!("  {} ({})", target.label, target.provider_name))?;
-        ctx.renderer.line(MessageStyle::Output, &format!("    Status: {status}"))?;
-        ctx.renderer.line(MessageStyle::Output, &format!("    Source: {source}"))?;
+        s.renderer.line(MessageStyle::Output, &format!("    Status: {status}"))?;
+        s.renderer.line(MessageStyle::Output, &format!("    Source: {source}"))?;
         if !target.env_key.is_empty() {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Output, &format!("    Env var: {}", target.env_key))?;
         }
         if let Some(url) = target.provider.and_then(|provider| provider.platform_url()) {
-            ctx.renderer.line(MessageStyle::Output, &format!("    Platform: {url}"))?;
+            s.renderer.line(MessageStyle::Output, &format!("    Platform: {url}"))?;
         }
     }
 
-    let guidance = if ctx.renderer.supports_inline_ui() {
-        "Use Settings → Secrets (/secret) to manage keys."
-    } else {
-        "Use VT Code Desktop Settings → VT Code or run `vtcode secret` in a terminal to manage keys."
-    };
-    ctx.renderer.line(MessageStyle::Info, guidance)
+    let guidance = "Use Settings → Secrets (/secret) to manage keys.";
+    s.renderer.line(MessageStyle::Info, guidance)
 }
 
 #[cfg(test)]

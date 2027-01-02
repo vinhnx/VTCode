@@ -93,12 +93,6 @@ pub struct ToolsConfig {
     #[serde(default)]
     pub editor: EditorToolConfig,
 
-    /// Tool-specific loop thresholds (Adaptive Loop Detection)
-    /// Allows setting higher loop limits for read-only tools (e.g., ls, grep)
-    /// and lower limits for mutating tools.
-    #[serde(default)]
-    pub loop_thresholds: IndexMap<String, usize>,
-
     /// Enables client-local deferred tool loading for providers without a
     /// hosted tool search (e.g. Gemini). When enabled, tools flagged
     /// `defer_loading: true` are omitted from the request payload instead
@@ -318,7 +312,6 @@ impl Default for ToolsConfig {
             web_search: WebSearchConfig::default(),
             plugins: PluginRuntimeConfig::default(),
             editor: EditorToolConfig::default(),
-            loop_thresholds: IndexMap::new(),
             client_tool_search: default_client_tool_search(),
             code_mode: CodeModeConfig::default(),
         }

@@ -58,7 +58,7 @@ pub(crate) async fn initialize_tracing() -> Result<bool> {
     Ok(false)
 }
 
-pub(crate) fn initialize_default_error_tracing() -> Result<()> {
+pub(crate) fn initialize_default_error_tracing() {
     use tracing_subscriber::prelude::*;
 
     let env_filter = tracing_subscriber::EnvFilter::new("error");
@@ -71,8 +71,6 @@ pub(crate) fn initialize_default_error_tracing() -> Result<()> {
     if let Err(err) = init_result {
         tracing::warn!(error = %err, "tracing already initialized; skipping default error tracing setup");
     }
-
-    Ok(())
 }
 
 pub(crate) fn initialize_tracing_from_config(config: &vtcode_core::config::loader::VTCodeConfig) -> Result<()> {

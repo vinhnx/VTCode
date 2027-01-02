@@ -406,7 +406,7 @@ fn render_change_lane(group: &str, (added, deleted): (u64, u64), largest: u64, c
         .child(
             change_counts(added, deleted, colors)
                 .invisible()
-                .group_hover(group.to_owned(), |counts| counts.visible()),
+                .group_hover(group.to_owned(), Styled::visible),
         )
         .child(
             div()
@@ -417,7 +417,7 @@ fn render_change_lane(group: &str, (added, deleted): (u64, u64), largest: u64, c
                 .flex()
                 .items_center()
                 .gap(px(2.))
-                .group_hover(group.to_owned(), |bars| bars.invisible())
+                .group_hover(group.to_owned(), Styled::invisible)
                 .children(bar(added_length, colors.success))
                 .children(bar(deleted_length, colors.danger)),
         )

@@ -135,7 +135,7 @@ fn exact_shell_learning_target(
         ));
     }
 
-    let fallback_key = tool_args.map(Value::to_string).unwrap_or_else(|| tool_name.to_string());
+    let fallback_key = tool_args.map_or_else(|| tool_name.to_string(), Value::to_string);
     Some(ApprovalLearningTarget::new(
         format!("{fallback_key}|{scope_signature}"),
         default_learning_label.to_string(),
@@ -249,7 +249,7 @@ pub(super) fn is_web_fetch_domain_persistent_target(target: &PersistentApprovalT
 ///
 /// `web_fetch:docs.example.com` -> `web_fetch:example.com`. Returns `None`
 /// for non-web-fetch keys and hosts with no parent label to widen to.
-pub(super) fn web_fetch_parent_approval_key(approval_key: &str) -> Option<String> {
+fn web_fetch_parent_approval_key(approval_key: &str) -> Option<String> {
     let (tool, host) = approval_key.split_once(':')?;
     if tool != tools::WEB_FETCH && tool != tools::FETCH_URL {
         return None;

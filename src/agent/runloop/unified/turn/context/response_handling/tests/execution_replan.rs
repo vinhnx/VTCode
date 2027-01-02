@@ -6,7 +6,7 @@ async fn approved_execution_replan_continues_without_second_confirmation() {
     backing.persist_approved_plan_for_test(EXECUTION_REVISION_PLAN).await;
     backing.set_approved_plan_execution_for_test(true);
     backing.set_skip_confirmations_for_test(false);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let outcome = ctx
         .handle_text_response(
@@ -40,7 +40,7 @@ async fn repeated_execution_replans_stop_for_the_user() {
         backing.persist_approved_plan_for_test(EXECUTION_REVISION_PLAN).await;
         backing.set_approved_plan_execution_for_test(true);
         backing.set_skip_confirmations_for_test(skip_confirmations);
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
 
         let mut continued = Vec::new();
         for _ in 0..3 {
@@ -74,7 +74,7 @@ async fn full_auto_execution_replan_continues_without_second_confirmation() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.persist_approved_plan_for_test(EXECUTION_REVISION_PLAN).await;
     backing.set_skip_confirmations_for_test(true);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let outcome = ctx
         .handle_text_response(
@@ -106,7 +106,7 @@ async fn execution_mode_invalid_unapproved_plan_gets_tool_free_repair_and_reache
     const REPAIRED_README_PLAN: &str = "## Summary\nImprove README density.\n\n## Implementation Steps\n1. Fix the broken link -> files: [README.md] -> verify: [rg -n 'Loop engineering' README.md]\n\n## Test Cases and Validation\n- Confirm the link with rg -n 'Loop engineering' README.md.\n\n## Assumptions and Defaults\n- Keep unrelated README sections as they are.\n";
 
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let first = ctx
         .handle_text_response(String::new(), Vec::new(), None, Some(INVALID_README_PLAN.to_string()), false)
@@ -169,7 +169,7 @@ async fn execution_mode_repaired_plan_waits_for_interactive_approval() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_skip_confirmations_for_test(false);
     let events_path = backing.enable_harness_emitter();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.handle = &handle;
     ctx.renderer = &mut renderer;
     ctx.session = &mut session;
@@ -212,7 +212,7 @@ async fn execution_mode_repaired_plan_waits_for_interactive_approval() {
 async fn execution_mode_invalid_unapproved_plan_repair_is_bounded() {
     const INVALID_PLAN: &str = "**Goal:** Improve README.md.\n\n1. Fix a link in README.md.\n";
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let first = ctx
         .handle_text_response(String::new(), Vec::new(), None, Some(INVALID_PLAN.to_string()), false)
@@ -244,7 +244,7 @@ async fn execution_mode_invalid_unapproved_plan_repair_is_bounded() {
 async fn execution_mode_replan_rejection_surfaces_feedback_without_repair_directive() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_approved_plan_execution_for_test(true);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let outcome = ctx
         .handle_text_response(
@@ -293,7 +293,7 @@ async fn plan_only_execution_rejection_still_publishes_final_response() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_approved_plan_execution_for_test(true);
     let events_path = backing.enable_harness_emitter();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let outcome = ctx
         .handle_text_response(String::new(), Vec::new(), None, Some("not a valid plan artifact".to_string()), false)

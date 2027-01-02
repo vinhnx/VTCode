@@ -151,35 +151,6 @@ fn replacing_current_handoff_does_not_leave_temporary_files() {
 }
 
 #[test]
-fn async_approval_blockers_have_unique_paths() {
-    let temp = tempfile::tempdir().expect("temp dir");
-    let first = write_async_approval_blocker(
-        temp.path(),
-        "session-a",
-        "approve the first request",
-        "exec_command",
-        &serde_json::json!({"command": "true"}),
-        None,
-        None,
-    )
-    .expect("write first approval blocker");
-    let second = write_async_approval_blocker(
-        temp.path(),
-        "session-a",
-        "approve the second request",
-        "exec_command",
-        &serde_json::json!({"command": "false"}),
-        None,
-        None,
-    )
-    .expect("write second approval blocker");
-
-    assert_ne!(first.current_path, second.current_path);
-    assert!(first.current_path.exists());
-    assert!(second.current_path.exists());
-}
-
-#[test]
 fn writes_blocked_handoff_without_resume_when_archive_is_unavailable() {
     let temp = tempfile::tempdir().expect("temp dir");
 
@@ -254,62 +225,6 @@ fn planning_handoff_carries_mode_guidance_in_actionable_steps() {
     .expect("write non-planning handoff");
     let non_planning_content = fs::read_to_string(&non_planning.current_path).expect("non-planning handoff");
     assert!(!non_planning_content.contains("Plan mode was active (read-only)"));
-}
-
-#[test]
-fn write_async_approval_blocker_creates_file_with_token() {
-    let temp = tempfile::tempdir().expect("temp dir");
-    let tasks_dir = temp.path().join(".vtcode/tasks");
-    fs::create_dir_all(&tasks_dir).expect("tasks dir");
-
-    let artifacts = write_async_approval_blocker(
-        temp.path(),
-        "session-456",
-        "Push 50 commits to main?",
-        "git_push",
-        &serde_json::json!({"force": true, "branch": "main"}),
-        Some(0.50),
-        Some("/usr/local/bin/notify"),
-    )
-    .expect("write async blocker");
-
-    assert!(!artifacts.approval_token.is_empty());
-    assert!(artifacts.current_path.exists());
-
-    let content = fs::read_to_string(&artifacts.current_path).expect("read blocker");
-    assert!(content.contains("Push 50 commits to main?"));
-    assert!(content.contains("git_push"));
-    assert!(content.contains("Estimated cost: $0.50"));
-    assert!(content.contains("vtcode approve"));
-    assert!(content.contains(&artifacts.approval_token));
-}
-
-#[test]
-fn write_async_approval_blocker_handles_minimal_input() {
-    let temp = tempfile::tempdir().expect("temp dir");
-    let tasks_dir = temp.path().join(".vtcode/tasks");
-    fs::create_dir_all(&tasks_dir).expect("tasks dir");
-
-    let artifacts = write_async_approval_blocker(
-        temp.path(),
-        "session-789",
-        "Delete the file?",
-        "delete_file",
-        &serde_json::json!({"path": "/tmp/x"}),
-        None,
-        None,
-    )
-    .expect("write async blocker");
-
-    assert!(!artifacts.approval_token.is_empty());
-    assert!(artifacts.current_path.exists());
-
-    let content = fs::read_to_string(&artifacts.current_path).expect("read blocker");
-    assert!(content.contains("Delete the file?"));
-    assert!(content.contains("delete_file"));
-    // No cost or notify section
-    assert!(!content.contains("Estimated cost:"));
-    assert!(!content.contains("Notify command:"));
 }
 
 #[test]
@@ -462,18 +377,6 @@ fn handoff_paths_reject_symlinked_vtcode_parent() {
         .expect("symlink vtcode parent");
 
     assert!(write_blocked_handoff(temp.path(), "session-a", "blocked", "stalled", &[]).is_err());
-    assert!(
-        write_async_approval_blocker(
-            temp.path(),
-            "session-a",
-            "approve this",
-            "exec_command",
-            &serde_json::json!({}),
-            None,
-            None,
-        )
-        .is_err()
-    );
     assert!(clear_current_blocked_handoff(temp.path()).is_err());
     assert!(!outside_tasks.join(CURRENT_BLOCKED_FILE).exists());
 }

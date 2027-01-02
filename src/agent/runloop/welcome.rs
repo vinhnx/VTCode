@@ -67,8 +67,8 @@ pub(crate) async fn prepare_session_bootstrap_with_mode(
     mcp_error: Option<String>,
     mode: SessionBootstrapMode,
 ) -> SessionBootstrap {
-    let onboarding_cfg = vt_cfg.map(|cfg| cfg.agent.onboarding.clone()).unwrap_or_default();
-    let todo_planning_enabled = vt_cfg.map(|cfg| cfg.agent.todo_planning_mode).unwrap_or(true);
+    let onboarding_cfg = vt_cfg.map_or_default(|cfg| cfg.agent.onboarding.clone());
+    let todo_planning_enabled = vt_cfg.is_none_or(|cfg| cfg.agent.todo_planning_mode);
     let skip_workspace_scans = matches!(mode, SessionBootstrapMode::Critical);
 
     let language_summary = if skip_workspace_scans {
@@ -76,11 +76,10 @@ pub(crate) async fn prepare_session_bootstrap_with_mode(
     } else {
         summarize_workspace_languages(&runtime_cfg.workspace)
     };
-    let extra_instruction_files = vt_cfg.map(|cfg| cfg.agent.instruction_files.clone()).unwrap_or_default();
+    let extra_instruction_files = vt_cfg.map_or_default(|cfg| cfg.agent.instruction_files.clone());
     // Same budget as prompt assembly, so raising it applies to highlights too.
-    let effective_budget = vt_cfg
-        .map(|cfg| cfg.agent.instruction_max_bytes)
-        .unwrap_or(prompt_budget_constants::DEFAULT_MAX_BYTES);
+    let effective_budget =
+        vt_cfg.map_or(prompt_budget_constants::DEFAULT_MAX_BYTES, |cfg| cfg.agent.instruction_max_bytes);
 
     let guideline_highlights = if onboarding_cfg.include_guideline_highlights && !skip_workspace_scans {
         extract_guideline_highlights(
@@ -88,9 +87,7 @@ pub(crate) async fn prepare_session_bootstrap_with_mode(
             onboarding_cfg.guideline_highlight_limit,
             effective_budget,
             &extra_instruction_files,
-            &vt_cfg
-                .map(|cfg| cfg.agent.project_doc_fallback_filenames.clone())
-                .unwrap_or_default(),
+            &vt_cfg.map_or_default(|cfg| cfg.agent.project_doc_fallback_filenames.clone()),
         )
         .await
     } else {
@@ -142,7 +139,7 @@ pub(crate) async fn prepare_session_bootstrap_with_mode(
 /// already painted (seamless state transition).
 pub(crate) fn configured_chat_placeholder(vt_cfg: Option<&VTCodeConfig>) -> Option<String> {
     let onboarding_cfg = vt_cfg.map(|cfg| &cfg.agent.onboarding)?;
-    let todo_planning_enabled = vt_cfg.map(|cfg| cfg.agent.todo_planning_mode).unwrap_or(true);
+    let todo_planning_enabled = vt_cfg.is_none_or(|cfg| cfg.agent.todo_planning_mode);
     if !(onboarding_cfg.enabled && todo_planning_enabled) {
         return None;
     }
@@ -290,9 +287,7 @@ fn slash_commands_highlight() -> Option<InlineHeaderHighlight> {
         (format!("{prefix}{{command}}"), String::new()),
         (
             format!("{prefix}help"),
-            find_visible_command("help")
-                .map(|info| info.description.trim().to_string())
-                .unwrap_or_default(),
+            find_visible_command("help").map_or_default(|info| info.description.trim().to_string()),
         ),
         ("Enter".to_string(), "Submit message".to_string()),
         ("Escape".to_string(), "Cancel input".to_string()),

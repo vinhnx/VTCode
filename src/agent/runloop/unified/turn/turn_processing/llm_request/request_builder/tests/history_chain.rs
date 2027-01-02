@@ -20,7 +20,7 @@ async fn retained_evidence_coaching_reaches_next_request_with_tools() {
     let notice = tracker.take_redundant_navigation_guidance().expect("redundancy notice");
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.add_tool_definition(named_tool("apply_patch")).await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history.push(uni::Message::user("update README".to_string()));
     exec_round(&mut ctx, "read-1");
     ctx.push_system_message(notice.clone());
@@ -42,7 +42,7 @@ async fn retained_evidence_coaching_reaches_next_request_with_tools() {
 async fn parallel_tool_replies_retain_interleaved_coaching() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.add_tool_definition(named_tool("apply_patch")).await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history.push(uni::Message::user("update README".to_string()));
     let calls = ["read-1", "read-2"]
         .into_iter()
@@ -91,7 +91,7 @@ async fn openai_responses_replays_full_structured_history_without_suffixing() {
         uni::Message::user("hello".to_string()),
         uni::Message::assistant("hi".to_string()),
     ];
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history.extend(prior_messages.clone());
     ctx.working_history.push(uni::Message::user("continue".to_string()));
     ctx.session_stats
@@ -116,7 +116,7 @@ async fn openai_responses_replays_full_structured_history_without_suffixing() {
 async fn compatible_provider_responses_keeps_full_history_without_previous_response_id() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let prior_messages = vec![uni::Message::user("hello".to_string())];
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history.extend(prior_messages.clone());
     ctx.working_history.push(uni::Message::user("continue".to_string()));
     ctx.session_stats
@@ -141,7 +141,7 @@ async fn compatible_provider_responses_keeps_full_history_without_previous_respo
 #[tokio::test]
 async fn clean_request_shares_messages_with_continuation_history() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history.push(uni::Message::user("hello".to_string()));
 
     let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
@@ -154,7 +154,7 @@ async fn clean_request_shares_messages_with_continuation_history() {
 #[tokio::test]
 async fn first_call_composition_captures_on_first_build_only() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history.push(uni::Message::user("hello".to_string()));
 
     assert!(ctx.session_stats.first_call_composition().is_none());
@@ -188,7 +188,7 @@ async fn first_call_composition_captures_on_first_build_only() {
 async fn non_openai_responses_chain_keeps_full_history() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let prior_messages = vec![uni::Message::user("hello".to_string())];
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history.extend(prior_messages.clone());
     ctx.working_history.push(uni::Message::user("continue".to_string()));
     ctx.session_stats

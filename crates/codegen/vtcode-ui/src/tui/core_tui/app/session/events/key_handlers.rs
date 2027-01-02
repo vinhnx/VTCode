@@ -199,7 +199,7 @@ pub(super) fn handle_char_class_key(
 pub(super) fn handle_backtab_key(session: &mut Session, key: &KeyEvent) -> Option<InlineEvent> {
     session.clear_inline_prompt_suggestion();
     session.mark_dirty();
-    if !mode_switch_guard::try_cycle_primary_agent(session, key) {
+    if !try_cycle_primary_agent(session, key) {
         return None;
     }
     Some(InlineEvent::CyclePrimaryAgent)

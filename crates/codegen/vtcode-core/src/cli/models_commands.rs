@@ -13,14 +13,20 @@ use anyhow::{Context, Result, anyhow};
 pub async fn handle_models_command(cli: &Cli, command: &ModelCommands) -> Result<()> {
     match command {
         ModelCommands::List => handle_list_models(cli).await,
-        ModelCommands::SetProvider { provider } => handle_set_provider(cli, provider).await,
-        ModelCommands::SetModel { model } => handle_set_model(cli, model).await,
+        ModelCommands::SetProvider { provider } => handle_set_provider(cli, provider),
+        ModelCommands::SetModel { model } => handle_set_model(cli, model),
         ModelCommands::Config { provider, api_key, base_url, model } => {
-            handle_config_provider(cli, provider, api_key.as_deref(), base_url.as_deref(), model.as_deref()).await
+            handle_config_provider(provider, api_key.as_deref(), base_url.as_deref(), model.as_deref()).await
         }
-        ModelCommands::Test { provider } => handle_test_provider(cli, provider).await,
-        ModelCommands::Compare => handle_compare_models(cli).await,
-        ModelCommands::Info { model } => handle_model_info(cli, model).await,
+        ModelCommands::Test { provider } => handle_test_provider(provider).await,
+        ModelCommands::Compare => {
+            handle_compare_models();
+            Ok(())
+        }
+        ModelCommands::Info { model } => {
+            handle_model_info(model);
+            Ok(())
+        }
     }
 }
 
@@ -105,7 +111,7 @@ fn is_provider_configured(config: &DotConfig, provider: &str) -> bool {
         "merge-gateway" => (config.providers.merge_gateway.as_ref(), false),
         _ => return false,
     };
-    provider_config.map(|p| p.enabled).unwrap_or(default_enabled)
+    provider_config.map_or(default_enabled, |p| p.enabled)
 }
 
 /// Anchor workspace for home-scoped `models` operations: the explicit CLI
@@ -150,22 +156,20 @@ fn current_default_route(cli: &Cli) -> Result<(String, String)> {
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| pick("provider", defaults::DEFAULT_PROVIDER));
+        .map_or_else(|| pick("provider", defaults::DEFAULT_PROVIDER), str::to_string);
     let model = cli
         .model
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| pick("default_model", defaults::DEFAULT_MODEL));
+        .map_or_else(|| pick("default_model", defaults::DEFAULT_MODEL), str::to_string);
     Ok((provider, model))
 }
 
 /// Persist one remembered-default key to the canonical user layer. This is
 /// the only home-scoped default store; the auxiliary `config.toml`
 /// preferences no longer route sessions.
-async fn persist_default_route(cli: &Cli, key: &str, value: &str) -> Result<()> {
+fn persist_default_route(cli: &Cli, key: &str, value: &str) -> Result<()> {
     let workspace = models_workspace_anchor(cli)?;
     ConfigService::write(ConfigWriteRequest {
         workspace,
@@ -179,7 +183,7 @@ async fn persist_default_route(cli: &Cli, key: &str, value: &str) -> Result<()> 
 }
 
 /// Set default provider
-async fn handle_set_provider(cli: &Cli, provider: &str) -> Result<()> {
+fn handle_set_provider(cli: &Cli, provider: &str) -> Result<()> {
     let available = {
         let factory = get_factory()
             .lock()
@@ -191,12 +195,12 @@ async fn handle_set_provider(cli: &Cli, provider: &str) -> Result<()> {
         return Err(anyhow!("Unknown provider '{}'. Available: {}", provider, available.join(", ")));
     }
 
-    persist_default_route(cli, "agent.provider", provider).await?;
+    persist_default_route(cli, "agent.provider", provider)?;
     // Keep the remembered pair coherent: a provider switch adopts the new
     // provider's default model instead of keeping the previous provider's
     // model route (which would fail validation on the next launch).
     if let Some(model) = crate::config::constants::model_helpers::default_for(provider) {
-        persist_default_route(cli, "agent.default_model", model).await?;
+        persist_default_route(cli, "agent.default_model", model)?;
     }
 
     println!("{} Provider set to: {}", green("✓"), green(&bold(provider)));
@@ -210,12 +214,12 @@ async fn handle_set_provider(cli: &Cli, provider: &str) -> Result<()> {
 }
 
 /// Set default model
-async fn handle_set_model(cli: &Cli, model: &str) -> Result<()> {
+fn handle_set_model(cli: &Cli, model: &str) -> Result<()> {
     let model = model.trim();
     if model.is_empty() {
         return Err(anyhow!("Model must not be empty"));
     }
-    persist_default_route(cli, "agent.default_model", model).await?;
+    persist_default_route(cli, "agent.default_model", model)?;
 
     println!("{} Model set to: {}", green("✓"), green(&bold(model)));
     Ok(())
@@ -223,7 +227,6 @@ async fn handle_set_model(cli: &Cli, model: &str) -> Result<()> {
 
 /// Configure provider settings
 async fn handle_config_provider(
-    _cli: &Cli,
     provider: &str,
     api_key: Option<&str>,
     base_url: Option<&str>,
@@ -271,7 +274,7 @@ fn configure_standard_provider(
 
     let provider_config = match provider {
         "openai" => get_provider_config!(openai),
-        "anthropic" => get_provider_config!(anthropic),
+        "anthropic" | "minimax" => get_provider_config!(anthropic),
         "gemini" => get_provider_config!(gemini),
         "deepseek" => get_provider_config!(deepseek),
         "meta" => get_provider_config!(meta),
@@ -279,7 +282,7 @@ fn configure_standard_provider(
         "ollama" => get_provider_config!(ollama),
         "lmstudio" => get_provider_config!(lmstudio),
         "llamacpp" => get_provider_config!(llamacpp),
-        "minimax" => get_provider_config!(anthropic), // Note: maps to anthropic
+        // Note: maps to anthropic
         "stepfun" => get_provider_config!(stepfun),
         "merge-gateway" => get_provider_config!(merge_gateway),
         _ => return Err(anyhow!("Unknown provider: {provider}")),
@@ -304,7 +307,7 @@ fn configure_standard_provider(
 }
 
 /// Test provider connectivity
-async fn handle_test_provider(_cli: &Cli, provider: &str) -> Result<()> {
+async fn handle_test_provider(provider: &str) -> Result<()> {
     println!("{} Testing {}...", cyan("・"), bold(provider));
 
     let config = load_user_config().await?;
@@ -372,25 +375,21 @@ fn get_provider_credentials(
         _ => return Err(anyhow!("Unknown provider: {provider}")),
     };
 
-    Ok(provider_config
-        .map(|c| (c.api_key.clone(), c.base_url.clone(), c.model.clone()))
-        .unwrap_or((None, None, None)))
+    Ok(provider_config.map_or((None, None, None), |c| (c.api_key.clone(), c.base_url.clone(), c.model.clone())))
 }
 
 /// Compare model performance (placeholder)
-async fn handle_compare_models(_cli: &Cli) -> Result<()> {
+fn handle_compare_models() {
     println!("{}", underline(&bold("✦ Model Performance Comparison")));
     println!();
     println!("{} Coming soon! Will compare:", yellow("✦"));
     println!("• Response times • Token usage • Cost • Quality");
     println!();
     println!("{} Use 'vtcode models list' for available models", cyan("・"));
-
-    Ok(())
 }
 
 /// Show model information
-async fn handle_model_info(_cli: &Cli, model: &str) -> Result<()> {
+fn handle_model_info(model: &str) {
     let resolved = crate::llm::ModelResolver::resolve(None, model, &[], None);
     println!("{} Model Info: {}", cyan("・"), underline(&bold(model)));
     println!();
@@ -424,15 +423,11 @@ async fn handle_model_info(_cli: &Cli, model: &str) -> Result<()> {
     }
     println!();
     println!("{} Check docs/models.json for specs", cyan("・"));
-
-    Ok(())
 }
 
 /// Infer provider from model name
 fn infer_provider_from_model(model: &str) -> &'static str {
-    crate::llm::factory::infer_provider(None, model)
-        .map(|provider| provider.label())
-        .unwrap_or("Unknown")
+    crate::llm::factory::infer_provider(None, model).map_or("Unknown", |provider| provider.label())
 }
 
 fn model_availability_label(availability: &crate::llm::ModelAvailability) -> &'static str {

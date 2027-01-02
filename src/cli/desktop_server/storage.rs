@@ -97,22 +97,15 @@ fn dir_usage(root: &Path, max_depth: usize, skip: Option<&Path>) -> DirUsage {
         if depth >= max_depth || skip.is_some_and(|skipped| dir == skipped) {
             continue;
         }
-        let entries = match std::fs::read_dir(&dir) {
-            Ok(entries) => entries,
-            Err(_) => continue,
-        };
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
         for entry in entries {
             if budgeted >= MAX_WALK_ENTRIES {
                 return usage;
             }
             budgeted += 1;
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(_) => continue,
-            };
-            let metadata = match std::fs::symlink_metadata(entry.path()) {
-                Ok(metadata) => metadata,
-                Err(_) => continue,
+            let Ok(entry) = entry else { continue };
+            let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else {
+                continue;
             };
             if metadata.file_type().is_symlink() {
                 continue;

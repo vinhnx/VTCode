@@ -14,11 +14,6 @@ This crate exposes the serialized schema for thread lifecycle updates, command e
 artifacts emitted by the automation runtime. Downstream applications can deserialize these structures to drive
 dashboards, logging, or auditing pipelines without depending on the full `vtcode-core` crate.
 
-## Agent Trace Support
-
-This crate implements the [Agent Trace](https://agent-trace.dev/) specification for tracking AI-generated code
-attribution. See the `trace` module for details.
-
 <!-- cargo-rdme end -->
 
 ## Modules
@@ -26,7 +21,6 @@ attribution. See the `trace` module for details.
 | Module   | Purpose                                                                   |
 | -------- | ------------------------------------------------------------------------- |
 | `atif`   | ATIF trajectory format for agent execution traces                         |
-| `trace`  | [Agent Trace](https://agent-trace.dev/) attribution for AI-generated code |
 | `json`   | JSON serialization/deserialization helpers (feature-gated)                |
 | `schema` | JSON Schema export via `schemars` (feature-gated)                         |
 
@@ -55,8 +49,6 @@ let json = serde_json::to_string(&versioned)?;
 | Flag                   | Description                              |
 | ---------------------- | ---------------------------------------- |
 | `serde-json` (default) | JSON helpers in the `json` module        |
-| `telemetry-tracing`    | `TracingEmitter` for the `tracing` crate |
-| `telemetry-log`        | `LogEmitter` for the `log` crate         |
 | `schema-export`        | JSON Schema generation via `schemars`    |
 
 ## API reference

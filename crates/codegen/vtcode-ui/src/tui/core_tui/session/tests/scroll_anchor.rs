@@ -6,8 +6,8 @@ use super::helpers::*;
 use crate::tui::core_tui::types::InlineTranscriptLine;
 use vtcode_commons::diagnostics::{DiagnosticSeverity, legacy_diagnostic};
 
-fn anchored_session() -> Session {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+fn anchored_session() -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for index in 0..40 {
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("line-{index}"))]);
     }
@@ -41,7 +41,7 @@ fn scroll_anchor_append_inline_preserves_view_when_scrolled_up() {
 
 #[test]
 fn scroll_anchor_at_bottom_stays_pinned_after_push_line() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for index in 0..40 {
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("line-{index}"))]);
     }
@@ -125,7 +125,7 @@ fn scroll_anchor_push_line_after_metrics_invalidation_preserves_view() {
 /// touching the viewed lines.
 #[test]
 fn scroll_anchor_diagnostic_toggle_above_view_preserves_view() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.handle_command(InlineCommand::Diagnostic(Box::new(legacy_diagnostic(
         DiagnosticSeverity::Info,
         "diagnostic event\ndiagnostic details line one\ndiagnostic details line two",
@@ -148,7 +148,7 @@ fn scroll_anchor_diagnostic_toggle_above_view_preserves_view() {
 /// lines, not merely the numeric offset-from-bottom.
 #[test]
 fn scroll_anchor_eviction_preserves_exact_view_when_scrolled_up() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for index in 0..ui::TUI_TRANSCRIPT_MAX_MSGS {
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("line-{index}"))]);
     }
@@ -168,7 +168,7 @@ fn scroll_anchor_eviction_preserves_exact_view_when_scrolled_up() {
 /// stale `user_scrolled` at offset 0, no silent re-pin to the tail).
 #[test]
 fn scroll_anchor_evicted_anchor_clamps_to_first_surviving_line() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     for index in 0..ui::TUI_TRANSCRIPT_MAX_MSGS {
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("line-{index}"))]);
     }

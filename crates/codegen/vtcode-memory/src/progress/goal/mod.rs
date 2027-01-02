@@ -259,7 +259,7 @@ impl GoalTracker {
     }
 
     /// Restore tracker state from a persisted snapshot.
-    pub fn from_snapshot(session_dir: PathBuf, mut snapshot: GoalOrchestration) -> Self {
+    fn from_snapshot(session_dir: PathBuf, mut snapshot: GoalOrchestration) -> Self {
         if snapshot.status == GoalStatus::Active {
             snapshot.status = GoalStatus::UserPaused;
         }
@@ -286,7 +286,8 @@ impl GoalTracker {
     }
 
     /// Current execution phase, if a goal exists.
-    pub fn phase(&self) -> Option<GoalPhase> {
+    #[cfg(test)]
+    fn phase(&self) -> Option<GoalPhase> {
         self.orchestration.as_ref().map(|o| o.phase)
     }
 

@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::fmt::Write;
 use std::sync::Arc;
 
@@ -6,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
-use vtcode_core::core::agent::error_recovery::{ErrorType, RecoveryDiagnostics};
+use vtcode_core::core::agent::error_recovery::{ErrorType, RecentError};
 use vtcode_ui::tui::app::{
     InlineHandle, InlineListItem, InlineListSearchConfig, InlineListSelection, InlineSession, ListOverlayRequest,
     TransientRequest, TransientSubmission,
@@ -16,17 +17,17 @@ use crate::agent::runloop::unified::overlay_prompt::{OverlayWaitOutcome, show_qu
 use crate::agent::runloop::unified::state::CtrlCState;
 
 pub(crate) struct RecoveryPromptBuilder {
-    pub(crate) title: String,
-    pub(crate) summary: String,
-    pub(crate) recommendations: Vec<RecoveryOption>,
+    title: String,
+    summary: String,
+    recommendations: Vec<RecoveryOption>,
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct RecoveryOption {
-    pub(crate) id: String,
-    pub(crate) title: String,
-    pub(crate) subtitle: String,
-    pub(crate) badge: Option<String>,
+    id: String,
+    title: String,
+    subtitle: String,
+    badge: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -99,7 +100,7 @@ fn split_question_lines(question: &str) -> Vec<String> {
 }
 
 impl RecoveryPromptBuilder {
-    pub(crate) fn new(title: String) -> Self {
+    fn new(title: String) -> Self {
         Self {
             title,
             summary: String::new(),
@@ -107,12 +108,12 @@ impl RecoveryPromptBuilder {
         }
     }
 
-    pub(crate) fn with_summary(mut self, summary: String) -> Self {
+    fn with_summary(mut self, summary: String) -> Self {
         self.summary = summary;
         self
     }
 
-    pub(crate) fn add_recommendation(mut self, option: RecoveryOption) -> Self {
+    fn add_recommendation(mut self, option: RecoveryOption) -> Self {
         self.recommendations.push(option);
         self
     }
@@ -206,7 +207,6 @@ pub(crate) async fn execute_recovery_prompt(
             title: item.title.clone(),
             subtitle: item.subtitle.clone(),
             badge: item.badge.clone(),
-            indent: 0,
             selection: Some(InlineListSelection::AskUserChoice {
                 tab_id: tab.id.clone(),
                 choice_id: item.id.clone(),
@@ -229,9 +229,8 @@ pub(crate) async fn execute_recovery_prompt(
         .or_else(|| items.first().and_then(|item| item.selection.clone()));
 
     let search = Some(InlineListSearchConfig {
-        label: String::new(),
         placeholder: Some("title, subtitle, or badge".to_string()),
-        fuzzy: false,
+        ..Default::default()
     });
 
     let outcome = show_question_and_wait(
@@ -240,13 +239,10 @@ pub(crate) async fn execute_recovery_prompt(
         TransientRequest::List(ListOverlayRequest {
             title,
             lines: split_question_lines(&parsed.question),
-            footer_hint: None,
             items,
             selected,
             search,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         }),
         ctrl_c_state,
         ctrl_c_notify,
@@ -264,27 +260,29 @@ pub(crate) async fn execute_recovery_prompt(
             "tab_id": tab_id,
             "choice_id": choice_id
         }),
-        OverlayWaitOutcome::Cancelled => json!({"cancelled": true}),
+        OverlayWaitOutcome::Cancelled | OverlayWaitOutcome::Deferred => json!({"cancelled": true}),
         OverlayWaitOutcome::Interrupted => json!({"cancelled": true, "signal": "cancel"}),
-        OverlayWaitOutcome::Deferred => json!({"cancelled": true}),
         OverlayWaitOutcome::Exit => json!({"cancelled": true, "signal": "exit"}),
     })
 }
 
-pub(crate) fn build_recovery_prompt_from_diagnostics(diagnostics: &RecoveryDiagnostics) -> RecoveryPromptBuilder {
+pub(crate) fn build_recovery_prompt(
+    open_circuits: &[String],
+    recent_errors: &VecDeque<RecentError>,
+) -> RecoveryPromptBuilder {
     let summary = format!(
         "Multiple tools are experiencing failures:\n\n\
          Open Circuits ({}): {}\n\n\
          Recent Errors:\n{}\n\n\
          How would you like to proceed?",
-        diagnostics.open_circuits.len(),
-        diagnostics.open_circuits.join(", "),
-        build_error_summary(diagnostics)
+        open_circuits.len(),
+        open_circuits.join(", "),
+        build_error_summary(recent_errors)
     );
 
     let mut builder = RecoveryPromptBuilder::new("Circuit Breaker Activated".to_string()).with_summary(summary);
 
-    if !diagnostics.open_circuits.is_empty() {
+    if !open_circuits.is_empty() {
         builder = builder.add_recommendation(RecoveryOption {
             id: CHOICE_RETRY_ALL.to_string(),
             title: "Reset All & Retry".to_string(),
@@ -310,31 +308,23 @@ pub(crate) fn build_recovery_prompt_from_diagnostics(diagnostics: &RecoveryDiagn
 }
 
 #[cold]
-fn build_error_summary(diagnostics: &RecoveryDiagnostics) -> String {
-    if diagnostics.recent_errors.is_empty() {
+fn build_error_summary(recent_errors: &VecDeque<RecentError>) -> String {
+    if recent_errors.is_empty() {
         return "No recent errors recorded.".to_string();
     }
 
     let mut summary = String::new();
-    for (i, error) in diagnostics.recent_errors.iter().take(5).enumerate() {
+    for (i, error) in recent_errors.iter().take(5).enumerate() {
         let error_type = match error.error_type {
             ErrorType::ToolExecution => "Execution Error",
-            ErrorType::CircuitBreaker => "Circuit Breaker",
             ErrorType::Timeout => "Timeout",
-            ErrorType::PermissionDenied => "Permission Denied",
-            ErrorType::InvalidArguments => "Invalid Arguments",
-            ErrorType::ResourceNotFound => "Not Found",
-            ErrorType::ApiCall => "API Error",
-            ErrorType::FileSystem => "File System Error",
-            ErrorType::Network => "Network Error",
-            ErrorType::Validation => "Validation Error",
             ErrorType::Other => "Other",
         };
         let _ = writeln!(summary, "{}. {} ({}) - {}", i + 1, error.tool_name, error_type, error.error_message);
     }
 
-    if diagnostics.recent_errors.len() > 5 {
-        let _ = writeln!(summary, "... and {} more errors", diagnostics.recent_errors.len() - 5);
+    if recent_errors.len() > 5 {
+        let _ = writeln!(summary, "... and {} more errors", recent_errors.len() - 5);
     }
 
     summary

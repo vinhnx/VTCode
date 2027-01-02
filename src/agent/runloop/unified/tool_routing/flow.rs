@@ -1,7 +1,7 @@
 //! Staged permission resolution for one tool call.
 //!
-//! Stage order is the security contract: PreToolUse hook phase, persisted
-//! and policy deny gates, permission-decision and full-auto allowlist
+//! Callers run the PreToolUse hooks first and stop on a refusal. The stage
+//! order here is the security contract: persisted and policy deny gates, permission-decision and full-auto allowlist
 //! denies, full-access and inline-HITL approvals, saved-approval reuse and
 //! other allow short-circuits, the auto-permission classifier review, then
 //! the interactive ask (PermissionRequest hook, risk-scored prompt,
@@ -57,7 +57,7 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
     tool_name: &str,
     tool_args: Option<&Value>,
     tool_call_id: Option<&str>,
-    pipeline_pre_tool_hook_result: Option<PreToolHookPhaseResult>,
+    hook_requires_prompt: bool,
 ) -> Result<ToolPermissionFlow> {
     let ToolPermissionsContext {
         tool_registry,
@@ -69,13 +69,11 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         ctrl_c_state,
         ctrl_c_notify,
         hooks,
-        justification,
         approval_recorder,
-        decision_ledger,
         tool_permission_cache,
         permissions_state,
         active_agent_permissions,
-        approval_policy,
+        approval_prompts,
         skip_confirmations,
         permissions_config,
         auto_permission_runtime,
@@ -84,25 +82,9 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         harness_emitter,
     } = ctx;
 
-    // PreToolUse hooks may rewrite tool input (e.g. wrapping shell commands in
-    // an output compressor). When the pipeline already ran the hook phase
-    // upstream (for safety-gateway visibility), it passes the phase result
-    // here; otherwise we run the phase ourselves.
-    let phase = match pipeline_pre_tool_hook_result {
-        Some(precomputed) => precomputed,
-        None => run_pre_tool_hook_phase(hooks, renderer, tool_name, tool_args, tool_call_id).await?,
-    };
-    let (hook_rewritten_args, hook_requires_prompt) = match phase {
-        PreToolHookPhaseResult::Deny => return Ok(ToolPermissionFlow::Denied),
-        PreToolHookPhaseResult::Proceed { rewritten_args, requires_prompt } => (rewritten_args, requires_prompt),
-    };
-
-    let effective_args: Option<Value> = match (&hook_rewritten_args, tool_args) {
-        (Some(updated), _) => Some(updated.clone()),
-        (None, original) => original.cloned(),
-    };
-    let effective_args =
-        effective_args.map(|args| canonical_run_directory(tool_registry.workspace_root(), tool_name, args));
+    let effective_args = tool_args
+        .cloned()
+        .map(|args| canonical_run_directory(tool_registry.workspace_root(), tool_name, args));
     let tool_args: Option<&Value> = effective_args.as_ref();
 
     let skill_digest = shell_approval::load_skill_digest(tool_registry, tool_name, tool_args).await;
@@ -115,7 +97,6 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         tool_args,
         &cache_key,
         tool_permission_cache,
-        &mut *renderer,
         handle,
         ctrl_c_state,
         ctrl_c_notify,
@@ -136,7 +117,7 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
     // Full access is an explicit session opt-in. Keep explicit policy denies,
     // hook denials, and the full-auto tool allowlist above authoritative.
     if tool_registry.sandbox_config().is_full_access() && !data.full_auto_allowlist_active {
-        return Ok(approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args).await);
+        return Ok(approve_tool_permission_no_cache(tool_registry, tool_name).await);
     }
 
     // `request_user_input` is itself the user-facing HITL surface. In an
@@ -144,11 +125,8 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
     // classified as an ordinary `Other` request and stopped by a second
     // generic permission prompt. Explicit policy/permission denies and the
     // full-auto allowlist have already been enforced above.
-    if data.normalized_tool_name == tools::REQUEST_USER_INPUT
-        && renderer.supports_inline_ui()
-        && data.policy_decision == ToolPermissionDecision::Allow
-    {
-        return Ok(approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args).await);
+    if data.normalized_tool_name == tools::REQUEST_USER_INPUT && data.policy_decision == ToolPermissionDecision::Allow {
+        return Ok(approve_tool_permission_no_cache(tool_registry, tool_name).await);
     }
     let flags = compute_permission_prompt_flags(
         tool_registry,
@@ -172,7 +150,6 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         &flags,
         tool_permission_cache,
         &cache_key,
-        &hook_rewritten_args,
     )
     .await
     {
@@ -190,7 +167,6 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         permissions_config,
         auto_permission_runtime,
         session_stats,
-        &hook_rewritten_args,
     )
     .await?
     {
@@ -204,9 +180,8 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         &data,
         &flags,
         skip_confirmations,
-        approval_policy,
+        approval_prompts,
         requires_auto_fallback_prompt,
-        &hook_rewritten_args,
     )
     .await?
     {
@@ -220,8 +195,6 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
             session,
             hooks,
             approval_recorder,
-            decision_ledger,
-            justification,
             default_placeholder,
             ctrl_c_state,
             ctrl_c_notify,
@@ -237,7 +210,6 @@ pub(super) async fn resolve_tool_permission_flow<S: UiSession + ?Sized>(
         &cache_key,
         tool_call_id,
         tool_args,
-        hook_rewritten_args,
     )
     .await
 }
@@ -252,7 +224,6 @@ async fn deny_gates<S: UiSession + ?Sized>(
     tool_args: Option<&Value>,
     cache_key: &str,
     tool_permission_cache: Option<&Arc<RwLock<ToolPermissionCache>>>,
-    renderer: &mut AnsiRenderer,
     handle: &InlineHandle,
     ctrl_c_state: &Arc<CtrlCState>,
     ctrl_c_notify: &Arc<Notify>,
@@ -294,7 +265,6 @@ async fn deny_gates<S: UiSession + ?Sized>(
             tool_name,
             tool_args,
             tool_permission_cache,
-            renderer,
             handle,
             ctrl_c_state,
             ctrl_c_notify,
@@ -533,7 +503,6 @@ async fn permission_allow_shortcuts(
     flags: &PromptFlags,
     tool_permission_cache: Option<&Arc<RwLock<ToolPermissionCache>>>,
     cache_key: &str,
-    hook_rewritten_args: &Option<Value>,
 ) -> Option<ToolPermissionFlow> {
     if flags.can_reuse_saved_approval
         && let Some(flow) = reuse_saved_approval(
@@ -545,7 +514,6 @@ async fn permission_allow_shortcuts(
             tool_permission_cache,
             &flags.approval_learning_target,
             flags.exact_shell_approval_target.as_ref(),
-            hook_rewritten_args.clone(),
         )
         .await
     {
@@ -556,7 +524,7 @@ async fn permission_allow_shortcuts(
     // exact command, skip the popup even when reuse_saved_approval returned
     // None (e.g. the persisted approval store doesn't have it yet).
     if flags.cached_command_approval && !flags.safety_requires_prompt {
-        return Some(approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args.clone()).await);
+        return Some(approve_tool_permission_no_cache(tool_registry, tool_name).await);
     }
 
     if should_allow_without_prompt(
@@ -566,7 +534,7 @@ async fn permission_allow_shortcuts(
         flags.requires_rule_prompt,
         flags.requires_sandbox_prompt,
     ) {
-        return Some(approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args.clone()).await);
+        return Some(approve_tool_permission_no_cache(tool_registry, tool_name).await);
     }
 
     if data.policy_decision == ToolPermissionDecision::Allow
@@ -575,7 +543,7 @@ async fn permission_allow_shortcuts(
         && !flags.auto_permission_classifier_review
         && !data.full_auto_allowlist_active
     {
-        return Some(approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args.clone()).await);
+        return Some(approve_tool_permission_no_cache(tool_registry, tool_name).await);
     }
     None
 }
@@ -595,7 +563,6 @@ async fn run_auto_permission_stage(
     permissions_config: Option<&PermissionsConfig>,
     auto_permission_runtime: Option<AutoPermissionRuntimeContext<'_>>,
     session_stats: Option<&mut SessionStats>,
-    hook_rewritten_args: &Option<Value>,
 ) -> Result<AutoReviewOutcome> {
     let mut requires_auto_fallback_prompt = false;
     // When the safety gateway flagged this call as needing approval, the
@@ -633,9 +600,7 @@ async fn run_auto_permission_stage(
         };
         match outcome {
             AutoPermissionPermissionOutcome::Allow => {
-                return Ok(AutoReviewOutcome::Flow(
-                    approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args.clone()).await,
-                ));
+                return Ok(AutoReviewOutcome::Flow(approve_tool_permission_no_cache(tool_registry, tool_name).await));
             }
             AutoPermissionPermissionOutcome::Block => return Ok(AutoReviewOutcome::Flow(ToolPermissionFlow::Denied)),
             AutoPermissionPermissionOutcome::PromptFallback => {
@@ -655,15 +620,14 @@ async fn permission_ask_gates(
     data: &DenyGateData,
     flags: &PromptFlags,
     skip_confirmations: bool,
-    approval_policy: AskForApproval,
+    approval_prompts: ApprovalPrompts,
     requires_auto_fallback_prompt: bool,
-    hook_rewritten_args: &Option<Value>,
 ) -> Result<Option<ToolPermissionFlow>> {
     // skip_confirmations bypasses the normal HITL prompt flow, but must NOT
     // bypass a safety-gateway NeedsApproval on non-command tools (file writes,
     // dotfile protection, network, computer use); see `skip_command_confirmation`.
     if skip_confirmations && !data.full_auto_allowlist_active && !flags.safety_requires_prompt {
-        return Ok(Some(approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args.clone()).await));
+        return Ok(Some(approve_tool_permission_no_cache(tool_registry, tool_name).await));
     }
 
     let should_prompt = flags.requires_rule_prompt
@@ -671,16 +635,10 @@ async fn permission_ask_gates(
         || requires_auto_fallback_prompt
         || (data.policy_decision == ToolPermissionDecision::Prompt && !flags.auto_permission_classifier_review);
     if !should_prompt {
-        return Ok(Some(approve_tool_permission_no_cache(tool_registry, tool_name, hook_rewritten_args.clone()).await));
+        return Ok(Some(approve_tool_permission_no_cache(tool_registry, tool_name).await));
     }
 
-    if approval_policy_rejects_prompt(
-        approval_policy,
-        flags.requires_rule_prompt
-            || requires_auto_fallback_prompt
-            || data.policy_decision == ToolPermissionDecision::Prompt,
-        flags.requires_sandbox_prompt,
-    ) {
+    if approval_prompts == ApprovalPrompts::Refuse {
         return Ok(Some(ToolPermissionFlow::Denied));
     }
     Ok(None)

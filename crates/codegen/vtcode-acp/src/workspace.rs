@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use async_trait::async_trait;
 use vtcode_core::config::WorkspaceTrustLevel;
 use vtcode_core::utils::dot_config::{load_workspace_trust_level, update_workspace_trust};
 
@@ -15,36 +14,9 @@ pub enum WorkspaceTrustSyncOutcome {
     SkippedDowngrade(WorkspaceTrustLevel),
 }
 
-#[async_trait]
-pub trait WorkspaceTrustSynchronizer {
-    async fn synchronize(
-        &self,
-        workspace: &Path,
-        desired_level: WorkspaceTrustLevel,
-    ) -> Result<WorkspaceTrustSyncOutcome>;
-}
-
-#[derive(Default, Clone, Copy)]
-pub struct DefaultWorkspaceTrustSynchronizer;
-
-impl DefaultWorkspaceTrustSynchronizer {
-    pub(crate) fn new() -> Self {
-        Self
-    }
-}
-
-#[async_trait]
-impl WorkspaceTrustSynchronizer for DefaultWorkspaceTrustSynchronizer {
-    async fn synchronize(
-        &self,
-        workspace: &Path,
-        desired_level: WorkspaceTrustLevel,
-    ) -> Result<WorkspaceTrustSyncOutcome> {
-        ensure_workspace_trust_level_silent(workspace, desired_level).await
-    }
-}
-
-async fn ensure_workspace_trust_level_silent(
+/// Raise the saved trust level of `workspace` to the configured one. Never
+/// lowers full-auto trust.
+pub(crate) async fn synchronize_workspace_trust(
     workspace: &Path,
     desired_level: WorkspaceTrustLevel,
 ) -> Result<WorkspaceTrustSyncOutcome> {

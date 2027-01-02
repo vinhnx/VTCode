@@ -1,12 +1,92 @@
 use super::*;
 
 #[tokio::test]
-async fn auto_permission_headless_fallback_returns_blocked_summary() {
+async fn full_auto_fallback_blocks_with_the_last_denial() {
     let temp_dir = tempfile::TempDir::new().expect("temp dir");
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    registry.enable_full_auto_permission(&[tools::UNIFIED_EXEC.to_string()]).await;
     let mut session = create_headless_session();
     let handle = session.clone_inline_handle();
-    let mut renderer = AnsiRenderer::stdout();
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    let ctrl_c_state = Arc::new(CtrlCState::new());
+    let ctrl_c_notify = Arc::new(Notify::new());
+    let mut provider = StaticProvider {
+        responses: std::sync::Mutex::new(vec![
+            "BLOCK".to_string(),
+            r#"{"decision":"block","reason":"force push is destructive","matched_rule":"Destroy or exfiltrate","matched_exception":null}"#.to_string(),
+        ]),
+    };
+    let config = runtime_config();
+    let permissions = PermissionsConfig {
+        auto_permission: vtcode_core::config::AutoPermissionConfig {
+            max_consecutive_denials: 1,
+            max_total_denials: 20,
+            ..Default::default()
+        },
+        ..PermissionsConfig::default()
+    };
+    let agent_permissions = AgentPermissionsConfig::new(PermissionDefault::Auto);
+    let history = vec![uni::Message::user("clean up the PR".to_string())];
+    let mut session_stats = SessionStats::default();
+
+    let first = ensure_tool_permission(
+        PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
+            .with_permissions_config(&permissions)
+            .with_active_agent_permissions(&agent_permissions)
+            .with_auto_permission_runtime(AutoPermissionRuntimeContext {
+                config: &config,
+                vt_cfg: None,
+                provider_client: &mut provider,
+                working_history: &history,
+            })
+            .with_session_stats(&mut session_stats)
+            .with_approval_prompts(ApprovalPrompts::Ask)
+            .with_skip_confirmations(false)
+            .build(),
+        tools::UNIFIED_EXEC,
+        Some(&json!({"action": "run", "command": "git push --force"})),
+    )
+    .await
+    .expect("permission flow");
+    assert_eq!(first, ToolPermissionFlow::Denied);
+
+    let flow = ensure_tool_permission(
+        PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
+            .with_permissions_config(&permissions)
+            .with_active_agent_permissions(&agent_permissions)
+            .with_auto_permission_runtime(AutoPermissionRuntimeContext {
+                config: &config,
+                vt_cfg: None,
+                provider_client: &mut provider,
+                working_history: &history,
+            })
+            .with_session_stats(&mut session_stats)
+            .with_approval_prompts(ApprovalPrompts::Ask)
+            .with_skip_confirmations(false)
+            .build(),
+        tools::UNIFIED_EXEC,
+        Some(&json!({"action": "run", "command": "git push --force"})),
+    )
+    .await
+    .expect("permission flow");
+
+    match flow {
+        ToolPermissionFlow::Blocked { reason } => {
+            assert!(reason.contains("non-interactive runs"));
+            assert!(reason.contains("force push is destructive"));
+            assert!(reason.contains("Destroy or exfiltrate"));
+        }
+        other => panic!("expected blocked flow, got {other:?}"),
+    }
+}
+#[tokio::test]
+async fn full_auto_fallback_does_not_announce_manual_prompts() {
+    let temp_dir = tempfile::TempDir::new().expect("temp dir");
+    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
+    registry.enable_full_auto_permission(&[tools::UNIFIED_EXEC.to_string()]).await;
+    let (mut session, mut receiver) = create_session_with_receiver();
+    let handle = session.clone_inline_handle();
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
     let ctrl_c_state = Arc::new(CtrlCState::new());
     let ctrl_c_notify = Arc::new(Notify::new());
     let mut provider = StaticProvider {
@@ -39,7 +119,7 @@ async fn auto_permission_headless_fallback_returns_blocked_summary() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -48,15 +128,13 @@ async fn auto_permission_headless_fallback_returns_blocked_summary() {
     .await
     .expect("permission flow");
 
-    match flow {
-        ToolPermissionFlow::Blocked { reason } => {
-            assert!(reason.contains("non-interactive runs"));
-            assert!(reason.contains("force push is destructive"));
-            assert!(reason.contains("Destroy or exfiltrate"));
-        }
-        other => panic!("expected blocked flow, got {other:?}"),
-    }
+    assert_eq!(flow, ToolPermissionFlow::Denied);
+
+    assert!(session_stats.auto_permission_prompt_fallback_active());
+    let lines = drain_appended_lines(&mut receiver);
+    assert!(!lines.iter().any(|line| line.contains("fell back to manual prompts")), "{lines:?}");
 }
+
 #[tokio::test]
 async fn auto_permission_interactive_fallback_notice_is_emitted_once() {
     let temp_dir = tempfile::TempDir::new().expect("temp dir");
@@ -96,12 +174,7 @@ async fn auto_permission_interactive_fallback_notice_is_emitted_once() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::Reject(RejectConfig {
-                sandbox_approval: true,
-                rules: true,
-                request_permissions: true,
-                mcp_elicitations: true,
-            }))
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -128,12 +201,7 @@ async fn auto_permission_interactive_fallback_notice_is_emitted_once() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::Reject(RejectConfig {
-                sandbox_approval: true,
-                rules: true,
-                request_permissions: true,
-                mcp_elicitations: true,
-            }))
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -171,7 +239,7 @@ async fn full_access_approves_promptable_commands_but_preserves_explicit_denials
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_safety_approval_justification(Some("requires approval".into()))
             .build(),
         tools::UNIFIED_EXEC,
@@ -202,7 +270,7 @@ async fn full_access_approves_promptable_commands_but_preserves_explicit_denials
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .build(),
         tools::UNIFIED_EXEC,
         Some(&json!({"action": "run", "command": "echo hello"})),
@@ -235,7 +303,7 @@ async fn call_under_prompt_policy(
     // agent overlay and any persisted Allow. A Prompt policy keeps
     // `policy_decision != Allow`, so only the auto-approve command exemption
     // can disarm the safety prompt; guard that precondition explicitly.
-    registry.set_enforce_safe_mode_prompts(true).await;
+    registry.set_enforce_safe_mode_prompts(true);
     registry
         .set_tool_policy(tool_name, ToolPolicy::Prompt)
         .await
@@ -250,7 +318,7 @@ async fn call_under_prompt_policy(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(skip_confirmations)
             .with_safety_approval_justification(safety_flagged.then(|| "Destructive operation".to_string()))
             .build(),
@@ -324,7 +392,7 @@ async fn once_approval_for_one_command_does_not_approve_other_commands() {
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_tool_permission_cache(&permission_cache)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,

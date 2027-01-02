@@ -123,7 +123,7 @@ impl ActionMatcher {
 }
 
 /// Extract action suggestion from user prompt with intelligent matching
-pub(crate) fn extract_action_suggestion(prompt: &str) -> String {
+fn extract_action_suggestion(prompt: &str) -> String {
     if prompt.trim().is_empty() {
         return "Processing".to_string();
     }

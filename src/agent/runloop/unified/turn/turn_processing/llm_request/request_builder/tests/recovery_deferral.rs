@@ -4,10 +4,8 @@ use super::*;
 async fn runtime_limits_and_deferred_tools_preserve_workspace_sections() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.add_tool_definition(named_tool("exec_command")).await;
-    backing
-        .add_tool_definition(named_tool("later_tool").with_defer_loading(true))
-        .await;
-    let mut ctx = backing.turn_processing_context();
+    backing.add_tool_definition(named_tool("later_tool").with_defer_loading()).await;
+    let mut ctx = backing.turn_context();
     let base = "Workspace\n[Harness Limits]\nUser limit notes.\n## Active Tools\nUser tool notes.\n[Deferred Tools]\nUser discovery notes.";
     ctx.context_manager.set_base_system_prompt(base.to_string());
     ctx.working_history.push(uni::Message::user("hello".to_string()));
@@ -60,11 +58,11 @@ async fn recovery_request_keeps_tools_for_cache_and_disables_tool_choice() {
         ))
         .await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut vt_cfg = VTCodeConfig::default();
     vt_cfg.agent.reasoning_effort = ReasoningEffortLevel::High;
     vt_cfg.agent.verbosity = vtcode_core::config::types::VerbosityLevel::High;
-    ctx.vt_cfg = Some(&vt_cfg);
+    *ctx.vt_cfg = Some(vt_cfg.clone());
     ctx.activate_recovery("loop detector");
 
     let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", true);
@@ -141,7 +139,7 @@ async fn recovery_prompt_reason_is_frozen_across_reason_updates() {
         ))
         .await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("loop detector");
 
     let first = capture_turn_request_snapshot(&mut ctx, "noop-model", true);
@@ -171,8 +169,8 @@ async fn request_builder_omits_stale_effort_for_unsupported_route() {
 
     let mut config = VTCodeConfig::default();
     config.agent.reasoning_effort = ReasoningEffortLevel::High;
-    let mut ctx = backing.turn_processing_context();
-    ctx.vt_cfg = Some(&config);
+    let mut ctx = backing.turn_context();
+    *ctx.vt_cfg = Some(config.clone());
     ctx.working_history.push(uni::Message::user("hello".to_string()));
 
     let snapshot = capture_turn_request_snapshot(&mut ctx, "MiniMax-M3", false);
@@ -217,7 +215,7 @@ async fn text_only_provider_request_omits_tools_and_tool_choice() {
         ))
         .await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let mut snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
     snapshot.capabilities.tools = false;
@@ -267,7 +265,7 @@ async fn copilot_request_keeps_runtime_tools_out_of_band() {
         ))
         .await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut snapshot = capture_turn_request_snapshot(&mut ctx, "copilot-gpt-5.4", false);
     snapshot.provider_name = vtcode_core::copilot::COPILOT_PROVIDER_KEY.to_string();
     snapshot.capabilities.tools = true;
@@ -300,11 +298,11 @@ async fn client_local_tool_deferral_omits_deferred_tools_from_wire_payload() {
                     }
                 }),
             )
-            .with_defer_loading(true),
+            .with_defer_loading(),
         )
         .await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
     // Simulate the ClientLocal policy being active for this turn (no
     // provider-hosted tool search, `client_tool_search` enabled) without
@@ -342,11 +340,11 @@ async fn hosted_tool_search_keeps_deferred_tools_on_the_wire() {
                     }
                 }),
             )
-            .with_defer_loading(true),
+            .with_defer_loading(),
         )
         .await;
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
     snapshot.provider_name = "anthropic".to_string();
     // Provider-hosted tool search (Anthropic/OpenAI) never sets this
@@ -370,7 +368,7 @@ async fn recovery_directive_is_persisted_once_only_on_turn_scoped_routes() {
     for turn_scoped in [true, false] {
         let mut backing = TestTurnProcessingBacking::new().await;
         backing.select_primary_agent_from_specs(&[vtcode_config::builtin_primary_build_agent()], "build");
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("investigate".to_string()));
         ctx.activate_recovery("loop detector");
         let mut snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", true);
@@ -407,7 +405,7 @@ async fn planning_retained_context_is_persisted_once_and_keeps_the_sent_prefix_o
         let mut backing = TestTurnProcessingBacking::new().await;
         backing.select_primary_agent_from_specs(&[vtcode_config::builtin_primary_build_agent()], "build");
         backing.activate_planning_for_test();
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("plan the parser fix".to_string()));
         let recovery = &mut ctx.plan_session.recovery;
         recovery.research_closed = true;
@@ -462,7 +460,7 @@ async fn new_planning_evidence_is_appended_without_repeating_persisted_items() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.select_primary_agent_from_specs(&[vtcode_config::builtin_primary_build_agent()], "build");
     backing.activate_planning_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history.push(uni::Message::user("plan the parser fix".to_string()));
     ctx.plan_session.recovery.research_closed = true;
     ctx.plan_session.recovery.evidence = vec!["evidence-alpha".into(), "evidence-beta".into()];

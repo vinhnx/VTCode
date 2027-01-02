@@ -105,7 +105,7 @@ async fn download_checksum(asset: &ReleaseAsset, timeout: Duration) -> Result<St
 /// Releases publish several of these at once and GitHub serves each asset as
 /// its own CDN object, so a 504 for one says nothing about the others:
 /// callers walk the whole list before giving up.
-pub(super) fn checksum_assets<'a>(assets: &'a [ReleaseAsset], archive_name: &str) -> Vec<&'a ReleaseAsset> {
+fn checksum_assets<'a>(assets: &'a [ReleaseAsset], archive_name: &str) -> Vec<&'a ReleaseAsset> {
     let archive_name = archive_name.to_ascii_lowercase();
     let mut names = vec![format!("{archive_name}.sha256")];
     if let Some(legacy) = legacy_checksum_name(&archive_name) {

@@ -65,16 +65,16 @@ impl TrackerLine {
 /// them so the current-task picker prefers actionable leaf rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TrackerRow {
-    pub(crate) text: String,
-    pub(crate) status: TaskItemStatus,
-    pub(crate) leaf: bool,
+    text: String,
+    status: TaskItemStatus,
+    leaf: bool,
 }
 
 /// Current-task marker shared by plan and todo tracker surfaces.
 ///
 /// `»` replaces the old geometric `▶` so the focused row stays readable
 /// on plain terminals while keeping a distinct single-glyph visual.
-pub(crate) const TRACKER_CURRENT_MARKER: &str = "»";
+const TRACKER_CURRENT_MARKER: &str = "»";
 /// Full current-task prefix (`marker + space`) for `strip_prefix`/`starts_with`.
 pub(crate) const TRACKER_CURRENT_PREFIX: &str = "» ";
 
@@ -175,15 +175,14 @@ fn tracker_rich_tree_rows(val: &Value) -> Vec<TrackerRow> {
         .and_then(Value::as_array);
     let compact_rows = checklist_items
         .filter(|items| !items.is_empty())
-        .map(|items| compact_task_tree_view_from_items(items))
-        .unwrap_or_default();
+        .map_or_default(|items| compact_task_tree_view_from_items(items));
     if compact_rows.is_empty() {
         return val
             .get("view")
             .and_then(Value::as_object)
             .and_then(|view| view.get("lines"))
             .and_then(Value::as_array)
-            .map(|rows| {
+            .map_or_default(|rows| {
                 rows.iter()
                     .filter_map(visible_tracker_view_row)
                     .map(|display| match tracker_tree_row_glyph(&display) {
@@ -202,8 +201,7 @@ fn tracker_rich_tree_rows(val: &Value) -> Vec<TrackerRow> {
                         },
                     })
                     .collect()
-            })
-            .unwrap_or_default();
+            });
     }
     let mut rows = Vec::with_capacity(compact_rows.len());
     for row in &compact_rows {
@@ -491,9 +489,8 @@ fn tracker_response_is_successful(val: &Value) -> bool {
     }
 
     match val.get("status").and_then(Value::as_str) {
-        Some("created" | "replaced" | "updated" | "unchanged" | "ok" | "added") => true,
+        Some("created" | "replaced" | "updated" | "unchanged" | "ok" | "added") | None => true,
         Some(_) => false,
-        None => true,
     }
 }
 

@@ -9,8 +9,8 @@ use serde_json::Value;
 /// A single step in a fallback chain.
 #[derive(Debug, Clone)]
 pub struct FallbackStep {
-    pub tool_name: String,
-    pub args: Value,
+    pub(crate) tool_name: String,
+    pub(crate) args: Value,
 }
 
 /// A recommended fallback tool call if the primary fails.
@@ -26,17 +26,17 @@ pub struct FallbackRecommendation {
 impl FallbackRecommendation {
     /// Returns `true` when the recommendation carries a non-empty tool name
     /// so downstream callers can skip invalid fallbacks early.
-    pub fn is_valid(&self) -> bool {
+    pub(crate) fn is_valid(&self) -> bool {
         !self.tool_name.trim().is_empty()
     }
 
     /// Total number of fallback steps including the primary.
-    pub fn step_count(&self) -> usize {
+    pub(crate) fn step_count(&self) -> usize {
         1 + self.chain.len()
     }
 
     /// Iterate all fallback steps: primary first, then chain.
-    pub fn steps(&self) -> impl Iterator<Item = FallbackStep> {
+    pub(crate) fn steps(&self) -> impl Iterator<Item = FallbackStep> {
         std::iter::once(FallbackStep {
             tool_name: self.tool_name.clone(),
             args: self.args.clone(),
@@ -53,7 +53,6 @@ pub struct PreparedToolCall {
     pub parallel_safe_after_preflight: bool,
     pub effective_args: Value,
     pub fallback_recommendation: Option<FallbackRecommendation>,
-    pub already_preflighted: bool,
 }
 
 impl PreparedToolCall {
@@ -69,7 +68,6 @@ impl PreparedToolCall {
             parallel_safe_after_preflight,
             effective_args,
             fallback_recommendation: None,
-            already_preflighted: true,
         }
     }
 
@@ -78,7 +76,7 @@ impl PreparedToolCall {
         self
     }
 
-    pub fn can_parallelize(&self) -> bool {
+    pub(crate) fn can_parallelize(&self) -> bool {
         self.readonly_classification && self.parallel_safe_after_preflight
     }
 }
@@ -90,63 +88,31 @@ pub enum PreparedToolBatchKind {
     ParallelReadonly,
 }
 
-/// A batch of tool calls grouped by execution strategy.
-#[derive(Debug, Clone)]
-pub struct PreparedToolBatch {
-    pub kind: PreparedToolBatchKind,
-    pub calls: Vec<PreparedToolCall>,
-}
+/// Plans contiguous execution groups while respecting an optional
+/// parallel fan-out limit. A limit of zero means unlimited parallelism.
+pub fn plan_batch_layout(
+    parallelizable: impl IntoIterator<Item = bool>,
+    allow_parallel: bool,
+    max_parallel: usize,
+) -> Vec<(PreparedToolBatchKind, usize)> {
+    let mut layout = Vec::new();
+    let mut parallel_batch_len = 0usize;
 
-impl PreparedToolBatch {
-    /// Plans contiguous execution groups while respecting an optional
-    /// parallel fan-out limit. A limit of zero means unlimited parallelism.
-    pub fn plan_layout_with_limit(
-        parallelizable: impl IntoIterator<Item = bool>,
-        allow_parallel: bool,
-        max_parallel: usize,
-    ) -> Vec<(PreparedToolBatchKind, usize)> {
-        let mut layout = Vec::new();
-        let mut parallel_batch_len = 0usize;
-
-        for can_parallelize in parallelizable {
-            if allow_parallel && can_parallelize {
-                parallel_batch_len += 1;
-                continue;
-            }
-
-            if parallel_batch_len > 0 {
-                push_parallel_batch_layout(&mut layout, &mut parallel_batch_len, max_parallel);
-            }
-            layout.push((PreparedToolBatchKind::Sequential, 1));
+    for can_parallelize in parallelizable {
+        if allow_parallel && can_parallelize {
+            parallel_batch_len += 1;
+            continue;
         }
 
-        push_parallel_batch_layout(&mut layout, &mut parallel_batch_len, max_parallel);
-
-        layout
+        if parallel_batch_len > 0 {
+            push_parallel_batch_layout(&mut layout, &mut parallel_batch_len, max_parallel);
+        }
+        layout.push((PreparedToolBatchKind::Sequential, 1));
     }
 
-    pub fn plan(calls: impl IntoIterator<Item = PreparedToolCall>, allow_parallel: bool) -> Vec<Self> {
-        Self::plan_with_limit(calls, allow_parallel, 0)
-    }
+    push_parallel_batch_layout(&mut layout, &mut parallel_batch_len, max_parallel);
 
-    pub fn plan_with_limit(
-        calls: impl IntoIterator<Item = PreparedToolCall>,
-        allow_parallel: bool,
-        max_parallel: usize,
-    ) -> Vec<Self> {
-        let calls: Vec<_> = calls.into_iter().collect();
-        let layout = Self::plan_layout_with_limit(
-            calls.iter().map(PreparedToolCall::can_parallelize),
-            allow_parallel,
-            max_parallel,
-        );
-        let mut calls = calls.into_iter();
-
-        layout
-            .into_iter()
-            .map(|(kind, len)| Self { kind, calls: calls.by_ref().take(len).collect() })
-            .collect()
-    }
+    layout
 }
 
 fn push_parallel_batch_layout(
@@ -171,11 +137,11 @@ fn push_parallel_batch_layout(
 
 #[cfg(test)]
 mod tests {
-    use super::{PreparedToolBatch, PreparedToolBatchKind};
+    use super::{PreparedToolBatchKind, plan_batch_layout};
 
     #[test]
     fn bounded_layout_splits_parallel_groups_without_reordering() {
-        let layout = PreparedToolBatch::plan_layout_with_limit([true, true, true, false, true], true, 2);
+        let layout = plan_batch_layout([true, true, true, false, true], true, 2);
 
         assert_eq!(
             layout,
@@ -190,8 +156,29 @@ mod tests {
 
     #[test]
     fn single_parallel_call_is_serialized_when_limit_is_one() {
-        let layout = PreparedToolBatch::plan_layout_with_limit([true], true, 1);
+        let layout = plan_batch_layout([true], true, 1);
 
         assert_eq!(layout, vec![(PreparedToolBatchKind::Sequential, 1)]);
+    }
+
+    #[test]
+    fn unlimited_layout_groups_only_contiguous_parallel_calls() {
+        assert_eq!(
+            plan_batch_layout([true, true, false], true, 0),
+            vec![
+                (PreparedToolBatchKind::ParallelReadonly, 2),
+                (PreparedToolBatchKind::Sequential, 1)
+            ]
+        );
+        assert_eq!(
+            plan_batch_layout([true, false, true], true, 0),
+            vec![(PreparedToolBatchKind::Sequential, 1); 3],
+            "a mutating call separates reads"
+        );
+        assert_eq!(
+            plan_batch_layout([true, true], false, 0),
+            vec![(PreparedToolBatchKind::Sequential, 1); 2],
+            "parallel execution is disabled"
+        );
     }
 }

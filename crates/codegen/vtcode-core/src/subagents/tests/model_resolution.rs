@@ -48,7 +48,7 @@ fn resolve_subagent_model_accepts_dotted_claude_aliases_for_anthropic() {
 fn resolve_subagent_model_falls_back_to_copilot_default_for_unsupported_inherit_model() {
     let cfg = VTCodeConfig::default();
     let resolved = resolve_subagent_model(&cfg, "claude-haiku-4.5", "copilot", None, "worker").expect("resolve model");
-    assert_eq!(resolved, ModelId::default_orchestrator_for_provider(Provider::Copilot));
+    assert_eq!(resolved, ModelId::CopilotAuto);
 }
 #[test]
 fn resolve_effective_subagent_model_uses_explicit_inherit_override() {

@@ -91,8 +91,7 @@ impl OpenRouterToken {
         if let Some(expires_at) = self.expires_at {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
+                .map_or(0, |d| d.as_secs());
             now >= expires_at
         } else {
             false
@@ -261,43 +260,11 @@ pub fn clear_oauth_token() -> Result<()> {
 
 /// Get the current OAuth authentication status.
 pub fn get_auth_status_with_mode(mode: AuthCredentialsStoreMode) -> Result<AuthStatus> {
-    match load_oauth_token_with_mode(mode)? {
-        Some(token) => {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-
-            let age_seconds = now.saturating_sub(token.obtained_at);
-
-            Ok(AuthStatus::Authenticated {
-                label: token.label,
-                age_seconds,
-                expires_in: token.expires_at.map(|e| e.saturating_sub(now)),
-            })
-        }
-        None => Ok(AuthStatus::NotAuthenticated),
-    }
+    Ok(AuthStatus::of(load_oauth_token_with_mode(mode)?))
 }
 
 pub fn get_auth_status() -> Result<AuthStatus> {
-    match load_oauth_token()? {
-        Some(token) => {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-
-            let age_seconds = now.saturating_sub(token.obtained_at);
-
-            Ok(AuthStatus::Authenticated {
-                label: token.label,
-                age_seconds,
-                expires_in: token.expires_at.map(|e| e.saturating_sub(now)),
-            })
-        }
-        None => Ok(AuthStatus::NotAuthenticated),
-    }
+    Ok(AuthStatus::of(load_oauth_token()?))
 }
 
 /// OAuth authentication status.
@@ -317,16 +284,32 @@ pub enum AuthStatus {
 }
 
 impl AuthStatus {
+    fn of(token: Option<OpenRouterToken>) -> Self {
+        let Some(token) = token else {
+            return Self::NotAuthenticated;
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        Self::Authenticated {
+            label: token.label,
+            age_seconds: now.saturating_sub(token.obtained_at),
+            expires_in: token.expires_at.map(|e| e.saturating_sub(now)),
+        }
+    }
+}
+
+impl AuthStatus {
     /// Get a human-readable status string.
     #[cfg(test)]
     fn display_string(&self) -> String {
         match self {
             AuthStatus::Authenticated { label, age_seconds, expires_in } => {
-                let label_str = label.as_ref().map(|l| format!(" ({l})")).unwrap_or_default();
+                let label_str = label.as_ref().map_or_default(|l| format!(" ({l})"));
                 let age_str = format!("{} ago", vtcode_commons::formatting::humanize_duration_compact(*age_seconds));
-                let expiry_str = expires_in
-                    .map(|e| format!(", expires in {}", vtcode_commons::formatting::humanize_duration_compact(e)))
-                    .unwrap_or_default();
+                let expiry_str = expires_in.map_or_default(|e| {
+                    format!(", expires in {}", vtcode_commons::formatting::humanize_duration_compact(e))
+                });
                 format!("Authenticated{label_str}, obtained {age_str}{expiry_str}")
             }
             AuthStatus::NotAuthenticated => "Not authenticated".to_string(),

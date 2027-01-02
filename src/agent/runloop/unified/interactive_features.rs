@@ -10,26 +10,30 @@ use vtcode_core::llm::{
 };
 use vtcode_core::tools::ToolRegistry;
 
+use anyhow::Result;
+use vtcode_tui_runtime::utils::ansi::MessageStyle;
+
 use crate::agent::runloop::git::GitStatusSummary;
 use crate::agent::runloop::unified::state::SessionStats;
+use crate::agent::runloop::unified::turn::Session;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PromptSuggestion {
-    pub(crate) id: String,
-    pub(crate) title: String,
-    pub(crate) prompt: String,
-    pub(crate) subtitle: Option<String>,
-    pub(crate) badge: Option<String>,
+    id: String,
+    title: String,
+    prompt: String,
+    subtitle: Option<String>,
+    badge: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PromptSuggestionSource {
+enum PromptSuggestionSource {
     Llm,
     Local,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct InlinePromptSuggestion {
+struct InlinePromptSuggestion {
     pub(crate) prompt: String,
     pub(crate) source: PromptSuggestionSource,
 }
@@ -54,7 +58,7 @@ struct PromptSuggestionRoutes {
     clippy::too_many_arguments,
     reason = "Intentional compatibility, platform, or test-only suppression."
 )]
-pub(crate) async fn generate_inline_prompt_suggestion(
+async fn generate_inline_prompt_suggestion(
     provider: &dyn uni::LLMProvider,
     config: &CoreAgentConfig,
     vt_cfg: Option<&VTCodeConfig>,
@@ -64,7 +68,7 @@ pub(crate) async fn generate_inline_prompt_suggestion(
     tool_registry: &ToolRegistry,
     draft: &str,
 ) -> Option<InlinePromptSuggestion> {
-    if !vt_cfg.map(|cfg| cfg.agent.prompt_suggestions.enabled).unwrap_or(true) {
+    if !vt_cfg.is_none_or(|cfg| cfg.agent.prompt_suggestions.enabled) {
         return None;
     }
 
@@ -339,9 +343,8 @@ fn last_error_like_message(message: &uni::Message) -> Option<String> {
 }
 
 fn resolve_prompt_suggestion_routes(config: &CoreAgentConfig, vt_cfg: Option<&VTCodeConfig>) -> PromptSuggestionRoutes {
-    let temperature = vt_cfg
-        .map(|cfg| cfg.agent.prompt_suggestions.temperature)
-        .unwrap_or(DEFAULT_PROMPT_SUGGESTION_TEMPERATURE);
+    let temperature =
+        vt_cfg.map_or(DEFAULT_PROMPT_SUGGESTION_TEMPERATURE, |cfg| cfg.agent.prompt_suggestions.temperature);
     let resolution = resolve_lightweight_route(
         config,
         vt_cfg,
@@ -401,6 +404,44 @@ fn dedupe_prompt_suggestions(suggestions: Vec<PromptSuggestion>) -> Vec<PromptSu
 
 fn truncate_for_prompt(text: &str, max_chars: usize) -> String {
     vtcode_commons::formatting::truncate_within(text, max_chars, "…")
+}
+
+/// Suggest how the current draft could go on.
+pub(crate) async fn suggest_inline_prompt(s: &mut Session<'_>, draft: &str) -> Result<()> {
+    let Some(suggestion) = generate_inline_prompt_suggestion(
+        s.provider_client.as_ref(),
+        s.config,
+        s.vt_cfg.as_ref(),
+        &s.config.workspace,
+        &s.runtime.state.messages,
+        &s.session_stats,
+        &s.tool_registry,
+        draft,
+    )
+    .await
+    else {
+        s.handle.clear_inline_prompt_suggestion();
+        s.renderer
+            .line(MessageStyle::Info, "No inline prompt suggestion is available for the current draft.")?;
+        return Ok(());
+    };
+
+    if suggestion.source == PromptSuggestionSource::Llm
+        && s.vt_cfg
+            .as_ref()
+            .is_none_or(|cfg| cfg.agent.prompt_suggestions.show_cost_notice)
+        && !s.inline_prompt_cost_notice_shown
+    {
+        s.renderer.line(
+            MessageStyle::Info,
+            "Inline prompt suggestions may use tokens when VT Code calls your configured LLM provider.",
+        )?;
+        s.inline_prompt_cost_notice_shown = true;
+    }
+
+    s.handle
+        .set_inline_prompt_suggestion(suggestion.prompt, suggestion.source == PromptSuggestionSource::Llm);
+    Ok(())
 }
 
 #[cfg(test)]

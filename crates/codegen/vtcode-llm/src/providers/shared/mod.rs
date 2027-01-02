@@ -18,7 +18,7 @@ pub(crate) use native_resume::{
     TOOL_CALL_ID, completed_computer_turn_history, interrupted_computer_turn_history, leaked_native_artifacts,
 };
 pub(crate) use prompt_cache::{session_lineage_from_prompt_cache_key, split_dynamic_prompt_suffix};
-pub(crate) use responses_adapter::{ResponsesStreamAdapter, ResponsesStreamEvent, reject_unbound_computer_item};
+pub(crate) use responses_adapter::reject_unbound_computer_item;
 pub(crate) use responses_stream::{
     RESPONSES_COMPLETION_TOKEN_KEYS, RESPONSES_PROMPT_TOKEN_KEYS, ResponsesStreamEventPolicy, merge_responses_text,
     parse_responses_usage, response_stream_event_policy,
@@ -32,10 +32,11 @@ pub(crate) use sse::{
     check_sse_tail_bound, drain_and_bound_sse_tail, drain_consumed_sse, drain_consumed_sse_string,
     extract_data_payload, find_sse_boundary_bytes, next_sse_event,
 };
-pub use stream::{
-    NoopStreamTelemetry, OpenAiDeltaOrder, StreamAssemblyError, StreamDelta, StreamFragment, StreamTelemetry,
-    ToolCallBuilder,
-};
+pub(crate) use stream::NoopStreamTelemetry;
+pub use stream::OpenAiDeltaOrder;
+pub(crate) use stream::StreamAssemblyError;
+pub(crate) use stream::StreamTelemetry;
+pub(crate) use stream::ToolCallBuilder;
 pub(crate) use stream::{
     StreamAggregator, collect_tool_references_from_tool_search_output, generate_tool_call_id,
     handle_openai_compatible_chunk, parse_openai_tool_calls, process_openai_stream,

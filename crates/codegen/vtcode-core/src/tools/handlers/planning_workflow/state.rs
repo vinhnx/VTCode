@@ -31,16 +31,16 @@ use std::time::SystemTime;
 
 /// Immutable point-in-time view of the planning workflow state.
 ///
-/// Returned by [`PlanningWorkflowState::snapshot`] so callers that decide on
+/// Returned by `PlanningWorkflowState::snapshot` so callers that decide on
 /// the flag and the pointer together never observe a torn combination.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanningSnapshot {
     /// Whether planning enforcement is currently active.
-    pub active: bool,
+    pub(crate) active: bool,
     /// Path to the current plan file (if any).
-    pub plan_file: Option<PathBuf>,
+    pub(crate) plan_file: Option<PathBuf>,
     /// Baseline time to require plan updates after initial creation.
-    pub baseline: Option<SystemTime>,
+    pub(crate) baseline: Option<SystemTime>,
 }
 
 /// The full mutable state, always read or written under one lock.
@@ -94,7 +94,7 @@ impl PlanningWorkflowState {
     ///
     /// Replaces the previous set-file/set-baseline/enable sequence, which
     /// could be interleaved with reads from other tasks.
-    pub fn activate(&self, plan_file: Option<PathBuf>, baseline: Option<SystemTime>) {
+    pub(crate) fn activate(&self, plan_file: Option<PathBuf>, baseline: Option<SystemTime>) {
         let mut inner = self.inner.write();
         inner.plan_file = plan_file;
         inner.baseline = baseline;
@@ -102,7 +102,7 @@ impl PlanningWorkflowState {
     }
 
     /// Atomically replace the plan pointer (file + baseline) together.
-    pub fn set_plan_pointer(&self, plan_file: Option<PathBuf>, baseline: Option<SystemTime>) {
+    pub(crate) fn set_plan_pointer(&self, plan_file: Option<PathBuf>, baseline: Option<SystemTime>) {
         let mut inner = self.inner.write();
         inner.plan_file = plan_file;
         inner.baseline = baseline;
@@ -113,7 +113,7 @@ impl PlanningWorkflowState {
     /// The check and the set happen under one lock, so concurrent allocators
     /// agree on a single path instead of each allocating its own.
     #[must_use]
-    pub fn set_plan_file_if_missing(&self, plan_file: PathBuf, baseline: SystemTime) -> PathBuf {
+    pub(crate) fn set_plan_file_if_missing(&self, plan_file: PathBuf, baseline: SystemTime) -> PathBuf {
         let mut inner = self.inner.write();
         if let Some(existing) = inner.plan_file.clone() {
             return existing;
@@ -125,7 +125,7 @@ impl PlanningWorkflowState {
 
     /// Read the flag and the pointer together under one lock.
     #[must_use]
-    pub fn snapshot(&self) -> PlanningSnapshot {
+    pub(crate) fn snapshot(&self) -> PlanningSnapshot {
         let inner = self.inner.read();
         PlanningSnapshot {
             active: inner.active,
@@ -162,14 +162,15 @@ impl PlanningWorkflowState {
         self.inner.write().baseline = baseline;
     }
 
-    /// Get the baseline time for plan readiness checks
-    pub fn plan_baseline(&self) -> Option<SystemTime> {
-        self.inner.read().baseline
-    }
-
     /// Get the current plan file path
     pub fn get_plan_file(&self) -> Option<PathBuf> {
         self.inner.read().plan_file.clone()
+    }
+
+    #[cfg(test)]
+    /// Get the baseline time for plan readiness checks
+    pub(crate) fn plan_baseline(&self) -> Option<SystemTime> {
+        self.inner.read().baseline
     }
 }
 
@@ -179,8 +180,7 @@ fn workspace_slug_for_tmp(workspace_root: &Path) -> String {
     let candidate = workspace_root
         .file_name()
         .and_then(|name| name.to_str())
-        .map(|name| name.to_string())
-        .unwrap_or(fallback);
+        .map_or(fallback, ToString::to_string);
     let sanitized = candidate
         .chars()
         .map(|ch| {

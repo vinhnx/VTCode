@@ -48,7 +48,7 @@ struct PlanTaskDocument {
 
 /// Planning-mode arguments share the `task_tracker` wire contract exactly;
 /// the alias keeps the published `PlanningTaskTrackerArgs` path compiling.
-pub type PlanningTaskTrackerArgs = super::task_tracker::TaskTrackerArgs;
+pub(crate) type PlanningTaskTrackerArgs = super::task_tracker::TaskTrackerArgs;
 
 #[derive(Debug, Clone)]
 struct FlatTaskLine {
@@ -448,22 +448,22 @@ pub(crate) fn planning_task_tracker_parameter_schema() -> Value {
 }
 
 impl PlanningTaskTrackerTool {
-    pub fn new(state: PlanningWorkflowState) -> Self {
+    pub(crate) fn new(state: PlanningWorkflowState) -> Self {
         Self { state }
     }
 
     fn display_path(&self, path: &Path) -> String {
-        self.state
-            .workspace_root()
-            .map(|workspace| workspace_relative_display(&workspace, path))
-            .unwrap_or_else(|| path.to_string_lossy().into_owned())
+        self.state.workspace_root().map_or_else(
+            || path.to_string_lossy().into_owned(),
+            |workspace| workspace_relative_display(&workspace, path),
+        )
     }
 
     fn tracker_file_for_plan(plan_file: &Path) -> Result<PathBuf> {
         tracker_file_for_plan_file(plan_file).context("Active plan file is missing a valid file stem")
     }
 
-    async fn active_plan_file(&self) -> Result<PathBuf> {
+    fn active_plan_file(&self) -> Result<PathBuf> {
         if !self.state.is_active() {
             bail!("task_tracker planning storage is only available while planning");
         }
@@ -472,13 +472,13 @@ impl PlanningTaskTrackerTool {
             .context("No active plan file. Call start_planning first.")
     }
 
-    async fn tracker_file(&self) -> Result<PathBuf> {
-        let plan_file = self.active_plan_file().await?;
+    fn tracker_file(&self) -> Result<PathBuf> {
+        let plan_file = self.active_plan_file()?;
         Self::tracker_file_for_plan(&plan_file)
     }
 
     async fn load_document(&self) -> Result<Option<PlanTaskDocument>> {
-        let tracker_file = self.tracker_file().await?;
+        let tracker_file = self.tracker_file()?;
         if !tokio::fs::try_exists(&tracker_file).await.unwrap_or(false) {
             return Ok(None);
         }
@@ -529,7 +529,7 @@ impl PlanningTaskTrackerTool {
         message: String,
         document: &PlanTaskDocument,
     ) -> Result<Value> {
-        let tracker_file = self.tracker_file().await?;
+        let tracker_file = self.tracker_file()?;
         let markdown = document.to_markdown();
         let mut artifacts =
             vec![TrackerArtifact::new(tracker_file.clone(), markdown.clone(), "plan task tracker file").await?];
@@ -586,7 +586,7 @@ impl PlanningTaskTrackerTool {
                         )
                         .await;
                 }
-                let tracker_file = self.tracker_file().await?;
+                let tracker_file = self.tracker_file()?;
                 Ok(self.success_payload("unchanged", message.to_string(), &tracker_file, existing))
             }
             CreateOutcome::Replaced { previous_items } => {
@@ -692,7 +692,7 @@ impl PlanningTaskTrackerTool {
     }
 
     async fn handle_list(&self) -> Result<Value> {
-        let tracker_file = self.tracker_file().await?;
+        let tracker_file = self.tracker_file()?;
         match self.load_document().await? {
             Some(document) => {
                 Ok(self.success_payload("ok", "Plan task tracker loaded.".to_string(), &tracker_file, &document))
@@ -778,10 +778,6 @@ impl Tool for PlanningTaskTrackerTool {
     }
 
     fn is_mutating(&self) -> bool {
-        false
-    }
-
-    fn is_parallel_safe(&self) -> bool {
         false
     }
 }

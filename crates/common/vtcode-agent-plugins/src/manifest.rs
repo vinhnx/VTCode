@@ -7,8 +7,8 @@ const SUPPORTED_SCHEMAS: &[&str] = &["https://agent-plugins.org/schemas/1.0.0/pl
 #[derive(Debug, Clone)]
 pub struct PluginAuthor {
     pub name: Option<String>,
-    pub email: Option<String>,
-    pub url: Option<String>,
+    email: Option<String>,
+    url: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -18,12 +18,11 @@ pub struct PluginManifest {
     pub version: Option<String>,
     pub description: Option<String>,
     pub author: Option<PluginAuthor>,
-    pub homepage: Option<String>,
-    pub repository: Option<String>,
-    pub license: Option<String>,
+    homepage: Option<String>,
+    repository: Option<String>,
+    license: Option<String>,
     pub keywords: Option<Vec<String>>,
     pub extensions: Option<HashMap<String, serde_json::Value>>,
-    pub unknown_fields: Vec<String>,
 }
 
 impl PluginManifest {
@@ -45,7 +44,6 @@ impl PluginManifest {
             license: None,
             keywords: None,
             extensions: None,
-            unknown_fields: Vec::new(),
         };
 
         for (key, val) in map {

@@ -545,8 +545,7 @@ fn assert_panel_embeds(window: &mut gpui_kit::Window, panel_id: &'static str) {
     );
     let chrome = window
         .try_find("primary-navigation")
-        .map(|navigation| navigation.bounds().size.width)
-        .unwrap_or(px(0.));
+        .map_or(px(0.), |navigation| navigation.bounds().size.width);
     assert!(
         panel.size.width >= viewport.width - chrome - px(100.),
         "{panel_id} fills the content slot: panel={panel:?}, viewport={viewport:?}"

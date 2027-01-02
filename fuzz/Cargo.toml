@@ -25,13 +25,6 @@ doc = false
 bench = false
 
 [[bin]]
-name = "exec_policy_parser"
-path = "fuzz_targets/exec_policy_parser.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "unified_path_validation"
 path = "fuzz_targets/unified_path_validation.rs"
 test = false
@@ -41,13 +34,6 @@ bench = false
 [[bin]]
 name = "dangerous_commands"
 path = "fuzz_targets/dangerous_commands.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "exec_policy_command_validation"
-path = "fuzz_targets/exec_policy_command_validation.rs"
 test = false
 doc = false
 bench = false

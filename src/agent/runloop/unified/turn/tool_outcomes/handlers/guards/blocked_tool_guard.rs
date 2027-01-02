@@ -17,11 +17,12 @@ use vtcode_core::tools::registry::labels::tool_action_label;
 
 use super::super::super::helpers::find_tool_response_after_last_assistant;
 use super::super::build_failure_error_content;
-use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnLoopResult, TurnProcessingContext};
+use crate::agent::runloop::unified::turn::context::{TurnContext, TurnHandlerOutcome, TurnLoopResult};
 
 /// Get the max consecutive blocked tool calls per turn from config.
-pub(crate) fn max_consecutive_blocked_tool_calls_per_turn(ctx: &TurnProcessingContext<'_>) -> usize {
+pub(crate) fn max_consecutive_blocked_tool_calls_per_turn(ctx: &TurnContext<'_>) -> usize {
     ctx.vt_cfg
+        .as_ref()
         .map(|cfg| cfg.tools.max_consecutive_blocked_tool_calls_per_turn)
         .filter(|value| *value > 0)
         .unwrap_or(DEFAULT_MAX_CONSECUTIVE_BLOCKED_TOOL_CALLS_PER_TURN)
@@ -32,9 +33,9 @@ pub(crate) fn max_consecutive_blocked_tool_calls_per_turn(ctx: &TurnProcessingCo
 /// Read-only tools tolerate more denies than mutating tools by default when no
 /// explicit override exists: `code_search` gets 2x headroom so exploratory
 /// denies do not trip the fuse as fast as repeated `exec_command` denies.
-pub(crate) fn consecutive_cap_for_tool(ctx: &TurnProcessingContext<'_>, tool_name: &str) -> usize {
+fn consecutive_cap_for_tool(ctx: &TurnContext<'_>, tool_name: &str) -> usize {
     let base = max_consecutive_blocked_tool_calls_per_turn(ctx);
-    if let Some(cfg) = ctx.vt_cfg
+    if let Some(cfg) = ctx.vt_cfg.as_ref()
         && let Some(override_cap) = cfg.tools.blocked_tool_thresholds.get(tool_name)
         && *override_cap > 0
     {
@@ -48,7 +49,7 @@ pub(crate) fn consecutive_cap_for_tool(ctx: &TurnProcessingContext<'_>, tool_nam
 
 /// Actionable remedy hint per tool so the model and user know what to change
 /// instead of retrying the same denied call.
-pub(crate) fn remedy_hint_for_tool(tool_name: &str) -> &'static str {
+fn remedy_hint_for_tool(tool_name: &str) -> &'static str {
     match tool_name {
         vtcode_core::config::constants::tools::EXEC_COMMAND => {
             "Check sandbox/approval policy, narrow the command, or request approval instead of retrying verbatim."
@@ -93,14 +94,11 @@ impl BlockedToolCallFuseTrip {
     }
 }
 
-pub(crate) fn blocked_tool_call_limits(ctx: &TurnProcessingContext<'_>) -> BlockedToolCallLimits {
+pub(crate) fn blocked_tool_call_limits(ctx: &TurnContext<'_>) -> BlockedToolCallLimits {
     blocked_tool_call_limits_for_tool(ctx, "")
 }
 
-pub(crate) fn blocked_tool_call_limits_for_tool(
-    ctx: &TurnProcessingContext<'_>,
-    tool_name: &str,
-) -> BlockedToolCallLimits {
+pub(crate) fn blocked_tool_call_limits_for_tool(ctx: &TurnContext<'_>, tool_name: &str) -> BlockedToolCallLimits {
     let consecutive_cap = if tool_name.is_empty() {
         max_consecutive_blocked_tool_calls_per_turn(ctx)
     } else {
@@ -108,6 +106,7 @@ pub(crate) fn blocked_tool_call_limits_for_tool(
     };
     let explicit_total = ctx
         .vt_cfg
+        .as_ref()
         .and_then(|cfg| cfg.tools.max_total_blocked_tool_calls_per_turn)
         .filter(|value| *value > 0);
     let total_cap = if let Some(explicit) = explicit_total {
@@ -254,7 +253,7 @@ pub(crate) fn blocked_tool_call_messages_detailed(
 /// guard passes. A fuse trip returns `Continue` once so the caller can flush
 /// the current tool responses and schedule bounded recovery.
 pub(crate) fn enforce_blocked_tool_call_guard(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     tool_name: &str,
     args: &Value,
@@ -263,7 +262,7 @@ pub(crate) fn enforce_blocked_tool_call_guard(
 }
 
 pub(crate) fn enforce_read_cap_blocked_tool_call_guard(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     tool_name: &str,
     args: &Value,
@@ -272,7 +271,7 @@ pub(crate) fn enforce_read_cap_blocked_tool_call_guard(
 }
 
 fn enforce_blocked_tool_call_guard_with_scope(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     tool_name: &str,
     args: &Value,
@@ -328,7 +327,14 @@ fn enforce_blocked_tool_call_guard_with_scope(
     ctx.reset_input_to_default_placeholder();
     ctx.restore_input_status(None, None);
 
-    if !recovery_active {
+    if recovery_active {
+        ctx.harness_state.record_blocked_tool_recovery_telemetry(telemetry);
+        if !already_escalated {
+            ctx.push_rejected_tool_response(tool_call_id, Some(tool_name), None, error_content);
+        }
+        ctx.push_system_message(block_reason.clone());
+        Some(TurnHandlerOutcome::Break(TurnLoopResult::Blocked { reason: Some(block_reason) }))
+    } else {
         // Keep the current tool response contiguous with any later responses
         // in the assistant batch. The recovery directive is appended only
         // after the caller drains those remaining calls.
@@ -337,13 +343,6 @@ fn enforce_blocked_tool_call_guard_with_scope(
         }
         ctx.harness_state.arm_blocked_tool_recovery(block_reason, telemetry);
         Some(TurnHandlerOutcome::Continue)
-    } else {
-        ctx.harness_state.record_blocked_tool_recovery_telemetry(telemetry);
-        if !already_escalated {
-            ctx.push_rejected_tool_response(tool_call_id, Some(tool_name), None, error_content);
-        }
-        ctx.push_system_message(block_reason.clone());
-        Some(TurnHandlerOutcome::Break(TurnLoopResult::Blocked { reason: Some(block_reason) }))
     }
 }
 

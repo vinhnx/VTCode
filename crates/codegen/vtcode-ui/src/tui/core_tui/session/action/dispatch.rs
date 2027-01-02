@@ -2,7 +2,7 @@ use super::super::*;
 use ratatui::crossterm::event::KeyModifiers;
 use std::time::Instant;
 
-use crate::tui::core_tui::types::OverlayEvent;
+use crate::tui::core_tui::types::TransientEvent;
 use crate::tui::ui::tui::session::modal::{ModalKeyModifiers, ModalListKeyResult};
 
 fn handle_interrupt(session: &mut Session) -> Option<InlineEvent> {
@@ -113,12 +113,13 @@ pub(crate) fn dispatch_rebindable_action(session: &mut Session, action: Action) 
         }
         // Panel visibility lives on the AppSession layer, which dispatches
         // these before the core action dispatch.
-        Action::ToggleTaskPanel | Action::ToggleQueuePanel => None,
+        Action::ToggleTaskPanel
+        | Action::ToggleQueuePanel
+        | Action::OpenTranscriptReview
+        | Action::ToggleTranscriptRenderMode => None,
         // Transcript review visibility lives on the AppSession layer, which
         // handles this action before delegating to the core session.
-        Action::OpenTranscriptReview => None,
         // Transcript review render mode is also owned by the AppSession layer.
-        Action::ToggleTranscriptRenderMode => None,
         Action::GeneratePromptSuggestion => {
             if !session.input_enabled {
                 return None;
@@ -168,17 +169,17 @@ fn focus_input(session: &mut Session) -> Option<InlineEvent> {
         session.input_manager.clear();
         session.close_overlay();
         session.mark_dirty();
-        return Some(InlineEvent::Overlay(OverlayEvent::Cancelled));
+        return Some(InlineEvent::Transient(TransientEvent::Cancelled));
     }
     if session.modal_state().is_some_and(|modal| modal.list.is_none()) {
         // Text-only overlay: Esc closes these with a Cancel event.
         session.close_overlay();
         session.mark_dirty();
-        return Some(InlineEvent::Overlay(OverlayEvent::Cancelled));
+        return Some(InlineEvent::Transient(TransientEvent::Cancelled));
     }
     let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::empty());
     for _ in 0..3 {
-        let modifiers = ModalKeyModifiers { control: false, alt: false, command: false };
+        let modifiers = ModalKeyModifiers::default();
         let result = if let Some(modal) = session.modal_state_mut() {
             modal.handle_list_key_event(&esc, modifiers)
         } else if let Some(wizard) = session.wizard_overlay_mut() {

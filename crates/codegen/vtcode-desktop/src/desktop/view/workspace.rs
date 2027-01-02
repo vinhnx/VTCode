@@ -76,7 +76,7 @@ impl DesktopView {
                     }
                     Ok(Err(error)) => {
                         view.error =
-                            Some(rust_i18n::t!("app.workspace.picker_failed", error = error.to_string()).to_string())
+                            Some(rust_i18n::t!("app.workspace.picker_failed", error = error.to_string()).to_string());
                     }
                     Ok(Ok(None)) => {}
                     Err(_) => view.error = Some(rust_i18n::t!("app.workspace.picker_closed").to_string()),
@@ -398,18 +398,15 @@ impl DesktopView {
                 .await;
             let _updated = view.update(cx, |view, cx| {
                 view.workspace_selection.workspace_selection_pending = false;
-                match canonical {
-                    Some(canonical) => {
-                        if let WorkspaceSelection::Handoff { session_id } = selection {
-                            view.record_handoff_target(&canonical, session_id);
-                        }
-                        view.select_canonical_workspace(canonical, cx);
+                if let Some(canonical) = canonical {
+                    if let WorkspaceSelection::Handoff { session_id } = selection {
+                        view.record_handoff_target(&canonical, session_id);
                     }
-                    None => {
-                        view.fail_pending_navigation();
-                        if !matches!(selection, WorkspaceSelection::Recent) {
-                            view.error = Some(rust_i18n::t!("app.workspace.invalid_folder").to_string());
-                        }
+                    view.select_canonical_workspace(canonical, cx);
+                } else {
+                    view.fail_pending_navigation();
+                    if !matches!(selection, WorkspaceSelection::Recent) {
+                        view.error = Some(rust_i18n::t!("app.workspace.invalid_folder").to_string());
                     }
                 }
                 cx.notify();

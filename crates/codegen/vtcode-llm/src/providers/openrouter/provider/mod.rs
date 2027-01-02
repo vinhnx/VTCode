@@ -17,8 +17,7 @@ use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 use vtcode_config::TimeoutsConfig;
 use vtcode_config::constants::{env_vars, models, urls};
 use vtcode_config::core::{
-    AnthropicConfig, ModelConfig, OpenRouterAttributionConfig, OpenRouterConfig, OpenRouterPromptCacheSettings,
-    PromptCachingConfig,
+    ModelConfig, OpenRouterAttributionConfig, OpenRouterConfig, OpenRouterPromptCacheSettings, PromptCachingConfig,
 };
 use vtcode_config::models::ModelId;
 
@@ -97,25 +96,17 @@ impl OpenRouterProvider {
         }
     }
 
-    pub fn from_config(
+    #[cfg(test)]
+    pub(crate) fn from_config(
         api_key: Option<String>,
         model: Option<String>,
         base_url: Option<String>,
         prompt_cache: Option<PromptCachingConfig>,
         timeouts: Option<TimeoutsConfig>,
-        _anthropic: Option<AnthropicConfig>,
+        _anthropic: Option<vtcode_config::core::AnthropicConfig>,
         model_behavior: Option<ModelConfig>,
     ) -> Self {
-        Self::from_config_with_attribution(
-            api_key,
-            model,
-            base_url,
-            prompt_cache,
-            timeouts,
-            _anthropic,
-            model_behavior,
-            None,
-        )
+        Self::from_config_with_attribution(api_key, model, base_url, prompt_cache, timeouts, model_behavior, None)
     }
 
     pub fn from_config_with_attribution(
@@ -124,7 +115,6 @@ impl OpenRouterProvider {
         base_url: Option<String>,
         prompt_cache: Option<PromptCachingConfig>,
         timeouts: Option<TimeoutsConfig>,
-        _anthropic: Option<AnthropicConfig>,
         model_behavior: Option<ModelConfig>,
         openrouter: Option<OpenRouterConfig>,
     ) -> Self {
@@ -138,7 +128,7 @@ impl OpenRouterProvider {
             base_url,
             timeouts.unwrap_or_default(),
             model_behavior,
-            openrouter.map(|c| c.attribution).unwrap_or_default(),
+            openrouter.map_or_default(|c| c.attribution),
         )
     }
 
@@ -179,7 +169,7 @@ impl OpenRouterProvider {
     }
 
     fn request_includes_tools(request: &LLMRequest) -> bool {
-        request.tools.as_ref().map(|tools| !tools.is_empty()).unwrap_or(false)
+        request.tools.as_ref().is_some_and(|tools| !tools.is_empty())
     }
 
     fn enforce_tool_capabilities<'a>(&'a self, request: &'a LLMRequest) -> Cow<'a, LLMRequest> {
