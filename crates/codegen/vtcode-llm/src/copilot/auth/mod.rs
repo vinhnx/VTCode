@@ -186,7 +186,7 @@ where
     spawn_line_reader(stderr, CapturedStream::Stderr, line_tx);
     let mut state = CapturedCommandState::default();
 
-    let status = match timeout(resolved.auth_timeout, async {
+    let status = if let Ok(status) = timeout(resolved.auth_timeout, async {
         let wait_result: Result<std::process::ExitStatus> = loop {
             tokio::select! {
                 status = child.wait() => {
@@ -204,13 +204,12 @@ where
     })
     .await
     {
-        Ok(status) => status?,
-        Err(_) => {
-            let _ = child.start_kill();
-            let message = format!("{action_name} timed out after {} seconds", resolved.auth_timeout.as_secs());
-            on_event(CopilotAuthEvent::Failure { message: message.clone() })?;
-            return Err(anyhow!(message));
-        }
+        status?
+    } else {
+        let _ = child.start_kill();
+        let message = format!("{action_name} timed out after {} seconds", resolved.auth_timeout.as_secs());
+        on_event(CopilotAuthEvent::Failure { message: message.clone() })?;
+        return Err(anyhow!(message));
     };
 
     while let Ok(line) = line_rx.try_recv() {
@@ -632,8 +631,7 @@ fn blocking_interactive_logout_command(
 fn format_portable_exit_status(status: portable_pty::ExitStatus) -> String {
     status
         .signal()
-        .map(|signal| format!("signal {signal}"))
-        .unwrap_or_else(|| status.exit_code().to_string())
+        .map_or_else(|| status.exit_code().to_string(), |signal| format!("signal {signal}"))
 }
 
 fn ensure_command_available(resolved: &ResolvedCopilotCommand) -> Result<()> {
@@ -794,12 +792,11 @@ async fn github_cli_auth_available(host: &CopilotHost, workspace_root: Option<&P
         .spawn()
         .with_context(|| format!("failed to spawn `gh auth status --hostname {}`", host.gh_hostname))?;
 
-    let status = match timeout(Duration::from_secs(5), child.wait()).await {
-        Ok(status) => status.context("`gh auth status` failed")?,
-        Err(_) => {
-            let _ = child.start_kill();
-            return Ok(false);
-        }
+    let status = if let Ok(status) = timeout(Duration::from_secs(5), child.wait()).await {
+        status.context("`gh auth status` failed")?
+    } else {
+        let _ = child.start_kill();
+        return Ok(false);
     };
 
     Ok(status.success())
@@ -873,9 +870,10 @@ impl CopilotHost {
     }
 
     fn matches_config_host(&self, value: &str) -> bool {
-        Self::parse(value)
-            .map(|candidate| candidate.url == self.url || candidate.gh_hostname == self.gh_hostname)
-            .unwrap_or_else(|_| value.trim().eq_ignore_ascii_case(&self.gh_hostname))
+        Self::parse(value).map_or_else(
+            |_| value.trim().eq_ignore_ascii_case(&self.gh_hostname),
+            |candidate| candidate.url == self.url || candidate.gh_hostname == self.gh_hostname,
+        )
     }
 }
 
@@ -890,8 +888,7 @@ fn copilot_token_key_matches_host(host: &CopilotHost, key: &str) -> bool {
 
     trimmed
         .rsplit_once(':')
-        .map(|(candidate_host, _)| host.matches_config_host(candidate_host))
-        .unwrap_or(false)
+        .is_some_and(|(candidate_host, _)| host.matches_config_host(candidate_host))
 }
 
 fn copilot_token_login_for_host(host: &CopilotHost, key: &str) -> Option<String> {
@@ -952,8 +949,7 @@ impl CopilotCliUser {
     fn host_matches(&self, host: &CopilotHost) -> bool {
         self.host
             .as_deref()
-            .map(|candidate| host.matches_config_host(candidate))
-            .unwrap_or(false)
+            .is_some_and(|candidate| host.matches_config_host(candidate))
     }
 }
 

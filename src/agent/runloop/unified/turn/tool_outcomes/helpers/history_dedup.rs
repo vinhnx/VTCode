@@ -254,7 +254,7 @@ fn output_has_empty_search_results(output: &serde_json::Value) -> bool {
     output
         .get("results")
         .and_then(serde_json::Value::as_array)
-        .is_some_and(|results| results.is_empty())
+        .is_some_and(Vec::is_empty)
         && !output_has_actionable_recovery_guidance(output)
         && !output_has_error_signal(output)
 }
@@ -760,9 +760,12 @@ pub(crate) fn read_normalized_signature_key(name: &str, args: &serde_json::Value
 fn is_read_only_tool_args(name: &str, args: &serde_json::Value) -> bool {
     use vtcode_core::config::constants::tools;
     match name {
-        tools::READ_FILE | tools::GREP_FILE | tools::LIST_FILES => true,
-        tools::CODE_SEARCH => true,
-        tools::UNIFIED_SEARCH | tools::LEGACY_SEARCH_DISPATCH => true,
+        tools::READ_FILE
+        | tools::GREP_FILE
+        | tools::LIST_FILES
+        | tools::CODE_SEARCH
+        | tools::UNIFIED_SEARCH
+        | tools::LEGACY_SEARCH_DISPATCH => true,
         tools::UNIFIED_FILE | tools::LEGACY_FILE_OPERATION => {
             matches!(args.get("action").and_then(|v| v.as_str()), Some("read"))
         }

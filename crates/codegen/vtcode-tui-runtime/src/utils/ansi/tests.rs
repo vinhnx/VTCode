@@ -75,7 +75,6 @@ fn convert_plain_lines_preserves_ansi_styles() {
     let sink = InlineSink::new(InlineHandle::new_for_tests(sender), SyntaxHighlightingConfig::default());
     let fallback = InlineTextStyle {
         color: Some(AnsiColorEnum::Ansi(AnsiColor::Green)),
-        bg_color: None,
         effects: Effects::new(),
         ..InlineTextStyle::default()
     };
@@ -97,8 +96,6 @@ fn convert_plain_lines_maps_underline_and_dim_effects() {
     let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
     let sink = InlineSink::new(InlineHandle::new_for_tests(sender), SyntaxHighlightingConfig::default());
     let fallback = InlineTextStyle {
-        color: None,
-        bg_color: None,
         effects: Effects::DIMMED,
         ..InlineTextStyle::default()
     };
@@ -130,7 +127,6 @@ fn convert_plain_lines_preserves_explicit_backgrounds() {
     let sink = InlineSink::new(InlineHandle::new_for_tests(sender), SyntaxHighlightingConfig::default());
     let fallback = InlineTextStyle {
         color: Some(AnsiColorEnum::Ansi(AnsiColor::Green)),
-        bg_color: None,
         effects: Effects::new(),
         ..InlineTextStyle::default()
     };
@@ -170,11 +166,10 @@ fn write_multiline_combines_tool_lines() {
     use crate::ui::InlineCommand;
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut sink = InlineSink::new(InlineHandle::new_for_tests(sender), SyntaxHighlightingConfig::default());
-    let style = InlineTextStyle::default();
     // Use Tool kind to verify that multiple lines are combined into a single AppendLine command
     let kind = InlineMessageKind::Tool;
     let text = "one\ntwo\nthree";
-    sink.write_multiline(style.to_ansi_style(None), "", text, kind).unwrap();
+    sink.write_multiline(anstyle::Style::new(), "", text, kind);
 
     // We should receive exactly one AppendLine command
     let mut count = 0;

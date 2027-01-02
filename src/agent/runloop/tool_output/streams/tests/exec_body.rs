@@ -96,11 +96,10 @@ async fn exec_session_body_and_notice_are_dimmed() {
     let mut body_segment = None;
     let mut notice_segment = None;
     while let Ok(command) = receiver.try_recv() {
-        let segments = match command {
-            InlineCommand::AppendLine { segments, .. } | InlineCommand::AppendToolOutputLine { segments, .. } => {
-                segments
-            }
-            _ => continue,
+        let (InlineCommand::AppendLine { segments, .. } | InlineCommand::AppendToolOutputLine { segments, .. }) =
+            command
+        else {
+            continue;
         };
         let text = segments.iter().map(|s| s.text.as_str()).collect::<String>();
         if body_segment.is_none() && text.contains("build log line") {
@@ -191,7 +190,7 @@ async fn exec_session_body_skips_ls_and_diff_coloring() {
     // Styles live on the emitted segments; `collect_inline_output` drops them,
     // so read the inline commands directly. Both the line text and its indent
     // prefix carry the applied style, so per-line coloring changes either.
-    let session_styles = collect_inline_line_styles(&mut receiver).await;
+    let session_styles = collect_inline_line_styles(&mut receiver);
     let unique: std::collections::HashSet<_> = session_styles.iter().cloned().collect();
     assert_eq!(
         unique.len(),

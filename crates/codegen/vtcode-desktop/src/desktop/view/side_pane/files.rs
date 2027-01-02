@@ -565,7 +565,7 @@ impl DesktopView {
         }
         match &self.side_pane.active {
             Some(SidePaneTab::Files | SidePaneTab::File(_)) if self.files_pane.rename.is_some() => {
-                self.cancel_file_rename(window, cx)
+                self.cancel_file_rename(window, cx);
             }
             // The file keeps its tab. Without the tree there is nothing to go
             // back to, and Escape keeps its usual meaning.

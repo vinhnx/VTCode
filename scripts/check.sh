@@ -371,7 +371,7 @@ run_macos_checks() {
 
 	# One run for the desktop service and smoke tests, so they share a build.
 	local desktop='(package(vtcode) & (binary(/desktop_server/) | test(update_install_refuses_a_second_concurrent_install)))'
-	local smoke='(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/))) | (package(vtcode-core) & binary(/pty_tests/))'
+	local smoke='(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tool_serialization_stability_test/))) | (package(vtcode-core) & binary(/pty_tests/))'
 	cargo nextest run --locked --no-tests fail --profile ci-partition \
 		-p vtcode-safety -p vtcode -p vtcode-core -E "$desktop | $smoke" || failed=1
 

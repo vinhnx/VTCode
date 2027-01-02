@@ -8,14 +8,10 @@ use super::super::types::{
     ContentPart, DiffPreviewMode, InlineTextStyle, TransientEvent, TransientSelectionChange, TransientSubmission,
 };
 use crate::tui::core_tui::app::types::InlineMessageKind;
-use crate::tui::core_tui::runner::TuiSessionDriver;
 use crate::tui::core_tui::session::action::{Action, is_double_escape_press, normalize_terminal_event};
 use crate::tui::core_tui::session::modal::{ModalKeyModifiers, ModalListKeyResult};
-use crate::tui::core_tui::session::mode_switch_guard::{self};
 use crate::tui::core_tui::types::InlineSegment;
-use crate::tui::core_tui::types::{
-    InlineEvent as CoreInlineEvent, OverlayEvent, OverlaySelectionChange, SubmittedInput,
-};
+use crate::tui::core_tui::types::SubmittedInput;
 use crate::tui::ui::theme;
 
 mod emit;
@@ -36,7 +32,7 @@ use key_handlers::{
     handle_backspace_key, handle_backtab_key, handle_char_class_key, handle_char_key, handle_delete_key,
     handle_down_key, handle_end_key, handle_home_key, handle_tab_key, handle_up_key,
 };
-use modal_keys::{is_inline_lists_toggle_shortcut, maybe_show_help_modal};
+use modal_keys::{is_inline_lists_toggle_shortcut, maybe_show_help_modal, try_cycle_primary_agent};
 pub(super) use paste::handle_paste;
 pub(crate) use paste::{ClipboardTextError, read_clipboard_text};
 use paste::{copy_selected_input_if_requested, handle_raw_text_paste_shortcut_with, is_raw_text_paste_shortcut};
@@ -65,7 +61,7 @@ fn dispatch_core_action(session: &mut Session, action: Action) -> Option<InlineE
         session.update_input_triggers();
         session.sync_queue_panel();
     }
-    event.map(Into::into)
+    event
 }
 
 /// Actions that the app layer owns ahead of every panel's own keys.
@@ -100,7 +96,7 @@ fn dispatch_app_action(session: &mut Session, action: Action) -> ControlFlow<Opt
             // Entries, selection, and expanded state are retained, so reopening
             // is instant. A live foreground command keeps priority: fall through
             // and emit so the runloop can background it.
-            let stop_stream = session.close_local_agents_drawer(true);
+            let stop_stream = session.close_local_agents_drawer();
             session.mark_dirty();
             ControlFlow::Break(stop_stream)
         }
@@ -135,11 +131,11 @@ fn dispatch_app_action(session: &mut Session, action: Action) -> ControlFlow<Opt
             slash::clear_slash_suggestions(session);
             let stop_stream = session
                 .local_agents_visible()
-                .then(|| session.close_local_agents_drawer(true))
+                .then(|| session.close_local_agents_drawer())
                 .flatten();
             session.cancel_theme_preview();
             session.mark_dirty();
-            let focused = session.core.dispatch_rebindable_action(Action::FocusInput).map(Into::into);
+            let focused = session.core.dispatch_rebindable_action(Action::FocusInput);
             ControlFlow::Break(stop_stream.or(focused))
         }
         _ => ControlFlow::Continue(()),
@@ -232,7 +228,7 @@ fn process_key_with_clipboard_readers(
         if let Some(action) = modal.hotkey_action(&key, modal_modifiers) {
             session.close_overlay();
             session.mark_dirty();
-            return Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Hotkey(action.into()))));
+            return Some(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Hotkey(action))));
         }
 
         // FocusInput dismisses text-only modals exactly like Esc (the
@@ -277,7 +273,7 @@ fn process_key_with_clipboard_readers(
                 // before returning so the render picks up the preview in the
                 // same frame as the cursor movement.
                 if let Some(ref cb) = session.preview_callback
-                    && let CoreInlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(
+                    && let InlineEvent::Transient(TransientEvent::SelectionChanged(TransientSelectionChange::List(
                         ref selection,
                     ))) = event
                 {
@@ -286,19 +282,19 @@ fn process_key_with_clipboard_readers(
                         session.sync_theme_from_runtime();
                     }
                 }
-                return Some(event.into());
+                return Some(event);
             }
             ModalListKeyResult::HandledNoRedraw => {
                 return None;
             }
             ModalListKeyResult::Submit(event) => {
                 session.close_overlay();
-                return Some(event.into());
+                return Some(event);
             }
             ModalListKeyResult::Cancel(event) => {
                 session.cancel_theme_preview();
                 session.close_overlay();
-                return Some(event.into());
+                return Some(event);
             }
             ModalListKeyResult::NotHandled => {}
         }
@@ -343,18 +339,14 @@ fn process_key_with_clipboard_readers(
             }
             ModalListKeyResult::Emit(event) => {
                 session.mark_dirty();
-                return Some(event.into());
+                return Some(event);
             }
             ModalListKeyResult::HandledNoRedraw => {
                 return None;
             }
-            ModalListKeyResult::Submit(event) => {
+            ModalListKeyResult::Submit(event) | ModalListKeyResult::Cancel(event) => {
                 session.close_overlay();
-                return Some(event.into());
-            }
-            ModalListKeyResult::Cancel(event) => {
-                session.close_overlay();
-                return Some(event.into());
+                return Some(event);
             }
             ModalListKeyResult::NotHandled => {}
         }

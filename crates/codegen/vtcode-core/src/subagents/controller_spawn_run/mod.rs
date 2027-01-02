@@ -96,7 +96,7 @@ impl SubagentController {
     }
 
     /// Spawns a background subprocess for a subagent marked `background: true`.
-    pub async fn spawn_background_subprocess(
+    pub(crate) async fn spawn_background_subprocess(
         &self,
         request: SpawnBackgroundSubprocessRequest,
     ) -> Result<BackgroundSubprocessEntry> {
@@ -233,7 +233,7 @@ impl SubagentController {
     /// their prompts. Cascades recursively through child-scoped controllers so
     /// grandchildren closed by `close_tree` are resumed too, not merely
     /// un-gated.
-    pub async fn resume(&self, target: &str) -> Result<SubagentStatusEntry> {
+    pub(crate) async fn resume(&self, target: &str) -> Result<SubagentStatusEntry> {
         self.ensure_ordinary_delegation_allowed()?;
         self.resume_tree(target).await
     }
@@ -315,7 +315,7 @@ impl SubagentController {
             // Mark every child-scoped controller in the subtree as closing so
             // it rejects new grandchild spawns before we start aborting.
             for (controller, _) in &nested {
-                controller.begin_close().await;
+                controller.begin_close();
             }
             // Close the target's own subtree (deepest first) on this
             // controller. Aborting the owning child's handle first stops it
@@ -346,7 +346,7 @@ impl SubagentController {
             // no-op in the common case because close_tree is idempotent.
             let late = self_owned.nested_controllers_in_subtree(&subtree_ids_for_rescan).await;
             for (controller, session_id) in late {
-                controller.begin_close().await;
+                controller.begin_close();
                 let ids = controller.spawn_child_ids_for_parent(&session_id).await;
                 for id in ids {
                     if let Err(err) = controller.close_tree(&id).await {
@@ -511,7 +511,7 @@ impl SubagentController {
         // child-scoped controller so a resumed child can delegate again (and
         // its controller resumes saving background state).
         if let Some(controller) = child_controller {
-            controller.end_close().await;
+            controller.end_close();
         }
         Ok(true)
     }
@@ -550,7 +550,7 @@ impl SubagentController {
         Ok(record.build_status_entry())
     }
 
-    pub(super) async fn find_spec(&self, candidate: &str) -> Option<SubagentSpec> {
+    async fn find_spec(&self, candidate: &str) -> Option<SubagentSpec> {
         self.state
             .read()
             .await
@@ -850,7 +850,7 @@ impl SubagentController {
         Ok(())
     }
 
-    pub(super) async fn restart_child(&self, target: &str) -> Result<()> {
+    async fn restart_child(&self, target: &str) -> Result<()> {
         let mut pending = self.shutdown_handles.lock().await;
         let finishing_handle = {
             let mut state = self.state.write().await;
@@ -887,7 +887,7 @@ impl SubagentController {
             let mut state = self.state.write().await;
             if let Some(record) = state.children.get_mut(target)
                 && record.status == SubagentStatus::Queued
-                && record.handle.as_ref().is_none_or(|handle| handle.is_finished())
+                && record.handle.as_ref().is_none_or(JoinHandle::is_finished)
             {
                 record.status = SubagentStatus::Failed;
                 record.error = Some(format!("{error:#}"));

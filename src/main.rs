@@ -310,7 +310,7 @@ fn bootstrap_main() -> Result<BootstrapOutcome> {
         // host-command bridge can block while the session pump drains its
         // queue, so reserve a second worker even on a single-core host or when
         // VTCODE_RUNTIME_WORKERS is set to one.
-        let available_workers = std::thread::available_parallelism().map_or(2, |count| count.get());
+        let available_workers = std::thread::available_parallelism().map_or(2, |item| item.get());
         runtime_builder.worker_threads(desktop_runtime_worker_count(configured_workers, available_workers));
         runtime_builder.thread_stack_size(8 * 1024 * 1024);
     } else if let Some(workers) = configured_workers {
@@ -393,13 +393,12 @@ fn migrate_legacy_global_paths(quiet: bool) {
                 report.failures.len()
             ));
         }
-        Ok(_) => {}
         Err(error) if !quiet => {
             vtcode_commons::diagnostics::stderr(format_args!(
                 "Warning: VT Code could not start legacy migration: {error:#}. Startup will continue."
             ));
         }
-        Err(_) => {}
+        Ok(_) | Err(_) => {}
     }
 }
 
@@ -419,11 +418,7 @@ async fn run(prepared: PreparedRun) -> Result<()> {
         tracing::warn!(error = %err, "failed to initialize tracing from config");
     } else if !env_tracing_initialized && !startup.config.debug.enable_tracing {
         // Always collect ERROR-level logs into the session archive for post-mortem debugging
-        if let Err(err) = initialize_default_error_tracing() {
-            vtcode_commons::diagnostics::stderr(format_args!(
-                "warning: failed to initialize default error tracing: {err}"
-            ));
-        }
+        initialize_default_error_tracing();
     }
 
     // Sync global diagnostics flag so TuiLogLayer respects ui.show_diagnostics_in_transcript

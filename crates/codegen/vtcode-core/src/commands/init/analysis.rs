@@ -20,7 +20,6 @@ pub(super) fn analyze_project(workspace: &Path) -> Result<ProjectAnalysis> {
         config_files: Vec::new(),
         documentation_files: Vec::new(),
         commit_patterns: Vec::new(),
-        has_git_history: false,
         is_library: false,
         is_application: false,
         has_ci_cd: false,
@@ -67,7 +66,7 @@ fn collect_workspace_files(workspace: &Path) -> Result<Vec<String>> {
         .max_depth(Some(MAX_SCAN_DEPTH))
         .filter_entry(|entry| !is_excluded_dir(entry))
         .build()
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_some_and(|ft| ft.is_file()))
     {
         let relative = entry
@@ -92,7 +91,23 @@ fn analyze_file(analysis: &mut ProjectAnalysis, path: &str) {
             analysis.languages.push("JavaScript/TypeScript".to_owned());
             analysis.build_systems.push("npm/yarn/pnpm/bun".to_owned());
         }
-        "package-lock.json" | "pnpm-lock.yaml" | "yarn.lock" | "bun.lock" | "bun.lockb" => {
+        "package-lock.json"
+        | "pnpm-lock.yaml"
+        | "yarn.lock"
+        | "bun.lock"
+        | "bun.lockb"
+        | ".gitignore"
+        | ".editorconfig"
+        | ".prettierrc"
+        | ".eslintrc"
+        | ".eslintrc.js"
+        | ".eslintrc.json"
+        | "vtcode.toml"
+        | "sgconfig.yml"
+        | "Dockerfile"
+        | "docker-compose.yml"
+        | "docker-compose.yaml"
+        | ".dockerignore" => {
             analysis.config_files.push(path.to_owned());
         }
         "requirements.txt" | "pyproject.toml" | "setup.py" | "Pipfile" => {
@@ -121,13 +136,6 @@ fn analyze_file(analysis: &mut ProjectAnalysis, path: &str) {
         | "docs/architecture.md"
         | "docs/modules/vtcode_docs_map.md" => {
             analysis.documentation_files.push(path.to_owned());
-        }
-        ".gitignore" | ".editorconfig" | ".prettierrc" | ".eslintrc" | ".eslintrc.js" | ".eslintrc.json"
-        | "vtcode.toml" | "sgconfig.yml" => {
-            analysis.config_files.push(path.to_owned());
-        }
-        "Dockerfile" | "docker-compose.yml" | "docker-compose.yaml" | ".dockerignore" => {
-            analysis.config_files.push(path.to_owned());
         }
         path if path.starts_with(".github/workflows/") => {
             analysis.config_files.push(path.to_owned());
@@ -265,7 +273,6 @@ fn analyze_git_history(workspace: &Path, analysis: &mut ProjectAnalysis) {
         return;
     }
 
-    analysis.has_git_history = true;
     let output = Command::new("git")
         .arg("-C")
         .arg(workspace)

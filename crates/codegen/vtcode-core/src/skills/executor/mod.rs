@@ -19,8 +19,8 @@ use crate::config::models::ModelId;
 use crate::core::agent::runner::{AgentRunner, RunnerSettings};
 use crate::core::agent::task::Task;
 use crate::core::agent::types::AgentType;
-use crate::metrics::MetricsCollector;
 use crate::skills::types::Skill;
+use crate::skills::usage::SkillUsageLog;
 use crate::tool_policy::ToolPolicy;
 use crate::tools::ToolRegistry;
 use crate::tools::registry::{ToolErrorType, ToolExecutionError};
@@ -29,15 +29,12 @@ use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
 use chrono::Utc;
 use serde_json::Value;
-use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 use tracing::{debug, info};
 
 use super::skill_policy::{filter_registered_tools_for_skill, merge_skill_command_permissions};
-
-pub use super::skill_policy::filter_tools_for_skill;
 
 mod sub_llm;
 
@@ -125,7 +122,7 @@ impl ChildAgentSkillExecutor {
             ))
             .await?
         };
-        runner.set_quiet(true);
+        runner.set_quiet();
         // Fork children must not load skills themselves: nested fork
         // execution has no depth bound in this runtime, so `load_skill`
         // is unregistered in the child (one fork level maximum). The
@@ -436,16 +433,15 @@ fn finish_parse_textual_skill_tool_call(
         // redirections or `<verified-target>` placeholders), so always read
         // up to the explicit close tag when present instead of stopping at
         // the next `<` (which would truncate the value).
-        let (raw_key, after_key) = match rest.find(arg_key_close) {
-            Some(close_index) => (rest[..close_index].trim().to_string(), &rest[close_index + arg_key_close.len()..]),
-            None => {
-                let (key, after) = read_skill_tag_text(rest);
-                if key.is_empty() {
-                    rest = after;
-                    continue;
-                }
-                (key, after)
+        let (raw_key, after_key) = if let Some(close_index) = rest.find(arg_key_close) {
+            (rest[..close_index].trim().to_string(), &rest[close_index + arg_key_close.len()..])
+        } else {
+            let (key, after) = read_skill_tag_text(rest);
+            if key.is_empty() {
+                rest = after;
+                continue;
             }
+            (key, after)
         };
         if raw_key.is_empty() {
             rest = after_key;
@@ -456,12 +452,11 @@ fn finish_parse_textual_skill_tool_call(
             break;
         };
         rest = &rest[value_index + arg_value_tag.len()..];
-        let (raw_value, after_value) = match rest.find(arg_value_close) {
-            Some(close_index) => (rest[..close_index].trim().to_string(), &rest[close_index + arg_value_close.len()..]),
-            None => {
-                let (value, after) = read_skill_tag_text(rest);
-                (value, after)
-            }
+        let (raw_value, after_value) = if let Some(close_index) = rest.find(arg_value_close) {
+            (rest[..close_index].trim().to_string(), &rest[close_index + arg_value_close.len()..])
+        } else {
+            let (value, after) = read_skill_tag_text(rest);
+            (value, after)
         };
         rest = after_value;
         object.insert(raw_key.trim().to_string(), parse_skill_scalar_value(raw_value.trim()));
@@ -493,9 +488,8 @@ fn finish_parse_textual_skill_tool_call(
 
     if canonical == tool_constants::EXEC_COMMAND {
         let needs_default = match object.get("action") {
-            None => true,
             Some(Value::String(action)) => action.is_empty(),
-            Some(Value::Null) => true,
+            None | Some(Value::Null) => true,
             Some(_) => false,
         };
         if needs_default {
@@ -510,38 +504,24 @@ fn finish_parse_textual_skill_tool_call(
 pub struct SkillToolAdapter {
     skill: Skill,
     fork_executor: Option<Arc<dyn ForkSkillExecutor>>,
-    metrics: Option<Arc<MetricsCollector>>,
+    usage: Option<Arc<SkillUsageLog>>,
 }
 
 impl SkillToolAdapter {
     /// Create a new skill tool adapter
-    pub fn new(skill: Skill) -> Self {
-        SkillToolAdapter { skill, fork_executor: None, metrics: None }
+    pub(crate) fn new(skill: Skill, fork_executor: Option<Arc<dyn ForkSkillExecutor>>) -> Self {
+        Self { skill, fork_executor, usage: None }
     }
 
-    pub fn with_fork_executor(skill: Skill, fork_executor: Arc<dyn ForkSkillExecutor>) -> Self {
-        SkillToolAdapter {
-            skill,
-            fork_executor: Some(fork_executor),
-            metrics: None,
-        }
-    }
-
-    /// Attach a metrics collector so executions feed the skill health report.
-    /// Without one, executions run unrecorded.
+    /// Record runs in `usage`, which feeds the skill health report.
     #[must_use]
-    pub fn with_metrics(mut self, metrics: Arc<MetricsCollector>) -> Self {
-        self.metrics = Some(metrics);
+    pub(crate) fn with_usage_log(mut self, usage: Arc<SkillUsageLog>) -> Self {
+        self.usage = Some(usage);
         self
     }
 
-    /// Get reference to underlying skill
-    pub fn skill(&self) -> &Skill {
-        &self.skill
-    }
-
     /// Execute skill by invoking LLM with skill instructions as system prompt
-    async fn execute_skill_with_lm(&self, user_input: Value) -> Result<Value> {
+    fn execute_skill_with_lm(&self, user_input: Value) -> Value {
         debug!("Executing skill: {}", self.skill.name());
 
         // Return structured result with skill instructions and context
@@ -549,14 +529,13 @@ impl SkillToolAdapter {
         // 1. Skill instructions as system prompt
         // 2. User input in the message
         // 3. Available tools for the skill to use
-        Ok(serde_json::json!({
+        serde_json::json!({
             "skill_name": self.skill.name(),
             "status": "executing",
             "description": self.skill.description(),
             "instructions": vtcode_skills::trust::render_activation_for_skill(&self.skill),
-            "resources_available": self.skill.list_resources(),
             "user_input": user_input,
-        }))
+        })
     }
 
     async fn execute_forked_skill(&self, user_input: Value) -> Result<Value> {
@@ -577,11 +556,10 @@ impl Tool for SkillToolAdapter {
         let result = if skill_runs_in_fork(&self.skill) {
             self.execute_forked_skill(args).await
         } else {
-            self.execute_skill_with_lm(args).await
+            Ok(self.execute_skill_with_lm(args))
         };
-        if let Some(metrics) = &self.metrics {
-            let duration_ms = started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64;
-            metrics.record_skill_execution(self.skill.name().to_string(), duration_ms, result.is_ok());
+        if let Some(usage) = &self.usage {
+            usage.record_run(self.skill.name(), started.elapsed(), result.is_ok());
         }
 
         result
@@ -593,15 +571,6 @@ impl Tool for SkillToolAdapter {
 
     fn description(&self) -> &str {
         "Traditional VT Code skill adapter"
-    }
-
-    fn validate_args(&self, args: &Value) -> Result<()> {
-        // Skills are flexible; accept any args
-        // The skill instructions will guide the LLM on what to do with them
-        if args.is_null() {
-            return Ok(());
-        }
-        Ok(())
     }
 
     fn parameter_schema(&self) -> Option<Value> {
@@ -616,39 +585,6 @@ impl Tool for SkillToolAdapter {
     fn default_permission(&self) -> ToolPolicy {
         // Skills require explicit permission due to potential resource usage
         ToolPolicy::Prompt
-    }
-
-    fn allow_patterns(&self) -> Option<&'static [&'static str]> {
-        // Skills can define their own patterns, but by default none
-        None
-    }
-
-    fn deny_patterns(&self) -> Option<&'static [&'static str]> {
-        None
-    }
-
-    fn prompt_path(&self) -> Option<Cow<'static, str>> {
-        // Skills can bundle companion prompts
-        Some(Cow::Borrowed("skills/skill_instructions.md"))
-    }
-}
-
-/// Skill execution context passed to sub-LLM calls
-pub struct SkillExecutionContext {
-    pub skill_name: String,
-    pub instructions: String,
-    pub available_tools: Vec<String>,
-    pub user_input: Value,
-}
-
-impl SkillExecutionContext {
-    pub fn new(skill: &Skill, user_input: Value, available_tools: Vec<String>) -> Self {
-        SkillExecutionContext {
-            skill_name: skill.name().to_string(),
-            instructions: vtcode_skills::trust::render_activation_for_skill(skill),
-            available_tools,
-            user_input,
-        }
     }
 }
 

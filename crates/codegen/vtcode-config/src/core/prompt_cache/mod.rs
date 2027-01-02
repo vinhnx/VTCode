@@ -1,15 +1,11 @@
 use crate::constants::prompt_cache;
 use crate::env_helpers::default_true;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
 use vtcode_commons::VtCodePaths;
 
 mod key;
 
-pub use key::{
-    build_openai_prompt_cache_key, build_session_affinity_prompt_cache_key, map_prompt_cache_key_for_provider,
-    session_affinity_key_enabled, session_affinity_provider,
-};
+pub use key::{build_session_affinity_prompt_cache_key, session_affinity_key_enabled};
 
 /// Known native models supporting explicit breakpoints and configurable cache lifetimes.
 /// Reject migration-only aliases: parsing an older model as a newer replacement
@@ -56,7 +52,7 @@ impl PromptCacheTtl {
         }
     }
 
-    pub const fn seconds(self) -> u64 {
+    const fn seconds(self) -> u64 {
         match self {
             Self::M30 => 1_800,
             Self::H12 => 43_200,
@@ -154,15 +150,6 @@ impl Default for PromptCachingConfig {
 }
 
 impl PromptCachingConfig {
-    /// Resolve the configured cache directory to an absolute path
-    ///
-    /// - `~` is expanded to the user's home directory when available
-    /// - Relative paths are resolved against the provided workspace root when supplied
-    /// - Falls back to the configured string when neither applies
-    pub fn resolve_cache_dir(&self, workspace_root: Option<&Path>) -> PathBuf {
-        resolve_path(&self.cache_dir, workspace_root)
-    }
-
     /// Returns true when prompt caching is active for the given provider runtime name.
     pub fn is_provider_enabled(&self, provider_name: &str) -> bool {
         if !self.enabled {
@@ -202,14 +189,6 @@ impl PromptCachingConfig {
         self.enabled && self.cache_friendly_prompt_shaping && self.known_provider_enabled(provider_name).unwrap_or(true)
     }
 
-    /// Resolve the cache-gap warning threshold in seconds for a provider.
-    ///
-    /// Returns `None` when gap warnings or provider caching are disabled.
-    /// Call the model-aware resolver when the active model is known.
-    pub fn gap_threshold_secs(&self, provider_name: &str) -> Option<u64> {
-        self.gap_threshold_secs_for_model(provider_name, "")
-    }
-
     /// Prefer the lifetime emitted by the route; otherwise preserve model-aware baseline advisories.
     pub fn gap_threshold_secs_for_route(
         &self,
@@ -241,14 +220,6 @@ impl PromptCachingConfig {
             "openai" => prompt_cache::OPENAI_CACHE_GAP_WARNING_SECONDS,
             _ => prompt_cache::DEFAULT_CACHE_GAP_WARNING_SECONDS,
         })
-    }
-
-    /// Model-aware advisory threshold for callers without resolved route capabilities.
-    /// Runtime callers should pass the effective lifetime to the route-aware resolver.
-    pub fn gap_threshold_secs_for_model(&self, provider_name: &str, model: &str) -> Option<u64> {
-        let ttl = (provider_name.eq_ignore_ascii_case("openai") && supports_openai_explicit_prompt_cache(model))
-            .then(|| resolved_openai_prompt_cache_ttl(self.providers.openai.prompt_cache_ttl, model));
-        self.gap_threshold_secs_for_route(provider_name, model, ttl)
     }
 }
 
@@ -595,9 +566,7 @@ fn default_enabled() -> bool {
 }
 
 fn default_cache_dir() -> String {
-    VtCodePaths::resolve()
-        .map(|paths| paths.cache_dir().join("prompts").display().to_string())
-        .unwrap_or_default()
+    VtCodePaths::resolve().map_or_default(|paths| paths.cache_dir().join("prompts").display().to_string())
 }
 
 fn default_max_entries() -> usize {
@@ -632,6 +601,7 @@ fn default_openai_prompt_cache_key_mode() -> OpenAIPromptCacheKeyMode {
     OpenAIPromptCacheKeyMode::Session
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "serde default of an optional setting")]
 fn default_anthropic_extended_ttl() -> Option<u64> {
     Some(prompt_cache::ANTHROPIC_EXTENDED_TTL_SECONDS)
 }
@@ -656,6 +626,7 @@ fn default_gemini_min_prefix_tokens() -> u32 {
     prompt_cache::GEMINI_MIN_PREFIX_TOKENS
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "serde default of an optional setting")]
 fn default_gemini_explicit_ttl() -> Option<u64> {
     Some(prompt_cache::GEMINI_EXPLICIT_DEFAULT_TTL_SECONDS)
 }
@@ -670,37 +641,6 @@ fn default_zai_enabled() -> bool {
 
 fn default_moonshot_enabled() -> bool {
     prompt_cache::MOONSHOT_CACHE_ENABLED
-}
-
-fn resolve_path(input: &str, workspace_root: Option<&Path>) -> PathBuf {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
-        return resolve_default_cache_dir();
-    }
-
-    if let Some(stripped) = trimmed.strip_prefix("~/").or_else(|| trimmed.strip_prefix("~\\")) {
-        if let Some(home) = dirs::home_dir() {
-            return home.join(stripped);
-        }
-        return PathBuf::from(stripped);
-    }
-
-    let candidate = Path::new(trimmed);
-    if candidate.is_absolute() {
-        return candidate.to_path_buf();
-    }
-
-    if let Some(root) = workspace_root {
-        return root.join(candidate);
-    }
-
-    candidate.to_path_buf()
-}
-
-fn resolve_default_cache_dir() -> PathBuf {
-    VtCodePaths::resolve()
-        .map(|paths| paths.cache_dir().join("prompts"))
-        .unwrap_or_default()
 }
 
 impl PromptCachingConfig {

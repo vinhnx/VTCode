@@ -133,8 +133,7 @@ pub(super) const MAX_LLM_RETRY_ATTEMPTS: usize = 6;
 pub(super) fn llm_retry_attempts(configured_task_retries: Option<u32>) -> usize {
     configured_task_retries
         .and_then(|value| usize::try_from(value).ok())
-        .map(|value| value.saturating_add(1))
-        .unwrap_or(DEFAULT_LLM_RETRY_ATTEMPTS)
+        .map_or(DEFAULT_LLM_RETRY_ATTEMPTS, |value| value.saturating_add(1))
         .clamp(1, MAX_LLM_RETRY_ATTEMPTS)
 }
 

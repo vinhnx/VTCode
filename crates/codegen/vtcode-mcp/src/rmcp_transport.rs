@@ -9,44 +9,6 @@ use std::path::Path;
 use tokio::process::Command;
 use vtcode_commons::spawn_program::{ChildPath, command_for_spawn};
 
-use vtcode_config::mcp::McpStdioServerConfig;
-
-/// Create a stdio-based transport from configuration
-///
-/// # Arguments
-/// * `stdio_config` - Stdio server configuration with command and args
-/// * `env` - Environment variables to pass to the process
-///
-/// # Returns
-/// A TokioChildProcess transport ready to use with RMCP client
-pub fn create_stdio_transport(
-    stdio_config: &McpStdioServerConfig,
-    env: &hashbrown::HashMap<OsString, OsString>,
-) -> Result<TokioChildProcess> {
-    let working_dir = stdio_config.working_directory.as_deref().map(Path::new);
-    let mut cmd = stdio_command(OsStr::new(&stdio_config.command), working_dir, env);
-
-    // Add arguments
-    let _command = cmd.args(&stdio_config.args);
-
-    // Set working directory if specified
-    if let Some(working_dir) = working_dir {
-        let _command = cmd.current_dir(working_dir);
-    }
-
-    // Match `create_stdio_transport_with_stderr`: the child receives the
-    // caller-resolved environment only, never vtcode's full process environment.
-    let _command = cmd.env_clear();
-
-    // Configure environment variables
-    for (key, value) in env {
-        let _command = cmd.env(key, value);
-    }
-
-    // Create the child process transport
-    TokioChildProcess::new(cmd).context("Failed to create child process for MCP server")
-}
-
 /// Create a stdio transport from individual parameters (Phase 2 integration)
 ///
 /// This is a convenience wrapper for use within RmcpClient where transport
@@ -67,7 +29,7 @@ pub fn create_stdio_transport(
 ///
 /// # Errors
 /// Returns the spawn failure with transport context if the child cannot be started.
-pub fn create_stdio_transport_with_stderr(
+pub(crate) fn create_stdio_transport_with_stderr(
     program: &OsStr,
     args: &[OsString],
     working_dir: Option<&Path>,
@@ -149,9 +111,7 @@ mod tests {
             let (transport, _stderr) =
                 create_stdio_transport_with_stderr(OsStr::new("/bin/sh"), &args, working_dir, &env).unwrap();
             let contents = child_env_dump(transport, &dump).await.unwrap();
-            let expected = working_dir
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| std::env::current_dir().unwrap());
+            let expected = working_dir.map_or_else(|| std::env::current_dir().unwrap(), Path::to_path_buf);
             assert_eq!(
                 vtcode_commons::canonicalize(contents).unwrap(),
                 vtcode_commons::canonicalize(expected).unwrap()
@@ -198,11 +158,7 @@ mod tests {
         let dump = dir.path().join("child-env.txt");
         let process_has_home = std::env::var_os("HOME").is_some();
 
-        let config = McpStdioServerConfig {
-            command: "/bin/sh".to_string(),
-            args: vec!["-c".to_string(), "env > \"$MCP_DUMP\"".to_string()],
-            working_directory: None,
-        };
+        let args = [OsString::from("-c"), OsString::from("env > \"$MCP_DUMP\"")];
         let mut env = hashbrown::HashMap::new();
         drop(env.insert(
             OsString::from("PATH"),
@@ -214,7 +170,8 @@ mod tests {
         // inheritance stays observable in the dump below.
         assert!(!env.contains_key(&OsString::from("HOME")));
 
-        let transport = create_stdio_transport(&config, &env).unwrap();
+        let (transport, _stderr) =
+            create_stdio_transport_with_stderr(OsStr::new("/bin/sh"), &args, None, &env).unwrap();
         let contents = child_env_dump(transport, &dump).await.unwrap();
 
         assert!(contents.contains("MCP_MARKER=marker-value"), "resolved map not applied: {contents}");

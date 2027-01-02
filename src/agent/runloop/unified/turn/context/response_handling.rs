@@ -3,18 +3,17 @@ use crate::agent::runloop::unified::plan_blocks::{
     looks_like_attempted_plan, looks_like_clarifying_question, strip_plan_persistence_policy_line,
 };
 use crate::agent::runloop::unified::planning_workflow::{
-    PlanApprovalRoute, PlanArtifactError, ValidatedPlanArtifact, allocate_plan_file_if_missing,
-    build_plan_repair_directive, emit_plan_ready_events, emit_plan_rejected_events, persist_plan_draft,
-    persisted_plan_is_ready, plan_approval_route, plan_rejection_history_feedback, plan_repair_directive_for_error,
-    validate_plan_content,
+    PlanArtifactError, ValidatedPlanArtifact, allocate_plan_file_if_missing, build_plan_repair_directive,
+    emit_plan_ready_events, emit_plan_rejected_events, persist_plan_draft, persisted_plan_is_ready,
+    plan_rejection_history_feedback, plan_repair_directive_for_error, validate_plan_content,
 };
 use crate::agent::runloop::unified::turn::turn_processing::resolve_effective_request_model;
 use crate::agent::runloop::unified::ui_interaction_stream_helpers::render_compact_reasoning_block;
 mod text_response;
 
-pub(crate) const DENIED_INTERVIEW_PLAN_SYNTHESIS_RETRY_DIRECTIVE: &str = "Planning recovery: the interactive interview is unavailable, and the previous response did not contain a completed plan. A further question cannot be answered in this mode, and approval is offered only once a plan exists, so emit one compact `<proposed_plan>` from the repository evidence already in this conversation; include Summary, numbered steps in the form `Action -> files: [path] -> verify: [command]`, Validation, and short Assumptions. Each `verify:` must be a concrete command or observable check. Valid examples: `verify: [cargo nextest run -p vtcode]`, `verify: [cargo check --locked]`, `verify: [rg -n 'symbol' src/file.rs]`, `verify: [sed -n '1,40p' docs/file.md]`, and `verify: [grep -n 'symbol' src/file.rs]`. Invalid examples: `verify: [run checks]`, `verify: [check later]`, and `verify: [git diff --check]`; every comma-separated item must independently be concrete. This pass only synthesizes from gathered evidence, so reply with the plan and no tool calls.";
+const DENIED_INTERVIEW_PLAN_SYNTHESIS_RETRY_DIRECTIVE: &str = "Planning recovery: the interactive interview is unavailable, and the previous response did not contain a completed plan. A further question cannot be answered in this mode, and approval is offered only once a plan exists, so emit one compact `<proposed_plan>` from the repository evidence already in this conversation; include Summary, numbered steps in the form `Action -> files: [path] -> verify: [command]`, Validation, and short Assumptions. Each `verify:` must be a concrete command or observable check. Valid examples: `verify: [cargo nextest run -p vtcode]`, `verify: [cargo check --locked]`, `verify: [rg -n 'symbol' src/file.rs]`, `verify: [sed -n '1,40p' docs/file.md]`, and `verify: [grep -n 'symbol' src/file.rs]`. Invalid examples: `verify: [run checks]`, `verify: [check later]`, and `verify: [git diff --check]`; every comma-separated item must independently be concrete. This pass only synthesizes from gathered evidence, so reply with the plan and no tool calls.";
 
-pub(crate) const PLAN_PSEUDO_TOOL_CALL_REPROMPT_DIRECTIVE: &str = "Planning: the previous response contained tool-call markup that was not executed — XML tool-call text is not a tool call. If you need more repository evidence, invoke tools through the tool-call channel. Otherwise present the completed plan as one compact `<proposed_plan>` (Summary, numbered steps in the form `Action -> files: [path] -> verify: [command]`, Validation, short Assumptions). Each `verify:` must be a concrete command or observable check; valid examples: `cargo nextest run -p vtcode`, `cargo check --locked`, `rg -n 'symbol' src/file.rs`, `sed -n '1,40p' docs/file.md`, `grep -n 'symbol' src/file.rs`. Invalid: `run checks`, `check later`, or `git diff --check`. Tool-call markup written as text is never executed.";
+const PLAN_PSEUDO_TOOL_CALL_REPROMPT_DIRECTIVE: &str = "Planning: the previous response contained tool-call markup that was not executed — XML tool-call text is not a tool call. If you need more repository evidence, invoke tools through the tool-call channel. Otherwise present the completed plan as one compact `<proposed_plan>` (Summary, numbered steps in the form `Action -> files: [path] -> verify: [command]`, Validation, short Assumptions). Each `verify:` must be a concrete command or observable check; valid examples: `cargo nextest run -p vtcode`, `cargo check --locked`, `rg -n 'symbol' src/file.rs`, `sed -n '1,40p' docs/file.md`, `grep -n 'symbol' src/file.rs`. Invalid: `run checks`, `check later`, or `git diff --check`. Tool-call markup written as text is never executed.";
 
 const EXECUTION_PLAN_REJECTION_NOTICE: &str = "The proposed plan was rejected and kept as a draft; no continuation turn was scheduled. Adjust the request or revise the plan to continue.";
 const PLANNING_PLAN_REJECTION_NOTICE: &str = "The proposed plan was rejected and kept as a draft; no continuation turn was scheduled. Revise the plan or restate the request to continue.";
@@ -47,7 +46,7 @@ pub(crate) fn planning_tokens_without_content_handoff_detail(completion_tokens: 
 /// planning synthesis recorded completion tokens without extractable final
 /// content. Factor-built so the captured token count drives the wording
 /// instead of an unverified "the model returned nothing" claim.
-pub(crate) fn planning_tokens_without_content_salvage_directive(completion_tokens: u32) -> String {
+fn planning_tokens_without_content_salvage_directive(completion_tokens: u32) -> String {
     format!(
         "Planning salvage: your previous synthesis recorded {completion_tokens} completion tokens but returned no \
          extractable final content, and a tool-free pass must not emit tool calls. Stop analyzing and emit the final \
@@ -57,7 +56,7 @@ pub(crate) fn planning_tokens_without_content_salvage_directive(completion_token
     )
 }
 
-impl<'a> TurnProcessingContext<'a> {
+impl<'a> TurnContext<'a> {
     /// End a failed plan-mode recovery pass with an explicit resumable
     /// handoff. This path intentionally emits a `Blocked` outcome: no plan
     /// was approved, but the planning session and its bounded evidence remain
@@ -82,16 +81,16 @@ impl<'a> TurnProcessingContext<'a> {
     /// Returns `true` when the caller should `Continue`; `false` means fall
     /// through to the handoff. Terminal invariant holds: at most
     /// the shared request allowance after research closes.
-    pub(crate) fn try_planning_violation_repair(&mut self, salvage: &str) -> anyhow::Result<bool> {
+    pub(crate) fn try_planning_violation_repair(&mut self, salvage: &str) -> bool {
         if !self.is_planning_active() {
-            return Ok(false);
+            return false;
         }
         let salvage = salvage.trim();
         if salvage.is_empty() || !looks_like_attempted_plan(salvage) {
-            return Ok(false);
+            return false;
         }
         if !self.plan_session.plan_validation_repair_allowed() {
-            return Ok(false);
+            return false;
         }
         let validation = validate_plan_content(salvage);
         // A valid plan mixed with violation markup still needs a clean
@@ -123,7 +122,7 @@ impl<'a> TurnProcessingContext<'a> {
         );
         append_rejected_plan_draft_to_last_assistant(self.working_history, salvage);
         self.push_system_message(directive);
-        Ok(self.retry_recovery_pass())
+        self.retry_recovery_pass()
     }
 
     /// A bounded salvage within the shared allowance for a tool-free synthesis that
@@ -136,12 +135,12 @@ impl<'a> TurnProcessingContext<'a> {
     /// model to emit the plan as final content only. Returns `true` when the
     /// caller should `Continue` (retry armed); `false` falls through to the
     /// resumable blocked handoff with the honest detail.
-    pub(crate) fn try_planning_empty_output_salvage(&mut self, facts: &NoOutputFacts) -> anyhow::Result<bool> {
+    pub(crate) fn try_planning_empty_output_salvage(&mut self, facts: &NoOutputFacts) -> bool {
         if !self.is_planning_active() || facts.dropped_tool_calls {
-            return Ok(false);
+            return false;
         }
         if !self.plan_session.empty_synthesis_salvage_allowed() {
-            return Ok(false);
+            return false;
         }
         self.plan_session.mark_empty_synthesis_salvage_used();
         tracing::warn!(
@@ -152,7 +151,7 @@ impl<'a> TurnProcessingContext<'a> {
             "planning synthesis recorded completion tokens without extractable final content; scheduling bounded salvage"
         );
         self.push_system_message(planning_tokens_without_content_salvage_directive(facts.completion_tokens));
-        Ok(self.retry_recovery_pass())
+        self.retry_recovery_pass()
     }
 
     async fn reject_plan_artifact(
@@ -339,7 +338,7 @@ impl<'a> TurnProcessingContext<'a> {
     /// Schedule the one bounded plan-only retry allowed after a permanent
     /// interview denial. Keeping the transition here prevents callers from
     /// duplicating the denial/recovery state machine.
-    pub(crate) fn retry_denied_interview_plan_synthesis(&mut self) -> bool {
+    fn retry_denied_interview_plan_synthesis(&mut self) -> bool {
         if !self.is_planning_active() || !self.plan_session.plan_synthesis_retry_allowed() {
             return false;
         }
@@ -481,8 +480,7 @@ impl<'a> TurnProcessingContext<'a> {
                 let tokens = message.estimate_tokens();
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
-                    .map(|duration| duration.as_secs())
-                    .unwrap_or(0);
+                    .map_or(0, |duration| duration.as_secs());
                 let metadata = message.metadata.get_or_insert_with(|| {
                     vtcode_commons::message_metadata::MessageMetadata::llm_response(now, tokens)
                 });
@@ -496,7 +494,7 @@ impl<'a> TurnProcessingContext<'a> {
 
 /// Pure predicate for the planless-planning-turn hint; kept separate from the
 /// async persistence check so the decision is unit-testable.
-pub(super) fn should_render_no_ready_plan_hint(denied_interview_hint_shown: bool, final_text: &str) -> bool {
+fn should_render_no_ready_plan_hint(denied_interview_hint_shown: bool, final_text: &str) -> bool {
     !denied_interview_hint_shown && !looks_like_clarifying_question(final_text)
 }
 

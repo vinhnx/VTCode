@@ -405,7 +405,7 @@ pub(crate) async fn create_task_tracker_from_active_plan(
             .unwrap_or("Implementation Plan")
             .to_string(),
         &plan_content,
-        plan_file.to_str().map(|s| s.to_string()),
+        plan_file.to_str().map(|item| item.to_string()),
     );
     let items = task_items_from_plan(&plan);
     if items.is_empty() {

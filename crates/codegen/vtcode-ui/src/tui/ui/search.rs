@@ -82,13 +82,13 @@ impl ListSearchFilter {
     }
 
     #[must_use]
-    pub(crate) fn is_active(&self) -> bool {
+    fn is_active(&self) -> bool {
         !self.query.is_empty()
     }
 
     /// Indices of matching candidates in original order.
     #[cfg(test)]
-    pub(crate) fn filter_indices(&mut self, candidates: &[SearchCandidate<'_>]) -> Vec<usize> {
+    fn filter_indices(&mut self, candidates: &[SearchCandidate<'_>]) -> Vec<usize> {
         if !self.is_active() {
             return (0..candidates.len()).collect();
         }

@@ -49,7 +49,7 @@ pub fn bundled_skills_home() -> Result<PathBuf, SystemSkillsError> {
 /// Presence (not fingerprint match) is the grandfather signal: any marker
 /// proves a previous release installed here, including older embedded sets.
 #[must_use]
-pub fn has_bundled_skills_cache(home: &Path) -> bool {
+pub(crate) fn has_bundled_skills_cache(home: &Path) -> bool {
     system_cache_root_dir(home).join(SYSTEM_SKILLS_MARKER_FILENAME).is_file()
 }
 
@@ -59,7 +59,7 @@ pub fn has_bundled_skills_cache(home: &Path) -> bool {
 /// another tool's home directory; a marker here only permits refreshing
 /// VT Code's own unified cache without re-asking.
 #[must_use]
-pub fn legacy_bundled_skills_cache_present() -> bool {
+pub(crate) fn legacy_bundled_skills_cache_present() -> bool {
     let legacy_home = std::env::var_os("CODEX_HOME")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)

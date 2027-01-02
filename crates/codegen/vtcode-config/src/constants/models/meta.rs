@@ -1,7 +1,7 @@
 //! Official Meta AI Muse models exposed by VT Code.
 
 /// Meta Muse Spark 1.3.
-pub const MUSE_SPARK_1_3: &str = "muse-spark-1.3";
+pub(crate) const MUSE_SPARK_1_3: &str = "muse-spark-1.3";
 /// Removed Meta Muse Spark 1.2 Contributor-tier variant; kept only as a
 /// deprecated-remap source (see [`DEPRECATED_MODEL_REPLACEMENTS`]).
 pub(crate) const MUSE_SPARK_1_2_CONTRIBUTOR: &str = "muse-spark-1.2-contributor";
@@ -9,13 +9,13 @@ pub(crate) const MUSE_SPARK_1_2_CONTRIBUTOR: &str = "muse-spark-1.2-contributor"
 /// deprecated-remap source (see [`DEPRECATED_MODEL_REPLACEMENTS`]).
 pub(crate) const MUSE_SPARK_1_3_CONTRIBUTOR: &str = "muse-spark-1.3-contributor";
 /// Meta Muse Wonder 1.0.
-pub const MUSE_WONDER_1_0: &str = "muse-wonder-1.0";
+pub(crate) const MUSE_WONDER_1_0: &str = "muse-wonder-1.0";
 /// Meta Muse Wonder Full 1.0 (Muse Code subscription only).
-pub const MUSE_WONDER_FULL_1_0: &str = "muse-wonder-full-1.0";
+pub(crate) const MUSE_WONDER_FULL_1_0: &str = "muse-wonder-full-1.0";
 /// Meta Muse Ember 1.1.
-pub const MUSE_EMBER_1_1: &str = "muse-ember-1.1";
+pub(crate) const MUSE_EMBER_1_1: &str = "muse-ember-1.1";
 /// Meta Muse Ember 1.0.
-pub const MUSE_EMBER_1_0: &str = "muse-ember-1.0";
+pub(crate) const MUSE_EMBER_1_0: &str = "muse-ember-1.0";
 
 /// Default Meta AI model.
 pub const DEFAULT_MODEL: &str = MUSE_SPARK_1_3;
@@ -30,7 +30,7 @@ pub const SUPPORTED_MODELS: &[&str] = &[
 ];
 
 /// Meta Muse models use always-on reasoning.
-pub const REASONING_MODELS: &[&str] = SUPPORTED_MODELS;
+pub(crate) const REASONING_MODELS: &[&str] = SUPPORTED_MODELS;
 
 /// Mapping of removed Meta Contributor-tier model IDs to their recommended
 /// replacements.
@@ -41,7 +41,7 @@ pub const REASONING_MODELS: &[&str] = SUPPORTED_MODELS;
 /// IDs remap to [`MUSE_SPARK_1_3`]. IDs are kept out of [`SUPPORTED_MODELS`]
 /// so existing configs get an actionable replacement error instead of a
 /// silent Standard-pricing redirect.
-pub const DEPRECATED_MODEL_REPLACEMENTS: &[(&str, &str, &str)] = &[
+const DEPRECATED_MODEL_REPLACEMENTS: &[(&str, &str, &str)] = &[
     (
         MUSE_SPARK_1_2_CONTRIBUTOR,
         MUSE_SPARK_1_3,

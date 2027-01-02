@@ -21,8 +21,8 @@ const PYTEST_TESTS_FAILED: i32 = 1;
 /// Failures of one check, split by whether they predate the task.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in super::super) struct BaselineComparison {
-    pub(in super::super) already_failing: Vec<String>,
-    pub(in super::super) new_failures: Vec<String>,
+    already_failing: Vec<String>,
+    new_failures: Vec<String>,
 }
 
 impl BaselineComparison {

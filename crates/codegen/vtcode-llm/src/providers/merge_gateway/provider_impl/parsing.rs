@@ -31,12 +31,8 @@ impl MergeGatewayProvider {
                 .unwrap_or(model),
             usage: Self::parse_native_usage(json.get("usage")),
             finish_reason,
-            reasoning: None,
-            reasoning_details: None,
-            tool_references: Vec::new(),
             request_id: Self::extract_request_id(&json),
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -163,8 +159,7 @@ impl MergeGatewayProvider {
             .or_else(|| value.get("tool_use_id"))
             .or_else(|| value.get("tool_call_id"))
             .and_then(Value::as_str)
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(generate_tool_call_id);
+            .map_or_else(generate_tool_call_id, ToOwned::to_owned);
 
         let name = value
             .get("name")

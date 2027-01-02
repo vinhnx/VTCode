@@ -39,13 +39,6 @@ pub(super) fn labeled_diagnostic_text<'a>(
 }
 
 impl AnsiRenderer {
-    pub fn set_table_max_width(&mut self, max_width: Option<usize>) {
-        if let Some(sink) = &mut self.sink {
-            sink.table_max_width = max_width;
-            sink.table_max_width_override = max_width;
-        }
-    }
-
     pub(super) fn should_render_style(&self, style: MessageStyle) -> bool {
         self.reasoning_visible || !matches!(style, MessageStyle::Reasoning | MessageStyle::ReasoningEmphasis)
     }
@@ -214,8 +207,7 @@ impl AnsiRenderer {
         let frame_width = self
             .sink
             .as_ref()
-            .map(|sink| transcript_table_frame_width(kind, sink.handle.agent_label_frame_width()))
-            .unwrap_or_default();
+            .map_or_default(|sink| transcript_table_frame_width(kind, sink.handle.agent_label_frame_width()));
         // An explicit test/configuration width wins. Otherwise prefer a fresh
         // terminal measurement so a later diff preview follows a resize even
         // when an earlier Markdown render cached the previous width.
@@ -297,13 +289,14 @@ impl AnsiRenderer {
     }
 
     /// Push text into the buffer
-    pub fn push(&mut self, text: &str) {
+    #[cfg(test)]
+    pub(crate) fn push(&mut self, text: &str) {
         self.buffer.push_str(text);
     }
 
     /// Flush the buffer with the given style
     #[track_caller]
-    pub fn flush(&mut self, style: MessageStyle) -> Result<()> {
+    pub(crate) fn flush(&mut self, style: MessageStyle) -> Result<()> {
         self.flush_compact_command_group();
         if !self.should_render_style(style) {
             self.buffer.clear();
@@ -323,7 +316,7 @@ impl AnsiRenderer {
         if let Some(sink) = &mut self.sink {
             // Track if this line is empty
             self.last_line_was_empty = self.buffer.is_empty() && indent.is_empty();
-            sink.write_line(style.style(), indent, &self.buffer, Self::message_kind(style))?;
+            sink.write_line(style.style(), indent, &self.buffer, Self::message_kind(style));
             self.buffer.clear();
             return Ok(());
         }
@@ -391,7 +384,7 @@ impl AnsiRenderer {
         let dont_split = matches!(style, MessageStyle::Tool | MessageStyle::ToolDetail);
 
         if let Some(sink) = &mut self.sink {
-            sink.write_multiline_with_transcript(style.style(), indent, text, Self::message_kind(style), true, None)?;
+            sink.write_multiline_with_transcript(style.style(), indent, text, Self::message_kind(style), true, None);
             return Ok(());
         }
 
@@ -437,14 +430,7 @@ impl AnsiRenderer {
                 url,
                 vtcode_commons::ansi_codes::hyperlink_close(),
             );
-            sink.write_multiline_with_transcript(
-                style.style(),
-                indent,
-                &linked,
-                Self::message_kind(style),
-                true,
-                None,
-            )?;
+            sink.write_multiline_with_transcript(style.style(), indent, &linked, Self::message_kind(style), true, None);
             self.last_line_was_empty = false;
             return Ok(());
         }
@@ -515,7 +501,7 @@ impl AnsiRenderer {
         let kind = Self::message_kind(fallback);
         let indent = self.indent_for_style(fallback);
         if let Some(sink) = &mut self.sink {
-            sink.write_multiline_with_transcript(style, indent, text, kind, true, tool_output_id)?;
+            sink.write_multiline_with_transcript(style, indent, text, kind, true, tool_output_id);
             self.last_line_was_empty = text.trim().is_empty();
             return Ok(());
         }
@@ -541,10 +527,10 @@ impl AnsiRenderer {
 
     /// Write an empty line only if the previous line was not empty
     pub fn line_if_not_empty(&mut self, style: MessageStyle) -> Result<()> {
-        if !self.was_previous_line_empty() {
-            self.line(style, "")
-        } else {
+        if self.was_previous_line_empty() {
             Ok(())
+        } else {
+            self.line(style, "")
         }
     }
 
@@ -620,7 +606,7 @@ impl AnsiRenderer {
         }
         let indent = MessageStyle::Response.indent();
         let status_style = theme::active_styles().status;
-        sink.append_response_timestamp_footer(status_style, indent, None)?;
+        sink.append_response_timestamp_footer(status_style, indent, None);
         self.last_line_was_empty = false;
         Ok(())
     }
@@ -652,11 +638,18 @@ impl AnsiRenderer {
                 return Ok(());
             }
             let status_style = theme::active_styles().status;
-            sink.append_response_timestamp_footer(status_style, indent, elapsed)?;
+            sink.append_response_timestamp_footer(status_style, indent, elapsed);
         } else {
             self.write_response_timestamp_footer(indent, elapsed)?;
         }
         self.last_line_was_empty = false;
         Ok(())
+    }
+
+    pub fn set_table_max_width(&mut self, max_width: Option<usize>) {
+        if let Some(sink) = &mut self.sink {
+            sink.table_max_width = max_width;
+            sink.table_max_width_override = max_width;
+        }
     }
 }

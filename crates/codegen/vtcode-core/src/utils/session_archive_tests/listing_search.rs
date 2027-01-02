@@ -105,10 +105,10 @@ fn session_archive_retention_prunes_oldest_by_count() -> Result<()> {
 
     let mut remaining = fs::read_dir(temp_dir.path())
         .context("failed to list retained session files")?
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("json"))
-        .filter_map(|path| path.file_name().and_then(|name| name.to_str()).map(|name| name.to_string()))
+        .filter_map(|path| path.file_name().and_then(|name| name.to_str()).map(ToString::to_string))
         .collect::<Vec<_>>();
     remaining.sort();
 
@@ -136,7 +136,7 @@ fn session_archive_retention_prunes_by_total_size() -> Result<()> {
 
     let remaining = fs::read_dir(temp_dir.path())
         .context("failed to list retained session files")?
-        .filter_map(|entry| entry.ok())
+        .filter_map(Result::ok)
         .map(|entry| entry.path())
         .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("json"))
         .collect::<Vec<_>>();
@@ -173,30 +173,6 @@ fn listing_previews_return_first_non_empty_lines() {
     assert_eq!(listing.first_prompt_preview(), Some("prompt line".to_owned()));
     let expected = truncate_preview(&long_response, 80);
     assert_eq!(listing.first_reply_preview(), Some(expected));
-}
-#[serial_test::serial(session_dir_override)]
-#[tokio::test]
-async fn search_sessions_finds_keyword_case_insensitively() -> Result<()> {
-    let _settings_lock = lock_history_test_guard().await;
-    let _history_guard = HistorySettingsGuard::set(HistoryPersistence::File, None);
-    let temp_dir = tempfile::tempdir().context("failed to create temp dir")?;
-    let _guard = EnvGuard::set(SESSION_DIR_ENV, temp_dir.path());
-
-    let metadata = SessionArchiveMetadata::new("SearchWS", "/tmp/s", "mod", "prov", "d", "m");
-    let archive = SessionArchive::new(metadata, None).await?;
-
-    let messages = vec![
-        SessionMessage::new(MessageRole::User, "Where is the secret API key?"),
-        SessionMessage::new(MessageRole::Assistant, "The secret key is defined in .env.local"),
-    ];
-    archive.finalize(vec![], 2, vec![], messages)?;
-
-    let results = search_sessions("SECRET KEY", 10, 5).await?;
-    assert!(!results.is_empty());
-    assert!(results[0].content_snippet.to_lowercase().contains("secret key"));
-    assert_eq!(results[0].role, MessageRole::Assistant);
-
-    Ok(())
 }
 
 #[tokio::test]

@@ -115,7 +115,7 @@ impl ConfigManager {
     /// deletion. Paths retain their configured spelling so consumers that
     /// write a target can still apply the no-follow file policy at the final
     /// path component.
-    pub fn watched_config_paths(workspace: &Path) -> Vec<PathBuf> {
+    pub(crate) fn watched_config_paths(workspace: &Path) -> Vec<PathBuf> {
         let provider = defaults::current_config_defaults();
         let config_file_name = provider.config_file_name().to_string();
         let workspace_paths = provider.workspace_paths_for(workspace);

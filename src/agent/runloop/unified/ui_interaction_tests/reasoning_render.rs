@@ -97,10 +97,8 @@ async fn strips_proposed_plan_tags_when_option_enabled() {
         &Arc::new(ctrl_c_state),
         &ctrl_c_notify,
         StreamSpinnerOptions {
-            defer_finish: false,
             strip_proposed_plan_blocks: true,
-            suppress_output: false,
-            suppress_output_signal: None,
+            ..Default::default()
         },
     )
     .await

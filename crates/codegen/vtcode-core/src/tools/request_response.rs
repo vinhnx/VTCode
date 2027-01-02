@@ -7,24 +7,24 @@ use crate::types::CompactStr;
 /// Canonical tool call request used across tool execution layers.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolCallRequest {
-    pub id: String,
-    pub tool_name: CompactStr,
-    pub args: Value,
+    pub(crate) id: String,
+    pub(crate) tool_name: CompactStr,
+    pub(crate) args: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<HashMap<String, String>>,
+    pub(crate) metadata: Option<HashMap<String, String>>,
 }
 
 /// Canonical tool call response used across tool execution layers.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolCallResponse {
-    pub id: String,
-    pub success: bool,
+    pub(crate) id: String,
+    pub(crate) success: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<Value>,
+    pub(crate) result: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
+    pub(crate) error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub duration_ms: Option<u64>,
+    pub(crate) duration_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cache_hit: Option<bool>,
+    pub(crate) cache_hit: Option<bool>,
 }

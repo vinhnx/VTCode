@@ -125,7 +125,7 @@ async fn harness_preflight_rejects_non_allowlisted_hidden_tool() -> Result<()> {
 
     // `get_errors` is a registered, model-hidden builtin that is NOT in the
     // harness-dispatchable allowlist. Even the harness path must reject it,
-    // so registering a new `with_llm_visibility(false)` tool cannot silently
+    // so registering a new `hidden_from_llm(false)` tool cannot silently
     // widen the dispatchable surface.
     let err = registry
         .preflight_validate_harness_call(tools::GET_ERRORS, &json!({}))
@@ -208,7 +208,7 @@ async fn suggest_fallback_prefers_exec_command_for_exec_code_alias() -> Result<(
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
 
-    let fallback = registry.suggest_fallback_tool("exec_code").await;
+    let fallback = registry.suggest_fallback_tool("exec_code");
     assert_eq!(fallback.as_deref(), Some(tools::EXEC_COMMAND));
 
     Ok(())
@@ -218,7 +218,7 @@ async fn suggest_fallback_returns_none_for_humanized_exec_label() -> Result<()> 
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
 
-    let fallback = registry.suggest_fallback_tool("Exec code").await;
+    let fallback = registry.suggest_fallback_tool("Exec code");
     assert_eq!(fallback, None);
 
     Ok(())
@@ -228,7 +228,7 @@ async fn suggest_fallback_returns_none_for_task_tracker() -> Result<()> {
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
 
-    let fallback = registry.suggest_fallback_tool(tools::TASK_TRACKER).await;
+    let fallback = registry.suggest_fallback_tool(tools::TASK_TRACKER);
     assert!(fallback.is_none());
 
     Ok(())
@@ -238,7 +238,7 @@ async fn suggest_fallback_returns_none_for_unknown_tool() -> Result<()> {
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
 
-    let fallback = registry.suggest_fallback_tool("not_a_real_tool").await;
+    let fallback = registry.suggest_fallback_tool("not_a_real_tool");
     assert!(fallback.is_none());
 
     Ok(())

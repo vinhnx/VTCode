@@ -42,20 +42,20 @@ pub type TaskStatus = TaskTrackingStatus;
 /// A single task item
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TaskItem {
-    pub index: usize,
-    pub description: String,
-    pub status: TaskStatus,
+    pub(crate) index: usize,
+    pub(crate) description: String,
+    pub(crate) status: TaskStatus,
     #[serde(default, flatten)]
-    pub metadata: TaskStepMetadata,
+    pub(crate) metadata: TaskStepMetadata,
 }
 
 /// The full task checklist
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TaskChecklist {
-    pub title: String,
-    pub items: Vec<TaskItem>,
+    pub(crate) title: String,
+    pub(crate) items: Vec<TaskItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub notes: Option<String>,
+    pub(crate) notes: Option<String>,
 }
 
 impl TaskChecklist {
@@ -166,54 +166,54 @@ fn parse_single_index_from_path(index_path: &str) -> Result<usize> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaskTrackerArgs {
     /// Action to perform: create, update, list, add
-    pub action: String,
+    pub(crate) action: String,
 
     /// Title for the checklist (required for `create`)
     #[serde(default)]
-    pub title: Option<String>,
+    pub(crate) title: Option<String>,
 
     /// List of task descriptions (required for `create`)
     #[serde(default)]
-    pub items: Option<Vec<TaskItemInput>>,
+    pub(crate) items: Option<Vec<TaskItemInput>>,
 
     /// Index of item to update (required for `update`, 1-indexed)
     #[serde(default)]
-    pub index: Option<usize>,
+    pub(crate) index: Option<usize>,
 
     /// Hierarchical index path for update (Planning workflow, optional)
     #[serde(default)]
-    pub index_path: Option<String>,
+    pub(crate) index_path: Option<String>,
 
     /// New status for the item; an `update` that omits it keeps the current one
     #[serde(default)]
-    pub status: Option<String>,
+    pub(crate) status: Option<String>,
 
     /// Description for a new item (required for `add`)
     #[serde(default)]
-    pub description: Option<String>,
+    pub(crate) description: Option<String>,
 
     /// Optional file paths associated with a step
     #[serde(default)]
-    pub files: Option<Vec<String>>,
+    pub(crate) files: Option<Vec<String>>,
 
     /// Optional expected outcome associated with a step
     #[serde(default)]
-    pub outcome: Option<String>,
+    pub(crate) outcome: Option<String>,
 
     /// Optional verification command or commands associated with a step
     #[serde(
         default,
         deserialize_with = "crate::tools::handlers::task_tracking::deserialize_optional_string_list"
     )]
-    pub verify: Option<Vec<String>>,
+    pub(crate) verify: Option<Vec<String>>,
 
     /// Optional parent path for add in Planning workflow (example: "2")
     #[serde(default)]
-    pub parent_index_path: Option<String>,
+    pub(crate) parent_index_path: Option<String>,
 
     /// Optional notes to append
     #[serde(default)]
-    pub notes: Option<String>,
+    pub(crate) notes: Option<String>,
 }
 
 /// Task Tracker tool state
@@ -336,7 +336,7 @@ pub(crate) fn is_task_tracker_shape_error(error_msg: &str) -> bool {
 }
 
 impl TaskTrackerTool {
-    pub fn new(workspace_root: PathBuf, planning_workflow_state: PlanningWorkflowState) -> Self {
+    pub(crate) fn new(workspace_root: PathBuf, planning_workflow_state: PlanningWorkflowState) -> Self {
         Self { workspace_root, planning_workflow_state }
     }
 
@@ -424,7 +424,7 @@ impl TaskTrackerTool {
             let input_items = args.items.as_deref().unwrap_or(&[]);
             let items = parse_input_items(
                 input_items,
-                current.as_ref().map(|checklist| checklist.items.as_slice()).unwrap_or(&[]),
+                current.as_ref().map_or_default(|checklist| checklist.items.as_slice()),
             )?;
             if items.is_empty() {
                 anyhow::bail!("No valid items provided for checklist sync.");
@@ -609,10 +609,6 @@ impl Tool for TaskTrackerTool {
 
     fn is_mutating(&self) -> bool {
         false // Writes tracker artifacts only (.vtcode/tasks and .vtcode/plans)
-    }
-
-    fn is_parallel_safe(&self) -> bool {
-        false // State management should be sequential
     }
 }
 

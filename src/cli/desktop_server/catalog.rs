@@ -114,8 +114,8 @@ pub(super) fn route_api_key_env(context: &ServiceContext, provider: &str) -> Str
 /// boot provider only; `config/select` overrides re-resolve on their own.
 #[derive(Debug, Clone)]
 pub(super) struct StoredSecretAuth {
-    pub(super) provider: String,
-    pub(super) auth: OverrideAuth,
+    provider: String,
+    auth: OverrideAuth,
 }
 
 /// Credentials from an in-app save that apply to `provider`: a recorded save
@@ -414,8 +414,7 @@ pub(super) fn update_status_snapshot() -> Result<protocol::UpdateStatusSnapshot>
             let highlights = cached_release
                 .as_ref()
                 .filter(|(version, _)| *version == notice.latest_version)
-                .map(|(_, items)| items.clone())
-                .unwrap_or_default();
+                .map_or_default(|(_, items)| items.clone());
             let url = crate::updater::Updater::release_url(&notice.latest_version);
             (Some(notice.latest_version.to_string()), Some(url), highlights)
         }

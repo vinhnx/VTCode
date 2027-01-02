@@ -57,8 +57,7 @@ pub fn file_name_from_path(path: &str) -> String {
     Path::new(path)
         .file_name()
         .and_then(|name| name.to_str())
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| path.to_string())
+        .map_or_else(|| path.to_string(), ToString::to_string)
 }
 
 #[cfg(test)]

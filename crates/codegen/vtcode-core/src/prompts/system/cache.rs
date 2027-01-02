@@ -18,7 +18,7 @@ pub(super) fn cache_key(
     vtcode_config: Option<&crate::config::VTCodeConfig>,
     catalog_epoch: u64,
 ) -> String {
-    let mode = vtcode_config.map(|cfg| cfg.agent.system_prompt_mode).unwrap_or_default();
+    let mode = vtcode_config.map_or_default(|cfg| cfg.agent.system_prompt_mode);
     let instruction_digest =
         crate::core::agent::hash_utils::hash_value(&("context-free", format!("{mode:?}"), static_profile_prompt(mode)));
     cache_key_for_identity(project_root, vtcode_config, instruction_digest, 0, catalog_epoch)
@@ -34,8 +34,12 @@ pub(super) fn cache_key_for_identity(
     catalog_epoch: u64,
 ) -> String {
     let config_digest = prompt_config_digest(vtcode_config);
-    let capability_digest = vtcode_config
-        .map(|cfg| {
+    let capability_digest = vtcode_config.map_or_else(
+        || {
+            crate::core::agent::hash_utils::PromptCapabilityIdentity::from_catalog("default", "default", None, 0, None)
+                .digest()
+        },
+        |cfg| {
             let catalog = crate::config::models::model_catalog_entry(&cfg.agent.provider, &cfg.agent.default_model);
             crate::core::agent::hash_utils::PromptCapabilityIdentity::from_catalog(
                 &cfg.agent.provider,
@@ -45,11 +49,8 @@ pub(super) fn cache_key_for_identity(
                 catalog,
             )
             .digest()
-        })
-        .unwrap_or_else(|| {
-            crate::core::agent::hash_utils::PromptCapabilityIdentity::from_catalog("default", "default", None, 0, None)
-                .digest()
-        });
+        },
+    );
     let catalog_epoch_digest = crate::core::agent::hash_utils::hash_value(&catalog_epoch);
     let project_digest = crate::core::agent::hash_utils::hash_value(&project_root.to_string_lossy().as_ref());
 
@@ -59,7 +60,7 @@ pub(super) fn cache_key_for_identity(
 }
 
 /// Digest configuration fields that affect prompt text or budget behavior.
-pub(super) fn prompt_config_digest(vtcode_config: Option<&crate::config::VTCodeConfig>) -> u64 {
+fn prompt_config_digest(vtcode_config: Option<&crate::config::VTCodeConfig>) -> u64 {
     let Some(cfg) = vtcode_config else {
         return crate::core::agent::hash_utils::hash_value(&"default-config");
     };

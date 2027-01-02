@@ -1,28 +1,6 @@
-use super::{ReplyKind, completion_reply_text, latest_direct_background_completion_identity};
+use super::{direct_tool_completion_reply, latest_direct_background_completion_identity};
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::llm::provider as uni;
-use vtcode_core::llm::provider::{LLMError, LLMRequest, LLMResponse};
-
-struct PanicProvider;
-
-#[async_trait::async_trait]
-impl uni::LLMProvider for PanicProvider {
-    fn name(&self) -> &str {
-        "panic"
-    }
-
-    async fn generate(&self, _request: LLMRequest) -> Result<LLMResponse, LLMError> {
-        panic!("immediate direct tool completion should not call generate");
-    }
-
-    fn supported_models(&self) -> Vec<String> {
-        vec!["panic-model".to_string()]
-    }
-
-    fn validate_request(&self, _request: &LLMRequest) -> Result<(), LLMError> {
-        Ok(())
-    }
-}
 
 #[test]
 fn completion_reply_text_reports_successful_run_command() {
@@ -41,7 +19,7 @@ fn completion_reply_text_reports_successful_run_command() {
         ),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("completion text");
+    let text = direct_tool_completion_reply(&history).expect("completion text");
     assert!(text.contains("`cargo check` completed successfully (exit code 0)."));
     assert!(text.contains("Suggested next steps:"));
     assert!(text.contains("cargo nextest run"));
@@ -64,7 +42,7 @@ fn completion_reply_text_reports_success_with_implicit_exec_run_action() {
         ),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("completion text");
+    let text = direct_tool_completion_reply(&history).expect("completion text");
     assert!(text.contains("`cargo check` completed successfully (exit code 0)."));
 }
 
@@ -85,7 +63,7 @@ fn completion_reply_text_reports_failed_read_call() {
         ),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("completion text");
+    let text = direct_tool_completion_reply(&history).expect("completion text");
     assert!(text.contains("`read docs/project/TODO.md` completed with an error."));
     assert!(text.contains("Failure details are shown above."));
 }
@@ -117,7 +95,7 @@ fn completion_reply_text_reports_started_background_subagent() {
         ),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("direct completion reply");
+    let text = direct_tool_completion_reply(&history).expect("direct completion reply");
     assert!(text.contains("`rust-engineer subagent` started in the background."));
     assert!(text.contains("Use `/agent` to inspect or continue it."));
 }
@@ -148,7 +126,7 @@ fn completion_reply_text_reports_started_background_subprocess() {
         ),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("direct completion reply");
+    let text = direct_tool_completion_reply(&history).expect("direct completion reply");
     assert!(text.contains("`background-demo subagent` started in the background."));
     assert!(text.contains("Use `/agent` to inspect or continue it."));
 }
@@ -229,7 +207,7 @@ fn completion_reply_text_reports_failed_spawn_agent() {
         ),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("direct completion reply");
+    let text = direct_tool_completion_reply(&history).expect("direct completion reply");
     assert!(text.contains("`rust-engineer subagent` failed to start."));
     assert!(text.contains("The subagent did not start. Failure details are shown above."));
     assert!(!text.contains("Use `/agent` to inspect or continue it."));
@@ -268,7 +246,7 @@ fn completion_reply_text_reports_failed_spawn_agent_with_background_fallback() {
         ),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("direct completion reply");
+    let text = direct_tool_completion_reply(&history).expect("direct completion reply");
     assert!(text.contains("`background-demo subagent` failed to start."));
     assert!(text.contains("Retry the subagent with `spawn_background_subprocess`."));
     assert!(!text.contains("supported model or provider configuration"));
@@ -300,7 +278,7 @@ fn completion_reply_text_reports_background_subprocess_config_error() {
         ),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("direct completion reply");
+    let text = direct_tool_completion_reply(&history).expect("direct completion reply");
     assert!(text.contains("`background-demo subagent` failed to start."));
     assert!(text.contains("Enable `[subagents.background] enabled = true`"));
     assert!(text.contains("launch the subagent in the foreground instead"));
@@ -317,7 +295,7 @@ fn completion_reply_text_returns_none_without_direct_tool_tail() {
         uni::Message::assistant("cargo check completed.".to_string()),
     ];
 
-    assert!(completion_reply_text(&history, ReplyKind::Immediate).is_none());
+    assert!(direct_tool_completion_reply(&history).is_none());
 }
 
 #[test]
@@ -337,41 +315,11 @@ fn completion_reply_text_immediate_for_cargo_fmt_suggests_next_steps() {
         ),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("direct completion reply");
+    let text = direct_tool_completion_reply(&history).expect("direct completion reply");
     assert!(text.contains("`cargo fmt` completed successfully (exit code 0)."));
     assert!(text.contains("No terminal output was produced."));
     assert!(text.contains("cargo check"));
     assert!(text.contains("cargo clippy --workspace --all-targets -- -D warnings"));
-}
-
-#[tokio::test]
-async fn immediate_completion_skips_llm_suggestion_generation() {
-    let history = vec![
-        uni::Message::assistant_with_tools(
-            String::new(),
-            vec![uni::ToolCall::function(
-                "direct_command_session_1".to_string(),
-                tool_names::UNIFIED_EXEC.to_string(),
-                serde_json::json!({"action":"run","command":"cargo fmt"}).to_string(),
-            )],
-        ),
-        uni::Message::tool_response(
-            "direct_command_session_1".to_string(),
-            serde_json::json!({"exit_code":0,"output":""}).to_string(),
-        ),
-    ];
-
-    let text = super::generate_completion_reply_with_suggestions(
-        &history,
-        ReplyKind::Immediate,
-        &PanicProvider,
-        "panic-model",
-    )
-    .await
-    .expect("direct completion reply");
-
-    assert!(text.contains("`cargo fmt` completed successfully (exit code 0)."));
-    assert!(text.contains("cargo check"));
 }
 
 #[test]
@@ -392,31 +340,8 @@ fn completion_reply_text_finds_latest_tool_before_assistant_summary() {
         uni::Message::assistant("`cargo fmt` completed successfully.".to_string()),
     ];
 
-    let text = completion_reply_text(&history, ReplyKind::Immediate).expect("completion text");
+    let text = direct_tool_completion_reply(&history).expect("completion text");
     assert!(text.contains("`cargo fmt` completed successfully (exit code 0)."));
-}
-
-#[test]
-fn parse_suggestion_lines_strips_bullet_prefixes() {
-    let input = "- Verify the build with `cargo check`.\n• Run tests.\n3. Check clippy.\n  \n";
-    let steps = super::parse_suggestion_lines(input);
-    assert_eq!(steps.len(), 3);
-    assert_eq!(steps[0], "Verify the build with `cargo check`.");
-    assert_eq!(steps[1], "Run tests.");
-    assert_eq!(steps[2], "Check clippy.");
-}
-
-#[test]
-fn parse_suggestion_lines_caps_at_four() {
-    let input = "a\nb\nc\nd\ne\nf\n";
-    let steps = super::parse_suggestion_lines(input);
-    assert_eq!(steps.len(), 4);
-}
-
-#[test]
-fn parse_suggestion_lines_handles_empty_input() {
-    assert!(super::parse_suggestion_lines("").is_empty());
-    assert!(super::parse_suggestion_lines("   \n  \n").is_empty());
 }
 
 #[test]
@@ -465,7 +390,7 @@ fn exec_command_yielded_run_keeps_a_direct_completion_identity() {
             Some("exec:run-be90fd8c:run-be90fd8c"),
             "tool {tool_name} must hand a yielded session back to the same completion identity"
         );
-        let text = completion_reply_text(&history, ReplyKind::Immediate).expect("status reply");
+        let text = direct_tool_completion_reply(&history).expect("status reply");
         assert!(text.contains("`cargo check` is still running in the background (session `run-be90fd8c`)."));
         assert!(text.contains("`next_wait_args`"));
     }

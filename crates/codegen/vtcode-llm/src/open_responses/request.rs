@@ -6,7 +6,7 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-use super::{MessageRole, OutputItem};
+use super::OutputItem;
 use crate::provider::ToolDefinition;
 
 /// The main request object per the Open Responses specification.
@@ -29,11 +29,11 @@ pub struct Request {
 
     /// Whether to stream the response.
     #[serde(default)]
-    pub stream: bool,
+    pub(crate) stream: bool,
 
     /// Sampling temperature.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub temperature: Option<f64>,
+    pub(crate) temperature: Option<f64>,
 
     /// Nucleus sampling parameter.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -165,13 +165,6 @@ impl Request {
             metadata: None,
         }
     }
-
-    /// Convenience method to create a request from a single user message.
-    pub fn from_message(model: impl Into<String>, text: impl Into<String>) -> Self {
-        let item =
-            OutputItem::completed_message("msg_init", MessageRole::User, vec![super::ContentPart::input_text(text)]);
-        Self::new(model, vec![item])
-    }
 }
 
 fn deserialize_boxed_reasoning_config_opt<'de, D>(deserializer: D) -> Result<Option<Box<ReasoningConfig>>, D::Error>
@@ -224,15 +217,6 @@ pub struct FunctionName {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_request_serialization() {
-        let req = Request::from_message("gpt-5", "Hello");
-        let json = serde_json::to_string(&req).unwrap();
-        assert!(json.contains("\"model\":\"gpt-5\""));
-        assert!(json.contains("\"input\":["));
-        assert!(json.contains("\"type\":\"message\""));
-    }
 
     #[test]
     fn empty_reasoning_config_deserializes_to_none() {

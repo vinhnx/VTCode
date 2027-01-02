@@ -16,7 +16,6 @@ pub(crate) async fn prompt_external_tool_permission<S: UiSession + ?Sized>(
     approval_learning_label: &str,
     approval_reason: Option<&str>,
     approval_recorder: Option<&vtcode_core::tools::ApprovalRecorder>,
-    active_thread_label: Option<&str>,
 ) -> Result<HitlDecision> {
     let learning_target = shell_approval::ApprovalLearningTarget::new(
         approval_learning_key.to_owned(),
@@ -35,9 +34,8 @@ pub(crate) async fn prompt_external_tool_permission<S: UiSession + ?Sized>(
         default_placeholder,
         approval_reason,
         None,
-        None,
         approval_recorder,
-        active_thread_label.filter(|label| *label != "main"),
+        None,
         false,
     )
     .await

@@ -88,12 +88,11 @@ impl ModalListState {
 
         while index > 0 {
             index -= 1;
-            let item_index = match self.visible_indices.get(index) {
-                Some(idx) => *idx,
-                None => {
-                    tracing::warn!("visible_indices index {index} out of bounds");
-                    continue;
-                }
+            let item_index = if let Some(idx) = self.visible_indices.get(index) {
+                *idx
+            } else {
+                tracing::warn!("visible_indices index {index} out of bounds");
+                continue;
             };
             if let Some(item) = self.items.get(item_index)
                 && item.selection.is_some()
@@ -162,13 +161,6 @@ impl ModalListState {
         }
     }
 
-    pub(crate) fn selected_is_last(&self) -> bool {
-        let Some(selected) = self.list_state.selected() else {
-            return false;
-        };
-        self.last_selectable_index().is_some_and(|last| selected == last)
-    }
-
     pub(super) fn select_nth_selectable(&mut self, target_index: usize) -> bool {
         let mut count = 0usize;
         for (visible_pos, &item_index) in self.visible_indices.iter().enumerate() {
@@ -187,7 +179,7 @@ impl ModalListState {
     }
 
     /// Max numbered shortcut: digit keys 1-9 jump to the nth visible option.
-    pub(super) const MAX_NUMBERED_SHORTCUT: usize = 9;
+    const MAX_NUMBERED_SHORTCUT: usize = 9;
 
     /// Whether digit shortcuts are offered for this list: a scannable number
     /// of visible selectable options. Key routing ANDs the modal search
@@ -327,7 +319,7 @@ impl ModalListState {
         let terms = normalized_query
             .split_whitespace()
             .filter(|term| !term.is_empty())
-            .map(|term| term.to_owned())
+            .map(ToOwned::to_owned)
             .collect::<Vec<_>>();
 
         if fuzzy {
@@ -558,7 +550,7 @@ impl ModalListState {
     }
 
     /// Rows below the list: the match count while filtering, else the key hint.
-    pub(crate) fn footer_line_rows(&self, footer_hint: Option<&str>) -> usize {
+    fn footer_line_rows(&self, footer_hint: Option<&str>) -> usize {
         usize::from(self.filter_active() || self.has_non_filter_summary(footer_hint))
     }
 

@@ -1,5 +1,5 @@
 //! Request assembly for the `execute_task` loop: inspection-mode sync,
-//! response-chain message preparation, harness request-plan building,
+//! response-chain message preparation, request building,
 //! pre-flight validation, the token-budget trajectory row, and the
 //! cache-gap advisory.
 
@@ -8,8 +8,8 @@ use super::super::execute_helpers::prepare_responses_request_messages;
 use super::RuntimePromptBundle;
 use super::TokenBudgetBreakdownRecord;
 use super::pre_request::TurnRequestInputs;
+use super::turn_reasoning::ReasoningSelection;
 use crate::config::types::ReasoningEffortLevel;
-use crate::core::agent::harness_kernel::{HarnessRequestPlanInput, build_harness_request_plan};
 use crate::core::agent::runtime::AgentRuntime;
 use crate::llm::provider::{LLMRequest, Message, ParallelToolConfig, ToolChoice};
 use anyhow::Result;
@@ -27,12 +27,7 @@ pub(super) struct AssembleRequest<'a> {
     pub estimated: usize,
     pub prompt_overhead_tokens: usize,
     pub turn: usize,
-    pub reasoning_effort: Option<ReasoningEffortLevel>,
-    pub capability_prefix_hash: u64,
-    pub temperature: Option<f32>,
-    pub top_p_override: Option<f32>,
-    pub top_k_override: Option<i32>,
-    pub drop_sampling_params: bool,
+    pub reasoning: ReasoningSelection,
     pub parallel_tool_config: Option<Box<ParallelToolConfig>>,
 }
 
@@ -45,7 +40,7 @@ pub(super) struct AssembledRequest {
 }
 
 impl AgentRunner {
-    pub(super) async fn assemble_turn_request(&self, params: AssembleRequest<'_>) -> Result<AssembledRequest> {
+    pub(super) fn assemble_turn_request(&self, params: AssembleRequest<'_>) -> Result<AssembledRequest> {
         let AssembleRequest {
             runtime,
             prompt_bundle,
@@ -56,12 +51,14 @@ impl AgentRunner {
             estimated,
             prompt_overhead_tokens,
             turn,
-            reasoning_effort,
-            capability_prefix_hash,
-            temperature,
-            top_p_override,
-            top_k_override,
-            drop_sampling_params,
+            reasoning:
+                ReasoningSelection {
+                    reasoning_effort,
+                    temperature,
+                    top_p_override,
+                    top_k_override,
+                    drop_sampling_params,
+                },
             parallel_tool_config,
         } = params;
 
@@ -79,9 +76,9 @@ impl AgentRunner {
             std::borrow::Cow::Borrowed(_) => Arc::clone(normalized_messages),
             std::borrow::Cow::Owned(messages) => Arc::new(messages),
         };
-        let request = build_harness_request_plan(HarnessRequestPlanInput {
+        let request = LLMRequest {
             messages: request_messages,
-            system_prompt: prompt_bundle.request_envelope.system_prompt(),
+            system_prompt: Some(prompt_bundle.request_envelope.system_prompt()),
             tools: (!turn_inputs.tool_free_turn && !prompt_bundle.request_envelope.ordered_tools().is_empty())
                 .then(|| prompt_bundle.request_envelope.ordered_tools()),
             model: turn_model.to_string(),
@@ -119,8 +116,6 @@ impl AgentRunner {
                 })
                 .flatten(),
             verbosity: turn_inputs.turn_verbosity,
-            metadata: None,
-            context_management: None,
             previous_response_id,
             // Keep the wire key stable per session. OpenAI routes by
             // (prefix hash + key); the key must stay consistent across
@@ -130,8 +125,6 @@ impl AgentRunner {
             // prefixes already route distinctly via their prefix hash,
             // and a suffix that changes on tool-catalog churn busts an
             // otherwise reusable routing affinity every few turns.
-            // Prefix identity stays tracked per request via
-            // `tool_catalog_hash` / `system_prompt_prefix_hash` below.
             // Sticky-routing providers receive namespaced session lineage
             // for documented sticky routing even when the OpenAI cache
             // block is off.
@@ -145,11 +138,8 @@ impl AgentRunner {
                 &self.config().prompt_cache.providers.openai.prompt_cache_key_mode,
                 Some(&self.session_id),
             ),
-            prompt_cache_profile: None,
-            tool_catalog_hash: prompt_bundle.request_envelope.catalog_hash(),
-            system_prompt_prefix_hash: Some(capability_prefix_hash),
-        })
-        .request;
+            ..Default::default()
+        };
         // Cheap pre-flight: catch malformed requests (empty system
         // prompt, no messages, duplicate tool names, missing required
         // properties) before paying for an API round-trip.

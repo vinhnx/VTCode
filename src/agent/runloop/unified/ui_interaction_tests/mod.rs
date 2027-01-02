@@ -58,15 +58,9 @@ impl uni::LLMProvider for CompletedOnlyProvider {
         Ok(uni::LLMResponse {
             content: self.content.clone(),
             model: "mock-model".to_string(),
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
             reasoning: self.reasoning.clone(),
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -100,15 +94,9 @@ impl uni::LLMProvider for ReasoningThenContentProvider {
         Ok(uni::LLMResponse {
             content: Some(self.content.clone()),
             model: "mock-model".to_string(),
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
             reasoning: Some(self.reasoning.clone()),
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -156,15 +144,9 @@ impl uni::LLMProvider for StagedReasoningProvider {
         Ok(uni::LLMResponse {
             content: Some(self.content.clone()),
             model: "mock-model".to_string(),
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
             reasoning: Some(self.reasoning.clone()),
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -214,15 +196,9 @@ impl uni::LLMProvider for ReasoningThenChunkedContentProvider {
         Ok(uni::LLMResponse {
             content: Some(self.chunks.concat()),
             model: "mock-model".to_string(),
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
             reasoning: Some(self.reasoning_chunks.concat()),
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -278,15 +254,8 @@ impl uni::LLMProvider for NormalizedToolCallProvider {
         Ok(uni::LLMResponse {
             content: Some(self.content.clone()),
             model: "mock-model".to_string(),
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         })
     }
 

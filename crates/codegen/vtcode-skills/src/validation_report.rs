@@ -164,7 +164,8 @@ impl SkillValidationReport {
         summary
     }
 
-    pub fn to_json(&self) -> Result<String, serde_json::Error> {
+    #[cfg(test)]
+    pub(crate) fn to_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
     }
 }

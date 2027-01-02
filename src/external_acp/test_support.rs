@@ -7,7 +7,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::Value;
 
-use super::connection::{AcpConnection, RpcError};
+use super::connection::AcpConnection;
+use vtcode_commons::stdio_transport::RpcError;
 
 pub(super) fn fixture_path(relative: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -42,8 +43,7 @@ pub(super) fn fixture_result(relative: &str, id: i64) -> Value {
     fixture_agent_messages(relative)
         .into_iter()
         .find(|message| message["id"] == id && message.get("result").is_some())
-        .map(|mut message| message["result"].take())
-        .unwrap_or_else(|| panic!("{relative}: no result for id {id}"))
+        .map_or_else(|| panic!("{relative}: no result for id {id}"), |mut message| message["result"].take())
 }
 
 /// Something the client sent through a [`ScriptedConnection`].

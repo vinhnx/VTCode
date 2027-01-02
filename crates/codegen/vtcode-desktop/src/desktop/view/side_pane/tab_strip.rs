@@ -94,7 +94,7 @@ impl DesktopView {
     /// Whether a bulk close would end a program running in the terminal.
     pub(in crate::desktop::view) fn closing_interrupts_terminal(&self, tab: &SidePaneTab, which: CloseTabs) -> bool {
         which != CloseTabs::This
-            && self.terminal_pane.tab.as_ref().is_some_and(|terminal| terminal.is_busy())
+            && self.terminal_pane.tab.as_ref().is_some_and(|item| item.is_busy())
             && self.side_pane.tabs_to_close(tab, which).contains(&SidePaneTab::Terminal)
     }
 
@@ -188,7 +188,7 @@ impl DesktopView {
                     .role(gpui_kit::Role::Tab)
                     .aria_label(label.clone())
                     .aria_selected(active)
-                    .when(highlighted, |tab| tab.aria_active_descendant())
+                    .when(highlighted, StatefulInteractiveElement::aria_active_descendant)
                     .flex_shrink_0()
                     .h(gpui_kit::rems(1.75))
                     // With the border, this keeps three chips inside the default width.
@@ -220,7 +220,7 @@ impl DesktopView {
                             .when(highlighted && keyboard_here, |rail| rail.bg(colors.tab_active_foreground)),
                     )
                     .child(Icon::new(tab.icon()).small())
-                    .child(div().when(preview, |title| title.italic()).child(title))
+                    .child(div().when(preview, Styled::italic).child(title))
                     // Hidden by opacity: the button keeps its width and its place
                     // in the accessibility tree.
                     .child(

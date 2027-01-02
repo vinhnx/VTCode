@@ -5,22 +5,26 @@ use anyhow::Result;
 use chrono::Local;
 
 use vtcode_commons::diff_theme::{DIFF_PALETTE_ENV, DiffPalette, configured_diff_palette, set_diff_palette};
+use vtcode_commons::ui_protocol::{InlineStatus, InlineTone};
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::utils::session_archive::SessionListing;
 use vtcode_tui_runtime::ui::theme;
 use vtcode_tui_runtime::ui::{inline_theme_from_core_styles, to_tui_appearance, to_tui_fullscreen};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
-use vtcode_ui::tui::app::{InlineHandle, InlineListItem, InlineListSearchConfig, InlineListSelection};
+use vtcode_ui::tui::app::{
+    InlineHandle, InlineListItem, InlineListSearchConfig, InlineListSelection, TransientRequest,
+};
 use vtcode_ui::tui::core::convert_style;
 use vtcode_ui::tui::ui::code_theme::{CodeThemeSelection, code_theme_selection, set_code_theme_selection};
 
-use crate::agent::runloop::slash_commands::{SessionPaletteMode, ThemePaletteMode};
+use crate::agent::runloop::slash_commands::SessionPaletteMode;
 use crate::agent::runloop::ui::build_inline_header_context;
 use crate::agent::runloop::unified::settings_interactive::secrets::{self, SecretPaletteConfig};
 use crate::agent::runloop::unified::settings_interactive::{
     ACTION_BACK, ACTION_OPEN_ROOT, ACTION_RELOAD, ACTION_RESET, ACTION_RESET_CANCEL, ACTION_RESET_CONFIRM,
-    SettingsPaletteState, apply_settings_action, parent_view_path, show_settings_palette,
+    SettingsApplyOutcome, SettingsPaletteState, apply_settings_action, parent_view_path, show_settings_palette,
 };
+use crate::agent::runloop::unified::turn::Session;
 use crate::agent::runloop::unified::url_guard::UrlGuardPrompt;
 use crate::agent::runloop::welcome::SessionBootstrap;
 
@@ -44,7 +48,6 @@ pub(crate) const MODE_ACTION_PREFIX: &str = "mode:";
 #[derive(Clone)]
 pub(crate) enum ActivePalette {
     Theme {
-        mode: ThemePaletteMode,
         original_theme_id: String,
         /// Saved diff palette, restored when the preview is left.
         original_diff_palette: DiffPalette,
@@ -76,11 +79,7 @@ pub(crate) enum ActivePalette {
     },
 }
 
-pub(crate) fn show_theme_palette(renderer: &mut AnsiRenderer, mode: ThemePaletteMode) -> Result<bool> {
-    let title = match mode {
-        ThemePaletteMode::Select => THEME_PALETTE_TITLE,
-    };
-
+pub(crate) fn show_theme_palette(renderer: &mut AnsiRenderer) -> Result<bool> {
     let current_id = theme::active_theme_id();
     let current_label = theme::active_theme_label().to_string();
     let mut items = Vec::new();
@@ -113,14 +112,13 @@ pub(crate) fn show_theme_palette(renderer: &mut AnsiRenderer, mode: ThemePalette
 
     let lines = vec![format!("The active theme is {current_label}.")];
     renderer.show_list_modal(
-        title,
+        THEME_PALETTE_TITLE,
         lines,
         items,
         Some(InlineListSelection::Theme(current_id)),
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some(THEME_SEARCH_PLACEHOLDER.to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
 
@@ -200,7 +198,6 @@ pub(crate) fn show_mode_palette(
             title: spec.display_name().to_owned(),
             subtitle,
             badge,
-            indent: 0,
             selection: Some(InlineListSelection::ConfigAction(format!("{}{}", MODE_ACTION_PREFIX, spec.name))),
             search_value: Some(format!("{} {} {} agent mode", spec.name, spec.display_name(), spec.description)),
             ..Default::default()
@@ -213,9 +210,8 @@ pub(crate) fn show_mode_palette(
         items,
         Some(InlineListSelection::ConfigAction(format!("{MODE_ACTION_PREFIX}{canonical_current}"))),
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some(MODE_SEARCH_PLACEHOLDER.to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
 
@@ -255,8 +251,6 @@ pub(crate) fn show_sessions_palette(
     renderer: &mut AnsiRenderer,
     mode: SessionPaletteMode,
     listings: &[SessionListing],
-    _limit: usize,
-    _show_all: bool,
 ) -> Result<bool> {
     if listings.is_empty() {
         renderer.line(MessageStyle::Info, "No archived sessions found.")?;
@@ -284,7 +278,6 @@ pub(crate) fn show_sessions_palette(
             title: listing.snapshot.metadata.workspace_label.clone(),
             subtitle: Some(detail),
             badge,
-            indent: 0,
             selection: Some(InlineListSelection::Session(listing.identifier())),
             search_value: Some(session_search_value(listing, &ended_local.to_string(), &duration_label, tool_count)),
             ..Default::default()
@@ -313,15 +306,14 @@ pub(crate) fn show_sessions_palette(
         items,
         selected,
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some(SESSIONS_SEARCH_PLACEHOLDER.to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
     Ok(true)
 }
 
-pub(crate) fn show_fork_mode_palette(renderer: &mut AnsiRenderer, session_id: &str) -> Result<bool> {
+pub(crate) fn show_fork_mode_palette(renderer: &mut AnsiRenderer, session_id: &str) -> bool {
     let items = vec![
         ui_list::choice(
             "Copy full history",
@@ -356,154 +348,200 @@ pub(crate) fn show_fork_mode_palette(renderer: &mut AnsiRenderer, session_id: &s
         None,
     );
 
-    Ok(true)
+    true
 }
 
-pub(crate) async fn refresh_runtime_config_from_manager(
-    renderer: &mut AnsiRenderer,
-    handle: &InlineHandle,
-    config: &mut vtcode_core::config::types::AgentConfig,
-    vt_cfg: &mut Option<VTCodeConfig>,
-    provider_client: &dyn vtcode_core::llm::provider::LLMProvider,
-    session_bootstrap: &SessionBootstrap,
-    _full_auto: bool,
-) -> Result<()> {
-    ConfigManager::invalidate_workspace_cache(&config.workspace);
-    let runtime_manager = ConfigManager::load_from_workspace(&config.workspace)?;
-    let mut runtime_config = runtime_manager.config().clone();
-    crate::agent::agents::apply_live_reload_overrides(Some(&mut runtime_config), config);
-    let custom_providers_unchanged = vt_cfg
+/// Load the configuration files again and put them into effect in the session.
+pub(crate) async fn refresh_runtime_config(s: &mut Session<'_>) -> Result<()> {
+    ConfigManager::invalidate_workspace_cache(&s.config.workspace);
+    let mut loaded = ConfigManager::load_from_workspace(&s.config.workspace)?.config().clone();
+    crate::agent::agents::apply_live_reload_overrides(Some(&mut loaded), s.config);
+    if s.vt_cfg
         .as_ref()
-        .is_some_and(|old| old.custom_providers == runtime_config.custom_providers);
-    if !custom_providers_unchanged {
-        vtcode_core::llm::factory::register_custom_providers(&runtime_config.custom_providers);
-    }
-    *vt_cfg = Some(runtime_config.clone());
-    config.reasoning_effort = runtime_config.agent.reasoning_effort;
-    config.theme.clone_from(&runtime_config.agent.theme);
-    renderer.set_show_diagnostics_in_transcript(runtime_config.ui.show_diagnostics_in_transcript);
-    renderer.set_show_message_timestamps(runtime_config.ui.show_message_timestamps);
-    renderer.set_tool_display_mode(runtime_config.ui.tool_display_mode);
-    vtcode_ui::tui::panic_hook::set_show_diagnostics(runtime_config.ui.show_diagnostics_in_transcript);
-
-    theme::set_color_accessibility_config(theme::ColorAccessibilityConfig {
-        minimum_contrast: runtime_config.ui.effective_minimum_contrast(),
-        bold_is_bright: runtime_config.ui.bold_is_bright,
-        safe_colors_only: runtime_config.ui.safe_colors_only,
-    });
-    set_diff_palette(runtime_config.ui.diff_palette);
-    set_code_theme_selection(CodeThemeSelection::from_config(&runtime_config.syntax_highlighting));
-    if theme::set_active_theme(&runtime_config.agent.theme).is_err() {
-        let _ = theme::set_active_theme(theme::DEFAULT_THEME_ID);
-    }
-    let styles = theme::active_styles();
-    handle.set_theme(inline_theme_from_core_styles(&styles));
-    handle.set_appearance(to_tui_appearance(&runtime_config));
-    handle.program_status(vtcode_commons::program_status::ProgramStatusUpdate::Configure {
-        enabled: runtime_config.ui.program_status.enabled,
-    });
-    handle.program_resume(vtcode_commons::program_resume::ProgramResumeUpdate::Configure {
-        enabled: runtime_config.ui.program_resume.enabled,
-    });
-    handle.set_fullscreen_interaction(to_tui_fullscreen(&runtime_config));
-    handle.set_key_bindings(session_bootstrap.effective_key_bindings(&runtime_config));
-
-    let provider_label = {
-        let label =
-            crate::agent::runloop::unified::session_setup::resolve_provider_label(config, Some(&runtime_config));
-        if label.is_empty() {
-            provider_client.name().to_string()
-        } else {
-            label
-        }
-    };
-    let reasoning_label = config.reasoning_effort.as_str().to_string();
-    if let Ok(header_context) = build_inline_header_context(
-        config,
-        Some(&runtime_config),
-        session_bootstrap,
-        provider_label,
-        config.model.clone(),
-        provider_client.effective_context_size(&config.model),
-        reasoning_label,
-    )
-    .await
+        .is_none_or(|old| old.custom_providers != loaded.custom_providers)
     {
-        handle.set_header_context(header_context);
+        vtcode_core::llm::factory::register_custom_providers(&loaded.custom_providers);
     }
+    let cfg = &*s.vt_cfg.insert(loaded);
+    s.config.reasoning_effort = cfg.agent.reasoning_effort;
+    s.config.theme.clone_from(&cfg.agent.theme);
+    apply_ui_config(&mut s.renderer, &s.handle, cfg, &s.session_bootstrap);
 
-    apply_prompt_style(handle);
-    handle.force_redraw();
-
+    let label = crate::agent::runloop::unified::session_setup::resolve_provider_label(s.config, Some(cfg));
+    let provider_label = if label.is_empty() {
+        s.provider_client.name().to_string()
+    } else {
+        label
+    };
+    let header_context = build_inline_header_context(
+        s.config,
+        Some(cfg),
+        &s.session_bootstrap,
+        provider_label,
+        s.config.model.clone(),
+        s.provider_client.effective_context_size(&s.config.model),
+        s.config.reasoning_effort.as_str().to_string(),
+    )
+    .await;
+    if let Ok(header_context) = header_context {
+        s.handle.set_header_context(header_context);
+    }
     Ok(())
 }
 
-pub(crate) async fn handle_palette_selection(
-    palette: ActivePalette,
-    selection: InlineListSelection,
+/// Put the display settings into effect.
+pub(crate) fn apply_ui_config(
     renderer: &mut AnsiRenderer,
     handle: &InlineHandle,
-    config: &mut vtcode_core::config::types::AgentConfig,
-    vt_cfg: &mut Option<VTCodeConfig>,
-    provider_client: &dyn vtcode_core::llm::provider::LLMProvider,
+    cfg: &VTCodeConfig,
     session_bootstrap: &SessionBootstrap,
-    full_auto: bool,
+) {
+    renderer.set_show_diagnostics_in_transcript(cfg.ui.show_diagnostics_in_transcript);
+    renderer.set_show_message_timestamps(cfg.ui.show_message_timestamps);
+    renderer.set_tool_display_mode(cfg.ui.tool_display_mode);
+    renderer.set_communication_style(cfg.ui.communication_style);
+    vtcode_ui::tui::panic_hook::set_show_diagnostics(cfg.ui.show_diagnostics_in_transcript);
+
+    theme::set_color_accessibility_config(theme::ColorAccessibilityConfig {
+        minimum_contrast: cfg.ui.effective_minimum_contrast(),
+        bold_is_bright: cfg.ui.bold_is_bright,
+        safe_colors_only: cfg.ui.safe_colors_only,
+    });
+    set_diff_palette(cfg.ui.diff_palette);
+    set_code_theme_selection(CodeThemeSelection::from_config(&cfg.syntax_highlighting));
+    let selected = match cfg.agent.theme.trim() {
+        "" => theme::DEFAULT_THEME_ID,
+        selected => selected,
+    };
+    if let Err(error) = theme::set_active_theme(selected) {
+        tracing::warn!(theme = selected, %error, "Failed to activate configured theme; falling back to default");
+        let _ = theme::set_active_theme(theme::DEFAULT_THEME_ID);
+    }
+    handle.set_theme(inline_theme_from_core_styles(&theme::active_styles()));
+    handle.set_appearance(to_tui_appearance(cfg));
+    handle.program_status(vtcode_commons::program_status::ProgramStatusUpdate::Configure {
+        enabled: cfg.ui.program_status.enabled,
+    });
+    handle.program_resume(vtcode_commons::program_resume::ProgramResumeUpdate::Configure {
+        enabled: cfg.ui.program_resume.enabled,
+    });
+    handle.set_fullscreen_interaction(to_tui_fullscreen(cfg));
+    handle.set_key_bindings(session_bootstrap.effective_key_bindings(cfg));
+    apply_prompt_style(handle);
+    handle.force_redraw();
+}
+
+/// Report what a settings change did, and put a saved one into effect. Returns
+/// the new status line of the palette.
+pub(crate) async fn apply_settings_change(
+    s: &mut Session<'_>,
+    outcome: Result<SettingsApplyOutcome>,
+) -> Result<Option<InlineStatus>> {
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(err) => {
+            let message = format!("Could not apply settings change; keeping the last valid configuration: {err:#}");
+            s.renderer.line(MessageStyle::Error, &message)?;
+            return Ok(Some(InlineStatus::error(message)));
+        }
+    };
+    let mut status = None;
+    if let Some(message) = outcome.message {
+        s.renderer.line(MessageStyle::Info, &format!("Settings: {message}"))?;
+        let default_tone = if outcome.saved {
+            InlineTone::Success
+        } else {
+            InlineTone::Accent
+        };
+        status = Some(InlineStatus::new(outcome.tone.unwrap_or(default_tone), message));
+    }
+    if outcome.saved
+        && let Err(err) = refresh_runtime_config(s).await
+    {
+        let message = format!("Settings saved, but the running session kept its last valid runtime config: {err:#}");
+        s.renderer.line(MessageStyle::Warning, &message)?;
+        status = Some(InlineStatus::warning(message));
+    }
+    Ok(status)
+}
+
+/// Show a palette again that another dialog covered. Returns it if it is open.
+pub(crate) fn reopen_palette(
+    s: &mut Session<'_>,
+    palette: Option<Box<ActivePalette>>,
+) -> Result<Option<ActivePalette>> {
+    let Some(mut palette) = palette else {
+        return Ok(None);
+    };
+    let shown = match &mut *palette {
+        ActivePalette::Theme { .. } => show_theme_palette(&mut s.renderer)?,
+        ActivePalette::CodeTheme { original } => return Ok(Some(code_theme::open(&mut s.renderer, *original))),
+        ActivePalette::Sessions { mode, listings, .. } => show_sessions_palette(&mut s.renderer, *mode, listings)?,
+        ActivePalette::ForkMode { session_id, .. } => show_fork_mode_palette(&mut s.renderer, session_id),
+        ActivePalette::Settings { state, esc_armed } => {
+            *esc_armed = false;
+            match &state.pending_secret {
+                Some(pending) => {
+                    s.handle.show_transient(TransientRequest::Wizard(pending.wizard()));
+                    true
+                }
+                None => show_settings_palette(&mut s.renderer, state, None)?,
+            }
+        }
+        ActivePalette::Mode | ActivePalette::UrlGuard { .. } => false,
+    };
+    Ok(shown.then_some(*palette))
+}
+
+/// Act on the picked row. Returns the palette that is open afterwards.
+pub(crate) async fn handle_palette_selection(
+    s: &mut Session<'_>,
+    palette: ActivePalette,
+    selection: InlineListSelection,
 ) -> Result<Option<ActivePalette>> {
     match palette {
-        ActivePalette::Theme { mode, original_theme_id, original_diff_palette } => match selection {
-            InlineListSelection::Theme(theme_id) => match mode {
-                ThemePaletteMode::Select => {
-                    match apply_theme_colors(handle, &theme_id, original_diff_palette) {
-                        Ok(()) => {
-                            let label = theme::active_theme_label();
-                            renderer.line(MessageStyle::Info, &format!("Theme switched to {label}"))?;
-                            sync_runtime_theme_selection(config, vt_cfg.as_mut(), &theme_id);
-                            persist_theme_preference(renderer, &config.workspace, &theme_id).await?;
-                        }
-                        Err(err) => {
-                            renderer.line(MessageStyle::Error, &format!("Theme '{theme_id}' not available: {err}"))?;
-                        }
+        ActivePalette::Theme { original_theme_id, original_diff_palette } => match selection {
+            InlineListSelection::Theme(theme_id) => {
+                match apply_theme_colors(&s.handle, &theme_id, original_diff_palette) {
+                    Ok(()) => {
+                        let label = theme::active_theme_label();
+                        s.renderer.line(MessageStyle::Info, &format!("Theme switched to {label}"))?;
+                        sync_runtime_theme_selection(s.config, s.vt_cfg.as_mut(), &theme_id);
+                        persist_theme_preference(&mut s.renderer, &s.config.workspace, &theme_id).await?;
                     }
-                    Ok(None)
+                    Err(err) => {
+                        s.renderer
+                            .line(MessageStyle::Error, &format!("Theme '{theme_id}' not available: {err}"))?;
+                    }
                 }
-            },
+                Ok(None)
+            }
             selection if selection == diff_palette_selection() => {
                 let palette = toggled_diff_palette(original_diff_palette);
-                apply_theme_colors(handle, &original_theme_id, palette)?;
+                apply_theme_colors(&s.handle, &original_theme_id, palette)?;
                 let state = match palette {
                     DiffPalette::ColorblindDark => "on",
                     DiffPalette::Default => "off",
                 };
-                renderer.line(MessageStyle::Info, &format!("Colorblind-friendly diffs turned {state}"))?;
+                s.renderer
+                    .line(MessageStyle::Info, &format!("Colorblind-friendly diffs turned {state}"))?;
                 if DiffPalette::env_override().is_some() {
-                    renderer.line(MessageStyle::Warning, &format!("{DIFF_PALETTE_ENV} is set and overrides it"))?;
+                    s.renderer
+                        .line(MessageStyle::Warning, &format!("{DIFF_PALETTE_ENV} is set and overrides it"))?;
                 }
-                persist_diff_palette(renderer, &config.workspace, vt_cfg.as_mut(), palette)?;
+                persist_diff_palette(&mut s.renderer, &s.config.workspace, s.vt_cfg.as_mut(), palette)?;
                 Ok(None)
             }
             selection if selection == code_theme::open_selection() => {
-                apply_theme_colors(handle, &original_theme_id, original_diff_palette)?;
-                Ok(Some(code_theme::open(renderer, code_theme_selection())))
+                apply_theme_colors(&s.handle, &original_theme_id, original_diff_palette)?;
+                Ok(Some(code_theme::open(&mut s.renderer, code_theme_selection())))
             }
-            _ => Ok(Some(ActivePalette::Theme { mode, original_theme_id, original_diff_palette })),
+            _ => Ok(Some(ActivePalette::Theme { original_theme_id, original_diff_palette })),
         },
         ActivePalette::CodeTheme { original } => {
-            let done = code_theme::select(&selection, renderer, handle, &config.workspace, vt_cfg.as_mut())?;
+            let done =
+                code_theme::select(&selection, &mut s.renderer, &s.handle, &s.config.workspace, s.vt_cfg.as_mut())?;
             Ok((!done).then_some(ActivePalette::CodeTheme { original }))
-        }
-        ActivePalette::Sessions { mode, listings, limit, show_all } => {
-            if show_sessions_palette(renderer, mode, &listings, limit, show_all)? {
-                Ok(Some(ActivePalette::Sessions { mode, listings, limit, show_all }))
-            } else {
-                Ok(None)
-            }
-        }
-        ActivePalette::ForkMode { session_id, listings, limit, show_all } => {
-            if show_fork_mode_palette(renderer, &session_id)? {
-                Ok(Some(ActivePalette::ForkMode { session_id, listings, limit, show_all }))
-            } else {
-                Ok(None)
-            }
         }
         ActivePalette::Settings { mut state, esc_armed: _ } => {
             let normalized_selection = normalize_config_selection(&selection);
@@ -513,51 +551,18 @@ pub(crate) async fn handle_palette_selection(
             }
 
             if let InlineListSelection::ConfigAction(action) = &selection {
-                match apply_settings_action(state.as_mut(), action) {
-                    Ok(outcome) => {
-                        if let Some(message) = outcome.message {
-                            let tone = outcome.tone.unwrap_or(if outcome.saved {
-                                vtcode_commons::ui_protocol::InlineTone::Success
-                            } else {
-                                vtcode_commons::ui_protocol::InlineTone::Accent
-                            });
-                            state.status = Some(vtcode_commons::ui_protocol::InlineStatus::new(tone, message.clone()));
-                            renderer.line(MessageStyle::Info, &format!("Settings: {message}"))?;
-                        }
-                        if outcome.saved
-                            && let Err(err) = refresh_runtime_config_from_manager(
-                                renderer,
-                                handle,
-                                config,
-                                vt_cfg,
-                                provider_client,
-                                session_bootstrap,
-                                full_auto,
-                            )
-                            .await
-                        {
-                            let warning = format!(
-                                "Settings saved, but the running session kept its last valid runtime config: {err:#}"
-                            );
-                            state.status = Some(vtcode_commons::ui_protocol::InlineStatus::warning(warning.clone()));
-                            renderer.line(MessageStyle::Warning, &warning)?;
-                        }
-                    }
-                    Err(err) => {
-                        let warning =
-                            format!("Could not apply settings change; keeping the last valid configuration: {err:#}");
-                        state.status = Some(vtcode_commons::ui_protocol::InlineStatus::error(warning.clone()));
-                        renderer.line(MessageStyle::Error, &warning)?;
-                    }
+                let outcome = apply_settings_action(&mut state, action);
+                if let Some(status) = apply_settings_change(s, outcome).await? {
+                    state.status = Some(status);
                 }
             }
 
-            state.secret_config = vt_cfg.as_ref().map(SecretPaletteConfig::from);
-            if show_settings_palette(renderer, state.as_ref(), Some(normalized_selection))? {
-                Ok(Some(ActivePalette::Settings { state, esc_armed: false }))
-            } else {
-                Ok(None)
-            }
+            state.secret_config = s.vt_cfg.as_ref().map(SecretPaletteConfig::from);
+            let shown = show_settings_palette(&mut s.renderer, &state, Some(normalized_selection))?;
+            Ok(shown.then_some(ActivePalette::Settings { state, esc_armed: false }))
+        }
+        palette @ (ActivePalette::Sessions { .. } | ActivePalette::ForkMode { .. }) => {
+            reopen_palette(s, Some(Box::new(palette)))
         }
         ActivePalette::UrlGuard { prompt, previous } => Ok(Some(ActivePalette::UrlGuard { prompt, previous })),
         ActivePalette::Mode => Ok(None),
@@ -571,7 +576,7 @@ pub(crate) fn handle_palette_preview(
     handle: &InlineHandle,
 ) -> Result<Option<ActivePalette>> {
     match palette {
-        ActivePalette::Theme { mode, original_theme_id, original_diff_palette } => {
+        ActivePalette::Theme { original_theme_id, original_diff_palette } => {
             let preview = match selection {
                 InlineListSelection::Theme(theme_id) => Some((theme_id, original_diff_palette)),
                 selection if selection == diff_palette_selection() => {
@@ -587,7 +592,7 @@ pub(crate) fn handle_palette_preview(
             {
                 renderer.line(MessageStyle::Error, &format!("Theme '{theme_id}' not available: {err}"))?;
             }
-            Ok(Some(ActivePalette::Theme { mode, original_theme_id, original_diff_palette }))
+            Ok(Some(ActivePalette::Theme { original_theme_id, original_diff_palette }))
         }
         ActivePalette::CodeTheme { original } => {
             code_theme::preview(original, &selection, handle);
@@ -629,32 +634,22 @@ pub(crate) fn handle_palette_cancel(
     handle: &InlineHandle,
 ) -> Result<Option<ActivePalette>> {
     match palette {
-        ActivePalette::Theme { mode, original_theme_id, original_diff_palette } => {
+        ActivePalette::Theme { original_theme_id, original_diff_palette } => {
             if (theme::active_theme_id() != original_theme_id || configured_diff_palette() != original_diff_palette)
                 && let Err(err) = apply_theme_colors(handle, &original_theme_id, original_diff_palette)
             {
                 tracing::warn!(theme = %original_theme_id, error = %err, "Failed to restore the previewed theme");
             }
-            let message = match mode {
-                ThemePaletteMode::Select => "Theme selection cancelled.",
-            };
-            if !renderer.supports_inline_ui() {
-                renderer.line(MessageStyle::Info, message)?;
-            }
+
             Ok(None)
         }
         ActivePalette::CodeTheme { original } => {
             code_theme::restore(original, handle);
             Ok(None)
         }
-        ActivePalette::Sessions { .. } => {
-            if !renderer.supports_inline_ui() {
-                renderer.line(MessageStyle::Info, "Closed session browser.")?;
-            }
-            Ok(None)
-        }
+        ActivePalette::Sessions { .. } | ActivePalette::Mode => Ok(None),
         ActivePalette::ForkMode { listings, limit, show_all, .. } => {
-            if show_sessions_palette(renderer, SessionPaletteMode::Fork, &listings, limit, show_all)? {
+            if show_sessions_palette(renderer, SessionPaletteMode::Fork, &listings)? {
                 Ok(Some(ActivePalette::Sessions {
                     mode: SessionPaletteMode::Fork,
                     listings,
@@ -671,9 +666,6 @@ pub(crate) fn handle_palette_cancel(
             }
 
             let Some(current_path) = state.view_path.clone() else {
-                if !renderer.supports_inline_ui() {
-                    renderer.line(MessageStyle::Info, "Closed interactive settings.")?;
-                }
                 return Ok(None);
             };
 
@@ -693,7 +685,6 @@ pub(crate) fn handle_palette_cancel(
                 Ok(None)
             }
         }
-        ActivePalette::Mode => Ok(None),
         ActivePalette::UrlGuard { previous, .. } => Ok(previous.map(|palette| *palette)),
     }
 }

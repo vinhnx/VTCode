@@ -55,7 +55,7 @@ async fn run_sandboxed(startup: &StartupContext, sandbox_type: SandboxType, comm
     } else {
         None
     };
-    let endpoints = proxy.as_ref().map(|proxy| proxy.endpoints());
+    let endpoints = proxy.as_ref().map(|item| item.endpoints());
     let result =
         debug_sandbox(sandbox_type, &policy, command, &startup.workspace, launcher.as_ref(), endpoints.as_ref())
             .await?;

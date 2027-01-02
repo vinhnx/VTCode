@@ -75,7 +75,7 @@ fn has_dotnet_manifest(dir: &Path) -> bool {
         return false;
     };
     for entry in root_entries.flatten() {
-        if !entry.file_type().map(|ft| ft.is_dir()).unwrap_or(false) {
+        if !entry.file_type().is_ok_and(|ft| ft.is_dir()) {
             continue;
         }
         let subdir = entry.path();

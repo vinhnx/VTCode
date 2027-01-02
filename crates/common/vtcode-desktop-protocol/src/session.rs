@@ -399,7 +399,7 @@ impl QuitAssessmentResult {
 pub struct SessionListParams {
     /// Maximum sessions returned, newest first.
     #[serde(default)]
-    pub limit: Option<usize>,
+    pub(crate) limit: Option<usize>,
 }
 
 impl SessionListParams {

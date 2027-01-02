@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn agent_messages_use_zero_indent_prose() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(
         InlineMessageKind::Agent,
         vec![make_segment(
@@ -28,7 +28,7 @@ fn agent_messages_use_zero_indent_prose() {
 }
 #[test]
 fn labeled_agent_message_continuations_align_under_the_body() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.labels.agent = Some("Assistant: ".to_string());
     session.push_line(
         InlineMessageKind::Agent,
@@ -51,7 +51,7 @@ fn labeled_agent_message_continuations_align_under_the_body() {
 }
 #[test]
 fn agent_prose_has_no_bullet_gap() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("Response")]);
 
     let index = session.lines.len().checked_sub(1).expect("agent message should be available");
@@ -63,7 +63,7 @@ fn agent_prose_has_no_bullet_gap() {
 }
 #[test]
 fn wrap_line_splits_double_width_graphemes() {
-    let session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let line = make_styled_line(&session, "你好世界");
 
     let wrapped = session.wrap_line(line, 4);

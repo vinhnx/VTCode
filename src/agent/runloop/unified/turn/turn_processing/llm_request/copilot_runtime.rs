@@ -24,7 +24,6 @@ use vtcode_core::copilot::{
 };
 use vtcode_core::core::trajectory::TrajectoryLogger;
 use vtcode_core::exec::events::ToolCallStatus;
-use vtcode_core::exec_policy::AskForApproval;
 use vtcode_core::llm::provider::{self as uni, ToolDefinition};
 use vtcode_core::tools::registry::ToolRegistry;
 use vtcode_core::types::CompactStr;
@@ -34,7 +33,7 @@ use vtcode_ui::tui::app::{InlineHandle, InlineSession};
 use super::request_builder::COLLAPSED_TOOL_OUTPUT_NOTICE;
 use crate::agent::runloop::mcp_events::McpPanelState;
 use crate::agent::runloop::tool_output::resolve_stdout_tail_limit;
-use crate::agent::runloop::unified::async_mcp_manager::approval_policy_from_human_in_the_loop;
+use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
 use crate::agent::runloop::unified::inline_events::harness::{
     HarnessEventEmitter, tool_invocation_completed_event, tool_output_completed_event, tool_output_started_event,
     tool_started_event, tool_updated_event,
@@ -42,15 +41,14 @@ use crate::agent::runloop::unified::inline_events::harness::{
 use crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState;
 use crate::agent::runloop::unified::run_loop_context::{HarnessTurnState, RunLoopContext};
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
-use crate::agent::runloop::unified::tool_call_safety::{ToolCallSafetyValidator, invocation_id_from_call_id};
 use crate::agent::runloop::unified::tool_output_handler::handle_pipeline_output;
 use crate::agent::runloop::unified::tool_pipeline::{
     ToolExecutionStatus, run_tool_call_with_args,
-    validation::{SafetyValidationFailure, validate_tool_call_safety},
+    validation::{invocation_id_from_call_id, validate_tool_call_safety},
 };
 use crate::agent::runloop::unified::tool_routing::{
     HitlDecision, PreToolHookPhaseResult, ToolPermissionFlow, ToolPermissionsContext,
-    ensure_tool_permission_with_call_id, prompt_external_tool_permission,
+    ensure_tool_permission_with_call_id, prompt_external_tool_permission, run_pre_tool_hooks,
 };
 use crate::agent::runloop::unified::turn::tool_outcomes::{
     ToolFailureDiagnosis, bounded_diagnostic_field, bounded_error_evidence, bounded_output_evidence,
@@ -61,6 +59,7 @@ use crate::agent::runloop::unified::turn::tool_outcomes::{
     render_diagnosis,
 };
 use crate::agent::runloop::unified::ui_interaction_stream::CopilotRuntimeRequestHandler;
+use vtcode_core::tools::{SafetyDecision, SafetyGateway};
 
 pub(super) struct CopilotRuntimeHost<'a> {
     tool_registry: &'a mut ToolRegistry,
@@ -74,13 +73,12 @@ pub(super) struct CopilotRuntimeHost<'a> {
     ctrl_c_notify: &'a Arc<tokio::sync::Notify>,
     default_placeholder: Option<String>,
     approval_recorder: &'a vtcode_core::tools::ApprovalRecorder,
-    decision_ledger: &'a Arc<RwLock<vtcode_core::core::decision_tracker::DecisionTracker>>,
     tool_permission_cache: &'a Arc<RwLock<ToolPermissionCache>>,
     permissions_state: &'a Arc<RwLock<vtcode_core::config::PermissionsConfig>>,
     active_agent_permissions: Option<&'a AgentPermissionsConfig>,
-    safety_validator: &'a Arc<ToolCallSafetyValidator>,
+    safety_validator: &'a Arc<SafetyGateway>,
     lifecycle_hooks: Option<&'a vtcode_core::hooks::LifecycleHookEngine>,
-    approval_policy: AskForApproval,
+    approval_prompts: ApprovalPrompts,
     skip_confirmations: bool,
     vt_cfg: Option<&'a vtcode_config::loader::VTCodeConfig>,
     traj: &'a TrajectoryLogger,
@@ -114,11 +112,10 @@ impl<'a> CopilotRuntimeHost<'a> {
         ctrl_c_notify: &'a Arc<tokio::sync::Notify>,
         default_placeholder: Option<String>,
         approval_recorder: &'a vtcode_core::tools::ApprovalRecorder,
-        decision_ledger: &'a Arc<RwLock<vtcode_core::core::decision_tracker::DecisionTracker>>,
         tool_permission_cache: &'a Arc<RwLock<ToolPermissionCache>>,
         permissions_state: &'a Arc<RwLock<vtcode_core::config::PermissionsConfig>>,
         active_agent_permissions: Option<&'a AgentPermissionsConfig>,
-        safety_validator: &'a Arc<ToolCallSafetyValidator>,
+        safety_validator: &'a Arc<SafetyGateway>,
         lifecycle_hooks: Option<&'a vtcode_core::hooks::LifecycleHookEngine>,
         vt_cfg: Option<&'a vtcode_config::loader::VTCodeConfig>,
         traj: &'a TrajectoryLogger,
@@ -130,9 +127,10 @@ impl<'a> CopilotRuntimeHost<'a> {
         harness_emitter: Option<&'a HarnessEventEmitter>,
         harness_item_prefix: String,
     ) -> Self {
-        let allowlist = vt_cfg
-            .map(|cfg| cfg.auth.copilot.vtcode_tool_allowlist.clone())
-            .unwrap_or_else(|| CopilotAuthConfig::default().vtcode_tool_allowlist);
+        let allowlist = vt_cfg.map_or_else(
+            || CopilotAuthConfig::default().vtcode_tool_allowlist,
+            |cfg| cfg.auth.copilot.vtcode_tool_allowlist.clone(),
+        );
         let exposed_tools = filter_copilot_tools(available_tools, &allowlist);
         let exposed_tool_names = exposed_tools
             .iter()
@@ -140,9 +138,7 @@ impl<'a> CopilotRuntimeHost<'a> {
             .map(str::to_string)
             .collect();
 
-        let approval_policy = vt_cfg
-            .map(|cfg| approval_policy_from_human_in_the_loop(cfg.security.human_in_the_loop))
-            .unwrap_or(AskForApproval::OnRequest);
+        let approval_prompts = ApprovalPrompts::from_config(vt_cfg);
 
         Self {
             tool_registry,
@@ -156,13 +152,12 @@ impl<'a> CopilotRuntimeHost<'a> {
             ctrl_c_notify,
             default_placeholder,
             approval_recorder,
-            decision_ledger,
             tool_permission_cache,
             permissions_state,
             active_agent_permissions,
             safety_validator,
             lifecycle_hooks,
-            approval_policy,
+            approval_prompts,
             skip_confirmations,
             vt_cfg,
             traj,
@@ -205,7 +200,7 @@ impl<'a> CopilotRuntimeHost<'a> {
             return Ok(permission_decision);
         }
 
-        if self.approval_policy.rejects_request_permission_prompt() {
+        if self.approval_prompts == ApprovalPrompts::Refuse {
             return Ok(CopilotPermissionDecision::DeniedNoApprovalRule);
         }
 
@@ -223,7 +218,6 @@ impl<'a> CopilotRuntimeHost<'a> {
             &summary.learning_label,
             summary.reason.as_deref(),
             Some(self.approval_recorder),
-            None,
         )
         .await?;
 
@@ -234,7 +228,7 @@ impl<'a> CopilotRuntimeHost<'a> {
         );
         if let Err(err) = self
             .approval_recorder
-            .record_approval(&summary.cache_key, Some(&summary.learning_label), approved, None)
+            .record_approval(&summary.cache_key, Some(&summary.learning_label), approved)
             .await
         {
             tracing::debug!(
@@ -255,7 +249,7 @@ impl<'a> CopilotRuntimeHost<'a> {
     }
 
     async fn cached_permission_decision(&self, cache_key: &str) -> Option<CopilotPermissionDecision> {
-        let mut cache = self.tool_permission_cache.write().await;
+        let cache = self.tool_permission_cache.read().await;
         match cache.get_permission(cache_key) {
             Some(PermissionGrant::Session | PermissionGrant::Permanent) => {
                 Some(CopilotPermissionDecision::ApprovedAlways)
@@ -311,7 +305,6 @@ impl<'a> CopilotRuntimeHost<'a> {
                 self.tool_result_cache,
                 self.tool_permission_cache,
                 self.permissions_state,
-                self.decision_ledger,
                 self.session_stats,
                 self.plan_session,
                 self.mcp_panel_state,
@@ -406,7 +399,6 @@ impl<'a> CopilotRuntimeHost<'a> {
                     .with_failure_class(classify_output_failure(&canonical_tool_name, &effective_arguments, &output));
                 render_diagnosis(
                     renderer,
-                    self.harness_emitter,
                     &self.harness_state.turn_id.0,
                     Some(request.tool_call_id.as_str()),
                     &canonical_tool_name,
@@ -428,7 +420,6 @@ impl<'a> CopilotRuntimeHost<'a> {
                     .with_failure_class(classify_error_failure(&canonical_tool_name, &effective_arguments, &error));
                 render_diagnosis(
                     renderer,
-                    self.harness_emitter,
                     &self.harness_state.turn_id.0,
                     Some(request.tool_call_id.as_str()),
                     &canonical_tool_name,
@@ -447,7 +438,6 @@ impl<'a> CopilotRuntimeHost<'a> {
                     .with_failure_class(classify_error_failure(&canonical_tool_name, &effective_arguments, &error));
                 render_diagnosis(
                     renderer,
-                    self.harness_emitter,
                     &self.harness_state.turn_id.0,
                     Some(request.tool_call_id.as_str()),
                     &canonical_tool_name,
@@ -489,27 +479,15 @@ impl<'a> CopilotRuntimeHost<'a> {
         // PreToolUse hooks run before the safety gateway so rewritten
         // arguments are what every downstream check evaluates, mirroring the
         // non-prevalidated pipeline path.
-        let hook_phase = match crate::agent::runloop::unified::tool_routing::pipeline_pre_tool_hooks(
-            self.lifecycle_hooks,
-            renderer,
-            tool_name,
-            arguments,
-            tool_call_id,
-        )
-        .await
-        {
-            Ok(phase) => phase,
-            Err(err) => {
-                return Ok(Some(denied_tool_response(tool_name, &format!("pre-tool hook phase failed: {err}"))));
-            }
-        };
-        let rewritten_arguments = match &hook_phase {
-            Some(PreToolHookPhaseResult::Deny) => {
-                return Ok(Some(denied_tool_response(tool_name, "Tool permission denied")));
-            }
-            Some(PreToolHookPhaseResult::Proceed { rewritten_args, .. }) => rewritten_args.clone(),
-            None => None,
-        };
+        let (rewritten_arguments, hook_requires_prompt) =
+            match run_pre_tool_hooks(self.lifecycle_hooks, renderer, tool_name, arguments, Some(tool_call_id)).await {
+                PreToolHookPhaseResult::Deny => {
+                    return Ok(Some(denied_tool_response(tool_name, "Tool permission denied")));
+                }
+                PreToolHookPhaseResult::Proceed { rewritten_args, requires_prompt } => {
+                    (rewritten_args, requires_prompt)
+                }
+            };
 
         // Re-validate rewritten arguments against the tool schema: preflight
         // ran on the original payload, so a hook rewrite could otherwise
@@ -527,9 +505,9 @@ impl<'a> CopilotRuntimeHost<'a> {
         let safety_args = rewritten_arguments.as_ref().unwrap_or(arguments);
         let safety_approval_justification =
             match validate_tool_call_safety(self.safety_validator, tool_name, safety_args, invocation_id).await {
-                Ok(()) => None,
-                Err(SafetyValidationFailure::NeedsApproval(justification)) => Some(justification),
-                Err(SafetyValidationFailure::Validation(error)) => {
+                SafetyDecision::Allow => None,
+                SafetyDecision::NeedsApproval(justification) => Some(justification),
+                SafetyDecision::Deny(error) => {
                     return Ok(Some(denied_tool_response(tool_name, &format!("safety validation failed: {error}"))));
                 }
             };
@@ -539,7 +517,7 @@ impl<'a> CopilotRuntimeHost<'a> {
             tool_name,
             Some(rewritten_arguments.as_ref().unwrap_or(arguments)),
             Some(tool_call_id),
-            hook_phase,
+            hook_requires_prompt,
         )
         .await?
         {
@@ -561,14 +539,13 @@ impl<'a> CopilotRuntimeHost<'a> {
                         let invocation_id = invocation_id_from_call_id(tool_call_id);
                         match validate_tool_call_safety(self.safety_validator, tool_name, &updated, invocation_id).await
                         {
-                            Ok(()) => {}
-                            Err(SafetyValidationFailure::NeedsApproval(_)) => {
+                            SafetyDecision::Allow | SafetyDecision::NeedsApproval(_) => {
                                 // The user already approved the final arguments
                                 // in the PermissionRequest prompt; the gateway's
                                 // NeedsApproval for the rewritten command is
                                 // subsumed by that human approval.
                             }
-                            Err(SafetyValidationFailure::Validation(error)) => {
+                            SafetyDecision::Deny(error) => {
                                 return Ok(Some(denied_tool_response(
                                     tool_name,
                                     &format!("safety validation failed: {error}"),
@@ -627,13 +604,11 @@ impl<'a> CopilotRuntimeHost<'a> {
             ctrl_c_state: self.ctrl_c_state,
             ctrl_c_notify: self.ctrl_c_notify,
             hooks: self.lifecycle_hooks,
-            justification: None,
             approval_recorder: Some(self.approval_recorder),
-            decision_ledger: Some(self.decision_ledger),
             tool_permission_cache: Some(self.tool_permission_cache),
             permissions_state: Some(self.permissions_state),
             active_agent_permissions: self.active_agent_permissions,
-            approval_policy: self.approval_policy,
+            approval_prompts: self.approval_prompts,
             skip_confirmations: self.skip_confirmations,
             permissions_config: self.vt_cfg.map(|cfg| &cfg.permissions),
             auto_permission_runtime: None,

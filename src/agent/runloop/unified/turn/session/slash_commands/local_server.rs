@@ -8,7 +8,7 @@ use vtcode_ui::tui::app::{InlineListItem, InlineListSearchConfig, InlineListSele
 use crate::agent::runloop::slash_commands::LocalServerAction;
 
 use super::ui::{ensure_selection_ui_available, wait_for_list_modal_selection};
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 
 const LOCAL_ACTION_PREFIX: &str = "local.action.";
 const LOCAL_ACTION_BACK: &str = "local.action.back";
@@ -24,47 +24,51 @@ fn provider_key(provider: &LocalProvider) -> String {
 }
 
 pub(crate) async fn handle_manage_local_server(
-    mut ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     action: LocalServerAction,
 ) -> Result<SlashCommandControl> {
     match action {
-        LocalServerAction::Interactive => {
-            run_interactive_local_manager(&mut ctx).await?;
+        LocalServerAction::Interactive => run_interactive_local_manager(s).await?,
+        LocalServerAction::Provider(provider) => run_provider_action_loop(s, provider).await?,
+        LocalServerAction::Status(provider) => {
+            for status in probe(provider).await {
+                render_provider_status_text(s, &status)?;
+            }
         }
-        LocalServerAction::Status { provider } => {
-            execute_status(&mut ctx, provider.as_deref()).await?;
+        LocalServerAction::Start(provider) => {
+            s.renderer
+                .line(MessageStyle::Info, &format!("Starting {} server...", provider.display_name()))?;
+            render_result(s, local_server::start(provider).await)?;
         }
-        LocalServerAction::Start { provider } => {
-            execute_start(&mut ctx, provider.as_deref()).await?;
+        LocalServerAction::Stop(provider) => render_result(s, local_server::stop(provider).await)?,
+        LocalServerAction::Configure(provider) => {
+            for &provider in selected(provider.as_ref()) {
+                render_provider_config_text(s, provider)?;
+                s.renderer.line(MessageStyle::Info, "")?;
+            }
         }
-        LocalServerAction::Stop { provider } => {
-            execute_stop(&mut ctx, provider.as_deref()).await?;
-        }
-        LocalServerAction::Configure { provider } => {
-            execute_configure(&mut ctx, provider.as_deref()).await?;
-        }
-        LocalServerAction::Guide { provider } => match execute_guide(&mut ctx, provider.as_deref()).await? {
+        LocalServerAction::Guide(provider) => match execute_guide(s, provider).await? {
             Some(LocalGuideTarget::Desktop) => {
-                if let Err(error) =
-                    super::desktop::open_desktop_settings("local-models", ctx.config.workspace.as_path())
+                if let Err(error) = super::desktop::open_desktop_settings("local-models", s.config.workspace.as_path())
                 {
-                    ctx.renderer
+                    s.renderer
                         .line(MessageStyle::Error, &format!("Failed to open Desktop settings: {error:#}"))?;
                 }
             }
-            Some(LocalGuideTarget::Cli) => run_interactive_local_manager(&mut ctx).await?,
+            Some(LocalGuideTarget::Cli) => run_interactive_local_manager(s).await?,
             None => {}
         },
-        LocalServerAction::Troubleshoot { provider } => {
-            execute_troubleshoot(&mut ctx, provider.as_deref()).await?;
-        }
-        LocalServerAction::Provider { name } => {
-            if let Some(provider) = LocalProvider::from_key(&name) {
-                run_provider_action_loop(&mut ctx, provider).await?;
+        LocalServerAction::Troubleshoot(provider) => {
+            for status in probe(provider).await {
+                let capabilities = local_server::capabilities(status.provider);
+                for line in local_server::troubleshoot(&status, &capabilities) {
+                    s.renderer.line(MessageStyle::Info, &line)?;
+                }
+                s.renderer.line(MessageStyle::Info, "")?;
             }
         }
     }
-    ctx.renderer.line_if_not_empty(MessageStyle::Output)?;
+    s.renderer.line_if_not_empty(MessageStyle::Output)?;
     Ok(SlashCommandControl::Continue)
 }
 
@@ -72,25 +76,16 @@ pub(crate) async fn handle_manage_local_server(
 // Interactive manager
 // ---------------------------------------------------------------------------
 
-async fn run_interactive_local_manager(ctx: &mut SlashCommandContext<'_>) -> Result<()> {
-    if !ensure_selection_ui_available(ctx, "local server manager")? {
-        return Ok(());
-    }
-
-    if !ctx.renderer.supports_inline_ui() {
-        // Non-inline fallback: show all statuses as text
-        let statuses = local_server::probe_all().await;
-        for status in &statuses {
-            render_provider_status_text(ctx, status)?;
-        }
+async fn run_interactive_local_manager(s: &mut Session<'_>) -> Result<()> {
+    if !ensure_selection_ui_available(s, "local server manager")? {
         return Ok(());
     }
 
     loop {
         let statuses = local_server::probe_all().await;
-        show_local_providers_modal(ctx, &statuses);
+        show_local_providers_modal(s, &statuses);
 
-        let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+        let Some(selection) = wait_for_list_modal_selection(s).await else {
             return Ok(());
         };
 
@@ -108,16 +103,16 @@ async fn run_interactive_local_manager(ctx: &mut SlashCommandContext<'_>) -> Res
             continue;
         };
 
-        run_provider_action_loop(ctx, provider).await?;
+        run_provider_action_loop(s, provider).await?;
     }
 }
 
-async fn run_provider_action_loop(ctx: &mut SlashCommandContext<'_>, provider: LocalProvider) -> Result<()> {
+async fn run_provider_action_loop(s: &mut Session<'_>, provider: LocalProvider) -> Result<()> {
     loop {
         let status = local_server::probe(provider).await;
-        show_local_actions_modal(ctx, provider, &status);
+        show_local_actions_modal(s, provider, &status);
 
-        let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+        let Some(selection) = wait_for_list_modal_selection(s).await else {
             return Ok(());
         };
 
@@ -136,32 +131,32 @@ async fn run_provider_action_loop(ctx: &mut SlashCommandContext<'_>, provider: L
             "status" => {
                 let status = local_server::probe(provider).await;
                 let lines = format_provider_status(&status);
-                show_local_detail_modal(ctx, &format!("{} Status", provider.display_name()), lines);
-                wait_for_list_modal_selection(ctx).await;
+                show_local_detail_modal(s, &format!("{} Status", provider.display_name()), lines);
+                wait_for_list_modal_selection(s).await;
             }
             "start" => {
                 let result = local_server::start(provider).await;
                 let lines = format_result("Start", &result);
-                show_local_detail_modal(ctx, &format!("{} Start", provider.display_name()), lines);
-                wait_for_list_modal_selection(ctx).await;
+                show_local_detail_modal(s, &format!("{} Start", provider.display_name()), lines);
+                wait_for_list_modal_selection(s).await;
             }
             "stop" => {
                 let result = local_server::stop(provider).await;
                 let lines = format_result("Stop", &result);
-                show_local_detail_modal(ctx, &format!("{} Stop", provider.display_name()), lines);
-                wait_for_list_modal_selection(ctx).await;
+                show_local_detail_modal(s, &format!("{} Stop", provider.display_name()), lines);
+                wait_for_list_modal_selection(s).await;
             }
             "configure" => {
                 let lines = format_provider_config(provider);
-                show_local_detail_modal(ctx, &format!("{} Configure", provider.display_name()), lines);
-                wait_for_list_modal_selection(ctx).await;
+                show_local_detail_modal(s, &format!("{} Configure", provider.display_name()), lines);
+                wait_for_list_modal_selection(s).await;
             }
             "troubleshoot" => {
                 let status = local_server::probe(provider).await;
                 let caps = local_server::capabilities(provider);
                 let guidance = local_server::troubleshoot(&status, &caps);
-                show_local_detail_modal(ctx, &format!("{} Troubleshoot", provider.display_name()), guidance);
-                wait_for_list_modal_selection(ctx).await;
+                show_local_detail_modal(s, &format!("{} Troubleshoot", provider.display_name()), guidance);
+                wait_for_list_modal_selection(s).await;
             }
             _ => continue,
         }
@@ -172,7 +167,7 @@ async fn run_provider_action_loop(ctx: &mut SlashCommandContext<'_>, provider: L
 // Modal rendering
 // ---------------------------------------------------------------------------
 
-fn show_local_providers_modal(ctx: &mut SlashCommandContext<'_>, statuses: &[LocalServerStatus]) {
+fn show_local_providers_modal(s: &mut Session<'_>, statuses: &[LocalServerStatus]) {
     let items: Vec<InlineListItem> = statuses
         .iter()
         .map(|status| {
@@ -215,7 +210,7 @@ fn show_local_providers_modal(ctx: &mut SlashCommandContext<'_>, statuses: &[Loc
     let mut all_items = items;
     all_items.push(back_item);
 
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         "Local Inference Servers",
         vec!["Manage local LLM backends. Select a provider.".to_string()],
         all_items,
@@ -228,14 +223,14 @@ fn show_local_providers_modal(ctx: &mut SlashCommandContext<'_>, statuses: &[Loc
     );
 }
 
-fn show_local_actions_modal(ctx: &mut SlashCommandContext<'_>, provider: LocalProvider, status: &LocalServerStatus) {
+fn show_local_actions_modal(s: &mut Session<'_>, provider: LocalProvider, status: &LocalServerStatus) {
     let header = if status.running {
         let model_info = if status.available_models.is_empty() {
             "no models loaded".to_string()
         } else {
             format!("{} model(s)", status.available_models.len())
         };
-        let ver = status.version.as_deref().map(|v| format!(" v{v}")).unwrap_or_default();
+        let ver = status.version.as_deref().map_or_default(|v| format!(" v{v}"));
         let mut header = format!("{} | {}{}", status.endpoint, model_info, ver);
         if !status.running_models.is_empty() {
             header.push_str(&format!(" | running: {}", status.running_models.join(", ")));
@@ -296,7 +291,7 @@ fn show_local_actions_modal(ctx: &mut SlashCommandContext<'_>, provider: LocalPr
         .with_search_value("back return".to_string()),
     ];
 
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         provider.display_name(),
         vec![header],
         items,
@@ -305,7 +300,7 @@ fn show_local_actions_modal(ctx: &mut SlashCommandContext<'_>, provider: LocalPr
     );
 }
 
-fn show_local_detail_modal(ctx: &mut SlashCommandContext<'_>, title: &str, lines: Vec<String>) {
+fn show_local_detail_modal(s: &mut Session<'_>, title: &str, lines: Vec<String>) {
     let items = vec![
         ui_list::action(
             "Back",
@@ -317,7 +312,7 @@ fn show_local_detail_modal(ctx: &mut SlashCommandContext<'_>, title: &str, lines
         .with_search_value("back return".to_string()),
     ];
 
-    ctx.renderer.show_list_modal(
+    s.renderer.show_list_modal(
         title,
         lines,
         items,
@@ -330,81 +325,23 @@ fn show_local_detail_modal(ctx: &mut SlashCommandContext<'_>, title: &str, lines
 // Non-interactive execution (for explicit subcommands and non-inline fallback)
 // ---------------------------------------------------------------------------
 
-fn resolve_provider<'a>(
-    ctx: &mut SlashCommandContext<'_>,
-    key: Option<&'a str>,
-    usage: &str,
-) -> Result<Option<(&'a str, LocalProvider)>> {
-    let Some(key) = key else {
-        ctx.renderer.line(MessageStyle::Error, usage)?;
-        return Ok(None);
-    };
-    match LocalProvider::from_key(key) {
-        Some(p) => Ok(Some((key, p))),
-        None => {
-            ctx.renderer
-                .line(MessageStyle::Error, &format!("Unknown provider '{key}'. Use: ollama, lmstudio, llamacpp"))?;
-            Ok(None)
-        }
+/// One provider, or all of them.
+fn selected(provider: Option<&LocalProvider>) -> &[LocalProvider] {
+    provider.map_or(LocalProvider::all(), std::slice::from_ref)
+}
+
+async fn probe(provider: Option<LocalProvider>) -> Vec<LocalServerStatus> {
+    match provider {
+        Some(provider) => vec![local_server::probe(provider).await],
+        None => local_server::probe_all().await,
     }
 }
 
-async fn execute_status(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>) -> Result<()> {
-    match resolve_provider(ctx, provider, "")? {
-        Some((_, p)) => {
-            let status = local_server::probe(p).await;
-            render_provider_status_text(ctx, &status)?;
-        }
-        None if provider.is_some() => return Ok(()),
-        None => {
-            let statuses = local_server::probe_all().await;
-            for status in &statuses {
-                render_provider_status_text(ctx, status)?;
-            }
-        }
+fn render_result(s: &mut Session<'_>, result: Result<String>) -> Result<()> {
+    match result {
+        Ok(message) => s.renderer.line(MessageStyle::Info, &message),
+        Err(error) => s.renderer.line(MessageStyle::Error, &error.to_string()),
     }
-    Ok(())
-}
-
-async fn execute_start(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>) -> Result<()> {
-    let Some((_, p)) = resolve_provider(ctx, provider, "Usage: /local start <provider> (ollama, lmstudio, llamacpp)")?
-    else {
-        return Ok(());
-    };
-
-    ctx.renderer
-        .line(MessageStyle::Info, &format!("Starting {} server...", p.display_name()))?;
-
-    match local_server::start(p).await {
-        Ok(msg) => ctx.renderer.line(MessageStyle::Info, &msg)?,
-        Err(err) => ctx.renderer.line(MessageStyle::Error, &err.to_string())?,
-    }
-    Ok(())
-}
-
-async fn execute_stop(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>) -> Result<()> {
-    let Some((_, p)) = resolve_provider(ctx, provider, "Usage: /local stop <provider> (ollama, lmstudio, llamacpp)")?
-    else {
-        return Ok(());
-    };
-
-    match local_server::stop(p).await {
-        Ok(msg) => ctx.renderer.line(MessageStyle::Info, &msg)?,
-        Err(err) => ctx.renderer.line(MessageStyle::Error, &err.to_string())?,
-    }
-    Ok(())
-}
-
-async fn execute_configure(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>) -> Result<()> {
-    if let Some((_, p)) = resolve_provider(ctx, provider, "")? {
-        render_provider_config_text(ctx, p)?;
-    } else if provider.is_none() {
-        for &p in LocalProvider::all() {
-            render_provider_config_text(ctx, p)?;
-            ctx.renderer.line(MessageStyle::Info, "")?;
-        }
-    }
-    Ok(())
 }
 
 /// Surface the user can continue local-model setup in.
@@ -417,22 +354,12 @@ enum LocalGuideTarget {
 /// Check the local configuration, explain what is missing, and ask which
 /// surface to continue in. The two routes share one setup source so neither
 /// surface can drift from the other.
-async fn execute_guide(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>) -> Result<Option<LocalGuideTarget>> {
-    if !ensure_selection_ui_available(ctx, "local model setup guide")? {
+async fn execute_guide(s: &mut Session<'_>, provider: Option<LocalProvider>) -> Result<Option<LocalGuideTarget>> {
+    if !ensure_selection_ui_available(s, "local model setup guide")? {
         return Ok(None);
     }
 
-    let statuses: Vec<LocalServerStatus> = match provider {
-        Some(key) => {
-            let Some((_, provider)) =
-                resolve_provider(ctx, Some(key), "Usage: /local guide [ollama | lmstudio | llamacpp]")?
-            else {
-                return Ok(None);
-            };
-            vec![local_server::probe(provider).await]
-        }
-        None => local_server::probe_all().await,
-    };
+    let statuses = probe(provider).await;
 
     let mut lines = vec!["Local model configuration:".to_string()];
     for status in &statuses {
@@ -453,16 +380,6 @@ async fn execute_guide(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>
     // Non-inline terminals cannot answer a list modal; mirror the /local
     // manager's text fallback instead of waiting on an overlay that can
     // never receive a submission.
-    if !ctx.renderer.supports_inline_ui() {
-        for line in &lines {
-            ctx.renderer.line(MessageStyle::Info, line)?;
-        }
-        ctx.renderer.line(
-            MessageStyle::Info,
-            "This terminal cannot prompt interactively. Continue with /local configure <provider> here, or open VT Code Desktop → Settings → Local Models.",
-        )?;
-        return Ok(None);
-    }
 
     let items = vec![
         ui_list::action(
@@ -482,9 +399,9 @@ async fn execute_guide(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>
         )
         .with_search_value("desktop settings app gui local models".to_string()),
     ];
-    ctx.renderer.show_list_modal("Local Model Setup", lines, items, None, None);
+    s.renderer.show_list_modal("Local Model Setup", lines, items, None, None);
 
-    let target = match wait_for_list_modal_selection(ctx).await {
+    let target = match wait_for_list_modal_selection(s).await {
         Some(InlineListSelection::ConfigAction(action)) => match action.as_str() {
             "local.guide.cli" => Some(LocalGuideTarget::Cli),
             "local.guide.desktop" => Some(LocalGuideTarget::Desktop),
@@ -497,42 +414,20 @@ async fn execute_guide(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>
             LocalGuideTarget::Cli => "CLI local manager".to_string(),
             LocalGuideTarget::Desktop => "Desktop → Settings → Local Models".to_string(),
         };
-        ctx.renderer.line(MessageStyle::Info, &format!("Opening {label}"))?;
+        s.renderer.line(MessageStyle::Info, &format!("Opening {label}"))?;
     }
     Ok(target)
-}
-
-async fn execute_troubleshoot(ctx: &mut SlashCommandContext<'_>, provider: Option<&str>) -> Result<()> {
-    if let Some((_, p)) = resolve_provider(ctx, provider, "")? {
-        let status = local_server::probe(p).await;
-        let caps = local_server::capabilities(p);
-        let guidance = local_server::troubleshoot(&status, &caps);
-        for line in &guidance {
-            ctx.renderer.line(MessageStyle::Info, line)?;
-        }
-    } else if provider.is_none() {
-        for &p in LocalProvider::all() {
-            let status = local_server::probe(p).await;
-            let caps = local_server::capabilities(p);
-            let guidance = local_server::troubleshoot(&status, &caps);
-            for line in &guidance {
-                ctx.renderer.line(MessageStyle::Info, line)?;
-            }
-            ctx.renderer.line(MessageStyle::Info, "")?;
-        }
-    }
-    Ok(())
 }
 
 // ---------------------------------------------------------------------------
 // Text rendering helpers
 // ---------------------------------------------------------------------------
 
-fn render_provider_status_text(ctx: &mut SlashCommandContext<'_>, status: &LocalServerStatus) -> Result<()> {
+fn render_provider_status_text(s: &mut Session<'_>, status: &LocalServerStatus) -> Result<()> {
     let name = status.provider.display_name();
     if status.running {
-        let ver = status.version.as_deref().map(|v| format!(" v{v}")).unwrap_or_default();
-        ctx.renderer.line(
+        let ver = status.version.as_deref().map_or_default(|v| format!(" v{v}"));
+        s.renderer.line(
             MessageStyle::Info,
             &format!(
                 "{} ({}{}) - Running, {} model(s) available",
@@ -543,11 +438,11 @@ fn render_provider_status_text(ctx: &mut SlashCommandContext<'_>, status: &Local
             ),
         )?;
         if !status.running_models.is_empty() {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, &format!("  Running: {}", status.running_models.join(", ")))?;
         }
     } else {
-        ctx.renderer.line(
+        s.renderer.line(
             MessageStyle::Info,
             &format!("{} ({}) - {}", name, status.endpoint, status.error.as_deref().unwrap_or("Not running")),
         )?;
@@ -555,11 +450,10 @@ fn render_provider_status_text(ctx: &mut SlashCommandContext<'_>, status: &Local
     Ok(())
 }
 
-fn render_provider_config_text(ctx: &mut SlashCommandContext<'_>, provider: LocalProvider) -> Result<()> {
-    ctx.renderer
-        .line(MessageStyle::Info, &format!("{}:", provider.display_name()))?;
+fn render_provider_config_text(s: &mut Session<'_>, provider: LocalProvider) -> Result<()> {
+    s.renderer.line(MessageStyle::Info, &format!("{}:", provider.display_name()))?;
     for line in format_provider_config(provider) {
-        ctx.renderer.line(MessageStyle::Info, &format!("  {line}"))?;
+        s.renderer.line(MessageStyle::Info, &format!("  {line}"))?;
     }
     Ok(())
 }

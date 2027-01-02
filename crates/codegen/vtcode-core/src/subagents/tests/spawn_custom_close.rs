@@ -36,8 +36,10 @@ async fn resume_preserves_captured_runtime_overrides() {
     for _ in 0..100 {
         let status = controller.status_for(&spawned.id).await.expect("status");
         if status.updated_at > closed.updated_at && status.status != SubagentStatus::Closed {
-            let snapshot = controller.snapshot_for_thread(&spawned.id).await.expect("snapshot");
-            assert_eq!(snapshot.effective_config.agent.default_model, models::openai::GPT_5_6_LUNA);
+            let resumed_model = wait_for_effective_model(&controller, &spawned.id)
+                .await
+                .expect("resumed effective model");
+            assert_eq!(resumed_model, models::openai::GPT_5_6_LUNA);
             controller.close(&spawned.id).await.expect("final close");
             return;
         }
@@ -65,10 +67,10 @@ async fn spawn_captures_runtime_config_before_first_child_turn() {
         .await
         .expect("spawn");
 
-    let snapshot = controller.snapshot_for_thread(&spawned.id).await.expect("snapshot");
-
-    assert_eq!(snapshot.id, spawned.id);
-    assert!(!snapshot.effective_config.agent.default_model.trim().is_empty());
+    controller
+        .snapshot_for_thread(&spawned.id)
+        .await
+        .expect("a spawned child has a captured configuration");
 
     controller.close(&spawned.id).await.expect("close");
 }

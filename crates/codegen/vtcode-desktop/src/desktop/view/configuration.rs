@@ -240,8 +240,7 @@ impl DesktopView {
             .config_page
             .cli_config_settings
             .as_ref()
-            .map(|snapshot| snapshot.settings.as_slice())
-            .unwrap_or(&[]);
+            .map_or_default(|snapshot| snapshot.settings.as_slice());
         match resolve_config_target(settings, target) {
             ConfigTargetResolution::Setting { group, path } => {
                 self.config_page.config_page_group = Some(group);
@@ -280,8 +279,7 @@ impl DesktopView {
             .config_page
             .cli_config_settings
             .as_ref()
-            .map(|snapshot| config_palette_groups(snapshot))
-            .unwrap_or_default();
+            .map_or_default(|snapshot| config_palette_groups(snapshot));
         self.show_palette(PaletteKind::ConfigSettings, groups, window, cx);
     }
 
@@ -592,60 +590,50 @@ impl DesktopView {
     }
 
     pub(super) fn handle_cli_config_write_response(&mut self, result: Value, cx: &mut Context<Self>) {
-        match serde_json::from_value::<protocol::ConfigSettingsWriteResult>(result) {
-            Ok(result) => {
-                self.config_page.config_write_pending = false;
-                self.config_page.config_editor = None;
-                self.config_page.config_editor_error = None;
-                let layer = config_target_label(result.target);
-                self.config_page.config_write_notice = Some(if result.overridden {
-                    rust_i18n::t!(
-                        "app.configuration.saved_overridden",
-                        setting = result.path.as_str(),
-                        layer = layer.as_str()
-                    )
+        if let Ok(result) = serde_json::from_value::<protocol::ConfigSettingsWriteResult>(result) {
+            self.config_page.config_write_pending = false;
+            self.config_page.config_editor = None;
+            self.config_page.config_editor_error = None;
+            let layer = config_target_label(result.target);
+            self.config_page.config_write_notice = Some(if result.overridden {
+                rust_i18n::t!(
+                    "app.configuration.saved_overridden",
+                    setting = result.path.as_str(),
+                    layer = layer.as_str()
+                )
+                .to_string()
+            } else {
+                rust_i18n::t!("app.configuration.saved_simple", setting = result.path.as_str(), layer = layer.as_str())
                     .to_string()
-                } else {
-                    rust_i18n::t!(
-                        "app.configuration.saved_simple",
-                        setting = result.path.as_str(),
-                        layer = layer.as_str()
-                    )
-                    .to_string()
-                });
-                self.reload_cli_settings(cx);
-            }
-            Err(_) => {
-                self.config_page.config_write_pending = false;
-                self.config_page.config_editor_error =
-                    Some(rust_i18n::t!("app.configuration.invalid_settings_response").to_string());
-                self.error = self.config_page.config_editor_error.clone();
-                cx.notify();
-            }
+            });
+            self.reload_cli_settings(cx);
+        } else {
+            self.config_page.config_write_pending = false;
+            self.config_page.config_editor_error =
+                Some(rust_i18n::t!("app.configuration.invalid_settings_response").to_string());
+            self.error = self.config_page.config_editor_error.clone();
+            cx.notify();
         }
     }
 
     pub(super) fn handle_cli_config_read_response(&mut self, result: Value, cx: &App) {
-        match serde_json::from_value::<protocol::ConfigSettingsSnapshot>(result) {
-            Ok(snapshot) => {
-                self.config_page.cli_config_settings = Some(Rc::new(snapshot));
-                self.config_page.config_catalog_epoch = self.config_page.config_catalog_epoch.wrapping_add(1);
-                // Keep the reader's page across reloads (post-write refresh
-                // included); new queries and group switches reset via refresh.
-                let limit = self.config_page.config_visible_row_limit;
-                self.refresh_config_catalog(cx);
-                self.config_page.config_visible_row_limit = limit.max(CONFIG_GROUP_PAGE_SIZE);
-                if let Some(notice) = self.config_page.config_write_notice.take() {
-                    self.status =
-                        rust_i18n::t!("app.configuration.settings_reloaded", notice = notice.as_str()).to_string();
-                }
+        if let Ok(snapshot) = serde_json::from_value::<protocol::ConfigSettingsSnapshot>(result) {
+            self.config_page.cli_config_settings = Some(Rc::new(snapshot));
+            self.config_page.config_catalog_epoch = self.config_page.config_catalog_epoch.wrapping_add(1);
+            // Keep the reader's page across reloads (post-write refresh
+            // included); new queries and group switches reset via refresh.
+            let limit = self.config_page.config_visible_row_limit;
+            self.refresh_config_catalog(cx);
+            self.config_page.config_visible_row_limit = limit.max(CONFIG_GROUP_PAGE_SIZE);
+            if let Some(notice) = self.config_page.config_write_notice.take() {
+                self.status =
+                    rust_i18n::t!("app.configuration.settings_reloaded", notice = notice.as_str()).to_string();
             }
-            Err(_) => {
-                self.config_page.cli_config_settings = None;
-                self.config_page.config_catalog_cache = None;
-                self.config_page.config_search_corpus = None;
-                self.error = Some(rust_i18n::t!("app.configuration.invalid_catalog").to_string());
-            }
+        } else {
+            self.config_page.cli_config_settings = None;
+            self.config_page.config_catalog_cache = None;
+            self.config_page.config_search_corpus = None;
+            self.error = Some(rust_i18n::t!("app.configuration.invalid_catalog").to_string());
         }
     }
 }

@@ -38,7 +38,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 let normalized = normalize_history_for_request_shared(Arc::clone(&messages));
                 assert!(Arc::ptr_eq(&normalized, &messages));
                 black_box(normalized)
-            })
+            });
         });
         let mut incomplete = messages.as_ref().clone();
         drop(incomplete.pop());
@@ -52,7 +52,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     Some(format!("call-{}", turns - 1).as_str())
                 );
                 black_box(normalized)
-            })
+            });
         });
     }
     group.finish();
@@ -74,42 +74,26 @@ pub(super) fn benchmarks(c: &mut Criterion) {
         })
         .collect::<Vec<_>>();
     let mut group = c.benchmark_group("admitted_tool_dispatch");
-    for parallel in [false, true] {
-        let _ = group.bench_function(if parallel { "parallel" } else { "sequential" }, |b| {
-            b.iter(|| {
-                runtime.block_on(async {
-                    let results = if parallel {
-                        // Production parallel dispatch prevalidates each call
-                        // (`tool_access.rs` -> `execute_tool_ref_prevalidated`),
-                        // which admits parallel-safe siblings past the
-                        // reentrancy guard. The non-prevalidated entry blocks
-                        // same-task siblings by design.
-                        join_all(
-                            args.iter()
-                                .map(|args| registry.execute_tool_ref_prevalidated(tools::READ_FILE, args)),
-                        )
-                        .await
-                    } else {
-                        let mut results = Vec::new();
-                        for args in &args {
-                            results.push(registry.execute_tool_ref(tools::READ_FILE, args).await);
-                        }
-                        results
-                    };
-                    for (ordinal, result) in results.iter().enumerate() {
-                        assert!(
-                            result
-                                .as_ref()
-                                .expect("admitted fixture call")
-                                .to_string()
-                                .contains(&format!("fixture-value-{ordinal}"))
-                        );
-                    }
-                    black_box(results)
-                })
+    let _ = group.bench_function("sequential", |b| {
+        b.iter(|| {
+            runtime.block_on(async {
+                let mut results = Vec::new();
+                for args in &args {
+                    results.push(registry.execute_tool_ref(tools::READ_FILE, args).await);
+                }
+                for (ordinal, result) in results.iter().enumerate() {
+                    assert!(
+                        result
+                            .as_ref()
+                            .expect("admitted fixture call")
+                            .to_string()
+                            .contains(&format!("fixture-value-{ordinal}"))
+                    );
+                }
+                black_box(results)
             })
         });
-    }
+    });
     let _ = group.bench_function("spawned_parallel", |b| {
         b.iter(|| {
             runtime.block_on(async {
@@ -132,7 +116,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 }
                 black_box(results)
             })
-        })
+        });
     });
     group.finish();
 }

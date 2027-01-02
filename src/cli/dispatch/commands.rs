@@ -52,7 +52,7 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
             webmcp::handle_webmcp_command(startup, args, command).await?;
         }
         Commands::AppServer { listen } => {
-            handle_app_server_command(core_cfg, cfg, &listen).await?;
+            handle_app_server_command(cfg, &listen).await?;
         }
         Commands::DesktopServer => {
             handle_desktop_server_command(startup).await?;
@@ -177,7 +177,7 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
             .await?;
         }
         Commands::Trajectory { file, top } => {
-            trajectory::handle_trajectory_command(core_cfg, file, top).await?;
+            trajectory::handle_trajectory_command(file, top).await?;
         }
         Commands::Debug { command } => {
             handle_sandbox_debug_command(startup, command).await?;
@@ -230,7 +230,7 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
                 let directory = output.context("--all-pages requires an output directory")?;
                 man::handle_all_man_pages(&directory)?;
             } else {
-                man::handle_man_command(command, output).await?;
+                man::handle_man_command(command, output)?;
             }
         }
         Commands::BenchAllocator(args) => {
@@ -247,14 +247,13 @@ pub(crate) async fn dispatch_command(args: &Cli, startup: &StartupContext, comma
                 cfg,
                 &startup.workspace,
                 startup.config.agent.credential_storage_mode,
-            )
-            .await?;
+            )?;
         }
         Commands::Skills(skills_cmd) => {
             dispatch_skills_command(startup, skills_cmd).await?;
         }
         Commands::Plugins(plugins_cmd) => {
-            dispatch_plugins_command(startup, plugins_cmd).await?;
+            dispatch_plugins_command(plugins_cmd).await?;
         }
         Commands::AnthropicApi { port, host } => {
             handle_anthropic_api_command(core_cfg.clone(), &startup.config, port, host).await?;

@@ -260,7 +260,8 @@ impl SessionEventLog {
     /// This is useful for hosts that keep derived memory in another store and
     /// for deterministic failure-path tests. The callback must persist its
     /// summary before returning `Ok(())`.
-    pub fn open_with_eviction_summary(
+    #[cfg(test)]
+    pub(crate) fn open_with_eviction_summary(
         workspace: &Path,
         session_id: &str,
         max_events: usize,
@@ -500,8 +501,7 @@ impl SessionEventLog {
             .state
             .lock()
             .map_err(poison)
-            .map(|s| s.manifest.clone())
-            .unwrap_or_else(|_| SessionManifest::new(""))
+            .map_or_else(|_| SessionManifest::new(""), |s| s.manifest.clone())
     }
 
     /// Flush metadata for callers that explicitly close a log handle.
@@ -608,7 +608,7 @@ impl SessionEventLog {
         st: &mut LogState,
         sync: impl FnOnce(&File) -> std::io::Result<()>,
     ) -> Result<(), SessionStoreError> {
-        self.flush_write_buf_with_ops_locked(st, |file, bytes| file.write_all(bytes), File::set_len, sync)
+        self.flush_write_buf_with_ops_locked(st, Write::write_all, File::set_len, sync)
     }
 
     fn flush_write_buf_with_ops_locked(

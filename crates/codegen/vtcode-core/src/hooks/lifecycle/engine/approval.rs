@@ -13,19 +13,11 @@ use super::*;
 /// hashed with SHA-256, matching the codebase's config-fingerprint approach
 /// (collision-resistant; a crafted command set cannot collide with an
 /// approved one).
-pub(super) fn commands_digest(hooks: &CompiledLifecycleHooks) -> String {
-    let mut lines: Vec<String> = Vec::new();
-    hooks.for_each_command(|event, matcher, command| {
-        let entry = LifecycleHookCommandPreview {
-            event,
-            matcher: matcher.map(str::to_string),
-            command: command.command.clone(),
-            timeout_seconds: command.timeout_seconds,
-        };
-        if let Ok(line) = serde_json::to_string(&entry) {
-            lines.push(line);
-        }
-    });
+pub(super) fn commands_digest(hooks: &[CompiledHook]) -> String {
+    let mut lines: Vec<String> = hooks
+        .iter()
+        .filter_map(|hook| serde_json::to_string(&hook.preview).ok())
+        .collect();
     lines.sort();
     vtcode_commons::utils::calculate_sha256(lines.join("\n").as_bytes())
 }

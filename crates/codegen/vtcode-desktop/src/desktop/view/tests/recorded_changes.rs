@@ -15,11 +15,8 @@ pub(super) fn push_edit(view: &mut DesktopView, id: &str, turn: &str, path: &str
     row.turn_id = Some(turn.to_owned().into());
     row.diff = Some(DiffCard {
         files: vec![DiffFile { path: path.into(), kind: DiffFileKind::Update }],
-        additions: None,
-        deletions: None,
-        incomplete: false,
-        failed: false,
         patch: patch.into(),
+        ..Default::default()
     });
     view.transcript.push(row);
 }

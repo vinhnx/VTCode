@@ -203,7 +203,7 @@ impl PresetSpec {
 
     /// Whether the child may inherit the environment variable `name`.
     #[must_use]
-    pub(crate) fn allows_env(&self, name: &OsStr) -> bool {
+    fn allows_env(&self, name: &OsStr) -> bool {
         let Some(name) = name.to_str() else {
             return false;
         };

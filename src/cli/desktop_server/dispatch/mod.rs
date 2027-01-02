@@ -97,8 +97,8 @@ pub(super) async fn handle_request_inner(context: &ServiceContext, request: &Req
         | method::MCP_APP_READ
         | method::COMPUTER_PREVIEW_READ
         | method::SESSION_CLOSE => sessions::handle_sessions_method(context, request).await,
-        method::SESSION_QUIT_ASSESSMENT => turns::handle_turns_method(context, request).await,
-        method::TURN_SUBMIT
+        method::SESSION_QUIT_ASSESSMENT
+        | method::TURN_SUBMIT
         | method::TURN_QUEUE_EDIT
         | method::TURN_CANCEL
         | method::EXEC_FORCE_CANCEL

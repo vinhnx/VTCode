@@ -12,24 +12,23 @@
 use std::str::FromStr;
 
 use vtcode_config::context::default_max_context_tokens;
-use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::core::agent::state::resolve_tool_result_clearing_trigger;
 use vtcode_core::tools::handlers::anthropic_native_memory_enabled_for_runtime;
 
 use crate::agent::runloop::unified::turn::compaction::{
     build_server_compaction_context_management, resolve_effective_compaction_threshold,
 };
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 use super::snapshot::TurnRequestSnapshot;
 
 pub(super) fn resolve_context_management(
-    ctx: &TurnProcessingContext<'_>,
+    ctx: &TurnContext<'_>,
     turn: &TurnRequestSnapshot,
     active_model: &str,
     reserved_output_tokens: usize,
 ) -> Option<serde_json::Value> {
-    let Some(vt_cfg) = ctx.vt_cfg else {
+    let Some(vt_cfg) = ctx.vt_cfg.as_ref() else {
         return resolve_server_compaction_context_management(turn, None, None);
     };
 
@@ -57,8 +56,8 @@ fn resolve_server_compaction_context_management(
     vt_cfg: Option<&vtcode_core::config::loader::VTCodeConfig>,
     configured_threshold: Option<u64>,
 ) -> Option<serde_json::Value> {
-    let features = FeatureSet::from_config(vt_cfg);
-    if !features.auto_compaction_enabled(turn.capabilities.responses_compaction) {
+    let enabled = vt_cfg.is_none_or(|cfg| cfg.agent.harness.auto_compaction_enabled);
+    if !enabled || !turn.capabilities.responses_compaction {
         return None;
     }
 

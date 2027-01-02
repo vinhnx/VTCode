@@ -158,7 +158,7 @@ impl DesktopView {
                         {
                             let view = view.clone();
                             move |_, _: &mut Window, cx: &mut App| {
-                                view.update(cx, |view, cx| view.toggle_status_bar(cx));
+                                view.update(cx, DesktopView::toggle_status_bar);
                             }
                         },
                     ))

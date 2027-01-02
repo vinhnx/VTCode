@@ -22,15 +22,8 @@ async fn exhausted_previews_pending_verification_done_claim_is_blocked() {
             Ok(uni::LLMResponse {
                 content: Some("Done — the requested change is complete.".to_string()),
                 model: request.model,
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -63,17 +56,16 @@ async fn exhausted_previews_pending_verification_done_claim_is_blocked() {
         uni::Message::tool_response("registry-read-0".to_string(), marker.clone()),
     ];
     {
-        let context = backing.turn_loop_context();
-        let budget = vtcode_config::constants::output_limits::TURN_PREVIEW_BUDGET_BYTES;
+        let context = backing.turn_context();
         assert!(
             context
                 .harness_state
-                .observe_upstream_preview_budget_exhaustion("registry-read-0", &marker, budget)
+                .observe_upstream_preview_budget_exhaustion("registry-read-0", &marker)
         );
         context.session_stats.set_verification_snapshot((true, 0));
     }
 
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("pending verification must block repeated Done claims");
 
@@ -156,14 +148,8 @@ Synthesize the approval-ready plan from evidence gathered before preview exhaust
                 content,
                 model: request.model,
                 tool_calls,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -209,19 +195,18 @@ Synthesize the approval-ready plan from evidence gathered before preview exhaust
     })
     .to_string();
     {
-        let context = backing.turn_loop_context();
-        let budget = vtcode_config::constants::output_limits::TURN_PREVIEW_BUDGET_BYTES_PLANNING;
-        assert!(context.harness_state.observe_upstream_preview_budget_exhaustion(
-            "prior-preview",
-            &prior_marker,
-            budget,
-        ));
+        let context = backing.turn_context();
+        assert!(
+            context
+                .harness_state
+                .observe_upstream_preview_budget_exhaustion("prior-preview", &prior_marker,)
+        );
     }
     let mut history = vec![
         uni::Message::user("investigate the repository evidence".to_string()),
         uni::Message::tool_response("prior-preview".to_string(), prior_marker),
     ];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("legacy diagnostics should not prevent plan approval");
 
@@ -282,36 +267,22 @@ async fn exhausted_previews_pending_verification_completes_after_standalone_veri
             let request_number = self.requests.fetch_add(1, Ordering::SeqCst);
             if request_number == 0 {
                 return Ok(uni::LLMResponse {
-                    content: None,
                     model: request.model,
                     tool_calls: Some(vec![uni::ToolCall::function(
                         "standalone-verifier".to_string(),
                         tool_names::EXEC_COMMAND.to_string(),
                         json!({"cmd": "cargo check --quiet"}).to_string(),
                     )]),
-                    usage: None,
                     finish_reason: uni::FinishReason::Stop,
-                    reasoning: None,
-                    reasoning_details: None,
-                    organization_id: None,
-                    request_id: None,
-                    tool_references: Vec::new(),
-                    compaction: None,
+                    ..Default::default()
                 });
             }
 
             Ok(uni::LLMResponse {
                 content: Some("Done — the requested change is complete.".to_string()),
                 model: request.model,
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -350,17 +321,16 @@ async fn exhausted_previews_pending_verification_completes_after_standalone_veri
         uni::Message::tool_response("registry-read-0".to_string(), marker.clone()),
     ];
     {
-        let context = backing.turn_loop_context();
-        let budget = vtcode_config::constants::output_limits::TURN_PREVIEW_BUDGET_BYTES;
+        let context = backing.turn_context();
         assert!(
             context
                 .harness_state
-                .observe_upstream_preview_budget_exhaustion("registry-read-0", &marker, budget)
+                .observe_upstream_preview_budget_exhaustion("registry-read-0", &marker)
         );
         context.session_stats.set_verification_snapshot((true, 0));
     }
 
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("successful standalone verifier should permit the final Done claim");
 

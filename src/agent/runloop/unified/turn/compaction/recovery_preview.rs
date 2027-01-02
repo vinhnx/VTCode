@@ -2,7 +2,7 @@ use super::*;
 use vtcode_core::tools::SpooledOutputReference;
 use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 
-fn structured_tool_preview_from_spool(value: &Value, _workspace_root: &Path) -> Option<String> {
+fn structured_tool_preview_from_spool(value: &Value) -> Option<String> {
     let reference = SpooledOutputReference::from_value(value)?;
     let obj = value.as_object()?;
     let mut parts = Vec::new();
@@ -193,13 +193,12 @@ pub(crate) fn build_recovery_context_previews_with_workspace(
             let fallback = recovery
                 .fallback_tool_args()
                 .and_then(compact_json_preview)
-                .map(|a| format!("Fallback tool: {tool} {a}"))
-                .unwrap_or_else(|| format!("Fallback tool: {tool}"));
+                .map_or_else(|| format!("Fallback tool: {tool}"), |a| format!("Fallback tool: {tool} {a}"));
             push_unique(&mut parts, Some(fallback));
             priority = priority.max(60);
         }
-        if let Some(ws) = workspace_root {
-            let spool = structured_tool_preview_from_spool(&value, ws);
+        if workspace_root.is_some() {
+            let spool = structured_tool_preview_from_spool(&value);
             if spool.is_some() {
                 priority = priority.max(100);
             }
@@ -266,7 +265,7 @@ pub(crate) fn build_recovery_context_previews_with_workspace(
                 MessageRole::Tool => RECOVERY_PREVIEW_TOOL_LABEL,
                 MessageRole::Assistant => RECOVERY_PREVIEW_ASSISTANT_LABEL,
                 MessageRole::User => RECOVERY_PREVIEW_USER_LABEL,
-                _ => return None,
+                MessageRole::System => return None,
             };
             Some(preview_line(label, &text))
         })

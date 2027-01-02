@@ -61,7 +61,7 @@ impl DesktopView {
         let entries: Vec<(String, bool)> = items.iter().map(|item| (item.label(self), item.disabled(self))).collect();
         desktop_ghost_button(id)
             .icon(IconName::Ellipsis)
-            .when(small, |button| button.small())
+            .when(small, |item| item.small())
             .accessibility_label(label.as_str())
             .tooltip(label)
             .dropdown_menu(move |menu, _, _| {
@@ -211,7 +211,7 @@ impl DesktopView {
             .flex()
             // The preview sits flush with the rail: a gap would show the
             // conversation between them.
-            .when(!peeking, |navigation| navigation.gap_1())
+            .when(!peeking, Styled::gap_1)
             .on_hover(cx.listener(|view, hovered: &bool, window, cx| {
                 // A keyboard peek must survive the pointer leaving the rail:
                 // focus is now the reason the panel is visible.

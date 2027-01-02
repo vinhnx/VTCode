@@ -38,10 +38,10 @@ pub(super) async fn dispatch_skills_command(startup: &StartupContext, skills_cmd
         }
         SkillsSubcommand::SkillsRef(skills_ref_cmd) => match skills_ref_cmd {
             SkillsRefSubcommand::Validate { path } => {
-                skills_ref::handle_skills_ref_validate(&path).await?;
+                skills_ref::handle_skills_ref_validate(&path)?;
             }
             SkillsRefSubcommand::ToPrompt { paths } => {
-                skills_ref::handle_skills_ref_to_prompt(&paths).await?;
+                skills_ref::handle_skills_ref_to_prompt(&paths);
             }
             SkillsRefSubcommand::List { path } => {
                 skills_ref::handle_skills_ref_list(path.as_deref()).await?;

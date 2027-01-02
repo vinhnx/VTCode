@@ -9,17 +9,14 @@ pub use vtcode_llm::providers::reasoning::{
 };
 pub use vtcode_llm::providers::{
     AnthropicProvider, CopilotProvider, DeepSeekProvider, GeminiProvider, HuggingFaceProvider, LlamaCppProvider,
-    LmStudioProvider, MergeCatalogAvailability, MergeCatalogFilters, MergeCatalogModel, MergeCatalogServiceTier,
-    MergeCatalogSnapshot, MergeGatewayCatalogClient, MergeGatewayProvider, MetaProvider, MiMoProvider, MinimaxProvider,
-    MistralProvider, MoonshotProvider, NvidiaProvider, OllamaProvider, OpenAIProvider, OpenResponsesProvider,
-    OpenRouterProvider, QwenProvider, StepFunProvider, TagStreamSanitizer, VercelProvider, XAIProvider, ZAIProvider,
-    clean_reasoning_text, reasoning,
+    LmStudioProvider, MergeGatewayProvider, MetaProvider, MiMoProvider, MinimaxProvider, MistralProvider,
+    MoonshotProvider, NvidiaProvider, OllamaProvider, OpenAIProvider, OpenResponsesProvider, OpenRouterProvider,
+    QwenProvider, StepFunProvider, TagStreamSanitizer, VercelProvider, XAIProvider, ZAIProvider, clean_reasoning_text,
+    reasoning,
 };
 
 // Re-export commonly used constants from vtcode-commons::tool_types
-pub use vtcode_commons::tool_types::{
-    DEFAULT_VEC_CAPACITY, ERROR_DETECTION_PATTERNS, MAX_SEARCH_RESULTS, OVERFLOW_INDICATOR_PREFIX,
-};
+pub use vtcode_commons::tool_types::{ERROR_DETECTION_PATTERNS, MAX_SEARCH_RESULTS};
 
 // Submodule re-exports for code that accesses provider internals (e.g. gemini wire,
 // anthropic request_builder, shared stream utilities).
@@ -34,7 +31,6 @@ pub use vtcode_llm::providers::llamacpp;
 pub use vtcode_llm::providers::lmstudio;
 pub use vtcode_llm::providers::local_server;
 pub use vtcode_llm::providers::merge_gateway;
-pub use vtcode_llm::providers::merge_gateway_catalog;
 pub use vtcode_llm::providers::meta;
 pub use vtcode_llm::providers::mimo;
 pub use vtcode_llm::providers::minimax;

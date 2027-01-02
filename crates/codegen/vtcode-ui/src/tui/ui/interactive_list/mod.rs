@@ -12,14 +12,14 @@ mod render;
 mod terminal;
 
 /// Minimum entry count that enables the search field automatically.
-pub(crate) const SEARCH_MIN_ENTRIES: usize = 3;
+const SEARCH_MIN_ENTRIES: usize = 3;
 
 #[derive(Debug, Clone)]
 pub struct SelectionEntry {
     pub title: String,
     pub description: Option<String>,
     /// Extra search terms (ids, aliases, provider labels) matched by the filter.
-    pub keywords: Vec<String>,
+    keywords: Vec<String>,
 }
 
 impl SelectionEntry {
@@ -65,23 +65,23 @@ impl SelectionListState {
         state
     }
 
-    pub(crate) fn search_enabled(&self) -> bool {
+    fn search_enabled(&self) -> bool {
         self.search_enabled
     }
 
-    pub(crate) fn is_filtering(&self) -> bool {
+    fn is_filtering(&self) -> bool {
         self.search_enabled && !self.query.is_empty()
     }
 
-    pub(crate) fn query(&self) -> &str {
+    fn query(&self) -> &str {
         &self.query
     }
 
-    pub(crate) fn visible_indices(&self) -> &[usize] {
+    fn visible_indices(&self) -> &[usize] {
         &self.visible
     }
 
-    pub(crate) fn selected_visible_index(&self) -> Option<usize> {
+    fn selected_visible_index(&self) -> Option<usize> {
         if self.visible.is_empty() {
             None
         } else {
@@ -89,7 +89,7 @@ impl SelectionListState {
         }
     }
 
-    pub(crate) fn selected_entry<'a>(&self, entries: &'a [SelectionEntry]) -> Option<&'a SelectionEntry> {
+    fn selected_entry<'a>(&self, entries: &'a [SelectionEntry]) -> Option<&'a SelectionEntry> {
         let original = self.selected_original_index()?;
         entries.get(original)
     }
@@ -138,7 +138,7 @@ impl SelectionListState {
     }
 
     fn recompute_visible(&mut self, entries: &[SelectionEntry], previous_original: Option<usize>) {
-        self.visible = render::filter_entries(entries, &self.query, true);
+        self.visible = render::filter_entries(entries, &self.query);
         if self.visible.is_empty() {
             self.selected_pos = 0;
             return;

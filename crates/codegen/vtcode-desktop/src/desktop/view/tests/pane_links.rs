@@ -16,11 +16,8 @@ fn push_edit(view: &mut DesktopView, id: &str) {
             path: "src/lib.rs".into(),
             kind: DiffFileKind::Update,
         }],
-        additions: None,
-        deletions: None,
-        incomplete: false,
-        failed: false,
         patch: PATCH.into(),
+        ..Default::default()
     });
     view.transcript.push(row);
 }

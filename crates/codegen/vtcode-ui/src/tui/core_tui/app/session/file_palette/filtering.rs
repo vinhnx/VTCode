@@ -50,11 +50,7 @@ impl FilePalette {
             self.selected = None;
             return;
         }
-        let start = if self.filtered_files.first().is_some_and(|e| e.is_parent) {
-            1
-        } else {
-            0
-        };
+        let start = usize::from(self.filtered_files.first().is_some_and(|e| e.is_parent));
         self.selected = Some(start.min(self.filtered_files.len() - 1));
     }
 }

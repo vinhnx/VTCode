@@ -95,7 +95,7 @@ fn sanitize_key_name(key: &str) -> String {
 }
 
 /// Validates Markdown output maintains consistent language structure
-fn validate_markdown_language_consistency(markdown: &str) -> Result<()> {
+fn validate_markdown_language_consistency(markdown: &str) {
     let lines: Vec<&str> = markdown.lines().collect();
 
     // Track predominant script per section
@@ -125,8 +125,6 @@ fn validate_markdown_language_consistency(markdown: &str) -> Result<()> {
             }
         }
     }
-
-    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,7 +147,7 @@ fn detect_predominant_script(text: &str) -> Script {
         return Script::Unknown;
     }
 
-    let latin_count = text.chars().filter(|c| c.is_ascii_alphabetic()).count();
+    let latin_count = text.chars().filter(char::is_ascii_alphabetic).count();
     let cjk_count = text.chars().filter(|c| is_cjk_character(*c)).count();
     let cyrillic_count = text.chars().filter(|c| is_cyrillic_character(*c)).count();
     let arabic_count = text.chars().filter(|c| is_arabic_character(*c)).count();
@@ -255,7 +253,7 @@ It should maintain consistent language throughout.
 More content in the same language.
 "#;
 
-        validate_markdown_language_consistency(markdown).unwrap();
+        validate_markdown_language_consistency(markdown);
     }
 
     #[test]
@@ -271,7 +269,7 @@ This is in English.
 "#;
 
         // Should warn about language switching
-        validate_markdown_language_consistency(markdown).unwrap();
+        validate_markdown_language_consistency(markdown);
     }
 
     #[test]

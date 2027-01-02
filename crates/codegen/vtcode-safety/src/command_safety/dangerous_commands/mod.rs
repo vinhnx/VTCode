@@ -553,7 +553,7 @@ fn git_clean_is_force(clean_args: &[String]) -> bool {
 /// Git subcommands whose destructive modes are hard-blocked at preflight.
 /// Recoverable invocations of these subcommands (`git reset --soft`,
 /// `git rm --cached`, `git branch -d`) pass preflight and proceed through
-/// normal policy/approval routing, matching `exec_policy`'s `validate_git_reset`.
+/// normal policy/approval routing.
 const GIT_GUARDED_SUBCOMMANDS: &[&str] = &["reset", "rm", "branch", "push", "clean"];
 
 /// Only the hard reset modes lose uncommitted changes. `--soft`/`--mixed`
@@ -650,7 +650,7 @@ fn classify_git_subcommand(subcommand: &str, args: &[String]) -> Option<&'static
 /// `is_dangerous_to_call_with_exec` including env/sudo prefix unwrapping, and
 /// explains an environment dump and a program named by an expansion; other
 /// patterns keep the generic rejection text.
-pub fn dangerous_command_reason(command: &[String]) -> Option<&'static str> {
+pub(crate) fn dangerous_command_reason(command: &[String]) -> Option<&'static str> {
     if is_environment_dump(command) {
         return Some(
             "env without a program prints every variable, secrets included; read only the variables you need with `printenv NAME`",

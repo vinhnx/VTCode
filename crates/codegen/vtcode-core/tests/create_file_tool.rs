@@ -22,12 +22,12 @@ async fn create_file_succeeds_for_new_path() {
         .await
         .expect("tool execution should succeed");
 
-    assert_eq!(result.get("success").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(result.get("success").and_then(serde_json::Value::as_bool), Some(true));
     // Check for created field or successful write indication
     let created = result
         .get("created")
-        .and_then(|v| v.as_bool())
-        .or_else(|| result.get("success").and_then(|v| v.as_bool()));
+        .and_then(serde_json::Value::as_bool)
+        .or_else(|| result.get("success").and_then(serde_json::Value::as_bool));
     assert_eq!(created, Some(true));
 
     let created_path = temp_dir.path().join("src/lib.rs");
@@ -55,7 +55,8 @@ async fn create_file_fails_when_file_exists() {
         .expect("tool execution should return error payload");
 
     // Should have error or not success
-    let has_error = value.get("error").is_some() || value.get("success").and_then(|v| v.as_bool()) == Some(false);
+    let has_error =
+        value.get("error").is_some() || value.get("success").and_then(serde_json::Value::as_bool) == Some(false);
     assert!(has_error, "expect error payload or success=false");
 
     let persisted = tokio::fs::read_to_string(existing_path)

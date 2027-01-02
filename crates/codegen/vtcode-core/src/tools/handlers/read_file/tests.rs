@@ -6,6 +6,7 @@ use super::indentation::*;
 use super::lines::condense_for_batch;
 use super::slice::*;
 use super::*;
+use crate::tools::handlers::read_file::batch::BatchReadRequest;
 use std::io::Write;
 use tempfile::NamedTempFile;
 
@@ -412,7 +413,6 @@ async fn batch_reads_multiple_files() -> Result<()> {
             },
         ],
         max_concurrency: 2,
-        ui_progress: false,
     };
 
     let result = handler.handle_batch(args).await?;
@@ -436,7 +436,6 @@ async fn batch_rejects_zero_max_concurrency() -> Result<()> {
             ranges: None,
         }],
         max_concurrency: 0,
-        ui_progress: false,
     };
 
     let error = handler.handle_batch(args).await.expect_err("zero must be rejected");
@@ -457,7 +456,6 @@ async fn batch_caps_excessive_max_concurrency() -> Result<()> {
             ranges: None,
         }],
         max_concurrency: usize::MAX,
-        ui_progress: false,
     };
 
     let result = handler.handle_batch(args).await?;
@@ -491,7 +489,6 @@ async fn batch_preserves_input_order_with_duplicate_requests() -> Result<()> {
             BatchReadRequest { file_path: second_path, range: None, ranges: None },
         ],
         max_concurrency: usize::MAX,
-        ui_progress: false,
     };
 
     let result = handler.handle_batch(args).await?;
@@ -533,7 +530,6 @@ async fn batch_reads_multiple_ranges_from_same_file() -> Result<()> {
             ]),
         }],
         max_concurrency: 4,
-        ui_progress: false,
     };
 
     let result = handler.handle_batch(args).await?;
@@ -553,7 +549,7 @@ async fn batch_reads_multiple_ranges_from_same_file() -> Result<()> {
 
 #[tokio::test]
 async fn batch_range_is_capped_by_absolute_line_limit() -> Result<()> {
-    let cap = crate::tools::read_limits::absolute_line_cap();
+    let cap = crate::tools::read_limits::read_limit_lines();
     let mut temp = NamedTempFile::new()?;
     for i in 1..=cap + 1 {
         writeln!(temp, "line{i}")?;
@@ -573,7 +569,6 @@ async fn batch_range_is_capped_by_absolute_line_limit() -> Result<()> {
                 ranges: None,
             }],
             max_concurrency: 1,
-            ui_progress: false,
         })
         .await?;
 
@@ -613,7 +608,6 @@ async fn batch_preserves_completed_ranges_before_a_later_error() -> Result<()> {
             ]),
         }],
         max_concurrency: 1,
-        ui_progress: false,
     };
 
     let result = handler.handle_batch(args).await?;
@@ -634,7 +628,6 @@ async fn batch_handles_missing_file_gracefully() -> Result<()> {
             ranges: None,
         }],
         max_concurrency: 1,
-        ui_progress: false,
     };
 
     let result = handler.handle_batch(args).await?;

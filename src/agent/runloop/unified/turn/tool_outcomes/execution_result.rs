@@ -23,7 +23,6 @@ use vtcode_core::persistent_memory::GroundedFactRecord;
 use vtcode_core::tools::error_messages::agent_execution;
 use vtcode_core::tools::registry::ToolExecutionError;
 use vtcode_core::tools::registry::labels::tool_action_label;
-use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use self::auto_permission_probe::push_tool_response_with_auto_permission_probe;
 pub(crate) use self::failure_diagnosis::{
@@ -45,7 +44,7 @@ pub(crate) use super::error_handling::{
 #[cfg(test)]
 use super::error_handling::{build_structured_error_content, fallback_from_error};
 use super::error_handling::{format_structured_tool_error_for_user, is_blocked_or_denied_failure};
-use super::helpers::{check_is_argument_error, serialize_output, signature_key_for};
+use super::helpers::{serialize_output, signature_key_for};
 pub(crate) use super::response_content::compact_model_tool_payload;
 use super::response_content::prepare_tool_response_content;
 #[cfg(test)]
@@ -62,25 +61,15 @@ use super::subagent_memory::{
 use crate::agent::runloop::mcp_events;
 use crate::agent::runloop::unified::tool_output_handler::handle_pipeline_output_from_turn_ctx;
 use crate::agent::runloop::unified::tool_pipeline::{ToolExecutionStatus, ToolPipelineOutcome};
-use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnLoopResult, TurnProcessingContext};
+use crate::agent::runloop::unified::turn::context::{TurnContext, TurnHandlerOutcome, TurnLoopResult};
 
-pub(crate) fn flush_auto_permission_probe_warning(ctx: &mut TurnProcessingContext<'_>) {
+pub(crate) fn flush_auto_permission_probe_warning(ctx: &mut TurnContext<'_>) {
     auto_permission_probe::flush_auto_permission_probe_warning(ctx);
 }
 
-fn record_tool_execution(
-    ctx: &mut TurnProcessingContext<'_>,
-    tool_name: &str,
-    start_time: std::time::Instant,
-    success: bool,
-    is_argument_error: bool,
-) {
+fn record_tool_execution(ctx: &mut TurnContext<'_>, tool_name: &str, start_time: std::time::Instant, success: bool) {
     let duration = start_time.elapsed();
     ctx.tool_health_tracker.record_execution(tool_name, success, duration);
-    if !is_argument_error {
-        ctx.autonomous_executor.record_execution(tool_name, success);
-    }
-    ctx.telemetry.record_tool_usage(tool_name, success);
 }
 
 /// Record a failed shell execution for cross-turn identical-failure loop
@@ -89,7 +78,7 @@ fn record_tool_execution(
 /// Successes simply record nothing here — a later turn without a matching
 /// failure resets the streak in `CrossTurnTracker`.
 fn record_failed_shell_for_cross_turn_tracking(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     args_val: &serde_json::Value,
     status: &ToolExecutionStatus,
@@ -104,7 +93,7 @@ fn record_failed_shell_for_cross_turn_tracking(
 }
 
 fn emit_turn_metric_log(
-    ctx: &TurnProcessingContext<'_>,
+    ctx: &TurnContext<'_>,
     metric: &'static str,
     tool_name: &str,
     blocked_streak: usize,
@@ -164,13 +153,7 @@ pub(super) async fn handle_tool_execution_result_with_spinner<'a>(
 ) -> Result<Option<TurnHandlerOutcome>> {
     // 1. Record metrics and outcome
     let is_success = matches!(&pipeline_outcome.status, ToolExecutionStatus::Success { command_success: true, .. });
-    let is_argument_error = if let ToolExecutionStatus::Failure { error } = &pipeline_outcome.status {
-        check_is_argument_error(&error.message)
-    } else {
-        false
-    };
-
-    record_tool_execution(t_ctx.ctx, tool_name, tool_start_time, is_success, is_argument_error);
+    record_tool_execution(t_ctx.ctx, tool_name, tool_start_time, is_success);
     if pipeline_outcome.status.is_failure_like() {
         t_ctx.ctx.harness_state.record_failed_tool_call();
         record_failed_shell_for_cross_turn_tracking(t_ctx.ctx, tool_name, args_val, &pipeline_outcome.status);
@@ -253,7 +236,7 @@ async fn handle_success<'a>(
     batch_spinner: Option<&crate::agent::runloop::unified::ui_interaction::PlaceholderSpinner>,
 ) -> Result<()> {
     if command_success {
-        if let Err(err) = notify_tool_success(tool_name, None).await {
+        if let Err(err) = notify_tool_success(tool_name).await {
             tracing::debug!(
                 tool = %tool_name,
                 error = %err,
@@ -306,7 +289,10 @@ async fn handle_success<'a>(
     // Recording its signature would cause the turn-local guard
     // (`has_successful_readonly_signature`) to treat future identical calls as
     // duplicates and return the stale loop-detected stub instead of re-executing.
-    let is_loop_detected_stub = output.get("loop_detected").and_then(|v| v.as_bool()).unwrap_or(false);
+    let is_loop_detected_stub = output
+        .get("loop_detected")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     let is_mutating = vtcode_core::tools::tool_intent::classify_tool_intent(tool_name, args_val).mutating;
     if command_success && !is_loop_detected_stub {
         if crate::agent::runloop::unified::stop_requests::stop_outcome(t_ctx.ctx.ctrl_c_state).is_none() {
@@ -321,7 +307,24 @@ async fn handle_success<'a>(
                 t_ctx.ctx.reset_preflight_failure_streak();
             }
         }
-        if !is_mutating {
+        if is_mutating {
+            // Arm the read-after-write guard for every file this mutation
+            // touched (`mutation_target_paths` parses apply_patch payloads for
+            // their real targets). Failed or stubbed calls arm nothing: they
+            // wrote no content, so there is no diff preview to fall back on
+            // and reads must stay available for inspecting the failure.
+            for target in vtcode_core::tools::mutation_target_paths(tool_name, args_val) {
+                let normalized =
+                    crate::agent::runloop::git::normalize_workspace_path(&t_ctx.ctx.config.workspace, &target);
+                t_ctx.ctx.harness_state.record_written_file(&normalized.to_string_lossy());
+                // Content changed: a patch that failed against the old
+                // content may now apply, so forget its recorded failure.
+                t_ctx
+                    .ctx
+                    .harness_state
+                    .forget_failed_patch_signatures_for_path(&normalized.to_string_lossy());
+            }
+        } else {
             let signature = signature_key_for(tool_name, args_val);
             t_ctx.ctx.harness_state.record_successful_readonly_signature(signature);
             let canonical_tool_name = t_ctx.ctx.tool_registry.resolve_tool_name_with_display(tool_name).canonical;
@@ -347,31 +350,11 @@ async fn handle_success<'a>(
                 args_val,
                 output,
             );
-        } else {
-            // Arm the read-after-write guard for every file this mutation
-            // touched (`mutation_target_paths` parses apply_patch payloads for
-            // their real targets). Failed or stubbed calls arm nothing: they
-            // wrote no content, so there is no diff preview to fall back on
-            // and reads must stay available for inspecting the failure.
-            for target in vtcode_core::tools::mutation_target_paths(tool_name, args_val) {
-                let normalized =
-                    crate::agent::runloop::git::normalize_workspace_path(&t_ctx.ctx.config.workspace, &target);
-                t_ctx.ctx.harness_state.record_written_file(&normalized.to_string_lossy());
-                // Content changed: a patch that failed against the old
-                // content may now apply, so forget its recorded failure.
-                t_ctx
-                    .ctx
-                    .harness_state
-                    .forget_failed_patch_signatures_for_path(&normalized.to_string_lossy());
-            }
         }
     }
-    let mut turn_loop_ctx = t_ctx.ctx.as_turn_loop_context();
-    let vt_cfg = turn_loop_ctx.vt_cfg;
-
     // Handle UI output and file modifications
     let (mod_files, _last_stdout) =
-        handle_pipeline_output_from_turn_ctx(&mut turn_loop_ctx, tool_name, args_val, pipeline_outcome, vt_cfg).await?;
+        handle_pipeline_output_from_turn_ctx(t_ctx.ctx, tool_name, args_val, pipeline_outcome).await?;
 
     for f in mod_files {
         t_ctx.turn_modified_files.insert(f);
@@ -380,11 +363,11 @@ async fn handle_success<'a>(
         .ctx
         .session_stats
         .record_touched_files(t_ctx.turn_modified_files.iter().map(|path| path.display().to_string()));
-    merge_subagent_completion_into_memory(t_ctx.ctx, tool_name, output)?;
+    merge_subagent_completion_into_memory(t_ctx.ctx, tool_name, output).await?;
     refresh_local_agents_after_delegation(t_ctx.ctx, tool_name).await;
 
     // Run post-tool hooks
-    run_post_tool_hooks(t_ctx.ctx, &tool_call_id, tool_name, args_val, output).await?;
+    run_post_tool_hooks(t_ctx.ctx, &tool_call_id, tool_name, args_val, output).await;
 
     record_request_user_input_interview_result(t_ctx.ctx, tool_name, Some(output));
 
@@ -582,48 +565,31 @@ async fn handle_cancelled(
     Ok(())
 }
 
-async fn run_post_tool_hooks<'a>(
-    ctx: &mut TurnProcessingContext<'a>,
+async fn run_post_tool_hooks(
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     tool_name: &str,
     args_val: &serde_json::Value,
     output: &serde_json::Value,
-) -> Result<()> {
-    let hooks = ctx.lifecycle_hooks;
-
-    if let Some(hooks) = hooks {
-        match hooks
-            .run_post_tool_use(tool_name, Some(args_val), output, Some(tool_call_id))
-            .await
-        {
-            Ok(outcome) => {
-                crate::agent::runloop::unified::turn::utils::render_hook_messages(ctx.renderer, &outcome.messages)?;
-                // A PostToolUse block (exit code 2 or JSON decision=block)
-                // must reach the model, same as its additional_context.
-                if let Some(reason) = outcome.block_reason.as_deref()
-                    && !reason.trim().is_empty()
-                {
-                    ctx.push_system_message(reason.to_owned());
-                }
-                for context in outcome.additional_context {
-                    if !context.trim().is_empty() {
-                        ctx.push_system_message(context);
-                    }
-                }
-            }
-            Err(err) => {
-                ctx.renderer
-                    .line(MessageStyle::Error, &format!("Failed to run post-tool hooks: {err}"))?;
-            }
-        }
+) {
+    let Some(hooks) = ctx.lifecycle_hooks else {
+        return;
+    };
+    let outcome = hooks
+        .run_post_tool_use(tool_name, Some(args_val), output, Some(tool_call_id))
+        .await;
+    crate::agent::runloop::unified::turn::utils::render_hook_messages(ctx.renderer, &outcome.messages);
+    // A PostToolUse block (exit code 2 or JSON decision=block) must reach the
+    // model, same as its additional_context.
+    for text in outcome.block_reason.into_iter().chain(outcome.additional_context) {
+        ctx.push_system_message(text);
     }
-    Ok(())
 }
 
 /// Record MCP tool execution event for the UI panel.
 ///
 /// This is the canonical MCP event recorder used across all tool execution paths.
-pub(crate) fn record_mcp_tool_event(
+fn record_mcp_tool_event(
     t_ctx: &mut super::handlers::ToolOutcomeContext<'_, '_>,
     tool_name: &str,
     status: &ToolExecutionStatus,
@@ -634,7 +600,7 @@ pub(crate) fn record_mcp_tool_event(
 /// Record MCP tool execution event directly to the MCP panel state.
 ///
 /// This is the low-level MCP event recorder that can be called from any context.
-pub(super) fn record_mcp_event_to_panel(
+fn record_mcp_event_to_panel(
     mcp_panel_state: &mut mcp_events::McpPanelState,
     tool_name: &str,
     status: &ToolExecutionStatus,
@@ -656,10 +622,7 @@ pub(super) fn record_mcp_event_to_panel(
         ToolExecutionStatus::Success { .. } => {
             mcp_event.failure(Some("Command returned a non-zero exit code".to_string()));
         }
-        ToolExecutionStatus::Failure { error } => {
-            mcp_event.failure(Some(error.user_message()));
-        }
-        ToolExecutionStatus::Timeout { error } => {
+        ToolExecutionStatus::Failure { error } | ToolExecutionStatus::Timeout { error } => {
             mcp_event.failure(Some(error.user_message()));
         }
         ToolExecutionStatus::Cancelled => {

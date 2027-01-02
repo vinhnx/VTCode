@@ -63,7 +63,7 @@ pub(crate) fn build_messages(
     let allow_container_uploads = request
         .tools
         .as_ref()
-        .is_some_and(|tools| tools.iter().any(|tool| tool.is_anthropic_code_execution()));
+        .is_some_and(|tools| tools.iter().any(|item| item.is_anthropic_code_execution()));
 
     // Rolling-anchor strategy: build all messages first without breakpoints,
     // then place cache_control on only the last two qualifying user messages
@@ -118,7 +118,7 @@ pub(crate) fn build_messages(
                     AssistantBlockParts {
                         compaction: compaction_blocks,
                         reasoning: build_reasoning_blocks(msg),
-                        content: content_blocks_from_message_content(&msg.content, None, allow_container_uploads),
+                        content: content_blocks_from_message_content(&msg.content, allow_container_uploads),
                         advisor: build_advisor_blocks(msg),
                         tool_use: build_tool_use_blocks(msg),
                     },
@@ -172,7 +172,7 @@ pub(crate) fn build_messages(
                 }
             }
             MessageRole::System | MessageRole::User => {
-                let blocks = content_blocks_from_message_content(&msg.content, None, allow_container_uploads);
+                let blocks = content_blocks_from_message_content(&msg.content, allow_container_uploads);
                 if blocks.is_empty() {
                     continue;
                 }
@@ -346,7 +346,7 @@ fn build_compaction_blocks(msg: &Message) -> Result<(Vec<AnthropicContentBlock>,
 }
 
 fn build_reasoning_blocks(msg: &Message) -> Vec<AnthropicContentBlock> {
-    let mut blocks = Vec::with_capacity(msg.reasoning_details.as_ref().map_or(0, |d| d.len()));
+    let mut blocks = Vec::with_capacity(msg.reasoning_details.as_ref().map_or(0, Vec::len));
 
     if let Some(details) = &msg.reasoning_details {
         for detail in details {
@@ -377,7 +377,6 @@ fn build_reasoning_blocks(msg: &Message) -> Vec<AnthropicContentBlock> {
 
 fn content_blocks_from_message_content(
     content: &MessageContent,
-    cache_control: Option<CacheControl>,
     allow_container_uploads: bool,
 ) -> Vec<AnthropicContentBlock> {
     let capacity = match content {
@@ -385,12 +384,15 @@ fn content_blocks_from_message_content(
         MessageContent::Parts(parts) => parts.len(),
     };
     let mut blocks = Vec::with_capacity(capacity);
-    let mut cache_used = false;
 
     match content {
         MessageContent::Text(text) => {
             if !text.is_empty() {
-                blocks.push(AnthropicContentBlock::Text { text: text.clone(), citations: None, cache_control });
+                blocks.push(AnthropicContentBlock::Text {
+                    text: text.clone(),
+                    citations: None,
+                    cache_control: None,
+                });
             }
         }
         MessageContent::Parts(parts) => {
@@ -400,12 +402,10 @@ fn content_blocks_from_message_content(
                         if text.is_empty() {
                             continue;
                         }
-                        let control = if !cache_used { cache_control.clone() } else { None };
-                        cache_used = true;
                         blocks.push(AnthropicContentBlock::Text {
                             text: text.clone(),
                             citations: None,
-                            cache_control: control,
+                            cache_control: None,
                         });
                     }
                     ContentPart::Image { data, mime_type, .. } => {
@@ -444,7 +444,7 @@ fn content_blocks_from_message_content(
 }
 
 fn build_tool_use_blocks(msg: &Message) -> Vec<AnthropicContentBlock> {
-    let mut blocks = Vec::with_capacity(msg.tool_calls.as_ref().map_or(0, |tc| tc.len()));
+    let mut blocks = Vec::with_capacity(msg.tool_calls.as_ref().map_or(0, Vec::len));
 
     if let Some(tool_calls) = &msg.tool_calls {
         for call in tool_calls {

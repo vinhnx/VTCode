@@ -1,17 +1,21 @@
 use super::*;
 use tokio::net::TcpListener;
 
+fn policy(domain: &str, port: u16) -> DomainPolicy {
+    let mut entry = NetworkAllowlistEntry::https(domain);
+    entry.port = port;
+    DomainPolicy::from_allowlist(&[entry])
+}
+
 #[test]
-fn domain_policy_deny_wins_over_allow_and_unknown_is_denied() {
-    let policy = DomainPolicy::new(vec![
-        DomainRule::allow("*.example.com", 443),
-        DomainRule::deny("evil.example.com", 443),
-    ]);
-    assert_eq!(policy.decide("api.example.com", 443), ProxyDecision::Allow);
-    assert_eq!(policy.decide("EXAMPLE.COM", 443), ProxyDecision::Allow);
-    assert_eq!(policy.decide("evil.example.com", 443), ProxyDecision::Deny);
-    assert_eq!(policy.decide("other.test", 443), ProxyDecision::Deny);
-    assert_eq!(policy.decide("api.example.com", 80), ProxyDecision::Deny);
+fn only_listed_hosts_and_ports_are_allowed() {
+    let policy = policy("*.example.com", 443);
+    for host in ["api.example.com", "EXAMPLE.COM", "api.example.com."] {
+        assert!(policy.allows(host, 443), "{host}");
+    }
+    assert!(!policy.allows("other.test", 443));
+    assert!(!policy.allows("badexample.com", 443));
+    assert!(!policy.allows("api.example.com", 80));
 }
 
 #[test]
@@ -67,9 +71,7 @@ async fn socks_request(proxy: SocketAddr, host: [u8; 4], port: u16) -> [u8; 10] 
 #[tokio::test]
 async fn socks5_proxy_allows_listed_destination_and_denies_unlisted() {
     let (echo, _echo_task) = echo_server().await;
-    let proxy = start_proxy(DomainPolicy::new(vec![DomainRule::allow("127.0.0.1", echo.port())]))
-        .await
-        .expect("start proxy");
+    let proxy = start_proxy(policy("127.0.0.1", echo.port())).await.expect("start proxy");
 
     let allowed = socks_request(proxy.endpoints().socks5, [127, 0, 0, 1], echo.port()).await;
     assert_eq!(&allowed[..2], &[5, 0], "listed destination must be allowed");
@@ -82,9 +84,7 @@ async fn socks5_proxy_allows_listed_destination_and_denies_unlisted() {
 #[tokio::test]
 async fn http_absolute_form_request_is_forwarded_after_policy_check() {
     let (echo, _echo_task) = echo_server().await;
-    let proxy = start_proxy(DomainPolicy::new(vec![DomainRule::allow("127.0.0.1", echo.port())]))
-        .await
-        .expect("start proxy");
+    let proxy = start_proxy(policy("127.0.0.1", echo.port())).await.expect("start proxy");
 
     let mut client = TcpStream::connect(proxy.endpoints().http).await.expect("connect HTTP proxy");
     let request = format!("GET http://127.0.0.1:{}/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", echo.port());
@@ -100,9 +100,7 @@ async fn http_absolute_form_request_is_forwarded_after_policy_check() {
 #[tokio::test]
 async fn http_connect_proxy_allows_listed_destination_and_denies_unlisted() {
     let (echo, _echo_task) = echo_server().await;
-    let proxy = start_proxy(DomainPolicy::new(vec![DomainRule::allow("127.0.0.1", echo.port())]))
-        .await
-        .expect("start proxy");
+    let proxy = start_proxy(policy("127.0.0.1", echo.port())).await.expect("start proxy");
 
     let mut client = TcpStream::connect(proxy.endpoints().http).await.expect("connect HTTP proxy");
     let request = format!("CONNECT 127.0.0.1:{} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", echo.port());

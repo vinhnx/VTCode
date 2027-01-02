@@ -118,10 +118,7 @@ fn extract_harmony_completion_parts(parsed_messages: &[HarmonyMessage]) -> (Opti
 }
 
 impl OpenAIProvider {
-    fn convert_to_harmony_conversation(
-        &self,
-        request: &provider::LLMRequest,
-    ) -> Result<Conversation, provider::LLMError> {
+    fn convert_to_harmony_conversation(&self, request: &provider::LLMRequest) -> Conversation {
         let mut harmony_messages = Vec::with_capacity(request.messages.len() + 4); // +4 for system, developer, and potential splits
         let mut tool_call_authors: HashMap<String, String> = HashMap::with_capacity(16);
 
@@ -236,9 +233,10 @@ impl OpenAIProvider {
                         .cloned()
                         .or_else(|| msg.tool_call_id.clone());
 
-                    let author = author_name
-                        .map(|name| HarmonyAuthor::new(HarmonyRole::Tool, name))
-                        .unwrap_or_else(|| HarmonyAuthor::from(HarmonyRole::Tool));
+                    let author = author_name.map_or_else(
+                        || HarmonyAuthor::from(HarmonyRole::Tool),
+                        |name| HarmonyAuthor::new(HarmonyRole::Tool, name),
+                    );
 
                     harmony_messages.push(
                         HarmonyMessage::from_author_and_content(author, msg.content.as_text())
@@ -249,7 +247,7 @@ impl OpenAIProvider {
             }
         }
 
-        Ok(Conversation::from_messages(harmony_messages))
+        Conversation::from_messages(harmony_messages)
     }
 
     pub(super) async fn generate_with_harmony(
@@ -273,7 +271,7 @@ impl OpenAIProvider {
             })?;
 
         // Convert to harmony conversation
-        let conversation = self.convert_to_harmony_conversation(&request)?;
+        let conversation = self.convert_to_harmony_conversation(&request);
 
         // Render conversation for completion
         let prompt_tokens = encoding
@@ -309,12 +307,7 @@ impl OpenAIProvider {
                 iterations: None,
             }),
             finish_reason: provider::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            tool_references: Vec::new(),
-            request_id: None,
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -420,20 +413,19 @@ impl OpenAIProvider {
                 .first()
                 .and_then(|output| output.get("token_ids"))
                 .and_then(|token_ids| token_ids.as_array())
-                .map(|token_ids| {
+                .map_or_default(|token_ids| {
                     token_ids
                         .iter()
                         .filter_map(|v| v.as_u64().and_then(|u| u32::try_from(u).ok()))
                         .collect::<Vec<u32>>()
                 })
-                .unwrap_or_default()
         } else {
             // Fallback: try to find tokens in any nested structure
             let mut found_tokens = Vec::new();
             if let Some(obj) = response_json.as_object() {
                 for (_, value) in obj {
                     if let Some(arr) = value.as_array() {
-                        if arr.iter().all(|v| v.is_u64()) {
+                        if arr.iter().all(Value::is_u64) {
                             found_tokens = arr
                                 .iter()
                                 .filter_map(|v| v.as_u64().and_then(|u| u32::try_from(u).ok()))
@@ -488,9 +480,7 @@ mod tests {
             ..Default::default()
         };
 
-        let conversation = provider
-            .convert_to_harmony_conversation(&request)
-            .expect("conversion should succeed");
+        let conversation = provider.convert_to_harmony_conversation(&request);
 
         let first_message = conversation.messages.first().expect("system message should be present");
         let system_content = first_message.content.first().expect("system content should be present");
@@ -517,9 +507,7 @@ mod tests {
             ..Default::default()
         };
 
-        let conversation = provider
-            .convert_to_harmony_conversation(&request)
-            .expect("conversion should succeed");
+        let conversation = provider.convert_to_harmony_conversation(&request);
 
         assert_eq!(conversation.messages.len(), 4);
         let history_system_message = &conversation.messages[2];

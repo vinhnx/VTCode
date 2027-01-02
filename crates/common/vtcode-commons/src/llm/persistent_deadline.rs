@@ -15,7 +15,7 @@ impl PersistentDeadline {
     /// Whole seconds left until the cutoff at `now_unix_secs` (negative
     /// once the deadline has passed).
     #[must_use]
-    pub const fn remaining_secs(&self, now_unix_secs: i64) -> i64 {
+    pub(crate) const fn remaining_secs(&self, now_unix_secs: i64) -> i64 {
         self.cutoff_unix_secs - now_unix_secs
     }
 

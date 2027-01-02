@@ -147,13 +147,12 @@ impl LLMProvider for IncompleteStreamProvider {
 
 #[tokio::test]
 async fn truncated_stream_is_reported_as_failure_not_partial_success() {
-    let mut provider_box: Box<dyn LLMProvider> = Box::new(IncompleteStreamProvider);
+    let provider_box: Box<dyn LLMProvider> = Box::new(IncompleteStreamProvider);
     let mut steering = RuntimeSteering::default();
     let mut seen_progress = Vec::new();
     let mut callback = |event| seen_progress.push(event);
 
-    let error = ProviderRuntimeModelAdapter::new(&mut provider_box, &mut steering)
-        .execute(LLMRequest::default(), None, &mut callback)
+    let error = stream_model(provider_box.as_ref(), &mut steering, LLMRequest::default(), None, &mut callback)
         .await
         .expect_err("a stream without Done must not become a successful response");
 
@@ -167,11 +166,11 @@ async fn truncated_stream_is_reported_as_failure_not_partial_success() {
 
 #[tokio::test]
 async fn run_turn_once_fails_closed_and_keeps_no_partial_turn_on_truncated_stream() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
-    let mut provider_box: Box<dyn LLMProvider> = Box::new(IncompleteStreamProvider);
+    let provider_box: Box<dyn LLMProvider> = Box::new(IncompleteStreamProvider);
 
-    let result = runtime.run_turn_once(&mut provider_box, LLMRequest::default(), None).await;
+    let result = runtime.run_turn_once(provider_box.as_ref(), LLMRequest::default(), None).await;
 
     assert!(result.is_err(), "a truncated stream must fail the turn");
     assert!(runtime.state.messages.is_empty(), "no partial assistant turn may be committed");
@@ -179,7 +178,7 @@ async fn run_turn_once_fails_closed_and_keeps_no_partial_turn_on_truncated_strea
 
 #[tokio::test]
 async fn queued_follow_up_inputs_are_applied_one_at_a_time() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut runtime = AgentRuntime::new(state, None, Some(receiver));
 
@@ -377,13 +376,13 @@ fn recovered_follow_up_stays_ordered_and_drains_mid_turn() {
 
 #[test]
 fn pending_snapshot_restores_in_flight_before_queued_intents() {
-    let state = AgentSessionState::new("session".into(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
     runtime.try_queue_follow_up_input("first".into()).unwrap();
     runtime.try_queue_follow_up_input("second".into()).unwrap();
     assert_eq!(runtime.run_until_idle().as_deref(), Some("first"));
     let snapshot = runtime.steering.pending_follow_up_intents_snapshot();
-    let mut restored = AgentRuntime::new(AgentSessionState::new("restored".into(), 16, 128_000), None, None);
+    let mut restored = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     restored.restore_follow_up_state(snapshot, Vec::new()).unwrap();
     assert_eq!(restored.run_until_idle().as_deref(), Some("first"));
     assert_eq!(restored.run_until_idle().as_deref(), Some("second"));
@@ -391,7 +390,7 @@ fn pending_snapshot_restores_in_flight_before_queued_intents() {
 
 #[test]
 fn run_until_idle_tags_and_acknowledges_follow_up_intent() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
     runtime
         .try_queue_follow_up_input("steer me".to_string())
@@ -418,7 +417,7 @@ fn run_until_idle_tags_and_acknowledges_follow_up_intent() {
 
 #[test]
 fn run_until_idle_preserves_synthetic_follow_up_provenance_at_turn_boundary() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
     runtime
         .try_queue_synthetic_follow_up_input("continue the saved plan".to_string())
@@ -461,7 +460,7 @@ fn recovery_replays_only_unrepresented_intent_ids() {
     );
     let same_text_different_id = QueuedFollowUpIntent::from_parts("intent-distinct", pending.text());
 
-    let mut interrupted = AgentRuntime::new(AgentSessionState::new("session".to_string(), 16, 128_000), None, None);
+    let mut interrupted = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     interrupted
         .restore_follow_up_state([pending.clone(), same_text_different_id.clone()], Vec::new())
         .expect("unwritten intents should be recoverable");
@@ -473,13 +472,13 @@ fn recovery_replays_only_unrepresented_intent_ids() {
         .expect("repeated restore should not duplicate queued IDs");
     assert_eq!(interrupted.steering.pending_follow_up_intents().len(), 2);
 
-    let mut duplicate_envelope = AgentRuntime::new(AgentSessionState::new("other".into(), 16, 128_000), None, None);
+    let mut duplicate_envelope = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     duplicate_envelope
         .restore_follow_up_state([pending.clone(), pending.clone(), same_text_different_id.clone()], Vec::new())
         .unwrap();
     assert_eq!(duplicate_envelope.steering.pending_follow_up_intents().len(), 2);
 
-    let mut acknowledged = AgentRuntime::new(AgentSessionState::new("acknowledged".into(), 16, 128_000), None, None);
+    let mut acknowledged = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     acknowledged.steering.acknowledge_follow_up_intent(pending.id());
     acknowledged
         .restore_follow_up_state([pending.clone(), same_text_different_id.clone()], Vec::new())
@@ -487,7 +486,7 @@ fn recovery_replays_only_unrepresented_intent_ids() {
     assert_eq!(acknowledged.steering.pending_follow_up_intents().len(), 1);
     assert_eq!(acknowledged.steering.pending_follow_up_intents()[0].id(), "intent-distinct");
 
-    let mut restarted_state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let mut restarted_state = AgentSessionState::new(16, 128_000);
     restarted_state.add_user_message_with_intent(pending.text().to_string(), Some(pending.id().to_string()));
     let mut restarted = AgentRuntime::new(restarted_state, None, None);
     restarted
@@ -501,7 +500,7 @@ fn recovery_replays_only_unrepresented_intent_ids() {
 
 #[test]
 fn no_archive_release_reuses_follow_up_capacity_without_applied_ids() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
     let total_capacity = MAX_QUEUED_FOLLOW_UP_INTENTS + MAX_OVERFLOW_FOLLOW_UP_INTENTS;
     for index in 0..total_capacity {
@@ -528,7 +527,7 @@ fn no_archive_release_reuses_follow_up_capacity_without_applied_ids() {
 
 #[tokio::test]
 async fn paused_runtime_resumes_and_preserves_follow_up_inputs() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut runtime = AgentRuntime::new(state, None, Some(receiver));
 
@@ -545,7 +544,7 @@ async fn paused_runtime_resumes_and_preserves_follow_up_inputs() {
 
 #[tokio::test]
 async fn paused_runtime_stop_request_wins() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut runtime = AgentRuntime::new(state, None, Some(receiver));
 
@@ -562,7 +561,7 @@ async fn a_pause_during_retry_backoff_outlasts_the_backoff() {
         (SteeringMessage::Resume, RuntimeControl::Continue),
         (SteeringMessage::SteerStop, RuntimeControl::StopRequested),
     ] {
-        let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+        let state = AgentSessionState::new(16, 128_000);
         let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
         let mut runtime = AgentRuntime::new(state, None, Some(receiver));
         sender.send(SteeringMessage::Pause).expect("pause should send");
@@ -588,21 +587,19 @@ async fn run_turn_once_uses_completed_payload_when_no_deltas_exist() {
         ..Default::default()
     };
     let provider = CompletedOnlyStreamProvider { response: response.clone() };
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
-    let mut provider_box: Box<dyn LLMProvider> = Box::new(provider);
+    let provider_box: Box<dyn LLMProvider> = Box::new(provider);
     let request = LLMRequest {
         model: "test-model".to_string(),
         ..Default::default()
     };
 
     let turn = runtime
-        .run_turn_once(&mut provider_box, request, None)
+        .run_turn_once(provider_box.as_ref(), request, None)
         .await
         .expect("run_turn_once should succeed");
 
-    assert_eq!(turn.content, "### Header\n- item");
-    assert_eq!(turn.reasoning, None);
     assert_eq!(turn.response.content.as_deref(), Some("### Header\n- item"));
     assert_eq!(turn.response.reasoning.as_deref(), Some("**why** this works"));
     assert_eq!(turn.response.reasoning_details.as_deref(), Some(["continuation detail".to_string()].as_slice()));
@@ -625,22 +622,20 @@ async fn provider_runtime_model_adapter_emits_delta_progress() {
         tool_call_start: false,
     };
     let mut steering = RuntimeSteering::default();
-    let mut provider_box: Box<dyn LLMProvider> = Box::new(provider);
+    let provider_box: Box<dyn LLMProvider> = Box::new(provider);
     let request = LLMRequest {
         model: "test-model".to_string(),
         ..Default::default()
     };
 
-    let mut adapter = ProviderRuntimeModelAdapter::new(&mut provider_box, &mut steering);
     let mut seen_progress = Vec::new();
     let mut callback = |event| seen_progress.push(event);
-    let output = adapter
-        .execute(request, None, &mut callback)
+    let output = stream_model(provider_box.as_ref(), &mut steering, request, None, &mut callback)
         .await
         .expect("adapter execution should succeed");
 
-    assert_eq!(output.response.content.as_deref(), Some("hello world"));
-    assert_eq!(output.response.reasoning.as_deref(), Some("trace"));
+    assert_eq!(output.content.as_deref(), Some("hello world"));
+    assert_eq!(output.reasoning.as_deref(), Some("trace"));
     assert_eq!(
         seen_progress,
         vec![
@@ -668,16 +663,15 @@ async fn adapter_hides_unclassified_reasoning_but_keeps_text_and_metadata() {
         tool_call_start: false,
     };
     let mut steering = RuntimeSteering::default();
-    let mut provider_box: Box<dyn LLMProvider> = Box::new(provider);
+    let provider_box: Box<dyn LLMProvider> = Box::new(provider);
     let mut seen_progress = Vec::new();
     let mut callback = |event| seen_progress.push(event);
-    let output = ProviderRuntimeModelAdapter::new(&mut provider_box, &mut steering)
-        .execute(LLMRequest::default(), None, &mut callback)
+    let output = stream_model(provider_box.as_ref(), &mut steering, LLMRequest::default(), None, &mut callback)
         .await
         .expect("adapter execution should succeed");
 
-    assert_eq!(output.response.reasoning.as_deref(), Some("private trace"));
-    assert_eq!(output.response.reasoning_details.as_deref(), Some(["continuation detail".to_string()].as_slice()));
+    assert_eq!(output.reasoning.as_deref(), Some("private trace"));
+    assert_eq!(output.reasoning_details.as_deref(), Some(["continuation detail".to_string()].as_slice()));
     assert_eq!(
         seen_progress,
         vec![
@@ -706,11 +700,10 @@ async fn adapter_emits_structured_tool_call_status_without_textual_trigger() {
         tool_call_start: true,
     };
     let mut steering = RuntimeSteering::default();
-    let mut provider_box: Box<dyn LLMProvider> = Box::new(provider);
+    let provider_box: Box<dyn LLMProvider> = Box::new(provider);
     let mut seen_progress = Vec::new();
     let mut callback = |event| seen_progress.push(event);
-    ProviderRuntimeModelAdapter::new(&mut provider_box, &mut steering)
-        .execute(LLMRequest::default(), None, &mut callback)
+    stream_model(provider_box.as_ref(), &mut steering, LLMRequest::default(), None, &mut callback)
         .await
         .expect("adapter execution should succeed");
 
@@ -754,7 +747,7 @@ async fn admitted_steer_receives_one_accepted_outcome_with_a_stable_intent_id() 
 
 #[test]
 fn pop_follow_up_for_turn_returns_client_identity_for_row_retirement() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
     let mut steer = FollowUpSteer::new("row linked".to_string());
     steer.client_id = Some(7);
@@ -778,7 +771,7 @@ fn pop_follow_up_for_turn_returns_client_identity_for_row_retirement() {
 
 #[test]
 fn restore_follow_up_state_strips_sender_client_identity() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
     let recovered = QueuedFollowUpIntent::new("from previous session".to_string()).with_client_id(Some(7));
 
@@ -896,7 +889,7 @@ async fn blocked_pump_stop_rejects_same_batch_follow_up() {
 #[tokio::test]
 async fn cancellation_takes_precedence_over_a_pending_steer() {
     let mut steering = RuntimeSteering::default();
-    steering.set_cancellation_precedence(true);
+    steering.set_cancellation_precedence();
 
     let (steer, receipt) = FollowUpSteer::channel("outranked".to_string());
     assert!(steering.admit_follow_up_steer(steer).is_none());
@@ -927,7 +920,7 @@ async fn distinct_steers_are_admitted_in_fifo_order_with_distinct_ids() {
     let ids: Vec<String> =
         futures::future::join_all(receipts.into_iter().map(async |receipt| match receipt.await.unwrap() {
             SteerOutcome::Accepted { intent_id } => intent_id,
-            other => panic!("unexpected outcome: {other:?}"),
+            other @ SteerOutcome::Rejected { .. } => panic!("unexpected outcome: {other:?}"),
         }))
         .await;
     assert_eq!(ids.len(), 3);
@@ -944,7 +937,7 @@ async fn distinct_steers_are_admitted_in_fifo_order_with_distinct_ids() {
 
 #[tokio::test]
 async fn follow_up_after_completion_reopens_the_task() {
-    let mut state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let mut state = AgentSessionState::new(16, 128_000);
     state.is_completed = true;
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut runtime = AgentRuntime::new(state, None, Some(receiver));
@@ -962,7 +955,7 @@ async fn follow_up_after_completion_reopens_the_task() {
 
 #[tokio::test]
 async fn unapplied_follow_ups_are_handed_back_oldest_first_and_in_flight_stays() {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
     for text in ["applied", "second", "third"] {
         runtime.try_queue_follow_up_input(text.to_string()).expect("queue has room");
@@ -978,7 +971,7 @@ async fn unapplied_follow_ups_are_handed_back_oldest_first_and_in_flight_stays()
 async fn user_follow_up_starts_a_new_idle_stretch_but_synthetic_does_not() {
     // A user message deserves its own idle budget and final-answer
     // assessment; a runtime nudge must not reset them, or nags never end.
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
     runtime.state.consecutive_idle_turns = 2;
     runtime.state.idle_completion_assessed = true;

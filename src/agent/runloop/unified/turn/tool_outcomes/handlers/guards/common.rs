@@ -8,7 +8,7 @@
 use serde_json::Value;
 use vtcode_core::config::constants::tools as tool_names;
 
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 /// Push error and system messages for a guard failure.
 ///
@@ -19,7 +19,7 @@ use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
 /// 3. Push a system message with the block reason
 #[cold]
 pub(crate) fn push_guard_failure_messages(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     tool_name: &str,
     error_content: String,
@@ -49,6 +49,6 @@ pub(crate) fn is_read_action(canonical_tool_name: &str, args: &Value) -> bool {
 pub(crate) fn extract_read_path(args: &Value) -> Option<String> {
     args.get("path")
         .and_then(Value::as_str)
-        .map(|s| s.to_string())
+        .map(|item| item.to_string())
         .filter(|s| !s.is_empty())
 }

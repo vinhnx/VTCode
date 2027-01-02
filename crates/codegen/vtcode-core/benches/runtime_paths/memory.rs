@@ -54,7 +54,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     (workspace, log)
                 },
                 BatchSize::PerIteration,
-            )
+            );
         });
 
         let workspace = tempfile::tempdir().expect("replay workspace");
@@ -71,7 +71,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 let log = vtcode_memory::open(workspace.path(), "fixture", 0).expect("reopen");
                 assert_eq!(log.event_count(), events.len() as u64);
                 black_box(log)
-            })
+            });
         });
         let _ = group.bench_function(BenchmarkId::new("replay", count), |b| {
             b.iter_batched(
@@ -88,7 +88,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     log
                 },
                 BatchSize::PerIteration,
-            )
+            );
         });
         let _ = group.bench_function(BenchmarkId::new("index_rebuild", count), |b| {
             b.iter_batched(
@@ -99,7 +99,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     black_box(log)
                 },
                 BatchSize::PerIteration,
-            )
+            );
         });
     }
     group.finish();

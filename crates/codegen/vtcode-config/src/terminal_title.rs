@@ -24,9 +24,10 @@ fn default_global_indicator() -> bool {
 /// Effective title items with the global loading indicator applied: a
 /// disabled indicator drops the spinner entry, keeping every other item.
 pub fn effective_title_items(items: Option<&[String]>, global_indicator: bool) -> Vec<String> {
-    let resolved = items
-        .map(<[String]>::to_vec)
-        .unwrap_or_else(|| DEFAULT_TERMINAL_TITLE_ITEMS.iter().map(|item| (*item).to_string()).collect());
+    let resolved = items.map_or_else(
+        || DEFAULT_TERMINAL_TITLE_ITEMS.iter().map(|item| (*item).to_string()).collect(),
+        <[String]>::to_vec,
+    );
     if global_indicator {
         resolved
     } else {

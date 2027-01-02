@@ -96,7 +96,7 @@ impl SimpleIndexerConfig {
     }
 
     /// Workspace root accessor.
-    pub fn workspace_root(&self) -> &Path {
+    pub(crate) fn workspace_root(&self) -> &Path {
         &self.workspace_root
     }
 

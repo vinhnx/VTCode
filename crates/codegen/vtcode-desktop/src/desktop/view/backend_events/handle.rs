@@ -16,7 +16,6 @@ impl DesktopView {
     ) -> bool {
         match event {
             // Needs the window, so the drain answers it.
-            BackendEvent::Browser(_) => return false,
             BackendEvent::TurnBlockedByStartupInteraction { session_id } => {
                 if self.selected_session_id.as_deref() != Some(session_id.as_str())
                     || self.submissions.pending_submission.is_none()
@@ -88,7 +87,7 @@ impl DesktopView {
                 }
             }
             // Settled in `process_drained_event`, where there is a window.
-            BackendEvent::TaskResponse { .. } => return false,
+            BackendEvent::Browser(_) | BackendEvent::TaskResponse { .. } => return false,
             BackendEvent::Response { method, result, error } => {
                 self.handle_response(method, result, error, cx);
             }

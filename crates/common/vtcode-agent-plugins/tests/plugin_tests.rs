@@ -400,14 +400,11 @@ fn validate_plugin_relative_accepts_nonexistent_leaf() {
 fn install_refuses_duplicate_plugin_with_actionable_error() {
     let tmp = tempfile::TempDir::new().unwrap();
     let fixture_dir = fixture("agent-plugins-example");
-    let installer = FileSystemPluginInstaller::with_base_dir(tmp.path().to_path_buf());
-    let installed = installer
-        .install(fixture_dir.to_str().unwrap(), Some("dup-plugin".into()))
-        .unwrap();
+    let plugins_root = tmp.path().join(".agents/plugins");
+    let installed = install_plugin(&plugins_root, fixture_dir.to_str().unwrap(), Some("dup-plugin".into())).unwrap();
     assert!(installed.path.join("plugin.json").is_file());
 
-    let err = installer
-        .install(fixture_dir.to_str().unwrap(), Some("dup-plugin".into()))
+    let err = install_plugin(&plugins_root, fixture_dir.to_str().unwrap(), Some("dup-plugin".into()))
         .err()
         .expect("duplicate install must fail");
     match err {
@@ -419,14 +416,14 @@ fn install_refuses_duplicate_plugin_with_actionable_error() {
         other => panic!("expected AlreadyInstalled, got: {other}"),
     }
 
-    installer.remove("dup-plugin").unwrap();
+    remove_plugin(&plugins_root, "dup-plugin").unwrap();
 }
 
 #[test]
 fn remove_reports_unknown_plugin_with_actionable_error() {
     let tmp = tempfile::TempDir::new().unwrap();
-    let installer = FileSystemPluginInstaller::with_base_dir(tmp.path().to_path_buf());
-    let err = installer.remove("never-installed-plugin").expect_err("remove must fail");
+    let plugins_root = tmp.path().join(".agents/plugins");
+    let err = remove_plugin(&plugins_root, "never-installed-plugin").expect_err("remove must fail");
     match err {
         PluginError::NotInstalled(message) => {
             assert!(message.contains("never-installed-plugin"), "message should name the plugin: {message}");
@@ -440,10 +437,10 @@ fn remove_reports_unknown_plugin_with_actionable_error() {
 fn install_refuses_path_traversal_in_name() {
     let tmp = tempfile::TempDir::new().unwrap();
     let fixture_dir = fixture("agent-plugins-example");
-    let installer = FileSystemPluginInstaller::with_base_dir(tmp.path().to_path_buf());
+    let plugins_root = tmp.path().join(".agents/plugins");
 
     for evil in ["../evil", "../../etc", "..", "foo/../../bar", "/etc/evil"] {
-        match installer.install(fixture_dir.to_str().unwrap(), Some(evil.into())) {
+        match install_plugin(&plugins_root, fixture_dir.to_str().unwrap(), Some(evil.into())) {
             Err(PluginError::InvalidName(_)) => {}
             Ok(_) => panic!("name {evil:?} unexpectedly installed"),
             Err(e) => panic!("name {evil:?} expected InvalidName, got: {e}"),
@@ -458,14 +455,14 @@ fn install_refuses_path_traversal_in_name() {
 #[test]
 fn remove_refuses_path_traversal_in_name() {
     let tmp = tempfile::TempDir::new().unwrap();
-    let installer = FileSystemPluginInstaller::with_base_dir(tmp.path().to_path_buf());
+    let plugins_root = tmp.path().join(".agents/plugins");
 
     // A sentinel file that a traversal remove() must not be able to delete.
     let sentinel = tmp.path().join("sentinel.txt");
     std::fs::write(&sentinel, "keep me").unwrap();
 
     for evil in ["../sentinel.txt", "../../sentinel.txt", "..", ".", ""] {
-        match installer.remove(evil) {
+        match remove_plugin(&plugins_root, evil) {
             Err(PluginError::InvalidName(_)) => {}
             Ok(_) => panic!("name {evil:?} unexpectedly removed"),
             Err(e) => panic!("name {evil:?} expected InvalidName, got: {e}"),

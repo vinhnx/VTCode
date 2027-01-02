@@ -175,7 +175,7 @@ async fn render_terminal_tool_output(
     vt_config: Option<&VTCodeConfig>,
     allow_tool_ansi: bool,
 ) -> Result<()> {
-    let git_styles = GitStyles::for_renderer(renderer);
+    let git_styles = GitStyles::new();
     let ls_styles = LsStyles::from_env();
     render_terminal_command_panel(renderer, val, &git_styles, &ls_styles, vt_config, allow_tool_ansi).await
 }
@@ -186,30 +186,30 @@ pub(crate) async fn render_tool_output(
     val: &Value,
     vt_config: Option<&VTCodeConfig>,
 ) -> Result<()> {
-    let allow_tool_ansi = vt_config.map(|cfg| cfg.ui.allow_tool_ansi).unwrap_or(false);
+    let allow_tool_ansi = vt_config.is_some_and(|cfg| cfg.ui.allow_tool_ansi);
     let is_git_diff_output = is_git_diff_payload(val);
 
     match tool_name {
         Some(tools::WRITE_FILE) | Some(tools::CREATE_FILE) => {
-            let git_styles = GitStyles::for_renderer(renderer);
+            let git_styles = GitStyles::new();
             let ls_styles = LsStyles::from_env();
             return render_write_file_preview(renderer, val, &git_styles, &ls_styles);
         }
         Some(tools::EDIT_FILE) | Some(tools::SEARCH_REPLACE) | Some(tools::DELETE_FILE)
             if val.get("diff").is_some() || val.get("diff_preview").is_some() =>
         {
-            let git_styles = GitStyles::for_renderer(renderer);
+            let git_styles = GitStyles::new();
             let ls_styles = LsStyles::from_env();
             return render_write_file_preview(renderer, val, &git_styles, &ls_styles);
         }
         Some(tools::APPLY_PATCH) => {
-            let git_styles = GitStyles::for_renderer(renderer);
+            let git_styles = GitStyles::new();
             let ls_styles = LsStyles::from_env();
             return render_apply_patch_diff_preview(renderer, val, &git_styles, &ls_styles);
         }
         Some(tools::UNIFIED_FILE) => {
             if val.get("diff").is_some() || val.get("diff_preview").is_some() {
-                let git_styles = GitStyles::for_renderer(renderer);
+                let git_styles = GitStyles::new();
                 let ls_styles = LsStyles::from_env();
                 return render_write_file_preview(renderer, val, &git_styles, &ls_styles);
             }
@@ -227,7 +227,8 @@ pub(crate) async fn render_tool_output(
         | Some(tools::RESIZE_PTY_SESSION)
         | Some(tools::LIST_PTY_SESSIONS)
         | Some(tools::EXEC_COMMAND)
-        | Some(tools::EXEC_PTY_CMD) => {
+        | Some(tools::EXEC_PTY_CMD)
+        | Some(tools::EXECUTE_CODE) => {
             return render_terminal_tool_output(renderer, val, vt_config, allow_tool_ansi).await;
         }
         Some(tools::UNIFIED_EXEC) if !is_git_diff_output && should_render_command_session_terminal_panel(val) => {
@@ -239,8 +240,7 @@ pub(crate) async fn render_tool_output(
             return Ok(());
         }
         Some(tools::LIST_FILES) => {
-            let ls_styles = LsStyles::from_env();
-            render_list_dir_output(renderer, val, &ls_styles)?;
+            render_list_dir_output(renderer, val)?;
             render_tool_follow_up_hints_for_value(renderer, val)?;
             return Ok(());
         }
@@ -249,16 +249,13 @@ pub(crate) async fn render_tool_output(
             render_tool_follow_up_hints(renderer, val, val.get("content").and_then(Value::as_str))?;
             return Ok(());
         }
-        Some(tools::EXECUTE_CODE) => {
-            return render_terminal_tool_output(renderer, val, vt_config, allow_tool_ansi).await;
-        }
         Some(tools::TASK_TRACKER) if render_tracker_view(renderer, val)? => {
             return Ok(());
         }
         _ => {}
     }
 
-    render_simple_tool_status(renderer, tool_name, val)?;
+    render_simple_tool_status(renderer, val)?;
 
     if let Some(notice) = val.get("security_notice").and_then(Value::as_str) {
         renderer.line(MessageStyle::ToolDetail, notice)?;
@@ -281,9 +278,9 @@ pub(crate) async fn render_tool_output(
         return Ok(());
     }
 
-    let output_mode = vt_config.map(|cfg| cfg.ui.tool_output_mode).unwrap_or(ToolOutputMode::Compact);
+    let output_mode = vt_config.map_or(ToolOutputMode::Compact, |cfg| cfg.ui.tool_output_mode);
     let tail_limit = resolve_stdout_tail_limit(vt_config);
-    let git_styles = GitStyles::for_renderer(renderer);
+    let git_styles = GitStyles::new();
     let ls_styles = LsStyles::from_env();
     let disable_spool = val.get("no_spool").and_then(Value::as_bool).unwrap_or(false);
 
@@ -360,7 +357,7 @@ pub(crate) fn is_git_diff_payload(val: &Value) -> bool {
     ToolResultFacts::from_value(val).is_git_diff()
 }
 
-fn render_simple_tool_status(renderer: &mut AnsiRenderer, _tool_name: Option<&str>, val: &Value) -> Result<()> {
+fn render_simple_tool_status(renderer: &mut AnsiRenderer, val: &Value) -> Result<()> {
     let has_error = val.get("error").is_some() || val.get("error_type").is_some();
 
     if has_error {
@@ -443,14 +440,11 @@ fn error_type_description(error_type: &str) -> &str {
 }
 
 fn should_render_command_session_terminal_panel(val: &Value) -> bool {
-    let has_command = val
-        .get("command")
-        .map(|command| match command {
-            Value::String(text) => !text.trim().is_empty(),
-            Value::Array(parts) => !parts.is_empty(),
-            _ => false,
-        })
-        .unwrap_or(false);
+    let has_command = val.get("command").is_some_and(|command| match command {
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Array(parts) => !parts.is_empty(),
+        _ => false,
+    });
     let has_terminal_stream = val
         .get("output")
         .and_then(Value::as_str)
@@ -490,8 +484,8 @@ fn render_error_details(renderer: &mut AnsiRenderer, val: &Value) -> Result<()> 
         renderer.line(MessageStyle::ToolDetail, &format!("Path: {path}"))?;
     }
 
-    if let Some(line) = val.get("line").and_then(|v| v.as_u64()) {
-        if let Some(col) = val.get("column").and_then(|v| v.as_u64()) {
+    if let Some(line) = val.get("line").and_then(Value::as_u64) {
+        if let Some(col) = val.get("column").and_then(Value::as_u64) {
             renderer.line(MessageStyle::ToolDetail, &format!("Location: line {line}, column {col}"))?;
         } else {
             renderer.line(MessageStyle::ToolDetail, &format!("Location: line {line}"))?;
@@ -549,7 +543,7 @@ pub(crate) fn collect_inline_output(
 
 /// Drain test-sink commands and return recorded diff-review anchors.
 #[cfg(test)]
-pub(crate) fn collect_inline_diff_review_anchors(
+fn collect_inline_diff_review_anchors(
     receiver: &mut tokio::sync::mpsc::UnboundedReceiver<vtcode_tui_runtime::ui::InlineCommand>,
 ) -> Vec<vtcode_commons::ui_protocol::DiffReviewAnchor> {
     let mut anchors = Vec::new();

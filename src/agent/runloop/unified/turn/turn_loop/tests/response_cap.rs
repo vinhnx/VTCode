@@ -29,15 +29,8 @@ async fn response_cap_preserves_commentary_as_one_completed_final_harness_messag
             Ok(uni::LLMResponse {
                 content: Some(response_text.to_string()),
                 model: request.model,
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -64,7 +57,7 @@ async fn response_cap_preserves_commentary_as_one_completed_final_harness_messag
         )]),
         uni::Message::tool_response("call_1".to_string(), "inspection complete".to_string()),
     ];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("the capped recovery loop should preserve the final commentary");
 
@@ -166,14 +159,8 @@ async fn successful_tool_round_resets_consecutive_text_response_cap() {
                 content,
                 model: request.model,
                 tool_calls,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -193,7 +180,7 @@ async fn successful_tool_round_resets_consecutive_text_response_cap() {
     let mut history = vec![uni::Message::user(
         "inspect the workspace and finish the analysis".to_string(),
     )];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("tool progress should break the text-only response streak");
 
@@ -230,15 +217,8 @@ async fn stale_plan_pause_discards_text_without_consuming_response_budget() {
                     "Implementation is paused because tool use is disabled. Wait for the next turn.".to_string(),
                 ),
                 model: request.model,
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -256,9 +236,9 @@ async fn stale_plan_pause_discards_text_without_consuming_response_budget() {
     backing.set_provider(Box::new(RepeatedStalePauseProvider { requests: requests.clone() }));
 
     let mut history = vec![uni::Message::user("continue the approved implementation".to_string())];
-    let turn_context = backing.turn_loop_context();
+    let turn_context = backing.turn_context_with(&mut history);
     turn_context.harness_state.set_approved_plan_execution(true);
-    let outcome = run_turn_loop(&mut history, turn_context)
+    let outcome = run_turn_loop(turn_context)
         .await
         .expect("turn loop should stop at the bounded stale-pause retries");
 

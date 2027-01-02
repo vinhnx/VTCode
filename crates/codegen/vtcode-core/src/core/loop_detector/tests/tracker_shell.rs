@@ -55,7 +55,7 @@ fn distinct_shell_reads_do_not_become_repetitions_of_the_tool_name() {
     }
 }
 #[test]
-fn shell_repeat_hard_stop_tracks_the_action_and_resets_explicitly() {
+fn shell_repeat_hard_stop_tracks_the_action() {
     let mut detector = LoopDetector::with_max_repeated_calls(100);
     for offset in 1..=18 {
         detector.record_call(tools::EXEC_COMMAND, &serde_json::json!({"cmd":format!("sed -n '{offset}p' fixture")}));
@@ -67,13 +67,6 @@ fn shell_repeat_hard_stop_tracks_the_action_and_resets_explicitly() {
     let warning = detector.record_call(tools::EXEC_COMMAND, &serde_json::json!({"cmd":"cargo check --locked"}));
     assert!(warning.unwrap().starts_with(HARD_STOP_PREFIX));
     assert!(detector.is_hard_limit_exceeded(tools::EXEC_COMMAND));
-    detector.reset_tool(tools::EXEC_COMMAND);
-    assert!(!detector.is_hard_limit_exceeded(tools::EXEC_COMMAND));
-    assert!(
-        detector
-            .record_call(tools::EXEC_COMMAND, &serde_json::json!({"cmd":"cargo check --locked"}))
-            .is_none()
-    );
 }
 #[test]
 fn explicit_shell_limits_still_bound_distinct_actions() {
@@ -83,8 +76,6 @@ fn explicit_shell_limits_still_bound_distinct_actions() {
         detector.record_call(tools::EXEC_COMMAND, &serde_json::json!({"cmd":format!("sed -n '{offset}p' fixture")}));
         assert_eq!(detector.is_hard_limit_exceeded(tools::EXEC_COMMAND), offset == 4);
     }
-    detector.reset();
-    assert!(!detector.is_hard_limit_exceeded(tools::EXEC_COMMAND));
 }
 #[test]
 fn matrix_actions_are_distinct_but_repeated_status_still_hits_the_limit() {

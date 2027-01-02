@@ -18,7 +18,7 @@ async fn retry_progress_preserves_operation_and_clears_after_completion() {
     let guard = handle.begin_progress(ProgressPhase::PreparingContext);
     let operation = guard.operation();
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.handle = &handle;
     *ctx.provider_client = Box::new(ScriptedProvider::new(
         "mycorp",
@@ -33,11 +33,7 @@ async fn retry_progress_preserves_operation_and_clears_after_completion() {
         ],
     ));
     ctx.working_history.push(uni::Message::user("hello".into()));
-    assert!(
-        execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None)
-            .await
-            .is_ok()
-    );
+    assert!(execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await.is_ok());
     drop(guard);
 
     let mut phases = Vec::new();
@@ -81,14 +77,14 @@ async fn compatible_previous_response_not_found_without_sent_chain_is_not_recove
 
     let mut backing = TestTurnProcessingBacking::new().await;
     let prior_messages = vec![uni::Message::user("hello".to_string())];
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(provider);
     ctx.working_history.extend(prior_messages.clone());
     ctx.working_history.push(uni::Message::user("continue".to_string()));
     ctx.session_stats
         .set_previous_response_chain("mycorp", "noop-model", Some("resp_123"), &prior_messages);
 
-    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None).await;
+    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await;
 
     assert!(
         result.is_err(),
@@ -133,7 +129,7 @@ fn rate_limited(retry_after: &str) -> uni::LLMError {
 async fn run_rate_limited_request(retry_after: &str) -> (Result<(uni::LLMResponse, bool)>, usize, Duration) {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     *ctx.provider_client = Box::new(ScriptedProvider::new(
         "mycorp",
         false,
@@ -145,7 +141,7 @@ async fn run_rate_limited_request(retry_after: &str) -> (Result<(uni::LLMRespons
     ));
     ctx.working_history.push(uni::Message::user("hello".into()));
     let started = Instant::now();
-    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false, None).await;
+    let result = execute_llm_request(&mut ctx, 1, "noop-model", Some(320), false).await;
     let elapsed = started.elapsed();
     let calls = calls.lock().expect("call recorder").len();
     (result, calls, elapsed)

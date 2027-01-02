@@ -88,7 +88,7 @@ fn cap_eviction_invariants_hold_for_generated_states() {
         st.manifest.turn_count = turns as u64;
 
         let total_events = st.manifest.event_count;
-        let last_end = st.index.entries.back().map(|entry| entry.end_offset).unwrap_or(0);
+        let last_end = st.index.entries.back().map_or(0, |entry| entry.end_offset);
         let plan = st.plan_cap_eviction(cap as usize);
 
         // Planning is pure: state must be byte-identical afterwards.

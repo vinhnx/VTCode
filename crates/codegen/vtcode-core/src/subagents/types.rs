@@ -12,6 +12,7 @@ use crate::config::VTCodeConfig;
 use crate::core::agent::task::TaskOutcome;
 use crate::core::threads::{ThreadRuntimeHandle, ThreadSnapshot};
 use crate::exec::events::ThreadEvent;
+use crate::hooks::SubagentHookContext;
 use crate::llm::provider::Message;
 use crate::utils::session_archive::SessionArchiveMetadata;
 
@@ -68,7 +69,7 @@ impl BackgroundSubprocessStatus {
     }
 
     #[must_use]
-    pub const fn is_active(self) -> bool {
+    pub(crate) const fn is_active(self) -> bool {
         matches!(self, Self::Starting | Self::Running)
     }
 }
@@ -185,18 +186,6 @@ pub struct BackgroundSubprocessSnapshot {
 
 #[derive(Debug, Clone)]
 pub struct SubagentThreadSnapshot {
-    pub id: String,
-    pub session_id: String,
-    pub parent_thread_id: String,
-    pub agent_name: String,
-    pub display_label: String,
-    pub status: SubagentStatus,
-    pub background: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub archive_path: Option<PathBuf>,
-    pub transcript_path: Option<PathBuf>,
-    pub effective_config: VTCodeConfig,
     pub snapshot: ThreadSnapshot,
     pub recent_events: Vec<ThreadEvent>,
     /// The latest message from the parent: what the agent works on.
@@ -213,15 +202,15 @@ pub struct SubagentInputItem {
         alias = "item_type",
         skip_serializing_if = "Option::is_none"
     )]
-    pub item_type: Option<String>,
+    pub(crate) item_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
+    pub(crate) text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
+    pub(crate) path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub(crate) name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub image_url: Option<String>,
+    pub(crate) image_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -247,17 +236,17 @@ pub struct SpawnAgentRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SpawnBackgroundSubprocessRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent_type: Option<String>,
+    pub(crate) agent_type: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
+    pub(crate) message: Option<String>,
     #[serde(default)]
-    pub items: Vec<SubagentInputItem>,
+    pub(crate) items: Vec<SubagentInputItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
+    pub(crate) model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reasoning_effort: Option<String>,
+    pub(crate) reasoning_effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_turns: Option<usize>,
+    pub(crate) max_turns: Option<usize>,
 }
 
 // ─── Internal Records ───────────────────────────────────────────────────────
@@ -492,16 +481,16 @@ impl ChildRecord {
     }
 
     /// Build the hook payload for a terminal run (no more queued prompts).
-    pub(crate) fn build_hook_payload(&self) -> (String, String, String, String, bool, String, Option<PathBuf>) {
-        (
-            self.parent_thread_id.clone(),
-            self.session_id.clone(),
-            self.spec.name.clone(),
-            self.display_label.clone(),
-            self.background,
-            self.status.as_str().to_string(),
-            self.transcript_path.clone().or_else(|| self.archive_path.clone()),
-        )
+    pub(crate) fn hook_context(&self) -> SubagentHookContext {
+        SubagentHookContext {
+            parent_session_id: self.parent_thread_id.clone(),
+            child_thread_id: self.session_id.clone(),
+            agent_name: self.spec.name.clone(),
+            display_label: self.display_label.clone(),
+            background: self.background,
+            status: self.status.as_str(),
+            transcript_path: self.transcript_path.clone().or_else(|| self.archive_path.clone()),
+        }
     }
 }
 

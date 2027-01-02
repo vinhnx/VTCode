@@ -47,7 +47,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     black_box((workspace, removed))
                 },
                 BatchSize::PerIteration,
-            )
+            );
         });
     }
     group.finish();

@@ -12,7 +12,7 @@ fn test_parse_tagged_tool_call_handles_double_tag_malformed_xml() {
     let (name, args) = result.unwrap();
     assert_eq!(name, tools::LIST_FILES);
     // Args should be empty object since no valid args were found
-    assert!(args.as_object().is_none_or(|o| o.is_empty()));
+    assert!(args.as_object().is_none_or(serde_json::Map::is_empty));
 }
 #[test]
 fn test_parse_tagged_tool_call_extracts_json_after_name() {

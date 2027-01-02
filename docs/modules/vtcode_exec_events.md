@@ -80,10 +80,6 @@ events.F:crates/common/vtcode-exec-events/src/lib.rs†L8-L44F:crates/common/vtc
 
 - `serde-json` (default) – enables helper functions for serializing/deserializing events to JSON strings or values while
   preserving the existing ergonomic API.F:crates/common/vtcode-exec-events/src/lib.rs†L70-L92
-- `telemetry-log` – provides a ready-made `LogEmitter` that writes JSON payloads through the `log` facade so adopters
-  can reuse existing logging pipelines.F:crates/common/vtcode-exec-events/src/lib.rs†L94-L133
-- `telemetry-tracing` – exposes a `TracingEmitter` that emits structured events tagged with the schema version,
-  integrating directly with the `tracing` ecosystem.F:crates/common/vtcode-exec-events/src/lib.rs†L135-L187
 - `schema-export` – produces JSON Schema documents for both raw and versioned events so downstream services can validate
   telemetry payloads offline.F:crates/common/vtcode-exec-events/src/lib.rs†L189-L200
 
@@ -116,40 +112,6 @@ runner.execute().await?;
 Downstream services can forward the JSON payloads to observability stacks, persist them for postmortems, or feed them
 into realtime dashboards.
 
-The crate also publishes reusable emitters so integrations can skip wiring boilerplate. For example, the logging emitter
-can be attached directly to the runner:
-
-```rust
-use vtcode_exec_events::LogEmitter;
-
-let mut emitter = LogEmitter::default();
-runner.set_event_handler(move |event| emitter.emit(event));
-```
-
-When using the tracing feature, substitute `TracingEmitter::default()` to forward the structured payloads into `tracing`
-subscribers with automatic schema-version tagging.
-
-### Bridging `vtcode-bash-runner`
-
-Enabling the `exec-events` feature in `vtcode-bash-runner` exposes an `EventfulExecutor` wrapper that converts each
-shell invocation into `ThreadEvent` updates. This lets downstream adopters reuse the same telemetry vocabulary when
-commands run outside VT Code's core runtime—for example, when shell actions are executed via the standalone runner in CI
-or automation pipelines. Wrap any executor and provide an emitter to mirror command activity:
-
-```rust
-use vtcode_bash_runner::{BashRunner, EventfulExecutor, ProcessCommandExecutor};
-use vtcode_exec_events::LogEmitter;
-
-let executor = EventfulExecutor::new(ProcessCommandExecutor::new(), LogEmitter::default());
-let policy = vtcode_bash_runner::AllowAllPolicy;
-let mut runner = BashRunner::new(workspace_root.clone(), executor, policy)?;
-runner.ls(None, false)?;
-```
-
-Each invocation emits `item.started` and `item.completed` events with aggregated output and exit codes, so telemetry
-consumers receive the same stream whether commands originate from VT Code's agent loop or the extracted runner
-crate.F:crates/codegen/vtcode-bash-runner/src/executor.rs†L358-L470
-
 ## Examples
 
 The repository ships with a runnable example that emits a short execution timeline and exports each `ThreadEvent` as
@@ -164,6 +126,6 @@ them with `serde_json`, and post-process the sequence to build command summaries
 
 ## Next steps
 
-With schema metadata, feature-gated emitters, and documentation updates in place, the `vtcode-exec-events` extraction
+With schema metadata and documentation updates in place, the `vtcode-exec-events` extraction
 tasks are complete. The remaining work in the component extraction initiative is to execute the staged publishes
 outlined in the release plan and close out the dependency bump follow-ups.

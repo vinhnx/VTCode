@@ -5,7 +5,7 @@ use vtcode_core::config::types::AgentConfig;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 use vtcode_ui::tui::app::{InlineEvent, InlineHandle, TransientEvent, TransientSubmission};
 
-use crate::agent::runloop::model_picker::{ModelPickerProgress, ModelPickerStart, ModelPickerState};
+use crate::agent::runloop::model_picker::{ModelPickerProgress, ModelPickerState};
 use crate::agent::runloop::unified::session_settings::{
     SessionSettingsControl, SettingsSnapshot, SharedSettingsSnapshot, publish_settings_if_changed,
     read_settings_snapshot,
@@ -117,18 +117,7 @@ pub(super) async fn run(
                     )
                     .await
                     {
-                        Ok(ModelPickerStart::InProgress(state)) => picker = Some(Picker::Model(Box::new(state))),
-                        Ok(ModelPickerStart::Completed { state, selection }) => {
-                            publish_settings_if_changed(
-                                &settings_snapshot,
-                                &selection.provider,
-                                &selection.model,
-                                selection.reasoning,
-                            );
-                            let _ = settings.send(SessionSettingsControl::Model { picker: Box::new(state), selection });
-                            let _ = renderer.line(MessageStyle::Info, "Model selected; pending the next request.");
-                        }
-                        Ok(ModelPickerStart::Exit) => {}
+                        Ok(state) => picker = Some(Picker::Model(Box::new(state))),
                         Err(error) => {
                             let _ =
                                 renderer.line(MessageStyle::Error, &format!("Failed to start model picker: {error:#}"));

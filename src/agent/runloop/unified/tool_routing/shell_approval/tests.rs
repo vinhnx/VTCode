@@ -699,8 +699,7 @@ async fn record_blocking_records_both_exact_and_pattern_keys() {
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or_default()
+            .map_or_default(|d| d.as_nanos())
     ));
     let _ = std::fs::remove_dir_all(&temp_dir);
 
@@ -730,8 +729,7 @@ async fn denial_propagates_to_pattern_key() {
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or_default()
+            .map_or_default(|d| d.as_nanos())
     ));
     let _ = std::fs::remove_dir_all(&temp_dir);
 
@@ -765,8 +763,7 @@ async fn three_safe_find_invocations_promote_pattern_to_auto_approve() {
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or_default()
+            .map_or_default(|d| d.as_nanos())
     ));
     let _ = std::fs::remove_dir_all(&temp_dir);
 
@@ -817,8 +814,7 @@ async fn three_safe_awk_invocations_promote_pattern_to_auto_approve() {
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or_default()
+            .map_or_default(|d| d.as_nanos())
     ));
     let _ = std::fs::remove_dir_all(&temp_dir);
 

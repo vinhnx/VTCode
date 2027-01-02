@@ -7,6 +7,7 @@ mod persistence;
 #[path = "statusline/preview.rs"]
 mod preview;
 
+use crate::agent::runloop::unified::turn::session::ask::TextQuestion;
 use anyhow::{Context, Result};
 use vtcode_commons::modal_hints::truncate_modal_text;
 use vtcode_core::config::StatusLineMode;
@@ -15,62 +16,53 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{InlineListItem, InlineListSelection};
 
 use crate::agent::runloop::slash_commands::StatuslineTargetMode;
-use crate::agent::runloop::unified::turn::session::slash_commands::{SlashCommandContext, SlashCommandControl};
+use crate::agent::runloop::unified::turn::session::slash_commands::{Session, SlashCommandControl};
 
 use super::super::config_toml::preferred_workspace_config_path;
 use super::{ensure_selection_ui_available, wait_for_list_modal_selection};
 
 use config::{StatuslineSetupAction, apply_statusline_action, build_statusline_setup_items, statusline_mode_id};
-use input::{parse_statusline_millis, prompt_statusline_input};
+use input::parse_statusline_millis;
 use persistence::{
     ScriptScaffoldResult, default_script_command, persist_statusline_config, scaffold_statusline_script,
     statusline_script_exists, statusline_script_path,
 };
 use preview::build_statusline_preview;
 
-pub(crate) async fn handle_start_statusline_setup(
-    mut ctx: SlashCommandContext<'_>,
-    _instructions: Option<String>,
-) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        ctx.renderer
-            .line(MessageStyle::Info, "Status line setup is available in inline UI only.")?;
+pub(crate) async fn handle_start_statusline_setup(s: &mut Session<'_>) -> Result<SlashCommandControl> {
+    if !ensure_selection_ui_available(s, "configuring the status line")? {
         return Ok(SlashCommandControl::Continue);
     }
 
-    if !ensure_selection_ui_available(&mut ctx, "configuring the status line")? {
-        return Ok(SlashCommandControl::Continue);
-    }
-
-    let Some(target) = select_statusline_target(&mut ctx).await? else {
-        ctx.renderer.line(MessageStyle::Info, "Status line setup cancelled.")?;
+    let Some(target) = select_statusline_target(s).await? else {
+        s.renderer.line(MessageStyle::Info, "Status line setup cancelled.")?;
         return Ok(SlashCommandControl::Continue);
     };
 
     let manager =
-        ConfigManager::load_from_workspace(&ctx.config.workspace).context("Failed to load VT Code configuration")?;
+        ConfigManager::load_from_workspace(&s.config.workspace).context("Failed to load VT Code configuration")?;
     let config_path = match target {
         StatuslineTargetMode::User => manager
             .preferred_user_config_path()
             .context("Could not resolve user config path for status line setup")?,
-        StatuslineTargetMode::Workspace => preferred_workspace_config_path(&manager, &ctx.config.workspace),
+        StatuslineTargetMode::Workspace => preferred_workspace_config_path(&manager, &s.config.workspace),
     };
-    let script_path = statusline_script_path(target, &ctx.config.workspace, &config_path);
+    let script_path = statusline_script_path(target, &s.config.workspace, &config_path);
     let script_command = default_script_command(target, &script_path);
 
-    let mut draft = ctx.vt_cfg.as_ref().map(|cfg| cfg.ui.status_line.clone()).unwrap_or_default();
+    let mut draft = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.ui.status_line.clone());
 
     loop {
         let script_exists = statusline_script_exists(&script_path);
         let preview = build_statusline_preview(
             &draft,
-            ctx.input_status_state
+            s.input_status_state
                 .git_summary
                 .as_ref()
                 .filter(|summary| !summary.branch.trim().is_empty())
                 .map(|summary| (summary.branch.as_str(), summary.dirty)),
-            ctx.input_status_state.thread_context.as_deref(),
-            &ctx.config.model,
+            s.input_status_state.thread_context.as_deref(),
+            &s.config.model,
         );
         let config_label = match target {
             StatuslineTargetMode::User => "user",
@@ -81,12 +73,11 @@ pub(crate) async fn handle_start_statusline_setup(
             .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
-            .map(ToString::to_string)
-            .unwrap_or_else(|| "(unset)".to_string());
+            .map_or_else(|| "(unset)".to_string(), ToString::to_string);
         let mode_label = statusline_mode_id(&draft.mode);
         let clock_label = if draft.show_clock { "on" } else { "off" };
 
-        ctx.handle.show_list_modal(
+        s.handle.show_list_modal(
             "Status line setup".to_string(),
             vec![
                 format!("Configure [ui.status_line] in the {config_label} config layer."),
@@ -100,13 +91,13 @@ pub(crate) async fn handle_start_statusline_setup(
             None,
         );
 
-        let Some(selection) = wait_for_list_modal_selection(&mut ctx).await else {
-            ctx.renderer.line(MessageStyle::Info, "Status line setup cancelled.")?;
+        let Some(selection) = wait_for_list_modal_selection(s).await else {
+            s.renderer.line(MessageStyle::Info, "Status line setup cancelled.")?;
             return Ok(SlashCommandControl::Continue);
         };
 
         let InlineListSelection::ConfigAction(action) = selection else {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, "Unsupported status line setup selection.")?;
             continue;
         };
@@ -114,15 +105,15 @@ pub(crate) async fn handle_start_statusline_setup(
         match apply_statusline_action(&action, &mut draft)? {
             StatuslineSetupAction::Continue => {}
             StatuslineSetupAction::Save => {
-                persist_statusline_config(&mut ctx, &config_path, draft.clone(), target, script_path.as_path()).await?;
-                ctx.renderer.line(
+                persist_statusline_config(s, &config_path, draft.clone(), target, script_path.as_path()).await?;
+                s.renderer.line(
                     MessageStyle::Info,
                     &format!("Saved status line configuration to {}.", config_path.display()),
                 )?;
                 return Ok(SlashCommandControl::Continue);
             }
             StatuslineSetupAction::Cancel => {
-                ctx.renderer.line(MessageStyle::Info, "Status line setup cancelled.")?;
+                s.renderer.line(MessageStyle::Info, "Status line setup cancelled.")?;
                 return Ok(SlashCommandControl::Continue);
             }
             StatuslineSetupAction::EditCommand => {
@@ -132,16 +123,15 @@ pub(crate) async fn handle_start_statusline_setup(
                     .map(str::trim)
                     .filter(|value| !value.is_empty())
                     .map(ToString::to_string);
-                let Some(value) = prompt_statusline_input(
-                    &mut ctx,
-                    "Status line command",
-                    "Enter command to run with `sh -c`.",
-                    "Command",
-                    &script_command,
-                    current,
-                    false,
-                )
-                .await?
+                let Some(value) = s
+                    .ask_required_text(TextQuestion {
+                        title: "Status line command",
+                        question: "Enter command to run with `sh -c`.",
+                        label: "Command",
+                        placeholder: &script_command,
+                        default: current,
+                    })
+                    .await?
                 else {
                     continue;
                 };
@@ -151,25 +141,24 @@ pub(crate) async fn handle_start_statusline_setup(
             StatuslineSetupAction::UseScriptPath => {
                 draft.command = Some(script_command.clone());
                 draft.mode = StatusLineMode::Command;
-                ctx.renderer
+                s.renderer
                     .line(MessageStyle::Info, &format!("Command set to `{script_command}`."))?;
             }
             StatuslineSetupAction::ClearCommand => {
                 draft.command = None;
-                ctx.renderer.line(MessageStyle::Info, "Cleared status line command.")?;
+                s.renderer.line(MessageStyle::Info, "Cleared status line command.")?;
             }
             StatuslineSetupAction::EditRefreshInterval => {
                 let default_value = draft.refresh_interval_ms.to_string();
-                let Some(value) = prompt_statusline_input(
-                    &mut ctx,
-                    "Refresh interval",
-                    "Enter status line refresh interval in milliseconds.",
-                    "Refresh interval (ms)",
-                    &default_value,
-                    Some(default_value.clone()),
-                    false,
-                )
-                .await?
+                let Some(value) = s
+                    .ask_required_text(TextQuestion {
+                        title: "Refresh interval",
+                        question: "Enter status line refresh interval in milliseconds.",
+                        label: "Refresh interval (ms)",
+                        placeholder: &default_value,
+                        default: Some(default_value.clone()),
+                    })
+                    .await?
                 else {
                     continue;
                 };
@@ -177,16 +166,15 @@ pub(crate) async fn handle_start_statusline_setup(
             }
             StatuslineSetupAction::EditTimeout => {
                 let default_value = draft.command_timeout_ms.to_string();
-                let Some(value) = prompt_statusline_input(
-                    &mut ctx,
-                    "Command timeout",
-                    "Enter command timeout in milliseconds.",
-                    "Command timeout (ms)",
-                    &default_value,
-                    Some(default_value.clone()),
-                    false,
-                )
-                .await?
+                let Some(value) = s
+                    .ask_required_text(TextQuestion {
+                        title: "Command timeout",
+                        question: "Enter command timeout in milliseconds.",
+                        label: "Command timeout (ms)",
+                        placeholder: &default_value,
+                        default: Some(default_value.clone()),
+                    })
+                    .await?
                 else {
                     continue;
                 };
@@ -195,19 +183,19 @@ pub(crate) async fn handle_start_statusline_setup(
             StatuslineSetupAction::ScaffoldScript { replace_existing } => {
                 match scaffold_statusline_script(target, &script_path, replace_existing)? {
                     ScriptScaffoldResult::Created => {
-                        ctx.renderer.line(
+                        s.renderer.line(
                             MessageStyle::Info,
                             &format!("Created status line script at {}.", script_path.display()),
                         )?;
                     }
                     ScriptScaffoldResult::Replaced => {
-                        ctx.renderer.line(
+                        s.renderer.line(
                             MessageStyle::Info,
                             &format!("Replaced status line script at {}.", script_path.display()),
                         )?;
                     }
                     ScriptScaffoldResult::SkippedExisting => {
-                        ctx.renderer.line(
+                        s.renderer.line(
                             MessageStyle::Info,
                             "Script already exists. Choose \"Replace script template\" to overwrite it.",
                         )?;
@@ -221,8 +209,8 @@ pub(crate) async fn handle_start_statusline_setup(
     }
 }
 
-async fn select_statusline_target(ctx: &mut SlashCommandContext<'_>) -> Result<Option<StatuslineTargetMode>> {
-    ctx.handle.show_list_modal(
+async fn select_statusline_target(s: &mut Session<'_>) -> Result<Option<StatuslineTargetMode>> {
+    s.handle.show_list_modal(
         "Status line setup".to_string(),
         vec![
             "Choose where VT Code should persist status line changes.".to_string(),
@@ -234,7 +222,6 @@ async fn select_statusline_target(ctx: &mut SlashCommandContext<'_>) -> Result<O
                 title: "User config".to_string(),
                 subtitle: Some("Personal VT Code setup in your user config layer".to_string()),
                 badge: Some("User".to_string()),
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction("statusline:user".to_string())),
                 search_value: Some("statusline user home personal".to_string()),
                 ..Default::default()
@@ -243,7 +230,6 @@ async fn select_statusline_target(ctx: &mut SlashCommandContext<'_>) -> Result<O
                 title: "Workspace config".to_string(),
                 subtitle: Some("Repo-local setup in the current workspace".to_string()),
                 badge: Some("Workspace".to_string()),
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction("statusline:workspace".to_string())),
                 search_value: Some("statusline workspace repo local".to_string()),
                 ..Default::default()
@@ -253,7 +239,7 @@ async fn select_statusline_target(ctx: &mut SlashCommandContext<'_>) -> Result<O
         None,
     );
 
-    let Some(selection) = wait_for_list_modal_selection(ctx).await else {
+    let Some(selection) = wait_for_list_modal_selection(s).await else {
         return Ok(None);
     };
     let target = match selection {
@@ -262,7 +248,7 @@ async fn select_statusline_target(ctx: &mut SlashCommandContext<'_>) -> Result<O
             StatuslineTargetMode::Workspace
         }
         _ => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, "Unsupported status line setup selection.")?;
             return Ok(None);
         }

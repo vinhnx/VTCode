@@ -233,7 +233,7 @@ fn discovery_precedence_overrides_builtin_build_agent() {
     })
     .expect("discovered subagents");
 
-    let active = ActivePrimaryAgentState::from_discovery(&discovered);
+    let active = ActivePrimaryAgentState::from_specs(&discovered.effective);
 
     assert_eq!(active.active().identity.name, "build");
     assert_eq!(active.active().identity.source, SubagentSource::Cli);
@@ -805,21 +805,9 @@ fn test_spec(name: &str) -> SubagentSpec {
         color: Some("blue".to_string()),
         reasoning_effort: Some(ReasoningEffortLevel::High),
         permissions: AgentPermissionsConfig::new(PermissionDefault::Deny),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: vtcode_config::AgentMode::Primary,
-        max_turns: None,
-        nickname_candidates: Vec::new(),
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
-        aliases: Vec::new(),
         source: SubagentSource::ProjectVtcode,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: std::collections::BTreeMap::new(),
+        ..Default::default()
     }
 }
 

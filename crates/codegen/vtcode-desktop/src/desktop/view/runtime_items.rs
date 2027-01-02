@@ -340,8 +340,9 @@ impl DesktopView {
         self.configuration
             .as_ref()
             .and_then(|configuration| configuration.shared_ui.as_ref())
-            .map(|shared| vtcode_commons::ui_protocol::CommunicationStyle::parse(&shared.communication_style))
-            .unwrap_or_default()
+            .map_or_default(|shared| {
+                vtcode_commons::ui_protocol::CommunicationStyle::parse(&shared.communication_style)
+            })
             .resolve()
     }
 

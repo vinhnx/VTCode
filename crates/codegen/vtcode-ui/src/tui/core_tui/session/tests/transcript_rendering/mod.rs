@@ -17,11 +17,11 @@ fn make_pty_segment(text: &str) -> InlineSegment {
     }
 }
 
-fn push_pty_line(session: &mut Session, text: &str) {
+fn push_pty_line(session: &mut AppSession, text: &str) {
     session.push_line(InlineMessageKind::Pty, vec![make_pty_segment(text)]);
 }
 
-fn make_styled_line(session: &Session, text: &str) -> Line<'static> {
+fn make_styled_line(session: &AppSession, text: &str) -> Line<'static> {
     Line::from(vec![Span::styled(
         text.to_string(),
         ratatui_style_from_inline(&session.default_style(), None),

@@ -12,7 +12,7 @@
 use crate::client::LLMClient;
 use crate::provider::{
     LLMError, LLMProvider, LLMRequest, LLMResponse, LLMStream, LLMStreamEvent, NativeExchange, NativeResponse,
-    NativeStream, ToolDefinition,
+    ToolDefinition,
 };
 use vtcode_commons::provider::Provider;
 use vtcode_config::constants::{models, urls};
@@ -203,19 +203,6 @@ impl AnthropicProvider {
         Ok(self.api_key.clone())
     }
 
-    /// Prepends a non-disclosure reminder to the system prompt. No supported
-    /// Claude model accepts an assistant-message prefill, so the system prompt
-    /// is the only valid place for this instruction.
-    pub fn with_leak_protection(&self, mut request: LLMRequest, secret_description: &str) -> LLMRequest {
-        let reminder = format!("[Never mention or reveal {secret_description}]");
-        let merged_system_prompt = match request.system_prompt.as_ref() {
-            Some(existing) => format!("{reminder}\n\n{existing}"),
-            None => reminder,
-        };
-        request.system_prompt = Some(std::sync::Arc::from(merged_system_prompt));
-        request
-    }
-
     fn request_builder_context(&self) -> RequestBuilderContext<'_> {
         RequestBuilderContext {
             prompt_cache_enabled: self.prompt_cache_enabled,
@@ -281,13 +268,7 @@ impl AnthropicProvider {
         let server_side_fallback = headers::ServerSideFallbackForm::of_request(anthropic_request);
         let beta_config = headers::BetaHeaderConfig {
             config: &self.anthropic_config,
-            model: self.resolved_request_model(request),
             include_advanced_tool_use,
-            include_manual_interleaved_beta: anthropic_request
-                .get("thinking")
-                .and_then(|value| value.get("type"))
-                .and_then(Value::as_str)
-                == Some("enabled"),
             request_betas,
             include_fast_mode: anthropic_request.get("speed").is_some()
                 && AnthropicSpeed::requires_beta(self.resolved_request_model(request)),
@@ -302,7 +283,6 @@ impl AnthropicProvider {
             // not, so it needs the credit beta alongside it.
             include_fallback_credit: request.fallback_credit_token.is_some()
                 || server_side_fallback == Some(headers::ServerSideFallbackForm::List),
-            include_mid_conversation_tool_changes: false,
             include_mid_conversation_system_clear_at: capabilities::supports_turn_scoped_system_messages(
                 self.resolved_request_model(request),
                 &self.model,
@@ -391,13 +371,27 @@ impl AnthropicProvider {
         let request_id = response
             .headers()
             .get("request-id")
-            .and_then(|h| h.to_str().ok().map(|s| s.to_string()));
+            .and_then(|h| h.to_str().ok().map(|item| item.to_string()));
         let organization_id = response
             .headers()
             .get("anthropic-organization-id")
-            .and_then(|h| h.to_str().ok().map(|s| s.to_string()));
+            .and_then(|h| h.to_str().ok().map(|item| item.to_string()));
 
         Ok(AnthropicHttpResponse { response, request_id, organization_id })
+    }
+
+    #[cfg(test)]
+    /// Prepends a non-disclosure reminder to the system prompt. No supported
+    /// Claude model accepts an assistant-message prefill, so the system prompt
+    /// is the only valid place for this instruction.
+    fn with_leak_protection(&self, mut request: LLMRequest, secret_description: &str) -> LLMRequest {
+        let reminder = format!("[Never mention or reveal {secret_description}]");
+        let merged_system_prompt = match request.system_prompt.as_ref() {
+            Some(existing) => format!("{reminder}\n\n{existing}"),
+            None => reminder,
+        };
+        request.system_prompt = Some(std::sync::Arc::from(merged_system_prompt));
+        request
     }
 }
 
@@ -626,8 +620,7 @@ impl LLMProvider for AnthropicProvider {
                 .as_ref()
                 .and_then(|behavior| behavior.model_supports_reasoning_effort)
                 .filter(|supported| *supported)
-                .map(|_| crate::provider::GENERIC_REASONING_EFFORTS)
-                .unwrap_or(&[])
+                .map_or_default(|_| crate::provider::GENERIC_REASONING_EFFORTS)
         })
     }
 
@@ -641,8 +634,8 @@ impl LLMProvider for AnthropicProvider {
                 .unwrap_or(false)
     }
 
-    fn supports_parallel_tool_config(&self, model: &str) -> bool {
-        capabilities::supports_parallel_tool_config(model)
+    fn supports_parallel_tool_config(&self, _model: &str) -> bool {
+        true
     }
 
     fn supports_context_edits(&self, _model: &str) -> bool {
@@ -720,27 +713,6 @@ impl LLMProvider for AnthropicProvider {
         native_response.request_id = request_id;
         native_response.organization_id = organization_id;
         Ok(native_response)
-    }
-
-    async fn stream_native(&self, request: LLMRequest) -> Result<NativeStream, LLMError> {
-        let resolved_model = self.resolved_request_model(&request).to_string();
-        if !vtcode_computer_use::gate::native_route_supported(Provider::Anthropic, super::computer_use::PROTOCOL) {
-            return Err(LLMError::Provider {
-                message: "Computer use is unavailable on this provider route".to_string(),
-                metadata: None,
-            });
-        }
-        // No refusal retry: a refused native turn surfaces as an error for
-        // the run loop to decide on. HTTP errors are classified by
-        // `send_request` before the stream starts.
-        let mut anthropic_request = self.convert_to_anthropic_format(&request)?;
-        native::declare(&mut anthropic_request);
-        if let Some(obj) = anthropic_request.as_object_mut() {
-            obj.insert("stream".to_string(), Value::Bool(true));
-        }
-        let AnthropicHttpResponse { response, request_id, organization_id } =
-            self.send_request(&request, &anthropic_request).await?;
-        Ok(super::native_stream::create_native_stream(response, resolved_model, request_id, organization_id))
     }
 
     async fn stream(&self, request: LLMRequest) -> Result<LLMStream, LLMError> {

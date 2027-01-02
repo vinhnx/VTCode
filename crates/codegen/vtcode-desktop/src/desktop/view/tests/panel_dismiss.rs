@@ -98,10 +98,7 @@ fn close_press_unwinds_one_layer_and_theme_draft_holds_for_the_prompt(cx: &mut T
                     group_description: None,
                     editable: true,
                 }],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
+                ..Default::default()
             }));
     });
     cx.update_window(window, |_, window, cx| {
@@ -170,10 +167,7 @@ fn enum_editor_selection_dirt_holds_for_the_prompt(cx: &mut TestAppContext) {
                     group_description: None,
                     editable: true,
                 }],
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
+                ..Default::default()
             }));
     });
     cx.update_window(window, |_, window, cx| {

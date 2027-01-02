@@ -19,7 +19,7 @@ use vtcode_memory::{GoalPauseReason, GoalTracker};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::InlineListSelection;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 
 /// Shareable handle to the session's loop-lived goal tracker.
 pub(crate) type SharedGoalTracker = Arc<Mutex<GoalTracker>>;
@@ -90,11 +90,7 @@ pub(crate) struct GoalCommandEffect {
 }
 
 /// Apply a parsed `/goal` command to the tracker.
-pub(crate) fn apply_goal_command(
-    tracker: &mut GoalTracker,
-    command: &GoalSlashCommand,
-    session_tokens: i64,
-) -> GoalCommandEffect {
+fn apply_goal_command(tracker: &mut GoalTracker, command: &GoalSlashCommand, session_tokens: i64) -> GoalCommandEffect {
     tracker.record_token_observation(session_tokens);
     match command {
         GoalSlashCommand::Status => status_effect(Vec::new(), tracker, false),
@@ -124,7 +120,7 @@ pub(crate) fn apply_goal_command(
             } else if !tracker.has_goal() {
                 effect(no_goal_lines(), false)
             } else {
-                let status = tracker.status().map(|s| s.display_name()).unwrap_or("unknown");
+                let status = tracker.status().map_or("unknown", |s| s.display_name());
                 effect(vec![(MessageStyle::Info, format!("Goal is already {status}."))], false)
             }
         }
@@ -140,7 +136,7 @@ pub(crate) fn apply_goal_command(
             } else if !tracker.has_goal() {
                 effect(no_goal_lines(), false)
             } else {
-                match tracker.status().map(|s| s.display_name()) {
+                match tracker.status().map(vtcode_memory::GoalStatus::display_name) {
                     Some("Active") => effect(vec![(MessageStyle::Info, "Goal is already active.".to_string())], false),
                     Some("Complete") => {
                         effect(vec![(MessageStyle::Info, "Goal is already complete.".to_string())], false)
@@ -293,28 +289,18 @@ fn budget_lines(tracker: &GoalTracker) -> Vec<(MessageStyle, String)> {
 /// Ask the user before discarding a goal that is still being pursued.
 ///
 /// Mirrors `confirm_delete_agent`: a two-option list modal with Cancel
-/// preselected, so Enter and Escape both preserve the current goal. When no
-/// selection UI is available (headless), this fails closed.
-async fn confirm_goal_replacement(ctx: &mut SlashCommandContext<'_>, command: &GoalSlashCommand) -> Result<bool> {
-    if !super::ui::ensure_selection_ui_available(ctx, "replace an unfinished goal")? {
-        return Ok(false);
-    }
-    // The desktop service runs the shared runloop without inline UI. Parking
-    // a modal there would wedge the turn waiting for a selection nobody can
-    // make, so fail closed with a text path to the same outcome.
-    if !ctx.renderer.supports_inline_ui() {
-        ctx.renderer.line(
-            MessageStyle::Info,
-            "Replacing an unfinished goal needs inline UI confirmation; run `/goal clear` first, then set the new goal.",
-        )?;
+/// preselected, so Enter and Escape both preserve the current goal. It fails
+/// closed while another picker is open.
+async fn confirm_goal_replacement(s: &mut Session<'_>, command: &GoalSlashCommand) -> Result<bool> {
+    if !super::ui::ensure_selection_ui_available(s, "replace an unfinished goal")? {
         return Ok(false);
     }
     let current = {
-        let tracker = ctx.goal_tracker.lock().await;
+        let tracker = s.goal_tracker.lock().await;
         tracker.objective().unwrap_or("(no objective)").to_string()
     };
-    present_goal_replacement_modal(ctx.handle, &current, command)?;
-    let Some(selection) = super::ui::wait_for_list_modal_selection(ctx).await else {
+    present_goal_replacement_modal(&s.handle, &current, command);
+    let Some(selection) = super::ui::wait_for_list_modal_selection(s).await else {
         return Ok(false);
     };
     Ok(matches!(selection, InlineListSelection::ConfigAction(action) if action == GOAL_CONFIRM_REPLACE_ACTION))
@@ -325,9 +311,9 @@ pub(crate) fn present_goal_replacement_modal(
     handle: &vtcode_ui::tui::app::InlineHandle,
     current: &str,
     command: &GoalSlashCommand,
-) -> Result<()> {
+) {
     let GoalSlashCommand::Set { objective } = command else {
-        return Ok(());
+        return;
     };
     handle.show_list_modal(
         "Replace unfinished goal?".to_string(),
@@ -357,21 +343,17 @@ pub(crate) fn present_goal_replacement_modal(
         Some(InlineListSelection::ConfigAction(GOAL_CANCEL_REPLACE_ACTION.to_string())),
         None,
     );
-    Ok(())
 }
 
 /// Execute `/goal`: confirm a replacement when needed, then lock the shared
 /// tracker, apply, persist, emit, and render.
-pub(crate) async fn handle_goal_command(
-    mut ctx: SlashCommandContext<'_>,
-    command: GoalSlashCommand,
-) -> Result<SlashCommandControl> {
+pub(crate) async fn handle_goal_command(s: &mut Session<'_>, command: GoalSlashCommand) -> Result<SlashCommandControl> {
     let needs_confirmation = {
-        let tracker = ctx.goal_tracker.lock().await;
+        let tracker = s.goal_tracker.lock().await;
         matches!(command, GoalSlashCommand::Set { .. }) && goal_replacement_needs_confirmation(&tracker)
     };
-    let consent = if needs_confirmation && !confirm_goal_replacement(&mut ctx, &command).await? {
-        ctx.renderer.line(MessageStyle::Info, "Goal unchanged.")?;
+    let consent = if needs_confirmation && !confirm_goal_replacement(s, &command).await? {
+        s.renderer.line(MessageStyle::Info, "Goal unchanged.")?;
         return Ok(SlashCommandControl::Continue);
     } else if needs_confirmation {
         GoalOverrideConsent::Confirmed
@@ -381,30 +363,30 @@ pub(crate) async fn handle_goal_command(
 
     // Sample usage after any confirmation wait so tokens produced while the
     // prompt was open are still charged to the goal being replaced.
-    let session_tokens = ctx.session_stats.total_tokens_i64();
-    let mut tracker = ctx.goal_tracker.lock().await;
+    let session_tokens = s.session_stats.total_tokens_i64();
+    let mut tracker = s.goal_tracker.lock().await;
     let effect = match commit_goal_command(&mut tracker, &command, session_tokens, consent) {
         Ok(effect) => effect,
         Err(err) => {
             drop(tracker);
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, &format!("Could not apply goal: {err:#}"))?;
             return Ok(SlashCommandControl::Continue);
         }
     };
     let mut extra = Vec::new();
     if effect.mutated {
-        if let Some(emitter) = ctx.harness_emitter
+        if let Some(emitter) = s.harness_emitter.as_ref()
             && let Err(err) = emitter.emit(tracker.to_goal_updated_event())
         {
             extra.push((MessageStyle::Error, format!("Could not emit goal event: {err:#}")));
         }
     }
     let toggles_panel = matches!(command, GoalSlashCommand::Status);
-    let lines = present_goal_status(&tracker, toggles_panel, effect.lines, effect.status, ctx.renderer, ctx.handle);
+    let lines = present_goal_status(&tracker, toggles_panel, effect.lines, effect.status, &s.handle);
     drop(tracker);
     for (style, line) in lines.into_iter().chain(extra) {
-        ctx.renderer.line(style, &line)?;
+        s.renderer.line(style, &line)?;
     }
     if let Some(prompt) = effect.submit {
         return Ok(SlashCommandControl::SubmitPrompt(prompt));
@@ -421,7 +403,7 @@ const SESSION_END_PAUSE_MESSAGE: &str = "Session ended; resume to continue.";
 /// observation (or restore, at session start) handles the goal later. The
 /// token cursor is recorded while the goal is still Active so usage already
 /// produced by the interrupted turn is charged before the timer freezes.
-pub(crate) fn pause_goal_for_stop(
+fn pause_goal_for_stop(
     tracker: &SharedGoalTracker,
     session_tokens: i64,
     emitter: Option<&HarnessEventEmitter>,

@@ -8,7 +8,7 @@ pub(crate) static TUI_INITIALIZED: AtomicBool = AtomicBool::new(false);
 /// (raw mode, alternate screen, bracketed paste, ...). The canonical restore
 /// path only emits restore sequences when this is set, so error reports for
 /// runs that never touched the terminal stay clean.
-pub(crate) static TERMINAL_MODIFIED: AtomicBool = AtomicBool::new(false);
+static TERMINAL_MODIFIED: AtomicBool = AtomicBool::new(false);
 pub(crate) static KEYBOARD_ENHANCEMENTS_PUSHED: AtomicBool = AtomicBool::new(false);
 /// Whether the TUI enabled Contour color-scheme change reports (`CSI ? 2031 h`).
 ///
@@ -26,7 +26,7 @@ pub(crate) static VISIBILITY_REPORTS_ENABLED: AtomicBool = AtomicBool::new(false
 /// restore path knows whether it must clear the main screen explicitly
 /// (inline sessions draw directly on it) or whether leaving the alternate
 /// screen already restores it.
-pub(crate) static ALTERNATE_SCREEN_ACTIVE: AtomicBool = AtomicBool::new(false);
+static ALTERNATE_SCREEN_ACTIVE: AtomicBool = AtomicBool::new(false);
 pub(crate) static RESTORE_DONE: AtomicBool = AtomicBool::new(false);
 /// One-shot claim for the cooked-mode (raw-mode) transition.
 ///
@@ -45,12 +45,12 @@ pub(crate) static RAW_MODE_RESTORE_DONE: AtomicBool = AtomicBool::new(false);
 static ITERM2_PROFILE_TO_RESTORE: Mutex<Option<String>> = Mutex::new(None);
 static TERMINAL_OPERATION_LOCK: Mutex<()> = Mutex::new(());
 static DEBUG_MODE: AtomicBool = AtomicBool::new(cfg!(debug_assertions));
-pub(crate) static COLOR_EYRE_ENABLED: AtomicBool = AtomicBool::new(cfg!(debug_assertions));
+static COLOR_EYRE_ENABLED: AtomicBool = AtomicBool::new(cfg!(debug_assertions));
 static SHOW_DIAGNOSTICS: AtomicBool = AtomicBool::new(false);
-pub(crate) static COLOR_EYRE_SETUP_ONCE: Once = Once::new();
+static COLOR_EYRE_SETUP_ONCE: Once = Once::new();
 #[cfg(debug_assertions)]
 pub(crate) static COLOR_EYRE_PANIC_HOOK: OnceLock<color_eyre::config::PanicHook> = OnceLock::new();
-pub(crate) static APP_METADATA: OnceLock<AppMetadata> = OnceLock::new();
+static APP_METADATA: OnceLock<AppMetadata> = OnceLock::new();
 
 #[derive(Clone, Debug)]
 pub(crate) struct AppMetadata {
@@ -142,16 +142,16 @@ pub(crate) fn is_terminal_modified() -> bool {
     TERMINAL_MODIFIED.load(Ordering::SeqCst)
 }
 
-pub(crate) fn mark_keyboard_enhancements_pushed(pushed: bool) {
-    KEYBOARD_ENHANCEMENTS_PUSHED.store(pushed, Ordering::SeqCst);
+pub(crate) fn mark_keyboard_enhancements_pushed() {
+    KEYBOARD_ENHANCEMENTS_PUSHED.store(true, Ordering::SeqCst);
 }
 
-pub(crate) fn mark_color_scheme_reports_enabled(enabled: bool) {
-    COLOR_SCHEME_REPORTS_ENABLED.store(enabled, Ordering::SeqCst);
+pub(crate) fn mark_color_scheme_reports_enabled() {
+    COLOR_SCHEME_REPORTS_ENABLED.store(true, Ordering::SeqCst);
 }
 
-pub(crate) fn mark_visibility_reports_enabled(enabled: bool) {
-    VISIBILITY_REPORTS_ENABLED.store(enabled, Ordering::SeqCst);
+pub(crate) fn mark_visibility_reports_enabled() {
+    VISIBILITY_REPORTS_ENABLED.store(true, Ordering::SeqCst);
 }
 
 pub(crate) fn mark_alternate_screen_active(active: bool) {

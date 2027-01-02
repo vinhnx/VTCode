@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn tool_followed_by_agent_has_section_divider() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Tool, vec![make_segment("• Ran cargo check")]);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("synthesis of the check")]);
 
@@ -23,7 +23,7 @@ fn tool_followed_by_agent_has_section_divider() {
 }
 #[test]
 fn pty_followed_by_agent_has_section_divider() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     push_pty_line(&mut session, "• Ran git status");
     push_pty_line(&mut session, "M src/main.rs");
     session.push_line(InlineMessageKind::Agent, vec![make_segment("working tree is dirty")]);
@@ -37,7 +37,7 @@ fn pty_followed_by_agent_has_section_divider() {
 }
 #[test]
 fn info_summary_followed_by_agent_has_section_divider() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Tool, vec![make_segment("• Search code")]);
     session.push_line(InlineMessageKind::Info, vec![make_segment("  └ Path: src/")]);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("found the loop")]);
@@ -50,7 +50,7 @@ fn info_summary_followed_by_agent_has_section_divider() {
 #[test]
 fn agent_separates_from_tool_and_pty_blocks() {
     for kind in [InlineMessageKind::Tool, InlineMessageKind::Pty] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         session.push_line(InlineMessageKind::Agent, vec![make_segment("lead-in prose")]);
         let header = if kind == InlineMessageKind::Tool {
             "• Ran cargo check"
@@ -76,7 +76,7 @@ fn agent_separates_from_tool_and_pty_blocks() {
 }
 #[test]
 fn agent_prose_separates_from_work_log_with_rule_section_break() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("Links all resolve.")]);
     session.push_line(InlineMessageKind::Info, vec![make_segment("• Ran 5 commands")]);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("The provider list is richer.")]);
@@ -103,7 +103,7 @@ fn agent_prose_separates_from_work_log_with_rule_section_break() {
 }
 #[test]
 fn agent_followed_by_agent_has_no_section_divider() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("first paragraph")]);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("second paragraph")]);
 
@@ -113,7 +113,7 @@ fn agent_followed_by_agent_has_no_section_divider() {
 }
 #[test]
 fn empty_agent_after_tool_has_no_section_divider() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Tool, vec![make_segment("• Ran cargo check")]);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("   ")]);
 
@@ -123,7 +123,7 @@ fn empty_agent_after_tool_has_no_section_divider() {
 }
 #[test]
 fn policy_followed_by_agent_has_no_section_divider() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Policy, vec![make_segment("thinking aloud")]);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("the answer")]);
 
@@ -133,7 +133,7 @@ fn policy_followed_by_agent_has_no_section_divider() {
 }
 #[test]
 fn user_followed_by_agent_has_no_section_divider() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::User, vec![make_segment("run the check")]);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("on it")]);
 
@@ -161,7 +161,7 @@ fn section_divider_uses_muted_dim_style() {
         primary: Some(AnsiColorEnum::Rgb(RgbColor(0x12, 0x34, 0x56))),
         ..Default::default()
     };
-    let mut session = Session::new(theme, None, VIEW_ROWS);
+    let mut session = AppSession::new(theme, None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Tool, vec![make_segment("• Ran cargo check")]);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("synthesis")]);
 

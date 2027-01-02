@@ -197,16 +197,16 @@ impl StepFunProvider {
                         .unwrap_or("")
                         .to_string();
                     let name = item.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-                    let arguments = item
-                        .get("arguments")
-                        .map(|value| {
+                    let arguments = item.get("arguments").map_or_else(
+                        || "{}".to_string(),
+                        |value| {
                             if value.is_string() {
                                 value.as_str().unwrap_or("{}").to_string()
                             } else {
                                 value.to_string()
                             }
-                        })
-                        .unwrap_or_else(|| "{}".to_string());
+                        },
+                    );
                     tool_calls.push(crate::provider::ToolCall::function(call_id, name, arguments));
                 }
                 "reasoning" => {
@@ -231,13 +231,13 @@ impl StepFunProvider {
             }
         }
 
-        let finish_reason = if !tool_calls.is_empty() {
-            FinishReason::ToolCalls
-        } else {
+        let finish_reason = if tool_calls.is_empty() {
             match status {
                 "incomplete" => FinishReason::Length,
                 _ => FinishReason::Stop,
             }
+        } else {
+            FinishReason::ToolCalls
         };
 
         let usage = response_json.get("usage").map(|usage_value| Usage {
@@ -272,11 +272,9 @@ impl StepFunProvider {
             usage,
             finish_reason,
             reasoning: (!reasoning.is_empty()).then_some(reasoning),
-            reasoning_details: None,
             tool_references,
             request_id: response_json.get("id").and_then(Value::as_str).map(ToOwned::to_owned),
-            organization_id: None,
-            compaction: None,
+            ..Default::default()
         })
     }
 }

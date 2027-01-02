@@ -420,7 +420,7 @@ fn reverse_op_state(path: &str, op: &UndoFileOp, state: Option<String>) -> Resul
             let Some(current) = state else {
                 return Err(format!("{path} was deleted since the turn; undo is unavailable"));
             };
-            let added: String = op.hunks.iter().map(|hunk| hunk.new_side_text()).collect();
+            let added: String = op.hunks.iter().map(DiffHunk::new_side_text).collect();
             if current != added {
                 return Err(format!("{path} changed since the turn; undo is unavailable"));
             }
@@ -430,7 +430,7 @@ fn reverse_op_state(path: &str, op: &UndoFileOp, state: Option<String>) -> Resul
             if state.is_some() {
                 return Err(format!("{path} changed since the turn; undo is unavailable"));
             }
-            let restored: String = op.hunks.iter().map(|hunk| hunk.old_side_text()).collect();
+            let restored: String = op.hunks.iter().map(DiffHunk::old_side_text).collect();
             Ok(Some(restored))
         }
     }
@@ -579,8 +579,7 @@ async fn atomic_write_file(absolute: &Path, content: &str) -> Result<(), String>
 fn undo_temp_path(absolute: &Path) -> PathBuf {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_nanos())
-        .unwrap_or(0);
+        .map_or(0, |elapsed| elapsed.as_nanos());
     let mut temp: OsString = absolute.as_os_str().to_owned();
     temp.push(format!(".vtcode-undo-{}-{nanos}.tmp", std::process::id()));
     PathBuf::from(temp)

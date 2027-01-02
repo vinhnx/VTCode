@@ -43,19 +43,19 @@ pub(super) struct OllamaTagsResponse {
 pub(super) struct OllamaTag {
     pub(super) name: Option<String>,
     pub(super) model: Option<String>,
-    pub(super) modified_at: Option<String>,
-    pub(super) size: Option<u64>,
-    pub(super) digest: Option<String>,
-    pub(super) details: Option<OllamaModelDetails>,
+    modified_at: Option<String>,
+    size: Option<u64>,
+    digest: Option<String>,
+    details: Option<OllamaModelDetails>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 pub(super) struct OllamaModelDetails {
-    pub(super) format: Option<String>,
-    pub(super) family: Option<String>,
-    pub(super) families: Option<Vec<String>>,
-    pub(super) parameter_size: Option<String>,
-    pub(super) quantization_level: Option<String>,
+    format: Option<String>,
+    family: Option<String>,
+    families: Option<Vec<String>>,
+    parameter_size: Option<String>,
+    quantization_level: Option<String>,
 }
 
 pub(super) fn ollama_model_name_from_fields<'a>(name: Option<&'a str>, model: Option<&'a str>) -> Option<&'a str> {

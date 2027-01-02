@@ -11,7 +11,7 @@ async fn incorrect_generated_assertion_requires_explicit_correction_and_fresh_ex
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         ctx.tool_registry.allow_all_tools().await.unwrap();
         let mut commands = ctx.tool_registry.commands_config();
         commands.allow_list.push("rg".into());
@@ -32,7 +32,7 @@ async fn incorrect_generated_assertion_requires_explicit_correction_and_fresh_ex
     )
     .await;
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(ctx.tool_registry.completion_verification_pending());
         assert!(!ctx.tool_registry.completion_verifier_passed(wrong));
         assert!(ctx.tool_registry.unverified_completion_reason().contains(wrong));
@@ -53,7 +53,7 @@ async fn incorrect_generated_assertion_requires_explicit_correction_and_fresh_ex
     )
     .await;
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(ctx.tool_registry.completion_verification_pending());
         assert!(ctx.tool_registry.unverified_completion_reason().contains(corrected));
     }
@@ -65,19 +65,11 @@ async fn incorrect_generated_assertion_requires_explicit_correction_and_fresh_ex
         &serde_json::json!({"cmd":corrected}).to_string(),
     )
     .await;
-    assert!(
-        !backing
-            .turn_processing_context()
-            .tool_registry
-            .completion_verification_pending()
-    );
+    assert!(!backing.turn_context().tool_registry.completion_verification_pending());
     assert_eq!(std::fs::read_to_string(&readme).unwrap(), content);
     // The corrected assertion must still reject the missing-count boundary.
     std::fs::write(&readme, "<summary>View all contributors</summary>\n").unwrap();
-    backing
-        .turn_processing_context()
-        .tool_registry
-        .restore_completion_verification_debt();
+    backing.turn_context().tool_registry.restore_completion_verification_debt();
     drive_model_tool_call(
         &mut backing,
         &mut tracker,
@@ -86,12 +78,7 @@ async fn incorrect_generated_assertion_requires_explicit_correction_and_fresh_ex
         &serde_json::json!({"cmd":corrected}).to_string(),
     )
     .await;
-    assert!(
-        backing
-            .turn_processing_context()
-            .tool_registry
-            .completion_verification_pending()
-    );
+    assert!(backing.turn_context().tool_registry.completion_verification_pending());
 }
 #[tokio::test]
 async fn piped_verifier_executes_standalone_with_truthful_status() {
@@ -105,10 +92,7 @@ async fn piped_verifier_executes_standalone_with_truthful_status() {
     repeated_tool_attempts.consecutive_mutations =
         crate::agent::runloop::unified::turn::tool_outcomes::helpers::BLIND_EDITING_THRESHOLD;
     repeated_tool_attempts.mark_verification_pending();
-    backing
-        .turn_processing_context()
-        .tool_registry
-        .restore_completion_verification_debt();
+    backing.turn_context().tool_registry.restore_completion_verification_debt();
     assert!(repeated_tool_attempts.verification_is_pending());
     let mut turn_modified_files = BTreeSet::new();
 
@@ -137,10 +121,7 @@ async fn piped_verifier_failure_surfaces_instead_of_tail_success() {
     repeated_tool_attempts.consecutive_mutations =
         crate::agent::runloop::unified::turn::tool_outcomes::helpers::BLIND_EDITING_THRESHOLD;
     repeated_tool_attempts.mark_verification_pending();
-    backing
-        .turn_processing_context()
-        .tool_registry
-        .restore_completion_verification_debt();
+    backing.turn_context().tool_registry.restore_completion_verification_debt();
     let mut turn_modified_files = BTreeSet::new();
 
     drive_model_tool_call(
@@ -186,13 +167,10 @@ async fn completion_claim_jumps_straight_to_harness_verification() {
     repeated_tool_attempts.consecutive_mutations =
         crate::agent::runloop::unified::turn::tool_outcomes::helpers::BLIND_EDITING_THRESHOLD;
     repeated_tool_attempts.mark_verification_pending();
-    backing
-        .turn_processing_context()
-        .tool_registry
-        .restore_completion_verification_debt();
+    backing.turn_context().tool_registry.restore_completion_verification_debt();
     let mut turn_modified_files = BTreeSet::new();
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let outcome = handle_turn_processing_result(HandleTurnProcessingResultParams {
         ctx: &mut ctx,
         processing_result: TurnProcessingResult::TextResponse {
@@ -230,10 +208,7 @@ async fn harness_auto_execute_disabled_falls_back_to_block() {
     repeated_tool_attempts.consecutive_mutations =
         crate::agent::runloop::unified::turn::tool_outcomes::helpers::BLIND_EDITING_THRESHOLD;
     repeated_tool_attempts.mark_verification_pending();
-    backing
-        .turn_processing_context()
-        .tool_registry
-        .restore_completion_verification_debt();
+    backing.turn_context().tool_registry.restore_completion_verification_debt();
     let mut turn_modified_files = BTreeSet::new();
 
     let outcome = drive_pending_texts(&mut backing, &mut repeated_tool_attempts, &mut turn_modified_files, 6).await;
@@ -249,7 +224,7 @@ async fn harness_auto_verification_escalated_suite_blocks_without_executing() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_verification_override_for_test("rustc --version");
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         for _ in 0..3 {
             ctx.session_stats
                 .record_verification_auto_failure("rustc --version".to_string(), "boom");
@@ -260,10 +235,7 @@ async fn harness_auto_verification_escalated_suite_blocks_without_executing() {
     repeated_tool_attempts.consecutive_mutations =
         crate::agent::runloop::unified::turn::tool_outcomes::helpers::BLIND_EDITING_THRESHOLD;
     repeated_tool_attempts.mark_verification_pending();
-    backing
-        .turn_processing_context()
-        .tool_registry
-        .restore_completion_verification_debt();
+    backing.turn_context().tool_registry.restore_completion_verification_debt();
     let mut turn_modified_files = BTreeSet::new();
 
     let outcome = drive_pending_texts(&mut backing, &mut repeated_tool_attempts, &mut turn_modified_files, 6).await;

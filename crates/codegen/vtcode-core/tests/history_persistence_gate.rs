@@ -38,10 +38,6 @@ async fn history_persistence_none_disables_history_file_writes() {
     apply_session_history_config_from_vtcode(&config_with_persistence(HistoryPersistence::None));
     assert!(!history_persistence_enabled());
 
-    let mut manager = HistoryFileManager::new(temp.path(), "gate_session_sync");
-    let sync_result = manager.write_history_sync(&sample_messages(), 1, "test", &[], &[]);
-    assert!(sync_result.is_err(), "sync write must fail when persistence is none");
-
     let mut manager = HistoryFileManager::new(temp.path(), "gate_session_async");
     let async_result = manager.write_history(&sample_messages(), 1, "test", &[], &[]).await;
     assert!(async_result.is_err(), "async write must fail when persistence is none");
@@ -55,6 +51,6 @@ async fn history_persistence_none_disables_history_file_writes() {
     assert!(history_persistence_enabled());
 
     let mut manager = HistoryFileManager::new(temp.path(), "gate_session_restored");
-    let restored = manager.write_history_sync(&sample_messages(), 1, "test", &[], &[]);
+    let restored = manager.write_history(&sample_messages(), 1, "test", &[], &[]).await;
     assert!(restored.is_ok(), "writes resume once persistence is re-enabled");
 }

@@ -19,9 +19,8 @@ mod verifier;
 pub(crate) use verifier::pipefail_verifier_pipeline;
 pub use verifier::{
     GENERIC_VERIFIER_DESCRIPTION, VERIFIER_SHELL_FORM_NOTE, default_verifier_for_workspace,
-    rewrite_truncation_only_verifier, shell_command_contains_verifier, shell_command_is_admitted_verification_attempt,
-    shell_command_is_output_search, shell_command_is_standalone_grep_search, verification_recovery_directive,
-    verifier_reference,
+    shell_command_contains_verifier, shell_command_is_admitted_verification_attempt, shell_command_is_output_search,
+    shell_command_is_standalone_grep_search, verification_recovery_directive, verifier_reference,
 };
 use verifier::{
     contains_verification_invocation, has_logical_sequencing, is_verification_invocation, rewrite_verifier_pipeline,

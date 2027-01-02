@@ -33,37 +33,37 @@ pub struct PromptContext {
 #[derive(Debug, Clone)]
 pub struct UserPreferences {
     /// Preferred programming languages
-    pub preferred_languages: Vec<String>,
+    pub(crate) preferred_languages: Vec<String>,
     /// Coding style preferences
-    pub coding_style: Option<String>,
+    pub(crate) coding_style: Option<String>,
     /// Framework preferences
-    pub preferred_frameworks: Vec<String>,
+    pub(crate) preferred_frameworks: Vec<String>,
 }
 
 impl PromptContext {
     /// Add detected language
-    pub fn add_language(&mut self, language: String) {
+    pub(crate) fn add_language(&mut self, language: String) {
         if !self.languages.contains(&language) {
             self.languages.push(language);
         }
     }
 
     /// Add available tool
-    pub fn add_tool(&mut self, tool: String) {
+    pub(crate) fn add_tool(&mut self, tool: String) {
         if !self.available_tools.contains(&tool) {
             self.available_tools.push(tool);
         }
     }
 
     /// Add available skill
-    pub fn add_skill(&mut self, name: String, description: String) {
+    pub(crate) fn add_skill(&mut self, name: String, description: String) {
         if !self.available_skills.iter().any(|(n, _)| n == &name) {
             self.available_skills.push((name, description));
         }
     }
 
     /// Add available skill metadata
-    pub fn add_skill_metadata(&mut self, metadata: SkillMetadata) {
+    pub(crate) fn add_skill_metadata(&mut self, metadata: SkillMetadata) {
         self.add_skill(metadata.name.clone(), metadata.description.clone());
         if !self.available_skill_metadata.iter().any(|skill| skill.name == metadata.name) {
             self.available_skill_metadata.push(metadata);
@@ -71,14 +71,14 @@ impl PromptContext {
     }
 
     /// Add multiple skill metadata entries
-    pub fn add_skill_metadata_entries(&mut self, skills: Vec<SkillMetadata>) {
+    pub(crate) fn add_skill_metadata_entries(&mut self, skills: Vec<SkillMetadata>) {
         for skill in skills {
             self.add_skill_metadata(skill);
         }
     }
 
     /// Infer capability level from available tools
-    pub fn infer_capability_level(&mut self) {
+    pub(crate) fn infer_capability_level(&mut self) {
         self.capability_level = Some(crate::prompts::guidelines::infer_capability_level(&self.available_tools));
     }
 
@@ -97,7 +97,7 @@ impl PromptContext {
     /// The synchronous API remains available for callers outside an async
     /// runtime; active agent setup should use this method because lightweight
     /// discovery still traverses workspace and home-directory files.
-    pub async fn load_available_skills_async(&mut self) {
+    pub(crate) async fn load_available_skills_async(&mut self) {
         let Some(workspace) = self.workspace.clone() else {
             return;
         };
@@ -112,7 +112,7 @@ impl PromptContext {
         }
     }
 
-    pub fn replace_available_skills_with_named(&mut self, names: &[String]) {
+    pub(crate) fn replace_available_skills_with_named(&mut self, names: &[String]) {
         let home_dir = default_codex_home_dir();
         self.replace_available_skills_with_named_and_home_dir(names, home_dir.as_deref());
     }

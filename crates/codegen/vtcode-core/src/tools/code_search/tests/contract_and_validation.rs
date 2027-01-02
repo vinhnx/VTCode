@@ -170,8 +170,7 @@ fn complete_stream_does_not_override_explicitly_incomplete_inventory() {
         requested_is_file: false,
         allowed_files: HashSet::from([canonical_source.clone()]),
     };
-    let inventories =
-        HashMap::from([(canonical_source, DeclarationInventory { complete: false, exact_name_ranges: Vec::new() })]);
+    let inventories = HashMap::from([(canonical_source, DeclarationInventory::default())]);
 
     assert!(!scope::has_complete_supported_inventory(&scope, &[CodeLanguage::Rust], true, &inventories,));
 }

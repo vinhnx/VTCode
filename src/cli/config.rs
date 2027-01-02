@@ -30,13 +30,13 @@ pub async fn handle_config_command(
             true, // use home directory
         )?;
 
-        if !created_files.is_empty() {
+        if created_files.is_empty() {
+            println!("Configuration files already exist in user home directory");
+        } else {
             println!("Configuration files created in user home directory:");
             for file in created_files {
                 println!("  - {file}");
             }
-        } else {
-            println!("Configuration files already exist in user home directory");
         }
     } else if let Some(output_path) = output {
         println!("Output path: {}", output_path.display());

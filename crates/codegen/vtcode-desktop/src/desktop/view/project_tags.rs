@@ -146,7 +146,7 @@ fn tag_picker_content(
                     .w_full()
                     .justify_start()
                     .on_click(move |_, _, cx| {
-                        let _updated = clear_weak.update(cx, |view, cx| view.clear_tag_filter(cx));
+                        let _updated = clear_weak.update(cx, DesktopView::clear_tag_filter);
                     }),
             );
         }

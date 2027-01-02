@@ -2,7 +2,6 @@ use crate::types::SkillManifest;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::PathBuf;
-use vtcode_commons::MultiErrors;
 
 /// Skill scope indicating where the skill is defined
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, Hash)]
@@ -48,7 +47,7 @@ impl std::error::Error for SkillErrorInfo {}
 #[derive(Debug, Clone, Default)]
 pub struct SkillLoadOutcome {
     pub skills: Vec<SkillMetadata>,
-    pub errors: MultiErrors<SkillErrorInfo>,
+    pub errors: Vec<SkillErrorInfo>,
 }
 
 #[cfg(test)]

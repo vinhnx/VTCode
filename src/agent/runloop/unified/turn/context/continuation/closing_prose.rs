@@ -29,8 +29,7 @@ pub(super) fn closing_prose(text: &str) -> String {
     non_empty
         .find(|paragraph| !paragraph.iter().all(|line| is_list_item(line)))
         .or(last)
-        .map(|paragraph| paragraph.join("\n"))
-        .unwrap_or_default()
+        .map_or_default(|paragraph| paragraph.join("\n"))
 }
 
 /// Markdown bullet (`- `, `* `, `+ `) or ordered item (`1. `, `2) `). Bold

@@ -179,7 +179,7 @@ runloops use the existing `CompactionParentContext`: the interactive path forwar
 and automatic compaction. A stale provider/model envelope is not reused. History bounding or repeated-read reduction
 can shorten or change the conversation portion, so full-prefix cache reuse is not guaranteed.
 
-Flat summaries, hierarchical abstract/detail requests, prefire pass-2 requests, and native inline compaction
+Flat summaries, hierarchical abstract/detail requests, and native inline compaction
 (`compact_20260112`) propagate a supplied parent through their existing shared builders. Inline failures retain that
 parent for local fallback. Saved-session forks and requests without a live matching envelope use the existing bounded
 fallback. Provider-native standalone compaction (OpenAI `/responses/compact`) has its own server-side contract.

@@ -19,10 +19,9 @@ pub(crate) fn prune_old_harness_logs(log_dir: &Path, max_age_days: u64) -> Resul
         return Ok(());
     }
 
-    let cutoff = match SystemTime::now().checked_sub(Duration::from_secs(max_age_days.saturating_mul(SECONDS_PER_DAY)))
-    {
-        Some(time) => time,
-        None => return Ok(()),
+    let Some(cutoff) = SystemTime::now().checked_sub(Duration::from_secs(max_age_days.saturating_mul(SECONDS_PER_DAY)))
+    else {
+        return Ok(());
     };
     let entries =
         fs::read_dir(log_dir).with_context(|| format!("failed to read harness log directory {}", log_dir.display()))?;

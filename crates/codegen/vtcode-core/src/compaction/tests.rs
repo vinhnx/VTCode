@@ -573,11 +573,11 @@ fn assistant_with_calls(content: &str, call_id: &str) -> Message {
     message
 }
 
-pub mod capacity;
-pub mod coherence;
-pub mod continuity;
-pub mod fork;
-pub mod manual;
-pub mod policy;
-pub mod route;
-pub mod strategy;
+pub(crate) mod capacity;
+pub(crate) mod coherence;
+pub(crate) mod continuity;
+pub(crate) mod fork;
+pub(crate) mod manual;
+pub(crate) mod policy;
+pub(crate) mod route;
+pub(crate) mod strategy;

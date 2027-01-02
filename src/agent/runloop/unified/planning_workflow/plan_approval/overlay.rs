@@ -136,9 +136,7 @@ pub(super) fn build_plan_confirmation_request_with_context(
         title: "Yes, implement this plan".to_string(),
         subtitle: Some("Continue with the current context and confirmation policy.".to_string()),
         badge: (!fresh_recommended).then(|| "Recommended".to_string()),
-        indent: 0,
         selection: Some(InlineListSelection::PlanApprovalExecute),
-        search_value: None,
         ..Default::default()
     }];
     if context_usage_percent > 0 {
@@ -146,9 +144,7 @@ pub(super) fn build_plan_confirmation_request_with_context(
             title: "Yes, clear context and implement".to_string(),
             subtitle: Some(format!("Fresh thread. Context: {context_usage_percent}% used.")),
             badge: fresh_recommended.then(|| "Recommended".to_string()),
-            indent: 0,
             selection: Some(InlineListSelection::PlanApprovalFreshContext),
-            search_value: None,
             ..Default::default()
         });
     }
@@ -157,20 +153,14 @@ pub(super) fn build_plan_confirmation_request_with_context(
         items.push(InlineListItem {
             title: format!("Yes, switch to {} and implement", autonomous_agent.display_name()),
             subtitle: Some(autonomous_agent.description),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::PlanApprovalSwitchAuto),
-            search_value: None,
             ..Default::default()
         });
     }
     items.push(InlineListItem {
         title: "No, stay in Plan mode".to_string(),
         subtitle: Some("Return to planning and revise the plan.".to_string()),
-        badge: None,
-        indent: 0,
         selection: Some(InlineListSelection::PlanApprovalEditPlan),
-        search_value: None,
         ..Default::default()
     });
 
@@ -195,13 +185,12 @@ pub(super) fn build_plan_confirmation_request_with_context(
         footer_hint,
         items,
         selected: Some(selected),
-        search: None,
         hotkeys: vec![TransientHotkey {
             key: TransientHotkeyKey::CtrlChar('g'),
             action: TransientHotkeyAction::LaunchEditor,
         }],
-        status: None,
         plan_markdown,
+        ..Default::default()
     })
 }
 

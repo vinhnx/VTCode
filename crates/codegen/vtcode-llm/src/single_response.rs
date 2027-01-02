@@ -42,11 +42,12 @@ pub async fn collect_single_response(
         match event? {
             NormalizedStreamEvent::TextDelta { delta } => streamed_content.push_str(&delta),
             NormalizedStreamEvent::ReasoningDelta { delta, source } if source.is_public_summary() => {
-                streamed_reasoning.push_str(&delta)
+                streamed_reasoning.push_str(&delta);
             }
-            NormalizedStreamEvent::ReasoningDelta { .. } => {}
-            NormalizedStreamEvent::ReasoningStage { .. } => {}
-            NormalizedStreamEvent::ToolCallStart { .. } | NormalizedStreamEvent::ToolCallDelta { .. } => {}
+            NormalizedStreamEvent::ReasoningDelta { .. }
+            | NormalizedStreamEvent::ReasoningStage { .. }
+            | NormalizedStreamEvent::ToolCallStart { .. }
+            | NormalizedStreamEvent::ToolCallDelta { .. } => {}
             NormalizedStreamEvent::Usage { usage } => streamed_usage = Some(usage),
             NormalizedStreamEvent::Done { response } => {
                 completed = Some(*response);
@@ -108,17 +109,9 @@ mod tests {
                 Ok(LLMStreamEvent::Token { delta: "world".to_string() }),
                 Ok(LLMStreamEvent::Completed {
                     response: Box::new(LLMResponse {
-                        content: None,
                         model: "gpt-5.2-codex".to_string(),
-                        tool_calls: None,
-                        usage: None,
                         finish_reason: FinishReason::Stop,
-                        reasoning: None,
-                        reasoning_details: None,
-                        organization_id: None,
-                        request_id: None,
-                        tool_references: Vec::new(),
-                        compaction: None,
+                        ..Default::default()
                     }),
                 }),
             ])))
@@ -194,17 +187,9 @@ mod tests {
                 }),
                 Ok(NormalizedStreamEvent::Done {
                     response: Box::new(LLMResponse {
-                        content: None,
                         model: "gpt-5.2-codex".to_string(),
-                        tool_calls: None,
-                        usage: None,
                         finish_reason: FinishReason::Stop,
-                        reasoning: None,
-                        reasoning_details: None,
-                        organization_id: None,
-                        request_id: None,
-                        tool_references: Vec::new(),
-                        compaction: None,
+                        ..Default::default()
                     }),
                 }),
             ])))

@@ -10,7 +10,7 @@ mod error;
 
 use crate::display_width::char_display_width_or;
 pub use crate::display_width::display_width;
-pub use error::{condense_error_echo, single_line_error_preview};
+pub use error::condense_error_echo;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HeadTailPreview<'a, T> {

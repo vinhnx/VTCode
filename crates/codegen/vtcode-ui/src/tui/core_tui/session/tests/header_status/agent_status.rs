@@ -3,23 +3,16 @@ use super::*;
 #[test]
 fn permission_overlay_surfaces_action_required_status() {
     let mut session = fresh_session();
-    session.show_overlay(OverlayRequest::List(ListOverlayRequest {
+    session.show_transient(TransientRequest::List(ListOverlayRequest {
         title: "Tool Permission Required".to_string(),
         lines: vec!["Need approval".to_string()],
-        footer_hint: None,
         items: vec![InlineListItem {
             title: "Approve Once".to_string(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::ToolApproval(true)),
-            search_value: None,
             ..Default::default()
         }],
         selected: Some(InlineListSelection::ToolApproval(true)),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
+        ..Default::default()
     }));
 
     let rendered = session
@@ -64,8 +57,7 @@ fn header_hides_primary_agent_by_default_bottom_pill_keeps_it() {
 
         let bottom = session
             .render_input_status_line(VIEW_WIDTH)
-            .map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>())
-            .unwrap_or_default();
+            .map_or_default(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>());
         assert!(
             bottom.contains("• Reviewer"),
             "hide_header={hide_header}: bottom pill is the canonical mode home, got: {bottom}"

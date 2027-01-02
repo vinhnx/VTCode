@@ -45,11 +45,11 @@ impl ObservedToolCallState {
             self.tool_name = update.tool_name.clone();
         }
 
-        let started = if !self.started {
+        let started = if self.started {
+            false
+        } else {
             self.started = true;
             true
-        } else {
-            false
         };
 
         if started

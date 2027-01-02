@@ -171,7 +171,7 @@ fn prompt_paste_flow(
         // Basic validation: reject keys with internal whitespace (a common
         // paste mistake — e.g. a trailing newline that didn't get trimmed, or
         // a copied key with a space in the middle). Re-prompt rather than skip.
-        if key.chars().any(|c| c.is_whitespace()) {
+        if key.chars().any(char::is_whitespace) {
             renderer.line(
                 MessageStyle::Warning,
                 "API key contains whitespace characters — this is likely a paste error.",
@@ -214,8 +214,7 @@ fn confirm_save(renderer: &mut AnsiRenderer, provider: Provider, key: &str) -> R
         let trimmed = input.trim().to_ascii_lowercase();
         match trimmed.as_str() {
             "" | "y" | "yes" => return Ok(true),
-            "n" | "no" => return Ok(false),
-            "r" | "re-enter" | "reenter" => return Ok(false),
+            "n" | "no" | "r" | "re-enter" | "reenter" => return Ok(false),
             other => {
                 renderer.line(
                     MessageStyle::Warning,

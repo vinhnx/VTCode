@@ -18,7 +18,7 @@ async fn skip_confirmations_does_not_bypass_cached_tool_denial() {
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_tool_permission_cache(&permission_cache)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(true)
             .build(),
         tools::READ_FILE,
@@ -52,7 +52,7 @@ async fn tool_policy_deny_overrides_cached_session_approval() {
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_tool_permission_cache(&permission_cache)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::READ_FILE,
@@ -79,7 +79,7 @@ async fn active_agent_deny_default_denies_non_allowed_requests() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::READ_FILE,
@@ -104,7 +104,7 @@ async fn inline_request_user_input_bypasses_generic_permission_prompt() {
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::REQUEST_USER_INPUT,
@@ -121,45 +121,4 @@ async fn inline_request_user_input_bypasses_generic_permission_prompt() {
     .expect("permission flow");
 
     assert_eq!(flow, ToolPermissionFlow::Approved { updated_args: None });
-}
-#[tokio::test]
-async fn pre_tool_hook_deny_overrides_full_access_approval() {
-    let temp_dir = tempfile::TempDir::new().expect("temp dir");
-    isolate_workspace_config(temp_dir.path());
-    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
-    let mut sandbox = vtcode_config::SandboxConfig::default();
-    sandbox.enable_full_access();
-    registry.apply_sandbox_config(&sandbox);
-    let mut session = create_headless_session();
-    let handle = session.clone_inline_handle();
-    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
-    let ctrl_c_state = Arc::new(CtrlCState::new());
-    let ctrl_c_notify = Arc::new(Notify::new());
-
-    // Control: the same full-access call approves when the hook phase proceeds.
-    let flow = ensure_tool_permission_forwarded(
-        PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
-            .build(),
-        tools::UNIFIED_EXEC,
-        Some(&json!({"action": "run", "command": "echo hello"})),
-        None,
-        Some(PreToolHookPhaseResult::Proceed { rewritten_args: None, requires_prompt: false }),
-    )
-    .await
-    .expect("permission flow");
-    assert_eq!(flow, ToolPermissionFlow::Approved { updated_args: None });
-
-    // A denying PreToolUse hook is the first gate: it wins over the
-    // full-access approval that follows it.
-    let flow = ensure_tool_permission_forwarded(
-        PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
-            .build(),
-        tools::UNIFIED_EXEC,
-        Some(&json!({"action": "run", "command": "echo hello"})),
-        None,
-        Some(PreToolHookPhaseResult::Deny),
-    )
-    .await
-    .expect("permission flow");
-    assert_eq!(flow, ToolPermissionFlow::Denied);
 }

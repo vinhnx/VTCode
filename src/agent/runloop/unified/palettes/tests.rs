@@ -16,7 +16,6 @@ fn diff_palette_row_previews_and_leaving_it_restores_the_saved_palette() {
         .expect("a second theme")
         .to_string();
     let open = || ActivePalette::Theme {
-        mode: ThemePaletteMode::Select,
         original_theme_id: original_theme_id.clone(),
         original_diff_palette: DiffPalette::Default,
     };
@@ -105,4 +104,32 @@ fn session_search_value_includes_workspace_model_and_counts() {
     assert!(value.contains("5m 0s"));
     assert!(value.contains("12 messages"));
     assert!(value.contains("2 tools"));
+}
+
+#[test]
+fn program_status_live_reload_projects_opt_in_and_disable() {
+    let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+    let handle = InlineHandle::new_for_tests(sender);
+    let mut renderer = AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
+    let mut cfg = VTCodeConfig::default();
+    let bootstrap = SessionBootstrap::default();
+    for enabled in [true, false] {
+        cfg.ui.program_status.enabled = enabled;
+        cfg.ui.program_resume.enabled = enabled;
+        apply_ui_config(&mut renderer, &handle, &cfg, &bootstrap);
+        let mut projections = Vec::new();
+        let mut resume_projections = Vec::new();
+        while let Ok(command) = receiver.try_recv() {
+            match command {
+                InlineCommand::ProgramStatus(update) => projections.push(update),
+                InlineCommand::ProgramResume(update) => resume_projections.push(update),
+                _ => {}
+            }
+        }
+        assert_eq!(projections, vec![vtcode_commons::program_status::ProgramStatusUpdate::Configure { enabled }]);
+        assert_eq!(
+            resume_projections,
+            vec![vtcode_commons::program_resume::ProgramResumeUpdate::Configure { enabled }]
+        );
+    }
 }

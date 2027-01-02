@@ -1,8 +1,9 @@
 use super::*;
+use crate::tui::core_tui::app::session::AppSession;
 
 #[test]
 fn accepted_operation_is_visible_without_changing_input_authority() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session.set_input("hello");
     assert!(matches!(
         session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE)),
@@ -27,7 +28,7 @@ fn accepted_operation_is_visible_without_changing_input_authority() {
 }
 #[test]
 fn another_submission_during_preparation_does_not_replace_active_progress() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     let operation = ProgressOperation::start();
     session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {
         operation,
@@ -45,7 +46,7 @@ fn another_submission_during_preparation_does_not_replace_active_progress() {
 }
 #[test]
 fn copy_outcome_keeps_static_footer_style_during_animated_progress() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     session
         .handle_command(InlineCommand::SetConfiguredInputStatus { left: Some("topic/copy*".to_owned()), right: None });
     session.show_copy_notification(5);
@@ -63,7 +64,7 @@ fn copy_outcome_keeps_static_footer_style_during_animated_progress() {
 #[test]
 fn progress_reserves_one_row_and_cleans_up_at_wide_and_narrow_widths() {
     for width in [120, 48, 12] {
-        let mut session = Session::new(InlineTheme::default(), None, 12);
+        let mut session = AppSession::new(InlineTheme::default(), None, 12);
         for index in 0..20 {
             session.push_line(
                 InlineMessageKind::Agent,
@@ -107,7 +108,7 @@ fn progress_reserves_one_row_and_cleans_up_at_wide_and_narrow_widths() {
 #[test]
 fn progress_approval_and_accessibility_fallbacks_keep_static_labels() {
     for screen_reader in [false, true] {
-        let mut session = Session::new(InlineTheme::default(), None, 12);
+        let mut session = AppSession::new(InlineTheme::default(), None, 12);
         session.appearance.reduce_motion_mode = !screen_reader;
         session.appearance.screen_reader_mode = screen_reader;
         let operation = ProgressOperation::start();
@@ -134,7 +135,7 @@ fn progress_approval_and_accessibility_fallbacks_keep_static_labels() {
 }
 #[test]
 fn compaction_progress_keeps_estimate_and_elapsed_visible_with_reduced_motion() {
-    let mut session = Session::new(InlineTheme::default(), None, 12);
+    let mut session = AppSession::new(InlineTheme::default(), None, 12);
     session.appearance.reduce_motion_mode = true;
     let operation = ProgressOperation::start();
     session.handle_command(InlineCommand::UpdateProgress(ProgressUpdate::Begin {

@@ -17,36 +17,6 @@ pub fn validate_non_empty(value: &str, field_name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Validate a borrowed optional string without taking ownership.
-///
-/// # Errors
-/// Returns an error naming `field_name` if a present value is whitespace-only.
-/// An absent value is valid.
-pub fn validate_optional_non_empty(value: Option<&str>, field_name: &str) -> Result<()> {
-    if let Some(v) = value {
-        validate_non_empty(v, field_name)?;
-    }
-    Ok(())
-}
-
-/// Validate that all strings in a slice are non-empty.
-///
-/// Every offending index is reported at once (like a validation report)
-/// instead of forcing the caller to fix entries one at a time.
-pub fn validate_all_non_empty(values: &[String], field_name: &str) -> Result<()> {
-    let mut empty_indices: Vec<usize> = Vec::new();
-    for (i, value) in values.iter().enumerate() {
-        if value.trim().is_empty() {
-            empty_indices.push(i);
-        }
-    }
-    match empty_indices.as_slice() {
-        [] => Ok(()),
-        [only] => bail!("{field_name}[{only}] cannot be empty"),
-        _ => bail!("{field_name} entries at indices {empty_indices:?} cannot be empty"),
-    }
-}
-
 /// Validate path exists
 pub fn validate_path_exists(path: &Path, field_name: &str) -> Result<()> {
     if !path.exists() {
@@ -241,22 +211,12 @@ pub struct EmptyCollectionError;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NonEmptyVec<T> {
     /// First element; always present.
-    pub head: T,
+    head: T,
     /// Remaining elements; possibly empty.
-    pub tail: Vec<T>,
+    tail: Vec<T>,
 }
 
 impl<T> NonEmptyVec<T> {
-    /// Create a singleton collection from one element.
-    pub const fn new(head: T) -> Self {
-        Self { head, tail: Vec::new() }
-    }
-
-    /// Alias for [`NonEmptyVec::new`], matching the `nonempty` crate naming.
-    pub const fn singleton(head: T) -> Self {
-        Self { head, tail: Vec::new() }
-    }
-
     /// Parse a `Vec` into a non-empty collection, returning `None` when empty.
     ///
     /// This is the single boundary where the invariant is established.
@@ -273,37 +233,14 @@ impl<T> NonEmptyVec<T> {
         &self.head
     }
 
-    /// Access the last element.
-    #[must_use]
-    pub fn last(&self) -> &T {
-        self.tail.last().unwrap_or(&self.head)
-    }
-
-    /// Number of elements; always `>= 1`.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.tail.len().saturating_add(1)
-    }
-
-    /// Always returns `false`; provided for generic `len`/`is_empty` pairing.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        false
-    }
-
     /// Iterate over all elements in order.
-    pub fn iter(&self) -> impl Iterator<Item = &T> {
+    fn iter(&self) -> impl Iterator<Item = &T> {
         std::iter::once(&self.head).chain(self.tail.iter())
-    }
-
-    /// Append an element to the end.
-    pub fn push(&mut self, value: T) {
-        self.tail.push(value);
     }
 
     /// Consume into a plain `Vec`, preserving order.
     #[must_use]
-    pub fn into_vec(self) -> Vec<T> {
+    fn into_vec(self) -> Vec<T> {
         let mut vec = Vec::with_capacity(self.tail.len().saturating_add(1));
         vec.push(self.head);
         vec.extend(self.tail);
@@ -385,24 +322,6 @@ impl<'a, T> NonEmptySlice<'a, T> {
         self.first
     }
 
-    /// Access the last element.
-    #[must_use]
-    pub fn last(&self) -> &'a T {
-        self.rest.last().unwrap_or(self.first)
-    }
-
-    /// Number of elements; always `>= 1`.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.rest.len().saturating_add(1)
-    }
-
-    /// Always returns `false`; provided for generic `len`/`is_empty` pairing.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        false
-    }
-
     /// Borrow the tail after the first element; possibly empty.
     ///
     /// Useful for argv-style parsing where `first` is the program and
@@ -411,26 +330,11 @@ impl<'a, T> NonEmptySlice<'a, T> {
     pub const fn rest(&self) -> &'a [T] {
         self.rest
     }
-
-    /// Iterate over all elements in order.
-    pub fn iter(&self) -> impl Iterator<Item = &'a T> {
-        std::iter::once(self.first).chain(self.rest.iter())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn optional_non_empty_accepts_borrowed_strings_and_absence() {
-        assert!(validate_optional_non_empty(None, "label").is_ok());
-        assert!(validate_optional_non_empty(Some("label"), "label").is_ok());
-        for value in ["", " \t\n"] {
-            let error = validate_optional_non_empty(Some(value), "label").unwrap_err();
-            assert_eq!(error.to_string(), "label cannot be empty");
-        }
-    }
 
     #[test]
     fn is_valid_origin_accepts_only_bare_web_origins() {
@@ -479,23 +383,6 @@ mod tests {
         assert!(validate_non_empty("test", "field").is_ok());
         assert!(validate_non_empty("", "field").is_err());
         assert!(validate_non_empty("   ", "field").is_err());
-    }
-
-    #[test]
-    fn test_validate_all_non_empty() {
-        assert!(validate_all_non_empty(&["a".to_string(), "b".to_string()], "field").is_ok());
-        assert!(validate_all_non_empty(&["a".to_string(), "".to_string()], "field").is_err());
-        assert!(validate_all_non_empty(&[], "field").is_ok());
-    }
-
-    #[test]
-    fn validate_all_non_empty_reports_every_empty_index() {
-        let single = validate_all_non_empty(&["ok".to_string(), " ".to_string()], "deps").unwrap_err();
-        assert_eq!(single.to_string(), "deps[1] cannot be empty");
-
-        let values = vec!["".to_string(), "ok".to_string(), "  ".to_string()];
-        let error = validate_all_non_empty(&values, "deps").unwrap_err();
-        assert_eq!(error.to_string(), "deps entries at indices [0, 2] cannot be empty");
     }
 
     #[test]
@@ -555,64 +442,11 @@ mod tests {
     }
 
     #[test]
-    fn non_empty_vec_singleton_and_empty_boundary() {
-        assert!(NonEmptyVec::<String>::from_vec(Vec::new()).is_none());
-        let singleton = NonEmptyVec::singleton("only".to_string());
-        assert_eq!(singleton.first(), "only");
-        assert_eq!(singleton.last(), "only");
-        assert_eq!(singleton.len(), 1);
-        assert!(!singleton.is_empty());
-        assert_eq!(singleton.into_vec(), vec!["only".to_string()]);
-    }
-
-    #[test]
     fn non_empty_vec_try_from_reports_typed_error() {
         let parsed = NonEmptyVec::try_from(vec![1, 2, 3]).unwrap();
         assert_eq!(parsed.first(), &1);
-        assert_eq!(parsed.last(), &3);
-        assert_eq!(parsed.len(), 3);
         let err = NonEmptyVec::<i32>::try_from(Vec::new()).unwrap_err();
         assert_eq!(err, EmptyCollectionError);
         assert_eq!(err.to_string(), "collection must contain at least one element");
-    }
-
-    #[test]
-    fn non_empty_vec_iter_push_and_serde() {
-        let mut parsed = NonEmptyVec::new("x".to_string());
-        parsed.push("y".to_string());
-        let collected: Vec<&String> = parsed.iter().collect();
-        assert_eq!(collected, vec!["x", "y"]);
-        assert_eq!(parsed.len(), 2);
-
-        let json = serde_json::to_string(&parsed).unwrap();
-        assert_eq!(json, "[\"x\",\"y\"]");
-        let back: NonEmptyVec<String> = serde_json::from_str(&json).unwrap();
-        assert_eq!(back, parsed);
-        assert!(serde_json::from_str::<NonEmptyVec<String>>("[]").is_err());
-    }
-
-    #[test]
-    fn non_empty_slice_parses_once_then_first_is_infallible() {
-        let forward = vec!["a", "b"];
-        let backward = vec!["b", "a"];
-        let parsed_forward = NonEmptySlice::from_slice(&forward).unwrap();
-        let parsed_backward = NonEmptySlice::from_slice(&backward).unwrap();
-        assert_eq!(parsed_forward.first(), &"a");
-        assert_eq!(parsed_backward.first(), &"b");
-        assert_ne!(parsed_forward, parsed_backward);
-        assert_eq!(parsed_forward.len(), 2);
-        assert!(!parsed_forward.is_empty());
-
-        let empty: Vec<String> = Vec::new();
-        assert!(NonEmptySlice::from_slice(&empty).is_none());
-
-        let singleton = vec!["only"];
-        let parsed_single = NonEmptySlice::from_slice(&singleton).unwrap();
-        assert_eq!(parsed_single.first(), &"only");
-        assert_eq!(parsed_single.last(), &"only");
-        assert_eq!(parsed_single.rest(), &[] as &[&str]);
-        let collected: Vec<&&str> = parsed_forward.iter().collect();
-        assert_eq!(collected, vec![&"a", &"b"]);
-        assert_eq!(parsed_forward.rest(), &["b"] as &[&str]);
     }
 }

@@ -52,6 +52,7 @@ async fn throttled_async_progress_does_not_claim_durable_checkpoint() -> Result<
     assert_eq!(snapshot.messages, initial_messages);
     Ok(())
 }
+
 #[serial_test::serial(session_dir_override)]
 #[tokio::test]
 async fn forced_async_progress_persists_latest_message_after_throttle() -> Result<()> {
@@ -97,7 +98,7 @@ async fn forced_async_progress_persists_latest_message_after_throttle() -> Resul
 
     assert!(status.is_persisted());
     let snapshot: SessionSnapshot = serde_json::from_str(&fs::read_to_string(archive.path())?)?;
-    assert_eq!(snapshot.messages[1].content.as_text_borrowed(), Some("blocked latest response"));
+    assert_eq!(snapshot.messages[1].content.as_text(), "blocked latest response");
 
     let identifier = archive
         .path()
@@ -114,7 +115,7 @@ async fn forced_async_progress_persists_latest_message_after_throttle() -> Resul
         .await?
         .context("forced checkpoint should be resolvable by its archive identifier")?;
     assert_eq!(listing.path, archive.path());
-    assert_eq!(listing.snapshot.messages[1].content.as_text_borrowed(), Some("blocked latest response"));
+    assert_eq!(listing.snapshot.messages[1].content.as_text(), "blocked latest response");
     Ok(())
 }
 #[serial_test::serial(session_dir_override)]

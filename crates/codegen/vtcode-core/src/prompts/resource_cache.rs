@@ -102,7 +102,7 @@ pub(crate) fn fingerprint_files(files: &[&Path]) -> Vec<FileMetadataFingerprint>
             continue;
         };
         if metadata.is_file() {
-            let relative_path = file.file_name().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("resource"));
+            let relative_path = file.file_name().map_or_else(|| PathBuf::from("resource"), PathBuf::from);
             fingerprint.push(FileMetadataFingerprint::from_metadata(source_index, relative_path, &metadata));
         }
     }

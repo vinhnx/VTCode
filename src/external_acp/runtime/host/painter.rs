@@ -120,7 +120,7 @@ impl Painter {
     }
 
     /// Paint `event` and forward it to the live stream.
-    pub(super) fn event(&mut self, event: &ThreadEvent) {
+    fn event(&mut self, event: &ThreadEvent) {
         self.publish(event);
         self.paint(event);
     }

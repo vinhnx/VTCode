@@ -4,9 +4,10 @@
 //! OpenRouter file format remains readable so existing installations migrate
 //! on their next successful load.
 
+use crate::credentials::encryption::derive_legacy_key;
 use anyhow::{Context, Result, anyhow};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use ring::aead::{self, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+use ring::aead::{Aad, NONCE_LEN, Nonce};
 #[cfg(test)]
 use ring::rand::{SecureRandom, SystemRandom};
 use std::fs;
@@ -154,7 +155,7 @@ pub(crate) struct LegacyEncryptedToken {
 
 #[cfg(test)]
 pub(crate) fn encrypt_legacy_token(token: &OpenRouterToken) -> Result<LegacyEncryptedToken> {
-    let key = derive_legacy_encryption_key()?;
+    let key = derive_legacy_key(b"vtcode-openrouter-oauth-v1", None)?;
     let rng = SystemRandom::new();
     let mut nonce_bytes = [0_u8; NONCE_LEN];
     rng.fill(&mut nonce_bytes).map_err(|_| anyhow!("failed to generate nonce"))?;
@@ -175,7 +176,7 @@ pub(crate) fn decrypt_legacy_token(encrypted: &LegacyEncryptedToken) -> Result<O
         return Err(anyhow!("unsupported openrouter token format version: {}", encrypted.version));
     }
 
-    let key = derive_legacy_encryption_key()?;
+    let key = derive_legacy_key(b"vtcode-openrouter-oauth-v1", None)?;
     let nonce_bytes: [u8; NONCE_LEN] = STANDARD
         .decode(&encrypted.nonce)
         .context("invalid openrouter token nonce encoding")?
@@ -188,35 +189,4 @@ pub(crate) fn decrypt_legacy_token(encrypted: &LegacyEncryptedToken) -> Result<O
         .open_in_place(Nonce::assume_unique_for_key(nonce_bytes), Aad::empty(), &mut ciphertext)
         .map_err(|_| anyhow!("failed to decrypt openrouter token"))?;
     serde_json::from_slice(plaintext).context("failed to deserialize openrouter token")
-}
-
-fn derive_legacy_encryption_key() -> Result<LessSafeKey> {
-    use ring::digest::{SHA256, digest};
-
-    let mut key_material = Vec::new();
-    if let Ok(hostname) = hostname::get() {
-        key_material.extend_from_slice(hostname.as_encoded_bytes());
-    }
-
-    #[cfg(unix)]
-    {
-        key_material.extend_from_slice(&nix::unistd::getuid().as_raw().to_le_bytes());
-    }
-    #[cfg(not(unix))]
-    {
-        if let Ok(user) = std::env::var("USER").or_else(|_| std::env::var("USERNAME")) {
-            key_material.extend_from_slice(user.as_bytes());
-        }
-    }
-
-    key_material.extend_from_slice(b"vtcode-openrouter-oauth-v1");
-    let hash = digest(&SHA256, &key_material);
-    let key_bytes: &[u8; 32] = hash
-        .as_ref()
-        .get(..32)
-        .context("openrouter token encryption key was too short")?
-        .try_into()
-        .context("openrouter token encryption key had an invalid length")?;
-    let unbound = UnboundKey::new(&aead::AES_256_GCM, key_bytes).map_err(|_| anyhow!("invalid encryption key"))?;
-    Ok(LessSafeKey::new(unbound))
 }

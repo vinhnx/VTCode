@@ -22,11 +22,6 @@ fn model_helpers_cover_every_builtin_provider() {
 fn provider_defaults_match_their_provider() {
     for provider in Provider::all_providers() {
         assert_eq!(
-            ModelId::default_orchestrator_for_provider(provider).provider(),
-            provider,
-            "orchestrator default for {provider}"
-        );
-        assert_eq!(
             ModelId::default_single_for_provider(provider).provider(),
             provider,
             "single-agent default for {provider}"

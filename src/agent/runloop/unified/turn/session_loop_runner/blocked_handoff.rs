@@ -171,10 +171,7 @@ pub(super) fn verification_exhausted_handoff_reason(
 /// Build the `# Last-Turn Diagnostics` footer from the turn snapshot and the
 /// session tool set. Returns an empty string when there is nothing
 /// meaningful to report, so callers can append unconditionally.
-pub(super) fn blocked_diagnostics_footer(
-    diagnostics: Option<&SnapshotTurnDiagnostics>,
-    distinct_tools: &[String],
-) -> String {
+fn blocked_diagnostics_footer(diagnostics: Option<&SnapshotTurnDiagnostics>, distinct_tools: &[String]) -> String {
     let Some(diagnostics) = diagnostics else {
         return String::new();
     };

@@ -21,14 +21,13 @@ fn drop_sibling_agent_fields(args: &mut Value) {
     static SIBLING_FIELDS: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
         vtcode_utility_tool_specs::agent_parameters()["properties"]
             .as_object()
-            .map(|properties| {
+            .map_or_default(|properties| {
                 properties
                     .keys()
                     .filter(|key| !SEND_INPUT_FIELDS.contains(&key.as_str()))
                     .cloned()
                     .collect()
             })
-            .unwrap_or_default()
     });
     if let Some(object) = args.as_object_mut() {
         for key in SIBLING_FIELDS.iter() {
@@ -136,8 +135,7 @@ impl ToolRegistry {
             let action = args
                 .get("action")
                 .and_then(Value::as_str)
-                .map(str::to_ascii_lowercase)
-                .unwrap_or_else(|| infer_agent_action(&args).to_string());
+                .map_or_else(|| infer_agent_action(&args).to_string(), str::to_ascii_lowercase);
             if let Some(obj) = args.as_object_mut() {
                 obj.remove("action");
             }

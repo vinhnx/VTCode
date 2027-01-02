@@ -46,7 +46,7 @@ fn test_validate_anthropic_schema_valid() {
         "required": ["name", "age"],
         "additionalProperties": false
     });
-    validate_anthropic_schema(&schema, "Anthropic").unwrap();
+    validate_anthropic_schema(&schema).unwrap();
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn test_validate_anthropic_schema_invalid_numeric_constraints() {
         },
         "additionalProperties": false
     });
-    assert!(validate_anthropic_schema(&schema, "Anthropic").is_err());
+    assert!(validate_anthropic_schema(&schema).is_err());
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn test_validate_anthropic_schema_invalid_string_constraints() {
         },
         "additionalProperties": false
     });
-    assert!(validate_anthropic_schema(&schema, "Anthropic").is_err());
+    assert!(validate_anthropic_schema(&schema).is_err());
 }
 
 #[test]

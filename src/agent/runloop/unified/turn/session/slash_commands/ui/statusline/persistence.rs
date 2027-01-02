@@ -7,8 +7,8 @@ use vtcode_core::config::StatusLineConfig;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use crate::agent::runloop::slash_commands::StatuslineTargetMode;
-use crate::agent::runloop::unified::palettes::refresh_runtime_config_from_manager;
-use crate::agent::runloop::unified::turn::session::slash_commands::SlashCommandContext;
+use crate::agent::runloop::unified::palettes::refresh_runtime_config;
+use crate::agent::runloop::unified::turn::session::slash_commands::Session;
 
 use super::super::super::config_toml::{edit_toml_value, ensure_child_table};
 use super::config::statusline_mode_id;
@@ -52,28 +52,19 @@ pub(super) enum ScriptScaffoldResult {
 }
 
 pub(super) async fn persist_statusline_config(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     config_path: &Path,
     draft: StatusLineConfig,
     target: StatuslineTargetMode,
     script_path: &Path,
 ) -> Result<()> {
     write_statusline_config(config_path, &draft)?;
-    refresh_runtime_config_from_manager(
-        ctx.renderer,
-        ctx.handle,
-        ctx.config,
-        ctx.vt_cfg,
-        ctx.provider_client.as_ref(),
-        ctx.session_bootstrap,
-        ctx.full_auto,
-    )
-    .await?;
+    refresh_runtime_config(s).await?;
 
     if target == StatuslineTargetMode::Workspace {
-        let command = draft.command.as_deref().map(str::trim).unwrap_or_default().to_string();
+        let command = draft.command.as_deref().map_or_default(str::trim).to_string();
         if command == default_script_command(target, script_path) && !statusline_script_exists(script_path) {
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Warning,
                 "Saved command path points to a missing script. Use \"Create script template\" to scaffold it.",
             )?;
@@ -116,8 +107,7 @@ pub(super) fn statusline_script_path(target: StatuslineTargetMode, workspace: &P
         StatuslineTargetMode::Workspace => workspace.join(".vtcode").join(STATUSLINE_SCRIPT_FILE_NAME),
         StatuslineTargetMode::User => config_path
             .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| workspace.to_path_buf())
+            .map_or_else(|| workspace.to_path_buf(), Path::to_path_buf)
             .join(STATUSLINE_SCRIPT_FILE_NAME),
     }
 }
@@ -178,9 +168,7 @@ pub(super) fn scaffold_statusline_script(
 }
 
 pub(super) fn statusline_script_exists(path: &Path) -> bool {
-    fs::symlink_metadata(path)
-        .map(|metadata| metadata.is_file() && !metadata.file_type().is_symlink())
-        .unwrap_or(false)
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file() && !metadata.file_type().is_symlink())
 }
 
 #[cfg(unix)]

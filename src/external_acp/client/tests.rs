@@ -9,10 +9,10 @@ use serde_json::json;
 use vtcode_commons::provider::ExternalAcpPresetId;
 
 use super::{ExternalAcpClient, SessionRoots, Unadvertised};
-use crate::external_acp::connection::RpcError;
 use crate::external_acp::permissions::PermissionGate;
 use crate::external_acp::preset::PresetSpec;
 use crate::external_acp::test_support::{ScriptedConnection, Sent, fixture_result};
+use vtcode_commons::stdio_transport::RpcError;
 
 const DEADLINE: Duration = Duration::from_secs(5);
 

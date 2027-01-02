@@ -157,12 +157,6 @@ async fn forget_planned_matches_remove_notes_from_memory_files() {
         .expect("remember plan")
         .expect("report");
 
-    let matches = find_persistent_memory_matches(&vt_cfg.agent.persistent_memory, workspace.path(), "pnpm")
-        .await
-        .expect("find matches")
-        .expect("enabled");
-    assert!(!matches.is_empty());
-
     let candidates = list_persistent_memory_candidates(&vt_cfg.agent.persistent_memory, workspace.path())
         .await
         .expect("list")
@@ -184,12 +178,6 @@ async fn forget_planned_matches_remove_notes_from_memory_files() {
         .expect("forget plan")
         .expect("report");
     assert!(report.removed_facts >= 1);
-
-    let matches = find_persistent_memory_matches(&vt_cfg.agent.persistent_memory, workspace.path(), "pnpm")
-        .await
-        .expect("find matches")
-        .expect("enabled");
-    assert!(matches.is_empty());
 
     let excerpt = read_persistent_memory_excerpt(&vt_cfg.agent.persistent_memory, workspace.path())
         .await

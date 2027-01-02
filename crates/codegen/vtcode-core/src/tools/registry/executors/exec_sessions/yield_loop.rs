@@ -112,31 +112,28 @@ impl ToolRegistry {
                             );
                         }
                     };
-                    match drained_output {
-                        Some(extra_output) => {
-                            update_exec_capture_output(&mut output, &extra_output, drain_output);
-                            pending_lines.push_str(&extra_output);
-                            report(&mut pending_lines);
-                            last_output_at = Instant::now();
-                        }
-                        None => {
-                            let output_drained = match self.exec_session_output_drained(session_id).await {
-                                Ok(value) => value,
-                                Err(err) => {
-                                    return partial_capture_on_missing_session(
-                                        err,
-                                        session_id,
-                                        output,
-                                        Some(code),
-                                        start.elapsed(),
-                                    );
-                                }
-                            };
-                            if output_drained && Instant::now().duration_since(last_output_at) >= quiet_window {
-                                break;
+                    if let Some(extra_output) = drained_output {
+                        update_exec_capture_output(&mut output, &extra_output, drain_output);
+                        pending_lines.push_str(&extra_output);
+                        report(&mut pending_lines);
+                        last_output_at = Instant::now();
+                    } else {
+                        let output_drained = match self.exec_session_output_drained(session_id).await {
+                            Ok(value) => value,
+                            Err(err) => {
+                                return partial_capture_on_missing_session(
+                                    err,
+                                    session_id,
+                                    output,
+                                    Some(code),
+                                    start.elapsed(),
+                                );
                             }
-                            tokio::time::sleep(Duration::from_millis(15)).await;
+                        };
+                        if output_drained && Instant::now().duration_since(last_output_at) >= quiet_window {
+                            break;
                         }
+                        tokio::time::sleep(Duration::from_millis(15)).await;
                     }
                 }
                 return Ok(PtyEphemeralCapture {

@@ -168,10 +168,6 @@ impl AcpToolRegistry {
                 .then_some(ToolDescriptor::Local)
         })
     }
-
-    pub(crate) fn has_local_tools(&self) -> bool {
-        !self.local_definitions.is_empty()
-    }
 }
 
 fn push_registry_entry(

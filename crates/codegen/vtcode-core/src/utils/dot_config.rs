@@ -14,23 +14,23 @@ use vtcode_commons::VtCodePaths;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DotConfig {
     /// Configuration schema version.
-    pub version: String,
+    pub(crate) version: String,
     /// Unix timestamp of the last update.
-    pub last_updated: u64,
+    pub(crate) last_updated: u64,
     /// User preference settings.
     pub preferences: UserPreferences,
     /// LLM provider configurations.
-    pub providers: ProviderConfigs,
+    pub(crate) providers: ProviderConfigs,
     /// Cache settings.
-    pub cache: CacheConfig,
+    pub(crate) cache: CacheConfig,
     /// UI configuration.
-    pub ui: UiConfig,
+    pub(crate) ui: UiConfig,
     /// Workspace trust records.
     #[serde(default)]
-    pub workspace_trust: WorkspaceTrustStore,
+    pub(crate) workspace_trust: WorkspaceTrustStore,
     /// Per-workspace approvals for workspace-controlled lifecycle hooks.
     #[serde(default)]
-    pub lifecycle_hook_approvals: HashMap<String, LifecycleHookApprovalRecord>,
+    pub(crate) lifecycle_hook_approvals: HashMap<String, LifecycleHookApprovalRecord>,
     /// Desktop install-suggestion display state.
     #[serde(default)]
     pub desktop_notice: DesktopNoticeStore,
@@ -59,32 +59,32 @@ pub struct UserPreferences {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProviderConfigs {
     /// OpenAI provider configuration.
-    pub openai: Option<ProviderConfig>,
+    pub(crate) openai: Option<ProviderConfig>,
     /// Anthropic provider configuration.
-    pub anthropic: Option<ProviderConfig>,
+    pub(crate) anthropic: Option<ProviderConfig>,
     /// Google Gemini provider configuration.
-    pub gemini: Option<ProviderConfig>,
+    pub(crate) gemini: Option<ProviderConfig>,
     /// DeepSeek provider configuration.
-    pub deepseek: Option<ProviderConfig>,
+    pub(crate) deepseek: Option<ProviderConfig>,
     /// Official Meta AI provider configuration.
-    pub meta: Option<ProviderConfig>,
+    pub(crate) meta: Option<ProviderConfig>,
     /// OpenRouter provider configuration.
-    pub openrouter: Option<ProviderConfig>,
+    pub(crate) openrouter: Option<ProviderConfig>,
     /// Ollama provider configuration.
-    pub ollama: Option<ProviderConfig>,
+    pub(crate) ollama: Option<ProviderConfig>,
     /// LM Studio provider configuration.
-    pub lmstudio: Option<ProviderConfig>,
+    pub(crate) lmstudio: Option<ProviderConfig>,
     /// llama.cpp provider configuration.
-    pub llamacpp: Option<ProviderConfig>,
+    pub(crate) llamacpp: Option<ProviderConfig>,
     /// MiniMax provider configuration.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub minimax: Option<ProviderConfig>,
+    pub(crate) minimax: Option<ProviderConfig>,
     /// StepFun provider configuration.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub stepfun: Option<ProviderConfig>,
+    pub(crate) stepfun: Option<ProviderConfig>,
     /// Merge Gateway provider configuration.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub merge_gateway: Option<ProviderConfig>,
+    pub(crate) merge_gateway: Option<ProviderConfig>,
 }
 
 /// Store of workspace trust records.
@@ -92,16 +92,16 @@ pub struct ProviderConfigs {
 pub struct WorkspaceTrustStore {
     /// Map of workspace paths to their trust records.
     #[serde(default)]
-    pub entries: HashMap<String, WorkspaceTrustRecord>,
+    pub(crate) entries: HashMap<String, WorkspaceTrustRecord>,
 }
 
 /// Record of a workspace's trust level and when it was granted.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceTrustRecord {
     /// Trust level assigned to the workspace.
-    pub level: WorkspaceTrustLevel,
+    pub(crate) level: WorkspaceTrustLevel,
     /// Unix timestamp when trust was granted.
-    pub trusted_at: u64,
+    pub(crate) trusted_at: u64,
 }
 
 /// One persisted workspace trust entry, including its canonical key.
@@ -126,7 +126,7 @@ pub struct LifecycleHookApprovalRecord {
     /// Digest of the approved workspace-controlled lifecycle hook commands.
     pub config_digest: String,
     /// Unix timestamp when the approval was granted.
-    pub approved_at: u64,
+    pub(crate) approved_at: u64,
 }
 
 /// Display state for the desktop install suggestion (shown at most once per day).
@@ -141,45 +141,45 @@ pub struct DesktopNoticeStore {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProviderConfig {
     /// API key for authentication.
-    pub api_key: Option<String>,
+    pub(crate) api_key: Option<String>,
     /// Custom base URL for the API endpoint.
-    pub base_url: Option<String>,
+    pub(crate) base_url: Option<String>,
     /// Default model for this provider.
-    pub model: Option<String>,
+    pub(crate) model: Option<String>,
     /// Whether this provider is enabled.
-    pub enabled: bool,
+    pub(crate) enabled: bool,
     /// Priority for provider selection (higher = preferred).
-    pub priority: i32,
+    pub(crate) priority: i32,
 }
 
 /// Cache configuration settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CacheConfig {
     /// Whether caching is enabled.
-    pub enabled: bool,
+    pub(crate) enabled: bool,
     /// Maximum cache size in megabytes.
-    pub max_size_mb: u64,
+    pub(crate) max_size_mb: u64,
     /// Time-to-live for cached entries in days.
-    pub ttl_days: u64,
+    pub(crate) ttl_days: u64,
     /// Whether prompt caching is enabled.
-    pub prompt_cache_enabled: bool,
+    pub(crate) prompt_cache_enabled: bool,
     /// Whether context caching is enabled.
-    pub context_cache_enabled: bool,
+    pub(crate) context_cache_enabled: bool,
 }
 
 /// UI configuration settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UiConfig {
     /// Whether to show timestamps in output.
-    pub show_timestamps: bool,
+    pub(crate) show_timestamps: bool,
     /// Maximum number of output lines to display.
-    pub max_output_lines: usize,
+    pub(crate) max_output_lines: usize,
     /// Whether syntax highlighting is enabled.
-    pub syntax_highlighting: bool,
+    pub(crate) syntax_highlighting: bool,
     /// Whether auto-completion is enabled.
-    pub auto_complete: bool,
+    pub(crate) auto_complete: bool,
     /// Number of history entries to retain.
-    pub history_size: usize,
+    pub(crate) history_size: usize,
 }
 
 impl Default for DotConfig {
@@ -247,7 +247,7 @@ pub struct DotManager {
 
 impl DotManager {
     /// Creates a new `DotManager` using the centralized VT Code path policy.
-    pub fn new() -> Result<Self, DotError> {
+    pub(crate) fn new() -> Result<Self, DotError> {
         let paths = VtCodePaths::resolve().map_err(|_error| DotError::HomeDirNotFound)?;
         let config_dir = paths.config_dir().to_path_buf();
         let cache_dir = paths.cache_dir().to_path_buf();
@@ -260,7 +260,7 @@ impl DotManager {
     }
 
     /// Initialize the dot folder structure
-    pub async fn initialize(&self) -> Result<(), DotError> {
+    pub(crate) async fn initialize(&self) -> Result<(), DotError> {
         // Create directories
         ensure_user_dir(&self.config_dir)?;
         ensure_user_dir(&self.cache_dir)?;
@@ -290,7 +290,7 @@ impl DotManager {
     }
 
     /// Load configuration from disk
-    pub async fn load_config(&self) -> Result<DotConfig, DotError> {
+    pub(crate) async fn load_config(&self) -> Result<DotConfig, DotError> {
         if !fs::try_exists(&self.config_file).await.unwrap_or(false) {
             return Ok(DotConfig::default());
         }
@@ -311,7 +311,7 @@ impl DotManager {
     ///
     /// Writes to a temporary sibling file and renames it into place so a crash
     /// or concurrent reader never observes a torn `config.toml`.
-    pub async fn save_config(&self, config: &DotConfig) -> Result<(), DotError> {
+    pub(crate) async fn save_config(&self, config: &DotConfig) -> Result<(), DotError> {
         let content = toml::to_string_pretty(config).map_err(DotError::Toml)?;
 
         let path = self.config_file.clone();
@@ -324,7 +324,7 @@ impl DotManager {
     }
 
     /// Update configuration with new values
-    pub async fn update_config<F>(&self, updater: F) -> Result<(), DotError>
+    pub(crate) async fn update_config<F>(&self, updater: F) -> Result<(), DotError>
     where
         F: FnOnce(&mut DotConfig),
     {
@@ -335,7 +335,10 @@ impl DotManager {
     }
 
     /// Load the trust level recorded for a workspace, if any.
-    pub async fn workspace_trust_level(&self, workspace: &Path) -> Result<Option<WorkspaceTrustLevel>, DotError> {
+    pub(crate) async fn workspace_trust_level(
+        &self,
+        workspace: &Path,
+    ) -> Result<Option<WorkspaceTrustLevel>, DotError> {
         let workspace_key = workspace_trust_key(workspace);
         let config = self.load_config().await?;
 
@@ -343,13 +346,17 @@ impl DotManager {
     }
 
     /// Persist a workspace trust level in the dot configuration.
-    pub async fn update_workspace_trust(&self, workspace: &Path, level: WorkspaceTrustLevel) -> Result<(), DotError> {
+    pub(crate) async fn update_workspace_trust(
+        &self,
+        workspace: &Path,
+        level: WorkspaceTrustLevel,
+    ) -> Result<(), DotError> {
         let workspace_key = workspace_trust_key(workspace);
         self.update_workspace_trust_key(&workspace_key, level).await
     }
 
     /// Persist a trust level under an exact, already-canonical store key.
-    pub async fn update_workspace_trust_key(
+    pub(crate) async fn update_workspace_trust_key(
         &self,
         workspace_key: &str,
         level: WorkspaceTrustLevel,
@@ -366,7 +373,7 @@ impl DotManager {
     }
 
     /// List every persisted trust entry, ordered by canonical path.
-    pub async fn workspace_trust_entries(&self) -> Result<Vec<WorkspaceTrustEntry>, DotError> {
+    pub(crate) async fn workspace_trust_entries(&self) -> Result<Vec<WorkspaceTrustEntry>, DotError> {
         let config = self.load_config().await?;
         let mut entries: Vec<WorkspaceTrustEntry> = config
             .workspace_trust
@@ -382,17 +389,12 @@ impl DotManager {
         Ok(entries)
     }
 
-    /// Revoke trust for a workspace identified by its canonical path.
-    pub async fn revoke_workspace_trust(&self, workspace: &Path) -> Result<bool, DotError> {
-        self.revoke_workspace_trust_key(&workspace_trust_key(workspace)).await
-    }
-
     /// Revoke one exact persisted trust key, returning whether it existed.
     ///
     /// The key is treated as opaque data: it is never canonicalized or used as
     /// a filesystem path, so a caller cannot widen the operation to another
     /// workspace through path tricks.
-    pub async fn revoke_workspace_trust_key(&self, workspace_key: &str) -> Result<bool, DotError> {
+    pub(crate) async fn revoke_workspace_trust_key(&self, workspace_key: &str) -> Result<bool, DotError> {
         let config = self.load_config().await?;
         if !config.workspace_trust.entries.contains_key(workspace_key) {
             return Ok(false);
@@ -406,7 +408,7 @@ impl DotManager {
     }
 
     /// Load the lifecycle hook approval record for a workspace, if any.
-    pub async fn lifecycle_hook_approval(
+    pub(crate) async fn lifecycle_hook_approval(
         &self,
         workspace: &Path,
     ) -> Result<Option<LifecycleHookApprovalRecord>, DotError> {
@@ -418,7 +420,7 @@ impl DotManager {
 
     /// Persist an approval of the current workspace-controlled lifecycle hook
     /// command set, replacing any earlier approval for the workspace.
-    pub async fn update_lifecycle_hook_approval(
+    pub(crate) async fn update_lifecycle_hook_approval(
         &self,
         workspace: &Path,
         config_digest: String,
@@ -436,11 +438,6 @@ impl DotManager {
     /// Get cache directory for a specific type
     pub fn cache_dir(&self, cache_type: &str) -> PathBuf {
         self.cache_dir.join(cache_type)
-    }
-
-    /// Get logs directory
-    pub fn logs_dir(&self) -> PathBuf {
-        self.state_dir.join("logs")
     }
 }
 
@@ -499,44 +496,7 @@ fn workspace_trust_key(workspace: &Path) -> String {
 /// selection. An explicit `[preferences]` entry in the same file wins over
 /// its own top-level alias.
 fn normalize_legacy_top_level_provider_aliases(value: &mut toml::Value) {
-    let Some(table) = value.as_table_mut() else {
-        return;
-    };
-
-    let legacy_provider = table
-        .get("default_provider")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned);
-    let legacy_model = table
-        .get("default_model")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned);
-
-    if legacy_provider.is_none() && legacy_model.is_none() {
-        return;
-    }
-
-    let prefs_entry = table
-        .entry("preferences".to_string())
-        .or_insert(toml::Value::Table(toml::Table::new()));
-    let Some(prefs_table) = prefs_entry.as_table_mut() else {
-        return;
-    };
-
-    if let Some(provider) = legacy_provider
-        && !prefs_table.contains_key("default_provider")
-    {
-        prefs_table.insert("default_provider".to_string(), toml::Value::String(provider));
-    }
-    if let Some(model) = legacy_model
-        && !prefs_table.contains_key("default_model")
-    {
-        prefs_table.insert("default_model".to_string(), toml::Value::String(model));
-    }
+    vtcode_config::loader::promote_legacy_provider_aliases(value, "preferences", "default_provider");
 }
 
 fn ensure_user_dir(path: &Path) -> Result<(), DotError> {

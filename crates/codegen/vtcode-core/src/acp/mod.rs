@@ -3,4 +3,4 @@
 /// Provides session-scoped permission management and IDE-specific helpers.
 pub mod permission_cache;
 
-pub use permission_cache::{AcpPermissionCache, PermissionCacheStats, PermissionGrant, ToolPermissionCache};
+pub use permission_cache::{PermissionGrant, ToolPermissionCache};

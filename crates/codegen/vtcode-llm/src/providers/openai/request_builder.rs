@@ -74,10 +74,7 @@ pub(crate) struct ResponsesRequestContext<'a> {
     pub include_encrypted_reasoning: bool,
     pub hosted_shell: Option<&'a OpenAIHostedShellConfig>,
     pub include_structured_history_in_input: bool,
-    pub preserve_structured_history_on_replay: bool,
-    pub preserve_assistant_phase_on_replay: bool,
-    pub reasoning_context: Option<&'a str>,
-    pub safety_identifier: Option<&'a str>,
+
     pub include_structured_output: bool,
 }
 
@@ -226,8 +223,7 @@ fn validate_strict_schema(schema: &Value, path: &str, provider_name: &str) -> Re
         let required: Vec<&str> = map
             .get("required")
             .and_then(Value::as_array)
-            .map(|names| names.iter().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
+            .map_or_default(|names| names.iter().filter_map(Value::as_str).collect());
         let properties = map.get("properties").and_then(Value::as_object);
 
         if let Some(properties) = properties {

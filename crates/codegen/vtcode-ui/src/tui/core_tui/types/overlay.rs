@@ -1,7 +1,11 @@
-use super::selection::{
-    InlineListItem, InlineListSearchConfig, InlineListSelection, SecurePromptConfig, WizardModalMode, WizardStep,
+use std::path::PathBuf;
+
+use super::diff::{DiffHunk, DiffPreviewMode, TrustMode};
+use crate::tui::core_tui::types::{
+    InlineListItem, InlineListSearchConfig, InlineListSelection, InlineStatus, SecurePromptConfig, WizardModalMode,
+    WizardStep,
 };
-use super::style::InlineStatus;
+use vtcode_commons::ui_protocol::TaskItemStatus;
 
 #[derive(Clone, Debug)]
 pub struct ModalOverlayRequest {
@@ -11,49 +15,123 @@ pub struct ModalOverlayRequest {
     pub(crate) is_help_modal: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ListOverlayRequest {
-    pub(crate) title: String,
-    pub(crate) lines: Vec<String>,
-    pub(crate) footer_hint: Option<String>,
-    pub(crate) items: Vec<InlineListItem>,
-    pub(crate) selected: Option<InlineListSelection>,
-    pub(crate) search: Option<InlineListSearchConfig>,
-    pub(crate) hotkeys: Vec<OverlayHotkey>,
+    pub title: String,
+    pub lines: Vec<String>,
+    pub footer_hint: Option<String>,
+    pub items: Vec<InlineListItem>,
+    pub selected: Option<InlineListSelection>,
+    pub search: Option<InlineListSearchConfig>,
+    pub hotkeys: Vec<TransientHotkey>,
     /// Latest apply/save feedback rendered as a toned status strip.
-    pub(crate) status: Option<InlineStatus>,
+    pub status: Option<InlineStatus>,
+    /// Full plan markdown for non-terminal hosts. The TUI renders `lines`
+    /// plus transcript content and ignores this; `None` for non-plan lists.
+    pub plan_markdown: Option<String>,
 }
 
 #[derive(Clone, Debug)]
 pub struct WizardOverlayRequest {
-    pub(crate) title: String,
-    pub(crate) steps: Vec<WizardStep>,
-    pub(crate) current_step: usize,
-    pub(crate) search: Option<InlineListSearchConfig>,
-    pub(crate) mode: WizardModalMode,
+    pub title: String,
+    pub steps: Vec<WizardStep>,
+    pub current_step: usize,
+    pub search: Option<InlineListSearchConfig>,
+    pub mode: WizardModalMode,
 }
 
+/// An overlay drawn by the shared session state.
 #[derive(Clone, Debug)]
-pub enum OverlayRequest {
+pub(crate) enum OverlayRequest {
     Modal(ModalOverlayRequest),
     List(ListOverlayRequest),
     Wizard(WizardOverlayRequest),
 }
 
+#[derive(Clone, Debug)]
+pub struct DiffOverlayRequest {
+    pub file_path: String,
+    pub before: String,
+    pub after: String,
+    pub hunks: Vec<DiffHunk>,
+    pub current_hunk: usize,
+    pub mode: DiffPreviewMode,
+    /// Retained unified preview for completed-edit review expand. When set,
+    /// the overlay builds its document from this content instead of
+    /// recomputing `before`/`after`.
+    pub unified: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct FilePaletteTransientRequest {
+    pub(crate) dir_lister: crate::tui::core_tui::app::session::file_palette::DirLister,
+    pub(crate) workspace: PathBuf,
+    pub(crate) visible: Option<bool>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OverlayHotkey {
-    pub(crate) key: OverlayHotkeyKey,
-    pub(crate) action: OverlayHotkeyAction,
+pub struct AgentPaletteItem {
+    pub name: String,
+    pub description: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct AgentPaletteTransientRequest {
+    pub(crate) agents: Vec<AgentPaletteItem>,
+    pub(crate) visible: Option<bool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskPanelMetadata {
+    pub title: String,
+    pub completed: usize,
+    pub total: usize,
+}
+
+#[derive(Clone, Debug)]
+pub struct TaskPanelTransientRequest {
+    pub(crate) lines: Vec<String>,
+    pub(crate) statuses: Vec<TaskItemStatus>,
+    pub(crate) current: Option<usize>,
+    pub(crate) visible: Option<bool>,
+    pub(crate) metadata: Option<TaskPanelMetadata>,
+}
+
+#[derive(Clone, Debug)]
+pub struct LocalAgentsTransientRequest {
+    pub(crate) visible: Option<bool>,
+}
+
+#[derive(Clone, Debug)]
+pub enum TransientRequest {
+    Modal(ModalOverlayRequest),
+    List(ListOverlayRequest),
+    Wizard(WizardOverlayRequest),
+    Diff(DiffOverlayRequest),
+    FilePalette(FilePaletteTransientRequest),
+    AgentPalette(AgentPaletteTransientRequest),
+    HistoryPicker,
+    SlashPalette,
+    TaskPanel(TaskPanelTransientRequest),
+    LocalAgents(LocalAgentsTransientRequest),
+    /// Show the goal panel, or hide it when it is showing.
+    ToggleGoalPanel,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TransientHotkey {
+    pub key: TransientHotkeyKey,
+    pub action: TransientHotkeyAction,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OverlayHotkeyKey {
+pub enum TransientHotkeyKey {
     CtrlChar(char),
     Char(char),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OverlayHotkeyAction {
+pub enum TransientHotkeyAction {
     LaunchEditor,
     OpenSourceThread,
     ReloadSubagentInspector,
@@ -65,20 +143,26 @@ pub enum OverlayHotkeyAction {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum OverlayEvent {
-    SelectionChanged(OverlaySelectionChange),
-    Submitted(OverlaySubmission),
+pub enum TransientEvent {
+    SelectionChanged(TransientSelectionChange),
+    Submitted(TransientSubmission),
     Cancelled,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum OverlaySelectionChange {
+pub enum TransientSelectionChange {
     List(InlineListSelection),
+    DiffTrustMode { mode: TrustMode },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum OverlaySubmission {
+pub enum TransientSubmission {
     Selection(InlineListSelection),
     Wizard(Vec<InlineListSelection>),
-    Hotkey(OverlayHotkeyAction),
+    DiffApply,
+    DiffReject,
+    DiffProceed,
+    DiffReload,
+    DiffAbort,
+    Hotkey(TransientHotkeyAction),
 }

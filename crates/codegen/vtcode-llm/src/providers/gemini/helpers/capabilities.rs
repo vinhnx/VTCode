@@ -4,9 +4,8 @@ use super::*;
 
 impl GeminiProvider {
     pub(crate) fn is_gemini_3_pro_model(model: &str) -> bool {
-        let rest = match model.strip_prefix("gemini-") {
-            Some(r) => r,
-            None => return false,
+        let Some(rest) = model.strip_prefix("gemini-") else {
+            return false;
         };
         let version_part = rest.split('-').next().unwrap_or("");
         let Some(major_str) = version_part.split('.').next() else {
@@ -16,7 +15,7 @@ impl GeminiProvider {
     }
 
     /// Get maximum input token limit for a model
-    pub fn max_input_tokens(model: &str) -> usize {
+    pub(crate) fn max_input_tokens(model: &str) -> usize {
         if model == models::google::GEMINI_NANO_BANANA_2_1 {
             131_072
         } else if model.contains("gemini-4-neon")
@@ -35,7 +34,7 @@ impl GeminiProvider {
     }
 
     /// Get maximum output token limit for a model
-    pub fn max_output_tokens(model: &str) -> usize {
+    pub(crate) fn max_output_tokens(model: &str) -> usize {
         if model == models::google::GEMINI_NANO_BANANA_2_1 {
             32_768
         } else if model.contains("3") || model.contains("4") {
@@ -62,9 +61,8 @@ impl GeminiProvider {
     /// Affected: all `gemini-3.5+` models and all future model releases.
     pub(crate) fn uses_latest_gemini_api(model: &str) -> bool {
         // Extract version from model name like "gemini-3.7-flash" -> "3.5"
-        let rest = match model.strip_prefix("gemini-") {
-            Some(r) => r,
-            None => return false,
+        let Some(rest) = model.strip_prefix("gemini-") else {
+            return false;
         };
         let version_part = rest.split('-').next().unwrap_or("");
         let mut parts = version_part.splitn(2, '.');

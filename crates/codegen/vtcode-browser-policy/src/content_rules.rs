@@ -30,7 +30,7 @@ const LOOPBACK: &[&str] = &[
 
 /// The rule list source for `WKContentRuleListStore`.
 ///
-/// Everything in [`BLOCKED`] stays blocked, except that a loopback page may
+/// Everything in `BLOCKED` stays blocked, except that a loopback page may
 /// reach loopback. Metadata and other link-local addresses are never exempt.
 ///
 /// Frames get no exemption, even local ones: `if-top-url` tests the top page,

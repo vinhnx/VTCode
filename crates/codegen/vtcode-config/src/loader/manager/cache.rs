@@ -26,7 +26,7 @@ static WORKSPACE_CACHE: Mutex<Option<HashMap<PathBuf, CachedManager>>> = Mutex::
 pub(super) fn with_cache_mut(f: impl FnOnce(&mut HashMap<PathBuf, CachedManager>)) {
     let mut guard = lock_or_recover(&WORKSPACE_CACHE);
     guard.get_or_insert_with(HashMap::new);
-    f(guard.as_mut().expect("cache initialized"))
+    f(guard.as_mut().expect("cache initialized"));
 }
 
 #[cfg(not(test))]

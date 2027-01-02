@@ -17,7 +17,7 @@ pub(super) const AUTONOMOUS_CONTINUE_DIRECTIVE: &str = "The last reply did not f
 /// Maximum number of consecutive relaxed continuation decisions before the turn
 /// is forced to end. This prevents infinite loops where the model keeps producing
 /// continuation-worthy text without making actual progress.
-pub(super) const MAX_CONSECUTIVE_RELAXED_CONTINUATIONS: u32 = 3;
+const MAX_CONSECUTIVE_RELAXED_CONTINUATIONS: u32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct InterimTextContinuationDecision {
@@ -199,65 +199,10 @@ fn recoverable_tracker_budget_phrasing(lower: &str) -> bool {
     vtcode_core::core::agent::completion::recoverable_status_recap_phrasing(lower)
 }
 
-/// True-handoff detector used when `task_tracker` still has incomplete steps.
-///
-/// Mid-text `?` in status sections and optional-offer closers (`happy to`,
-/// `let me know if`, `if you want me to`) are **not** handoffs — only a
-/// trailing clarifying question or strong interview/permission phrases end the
-/// turn while TODO work remains. Broad mid-text fragments like "can you" /
-/// "need your" are omitted so status recaps that mention code or config are
-/// not treated as user asks.
+/// True-handoff detector used when `task_tracker` still has incomplete steps:
+/// an empty reply, or one that asks for user input.
 fn tracker_incomplete_text_is_user_handoff(text: &str) -> bool {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return true;
-    }
-    if trimmed.ends_with('?') {
-        return true;
-    }
-    let lower = trimmed.to_ascii_lowercase();
-    const STRONG_HANDOFF: &[&str] = &[
-        "please provide",
-        "please confirm",
-        "please approve",
-        "need your approval",
-        "need your permission",
-        "need your decision",
-        "need you to choose",
-        "need you to confirm",
-        "waiting for your",
-        "awaiting your",
-        "your choice",
-        "your decision",
-        "need approval",
-        "requires approval",
-        "require approval",
-        "approval is required",
-        "need permission",
-        "requires permission",
-        "require permission",
-        "permission is required",
-        "grant permission",
-        "authorize this",
-        "need a decision",
-        "need clarification",
-        "waiting for input",
-        "awaiting input",
-        "waiting on you",
-        "how should i proceed",
-        "what should i do",
-        "what would you like",
-        "how would you like",
-        "do you want me to",
-    ];
-    // Clause-start interview asks (not bare mid-text "can you" in status prose).
-    const CLAUSE_START_HANDOFF: &[&str] = &["could you ", "can you ", "shall i ", "should i "];
-    if STRONG_HANDOFF.iter().any(|pattern| lower.contains(pattern)) {
-        return true;
-    }
-    CLAUSE_START_HANDOFF
-        .iter()
-        .any(|pattern| lower.trim_start().starts_with(pattern) || lower.contains(&format!("\n{pattern}")))
+    text.trim().is_empty() || vtcode_core::core::agent::completion::tracker_final_text_requires_user_input(text)
 }
 
 /// Tracker-aware override: when `task_tracker` still has incomplete steps,
@@ -401,8 +346,7 @@ fn last_clause_contains_conclusive_marker(lower: &str) -> bool {
     let last_clause = lower
         .char_indices()
         .rfind(|(_, ch)| ['.', '!', '\n', '—', '…'].contains(ch))
-        .map(|(idx, ch)| lower[idx + ch.len_utf8()..].trim_start())
-        .unwrap_or(lower);
+        .map_or(lower, |(idx, ch)| lower[idx + ch.len_utf8()..].trim_start());
     conclusive_markers.iter().any(|marker| last_clause.contains(marker))
 }
 
@@ -511,7 +455,7 @@ fn has_explicit_blocker(lower: &str) -> bool {
     .any(|pattern| lower.contains(pattern))
 }
 
-pub(super) fn is_interim_progress_update(text: &str) -> bool {
+fn is_interim_progress_update(text: &str) -> bool {
     let trimmed = text.trim();
     if trimmed.is_empty() || trimmed.len() > 800 {
         return false;

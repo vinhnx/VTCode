@@ -1,28 +1,27 @@
+use std::sync::Arc;
+
 use serde_json::Value;
-use vtcode_core::tools::ToolInvocationId;
+use vtcode_core::tools::{SafetyDecision, SafetyGateway, ToolInvocationId};
 
-use crate::agent::runloop::unified::tool_call_safety::{SafetyError, ToolCallSafetyValidator};
-
-pub(crate) enum SafetyValidationFailure {
-    /// The safety gateway requires human approval before this tool call can
-    /// proceed.  The inner string is the justification (risk description)
-    /// that should be forwarded to the HITL permission prompt.
-    NeedsApproval(String),
-    Validation(SafetyError),
+/// Turn off the gateway's rate limits: the runloop already throttles adaptively,
+/// and one call must not be limited twice.
+pub(crate) fn unpaced(gateway: Arc<SafetyGateway>) -> Arc<SafetyGateway> {
+    gateway.set_rate_limit_enforcement(false);
+    gateway
 }
 
+/// Check a call before the pipeline runs it, so the registry need not check it again.
 pub(crate) async fn validate_tool_call_safety(
-    safety_validator: &ToolCallSafetyValidator,
+    gateway: &SafetyGateway,
     tool_name: &str,
     args: &Value,
     invocation_id: ToolInvocationId,
-) -> Result<(), SafetyValidationFailure> {
-    match safety_validator
-        .validate_call_with_invocation_id(tool_name, args, invocation_id)
+) -> SafetyDecision {
+    gateway
+        .check_and_record("runloop-safety-validator", tool_name, args, invocation_id)
         .await
-    {
-        Ok(()) => Ok(()),
-        Err(SafetyError::NeedsApproval(justification)) => Err(SafetyValidationFailure::NeedsApproval(justification)),
-        Err(error) => Err(SafetyValidationFailure::Validation(error)),
-    }
+}
+
+pub(crate) fn invocation_id_from_call_id(call_id: &str) -> ToolInvocationId {
+    ToolInvocationId::parse(call_id).unwrap_or_default()
 }

@@ -183,7 +183,6 @@ async fn spawn_allows_background_capable_spec_as_foreground_child() {
         .spawn(SpawnAgentRequest {
             agent_type: Some("background-demo".to_string()),
             message: Some("Run the demo.".to_string()),
-            background: false,
             ..SpawnAgentRequest::default()
         })
         .await
@@ -264,8 +263,8 @@ async fn spawn_rejects_read_only_agent_when_auto_delegate_is_disabled() {
             .contains("cannot proactively launch read-only agent 'readonly-demo'")
     );
 }
-#[test]
-fn load_memory_appendix_renders_compact_summary() {
+#[tokio::test]
+async fn load_memory_appendix_renders_compact_summary() {
     let temp = TempDir::new().expect("tempdir");
     let memory_dir = temp.path().join(".vtcode/agent-memory/reviewer");
     std::fs::create_dir_all(&memory_dir).expect("memory dir");
@@ -275,7 +274,8 @@ fn load_memory_appendix_renders_compact_summary() {
         )
         .expect("write memory");
 
-    let appendix = load_memory_appendix(temp.path(), "reviewer", Some(SubagentMemoryScope::Project))
+    let appendix = load_memory_appendix_async(temp.path(), "reviewer", Some(SubagentMemoryScope::Project))
+        .await
         .expect("appendix")
         .expect("memory appendix");
 
@@ -286,25 +286,7 @@ fn load_memory_appendix_renders_compact_summary() {
     assert!(!appendix.contains("Current MEMORY.md excerpt"));
     assert!(!appendix.contains("## Preferences"));
 }
-#[tokio::test]
-async fn async_load_memory_appendix_matches_sync_output() {
-    let temp = TempDir::new().expect("tempdir");
-    let memory_dir = temp.path().join(".vtcode/agent-memory/reviewer");
-    std::fs::create_dir_all(&memory_dir).expect("memory dir");
-    std::fs::write(
-        memory_dir.join("MEMORY.md"),
-        "# Reviewer Memory\n\n- Keep the patch focused.\n- Run nextest before the workspace gate.\n",
-    )
-    .expect("write memory");
 
-    let sync =
-        load_memory_appendix(temp.path(), "reviewer", Some(SubagentMemoryScope::Project)).expect("sync appendix");
-    let asynchronous = load_memory_appendix_async(temp.path(), "reviewer", Some(SubagentMemoryScope::Project))
-        .await
-        .expect("async appendix");
-
-    assert_eq!(asynchronous, sync);
-}
 #[test]
 fn load_primary_memory_appendix_reads_existing_memory_without_write_guidance() {
     let temp = TempDir::new().expect("tempdir");

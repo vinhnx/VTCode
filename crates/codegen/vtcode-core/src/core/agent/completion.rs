@@ -37,7 +37,11 @@ pub fn tracker_was_adopted(history: &[crate::llm::provider::Message]) -> bool {
 }
 
 /// Observe adoption before tool output or conversation history is compacted.
-pub fn tracker_adoption_succeeded(tool_name: &str, args: &serde_json::Value, output: &serde_json::Value) -> bool {
+pub(crate) fn tracker_adoption_succeeded(
+    tool_name: &str,
+    args: &serde_json::Value,
+    output: &serde_json::Value,
+) -> bool {
     use serde_json::Value;
     tool_name == crate::config::constants::tools::TASK_TRACKER
         && output.get("error").is_none()
@@ -155,9 +159,11 @@ pub fn tracker_final_text_requires_user_input(text: &str) -> bool {
         "your decision",
         "need approval",
         "requires approval",
+        "require approval",
         "approval is required",
         "need permission",
         "requires permission",
+        "require permission",
         "permission is required",
         "grant permission",
         "authorize this",
@@ -173,12 +179,21 @@ pub fn tracker_final_text_requires_user_input(text: &str) -> bool {
         "do you want me to",
     ];
     const CLAUSE_START: &[&str] = &["could you ", "can you ", "shall i ", "should i "];
-    if STRONG.iter().any(|p| lower.contains(p)) {
+    if STRONG.iter().any(|phrase| states_phrase(&lower, phrase)) {
         return true;
     }
     CLAUSE_START
         .iter()
         .any(|p| lower.trim_start().starts_with(p) || lower.contains(&format!("\n{p}")))
+}
+
+/// Whether `text` contains `phrase` without a negation directly before it, so
+/// "does not require approval" is not read as a request for approval.
+fn states_phrase(text: &str, phrase: &str) -> bool {
+    text.match_indices(phrase).any(|(start, _)| {
+        let previous = text[..start].split_whitespace().next_back().unwrap_or_default();
+        !matches!(previous, "no" | "not" | "never") && !previous.ends_with("n't") && !previous.ends_with("n\u{2019}t")
+    })
 }
 
 /// Phrases that mean the reply itself reports unfinished work.
@@ -287,7 +302,7 @@ fn sentence_defers_answer(sentence: &str) -> bool {
 /// question, unresolved work, a stuck report, a preamble announcing work, or a
 /// safety/policy handoff keeps the reply out, so the run ends
 /// `stopped_no_action` as before instead of reporting success.
-pub fn idle_reply_is_answer(response_text: &str) -> bool {
+pub(crate) fn idle_reply_is_answer(response_text: &str) -> bool {
     let prose = reply_prose(response_text);
     !response_text.trim().is_empty()
         && !prose.contains('?')
@@ -309,7 +324,7 @@ pub(crate) fn review_reply_is_answer(response_text: &str) -> bool {
 }
 
 /// Checks if the agent's response is a candidate for completion handling.
-pub fn check_completion_candidate(response_text: &str) -> bool {
+pub(crate) fn check_completion_candidate(response_text: &str) -> bool {
     // High-confidence terminal markers that strongly indicate intent to stop.
     const COMPLETION_SENTENCES: &[&str] = &[
         "the task is complete",
@@ -447,7 +462,7 @@ fn normalized_section_entry(line: &str) -> &str {
 /// Returns `true` when `response_text` repeats one of the two assistant
 /// replies before the latest one. Detection only; see
 /// [`check_for_response_loop`] for the recorded side effects.
-pub fn is_repeated_response(response_text: &str, session_state: &AgentSessionState) -> bool {
+pub(crate) fn is_repeated_response(response_text: &str, session_state: &AgentSessionState) -> bool {
     if response_text.len() < 10 {
         return false;
     }
@@ -466,7 +481,7 @@ pub fn is_repeated_response(response_text: &str, session_state: &AgentSessionSta
         })
 }
 
-pub fn check_for_response_loop(response_text: &str, session_state: &mut AgentSessionState) -> bool {
+pub(crate) fn check_for_response_loop(response_text: &str, session_state: &mut AgentSessionState) -> bool {
     if is_repeated_response(response_text, session_state) {
         let warning = "Repetitive assistant response detected. Breaking potential loop.".to_string();
         session_state.push_warning(warning);

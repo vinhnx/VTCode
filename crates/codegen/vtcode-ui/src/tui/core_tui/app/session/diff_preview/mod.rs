@@ -52,7 +52,7 @@ pub(crate) fn render_diff_preview(session: &mut Session, frame: &mut Frame<'_>, 
     // frame never runs `layout_display_lines` twice for the same viewport.
     let remaining_rows = match layout_mode {
         DiffLayoutMode::SideBySide => render_diff_content_side_by_side(frame, content, preview),
-        _ => render_diff_content(frame, content, preview),
+        DiffLayoutMode::Inline => render_diff_content(frame, content, preview),
     };
     render_controls(frame, controls, preview, remaining_rows);
     let lines = control_lines(preview);
@@ -276,7 +276,6 @@ fn render_diff_content_side_by_side(frame: &mut Frame<'_>, area: Rect, preview: 
             width: area.width as usize,
             max_rows: 2_000,
             min_side_by_side_width: vtcode_diff::DIFF_MIN_SIDE_BY_SIDE_WIDTH,
-            ..LayoutOptions::default()
         },
     );
     let total_side_by_side_rows = rows.len();
@@ -395,8 +394,7 @@ fn side_by_side_display_lines(preview: &DiffPreviewState) -> &[DiffDisplayLine] 
 fn row_text(row: &DiffRow) -> String {
     row.left
         .as_ref()
-        .map(|cell| cell.segments.iter().map(|segment| segment.text.as_str()).collect())
-        .unwrap_or_default()
+        .map_or_default(|cell| cell.segments.iter().map(|segment| segment.text.as_str()).collect())
 }
 
 fn display_line_from_cell(cell: &DiffCell) -> DiffDisplayLine {
@@ -686,7 +684,7 @@ fn pad_line_to_width(mut line: Line<'static>, width: usize, bg_style: Style) -> 
     if padding == 0 {
         return line;
     }
-    let pad_bg = bg_style.bg.map(|bg| Style::default().bg(bg)).unwrap_or_default();
+    let pad_bg = bg_style.bg.map_or_default(|bg| Style::default().bg(bg));
     line.spans.push(Span::styled(" ".repeat(padding), pad_bg));
     line
 }

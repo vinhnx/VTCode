@@ -1,0 +1,143 @@
+# VT Code Terminal Configuration for Alacritty
+
+# Multiline input: Shift+Enter
+[[keyboard.bindings]]
+key = "Return"
+mods = "Shift"
+chars = "\n"
+
+# Enhanced copy/paste
+[selection]
+save_to_clipboard = true
+
+[[mouse.bindings]]
+mouse = "Middle"
+action = "PasteSelection"
+
+# Shell integration
+[shell]
+program = "/bin/bash"
+args = ["--login"]
+
+# Theme synchronization
+# VT Code Dark Theme for Alacritty
+[colors.primary]
+background = '#1e1e1e'
+foreground = '#d4d4d4'
+
+[colors.cursor]
+cursor = '#ffffff'
+
+[colors.selection]
+background = '#264f78'
+
+[colors.normal]
+black = '#000000'
+red = '#cd3131'
+green = '#0dbc79'
+yellow = '#e5e510'
+blue = '#2472c8'
+magenta = '#bc3fbc'
+cyan = '#11a8cd'
+white = '#e5e5e5'
+
+[colors.bright]
+black = '#666666'
+red = '#f14c4c'
+green = '#23d18b'
+yellow = '#f5f543'
+blue = '#3b8eea'
+magenta = '#d670d6'
+cyan = '#29b8db'
+white = '#ffffff'
+
+# Extended indexed colors (16-255)
+[colors]
+indexed_colors = [
+  { index = 16, color = '#1e1e1e' }, { index = 17, color = '#272d3c' }, { index = 18, color = '#2d3d5c' },
+  { index = 19, color = '#304e7e' }, { index = 20, color = '#2d60a2' }, { index = 21, color = '#2472c8' },
+  { index = 22, color = '#263a2f' }, { index = 23, color = '#2d474b' }, { index = 24, color = '#315469' },
+  { index = 25, color = '#336188' }, { index = 26, color = '#2f6fa8' }, { index = 27, color = '#257dc9' },
+  { index = 28, color = '#2b5840' }, { index = 29, color = '#31615a' }, { index = 30, color = '#346b75' },
+  { index = 31, color = '#347491' }, { index = 32, color = '#2f7ead' }, { index = 33, color = '#2487ca' },
+  { index = 34, color = '#2b7853' }, { index = 35, color = '#307d6a' }, { index = 36, color = '#338282' },
+  { index = 37, color = '#32889a' }, { index = 38, color = '#2e8db2' }, { index = 39, color = '#2292cb' },
+  { index = 40, color = '#249965' }, { index = 41, color = '#2c9a7a' }, { index = 42, color = '#2f9b8e' },
+  { index = 43, color = '#2e9ca3' }, { index = 44, color = '#299cb7' }, { index = 45, color = '#1c9dcc' },
+  { index = 46, color = '#0dbc79' }, { index = 47, color = '#1eb88a' }, { index = 48, color = '#25b49b' },
+  { index = 49, color = '#25b0ac' }, { index = 50, color = '#20acbc' }, { index = 51, color = '#11a8cd' },
+  { index = 52, color = '#402622' }, { index = 53, color = '#4b323f' }, { index = 54, color = '#53405f' },
+  { index = 55, color = '#594e7f' }, { index = 56, color = '#5b5ca2' }, { index = 57, color = '#596cc6' },
+  { index = 58, color = '#4c4430' }, { index = 59, color = '#544e4c' }, { index = 60, color = '#5a5869' },
+  { index = 61, color = '#5e6388' }, { index = 62, color = '#5e6ea7' }, { index = 63, color = '#5b7ac8' },
+  { index = 64, color = '#55623e' }, { index = 65, color = '#5b6959' }, { index = 66, color = '#5f7074' },
+  { index = 67, color = '#617890' }, { index = 68, color = '#6180ac' }, { index = 69, color = '#5c87c9' },
+  { index = 70, color = '#5b824d' }, { index = 71, color = '#608666' }, { index = 72, color = '#63897f' },
+  { index = 73, color = '#648d98' }, { index = 74, color = '#6291b1' }, { index = 75, color = '#5c95cb' },
+  { index = 76, color = '#5fa35c' }, { index = 77, color = '#63a373' }, { index = 78, color = '#65a38a' },
+  { index = 79, color = '#64a3a0' }, { index = 80, color = '#61a3b6' }, { index = 81, color = '#5ba3cd' },
+  { index = 82, color = '#60c56c' }, { index = 83, color = '#63c181' }, { index = 84, color = '#64bd95' },
+  { index = 85, color = '#63b9a8' }, { index = 86, color = '#5fb5bb' }, { index = 87, color = '#59b1cf' },
+  { index = 88, color = '#622c26' }, { index = 89, color = '#6b3643' }, { index = 90, color = '#734161' },
+  { index = 91, color = '#784c80' }, { index = 92, color = '#7a58a1' }, { index = 93, color = '#7964c3' },
+  { index = 94, color = '#6e4c31' }, { index = 95, color = '#75544d' }, { index = 96, color = '#7b5c6a' },
+  { index = 97, color = '#7e6488' }, { index = 98, color = '#7f6da6' }, { index = 99, color = '#7c75c6' },
+  { index = 100, color = '#786b3c' }, { index = 101, color = '#7e7058' }, { index = 102, color = '#817673' },
+  { index = 103, color = '#837b8f' }, { index = 104, color = '#8281ac' }, { index = 105, color = '#7e87c9' },
+  { index = 106, color = '#808b47' }, { index = 107, color = '#848d62' }, { index = 108, color = '#86907c' },
+  { index = 109, color = '#869296' }, { index = 110, color = '#8495b1' }, { index = 111, color = '#7f98cb' },
+  { index = 112, color = '#85ac52' }, { index = 113, color = '#88ab6c' }, { index = 114, color = '#89aa85' },
+  { index = 115, color = '#88aa9d' }, { index = 116, color = '#85a9b5' }, { index = 117, color = '#7fa9ce' },
+  { index = 118, color = '#88cd5d' }, { index = 119, color = '#8ac976' }, { index = 120, color = '#8ac58e' },
+  { index = 121, color = '#89c1a4' }, { index = 122, color = '#85bdba' }, { index = 123, color = '#7ebad0' },
+  { index = 124, color = '#84302a' }, { index = 125, color = '#8c3746' }, { index = 126, color = '#914063' },
+  { index = 127, color = '#944882' }, { index = 128, color = '#9551a1' }, { index = 129, color = '#925bc1' },
+  { index = 130, color = '#905331' }, { index = 131, color = '#95584e' }, { index = 132, color = '#995e6b' },
+  { index = 133, color = '#9b6488' }, { index = 134, color = '#9a6aa6' }, { index = 135, color = '#9670c4' },
+  { index = 136, color = '#9a7438' }, { index = 137, color = '#9e7756' }, { index = 138, color = '#a07a72' },
+  { index = 139, color = '#a07e8e' }, { index = 140, color = '#9f81ab' }, { index = 141, color = '#9a85c8' },
+  { index = 142, color = '#a1943f' }, { index = 143, color = '#a4955d' }, { index = 144, color = '#a59679' },
+  { index = 145, color = '#a59794' }, { index = 146, color = '#a298b0' }, { index = 147, color = '#9c9acb' },
+  { index = 148, color = '#a7b446' }, { index = 149, color = '#a9b364' }, { index = 150, color = '#a9b280' },
+  { index = 151, color = '#a7b09a' }, { index = 152, color = '#a4afb4' }, { index = 153, color = '#9daece' },
+  { index = 154, color = '#aad54d' }, { index = 155, color = '#abd16b' }, { index = 156, color = '#abcd86' },
+  { index = 157, color = '#a9caa0' }, { index = 158, color = '#a4c6b9' }, { index = 159, color = '#9dc2d1' },
+  { index = 160, color = '#a8322d' }, { index = 161, color = '#ac374a' }, { index = 162, color = '#ae3c66' },
+  { index = 163, color = '#af4283' }, { index = 164, color = '#ad48a0' }, { index = 165, color = '#a84fbe' },
+  { index = 166, color = '#b25931' }, { index = 167, color = '#b55c4f' }, { index = 168, color = '#b75f6b' },
+  { index = 169, color = '#b66388' }, { index = 170, color = '#b366a5' }, { index = 171, color = '#ae6ac3' },
+  { index = 172, color = '#bb7c34' }, { index = 173, color = '#bd7d54' }, { index = 174, color = '#bd7e71' },
+  { index = 175, color = '#bc808d' }, { index = 176, color = '#b981aa' }, { index = 177, color = '#b384c7' },
+  { index = 178, color = '#c19c36' }, { index = 179, color = '#c39c58' }, { index = 180, color = '#c39c76' },
+  { index = 181, color = '#c19c92' }, { index = 182, color = '#bd9caf' }, { index = 183, color = '#b69ccb' },
+  { index = 184, color = '#c6bd37' }, { index = 185, color = '#c7bb5b' }, { index = 186, color = '#c6b97a' },
+  { index = 187, color = '#c4b797' }, { index = 188, color = '#bfb5b3' }, { index = 189, color = '#b9b4cf' },
+  { index = 190, color = '#c8dd37' }, { index = 191, color = '#c9d95f' }, { index = 192, color = '#c8d67e' },
+  { index = 193, color = '#c5d29b' }, { index = 194, color = '#c1cfb7' }, { index = 195, color = '#bacbd3' },
+  { index = 196, color = '#cd3131' }, { index = 197, color = '#cd334d' }, { index = 198, color = '#cc3568' },
+  { index = 199, color = '#c93784' }, { index = 200, color = '#c43ba0' }, { index = 201, color = '#bc3fbc' },
+  { index = 202, color = '#d55f31' }, { index = 203, color = '#d55f4f' }, { index = 204, color = '#d45f6c' },
+  { index = 205, color = '#d16088' }, { index = 206, color = '#cb61a5' }, { index = 207, color = '#c363c1' },
+  { index = 208, color = '#dc832e' }, { index = 209, color = '#dc8251' }, { index = 210, color = '#da816f' },
+  { index = 211, color = '#d7818c' }, { index = 212, color = '#d281a9' }, { index = 213, color = '#ca81c6' },
+  { index = 214, color = '#e1a42a' }, { index = 215, color = '#e1a352' }, { index = 216, color = '#dfa172' },
+  { index = 217, color = '#dca090' }, { index = 218, color = '#d69eae' }, { index = 219, color = '#ce9dcb' },
+  { index = 220, color = '#e4c521' }, { index = 221, color = '#e4c252' }, { index = 222, color = '#e2c074' },
+  { index = 223, color = '#dfbd94' }, { index = 224, color = '#dabbb2' }, { index = 225, color = '#d2b9d0' },
+  { index = 226, color = '#e5e510' }, { index = 227, color = '#e5e150' }, { index = 228, color = '#e4de76' },
+  { index = 229, color = '#e1da96' }, { index = 230, color = '#dcd7b6' }, { index = 231, color = '#d4d4d4' },
+  { index = 232, color = '#242424' }, { index = 233, color = '#2a2a2a' }, { index = 234, color = '#313131' },
+  { index = 235, color = '#373737' }, { index = 236, color = '#3e3e3e' }, { index = 237, color = '#444444' },
+  { index = 238, color = '#4b4b4b' }, { index = 239, color = '#525252' }, { index = 240, color = '#595959' },
+  { index = 241, color = '#606060' }, { index = 242, color = '#676767' }, { index = 243, color = '#6e6e6e' },
+  { index = 244, color = '#767676' }, { index = 245, color = '#7d7d7d' }, { index = 246, color = '#858585' },
+  { index = 247, color = '#8c8c8c' }, { index = 248, color = '#949494' }, { index = 249, color = '#9c9c9c' },
+  { index = 250, color = '#a4a4a4' }, { index = 251, color = '#acacac' }, { index = 252, color = '#b4b4b4' },
+  { index = 253, color = '#bcbcbc' }, { index = 254, color = '#c4c4c4' }, { index = 255, color = '#cccccc' },
+]
+
+# System notifications
+[bell]
+animation = "EaseOutExpo"
+duration = 0
+command = ["notify-send", "Alacritty", "Bell"]

@@ -7,10 +7,10 @@ use serde_json::{Value, json};
 use tokio::time::timeout;
 use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 use vtcode_commons::serde_helpers::json_to_string_pretty;
+use vtcode_commons::stdio_transport::{StdioTransport, VersionField};
 use vtcode_config::auth::CopilotAuthConfig;
 
 use super::command::{CopilotModelSelectionMode, resolve_copilot_command, spawn_copilot_acp_process};
-use super::transport::StdioTransport;
 use super::types::{
     CopilotAcpCompatibilityState, CopilotObservedToolCall, CopilotObservedToolCallStatus, CopilotPermissionDecision,
     CopilotPermissionRequest, CopilotShellCommandSummary, CopilotTerminalCreateRequest, CopilotTerminalCreateResponse,
@@ -171,7 +171,7 @@ define_pending_request!(
 
 #[derive(Clone)]
 pub struct CopilotAcpClient {
-    pub(super) inner: Arc<CopilotAcpClientInner>,
+    inner: Arc<CopilotAcpClientInner>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -188,18 +188,18 @@ pub struct CopilotCompatibilityNotice {
 
 pub(super) struct CopilotAcpClientInner {
     /// Generic JSON-RPC-over-stdio transport.
-    pub(super) transport: StdioTransport,
+    transport: StdioTransport,
     /// State for the currently active prompt session (if any).
-    pub(super) active_prompt: StdMutex<Option<ActivePrompt>>,
+    active_prompt: StdMutex<Option<ActivePrompt>>,
     /// Copilot session identifier (set after session.create succeeds).
-    pub(super) session_id: StdMutex<Option<String>>,
+    session_id: StdMutex<Option<String>>,
     /// Copilot ACP compatibility state (updated as messages arrive).
-    pub(super) compatibility_state: StdMutex<CopilotAcpCompatibilityState>,
+    compatibility_state: StdMutex<CopilotAcpCompatibilityState>,
 }
 
 pub(super) struct ActivePrompt {
-    pub(super) updates: tokio::sync::mpsc::UnboundedSender<PromptUpdate>,
-    pub(super) runtime_requests: tokio::sync::mpsc::UnboundedSender<CopilotRuntimeRequest>,
+    updates: tokio::sync::mpsc::UnboundedSender<PromptUpdate>,
+    runtime_requests: tokio::sync::mpsc::UnboundedSender<CopilotRuntimeRequest>,
 }
 
 #[derive(Debug, Clone)]
@@ -277,7 +277,7 @@ use dispatch::{
 // StdioTransport already handles JSON-RPC response routing (id → pending).
 // This function receives only server-initiated requests and notifications.
 
-pub(super) fn handle_acp_message(inner: &Arc<CopilotAcpClientInner>, message: Value) -> Result<()> {
+fn handle_acp_message(inner: &Arc<CopilotAcpClientInner>, message: Value) -> Result<()> {
     let Some(method) = message.get("method").and_then(Value::as_str) else {
         return Ok(());
     };
@@ -311,12 +311,12 @@ mod observed;
 
 use observed::parse_observed_tool_call;
 
-fn parse_legacy_permission_request(value: Value) -> Result<CopilotPermissionRequest> {
+fn parse_legacy_permission_request(value: Value) -> CopilotPermissionRequest {
     let Some(object) = value.as_object() else {
-        return Ok(CopilotPermissionRequest::Unknown {
+        return CopilotPermissionRequest::Unknown {
             kind: Some("session/request_permission".to_string()),
             raw: value,
-        });
+        };
     };
 
     let tool_call_id = object.get("toolCallId").and_then(Value::as_str).map(ToString::to_string);
@@ -325,7 +325,7 @@ fn parse_legacy_permission_request(value: Value) -> Result<CopilotPermissionRequ
         object.get("kind").and_then(Value::as_str),
     );
 
-    Ok(CopilotPermissionRequest::CustomTool {
+    CopilotPermissionRequest::CustomTool {
         tool_call_id,
         tool_name: tool_name.clone(),
         tool_description: object
@@ -334,24 +334,21 @@ fn parse_legacy_permission_request(value: Value) -> Result<CopilotPermissionRequ
             .unwrap_or("GitHub Copilot ACP permission request")
             .to_string(),
         args: object.get("rawInput").cloned(),
-    })
+    }
 }
 
 fn parse_permission_options(value: Option<&Value>) -> Vec<AcpPermissionOption> {
-    value
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| {
-                    Some(AcpPermissionOption {
-                        option_id: item.get("optionId")?.as_str()?.to_string(),
-                        kind: parse_permission_option_kind(item.get("kind").and_then(Value::as_str)),
-                    })
+    value.and_then(Value::as_array).map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(|item| {
+                Some(AcpPermissionOption {
+                    option_id: item.get("optionId")?.as_str()?.to_string(),
+                    kind: parse_permission_option_kind(item.get("kind").and_then(Value::as_str)),
                 })
-                .collect()
-        })
-        .unwrap_or_default()
+            })
+            .collect()
+    })
 }
 
 fn parse_permission_option_kind(kind: Option<&str>) -> AcpPermissionOptionKind {
@@ -444,15 +441,15 @@ fn custom_tools_payload(custom_tools: &[ToolDefinition]) -> Vec<Value> {
         .collect()
 }
 
-fn parse_permission_request(value: Value) -> Result<CopilotPermissionRequest> {
+fn parse_permission_request(value: Value) -> CopilotPermissionRequest {
     let Some(object) = value.as_object() else {
-        return Ok(CopilotPermissionRequest::Unknown { kind: None, raw: value });
+        return CopilotPermissionRequest::Unknown { kind: None, raw: value };
     };
 
     let kind = object.get("kind").and_then(Value::as_str).map(ToString::to_string);
     let tool_call_id = object.get("toolCallId").and_then(Value::as_str).map(ToString::to_string);
 
-    Ok(match kind.as_deref() {
+    match kind.as_deref() {
         Some(tools::SHELL) => CopilotPermissionRequest::Shell {
             tool_call_id,
             full_command_text: object
@@ -461,31 +458,23 @@ fn parse_permission_request(value: Value) -> Result<CopilotPermissionRequest> {
                 .unwrap_or_default()
                 .to_string(),
             intention: object.get("intention").and_then(Value::as_str).unwrap_or_default().to_string(),
-            commands: object
-                .get("commands")
-                .and_then(Value::as_array)
-                .map(|commands| {
-                    commands
-                        .iter()
-                        .filter_map(|command| {
-                            Some(CopilotShellCommandSummary {
-                                identifier: command.get("identifier").and_then(Value::as_str)?.to_string(),
-                                read_only: command.get("readOnly").and_then(Value::as_bool).unwrap_or(false),
-                            })
+            commands: object.get("commands").and_then(Value::as_array).map_or_default(|commands| {
+                commands
+                    .iter()
+                    .filter_map(|command| {
+                        Some(CopilotShellCommandSummary {
+                            identifier: command.get("identifier").and_then(Value::as_str)?.to_string(),
+                            read_only: command.get("readOnly").and_then(Value::as_bool).unwrap_or(false),
                         })
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default(),
+                    })
+                    .collect::<Vec<_>>()
+            }),
             possible_paths: string_array(object.get("possiblePaths")),
-            possible_urls: object
-                .get("possibleUrls")
-                .and_then(Value::as_array)
-                .map(|urls| {
-                    urls.iter()
-                        .filter_map(|entry| entry.get("url").and_then(Value::as_str).map(ToString::to_string))
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default(),
+            possible_urls: object.get("possibleUrls").and_then(Value::as_array).map_or_default(|urls| {
+                urls.iter()
+                    .filter_map(|entry| entry.get("url").and_then(Value::as_str).map(ToString::to_string))
+                    .collect::<Vec<_>>()
+            }),
             has_write_file_redirection: object.get("hasWriteFileRedirection").and_then(Value::as_bool).unwrap_or(false),
             can_offer_session_approval: object.get("canOfferSessionApproval").and_then(Value::as_bool).unwrap_or(false),
             warning: object.get("warning").and_then(Value::as_str).map(ToString::to_string),
@@ -538,19 +527,16 @@ fn parse_permission_request(value: Value) -> Result<CopilotPermissionRequest> {
             hook_message: object.get("hookMessage").and_then(Value::as_str).map(ToString::to_string),
         },
         _ => CopilotPermissionRequest::Unknown { kind, raw: value },
-    })
+    }
 }
 
 fn string_array(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.as_str().map(ToString::to_string))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default()
+    value.and_then(Value::as_array).map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.as_str().map(ToString::to_string))
+            .collect::<Vec<_>>()
+    })
 }
 
 fn request_id(message: &Value) -> Option<i64> {

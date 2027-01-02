@@ -19,7 +19,8 @@ mod batch;
 mod lines;
 mod schema;
 
-pub use batch::{BatchProgress, BatchReadArgs, BatchReadRequest, BatchReadResult, RangeResult};
+pub(crate) use batch::BatchReadArgs;
+pub(crate) use batch::RangeResult;
 use lines::{condense_collected_lines, format_line, range_result_from_lines, trim_empty_lines};
 
 pub struct ReadFileHandler;
@@ -50,31 +51,31 @@ pub(crate) struct ReadFileOutcome {
 pub struct ReadFileArgs {
     /// Absolute path to the file that will be read.
     #[serde(alias = "path", alias = "filepath", alias = "target_path", alias = "file")]
-    pub file_path: String,
+    pub(crate) file_path: String,
     /// 1-indexed line number to start reading from; defaults to 1.
     #[serde(default = "defaults::offset", deserialize_with = "deserialize_maybe_quoted")]
-    pub offset: usize,
+    pub(crate) offset: usize,
     /// Maximum number of lines to return; defaults to the configured `max_read_lines` cap.
     #[serde(default = "defaults::limit", deserialize_with = "deserialize_maybe_quoted")]
-    pub limit: usize,
+    pub(crate) limit: usize,
     /// Determines whether the handler reads a simple slice or indentation-aware block.
     #[serde(default, deserialize_with = "deserialize_read_mode")]
-    pub mode: ReadMode,
+    pub(crate) mode: ReadMode,
     /// Optional indentation configuration used when `mode` is `Indentation`.
     #[serde(default, deserialize_with = "deserialize_indentation")]
-    pub indentation: Option<IndentationArgs>,
+    pub(crate) indentation: Option<IndentationArgs>,
     /// Optional token limit for response
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub max_tokens: Option<usize>,
+    pub(crate) max_tokens: Option<usize>,
     /// Whether to condense long outputs to head/tail.
     #[serde(default = "defaults::condense", deserialize_with = "deserialize_maybe_quoted")]
-    pub condense: bool,
+    pub(crate) condense: bool,
     /// Byte offset (0-indexed) to start reading from. When present, enables byte-range read mode.
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub offset_bytes: Option<u64>,
+    pub(crate) offset_bytes: Option<u64>,
     /// Number of bytes to read. Accepts alias `length`. When present with `offset_bytes`, enables byte-range read mode.
     #[serde(default, alias = "length", deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub page_size_bytes: Option<usize>,
+    pub(crate) page_size_bytes: Option<usize>,
 }
 
 impl ReadFileArgs {
@@ -93,16 +94,16 @@ impl ReadFileArgs {
 pub struct ReadRange {
     /// 1-indexed line number to start reading from; defaults to 1.
     #[serde(default = "defaults::offset", deserialize_with = "deserialize_maybe_quoted")]
-    pub offset: usize,
+    pub(crate) offset: usize,
     /// Maximum number of lines to return; defaults to 500 for batch.
     #[serde(default = "defaults::batch_limit", deserialize_with = "deserialize_maybe_quoted")]
-    pub limit: usize,
+    pub(crate) limit: usize,
     /// Read mode: slice or indentation.
     #[serde(default, deserialize_with = "deserialize_read_mode")]
-    pub mode: ReadMode,
+    pub(crate) mode: ReadMode,
     /// Indentation options when mode is indentation.
     #[serde(default, deserialize_with = "deserialize_indentation")]
-    pub indentation: Option<IndentationArgs>,
+    pub(crate) indentation: Option<IndentationArgs>,
 }
 
 #[derive(Deserialize, Serialize, Clone, Debug, Default)]
@@ -118,19 +119,19 @@ pub enum ReadMode {
 pub struct IndentationArgs {
     /// Optional explicit anchor line; defaults to `offset` when omitted.
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub anchor_line: Option<usize>,
+    pub(crate) anchor_line: Option<usize>,
     /// Maximum indentation depth to collect; `0` means unlimited.
     #[serde(default = "defaults::max_levels", deserialize_with = "deserialize_maybe_quoted")]
-    pub max_levels: usize,
+    pub(crate) max_levels: usize,
     /// Whether to include sibling blocks at the same indentation level.
     #[serde(default = "defaults::include_siblings")]
-    pub include_siblings: bool,
+    pub(crate) include_siblings: bool,
     /// Whether to include header lines above the anchor block.
     #[serde(default = "defaults::include_header")]
-    pub include_header: bool,
+    pub(crate) include_header: bool,
     /// Optional hard cap on returned lines; defaults to the global `limit`.
     #[serde(default, deserialize_with = "deserialize_opt_maybe_quoted")]
-    pub max_lines: Option<usize>,
+    pub(crate) max_lines: Option<usize>,
 }
 
 fn deserialize_read_mode<'de, D>(deserializer: D) -> Result<ReadMode, D::Error>
@@ -160,9 +161,8 @@ where
 {
     let value = Value::deserialize(deserializer)?;
     match value {
-        Value::Null => Ok(None),
         Value::Bool(true) => Ok(Some(IndentationArgs::default())),
-        Value::Bool(false) => Ok(None),
+        Value::Null | Value::Bool(false) => Ok(None),
         Value::String(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("false") {
@@ -205,7 +205,7 @@ impl LineRecord {
 
 impl ReadFileHandler {
     /// Execute a batch read of multiple files/ranges in parallel.
-    pub async fn handle_batch(&self, args: BatchReadArgs) -> Result<Value> {
+    pub(crate) async fn handle_batch(&self, args: BatchReadArgs) -> Result<Value> {
         batch::execute(self, args).await
     }
 
@@ -243,7 +243,7 @@ impl ReadFileHandler {
     }
 
     fn effective_line_limit(requested: usize) -> usize {
-        let absolute_max = crate::tools::read_limits::absolute_line_cap();
+        let absolute_max = crate::tools::read_limits::read_limit_lines();
         Self::clamp_to_absolute_cap(requested.max(1), absolute_max).0
     }
 
@@ -275,7 +275,7 @@ impl ReadFileHandler {
         anyhow::ensure!(offset > 0, "offset must be a 1-indexed line number");
         anyhow::ensure!(limit > 0, "limit must be greater than zero");
 
-        let absolute_max = crate::tools::read_limits::absolute_line_cap();
+        let absolute_max = crate::tools::read_limits::read_limit_lines();
 
         // Absolute hard cap: no single line-based read may return more than
         // `absolute_max` lines, even when the caller requests a larger `limit`.
@@ -338,7 +338,8 @@ impl ReadFileHandler {
     }
 
     /// Legacy handle method for backward compatibility with file_ops.rs
-    pub async fn handle(&self, args: ReadFileArgs) -> Result<String> {
+    #[cfg(test)]
+    pub(crate) async fn handle(&self, args: ReadFileArgs) -> Result<String> {
         Ok(self.handle_detailed(args).await?.content)
     }
 }
@@ -387,7 +388,7 @@ impl Tool for ReadFileHandler {
     }
 
     fn parameter_schema(&self) -> Option<Value> {
-        schema::read_file_schema()
+        Some(schema::read_file_schema())
     }
 }
 
@@ -756,10 +757,6 @@ mod defaults {
 
     pub fn max_concurrency() -> usize {
         super::DEFAULT_MAX_CONCURRENCY
-    }
-
-    pub fn ui_progress() -> bool {
-        true
     }
 
     pub fn max_levels() -> usize {

@@ -50,7 +50,7 @@ pub(super) fn empty_response_notice(mode: RecoveryMode) -> &'static str {
 /// model responses. The evidence is deliberately assembled through the
 /// bounded recovery-preview path so a failed provider cannot turn its own
 /// spool diagnostics into an ever-growing system message.
-pub(super) const PLANNING_EMPTY_RESPONSE_VERIFY_EXAMPLES: &str = "Valid `verify:` examples include `cargo nextest run -p vtcode`, `rg -n 'symbol' src/file.rs`, `sed -n '1,40p' docs/file.md`, and `grep -n 'symbol' src/file.rs`; `run checks` and `git diff --check` are invalid.";
+const PLANNING_EMPTY_RESPONSE_VERIFY_EXAMPLES: &str = "Valid `verify:` examples include `cargo nextest run -p vtcode`, `rg -n 'symbol' src/file.rs`, `sed -n '1,40p' docs/file.md`, and `grep -n 'symbol' src/file.rs`; `run checks` and `git diff --check` are invalid.";
 
 pub(super) fn planning_empty_response_synthesis_directive(history: &[uni::Message], workspace_root: &Path) -> String {
     let previews = crate::agent::runloop::unified::turn::compaction::build_recovery_context_previews_with_workspace(

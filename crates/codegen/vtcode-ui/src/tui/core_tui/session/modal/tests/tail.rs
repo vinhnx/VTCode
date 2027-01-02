@@ -33,11 +33,7 @@ fn wizard_numbered_shortcuts_require_multistep_searchless_capped_step() {
         "Pick".to_owned(),
         vec![wizard_step_with_options(2)],
         0,
-        Some(InlineListSearchConfig {
-            label: "Search".to_owned(),
-            placeholder: None,
-            fuzzy: false,
-        }),
+        Some(InlineListSearchConfig { label: "Search".to_owned(), ..Default::default() }),
         WizardModalMode::MultiStep,
     );
     assert!(!searching.numbered_shortcuts(), "digits filter while search is open");
@@ -75,15 +71,15 @@ fn list_modal_control_navigation_moves_selection() {
     let _ = modal.handle_list_key_event(&tab, ModalKeyModifiers::default());
 
     let ctrl_p = KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL);
-    let result = modal.handle_list_key_event(&ctrl_p, ModalKeyModifiers { control: true, alt: false, command: false });
+    let result = modal.handle_list_key_event(&ctrl_p, ModalKeyModifiers { control: true, ..Default::default() });
 
     assert!(matches!(
         result,
-        ModalListKeyResult::Emit(InlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(
-            InlineListSelection::Model(0)
-        ))))
+        ModalListKeyResult::Emit(InlineEvent::Transient(TransientEvent::SelectionChanged(
+            TransientSelectionChange::List(InlineListSelection::Model(0))
+        )))
     ));
-    let selection = modal.list.as_ref().and_then(|list| list.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(0)));
 }
 #[test]
@@ -117,24 +113,24 @@ fn list_modal_page_navigation_respects_viewport() {
     let result = modal.handle_list_key_event(&page_down, ModalKeyModifiers::default());
     assert!(matches!(
         result,
-        ModalListKeyResult::Emit(InlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(
-            InlineListSelection::Model(3)
-        ))))
+        ModalListKeyResult::Emit(InlineEvent::Transient(TransientEvent::SelectionChanged(
+            TransientSelectionChange::List(InlineListSelection::Model(3))
+        )))
     ));
 
-    let selection = modal.list.as_ref().and_then(|state| state.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(3)));
 
     let page_up = KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE);
     let result = modal.handle_list_key_event(&page_up, ModalKeyModifiers::default());
     assert!(matches!(
         result,
-        ModalListKeyResult::Emit(InlineEvent::Overlay(OverlayEvent::SelectionChanged(OverlaySelectionChange::List(
-            InlineListSelection::Model(0)
-        ))))
+        ModalListKeyResult::Emit(InlineEvent::Transient(TransientEvent::SelectionChanged(
+            TransientSelectionChange::List(InlineListSelection::Model(0))
+        )))
     ));
 
-    let selection = modal.list.as_ref().and_then(|state| state.current_selection());
+    let selection = modal.list.as_ref().and_then(|item| item.current_selection());
     assert_eq!(selection, Some(InlineListSelection::Model(0)));
 }
 #[test]
@@ -144,19 +140,13 @@ fn apply_search_matches_title_and_description_without_search_value() {
             InlineListItem {
                 title: "Tool Display Mode".to_string(),
                 subtitle: Some("expanded compact".to_string()),
-                badge: None,
-                indent: 0,
                 selection: Some(InlineListSelection::Model(0)),
-                search_value: None,
                 ..Default::default()
             },
             InlineListItem {
                 title: "Other".to_string(),
                 subtitle: Some("unrelated".to_string()),
-                badge: None,
-                indent: 0,
                 selection: Some(InlineListSelection::Model(1)),
-                search_value: None,
                 ..Default::default()
             },
         ],
@@ -172,9 +162,6 @@ fn apply_search_prefers_explicit_search_value_over_title() {
     let mut list = ModalListState::new(
         vec![InlineListItem {
             title: "Hidden title terms".to_string(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::Model(0)),
             search_value: Some("only-this".to_string()),
             ..Default::default()

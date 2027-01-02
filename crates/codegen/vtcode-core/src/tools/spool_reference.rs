@@ -17,7 +17,7 @@
 use serde_json::Value;
 
 /// Key naming the spool file that holds a result's full output.
-pub const SPOOL_PATH_KEY: &str = "spool_path";
+pub(crate) const SPOOL_PATH_KEY: &str = "spool_path";
 
 /// Whether `result` carries a usable spool reference. An explicit `null` or a
 /// blank string means "not spooled" and does not count.

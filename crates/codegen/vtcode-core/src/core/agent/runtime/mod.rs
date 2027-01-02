@@ -12,7 +12,6 @@ use crate::llm::provider::{
 };
 use crate::llm::providers::gemini::wire::{Content, Part};
 use anyhow::Result;
-use async_trait::async_trait;
 use futures::StreamExt;
 use std::collections::HashSet;
 use std::collections::VecDeque;
@@ -85,161 +84,129 @@ pub enum RuntimeModelProgress {
     },
 }
 
-#[derive(Debug, Clone)]
-struct RuntimeModelOutput {
-    response: LLMResponse,
-}
-
-#[async_trait]
-trait RuntimeModelAdapter {
-    async fn execute(
-        &mut self,
-        request: LLMRequest,
-        timeout: Option<std::time::Duration>,
-        on_progress: &mut (dyn FnMut(RuntimeModelProgress) + Send),
-    ) -> Result<RuntimeModelOutput>;
-}
-
-struct ProviderRuntimeModelAdapter<'a> {
-    provider: &'a mut Box<dyn LLMProvider>,
-    steering: &'a mut RuntimeSteering,
-}
-
-impl<'a> ProviderRuntimeModelAdapter<'a> {
-    fn new(provider: &'a mut Box<dyn LLMProvider>, steering: &'a mut RuntimeSteering) -> Self {
-        Self { provider, steering }
-    }
-}
-
-#[async_trait]
-impl RuntimeModelAdapter for ProviderRuntimeModelAdapter<'_> {
-    async fn execute(
-        &mut self,
-        request: LLMRequest,
-        timeout: Option<std::time::Duration>,
-        on_progress: &mut (dyn FnMut(RuntimeModelProgress) + Send),
-    ) -> Result<RuntimeModelOutput> {
-        let started_at = Instant::now();
-        let request_model = request.model.clone();
-        let mut stream = if let Some(duration) = timeout {
-            match tokio::time::timeout(duration, self.provider.stream_normalized(request)).await {
-                Ok(result) => result?,
-                Err(_) => {
-                    tracing::warn!(model = %request_model, elapsed_ms = started_at.elapsed().as_millis() as u64, "model stream timed out");
-                    return Err(anyhow::anyhow!("Stream request timed out after {duration:?}"));
-                }
-            }
+/// Stream one model request to completion, reporting progress as it arrives.
+async fn stream_model(
+    provider: &dyn LLMProvider,
+    steering: &mut RuntimeSteering,
+    request: LLMRequest,
+    timeout: Option<std::time::Duration>,
+    on_progress: &mut (dyn FnMut(RuntimeModelProgress) + Send),
+) -> Result<LLMResponse> {
+    let started_at = Instant::now();
+    let request_model = request.model.clone();
+    let mut stream = if let Some(duration) = timeout {
+        if let Ok(result) = tokio::time::timeout(duration, provider.stream_normalized(request)).await {
+            result?
         } else {
-            self.provider.stream_normalized(request).await?
-        };
+            tracing::warn!(model = %request_model, elapsed_ms = started_at.elapsed().as_millis() as u64, "model stream timed out");
+            return Err(anyhow::anyhow!("Stream request timed out after {duration:?}"));
+        }
+    } else {
+        provider.stream_normalized(request).await?
+    };
 
-        let mut final_usage = ProviderUsage::default();
-        let mut completed_response: Option<LLMResponse> = None;
-        let mut provider_activity_reported = false;
-        while let Some(event_result) = stream.next().await {
-            if matches!(self.steering.poll_turn_control().await, RuntimeControl::StopRequested) {
-                tracing::info!(model = %request_model, elapsed_ms = started_at.elapsed().as_millis() as u64, "model stream cancelled");
-                let mut response = LLMResponse {
-                    model: request_model.clone(),
-                    finish_reason: FinishReason::Error("Cancelled".to_string()),
-                    usage: Some(final_usage.clone()),
-                    ..Default::default()
-                };
-                if response.usage.as_ref().is_some_and(|usage| {
-                    usage.prompt_tokens == 0 && usage.completion_tokens == 0 && usage.total_tokens == 0
-                }) {
-                    response.usage = None;
-                }
-                return Ok(RuntimeModelOutput { response });
+    let mut final_usage = ProviderUsage::default();
+    let mut completed_response: Option<LLMResponse> = None;
+    let mut provider_activity_reported = false;
+    while let Some(event_result) = stream.next().await {
+        if matches!(steering.poll_turn_control().await, RuntimeControl::StopRequested) {
+            tracing::info!(model = %request_model, elapsed_ms = started_at.elapsed().as_millis() as u64, "model stream cancelled");
+            let mut response = LLMResponse {
+                model: request_model.clone(),
+                finish_reason: FinishReason::Error("Cancelled".to_string()),
+                usage: Some(final_usage.clone()),
+                ..Default::default()
+            };
+            if response.usage.as_ref().is_some_and(|usage| {
+                usage.prompt_tokens == 0 && usage.completion_tokens == 0 && usage.total_tokens == 0
+            }) {
+                response.usage = None;
             }
+            return Ok(response);
+        }
 
-            match event_result? {
-                NormalizedStreamEvent::TextDelta { delta } => {
-                    on_progress(RuntimeModelProgress::OutputDelta(delta));
-                }
-                NormalizedStreamEvent::ReasoningDelta { delta, source } if source.is_public_summary() => {
-                    on_progress(RuntimeModelProgress::ReasoningDelta(delta));
-                }
-                NormalizedStreamEvent::ReasoningDelta { .. } => {
-                    if !provider_activity_reported {
-                        provider_activity_reported = true;
-                        on_progress(RuntimeModelProgress::ProviderActivity);
-                    }
-                }
-                NormalizedStreamEvent::ReasoningStage { stage } => {
-                    on_progress(RuntimeModelProgress::ReasoningStage(stage));
-                }
-                NormalizedStreamEvent::ToolCallStart { call_id, name } => {
-                    on_progress(RuntimeModelProgress::ToolCallStarted { call_id, name });
-                }
-                NormalizedStreamEvent::ToolCallDelta { call_id, delta } => {
-                    on_progress(RuntimeModelProgress::ToolCallDelta { call_id, delta });
-                }
-                NormalizedStreamEvent::Usage { usage } => {
-                    final_usage = usage;
-                }
-                NormalizedStreamEvent::Done { response } => {
-                    let mut response = *response;
-                    if response.usage.is_none()
-                        && (final_usage.prompt_tokens > 0
-                            || final_usage.completion_tokens > 0
-                            || final_usage.total_tokens > 0)
-                    {
-                        response.usage = Some(final_usage.clone());
-                    }
-                    completed_response = Some(response);
-                    break;
+        match event_result? {
+            NormalizedStreamEvent::TextDelta { delta } => {
+                on_progress(RuntimeModelProgress::OutputDelta(delta));
+            }
+            NormalizedStreamEvent::ReasoningDelta { delta, source } if source.is_public_summary() => {
+                on_progress(RuntimeModelProgress::ReasoningDelta(delta));
+            }
+            NormalizedStreamEvent::ReasoningDelta { .. } => {
+                if !provider_activity_reported {
+                    provider_activity_reported = true;
+                    on_progress(RuntimeModelProgress::ProviderActivity);
                 }
             }
+            NormalizedStreamEvent::ReasoningStage { stage } => {
+                on_progress(RuntimeModelProgress::ReasoningStage(stage));
+            }
+            NormalizedStreamEvent::ToolCallStart { call_id, name } => {
+                on_progress(RuntimeModelProgress::ToolCallStarted { call_id, name });
+            }
+            NormalizedStreamEvent::ToolCallDelta { call_id, delta } => {
+                on_progress(RuntimeModelProgress::ToolCallDelta { call_id, delta });
+            }
+            NormalizedStreamEvent::Usage { usage } => {
+                final_usage = usage;
+            }
+            NormalizedStreamEvent::Done { response } => {
+                let mut response = *response;
+                if response.usage.is_none()
+                    && (final_usage.prompt_tokens > 0
+                        || final_usage.completion_tokens > 0
+                        || final_usage.total_tokens > 0)
+                {
+                    response.usage = Some(final_usage.clone());
+                }
+                completed_response = Some(response);
+                break;
+            }
         }
-
-        let Some(mut response) = completed_response else {
-            // A provider stream always ends with `Done`; the normalization
-            // layer synthesizes one even for non-streaming providers. Reaching
-            // the end without it means the stream was truncated (proxy cutoff,
-            // dropped connection, provider bug). Fail closed instead of
-            // reporting the partial text as a successful `Stop` response.
-            tracing::warn!(
-                model = %request_model,
-                elapsed_ms = started_at.elapsed().as_millis() as u64,
-                input_tokens = final_usage.prompt_tokens,
-                output_tokens = final_usage.completion_tokens,
-                "model stream ended before the provider reported completion"
-            );
-            return Err(anyhow::Error::new(LLMError::Network {
-                message: "model stream ended before the provider reported completion".to_string(),
-                metadata: None,
-            }));
-        };
-        if response.model.is_empty() {
-            response.model = request_model;
-        }
-        if response.usage.is_none()
-            && (final_usage.prompt_tokens > 0 || final_usage.completion_tokens > 0 || final_usage.total_tokens > 0)
-        {
-            response.usage = Some(final_usage);
-        }
-
-        tracing::debug!(
-            model = %response.model,
-            elapsed_ms = started_at.elapsed().as_millis() as u64,
-            input_tokens = response.usage.as_ref().map_or(0, |usage| usage.prompt_tokens),
-            output_tokens = response.usage.as_ref().map_or(0, |usage| usage.completion_tokens),
-            finish_reason = ?response.finish_reason,
-            "model stream completed"
-        );
-        Ok(RuntimeModelOutput { response })
     }
+
+    let Some(mut response) = completed_response else {
+        // A provider stream always ends with `Done`; the normalization
+        // layer synthesizes one even for non-streaming providers. Reaching
+        // the end without it means the stream was truncated (proxy cutoff,
+        // dropped connection, provider bug). Fail closed instead of
+        // reporting the partial text as a successful `Stop` response.
+        tracing::warn!(
+            model = %request_model,
+            elapsed_ms = started_at.elapsed().as_millis() as u64,
+            input_tokens = final_usage.prompt_tokens,
+            output_tokens = final_usage.completion_tokens,
+            "model stream ended before the provider reported completion"
+        );
+        return Err(anyhow::Error::new(LLMError::Network {
+            message: "model stream ended before the provider reported completion".to_string(),
+            metadata: None,
+        }));
+    };
+    if response.model.is_empty() {
+        response.model = request_model;
+    }
+    if response.usage.is_none()
+        && (final_usage.prompt_tokens > 0 || final_usage.completion_tokens > 0 || final_usage.total_tokens > 0)
+    {
+        response.usage = Some(final_usage);
+    }
+
+    tracing::debug!(
+        model = %response.model,
+        elapsed_ms = started_at.elapsed().as_millis() as u64,
+        input_tokens = response.usage.as_ref().map_or(0, |usage| usage.prompt_tokens),
+        output_tokens = response.usage.as_ref().map_or(0, |usage| usage.completion_tokens),
+        finish_reason = ?response.finish_reason,
+        "model stream completed"
+    );
+    Ok(response)
 }
 
 /// Result of executing a single LLM turn, containing the full response and extracted fields.
-pub struct TurnExecution {
+pub(crate) struct TurnExecution {
     /// The complete LLM response including usage and finish reason.
-    pub response: LLMResponse,
-    /// The accumulated assistant output text.
-    pub content: String,
-    /// The accumulated reasoning/thinking text, if present.
-    pub reasoning: Option<String>,
+    pub(crate) response: LLMResponse,
 }
 
 const MIN_REASONING_UPDATE_BYTES: usize = 256;
@@ -280,13 +247,13 @@ impl AgentRuntime {
     }
 
     /// Take ownership of the steering receiver, leaving `None` in its place.
-    pub fn take_steering_receiver(&mut self) -> Option<UnboundedReceiver<SteeringMessage>> {
+    pub(crate) fn take_steering_receiver(&mut self) -> Option<UnboundedReceiver<SteeringMessage>> {
         self.steering.take_receiver()
     }
 
     /// Remove admitted follow-ups that never reached model-facing history.
     /// See [`RuntimeSteering::take_unapplied_follow_up_texts`].
-    pub fn take_unapplied_follow_up_texts(&mut self) -> Vec<String> {
+    pub(crate) fn take_unapplied_follow_up_texts(&mut self) -> Vec<String> {
         self.steering.take_unapplied_follow_up_texts()
     }
 
@@ -340,12 +307,6 @@ impl AgentRuntime {
     /// Queue a harness-generated continuation or recovery instruction.
     pub fn try_queue_synthetic_follow_up_input(&mut self, input: String) -> Result<(), FollowUpQueueFull> {
         self.steering.try_queue_synthetic_follow_up_input(input)
-    }
-
-    /// Authoritatively admit a live steer, resolving its receipt with exactly
-    /// one terminal outcome. See [`RuntimeSteering::admit_follow_up_steer`].
-    pub fn admit_follow_up_steer(&mut self, steer: FollowUpSteer) -> Option<QueuedFollowUpIntent> {
-        self.steering.admit_follow_up_steer(steer)
     }
 
     /// Reject steers left in the channel after admission closed. Called before
@@ -413,12 +374,12 @@ impl AgentRuntime {
     }
 
     /// Poll the steering channel for control signals during the current turn.
-    pub async fn poll_turn_control(&mut self) -> RuntimeControl {
+    pub(crate) async fn poll_turn_control(&mut self) -> RuntimeControl {
         self.steering.poll_turn_control().await
     }
 
     /// Poll the steering channel for control signals during tool execution.
-    pub async fn poll_tool_control(&mut self) -> RuntimeControl {
+    pub(crate) async fn poll_tool_control(&mut self) -> RuntimeControl {
         self.steering.poll_tool_control().await
     }
 
@@ -445,25 +406,25 @@ impl AgentRuntime {
     }
 
     /// Take all emitted lifecycle events, leaving the internal buffer empty.
-    pub fn take_emitted_events(&mut self) -> Vec<ThreadEvent> {
+    pub(crate) fn take_emitted_events(&mut self) -> Vec<ThreadEvent> {
         std::mem::take(&mut self.emitted_events)
     }
 
     /// Look up the lifecycle item ID for a given tool call identifier.
     #[must_use]
-    pub fn tool_call_item_id(&self, call_id: &str) -> Option<String> {
+    pub(crate) fn tool_call_item_id(&self, call_id: &str) -> Option<String> {
         self.lifecycle.tool_call_item_id(call_id).map(str::to_string)
     }
 
     /// Mark a specific tool call as completed with the given status and emit lifecycle events.
-    pub fn complete_tool_call(&mut self, call_id: &str, status: ToolCallStatus, outcome: Option<ToolOutcome>) {
+    pub(crate) fn complete_tool_call(&mut self, call_id: &str, status: ToolCallStatus, outcome: Option<ToolOutcome>) {
         let _ = self.lifecycle.complete_tool_call(call_id, status, outcome);
         self.emit_pending_lifecycle_events();
     }
 
     /// Mark all still-open tool calls as completed with the given status and emit lifecycle events.
-    pub fn complete_open_tool_calls(&mut self, status: ToolCallStatus) {
-        self.lifecycle.complete_open_tool_calls_with_status(status);
+    pub(crate) fn complete_open_tool_calls(&mut self) {
+        self.lifecycle.complete_open_tool_calls_with_status(ToolCallStatus::Failed);
         self.emit_pending_lifecycle_events();
     }
 
@@ -509,7 +470,7 @@ impl AgentRuntime {
         let _ = self.lifecycle.complete_reasoning_stream();
     }
 
-    fn finalize_tool_call_lifecycle(&mut self, tool_calls: Option<&[ToolCall]>, _finish_reason: &str) {
+    fn finalize_tool_call_lifecycle(&mut self, tool_calls: Option<&[ToolCall]>) {
         if let Some(tool_calls) = tool_calls {
             for call in tool_calls {
                 let tool_name = call.function.as_ref().map(|function| function.name.clone());
@@ -517,7 +478,7 @@ impl AgentRuntime {
                 if let Some(function) = call.function.as_ref() {
                     let _ = self
                         .lifecycle
-                        .sync_tool_call_arguments(&call.id, &function.arguments, tool_name, None);
+                        .sync_tool_call_arguments(&call.id, &function.arguments, tool_name);
                 }
             }
             return;
@@ -578,16 +539,17 @@ impl AgentRuntime {
                 self.emit_pending_lifecycle_events();
             }
             RuntimeModelProgress::ToolCallDelta { call_id, delta } => {
-                if self.lifecycle.append_tool_call_delta(&call_id, &delta, None, None) {
+                if self.lifecycle.append_tool_call_delta(&call_id, &delta, None) {
                     self.emit_pending_lifecycle_events();
                 }
             }
         }
     }
 
-    async fn run_turn_once_with_adapter<A: RuntimeModelAdapter + ?Sized>(
+    /// Execute a single LLM turn: stream the response, update session state, and return the result.
+    pub(crate) async fn run_turn_once(
         &mut self,
-        adapter: &mut A,
+        provider: &dyn LLMProvider,
         request: LLMRequest,
         timeout: Option<std::time::Duration>,
     ) -> Result<TurnExecution> {
@@ -601,11 +563,14 @@ impl AgentRuntime {
         let _ = self.lifecycle.replace_reasoning_text("");
         let mut full_text = String::new();
         let mut full_reasoning = String::new();
+        let mut steering = std::mem::take(&mut self.steering);
         let mut on_progress = |event| self.record_model_progress(event, &mut full_text, &mut full_reasoning);
-        let RuntimeModelOutput { mut response } = match adapter.execute(request, timeout, &mut on_progress).await {
-            Ok(output) => output,
+        let result = stream_model(provider, &mut steering, request, timeout, &mut on_progress).await;
+        self.steering = steering;
+        let mut response = match result {
+            Ok(response) => response,
             Err(error) => {
-                self.complete_open_tool_calls(ToolCallStatus::Failed);
+                self.complete_open_tool_calls();
                 tracing::warn!(elapsed_ms = start_time.elapsed().as_millis() as u64, error = %error, "agent turn failed during model execution");
                 return Err(error);
             }
@@ -626,7 +591,7 @@ impl AgentRuntime {
 
         self.finalize_assistant_lifecycle(&full_text);
         self.finalize_reasoning_lifecycle(&full_reasoning);
-        self.finalize_tool_call_lifecycle(aggregated_tool_calls.as_deref(), &finish_reason);
+        self.finalize_tool_call_lifecycle(aggregated_tool_calls.as_deref());
         self.emit_pending_lifecycle_events();
 
         let mut turn_recorded = false;
@@ -705,29 +670,12 @@ impl AgentRuntime {
             "agent turn completed"
         );
 
-        Ok(TurnExecution {
-            response,
-            content: full_text,
-            reasoning: if full_reasoning.is_empty() {
-                None
-            } else {
-                Some(full_reasoning)
-            },
-        })
+        Ok(TurnExecution { response })
     }
 
-    /// Execute a single LLM turn: stream the response, update session state, and return the result.
-    pub async fn run_turn_once(
-        &mut self,
-        provider: &mut Box<dyn LLMProvider>,
-        request: LLMRequest,
-        timeout: Option<std::time::Duration>,
-    ) -> Result<TurnExecution> {
-        let mut steering = std::mem::take(&mut self.steering);
-        let mut adapter = ProviderRuntimeModelAdapter::new(provider, &mut steering);
-        let result = self.run_turn_once_with_adapter(&mut adapter, request, timeout).await;
-        self.steering = steering;
-        result
+    #[cfg(test)]
+    pub(crate) fn admit_follow_up_steer(&mut self, steer: FollowUpSteer) -> Option<QueuedFollowUpIntent> {
+        self.steering.admit_follow_up_steer(steer)
     }
 }
 

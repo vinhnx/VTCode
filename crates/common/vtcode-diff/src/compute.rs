@@ -2,11 +2,9 @@
 
 use similar::{ChangeTag, TextDiff};
 
-use super::layout::layout_document;
 use super::parse::{is_unified_metadata_line, parse_hunk_range, parse_omitted_line_count, trim_line_ending};
 use super::types::{
-    DiffBundle, DiffDocument, DiffHunk, DiffLine, DiffLineKind, DiffOptions, DiffRow, DiffStats, LayoutOptions,
-    ParseDiffError, default_inline_timeout,
+    DiffDocument, DiffHunk, DiffLine, DiffLineKind, DiffOptions, DiffStats, ParseDiffError, default_inline_timeout,
 };
 
 impl DiffDocument {
@@ -59,7 +57,7 @@ impl DiffDocument {
 
     /// Constructs a document from precomputed hunks.
     #[must_use]
-    pub fn from_hunks(hunks: Vec<DiffHunk>) -> Self {
+    fn from_hunks(hunks: Vec<DiffHunk>) -> Self {
         let mut stats = DiffStats { hunks: hunks.len(), ..DiffStats::default() };
         for line in hunks.iter().flat_map(|hunk| &hunk.lines) {
             match line.kind {
@@ -212,12 +210,6 @@ impl DiffDocument {
         document.stats.omitted_rows = omitted_rows;
         Ok(document)
     }
-
-    /// Lays out this document with terminal display-width wrapping.
-    #[must_use]
-    pub fn layout(&self, options: LayoutOptions) -> Vec<DiffRow> {
-        layout_document(self, options)
-    }
 }
 fn one_based_u32(index: usize) -> Option<u32> {
     // Ensures: `None` on out-of-`u32` input, else `Some(index + 1)` without
@@ -301,29 +293,7 @@ fn assign_omitted_hunk_tail_line_numbers(
         }
     }
 }
-/// Computes a structured diff and passes non-empty hunks to a formatter.
-///
-/// # Contract
-///
-/// - Requires: nothing (any `&str` pair accepted).
-/// - Ensures: identical inputs yield an empty bundle without invoking
-///   `formatter`; otherwise the bundle carries the computed hunks.
-pub fn compute_diff<F>(old: &str, new: &str, options: DiffOptions<'_>, formatter: F) -> DiffBundle
-where
-    F: FnOnce(&[DiffHunk], &DiffOptions<'_>) -> String,
-{
-    if old == new {
-        return DiffBundle {
-            hunks: Vec::new(),
-            formatted: String::new(),
-            is_empty: true,
-        };
-    }
-    let document = DiffDocument::between(old, new, options.clone());
-    let formatted = formatter(&document.hunks, &options);
-    DiffBundle { hunks: document.hunks, formatted, is_empty: false }
-}
-pub(crate) fn split_lines_with_terminator(text: &str) -> Vec<String> {
+fn split_lines_with_terminator(text: &str) -> Vec<String> {
     split_line_slices(text).into_iter().map(str::to_owned).collect()
 }
 

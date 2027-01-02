@@ -6,77 +6,77 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TokenUsage {
     /// Total prompt/input tokens.
-    pub input_tokens: u64,
+    pub(crate) input_tokens: u64,
     /// Total generated/output tokens.
-    pub output_tokens: u64,
+    pub(crate) output_tokens: u64,
     /// Total prompt tokens served from cache.
-    pub cached_input_tokens: u64,
+    pub(crate) cached_input_tokens: u64,
     /// Total tokens used to create cache entries.
-    pub cache_creation_tokens: u64,
+    pub(crate) cache_creation_tokens: u64,
     /// Total generated reasoning tokens when the provider reports them.
-    pub reasoning_tokens: u64,
+    pub(crate) reasoning_tokens: u64,
 }
 
 /// Statistics over recorded latency samples, in milliseconds.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
 pub struct LatencyStatistics {
     /// Number of latency samples.
-    pub count: u64,
+    pub(crate) count: u64,
     /// Sum of latency samples.
-    pub total_ms: u64,
+    pub(crate) total_ms: u64,
     /// Arithmetic mean, or `None` when no samples were recorded.
-    pub mean_ms: Option<f64>,
+    pub(crate) mean_ms: Option<f64>,
     /// Median from the bounded latency reservoir, or `None` when no samples were recorded.
-    pub p50_ms: Option<u64>,
+    pub(crate) p50_ms: Option<u64>,
     /// 95th percentile from the bounded latency reservoir, or `None` when no samples were recorded.
-    pub p95_ms: Option<u64>,
+    pub(crate) p95_ms: Option<u64>,
     /// Largest recorded sample, or `None` when no samples were recorded.
-    pub max_ms: Option<u64>,
+    pub(crate) max_ms: Option<u64>,
 }
 
 /// Redacted aggregate facts extracted from DeepSeek or VT Code JSONL traces.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct HarnessTraceSummary {
     /// Number of execution turns.
-    pub turns: u64,
+    pub(crate) turns: u64,
     /// Number of agent steps.
-    pub steps: u64,
+    pub(crate) steps: u64,
     /// Number of tool calls.
-    pub tool_calls: u64,
+    pub(crate) tool_calls: u64,
     /// Tool name to invocation count.
-    pub tool_counts: BTreeMap<String, u64>,
+    pub(crate) tool_counts: BTreeMap<String, u64>,
     /// Tool name to successful invocation count (completed/success, or no
     /// failure status recorded). Failed attempts count in `tool_counts`
     /// only, so graders can require evidence an expected tool actually ran.
     #[serde(default)]
-    pub successful_tool_counts: BTreeMap<String, u64>,
+    pub(crate) successful_tool_counts: BTreeMap<String, u64>,
     /// Canonical error category to count.
-    pub error_categories: BTreeMap<String, u64>,
+    pub(crate) error_categories: BTreeMap<String, u64>,
     /// Latency aggregate for all recognized samples.
-    pub latency: LatencyStatistics,
+    pub(crate) latency: LatencyStatistics,
     /// Total UTF-8 byte length of tool outputs, without retaining output text.
-    pub output_bytes: u64,
+    pub(crate) output_bytes: u64,
     /// Number of calls after the first call for each tool name.
-    pub repeated_calls: u64,
+    pub(crate) repeated_calls: u64,
     /// Repeated calls grouped by tool name.
-    pub repeated_tool_counts: BTreeMap<String, u64>,
+    pub(crate) repeated_tool_counts: BTreeMap<String, u64>,
     /// Aggregate model token usage.
-    pub token_usage: TokenUsage,
+    pub(crate) token_usage: TokenUsage,
     /// Lines that were not valid JSON objects.
-    pub malformed_lines: u64,
+    pub(crate) malformed_lines: u64,
     /// Valid JSON objects with no recognized trace shape.
-    pub unrecognized_lines: u64,
+    pub(crate) unrecognized_lines: u64,
     /// Whether any usage record was observed. All-zero token usage without
     /// this flag means "unreported", not "free" — graders fail closed on it.
     #[serde(default)]
-    pub saw_usage: bool,
+    pub(crate) saw_usage: bool,
 }
 
 impl HarnessTraceSummary {
     /// Merge another privacy-preserving trace summary into this aggregate.
     /// Percentiles are retained only for a single source because they cannot
     /// be combined exactly without retaining raw latency samples.
-    pub fn merge(&mut self, other: &Self) {
+    pub(crate) fn merge(&mut self, other: &Self) {
         self.turns = self.turns.saturating_add(other.turns);
         self.steps = self.steps.saturating_add(other.steps);
         self.tool_calls = self.tool_calls.saturating_add(other.tool_calls);

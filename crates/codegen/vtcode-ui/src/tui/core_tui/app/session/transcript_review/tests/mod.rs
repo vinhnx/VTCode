@@ -7,8 +7,6 @@ use crate::tui::core_tui::types::{InlineSegment, InlineTextStyle, InlineTheme};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::tui::core_tui::runner::TuiSessionDriver;
-
 mod lazy;
 mod search;
 

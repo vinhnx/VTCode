@@ -1,6 +1,6 @@
 //! Terminal detection primitives shared across VT Code crates.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -48,27 +48,18 @@ pub fn installed_iterm2_profile_path(home: &Path) -> PathBuf {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ITerm2ProfileConditions {
     /// `ITERM_SESSION_ID` is present (real iTerm2 session).
-    pub iterm_session: bool,
+    iterm_session: bool,
     /// `TMUX` is present (proprietary sequences do not pass through multiplexers).
-    pub tmux_session: bool,
+    tmux_session: bool,
     /// Shipped dynamic profile is installed.
-    pub profile_installed: bool,
+    profile_installed: bool,
 }
 
 impl ITerm2ProfileConditions {
     /// Pure gate evaluation.
-    pub fn should_apply(&self) -> bool {
+    fn should_apply(&self) -> bool {
         self.iterm_session && !self.tmux_session && self.profile_installed
     }
-}
-
-/// Pure gate for the one-shot iTerm2 profile switch.
-///
-/// Switch only for a real iTerm2 session outside tmux (proprietary
-/// sequences do not pass through multiplexers) with the shipped profile
-/// installed, so removing the profile file disables the switch.
-pub fn should_apply_iterm2_profile(iterm_session: bool, tmux_session: bool, profile_installed: bool) -> bool {
-    ITerm2ProfileConditions { iterm_session, tmux_session, profile_installed }.should_apply()
 }
 
 /// Environment plus install gate evaluated against the live process.
@@ -198,33 +189,22 @@ impl TerminalType {
 
     /// Check if terminal supports a specific feature.
     pub fn supports_feature(&self, feature: TerminalFeature) -> bool {
-        match (self, feature) {
-            (TerminalType::Ghostty, _) => true,
-            (TerminalType::Kitty, _) => true,
-            (TerminalType::Alacritty, _) => true,
-            (TerminalType::WezTerm, _) => true,
-            (TerminalType::TerminalApp, TerminalFeature::Multiline) => true,
-            (TerminalType::TerminalApp, TerminalFeature::ShellIntegration) => true,
-            (TerminalType::TerminalApp, TerminalFeature::Notifications) => true,
-            (TerminalType::TerminalApp, _) => false,
-            (TerminalType::Xterm, TerminalFeature::Multiline) => true,
-            (TerminalType::Xterm, TerminalFeature::Notifications) => true,
-            (TerminalType::Xterm, _) => false,
-            (TerminalType::Zed, TerminalFeature::Multiline) => true,
-            (TerminalType::Zed, TerminalFeature::ThemeSync) => true,
-            (TerminalType::Zed, TerminalFeature::Notifications) => true,
-            (TerminalType::Zed, _) => false,
-            (TerminalType::Warp, TerminalFeature::Multiline) => true,
-            (TerminalType::Warp, TerminalFeature::Notifications) => true,
-            (TerminalType::Warp, _) => false,
-            (TerminalType::ITerm2, _) => true,
-            (TerminalType::VSCode, TerminalFeature::Multiline) => true,
-            (TerminalType::VSCode, TerminalFeature::Notifications) => true,
-            (TerminalType::VSCode, _) => false,
-            (TerminalType::WindowsTerminal, _) => true,
-            (TerminalType::Hyper, _) => true,
-            (TerminalType::Tabby, _) => true,
-            (TerminalType::Unknown, _) => false,
+        use TerminalFeature::{CopyPaste, ShellIntegration, ThemeSync};
+        match self {
+            TerminalType::Ghostty
+            | TerminalType::Kitty
+            | TerminalType::Alacritty
+            | TerminalType::WezTerm
+            | TerminalType::ITerm2
+            | TerminalType::WindowsTerminal
+            | TerminalType::Hyper
+            | TerminalType::Tabby => true,
+            TerminalType::TerminalApp => !matches!(feature, CopyPaste | ThemeSync),
+            TerminalType::Zed => !matches!(feature, CopyPaste | ShellIntegration),
+            TerminalType::Xterm | TerminalType::Warp | TerminalType::VSCode => {
+                !matches!(feature, CopyPaste | ShellIntegration | ThemeSync)
+            }
+            TerminalType::Unknown => false,
         }
     }
 
@@ -241,7 +221,7 @@ impl TerminalType {
     }
 
     /// How VT Code should present `/terminal-setup` for this terminal.
-    pub fn terminal_setup_availability(&self) -> TerminalSetupAvailability {
+    fn terminal_setup_availability(&self) -> TerminalSetupAvailability {
         match self {
             TerminalType::Ghostty
             | TerminalType::Kitty
@@ -263,123 +243,6 @@ impl TerminalType {
         matches!(self.terminal_setup_availability(), TerminalSetupAvailability::Offered)
     }
 
-    /// Get the configuration file path for this terminal.
-    pub fn config_path(&self) -> Result<PathBuf> {
-        let home_dir = dirs::home_dir().context("Failed to determine home directory")?;
-
-        let path = match self {
-            TerminalType::Ghostty => {
-                if cfg!(target_os = "windows") {
-                    let appdata = env::var("APPDATA").context("APPDATA environment variable not set")?;
-                    PathBuf::from(appdata).join("ghostty").join("config")
-                } else {
-                    home_dir.join(".config").join("ghostty").join("config")
-                }
-            }
-            TerminalType::Kitty => {
-                if cfg!(target_os = "windows") {
-                    let appdata = env::var("APPDATA").context("APPDATA environment variable not set")?;
-                    PathBuf::from(appdata).join("kitty").join("kitty.conf")
-                } else {
-                    home_dir.join(".config").join("kitty").join("kitty.conf")
-                }
-            }
-            TerminalType::Alacritty => {
-                if cfg!(target_os = "windows") {
-                    let appdata = env::var("APPDATA").context("APPDATA environment variable not set")?;
-                    PathBuf::from(appdata).join("alacritty").join("alacritty.toml")
-                } else {
-                    home_dir.join(".config").join("alacritty").join("alacritty.toml")
-                }
-            }
-            TerminalType::WezTerm => home_dir.join(".wezterm.lua"),
-            TerminalType::TerminalApp => {
-                if cfg!(target_os = "macos") {
-                    home_dir.join("Library").join("Preferences").join("com.apple.Terminal.plist")
-                } else {
-                    anyhow::bail!("Terminal.app is only available on macOS")
-                }
-            }
-            TerminalType::Xterm => home_dir.join(".Xresources"),
-            TerminalType::Zed => {
-                if cfg!(target_os = "windows") {
-                    let appdata = env::var("APPDATA").context("APPDATA environment variable not set")?;
-                    PathBuf::from(appdata).join("Zed").join("settings.json")
-                } else if cfg!(target_os = "macos") {
-                    home_dir
-                        .join("Library")
-                        .join("Application Support")
-                        .join("Zed")
-                        .join("settings.json")
-                } else {
-                    home_dir.join(".config").join("zed").join("settings.json")
-                }
-            }
-            TerminalType::Warp => {
-                if cfg!(target_os = "macos") {
-                    home_dir.join(".warp")
-                } else {
-                    home_dir.join(".config").join("warp")
-                }
-            }
-            TerminalType::ITerm2 => {
-                if cfg!(target_os = "macos") {
-                    home_dir.join("Library").join("Preferences").join("com.googlecode.iterm2.plist")
-                } else {
-                    anyhow::bail!("iTerm2 is only available on macOS")
-                }
-            }
-            TerminalType::VSCode => {
-                if cfg!(target_os = "windows") {
-                    let appdata = env::var("APPDATA").context("APPDATA environment variable not set")?;
-                    PathBuf::from(appdata).join("Code").join("User").join("settings.json")
-                } else if cfg!(target_os = "macos") {
-                    home_dir
-                        .join("Library")
-                        .join("Application Support")
-                        .join("Code")
-                        .join("User")
-                        .join("settings.json")
-                } else {
-                    home_dir.join(".config").join("Code").join("User").join("settings.json")
-                }
-            }
-            TerminalType::WindowsTerminal => {
-                if cfg!(target_os = "windows") {
-                    let local_appdata =
-                        env::var("LOCALAPPDATA").context("LOCALAPPDATA environment variable not set")?;
-                    PathBuf::from(local_appdata)
-                        .join("Packages")
-                        .join("Microsoft.WindowsTerminal_8wekyb3d8bbwe")
-                        .join("LocalState")
-                        .join("settings.json")
-                } else {
-                    anyhow::bail!("Windows Terminal is only available on Windows")
-                }
-            }
-            TerminalType::Hyper => home_dir.join(".hyper.js"),
-            TerminalType::Tabby => {
-                if cfg!(target_os = "windows") {
-                    let appdata = env::var("APPDATA").context("APPDATA environment variable not set")?;
-                    PathBuf::from(appdata).join("tabby").join("config.yaml")
-                } else if cfg!(target_os = "macos") {
-                    home_dir
-                        .join("Library")
-                        .join("Application Support")
-                        .join("tabby")
-                        .join("config.yaml")
-                } else {
-                    home_dir.join(".config").join("tabby").join("config.yaml")
-                }
-            }
-            TerminalType::Unknown => {
-                anyhow::bail!("Cannot determine config path for unknown terminal")
-            }
-        };
-
-        Ok(path)
-    }
-
     /// Get a human-readable name for this terminal.
     pub fn name(&self) -> &'static str {
         match self {
@@ -398,11 +261,6 @@ impl TerminalType {
             TerminalType::Tabby => "Tabby",
             TerminalType::Unknown => "Unknown",
         }
-    }
-
-    /// Check if terminal requires manual setup (vs automatic config).
-    pub fn requires_manual_setup(&self) -> bool {
-        self.should_offer_terminal_setup()
     }
 }
 
@@ -462,13 +320,6 @@ mod tests {
     }
 
     #[test]
-    fn manual_setup_detection_matches_offer_state() {
-        assert!(TerminalType::VSCode.requires_manual_setup());
-        assert!(!TerminalType::ITerm2.requires_manual_setup());
-        assert!(!TerminalType::Kitty.requires_manual_setup());
-    }
-
-    #[test]
     fn native_multiline_terminals_are_not_offered_setup() {
         assert!(TerminalType::WezTerm.has_native_multiline_support());
         assert!(!TerminalType::WezTerm.should_offer_terminal_setup());
@@ -507,28 +358,6 @@ mod tests {
     }
 
     #[test]
-    fn iterm2_profile_switch_requires_session_without_tmux_and_installed_profile() {
-        assert!(should_apply_iterm2_profile(true, false, true));
-        assert!(!should_apply_iterm2_profile(false, false, true));
-        assert!(!should_apply_iterm2_profile(true, true, true));
-        assert!(!should_apply_iterm2_profile(true, false, false));
-        assert!(!should_apply_iterm2_profile(false, false, false));
-    }
-
-    #[test]
-    fn iterm2_profile_conditions_match_legacy_function() {
-        let named = ITerm2ProfileConditions {
-            iterm_session: true,
-            tmux_session: false,
-            profile_installed: true,
-        };
-        assert!(named.should_apply());
-        assert_eq!(named.should_apply(), should_apply_iterm2_profile(true, false, true));
-        let defaulted = ITerm2ProfileConditions { iterm_session: true, ..Default::default() };
-        assert!(!defaulted.should_apply());
-    }
-
-    #[test]
     fn original_iterm2_profile_name_returns_session_profile() {
         let env = crate::env_lock::lock();
         let previous = env::var_os("ITERM_PROFILE");
@@ -550,5 +379,18 @@ mod tests {
         env.remove_var("ITERM_PROFILE");
         assert_eq!(original_iterm2_profile_name(), None);
         env.restore_var("ITERM_PROFILE", previous);
+    }
+
+    #[test]
+    fn iterm2_profile_needs_an_iterm_session_outside_tmux_with_the_profile_installed() {
+        for (iterm_session, tmux_session, profile_installed, expected) in [
+            (true, false, true, true),
+            (false, false, true, false),
+            (true, true, true, false),
+            (true, false, false, false),
+        ] {
+            let conditions = ITerm2ProfileConditions { iterm_session, tmux_session, profile_installed };
+            assert_eq!(conditions.should_apply(), expected, "{iterm_session} {tmux_session} {profile_installed}");
+        }
     }
 }

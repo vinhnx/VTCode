@@ -75,7 +75,7 @@ async fn search_backend_emits_begin_match_end_events() {
     fs::write(workspace.path().join("a.rs"), "fn main() {}\nlet needle = 1;\n").expect("write");
 
     let input = GrepSearchInput::with_defaults("needle".to_string(), workspace.path().to_string_lossy().into_owned());
-    let events = run_search_backend(&input, None).await.expect("search runs");
+    let events = run_search_backend(&input).await.expect("search runs");
 
     let types = events
         .iter()
@@ -99,7 +99,7 @@ async fn search_backend_reports_ripgrep_shaped_offsets() {
     fs::write(workspace.path().join("a.rs"), "first line\nsecond needle line\n").expect("write");
 
     let input = GrepSearchInput::with_defaults("needle".to_string(), workspace.path().to_string_lossy().into_owned());
-    let events = run_search_backend(&input, None).await.expect("search runs");
+    let events = run_search_backend(&input).await.expect("search runs");
 
     let match_event = events
         .iter()
@@ -122,7 +122,7 @@ async fn search_backend_reports_ripgrep_shaped_offsets() {
 #[tokio::test]
 async fn search_backend_fails_on_a_missing_path() {
     let input = GrepSearchInput::with_defaults("needle".to_string(), "/nonexistent/path".to_string());
-    let error = run_search_backend(&input, None).await.expect_err("a missing path must fail");
+    let error = run_search_backend(&input).await.expect_err("a missing path must fail");
 
     assert!(error.to_string().contains("path does not exist"), "{error}");
 }
@@ -135,7 +135,7 @@ async fn search_backend_honours_the_result_cap() {
     let mut input =
         GrepSearchInput::with_defaults("needle".to_string(), workspace.path().to_string_lossy().into_owned());
     input.max_results = Some(1);
-    let events = run_search_backend(&input, None).await.expect("search runs");
+    let events = run_search_backend(&input).await.expect("search runs");
 
     let matches = events
         .iter()

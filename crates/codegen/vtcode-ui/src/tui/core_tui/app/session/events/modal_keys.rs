@@ -2,6 +2,10 @@
 
 use super::*;
 
+/// Warning shown when a mode switch is requested while a turn is running.
+pub(super) const MODE_SWITCH_BUSY_NOTICE: &str =
+    "Mode switching is disabled while the agent is processing. It will be available once this turn finishes.";
+
 pub(crate) fn is_inline_lists_toggle_shortcut(
     key: &KeyEvent,
     has_control: bool,
@@ -25,7 +29,17 @@ pub(crate) fn maybe_show_help_modal(session: &mut Session) -> bool {
     true
 }
 
-pub(crate) fn can_cycle_primary_agent(session: &Session, key: &KeyEvent) -> bool {
+/// Whether the user may cycle the primary agent now. A running turn, or an
+/// activity state that owns the mode boundary, shows a notice instead.
+pub(super) fn try_cycle_primary_agent(session: &mut Session, key: &KeyEvent) -> bool {
+    if session.is_running_activity() || session.core.activity_state.locks_mode_switch() {
+        push_mode_switch_busy_notice(session);
+        return false;
+    }
+    can_cycle_primary_agent(session, key)
+}
+
+fn can_cycle_primary_agent(session: &Session, key: &KeyEvent) -> bool {
     // Agent/mode switching lives on Shift+Tab only; plain Tab enqueues the
     // draft like Ctrl+Enter. Every encoding of Shift+Tab is normalized to this.
     let valid_modifiers = key.code == KeyCode::BackTab && key.modifiers == KeyModifiers::SHIFT;
@@ -35,32 +49,14 @@ pub(crate) fn can_cycle_primary_agent(session: &Session, key: &KeyEvent) -> bool
 /// Notice shown when the user requests a mode switch (primary-agent cycle or
 /// planning workflow) while a turn is actively processing. Mode switches are
 /// locked for the duration of a turn to keep agent state consistent.
-pub(crate) fn push_mode_switch_busy_notice(session: &mut Session) {
+fn push_mode_switch_busy_notice(session: &mut Session) {
     session.push_line(
         InlineMessageKind::Warning,
         vec![InlineSegment {
-            text: mode_switch_guard::MODE_SWITCH_BUSY_NOTICE.to_string(),
+            text: MODE_SWITCH_BUSY_NOTICE.to_string(),
             style: Arc::new(InlineTextStyle::default()),
         }],
     );
     session.core.request_transcript_clear();
     session.mark_dirty();
-}
-
-impl mode_switch_guard::ModeSwitchGuardSession for Session {
-    fn is_running_activity(&self) -> bool {
-        TuiSessionDriver::is_running_activity(self)
-    }
-
-    fn is_mode_switch_locked(&self) -> bool {
-        self.core.activity_state.locks_mode_switch()
-    }
-
-    fn can_cycle_primary_agent(&self, key: &KeyEvent) -> bool {
-        can_cycle_primary_agent(self, key)
-    }
-
-    fn notify_mode_switch_busy(&mut self) {
-        push_mode_switch_busy_notice(self);
-    }
 }

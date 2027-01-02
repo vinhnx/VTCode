@@ -211,8 +211,8 @@ pub(super) fn archived_prompt_content_with_metadata(
 /// raw composer text. This strips the known wrappers so reverse history shows
 /// the typed message instead of harness phrasing:
 ///
-/// - `User request: <original>` vibe-enrichment wrapper (keeps `<original>`,
-///   see `EnrichedPrompt::to_llm_prompt` in `agent/runloop/prompt.rs`)
+/// - `User request: <original>` enrichment wrapper written by older releases
+///   (keeps `<original>`)
 /// - `VT Code WebMCP handoff.` browser-handoff wrapper (keeps the embedded
 ///   [`TURN_HANDOFF_REQUEST_HEADER`] request section, see `build_turn_prompt`
 ///   in `agent/runloop/unified/webmcp.rs`)
@@ -223,7 +223,7 @@ pub(super) fn archived_prompt_content_with_metadata(
 /// - trailing `Note: For diagnostics, ...` refinement suffix (see
 ///   `finalize_refined_prompt` in `agent/runloop/prompt.rs`)
 /// - trailing `Please interpret the user's request using this context.`
-///   (enrichment tail in `agent/runloop/prompt.rs`)
+///   (enrichment tail written by older releases)
 fn clean_archived_user_content(trimmed: &str) -> String {
     let mut text = trimmed;
 

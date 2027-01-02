@@ -27,7 +27,7 @@ pub fn host_interaction_response_grouped(
             .and_then(Option::as_deref)
             .map(str::trim)
             .filter(|text| !text.is_empty());
-        if text.is_some() && !step.allow_freeform {
+        if text.is_some() && step.freeform.is_none() {
             return None;
         }
         if !step.multi_select {

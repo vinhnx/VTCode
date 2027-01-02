@@ -19,8 +19,7 @@ use uuid::Uuid;
 use vtcode_commons::exclusions::{SENSITIVE_FILES, is_sensitive_file};
 use vtcode_diff::{DiffDocument, DiffOptions, format_unified_hunks};
 use vtcode_safety::sandboxing::{
-    CommandSpec, ExecExpiration, LinuxSandboxLauncher, SandboxManager, SandboxPolicy, SensitivePath,
-    default_sensitive_paths,
+    CommandSpec, LinuxSandboxLauncher, SandboxManager, SandboxPolicy, SensitivePath, default_sensitive_paths,
 };
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
@@ -75,15 +74,15 @@ use secure_open::{
 #[derive(Debug, Clone, Copy)]
 pub struct FilesystemLimits {
     /// Maximum number of files returned by a listing.
-    pub max_files: usize,
+    pub(crate) max_files: usize,
     /// Maximum size of one UTF-8 file.
-    pub max_file_bytes: usize,
+    pub(crate) max_file_bytes: usize,
     /// Maximum total bytes read by one listing or one proposal.
-    pub max_total_bytes: usize,
+    pub(crate) max_total_bytes: usize,
     /// Maximum files in one proposal.
-    pub max_changes: usize,
+    pub(crate) max_changes: usize,
     /// Maximum proposal content bytes per file.
-    pub max_change_bytes: usize,
+    pub(crate) max_change_bytes: usize,
 }
 
 impl Default for FilesystemLimits {
@@ -196,22 +195,6 @@ impl FilesystemWorkspace {
             state: Arc::new(Mutex::new(FilesystemState::default())),
             mutation_lock: Arc::new(AsyncMutex::new(())),
         })
-    }
-
-    /// Replace the default workspace limits.
-    pub fn with_limits(mut self, limits: FilesystemLimits) -> Self {
-        self.limits = limits;
-        self
-    }
-
-    /// Replace the allowlisted check executables.
-    pub fn with_allowed_commands<I, S>(mut self, commands: I) -> Self
-    where
-        I: IntoIterator<Item = S>,
-        S: Into<String>,
-    {
-        self.allowed_commands = Arc::new(commands.into_iter().map(Into::into).collect());
-        self
     }
 
     /// Configure whether the runtime may execute the allowlisted checks.
@@ -371,6 +354,24 @@ impl FilesystemWorkspace {
             diff.push_str(&format_unified_hunks(&document.hunks, &options));
         }
         diff
+    }
+
+    #[cfg(test)]
+    /// Replace the default workspace limits.
+    pub(crate) fn with_limits(mut self, limits: FilesystemLimits) -> Self {
+        self.limits = limits;
+        self
+    }
+
+    #[cfg(test)]
+    /// Replace the allowlisted check executables.
+    pub(crate) fn with_allowed_commands<I, S>(mut self, commands: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.allowed_commands = Arc::new(commands.into_iter().map(Into::into).collect());
+        self
     }
 }
 

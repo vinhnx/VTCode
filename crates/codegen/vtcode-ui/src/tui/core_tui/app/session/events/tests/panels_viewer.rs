@@ -252,21 +252,8 @@ fn transcript_wheel_scrolls_through_floating_plan_overlay() {
     session.show_transient(TransientRequest::List(crate::tui::core_tui::app::types::ListOverlayRequest {
         title: "Ready to code?".to_string(),
         lines: vec!["A plan is ready to execute.".to_string()],
-        footer_hint: None,
-        items: vec![crate::tui::core_tui::types::InlineListItem {
-            title: "Yes".to_string(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
-            selection: None,
-            search_value: None,
-            ..Default::default()
-        }],
-        selected: None,
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        items: vec![crate::tui::core_tui::types::InlineListItem { title: "Yes".to_string(), ..Default::default() }],
+        ..Default::default()
     }));
 
     let backend = ratatui::backend::TestBackend::new(80, 24);
@@ -301,21 +288,15 @@ fn control_g_from_plan_approval_overlay_emits_launch_editor_hotkey() {
         footer_hint: Some("ctrl-g to edit in VS Code · .vtcode/plans/test-plan.md".to_string()),
         items: vec![InlineListItem {
             title: "Yes, implement this plan".to_string(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::PlanApprovalExecute),
-            search_value: None,
             ..Default::default()
         }],
         selected: Some(InlineListSelection::PlanApprovalExecute),
-        search: None,
         hotkeys: vec![TransientHotkey {
             key: TransientHotkeyKey::CtrlChar('g'),
             action: TransientHotkeyAction::LaunchEditor,
         }],
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     }));
     assert!(session.has_active_overlay(), "plan approval overlay should be open");
     assert!(

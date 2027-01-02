@@ -1,302 +1,308 @@
-//! Plan-approval agent handoff for the session interaction loop.
+//! Agent switches around the planning workflow.
 //!
-//! Switches the primary agent after plan approval (or plan entry): selects a
-//! write-capable execution agent, restores the build runtime, refreshes the
-//! TUI handle, and persists the selection. Selection failure checkpoints the
-//! finished turn tail and restarts the iteration.
-
-use std::sync::Arc;
-use std::time::Duration;
+//! An approved plan must run under a write-capable agent, and a confirmed
+//! planning entry under the plan agent. Every path here keeps the plan when a
+//! switch fails, so the user can retry it.
 
 use anyhow::Result;
-use hashbrown::HashMap;
-use tokio::sync::RwLock;
-use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
-use vtcode_core::core::agent::runtime::AgentRuntime;
-use vtcode_core::core::agent::snapshots::SnapshotTurnDiagnostics;
-use vtcode_core::llm::provider::{LLMProvider, ToolDefinition};
-use vtcode_core::primary_agent::ActivePrimaryAgentState;
-use vtcode_core::skills::types::Skill;
-use vtcode_core::tools::ToolRegistry;
-use vtcode_core::utils::session_archive::SessionArchive;
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
-use vtcode_ui::tui::app::InlineHandle;
+use vtcode_commons::ui_protocol::ActivityState;
+use vtcode_core::hooks::SessionEndReason;
+use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
-use super::super::super::handoff::{report_plan_approval_selection_failure, select_approved_plan_execution_agent};
-use super::super::super::turn_tail::{TurnPersistenceTail, complete_turn_persistence_tail};
-use super::super::session_bootstrap::persist_primary_agent;
-use super::finalize_harness_on_err;
-use crate::agent::runloop::unified::async_mcp_manager::AsyncMcpManager;
-use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
-use crate::agent::runloop::unified::planning_workflow::PlanExecutionTarget;
-use crate::agent::runloop::unified::run_loop_context::TurnRunId;
-use crate::agent::runloop::unified::state::SessionStats;
-use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;
-use crate::agent::runloop::unified::turn::primary_agent_display::PrimaryAgentDisplay;
-use crate::agent::runloop::unified::turn::primary_agent_runtime::apply_primary_agent_tool_policy_overrides;
-use crate::agent::runloop::unified::turn::primary_agent_runtime::{
-    PrimaryAgentRuntimeSyncContext, sync_primary_agent_permissions, sync_primary_agent_runtime,
+use super::super::super::handoff::{
+    append_approved_plan_execution_input, build_approved_plan_execution_prompt, report_plan_approval_selection_failure,
+    select_approved_plan_execution_agent,
 };
+use super::super::super::plan_seed::load_active_plan_seed;
+use super::super::super::support::force_reload_workspace_config_for_execution;
+use super::super::super::turn_tail::{FinishedTurn, persist_turn_tail};
+use super::{Phase, Session, TurnExit};
+use crate::agent::runloop::unified::planning_workflow::{
+    PlanExecutionContext, PlanExecutionTarget, complete_approved_plan_handoff, load_plan_text_for_approval,
+    plan_approval_decision_for_target, resolve_plan_approval,
+};
+use crate::agent::runloop::unified::planning_workflow_state::PLAN_PRIMARY_AGENT_NAME;
 
-/// Mutable plan-handoff state threaded through the agent switch.
-pub(super) struct PlanHandoff<'a> {
-    pub active_primary_agent: &'a mut ActivePrimaryAgentState,
-    pub renderer: &'a mut AnsiRenderer,
-    pub tool_registry: &'a mut ToolRegistry,
-    pub lifecycle_hooks: &'a mut Option<vtcode_core::hooks::LifecycleHookEngine>,
-    pub mcp_catalog_initialized: &'a mut bool,
-    pub pending_mcp_refresh: &'a mut bool,
-    pub session_archive: &'a mut Option<SessionArchive>,
-    pub runtime: &'a mut AgentRuntime,
-    pub session_skip_confirmations: &'a mut bool,
-    pub vt_cfg: &'a mut Option<VTCodeConfig>,
-    pub config: &'a CoreAgentConfig,
-    pub turn_run_id: &'a TurnRunId,
-    pub tools: &'a Arc<RwLock<Vec<ToolDefinition>>>,
-    pub tool_catalog: &'a Arc<ToolCatalogState>,
-    pub async_mcp_manager: &'a Option<Arc<AsyncMcpManager>>,
-    pub provider_client: &'a dyn LLMProvider,
-    pub handle: &'a InlineHandle,
-    pub session_stats: &'a SessionStats,
-    pub loaded_skills: &'a Arc<RwLock<HashMap<String, Skill>>>,
-    pub turn_diagnostics: &'a SnapshotTurnDiagnostics,
-    pub harness_emitter: &'a Option<HarnessEventEmitter>,
-    pub harness_session_id: &'a str,
-    pub plan_execution_target: Option<PlanExecutionTarget>,
-    pub switch_primary_agent: Option<String>,
-    pub history_snapshot_bytes: usize,
-    pub max_tool_wall_clock_secs: u64,
-    pub turn_elapsed: Duration,
-    pub next_checkpoint_turn: usize,
-    pub plan_skip_confirmations: bool,
-    pub agent_display: PrimaryAgentDisplay<'a>,
+/// Load the approved plan and close the planning workflow on it.
+async fn complete_handoff(s: &mut Session<'_>, target: PlanExecutionTarget) -> Result<()> {
+    let plan = load_plan_text_for_approval(&s.tool_registry).await?;
+    complete_approved_plan_handoff(&s.tool_registry, &mut s.plan_session, &s.handle, plan, target)
+        .await
+        .map(|_| ())
 }
 
-/// Run the plan-approval agent handoff. Returns whether to restart the loop.
-pub(super) async fn run_plan_handoff(gate: PlanHandoff<'_>) -> Result<bool> {
-    let PlanHandoff {
-        active_primary_agent,
-        renderer,
-        tool_registry,
-        lifecycle_hooks,
-        mcp_catalog_initialized,
-        pending_mcp_refresh,
-        session_archive,
-        runtime,
-        session_skip_confirmations,
-        vt_cfg,
-        config,
-        turn_run_id,
-        tools,
-        tool_catalog,
-        async_mcp_manager,
-        provider_client,
-        handle,
-        session_stats,
-        loaded_skills,
-        turn_diagnostics,
-        harness_emitter,
-        harness_session_id,
-        plan_execution_target,
-        switch_primary_agent,
-        history_snapshot_bytes,
-        max_tool_wall_clock_secs,
-        turn_elapsed,
-        next_checkpoint_turn,
-        plan_skip_confirmations,
-        mut agent_display,
-    } = gate;
-    let requested_agent_for_handoff = plan_execution_target
-        .map(|target| target.agent_name().to_owned())
-        .or(switch_primary_agent);
-    if let Some(requested_agent) = requested_agent_for_handoff {
-        let plan_entry = crate::agent::runloop::unified::turn::turn_loop::is_plan_entry_handoff(&requested_agent)
-            && plan_execution_target.is_none();
-        if plan_entry {
-            use crate::agent::runloop::unified::planning_workflow_state::PLAN_PRIMARY_AGENT_NAME;
-            use crate::agent::runloop::unified::turn::primary_agent_runtime::{
-                builtin_primary_agent_specs, load_primary_agent_specs,
-            };
-            let specs = match load_primary_agent_specs(tool_registry, &config.workspace).await {
-                Ok(specs) if !specs.is_empty() => specs,
-                _ => builtin_primary_agent_specs(),
-            };
-            match active_primary_agent.select_from_specs(&specs, PLAN_PRIMARY_AGENT_NAME) {
-                Ok(active) => {
-                    let resolved_display = active.display_name.clone();
-                    apply_primary_agent_tool_policy_overrides(tool_registry, active_primary_agent.active()).await;
-                    sync_primary_agent_permissions(&mut *vt_cfg, active_primary_agent.active());
-                    let mut runtime_sync = PrimaryAgentRuntimeSyncContext {
-                        config,
-                        vt_cfg: vt_cfg.as_ref(),
-                        thread_id: &turn_run_id.0,
-                        active_primary_agent: active_primary_agent.active(),
-                        lifecycle_hooks: &mut *lifecycle_hooks,
-                        async_mcp_manager: async_mcp_manager.as_ref(),
-                        tool_registry: &mut *tool_registry,
-                        tools,
-                        tool_catalog,
-                        mcp_catalog_initialized: &mut *mcp_catalog_initialized,
-                        pending_mcp_refresh: &mut *pending_mcp_refresh,
-                        provider_client,
-                    };
-                    if let Err(err) = sync_primary_agent_runtime(&mut runtime_sync).await {
-                        tracing::error!(
-                            target: "vtcode.planning_workflow",
-                            switch_path = "plan_entry",
-                            requested_agent = %requested_agent,
-                            resolved_agent = %resolved_display,
-                            error = %err,
-                            "Plan-entry runtime sync failed; header will still show Plan and planning stays active"
-                        );
-                        finalize_harness_on_err(
-                            harness_emitter.as_ref(),
-                            renderer.line(
-                                MessageStyle::Warning,
-                                &format!("Plan mode is active, but runtime sync failed: {err}"),
-                            ),
-                        )
-                        .await?;
-                    }
-                    agent_display.publish_harness_switch(handle, active_primary_agent.active());
-                    tracing::info!(
-                        target: "vtcode.planning_workflow",
-                        switch_path = "plan_entry",
-                        "Switched primary agent to plan after confirmed planning entry"
-                    );
-                    persist_primary_agent(session_archive, active_primary_agent);
-                }
-                Err(err) => {
-                    tracing::warn!(
-                        target: "vtcode.planning_workflow",
-                        switch_path = "plan_entry",
-                        requested_agent = %requested_agent,
-                        error = %err,
-                        "Could not select plan primary agent after planning entry; planning stays active"
-                    );
-                    finalize_harness_on_err(
-                        harness_emitter.as_ref(),
-                        renderer.line(
-                            MessageStyle::Warning,
-                            &format!("Could not select plan primary agent after planning entry: {err}"),
-                        ),
-                    )
-                    .await?;
-                }
-            }
-        } else {
-            let configured_default = vt_cfg
-                .as_ref()
-                .map(|cfg| cfg.default_primary_agent.as_str())
-                .filter(|name| !name.trim().is_empty());
-            // Selection failure must stay recoverable: the plan is
-            // already approved, so aborting the session here would
-            // leave a half-switched state with no retry path. Run
-            // the turn-persistence tail before `continue` so a
-            // finished turn is checkpointed here, not deferred.
-            let execution_agent = match select_approved_plan_execution_agent(
-                active_primary_agent,
-                tool_registry,
-                &config.workspace,
-                Some(requested_agent.as_str()),
-                configured_default,
-            )
-            .await
-            {
-                Ok(agent) => agent,
-                Err(err) => {
-                    let msg = report_plan_approval_selection_failure(&requested_agent, &err);
-                    finalize_harness_on_err(harness_emitter.as_ref(), renderer.line(MessageStyle::Error, &msg)).await?;
-                    // This site runs after the turn's work. Persist
-                    // the real turn tail before abandoning the
-                    // iteration so the just-finished turn is
-                    // checkpointed (not deferred to the next turn).
-                    persist_primary_agent(session_archive, active_primary_agent);
-                    complete_turn_persistence_tail(TurnPersistenceTail {
-                        outcome: "aborted",
-                        history_snapshot_bytes,
-                        timeout_secs: max_tool_wall_clock_secs,
-                        elapsed_ms: turn_elapsed.as_millis(),
-                        blocked_turn: false,
-                        attention: Some(vtcode_core::utils::session_archive::SessionAttention::Failed),
-                        turn_diagnostics: Some(turn_diagnostics.clone()), // error path only; root still owns it below
-                        runtime,
-                        session_archive,
-                        next_checkpoint_turn,
-                        session_stats,
-                        loaded_skills,
-                        workspace: config.workspace.as_path(),
-                        session_id: harness_session_id,
-                        vt_cfg: vt_cfg.as_ref(),
-                    })
-                    .await;
-                    return Ok(true);
-                }
-            };
-            if execution_agent != requested_agent {
-                tracing::warn!(
-                    target: "vtcode.planning_workflow",
-                    switch_path = "plan_approval",
-                    requested_agent = %requested_agent,
-                    resolved_agent = %execution_agent,
-                    "Approved plan requested a non-executable primary agent; using a write-capable agent"
-                );
-                finalize_harness_on_err(
-                    harness_emitter.as_ref(),
-                    renderer.line(
-                        MessageStyle::Info,
-                        &format!("Approved plan requires a write-capable agent; switching to {}.", execution_agent),
-                    ),
-                )
-                .await?;
-            }
-            // The approval choice, rather than the destination agent
-            // name, owns confirmation policy. This keeps a manual
-            // Execute/Switch Build handoff prompting even if an
-            // earlier agent or fallback happens to be named `auto`.
-            *session_skip_confirmations = plan_skip_confirmations;
-            handle.set_skip_confirmations(*session_skip_confirmations);
-            sync_primary_agent_permissions(&mut *vt_cfg, active_primary_agent.active());
-            apply_primary_agent_tool_policy_overrides(tool_registry, active_primary_agent.active()).await;
-            let mut runtime_sync = PrimaryAgentRuntimeSyncContext {
-                config,
-                vt_cfg: vt_cfg.as_ref(),
-                thread_id: &turn_run_id.0,
-                active_primary_agent: active_primary_agent.active(),
-                lifecycle_hooks: &mut *lifecycle_hooks,
-                async_mcp_manager: async_mcp_manager.as_ref(),
-                tool_registry: &mut *tool_registry,
-                tools,
-                tool_catalog,
-                mcp_catalog_initialized: &mut *mcp_catalog_initialized,
-                pending_mcp_refresh: &mut *pending_mcp_refresh,
-                provider_client,
-            };
-            if let Err(err) = sync_primary_agent_runtime(&mut runtime_sync).await {
-                tracing::error!(
-                    target: "vtcode.planning_workflow",
-                    switch_path = "plan_approval",
-                    agent = %execution_agent,
-                    error = %err,
-                    "Approved-plan runtime sync failed; plan remains approved and can be retried"
-                );
-                finalize_harness_on_err(
-                    harness_emitter.as_ref(),
-                    renderer
-                        .line(MessageStyle::Error, &format!("Approved plan is ready, but mode switch failed: {err}")),
-                )
-                .await?;
-            }
-            agent_display.publish_harness_switch(handle, active_primary_agent.active());
-            tracing::info!(
-                target: "vtcode.planning_workflow",
-                switch_path = "plan_approval",
-                agent = %execution_agent,
-                "Switched primary agent after plan approval"
-            );
-            persist_primary_agent(session_archive, active_primary_agent);
+/// Activate the write-capable agent for an approved plan, and say so when it
+/// is not the requested one.
+async fn select_execution_agent(s: &mut Session<'_>, requested: &str) -> Result<Result<String>> {
+    let configured_default = s
+        .vt_cfg
+        .as_ref()
+        .map(|cfg| cfg.default_primary_agent.as_str())
+        .filter(|name| !name.trim().is_empty());
+    let selected = select_approved_plan_execution_agent(
+        &mut s.active_primary_agent,
+        &s.tool_registry,
+        &s.config.workspace,
+        Some(requested),
+        configured_default,
+    )
+    .await;
+    if let Ok(agent) = &selected
+        && agent != requested
+    {
+        tracing::warn!(
+            target: "vtcode.planning_workflow",
+            switch_path = "plan_approval",
+            requested_agent = %requested,
+            resolved_agent = %agent,
+            "Approved plan requested a non-executable primary agent; using a write-capable agent"
+        );
+        s.renderer.line(
+            MessageStyle::Info,
+            &format!("Approved plan requires a write-capable agent; switching to {agent}."),
+        )?;
+    }
+    Ok(selected)
+}
+
+/// Selection failure must stay recoverable, so an approved plan is not lost to
+/// a session abort. The iteration may already have produced history, so
+/// persist the turn tail instead of deferring it to the next turn.
+async fn abandon_selection(
+    s: &mut Session<'_>,
+    requested: &str,
+    error: &anyhow::Error,
+    turn: FinishedTurn<'_>,
+) -> Result<TurnExit> {
+    let message = report_plan_approval_selection_failure(requested, error);
+    s.renderer.line(MessageStyle::Error, &message)?;
+    persist_turn_tail(s, turn).await;
+    Ok(TurnExit::NextTurn)
+}
+
+async fn reload_config(s: &mut Session<'_>) -> Result<()> {
+    if let Err(error) = force_reload_workspace_config_for_execution(
+        &s.config.workspace,
+        s.config,
+        s.vt_cfg,
+        &mut s.tool_registry,
+        s.async_mcp_manager.as_deref(),
+    )
+    .await
+    {
+        tracing::warn!(%error, "Failed to reload workspace configuration before approved-plan execution");
+        s.renderer
+            .line(MessageStyle::Error, &format!("Failed to reload configuration: {error}"))?;
+    }
+    Ok(())
+}
+
+fn push_execution_directive(s: &mut Session<'_>, context: PlanExecutionContext, plan_seed: Option<&str>) {
+    let directive = build_approved_plan_execution_prompt(context, plan_seed);
+    s.runtime
+        .state
+        .messages_mut()
+        .push(vtcode_core::llm::provider::Message::system(directive));
+    s.handle.set_activity_state(ActivityState::Building);
+}
+
+/// Repair the execution boundary before a queued implementation turn.
+///
+/// The approval turn may have ended before the handoff state was fully applied
+/// (for example after recovery or a stale primary-agent catalog). Repairing it
+/// here keeps a read-only `plan` agent from surviving the approval and denying
+/// the first shell or edit call.
+pub(super) async fn restore_execution_boundary(s: &mut Session<'_>) -> Phase {
+    if s.tool_registry.is_planning_active() {
+        let target = PlanExecutionTarget::build(PlanExecutionContext::Current, s.skips_confirmations());
+        if let Err(error) = complete_handoff(s, target).await {
+            s.pending_approved_plan_execution_input = false;
+            s.renderer
+                .line(MessageStyle::Error, &format!("Approved-plan execution is blocked: {error}"))?;
+            return Err(TurnExit::NextTurn);
         }
     }
-    Ok(false)
+    let current = s.active_primary_agent.active().name().to_string();
+    if let Err(error) = select_execution_agent(s, &current).await? {
+        s.pending_approved_plan_execution_input = false;
+        return Err(abandon_selection(s, &current, &error, FinishedTurn::not_run()).await?);
+    }
+    reload_config(s).await?;
+    s.sync_primary_agent().await?;
+    s.publish_harness_switch();
+    Ok(())
+}
+
+/// Retry text shared by the two ways an approval can fail before it is
+/// resolved. Re-entry resets the planning session, so the still-open request
+/// is carried across it: the plan stays approvable and retrying the selection
+/// passes the idle-loop pending-approval gate instead of being ignored.
+async fn retain_plan_for_retry(s: &mut Session<'_>, error: anyhow::Error) -> Result<TurnExit> {
+    s.handle.set_activity_state(ActivityState::Idle);
+    s.renderer.line(
+        MessageStyle::Error,
+        &format!("Approved-plan execution is blocked: {error}. The plan was retained; please retry approval."),
+    )?;
+    let pending = s.plan_session.take_pending_plan_approval();
+    s.reenter_planning().await;
+    if let Some(pending) = pending {
+        s.plan_session.mark_plan_approval_pending(pending.thread_id, pending.turn_id);
+    }
+    Ok(TurnExit::NextTurn)
+}
+
+/// Report a fresh execution that could not start, and go back to planning.
+async fn abandon_fresh_execution(s: &mut Session<'_>, message: &str) -> Result<TurnExit> {
+    s.handle.set_activity_state(ActivityState::Idle);
+    s.renderer.line(MessageStyle::Error, message)?;
+    s.reenter_planning().await;
+    Ok(TurnExit::NextTurn)
+}
+
+/// Turn a plan approved at the prompt into the implementation turn's input.
+pub(super) async fn start_approved_plan(
+    s: &mut Session<'_>,
+    target: PlanExecutionTarget,
+) -> Phase<(String, Option<usize>)> {
+    if let Err(error) = complete_handoff(s, target).await {
+        return Err(retain_plan_for_retry(s, error).await?);
+    }
+    resolve_plan_approval(
+        &mut s.plan_session,
+        s.harness_emitter.as_ref(),
+        &s.turn_run_id.0,
+        &s.turn_id,
+        plan_approval_decision_for_target(target),
+        false,
+    );
+    let fresh = target.execution_context == PlanExecutionContext::Fresh;
+    if fresh {
+        s.handle.set_activity_state(ActivityState::PreparingFreshExecutionThread);
+    }
+    let plan_seed = load_active_plan_seed(&s.tool_registry).await;
+    if fresh && plan_seed.is_none() {
+        let message = "Fresh execution could not start because the approved plan was not found. The plan was retained; type `implement` to review it again.";
+        return Err(abandon_fresh_execution(s, message).await?);
+    }
+    let requested = target.agent_name();
+    if let Err(error) = select_execution_agent(s, requested).await? {
+        if !fresh {
+            return Err(abandon_selection(s, requested, &error, FinishedTurn::not_run()).await?);
+        }
+        let message = format!("Fresh execution could not select a build agent: {error}");
+        let exit = abandon_fresh_execution(s, &message).await?;
+        persist_turn_tail(s, FinishedTurn::not_run()).await;
+        return Err(exit);
+    }
+    reload_config(s).await?;
+    if let Err(error) = s.sync_primary_agent().await {
+        if fresh {
+            let message = format!("Fresh execution could not restore the build runtime: {error}");
+            return Err(abandon_fresh_execution(s, &message).await?);
+        }
+        tracing::error!(%error, "approved-plan runtime restoration failed");
+        s.session_end_reason = SessionEndReason::Error;
+        return Err(TurnExit::EndSession);
+    }
+    if fresh {
+        s.handle.set_activity_state(ActivityState::RestoringApprovedPlan);
+        s.reset_for_fresh_execution();
+    }
+    s.publish_harness_switch();
+    s.set_skip_confirmations(target.skip_confirmations);
+    if fresh {
+        s.handle.set_activity_state(ActivityState::StartingBuild);
+    }
+    s.renderer.line(MessageStyle::Info, "Executing approved plan...")?;
+    push_execution_directive(s, target.execution_context, plan_seed.as_deref());
+    let (input, prompt_message_index) = append_approved_plan_execution_input(&mut s.runtime);
+    Ok((input, Some(prompt_message_index)))
+}
+
+/// Apply the agent switch a finished turn asked for.
+pub(super) async fn switch_agent_after_turn(
+    s: &mut Session<'_>,
+    target: Option<PlanExecutionTarget>,
+    switch_primary_agent: Option<String>,
+    turn: FinishedTurn<'_>,
+) -> Phase {
+    let requested = match (target, switch_primary_agent) {
+        (Some(target), _) => target.agent_name().to_owned(),
+        (None, Some(agent)) => agent,
+        (None, None) => return Ok(()),
+    };
+    if target.is_none() && crate::agent::runloop::unified::turn::turn_loop::is_plan_entry_handoff(&requested) {
+        // Planning stays active even when the switch fails.
+        if s.select_agent_or_warn(PLAN_PRIMARY_AGENT_NAME).await? {
+            s.publish_harness_switch();
+            s.persist_primary_agent();
+        }
+        return Ok(());
+    }
+    let agent = match select_execution_agent(s, &requested).await? {
+        Ok(agent) => agent,
+        Err(error) => {
+            s.persist_primary_agent();
+            return Err(abandon_selection(s, &requested, &error, turn).await?);
+        }
+    };
+    // The approval choice, rather than the destination agent name, owns
+    // confirmation policy. This keeps a manual Execute/Switch Build handoff
+    // prompting even if an earlier agent or fallback happens to be named `auto`.
+    s.set_skip_confirmations(target.is_some_and(|target| target.skip_confirmations));
+    if let Err(error) = s.sync_primary_agent().await {
+        tracing::error!(
+            target: "vtcode.planning_workflow",
+            switch_path = "plan_approval",
+            %agent,
+            %error,
+            "Approved-plan runtime sync failed; plan remains approved and can be retried"
+        );
+        s.renderer
+            .line(MessageStyle::Error, &format!("Approved plan is ready, but mode switch failed: {error}"))?;
+    }
+    s.publish_harness_switch();
+    tracing::info!(
+        target: "vtcode.planning_workflow",
+        switch_path = "plan_approval",
+        %agent,
+        "Switched primary agent after plan approval"
+    );
+    s.persist_primary_agent();
+    Ok(())
+}
+
+/// Queue the implementation turn for a plan approved inside the last turn.
+pub(super) async fn queue_approved_plan(
+    s: &mut Session<'_>,
+    target: Option<PlanExecutionTarget>,
+    agent_switched: bool,
+) -> Phase {
+    if !agent_switched {
+        s.set_skip_confirmations(target.is_some_and(|target| target.skip_confirmations));
+    }
+    let context = target.map_or(PlanExecutionContext::Current, |target| target.execution_context);
+    let fresh = context == PlanExecutionContext::Fresh;
+    if fresh {
+        s.handle.set_activity_state(ActivityState::PreparingFreshExecutionThread);
+    }
+    let plan_seed = load_active_plan_seed(&s.tool_registry).await;
+    if fresh {
+        if plan_seed.is_none() {
+            s.handle.set_activity_state(ActivityState::Idle);
+            s.renderer.line(
+                MessageStyle::Error,
+                "Fresh execution could not start because the approved plan was not found. The plan was retained; please retry approval.",
+            )?;
+            return Err(TurnExit::NextTurn);
+        }
+        s.handle.set_activity_state(ActivityState::RestoringApprovedPlan);
+        s.reset_for_fresh_execution();
+        s.handle.set_activity_state(ActivityState::StartingBuild);
+    }
+    s.approved_plan_execution_turn = true;
+    s.pending_approved_plan_execution_input = true;
+    push_execution_directive(s, context, plan_seed.as_deref());
+    s.persist_primary_agent();
+    Ok(())
 }

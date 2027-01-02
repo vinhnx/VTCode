@@ -30,10 +30,6 @@ impl PtyScreenState {
         self.parser.advance(&mut self.term, chunk);
     }
 
-    pub(super) fn resize(&mut self, size: PtySize) {
-        self.term.resize(grid_size(size));
-    }
-
     pub(super) fn prepare_snapshot(&self) -> ScreenSnapshot {
         ScreenSnapshot {
             screen_contents: self.term.format(FormatOptions::plain()),

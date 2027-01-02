@@ -6,7 +6,7 @@ use super::*;
 #[tokio::test]
 async fn recovery_non_parseable_tool_call_marker_breaks_turn() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("loop detector");
     assert!(ctx.consume_recovery_pass());
 
@@ -59,7 +59,7 @@ async fn recovery_non_parseable_tool_call_marker_breaks_turn() {
 #[tokio::test]
 async fn recovery_parseable_tool_call_with_preamble_breaks_turn() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("loop detector");
     assert!(ctx.consume_recovery_pass());
 
@@ -114,7 +114,7 @@ async fn recovery_parseable_tool_call_with_preamble_breaks_turn() {
 #[tokio::test]
 async fn recovery_complete_tool_call_with_appended_disclosure_still_breaks() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("loop detector");
     assert!(ctx.consume_recovery_pass());
 
@@ -164,7 +164,7 @@ async fn recovery_complete_tool_call_in_planning_uses_shared_allowance_before_ha
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
     for request in 1..=3 {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let model = ctx.config.model.clone();
         assert!(
             ctx.admit_planning_recovery_request(&model)
@@ -197,7 +197,7 @@ async fn recovery_complete_tool_call_in_planning_uses_shared_allowance_before_ha
         }
     }
     assert!(turn_modified_files.is_empty());
-    assert_eq!(backing.turn_processing_context().plan_session.recovery.requests_used, 3);
+    assert_eq!(backing.turn_context().plan_session.recovery.requests_used, 3);
     assert!(backing.last_history_message_contains("Planning needs your input. Saved progress is available."));
     let notices = diagnostics.lock().expect("diagnostics");
     let notice = notices

@@ -1,31 +1,22 @@
-mod before_index;
 mod memory_envelope;
 mod progress_ui;
 mod recovery_preview;
 
-pub(crate) use self::before_index::maybe_auto_compact_history;
-pub(crate) use self::memory_envelope::{refresh_session_memory_envelope, refresh_session_memory_envelope_async};
+pub(crate) use self::memory_envelope::refresh_session_memory_envelope;
 pub(crate) use self::progress_ui::{
     CompactionProgressGuard, format_already_compact, format_compacted_summary, format_compaction_error_details,
     format_compaction_failed,
 };
 pub(crate) use self::recovery_preview::build_recovery_context_previews_with_workspace;
 
-#[cfg(test)]
-pub(crate) use self::before_index::compact_history_from_index_in_place;
-
-use self::before_index::compact_history_before_index_in_place;
-
 pub(crate) use vtcode_core::compaction::memory_envelope::{
-    MemoryEnvelopePersistence, MemoryEnvelopePlacement, SessionMemoryEnvelope, SessionMemoryEnvelopeUpdate,
-    build_session_memory_envelope, build_zero_cost_summarized_fork_history, configured_retained_user_messages,
+    MemoryEnvelopePlacement, SessionMemoryEnvelope, SessionMemoryEnvelopeUpdate, build_session_memory_envelope,
+    build_zero_cost_summarized_fork_history, configured_retained_user_messages,
     dedup_repeated_file_reads_for_local_compaction, default_memory_envelope_path_for_session,
     derive_continuity_summary, effective_compaction_threshold, has_latest_memory_envelope,
-    insert_memory_envelope_message, latest_memory_envelope_path_for_session,
-    latest_memory_envelope_path_for_session_async, load_latest_memory_envelope, load_latest_memory_envelope_async,
-    local_compaction_config, persist_memory_envelope_async, persist_memory_envelope_async_with_update,
-    read_task_tracker_snapshot, read_task_tracker_snapshot_async, resolve_effective_compaction_threshold,
-    should_persist_memory_envelope, strip_existing_memory_envelope, write_memory_envelope_to_path,
+    insert_memory_envelope_message, latest_memory_envelope_path_for_session_async, load_latest_memory_envelope_async,
+    local_compaction_config, persist_memory_envelope_async, read_task_tracker_snapshot_async,
+    resolve_effective_compaction_threshold, should_persist_memory_envelope, strip_existing_memory_envelope,
     write_memory_envelope_to_path_async,
 };
 
@@ -33,7 +24,7 @@ pub(crate) use vtcode_core::compaction::memory_envelope::{
 #[cfg(test)]
 pub(crate) use vtcode_core::compaction::memory_envelope::{
     DEDUPED_FILE_READ_NOTE, SESSION_MEMORY_ENVELOPE_SCHEMA_VERSION, inject_latest_memory_envelope,
-    resolve_compaction_threshold,
+    latest_memory_envelope_path_for_session, resolve_compaction_threshold,
 };
 #[cfg(test)]
 pub(crate) use vtcode_core::persistent_memory::{GroundedFactRecord, dedup_latest_facts};
@@ -41,8 +32,11 @@ pub(crate) use vtcode_core::persistent_memory::{GroundedFactRecord, dedup_latest
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::path::Path;
-use vtcode_core::compaction::auto::{AutoCompactionInput, auto_compact_messages};
+use vtcode_core::compaction::ManualCompactionOptions;
+use vtcode_core::compaction::auto::{AutoCompactionInput, CompactionPass, auto_compact_messages, compact_messages};
+use vtcode_core::compaction::memory_envelope::DEFAULT_OUTPUT_RESERVE_TOKENS;
 use vtcode_core::config::loader::VTCodeConfig;
+use vtcode_core::exec::events::{CompactionMode, CompactionTrigger};
 use vtcode_core::hooks::LifecycleHookEngine;
 use vtcode_core::llm::provider::{LLMProvider, Message, MessageRole};
 use vtcode_core::persistent_memory::normalize_whitespace;
@@ -59,19 +53,13 @@ const RECOVERY_PREVIEW_USER_LABEL: &str = "Latest user request";
 const RECOVERY_PREVIEW_TOOL_LABEL: &str = "Latest tool output";
 const RECOVERY_PREVIEW_ASSISTANT_LABEL: &str = "Latest assistant text";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct CompactionEnvelopeMode {
-    persistence: MemoryEnvelopePersistence,
-    placement: MemoryEnvelopePlacement,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CompactionOutcome {
     pub original_len: usize,
     pub compacted_len: usize,
     pub estimated_tokens_before: Option<usize>,
     pub estimated_tokens_after: Option<usize>,
-    pub mode: vtcode_core::exec::events::CompactionMode,
+    pub mode: CompactionMode,
     pub history_artifact_path: Option<String>,
 }
 
@@ -148,30 +136,25 @@ impl<'a> CompactionState<'a> {
         self.steering_update = Some(steering_update);
         self
     }
-
-    fn with_optional_steering_update(mut self, steering_update: Option<SessionMemoryEnvelopeUpdate>) -> Self {
-        self.steering_update = steering_update;
-        self
-    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct CompactionPlan {
-    pub(super) trigger: vtcode_core::exec::events::CompactionTrigger,
-    pub(super) boundary_reason: SegmentBoundaryReason,
-    envelope_mode: CompactionEnvelopeMode,
-}
-
-fn boundary_reason_for_compaction_trigger(
-    trigger: vtcode_core::exec::events::CompactionTrigger,
-) -> SegmentBoundaryReason {
-    match trigger {
-        vtcode_core::exec::events::CompactionTrigger::Recovery => SegmentBoundaryReason::Recovery,
-        vtcode_core::exec::events::CompactionTrigger::ModelSwitch => SegmentBoundaryReason::Model,
-        vtcode_core::exec::events::CompactionTrigger::Auto
-        | vtcode_core::exec::events::CompactionTrigger::Manual
-        | vtcode_core::exec::events::CompactionTrigger::Unknown => SegmentBoundaryReason::Compaction,
-    }
+/// Why the history is compacted, with what only that reason needs.
+pub(crate) enum CompactionRequest {
+    /// The `/compact` command. `native_only` refuses a provider without a
+    /// standalone compaction endpoint (OpenAI `/responses/compact`).
+    Manual {
+        options: ManualCompactionOptions,
+        native_only: bool,
+    },
+    /// The session model or provider changed, so the new model starts from a
+    /// summary rather than the raw trace of the outgoing model.
+    ModelSwitch,
+    /// One-shot safety action of post-tool recovery. It compacts only the
+    /// messages before `preserve_from_index` and bypasses the automatic
+    /// gates; the recovery state machine bounds it to one attempt.
+    Recovery { preserve_from_index: usize },
+    /// Token pressure, or a pending soft-threshold compaction.
+    Auto,
 }
 
 #[allow(
@@ -243,8 +226,6 @@ pub(crate) async fn build_summarized_fork_history(
         &source_history,
         &[],
         &mut compacted,
-        MemoryEnvelopePersistence::InMemoryOnly,
-        MemoryEnvelopePlacement::Start,
         source_envelope.as_ref(),
     )
     .await?;
@@ -253,97 +234,14 @@ pub(crate) async fn build_summarized_fork_history(
     Ok(compacted)
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Retained as a testable compatibility entry point for in-place compaction."
-    )
-)]
-pub(crate) async fn compact_history_in_place(
-    provider: &dyn LLMProvider,
-    model: &str,
-    session_id: &str,
-    workspace_root: &Path,
-    vt_cfg: Option<&VTCodeConfig>,
-    history: &mut Vec<Message>,
-    session_stats: &mut SessionStats,
-    context_manager: &mut ContextManager,
-) -> Result<Option<CompactionOutcome>> {
-    compact_history_in_place_with_events(
-        CompactionContext::new(provider, model, session_id, session_id, workspace_root, vt_cfg, None, None),
-        CompactionState::new(history, session_stats, context_manager),
-        vtcode_core::exec::events::CompactionTrigger::Manual,
-    )
-    .await
-}
-
-pub(crate) async fn compact_history_in_place_with_events(
+/// Compact the history in place. Returns `None`, with the history untouched,
+/// when there is nothing to compact or the result would not be shorter.
+pub(crate) async fn compact_history(
     context: CompactionContext<'_>,
     state: CompactionState<'_>,
-    trigger: vtcode_core::exec::events::CompactionTrigger,
+    request: CompactionRequest,
 ) -> Result<Option<CompactionOutcome>> {
-    compact_history_segment_in_place(
-        context,
-        state,
-        CompactionPlan {
-            trigger,
-            boundary_reason: boundary_reason_for_compaction_trigger(trigger),
-            envelope_mode: CompactionEnvelopeMode {
-                persistence: MemoryEnvelopePersistence::PersistToDisk,
-                placement: MemoryEnvelopePlacement::Start,
-            },
-        },
-    )
-    .await
-}
-
-pub(crate) async fn manual_compact_history_in_place(
-    context: CompactionContext<'_>,
-    state: CompactionState<'_>,
-    options: &vtcode_core::compaction::ManualCompactionOptions,
-    native_only: bool,
-) -> Result<Option<CompactionOutcome>> {
-    run_manual_compaction(context, state, options, native_only, vtcode_core::exec::events::CompactionTrigger::Manual)
-        .await
-}
-
-/// Compact the conversation when the main session model or provider is switched
-/// mid-session, so the newly selected model starts from a summary rather than
-/// the outgoing model's raw trace. Mirrors `/compact` (forces `always_summarize`
-/// via `local_compaction_config(vt_cfg, true)` and routes through the same
-/// strategy dispatch) but is tagged with `CompactionTrigger::ModelSwitch`.
-pub(crate) async fn compact_history_on_model_switch_in_place(
-    context: CompactionContext<'_>,
-    state: CompactionState<'_>,
-) -> Result<Option<CompactionOutcome>> {
-    run_manual_compaction(
-        context,
-        state,
-        &vtcode_core::compaction::ManualCompactionOptions::default(),
-        false,
-        vtcode_core::exec::events::CompactionTrigger::ModelSwitch,
-    )
-    .await
-}
-
-async fn run_manual_compaction(
-    context: CompactionContext<'_>,
-    state: CompactionState<'_>,
-    options: &vtcode_core::compaction::ManualCompactionOptions,
-    native_only: bool,
-    trigger: vtcode_core::exec::events::CompactionTrigger,
-) -> Result<Option<CompactionOutcome>> {
-    let CompactionContext {
-        provider,
-        model,
-        session_id,
-        thread_id,
-        workspace_root,
-        vt_cfg,
-        lifecycle_hooks,
-        harness_emitter,
-    } = context;
+    let CompactionContext { provider, model, vt_cfg, .. } = context;
     let CompactionState {
         history,
         session_stats,
@@ -351,352 +249,127 @@ async fn run_manual_compaction(
         steering_update,
     } = state;
 
-    // `--native-only` preserves the legacy strict behavior: refuse unless the
-    // provider exposes a real standalone compaction endpoint (OpenAI
-    // `/responses/compact`). Without the flag, every provider proceeds via the
-    // strategy dispatch (native standalone, native inline, or local summary).
-    if native_only && !provider.supports_manual_openai_compaction(model) {
-        anyhow::bail!(provider.manual_openai_compaction_unavailable_message(model));
-    }
-
-    let previous_response_chain_present = session_stats.previous_response_id_for(provider.name(), model).is_some();
-    let mut compaction_input = history.clone();
-    strip_existing_memory_envelope(&mut compaction_input);
-    let original_history = compaction_input.clone();
-    let context_budget = match vtcode_core::compaction::effective_context_budget(vt_cfg, provider, model) {
-        0 => None,
-        budget => Some(budget),
+    let mut options = ManualCompactionOptions::default();
+    let mut compacted_end = history.len();
+    let (trigger, boundary_reason) = match request {
+        CompactionRequest::Manual { options: requested, native_only } => {
+            if native_only && !provider.supports_manual_openai_compaction(model) {
+                anyhow::bail!(provider.manual_openai_compaction_unavailable_message(model));
+            }
+            options = requested;
+            (CompactionTrigger::Manual, SegmentBoundaryReason::Compaction)
+        }
+        CompactionRequest::ModelSwitch => (CompactionTrigger::ModelSwitch, SegmentBoundaryReason::Model),
+        CompactionRequest::Recovery { preserve_from_index } => {
+            compacted_end = preserve_from_index.min(history.len());
+            (CompactionTrigger::Recovery, SegmentBoundaryReason::Recovery)
+        }
+        CompactionRequest::Auto => {
+            if let Some(hard_threshold) = effective_compaction_threshold(vt_cfg, provider, model)
+                && context_manager.current_token_usage() < hard_threshold
+                && !context_manager.compaction_pending()
+            {
+                context_manager.mark_compaction_pending_at_soft_threshold(Some(hard_threshold));
+                return Ok(None);
+            }
+            (CompactionTrigger::Auto, SegmentBoundaryReason::Compaction)
+        }
     };
-    let mut compaction_options = options.clone();
-    compaction_options.allow_reasoning_effort_downgrade =
+    options.allow_reasoning_effort_downgrade =
         vt_cfg.is_some_and(|config| config.agent.allow_reasoning_effort_downgrade);
-    // Mirror the auto/recovery path: de-duplicate repeated file reads before a
-    // local-summary pass so `/compact` and model-switch compaction compress
-    // the same input the threshold-driven paths would.
-    let strategy = vtcode_core::compaction::manual_compaction_strategy(provider, model);
-    let compaction_history = if matches!(strategy, vtcode_core::compaction::CompactionStrategy::Local) {
-        dedup_repeated_file_reads_for_local_compaction(&compaction_input)
-    } else {
-        compaction_input.clone()
-    };
-    let parent_context = session_stats.compaction_parent_context(provider.name(), model);
-    let (compacted, compaction_mode) = vtcode_core::compaction::compact_history_manual_with_parent_context(
+
+    let automatic = trigger == CompactionTrigger::Auto;
+    let asked_for = matches!(trigger, CompactionTrigger::Manual | CompactionTrigger::ModelSwitch);
+    let touched_files = session_stats.recent_touched_files();
+    let pass = CompactionPass {
         provider,
         model,
-        &compaction_history,
-        &local_compaction_config(vt_cfg, true),
-        &compaction_options,
-        context_budget,
-        parent_context.as_ref(),
-    )
-    .await?;
-    if compacted == compaction_history {
-        return Ok(None);
-    }
-    // Never report growth as a compaction: when the continuity tail already
-    // covers the history the rebuild keeps every message and the envelope
-    // framing only adds more (observed as `86 -> 88`). The caller then takes
-    // the already-compact path (segment boundary plus resume note for model
-    // switches, "already compact" for `/compact`) with history untouched.
-    if !vtcode_core::compaction::compacted_history_shrinks(original_history.len(), compacted.len(), compaction_mode) {
-        return Ok(None);
-    }
-
-    apply_compacted_history(
-        CompactionContext {
-            provider,
-            model,
-            session_id,
-            thread_id,
-            workspace_root,
-            vt_cfg,
-            lifecycle_hooks,
-            harness_emitter,
-        },
-        CompactionState::new(history, session_stats, context_manager).with_optional_steering_update(steering_update),
-        CompactionPlan {
-            trigger,
-            boundary_reason: boundary_reason_for_compaction_trigger(trigger),
-            envelope_mode: CompactionEnvelopeMode {
-                persistence: MemoryEnvelopePersistence::PersistToDisk,
-                placement: MemoryEnvelopePlacement::Start,
-            },
-        },
-        original_history,
-        previous_response_chain_present,
-        compacted,
-        compaction_mode,
-        context_budget,
-        true,
-    )
-    .await
-    .map(Some)
-}
-
-pub(crate) async fn compact_history_for_recovery_in_place(
-    context: CompactionContext<'_>,
-    state: CompactionState<'_>,
-    preserve_from_index: usize,
-) -> Result<Option<CompactionOutcome>> {
-    // This is a one-shot safety action requested by post-tool recovery, not
-    // normal threshold-driven auto-compaction. It intentionally bypasses the
-    // auto-compaction enable/suppression gates; the recovery state machine
-    // bounds the call to one attempt and blocks if the prefix cannot shrink.
-    compact_history_before_index_in_place(
-        context,
-        state,
-        preserve_from_index,
-        CompactionPlan {
-            trigger: vtcode_core::exec::events::CompactionTrigger::Recovery,
-            boundary_reason: SegmentBoundaryReason::Recovery,
-            envelope_mode: CompactionEnvelopeMode {
-                persistence: MemoryEnvelopePersistence::PersistToDisk,
-                placement: MemoryEnvelopePlacement::Start,
-            },
-        },
-    )
-    .await
-}
-
-pub(super) async fn compact_history_segment_in_place(
-    context: CompactionContext<'_>,
-    state: CompactionState<'_>,
-    plan: CompactionPlan,
-) -> Result<Option<CompactionOutcome>> {
-    compact_history_segment_in_place_with_boundary(context, state, plan, true).await
-}
-
-pub(super) async fn compact_history_segment_in_place_with_boundary(
-    context: CompactionContext<'_>,
-    state: CompactionState<'_>,
-    plan: CompactionPlan,
-    begin_segment: bool,
-) -> Result<Option<CompactionOutcome>> {
-    let CompactionContext {
-        provider,
-        model,
-        session_id,
-        thread_id,
-        workspace_root,
+        session_id: context.session_id,
+        workspace_root: context.workspace_root,
         vt_cfg,
-        lifecycle_hooks,
-        harness_emitter,
-    } = context;
-    let CompactionState {
-        history,
-        session_stats,
-        context_manager,
-        steering_update,
-    } = state;
-
-    let previous_response_chain_present = session_stats.previous_response_id_for(provider.name(), model).is_some();
-    let mut compaction_input = history.clone();
-    strip_existing_memory_envelope(&mut compaction_input);
-    let original_history = compaction_input.clone();
-
-    // Route through the same strategy dispatch as the manual `/compact` command
-    // (`compact_history_manual`), so auto/recovery/targeted compaction uses the
-    // correct native strategy per provider instead of the legacy binary
-    // `supports_responses_compaction` path. NativeInline (Anthropic) replaces a
-    // hard `Err` (Anthropic does not override `compact_history`) with a graceful
-    // Local fallback, so recovery never aborts.
-    let config = local_compaction_config(vt_cfg, false);
-    let context_budget = match vtcode_core::compaction::effective_context_budget(vt_cfg, provider, model) {
-        0 => None,
-        budget => Some(budget),
-    };
-    let manual_options = vtcode_core::compaction::ManualCompactionOptions {
-        allow_reasoning_effort_downgrade: vt_cfg.is_some_and(|config| config.agent.allow_reasoning_effort_downgrade),
-        ..Default::default()
-    };
-    let strategy = vtcode_core::compaction::manual_compaction_strategy(provider, model);
-    let compaction_history = if matches!(strategy, vtcode_core::compaction::CompactionStrategy::Local) {
-        dedup_repeated_file_reads_for_local_compaction(&compaction_input)
-    } else {
-        compaction_input.clone()
-    };
-    // Preserve the legacy small-segment short-circuit: auto/recovery/targeted
-    // pass `always_summarize=false`, so skip compaction for tiny segments.
-    if !config.always_summarize && compaction_history.len() <= config.keep_last_messages {
-        return Ok(None);
-    }
-    let parent_context = session_stats.compaction_parent_context(provider.name(), model);
-    let (compacted, compaction_mode) = vtcode_core::compaction::compact_history_manual_with_parent_context(
-        provider,
-        model,
-        &compaction_history,
-        &config,
-        &manual_options,
-        context_budget,
-        parent_context.as_ref(),
-    )
-    .await?;
-
-    if compacted == compaction_history {
-        return Ok(None);
-    }
-
-    // Same growth guard as the manual path: a rebuild that does not shrink
-    // the history (tail already covers it) must not be persisted as a
-    // compaction.
-    if !vtcode_core::compaction::compacted_history_shrinks(original_history.len(), compacted.len(), compaction_mode) {
-        return Ok(None);
-    }
-
-    apply_compacted_history(
-        CompactionContext {
-            provider,
-            model,
-            session_id,
-            thread_id,
-            workspace_root,
-            vt_cfg,
-            lifecycle_hooks,
-            harness_emitter,
+        touched_files: &touched_files,
+        engine_cfg: local_compaction_config(vt_cfg, asked_for),
+        options,
+        placement: if automatic {
+            MemoryEnvelopePlacement::BeforeLastUserOrSummary
+        } else {
+            MemoryEnvelopePlacement::Start
         },
-        CompactionState::new(history, session_stats, context_manager).with_optional_steering_update(steering_update),
-        plan,
-        original_history,
-        previous_response_chain_present,
-        compacted,
-        compaction_mode,
-        context_budget,
-        begin_segment,
-    )
-    .await
-    .map(Some)
-}
+        force: automatic && context_manager.compaction_pending(),
+        steering_update: steering_update.as_ref(),
+        parent_context: session_stats.compaction_parent_context(provider.name(), model),
+    };
+    let mut compacted = history[..compacted_end].to_vec();
+    let result = if automatic {
+        let input = AutoCompactionInput {
+            pass,
+            current_token_usage: context_manager.current_token_usage(),
+            reserved_output_tokens: provider
+                .sampling_overrides(model)
+                .max_tokens
+                .map_or(DEFAULT_OUTPUT_RESERVE_TOKENS, |value| value as usize),
+            auto_compact_suppressed: &mut session_stats.auto_compact_suppressed,
+        };
+        auto_compact_messages(input, &mut compacted).await?
+    } else {
+        compact_messages(pass, &mut compacted).await?
+    };
+    let Some(result) = result else {
+        return Ok(None);
+    };
 
-async fn apply_compacted_history(
-    context: CompactionContext<'_>,
-    state: CompactionState<'_>,
-    plan: CompactionPlan,
-    original_history: Vec<Message>,
-    previous_response_chain_present: bool,
-    compacted: Vec<Message>,
-    compaction_mode: vtcode_core::exec::events::CompactionMode,
-    context_budget: Option<usize>,
-    begin_segment: bool,
-) -> Result<CompactionOutcome> {
-    let CompactionContext {
-        provider,
-        model,
-        session_id,
-        thread_id,
-        workspace_root,
-        vt_cfg,
-        lifecycle_hooks,
-        harness_emitter,
-    } = context;
-    let CompactionState {
-        history,
-        session_stats,
-        context_manager,
-        steering_update,
-    } = state;
-
-    let original_len = original_history.len();
-    let estimated_tokens_before = estimate_history_tokens(history);
-    if let Some(lifecycle_hooks) = lifecycle_hooks {
-        let outcome = lifecycle_hooks
-            .run_pre_compact(plan.trigger, compaction_mode, original_len, compacted.len(), None)
-            .await?;
-        for message in outcome.messages {
+    if let Some(hooks) = context.lifecycle_hooks {
+        for message in hooks
+            .run_pre_compact(trigger, result.mode, result.original_len, result.compacted_len)
+            .await
+        {
             tracing::debug!(message = %message.text, "pre-compact hook message");
         }
     }
 
-    let mut compacted = compacted;
-    // Memory-envelope persistence also injects a local system message. Native
-    // provider output is an opaque replay contract (for example an Anthropic
-    // signed compaction block must stay first), so persist the envelope against
-    // a private copy and leave the provider result intact.
-    let mut envelope_history = if compaction_mode == vtcode_core::exec::events::CompactionMode::Provider {
-        compacted.clone()
-    } else {
-        std::mem::take(&mut compacted)
+    let preserved = &history[compacted_end..];
+    compacted.extend_from_slice(preserved);
+    let outcome = CompactionOutcome {
+        original_len: result.original_len + preserved.len(),
+        compacted_len: compacted.len(),
+        estimated_tokens_before: estimate_history_tokens(history),
+        estimated_tokens_after: estimate_history_tokens(&compacted),
+        mode: result.mode,
+        history_artifact_path: result.history_artifact_path,
     };
-    let touched_files = session_stats.recent_touched_files();
-    let envelope = persist_memory_envelope_async_with_update(
-        workspace_root,
-        session_id,
-        vt_cfg,
-        &original_history,
-        &touched_files,
-        &mut envelope_history,
-        plan.envelope_mode.persistence,
-        plan.envelope_mode.placement,
-        None,
-        steering_update.as_ref(),
-    )
-    .await?;
-    if compaction_mode == vtcode_core::exec::events::CompactionMode::Local {
-        compacted = envelope_history;
-        compacted =
-            vtcode_core::compaction::bound_compacted_history_to_context(compacted, provider, model, context_budget);
-    }
-    let history_artifact_path = envelope.as_ref().and_then(|item| item.history_artifact_path.clone());
-    let compacted_len = compacted.len();
-    let estimated_tokens_after = estimate_history_tokens(&compacted);
+    *history = compacted;
+
     // Recovery and model-switch compaction carry different segment reasons,
     // but every committed compaction starts a fresh cache-health streak.
     session_stats.record_compaction_boundary();
-    let segment_transition = begin_segment.then(|| session_stats.begin_request_segment(plan.boundary_reason));
-    *history = compacted;
+    let segment_transition = session_stats.begin_request_segment(boundary_reason);
     session_stats.clear_previous_response_chain_for(provider.name(), model);
-    context_manager.take_compaction_pending();
     context_manager.reset_token_pressure_after_compaction();
-    if let Some(ref envelope) = envelope {
-        tracing::info!(
-            provider = %provider.name(),
-            model = %model,
-            original_len,
-            compacted_len,
-            tool_count = 0usize,
-            parallelized = false,
-            compaction_mode = %compaction_mode.as_str(),
-            grounded_fact_count = envelope.grounded_facts.len(),
-            previous_response_chain_present,
-            "Injected session memory envelope"
-        );
-    }
     tracing::info!(
         provider = %provider.name(),
         model = %model,
-        original_len,
-        compacted_len,
-        tool_count = 0usize,
-        parallelized = false,
-        compaction_mode = %compaction_mode.as_str(),
-        grounded_fact_count = envelope.as_ref().map_or(0, |item| item.grounded_facts.len()),
-        previous_response_chain_present,
+        trigger = ?trigger,
+        original_len = outcome.original_len,
+        compacted_len = outcome.compacted_len,
+        compaction_mode = %outcome.mode.as_str(),
+        grounded_fact_count = result.envelope.as_ref().map_or(0, |item| item.grounded_facts.len()),
         "Applied conversation compaction"
     );
-    if let Some(harness_emitter) = harness_emitter
-        && let Some(segment_transition) = segment_transition.as_ref()
-    {
+    if let Some(harness_emitter) = context.harness_emitter {
         let event = compact_boundary_event(
-            thread_id.to_string(),
-            plan.trigger,
-            compaction_mode,
-            original_len,
-            compacted_len,
-            history_artifact_path.clone(),
-            Some(segment_transition),
+            context.thread_id.to_string(),
+            trigger,
+            outcome.mode,
+            outcome.original_len,
+            outcome.compacted_len,
+            outcome.history_artifact_path.clone(),
+            Some(&segment_transition),
         );
         if let Err(err) = harness_emitter.emit(event) {
             tracing::debug!(error = %err, "harness compact boundary event emission failed");
         }
     }
-
-    Ok(CompactionOutcome {
-        original_len,
-        compacted_len,
-        estimated_tokens_before,
-        estimated_tokens_after,
-        mode: compaction_mode,
-        history_artifact_path,
-    })
+    Ok(Some(outcome))
 }
 
 #[cfg(test)]

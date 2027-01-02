@@ -95,7 +95,7 @@ fn apply_permission_policy_to_tools(
     // model's toolset (the failure this guard addresses produced a catalog
     // that had collapsed to `["web_fetch"]` with no diagnostic anywhere).
     let allowlist_matches_emitted = if let Some(allowlist) = full_auto_allowlist {
-        let emitted: HashSet<&str> = tools.iter().map(|tool| tool.function_name()).collect();
+        let emitted: HashSet<&str> = tools.iter().map(|item| item.function_name()).collect();
         let stale: Vec<&str> = allowlist
             .iter()
             .map(String::as_str)
@@ -106,7 +106,7 @@ fn apply_permission_policy_to_tools(
                 target: "vtcode.tool_shaping",
                 stale_allowlist = ?stale,
                 allowed_tools = ?allowlist,
-                emitted_tools = ?tools.iter().map(|tool| tool.function_name()).collect::<Vec<_>>(),
+                emitted_tools = ?tools.iter().map(|item| item.function_name()).collect::<Vec<_>>(),
                 "automation.full_auto.allowed_tools references tool names not present in the emitted catalog"
             );
         }
@@ -227,14 +227,14 @@ mod tests {
         ToolDefinition::function(name.to_string(), name.to_string(), serde_json::json!({}))
     }
 
+    #[expect(clippy::unnecessary_wraps, reason = "matches the optional catalog under test")]
     fn catalog(names: &[&str]) -> Option<Arc<Vec<ToolDefinition>>> {
         Some(Arc::new(names.iter().map(|n| tool(n)).collect()))
     }
 
     fn names(filtered: Option<Arc<Vec<ToolDefinition>>>) -> Vec<String> {
-        let mut out: Vec<String> = filtered
-            .map(|tools| tools.iter().map(|t| t.function_name().to_string()).collect())
-            .unwrap_or_default();
+        let mut out: Vec<String> =
+            filtered.map_or_default(|tools| tools.iter().map(|t| t.function_name().to_string()).collect());
         out.sort();
         out
     }

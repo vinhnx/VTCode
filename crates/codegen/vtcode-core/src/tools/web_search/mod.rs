@@ -30,7 +30,6 @@ use vtcode_config::WebSearchConfig;
 mod parser;
 mod transport;
 
-pub use parser::parse_duckduckgo_html;
 use transport::duckduckgo_search;
 
 const MAX_QUERY_CHARS: usize = 500;
@@ -75,13 +74,14 @@ struct WebSearchArgs {
 }
 
 pub struct SearchResult {
-    pub title: String,
-    pub url: String,
-    pub snippet: String,
+    pub(crate) title: String,
+    pub(crate) url: String,
+    pub(crate) snippet: String,
 }
 
 impl SearchResult {
-    pub fn new(title: String, url: String, snippet: String) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(title: String, url: String, snippet: String) -> Self {
         Self { title, url, snippet }
     }
 }
@@ -129,7 +129,8 @@ pub struct WebSearchTool {
 }
 
 impl WebSearchTool {
-    pub fn new() -> Self {
+    #[cfg(test)]
+    pub(crate) fn new() -> Self {
         Self {
             config: Arc::new(Mutex::new(WebSearchConfig::default())),
             state: Arc::new(Mutex::new(SessionState::default())),
@@ -139,7 +140,7 @@ impl WebSearchTool {
     /// Construct a tool with an explicit configuration. The config drives the
     /// result-count default, request timeout, cooldown, cache TTL, and
     /// session-wide request cap.
-    pub fn with_config(config: WebSearchConfig) -> Self {
+    pub(crate) fn with_config(config: WebSearchConfig) -> Self {
         Self {
             config: Arc::new(Mutex::new(config)),
             state: Arc::new(Mutex::new(SessionState::default())),

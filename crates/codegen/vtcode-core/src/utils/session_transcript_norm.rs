@@ -8,7 +8,7 @@ fn collapse_whitespace(text: &str) -> String {
     collapse_whitespace_inner(text)
 }
 
-pub fn should_drop_transcript_line(line: &str) -> bool {
+pub(crate) fn should_drop_transcript_line(line: &str) -> bool {
     let trimmed = line.trim();
     trimmed.starts_with("Latest tool output:")
         || trimmed.starts_with("Latest user request:")
@@ -18,7 +18,7 @@ pub fn should_drop_transcript_line(line: &str) -> bool {
         || trimmed.starts_with("Interrupt received. Stopping task...")
 }
 
-pub fn normalize_recovery_line(line: &str) -> Option<String> {
+pub(crate) fn normalize_recovery_line(line: &str) -> Option<String> {
     let trimmed = line.trim();
     if trimmed.starts_with("[!] Turn balancer:")
         || trimmed.starts_with("[!] Navigation Loop:")
@@ -36,7 +36,7 @@ pub fn normalize_recovery_line(line: &str) -> Option<String> {
     None
 }
 
-pub fn summarize_tool_block(lines: &[String], start: usize) -> (String, usize) {
+pub(crate) fn summarize_tool_block(lines: &[String], start: usize) -> (String, usize) {
     let header = lines[start].trim().to_string();
     let mut command_continuations = Vec::new();
     let mut metadata = Vec::new();
@@ -135,18 +135,18 @@ fn summarize_tool_detail(line: &str) -> Option<String> {
     None
 }
 
-pub fn normalized_transcript_key(text: &str) -> String {
+pub(crate) fn normalized_transcript_key(text: &str) -> String {
     collapse_whitespace(text).to_ascii_lowercase()
 }
 
-pub fn format_repeated_summary(line: &str, repeats: usize) -> String {
+pub(crate) fn format_repeated_summary(line: &str, repeats: usize) -> String {
     if repeats <= 1 {
         return line.to_string();
     }
     format!("{line} (repeated x{repeats})")
 }
 
-pub fn push_clean_transcript_line(target: &mut Vec<String>, line: String) {
+pub(crate) fn push_clean_transcript_line(target: &mut Vec<String>, line: String) {
     let trimmed = line.trim();
     if trimmed.is_empty() {
         if target.last().is_none_or(|last| !last.is_empty()) {
@@ -165,11 +165,11 @@ pub fn push_clean_transcript_line(target: &mut Vec<String>, line: String) {
     target.push(line);
 }
 
-pub fn normalize_session_tool_name(name: &str) -> String {
+pub(crate) fn normalize_session_tool_name(name: &str) -> String {
     canonical_command_session_tool_name(name).unwrap_or(name).to_string()
 }
 
-pub fn normalize_distinct_tools_for_summary(distinct_tools: &[String]) -> Vec<String> {
+pub(crate) fn normalize_distinct_tools_for_summary(distinct_tools: &[String]) -> Vec<String> {
     let mut normalized = Vec::with_capacity(distinct_tools.len());
     let mut seen = std::collections::BTreeSet::new();
 

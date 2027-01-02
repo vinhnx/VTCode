@@ -20,9 +20,9 @@ use crate::{
 #[derive(Debug, Clone, Copy)]
 pub struct EvalRunOptions {
     /// Maximum number of attempts executing concurrently.
-    pub concurrency: usize,
+    concurrency: usize,
     /// Sampling value for pass@k/pass^k. Defaults to the suite attempt count.
-    pub metric_k: Option<u32>,
+    metric_k: Option<u32>,
 }
 
 impl Default for EvalRunOptions {
@@ -35,7 +35,7 @@ impl Default for EvalRunOptions {
 ///
 /// Implementations own the full "execute this task" semantics — running the
 /// agent and applying any environment verification (probes). Keeping this
-/// behind a trait decouples the orchestration in [`run_suite`] from the
+/// behind a trait decouples the orchestration in [`run_suite_with_options`] from the
 /// concrete runner, which makes the harness independently testable.
 #[async_trait]
 pub trait EvalExecutor: Send + Sync {
@@ -49,22 +49,6 @@ pub trait EvalExecutor: Send + Sync {
         result.attempt = attempt;
         Ok(result)
     }
-}
-
-/// Pure orchestration core: loop tasks × attempts through the executor,
-/// compute per-task metrics, and assemble the report.
-///
-/// This function performs no file I/O, no config reads, and no trust checks —
-/// those belong to the caller. It depends only on [`EvalExecutor`], which makes
-/// it fully unit-testable with an in-memory fake (see `executor::tests`).
-///
-/// Outcome verification beyond process grading belongs to the executor
-/// (trait contract). Callers whose executor credits agent claims should
-/// additionally call `EvalSuite::validate_verification_signals`, as the
-/// `vtcode eval` CLI does; `run_suite` alone will happily pass a do-nothing
-/// attempt against a budget-only task from a claim-based executor.
-pub async fn run_suite(executor: &dyn EvalExecutor, suite: &EvalSuite) -> Result<EvalReport> {
-    run_suite_with_options(executor, suite, EvalRunOptions::default()).await
 }
 
 /// Execute a suite with bounded concurrency and deterministic report order.
@@ -171,7 +155,7 @@ pub async fn run_suite_with_options(
             }
         }
         let metric = compute_metric_with_k(&task.id, &run_results, metric_k)?;
-        let mut task_report = build_task_report(&task.id, &task.name, task.category, metric);
+        let mut task_report = build_task_report(&task.id, task.category, metric);
         for result in &run_results {
             if result.outcome != RunOutcome::Pass
                 && let Some(reason) = result.error_message.as_deref().map(bounded_failure_reason)
@@ -250,6 +234,10 @@ mod tests {
         atomic::{AtomicUsize, Ordering},
     };
     use tokio::time::{Duration, sleep};
+
+    async fn run_suite(executor: &dyn EvalExecutor, suite: &EvalSuite) -> Result<EvalReport> {
+        run_suite_with_options(executor, suite, EvalRunOptions::default()).await
+    }
 
     /// In-memory fake executor for isolating `run_suite`.
     struct FakeExecutor {

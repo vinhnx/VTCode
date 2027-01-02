@@ -135,13 +135,6 @@ fn parse_string_sequence(bytes: &[u8], start: usize, terminator: StringSequenceT
 }
 
 #[inline]
-fn push_visible_byte(output: &mut Vec<u8>, byte: u8) {
-    if matches!(byte, b'\n' | b'\r' | b'\t') || !(byte < 32 || byte == DEL) {
-        output.push(byte);
-    }
-}
-
-#[inline]
 fn parse_ansi_sequence_bytes(bytes: &[u8]) -> Option<usize> {
     if bytes.is_empty() {
         return None;
@@ -377,35 +370,6 @@ fn sequence_tail(text: &str) -> SequenceTail {
     SequenceTail { start, state, overlong: false }
 }
 
-/// Strip ANSI escape codes from arbitrary bytes, preserving non-control bytes.
-///
-/// This is the preferred API when input may contain raw C1 (8-bit) controls.
-pub fn strip_ansi_bytes(input: &[u8]) -> Vec<u8> {
-    let mut output = Vec::with_capacity(input.len());
-    let bytes = input;
-    let mut i = 0;
-
-    while i < bytes.len() {
-        // Pre-slice to the remaining portion so all indexing below shares one bounds edge.
-        let rest = &bytes[i..];
-
-        if (rest[0] == ESC || parse_c1_at(bytes, i).is_some())
-            && let Some(len) = parse_ansi_sequence_bytes(rest)
-        {
-            i += len;
-            continue;
-        }
-        if rest[0] == ESC || parse_c1_at(bytes, i).is_some() {
-            // Incomplete/unterminated control sequence at end of available text.
-            break;
-        }
-
-        push_visible_byte(&mut output, rest[0]);
-        i += 1;
-    }
-    output
-}
-
 /// Parse and determine the length of the ANSI escape sequence at the start of text.
 ///
 /// This boundary parser is deliberately conservative: an invalid byte inside a
@@ -418,17 +382,6 @@ pub fn strip_ansi_bytes(input: &[u8]) -> Vec<u8> {
 pub fn parse_ansi_sequence(text: &str) -> Option<usize> {
     let bytes = text.as_bytes();
     parse_ansi_sequence_bytes(bytes)
-}
-
-/// ANSI stripping for ASCII-only text.
-///
-/// Retained for API compatibility; this now shares [`strip_ansi`]'s parser.
-/// Two deliberate contract changes from the old copy-raw-spans implementation:
-/// C0 controls and DEL are filtered (as in [`strip_ansi`]), and an unterminated
-/// escape sequence at the end of the input is dropped instead of kept — the
-/// latter would leak raw control bytes when a PTY chunk splits a sequence.
-pub fn strip_ansi_ascii_only(text: &str) -> String {
-    strip_ansi(text)
 }
 
 /// Detect if text contains unicode characters that need special handling

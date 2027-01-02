@@ -127,8 +127,7 @@ impl McpProvider {
                     bearer_token,
                     headers,
                     elicitation_handler,
-                )
-                .await?;
+                )?;
                 (client, http.protocol_version.clone())
             }
         };
@@ -297,7 +296,7 @@ impl McpProvider {
         let requires_timezone = self
             .tool_requires_field(tool_name, TIMEZONE_ARGUMENT, allowlist, timeout)
             .await?;
-        ensure_timezone_argument(arguments, requires_timezone)?;
+        ensure_timezone_argument(arguments, requires_timezone);
         Ok(())
     }
 
@@ -318,8 +317,7 @@ impl McpProvider {
             Ok(tools) => Ok(tools
                 .iter()
                 .find(|tool| tool.name == tool_name)
-                .map(|tool| schema_requires_field(&tool.input_schema, field))
-                .unwrap_or(false)),
+                .is_some_and(|tool| schema_requires_field(&tool.input_schema, field))),
             Err(err) => {
                 warn!(
                     "Failed to refresh tools while inspecting schema for '{}' on provider '{}': {err}",
@@ -354,14 +352,6 @@ impl McpProvider {
         drop(caches);
 
         self.refresh_resources_shared(allowlist, timeout).await
-    }
-
-    pub(super) async fn refresh_resources(
-        &self,
-        allowlist: &McpAllowListConfig,
-        timeout: Option<Duration>,
-    ) -> Result<Vec<McpResourceInfo>> {
-        Ok(self.refresh_resources_shared(allowlist, timeout).await?.as_ref().clone())
     }
 
     async fn refresh_resources_shared(

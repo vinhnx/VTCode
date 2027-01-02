@@ -151,7 +151,6 @@ it.
 | `anthropic-api`         | No      | Anthropic API integration and compatibility HTTP server  | All platforms                           |
 | `desktop-notifications` | Yes     | OS desktop notifications                                 | Not on WASM                             |
 | `schema`                | No      | JSON schema export (`vtcode-config`, `vtcode-core`)      | All platforms                           |
-| `telemetry-tracing`     | No      | Tracing instrumentation (`vtcode-exec-events`)           | All platforms                           |
 
 ---
 

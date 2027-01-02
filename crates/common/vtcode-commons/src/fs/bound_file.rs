@@ -472,8 +472,7 @@ fn normal_components(path: &Path, absolute: bool) -> io::Result<Vec<std::ffi::Os
     }
     path.components()
         .filter_map(|component| match component {
-            Component::Prefix(_) if absolute => None,
-            Component::RootDir if absolute => None,
+            Component::Prefix(_) | Component::RootDir if absolute => None,
             Component::Normal(name) => Some(Ok(name.to_os_string())),
             _ => Some(Err(io::Error::new(io::ErrorKind::InvalidInput, "bound path contains traversal"))),
         })

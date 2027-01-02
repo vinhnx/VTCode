@@ -149,7 +149,7 @@ fn prompt_guided_answers(questions: &[GuidedInitQuestion]) -> Result<GuidedInitA
             .map(|index| index + 1);
 
         loop {
-            print!("Select an option{}: ", recommended_index.map(|index| format!(" [{index}]")).unwrap_or_default());
+            print!("Select an option{}: ", recommended_index.map_or_default(|index| format!(" [{index}]")));
             io::stdout().flush().context("failed to flush guided /init prompt")?;
 
             let mut input = String::new();

@@ -7,7 +7,7 @@ use std::sync::{
     mpsc,
 };
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use chrono::Utc;
@@ -22,7 +22,6 @@ use tracing::{debug, info, warn};
 use super::command_utils::{
     is_long_running_command, is_long_running_command_string, is_sandbox_wrapper_program, is_shell_program,
 };
-use super::formatting::sanitize_session_id;
 use super::manager_utils::{clamp_timeout, exit_status_code, set_command_environment_with_sandbox};
 
 use super::screen_backend::PtyScreenState;
@@ -88,7 +87,6 @@ fn read_pty_output_capped(mut reader: impl Read, max_bytes: usize) -> Result<Vec
 }
 
 use crate::config::{CommandsConfig, PtyConfig};
-use crate::telemetry::perf;
 use crate::tools::exec_session::create_live_spool_file;
 use crate::tools::output_spooler::{SpoolIntegrity, SpoolLineCounter, encode_digest_hex};
 use crate::tools::path_env;
@@ -132,7 +130,7 @@ impl PtyManager {
         }
     }
 
-    pub fn apply_commands_config(&self, commands_config: &CommandsConfig) {
+    pub(crate) fn apply_commands_config(&self, commands_config: &CommandsConfig) {
         let new_paths = path_env::compute_extra_search_paths(&commands_config.extra_path_entries, &self.workspace_root);
         *self.extra_paths.write() = Arc::new(new_paths);
     }
@@ -152,12 +150,6 @@ impl PtyManager {
         let timeout = clamp_timeout(request.timeout);
         let work_dir = std::mem::take(&mut request.working_dir);
         let size = request.size;
-        let start = Instant::now();
-
-        let mut tags = HashMap::new();
-        tags.insert("subsystem".to_string(), "pty".to_string());
-        tags.insert("program".to_string(), program.clone());
-        perf::record_value("vtcode.perf.spawn_count", 1.0, tags);
 
         gatekeeper::check_quarantine_for_program(&program);
         self.ensure_within_workspace(&work_dir)?;
@@ -421,13 +413,7 @@ impl PtyManager {
             }
             // Keep original if max_tokens is None
 
-            Ok(PtyCommandResult {
-                exit_code,
-                output,
-                duration: start.elapsed(),
-                size,
-                applied_max_tokens: max_tokens,
-            })
+            Ok(PtyCommandResult { exit_code, output })
         })
         .await
         .context("failed to join PTY command task")??;
@@ -474,7 +460,7 @@ impl PtyManager {
         working_dir: PathBuf,
         size: PtySize,
     ) -> Result<VTCodePtySession> {
-        self.create_session_with_bridge(session_id, command, working_dir, size, HashMap::new(), None)
+        self.create_session_with_bridge(session_id, command, working_dir, size, HashMap::new())
     }
 
     fn create_session_with_bridge(
@@ -484,7 +470,6 @@ impl PtyManager {
         working_dir: PathBuf,
         size: PtySize,
         extra_env: HashMap<String, String>,
-        zsh_exec_bridge: Option<crate::zsh_exec_bridge::ZshExecBridgeSession>,
     ) -> Result<VTCodePtySession> {
         self.create_session_with_bridge_sandboxed(
             session_id,
@@ -492,7 +477,7 @@ impl PtyManager {
             working_dir,
             size,
             extra_env,
-            zsh_exec_bridge,
+            None,
             HashMap::new(),
             false,
         )
@@ -592,8 +577,10 @@ impl PtyManager {
         let scrollback =
             Arc::new(Mutex::new(PtyScrollback::new(self.config.scrollback_lines, self.config.max_scrollback_bytes)));
 
-        let (output_spool_relative_path, output_spool_file) =
-            create_live_spool_file(&self.workspace_root, &sanitize_session_id(&session_id));
+        let (output_spool_relative_path, output_spool_file) = create_live_spool_file(
+            &self.workspace_root,
+            &crate::compaction::memory_envelope::filename_safe_id(&session_id, 64),
+        );
         let output_spool_path = output_spool_relative_path.to_string_lossy().replace('\\', "/");
         let (output_spool_tx, mut output_spool_rx) = tokio_mpsc::channel::<Vec<u8>>(64);
         let output_total_bytes = Arc::new(AtomicU64::new(0));
@@ -841,7 +828,7 @@ info!("PTY session '{}' processed {} unicode characters across {} sessions with 
 #[cfg(unix)]
 fn apply_process_owner(builder: &mut CommandBuilder, program: &str, args: &[String]) -> Result<()> {
     use vtcode_bash_runner::process_owner::{OWNER_SOCKET_ENV, OwnedCommand};
-    if let Some(owned) = OwnedCommand::from_environment(program.as_ref(), args, None)? {
+    if let Some(owned) = OwnedCommand::from_environment(program.as_ref(), args)? {
         let argv = builder.get_argv_mut();
         argv.clear();
         argv.push(owned.executable.into_os_string());

@@ -335,7 +335,7 @@ fn list_dir_render_survives_an_extreme_page_value() {
         "items": [{"name": "a.rs", "type": "file"}, {"name": "b.rs", "type": "file"}]
     });
 
-    render_list_dir_output(&mut renderer, &payload, &LsStyles::from_env()).expect("extreme page must render");
+    render_list_dir_output(&mut renderer, &payload).expect("extreme page must render");
     let output = collect_inline_output(&mut receiver);
     assert!(output.contains("Showing 2 of 10 items"), "got: {output:?}");
 }

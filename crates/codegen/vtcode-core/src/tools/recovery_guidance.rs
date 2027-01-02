@@ -42,7 +42,7 @@ impl<'a> RecoveryGuidance<'a> {
     /// Read guidance from `result`. Non-object results carry none.
     #[must_use]
     pub fn from_value(result: &'a Value) -> Self {
-        result.as_object().map(Self::from_map).unwrap_or_default()
+        result.as_object().map_or_default(Self::from_map)
     }
 
     /// Read guidance from a result object.
@@ -96,12 +96,6 @@ impl<'a> RecoveryGuidance<'a> {
         self.fallback_tool_args
     }
 
-    /// Whether repeating the call can succeed; `None` when unstated.
-    #[must_use]
-    pub const fn retryable(&self) -> Option<bool> {
-        self.retryable
-    }
-
     /// Whether the turn can continue; `None` when unstated.
     #[must_use]
     pub const fn is_recoverable(&self) -> Option<bool> {
@@ -137,7 +131,6 @@ mod tests {
         assert_eq!(guidance.next_action(), Some("Ask the user."));
         assert_eq!(guidance.fallback_tool(), Some("read_file"));
         assert_eq!(guidance.fallback_tool_args(), Some(&json!({"path": "a.rs"})));
-        assert_eq!(guidance.retryable(), Some(false));
         assert_eq!(guidance.is_recoverable(), Some(true));
     }
 
@@ -162,6 +155,5 @@ mod tests {
         let merged = RecoveryGuidance::from_value(&top).or(RecoveryGuidance::from_value(&nested));
         assert_eq!(merged.next_action(), Some("top"));
         assert_eq!(merged.fallback_tool(), Some("grep"));
-        assert_eq!(merged.retryable(), Some(true));
     }
 }

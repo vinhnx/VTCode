@@ -43,7 +43,7 @@ pub(super) fn handle_session_update(inner: &Arc<CopilotAcpClientInner>, params: 
     Ok(())
 }
 
-pub(super) fn send_rpc_reply(inner: &CopilotAcpClientInner, id: RpcId, reply: RpcReply) -> Result<()> {
+fn send_rpc_reply(inner: &CopilotAcpClientInner, id: RpcId, reply: RpcReply) -> Result<()> {
     match reply {
         RpcReply::Result(value) => inner.transport.respond(id, value).map_err(anyhow::Error::from),
         RpcReply::Error { code, message } => {
@@ -52,7 +52,7 @@ pub(super) fn send_rpc_reply(inner: &CopilotAcpClientInner, id: RpcId, reply: Rp
     }
 }
 
-pub(super) fn spawn_runtime_response_task<TResponse, F>(
+fn spawn_runtime_response_task<TResponse, F>(
     inner: Arc<CopilotAcpClientInner>,
     id: RpcId,
     response_rx: tokio::sync::oneshot::Receiver<TResponse>,
@@ -76,7 +76,7 @@ pub(super) fn spawn_runtime_response_task<TResponse, F>(
     });
 }
 
-pub(super) fn dispatch_runtime_request<TResponse, F>(
+fn dispatch_runtime_request<TResponse, F>(
     inner: &Arc<CopilotAcpClientInner>,
     request: CopilotRuntimeRequest,
     response_rx: tokio::sync::oneshot::Receiver<TResponse>,
@@ -148,9 +148,7 @@ pub(super) fn handle_permission_request(inner: &Arc<CopilotAcpClientInner>, mess
             Ok(params
                 .get("permissionRequest")
                 .cloned()
-                .map(parse_permission_request)
-                .transpose()?
-                .unwrap_or(CopilotPermissionRequest::Unknown { kind: None, raw: Value::Null }))
+                .map_or(CopilotPermissionRequest::Unknown { kind: None, raw: Value::Null }, parse_permission_request))
         },
         |request, response_tx| {
             CopilotRuntimeRequest::Permission(PendingPermissionRequest {
@@ -171,15 +169,13 @@ pub(super) fn handle_legacy_permission_request(inner: &Arc<CopilotAcpClientInner
         inner,
         message,
         |params| {
-            let request = params
-                .get("toolCall")
-                .cloned()
-                .map(parse_legacy_permission_request)
-                .transpose()?
-                .unwrap_or(CopilotPermissionRequest::Unknown {
+            let request = params.get("toolCall").cloned().map_or(
+                CopilotPermissionRequest::Unknown {
                     kind: Some("session/request_permission".to_string()),
                     raw: Value::Null,
-                });
+                },
+                parse_legacy_permission_request,
+            );
             Ok((request, parse_permission_options(params.get("options"))))
         },
         |(request, options), response_tx| {
@@ -226,7 +222,7 @@ pub(super) fn handle_tool_call_request(inner: &Arc<CopilotAcpClientInner>, messa
 // Active prompt helpers
 // ---------------------------------------------------------------------------
 
-pub(super) fn send_prompt_update(inner: &Arc<CopilotAcpClientInner>, update: PromptUpdate) -> Result<()> {
+fn send_prompt_update(inner: &Arc<CopilotAcpClientInner>, update: PromptUpdate) -> Result<()> {
     // Clone the sender under the lock, then drop the guard before sending or
     // clearing. `clear_active_prompt_state` re-locks the same `std::sync::Mutex`,
     // and the let-chain guard stays alive through the whole block — calling
@@ -298,7 +294,7 @@ pub(super) fn enqueue_runtime_request(
     Ok(true)
 }
 
-pub(super) fn is_runtime_request_channel_closed_error(err: &anyhow::Error) -> bool {
+fn is_runtime_request_channel_closed_error(err: &anyhow::Error) -> bool {
     err.to_string().contains("copilot runtime request channel closed")
 }
 
@@ -343,14 +339,14 @@ pub(super) fn unsupported_client_capability_message(method: &str) -> String {
     format!("VT Code's builtin Copilot client does not implement `{method}`.")
 }
 
-pub(super) fn tool_call_closed_reply(tool_name: &str) -> RpcReply {
+fn tool_call_closed_reply(tool_name: &str) -> RpcReply {
     RpcReply::result(build_tool_call_result(CopilotToolCallResponse::Failure(CopilotToolCallFailure {
         text_result_for_llm: format!("VT Code could not complete the client tool `{tool_name}`."),
         error: format!("tool '{tool_name}' response channel closed"),
     })))
 }
 
-pub(super) fn tool_call_unavailable_reply(tool_name: &str) -> RpcReply {
+fn tool_call_unavailable_reply(tool_name: &str) -> RpcReply {
     RpcReply::result(build_tool_call_result(CopilotToolCallResponse::Failure(CopilotToolCallFailure {
         text_result_for_llm: format!("VT Code does not expose the client tool `{tool_name}` to GitHub Copilot."),
         error: format!("tool '{tool_name}' not supported by VT Code"),

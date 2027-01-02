@@ -16,7 +16,7 @@ use super::{
     ToolFailureDiagnosis,
 };
 use crate::agent::runloop::unified::run_loop_context::{DiagnosisMemoEntry, DiagnosisMemoKey};
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use vtcode_core::types::CompactStr;
 
 #[derive(Debug, Deserialize)]
@@ -35,7 +35,7 @@ fn diagnosis_memo_key(tool_name: &str, evidence: &str) -> DiagnosisMemoKey {
 }
 
 pub(super) async fn diagnose_with_optional_model(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     evidence: &str,
     fallback: ToolFailureDiagnosis,
@@ -55,7 +55,8 @@ pub(super) async fn diagnose_with_optional_model(
         return fallback;
     }
 
-    let resolution = resolve_lightweight_route(ctx.config, ctx.vt_cfg, LightweightFeature::ToolFailureDiagnosis, None);
+    let resolution =
+        resolve_lightweight_route(ctx.config, ctx.vt_cfg.as_ref(), LightweightFeature::ToolFailureDiagnosis, None);
     if let Some(warning) = &resolution.warning {
         tracing::warn!(warning = %warning, tool = %tool_name, "tool failure diagnosis route adjusted");
     }
@@ -124,7 +125,7 @@ fn store_memoized(
 }
 
 async fn diagnose_with_route(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     route: &vtcode_core::llm::ModelRoute,
     evidence: &str,
 ) -> Result<String> {
@@ -135,7 +136,7 @@ async fn diagnose_with_route(
         if same_runtime_provider {
             request_diagnosis_with_provider(ctx.provider_client.as_ref(), route, evidence).await
         } else {
-            let provider = create_provider_for_model_route(route, ctx.config, ctx.vt_cfg)?;
+            let provider = create_provider_for_model_route(route, ctx.config, ctx.vt_cfg.as_ref())?;
             request_diagnosis_with_provider(provider.as_ref(), route, evidence).await
         }
     })
@@ -283,7 +284,7 @@ mod tests {
             let expected_complete = finish == FinishReason::Stop;
             let mut backing = TestTurnProcessingBacking::new().await;
             backing.set_provider(Box::new(DiagnosisProvider { finish }));
-            let mut ctx = backing.turn_processing_context();
+            let mut ctx = backing.turn_context();
             let route = vtcode_core::llm::ModelRoute {
                 provider_name: ctx.config.provider.clone(),
                 model: ctx.config.model.clone(),

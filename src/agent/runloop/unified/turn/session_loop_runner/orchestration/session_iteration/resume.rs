@@ -134,19 +134,6 @@ pub(super) async fn restore_session_follow_ups(
     Ok(())
 }
 
-/// Install the route of an in-chat `/resume`. Call it after the session tail,
-/// which still belongs to the finished session.
-pub(super) fn apply_resumed_route(
-    config: &mut vtcode_core::config::types::AgentConfig,
-    vt_cfg: Option<&mut VTCodeConfig>,
-    resumed: Option<vtcode_core::config::types::AgentConfig>,
-) {
-    if let Some(resumed) = resumed {
-        *config = resumed;
-        crate::agent::agents::apply_runtime_overrides(vt_cfg, config);
-    }
-}
-
 /// Resolve the route for an in-chat `/resume`. This loop keeps running, so an
 /// archived route it cannot use leaves the current one in place and says so.
 pub(super) async fn restore_in_chat_resume_route(

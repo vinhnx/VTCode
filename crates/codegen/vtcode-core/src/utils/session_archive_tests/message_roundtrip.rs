@@ -10,7 +10,7 @@ fn session_message_converts_back_and_forth() {
 
     assert_eq!(original.role, restored.role);
     assert_eq!(original.content, restored.content);
-    assert_eq!(original.reasoning.as_deref(), stored.reasoning.as_deref().map(|v| v.as_str()));
+    assert_eq!(original.reasoning.as_deref(), stored.reasoning.as_deref().map(String::as_str));
     assert_eq!(original.reasoning, restored.reasoning);
     assert_eq!(original.tool_call_id, restored.tool_call_id);
     assert_eq!(original.phase, stored.phase);
@@ -54,7 +54,7 @@ fn session_message_preserves_tool_calls_reasoning_details_and_origin_tool() {
 
     assert_eq!(stored.reasoning_details.as_deref(), original.reasoning_details.as_ref());
     assert_eq!(stored.tool_calls.as_deref(), original.tool_calls.as_ref());
-    assert_eq!(stored.origin_tool.as_deref().map(|v| v.as_str()), original.origin_tool.as_deref());
+    assert_eq!(stored.origin_tool.as_deref().map(String::as_str), original.origin_tool.as_deref());
     assert_eq!(restored.reasoning_details, original.reasoning_details);
     assert_eq!(restored.tool_calls, original.tool_calls);
     assert_eq!(restored.origin_tool, original.origin_tool);

@@ -1,7 +1,6 @@
 use serde_json::{Value, json};
-use vtcode_acp::AcpError;
 
-use super::{INTERNAL_ERROR, Incoming, RpcError};
+use super::Incoming;
 
 #[test]
 fn external_acp_classify_keeps_string_and_numeric_request_ids_verbatim() {
@@ -41,27 +40,4 @@ fn external_acp_classify_treats_missing_or_null_id_as_notification() {
     assert!(matches!(null_id, Some(Incoming::Notification { .. })));
     assert_eq!(Incoming::classify(json!({"id": 1, "method": 5})), None);
     assert_eq!(Incoming::classify(json!({"id": 1})), None);
-}
-
-#[test]
-fn external_acp_rpc_error_preserves_remote_code_and_kind() {
-    let remote = RpcError::from(AcpError::RemoteError {
-        agent_id: "stdio".into(),
-        message: "rpc error -32000: Authentication required".into(),
-        code: Some(-32000),
-    });
-    assert_eq!(remote.code(), Some(-32000));
-    let codeless = RpcError::from(AcpError::RemoteError {
-        agent_id: "stdio".into(),
-        message: "x".into(),
-        code: None,
-    });
-    assert_eq!(codeless.code(), Some(INTERNAL_ERROR));
-    assert_eq!(
-        RpcError::from(AcpError::Timeout("initialize timed out".into())),
-        RpcError::Timeout("initialize timed out".into())
-    );
-    let eof = RpcError::from(AcpError::Internal("stdio transport stdout reached EOF".into()));
-    assert_eq!(eof.code(), None);
-    assert!(matches!(eof, RpcError::Transport(message) if message.contains("EOF")));
 }

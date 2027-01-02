@@ -25,8 +25,8 @@ impl Drop for GroupCleanup {
     }
 }
 
-fn owned(socket: &std::path::Path, args: &[&str], arg0: Option<&OsStr>) -> OwnedCommand {
-    OwnedCommand::new(assert_cmd::cargo::cargo_bin!("vtcode"), socket, OsStr::new("/bin/sh"), args, arg0)
+fn owned(socket: &std::path::Path, args: &[&str]) -> OwnedCommand {
+    OwnedCommand::new(assert_cmd::cargo::cargo_bin!("vtcode"), socket, OsStr::new("/bin/sh"), args)
 }
 
 fn pipe_command(spec: &OwnedCommand, cwd: &std::path::Path) -> tokio::process::Command {
@@ -82,8 +82,7 @@ async fn native_helper_preserves_admitted_environment() {
     assert!(direct.status.success(), "direct control: {}", String::from_utf8_lossy(&direct.stdout));
     let temp = TempDir::new().unwrap();
     let mut owner = process_owner::TaskProcessOwner::new().unwrap();
-    let spec =
-        OwnedCommand::new(assert_cmd::cargo::cargo_bin!("vtcode"), owner.socket(), target.as_os_str(), args, None);
+    let spec = OwnedCommand::new(assert_cmd::cargo::cargo_bin!("vtcode"), owner.socket(), target.as_os_str(), args);
     let output = pipe_command(&spec, temp.path())
         .env(PROBE, "1")
         .env(loader_key, "admitted-loader-value")
@@ -104,7 +103,7 @@ async fn native_helper_preserves_admitted_environment() {
 async fn owner_shutdown_kills_pipe_group_and_background_child_without_touching_unrelated_process() {
     let temp = TempDir::new().unwrap();
     let mut owner = process_owner::TaskProcessOwner::new().unwrap();
-    let spec = owned(owner.socket(), &["-c", "sleep 60 & child=$!; printf '%s\\n' \"$child\"; wait"], None);
+    let spec = owned(owner.socket(), &["-c", "sleep 60 & child=$!; printf '%s\\n' \"$child\"; wait"]);
     let mut child = pipe_command(&spec, temp.path()).spawn().unwrap();
     let root = Pid::from_raw(i32::try_from(child.id().unwrap()).unwrap());
     let _cleanup = GroupCleanup(root);
@@ -153,7 +152,7 @@ fn owner_shutdown_kills_pty_group_and_closes_its_output() {
     let temp = TempDir::new().unwrap();
     let workspace = vtcode_commons::canonicalize(temp.path()).unwrap();
     let mut owner = process_owner::TaskProcessOwner::new().unwrap();
-    let spec = owned(owner.socket(), &["-c", "sleep 60 & child=$!; printf '%s\\n' \"$child\"; wait"], None);
+    let spec = owned(owner.socket(), &["-c", "sleep 60 & child=$!; printf '%s\\n' \"$child\"; wait"]);
     let manager = PtyManager::new(workspace.clone(), PtyConfig::default());
     // Set the endpoint only in this child; tests never change shared process
     // environment. exec retains the PTY session leader's PID and group.
@@ -205,7 +204,7 @@ async fn native_helper_preserves_literal_arguments_and_does_not_join_watchdog_wi
     let temp = TempDir::new().unwrap();
     let mut owner = process_owner::TaskProcessOwner::new().unwrap();
     let literal = "$(touch must-not-exist); literal argument";
-    let spec = owned(owner.socket(), &["-c", "sleep 0.02 & wait; printf '%s\\n' \"$1\"", "case", literal], None);
+    let spec = owned(owner.socket(), &["-c", "sleep 0.02 & wait; printf '%s\\n' \"$1\"", "case", literal]);
     let output = tokio::time::timeout(Duration::from_secs(5), pipe_command(&spec, temp.path()).output())
         .await
         .unwrap()
@@ -217,15 +216,15 @@ async fn native_helper_preserves_literal_arguments_and_does_not_join_watchdog_wi
 }
 
 #[tokio::test]
-async fn native_helper_restores_arg0_and_refuses_missing_owner_before_execution() {
+async fn native_helper_passes_arg0_and_refuses_missing_owner_before_execution() {
     let temp = TempDir::new().unwrap();
     let mut owner = process_owner::TaskProcessOwner::new().unwrap();
-    let spec = owned(owner.socket(), &["-c", "printf '%s' \"$0\""], Some(OsStr::new("retained-arg0")));
+    let spec = owned(owner.socket(), &["-c", "printf '%s' \"$0\""]);
     let output = pipe_command(&spec, temp.path()).output().await.unwrap();
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"retained-arg0");
+    assert_eq!(output.stdout, b"/bin/sh");
     owner.shutdown().unwrap();
-    let spec = owned(owner.socket(), &["-c", "touch must-not-exist"], None);
+    let spec = owned(owner.socket(), &["-c", "touch must-not-exist"]);
     let output = pipe_command(&spec, temp.path()).output().await.unwrap();
     assert!(!output.status.success());
     assert!(!temp.path().join("must-not-exist").exists());
@@ -267,7 +266,6 @@ async fn native_helper_closes_lifetime_sockets_before_executing_target() {
         owner.socket(),
         OsStr::new("/usr/bin/env"),
         ["python3", "-c", script],
-        None,
     );
     let output = tokio::time::timeout(Duration::from_secs(5), pipe_command(&spec, temp.path()).output())
         .await
@@ -282,7 +280,7 @@ async fn native_helper_closes_lifetime_sockets_before_executing_target() {
 async fn owner_shutdown_removes_background_child_after_command_exits_normally() {
     let temp = TempDir::new().unwrap();
     let mut owner = process_owner::TaskProcessOwner::new().unwrap();
-    let spec = owned(owner.socket(), &["-c", "sleep 60 & printf '%s\\n' \"$!\""], None);
+    let spec = owned(owner.socket(), &["-c", "sleep 60 & printf '%s\\n' \"$!\""]);
     let mut child = pipe_command(&spec, temp.path()).spawn().unwrap();
     let _cleanup = GroupCleanup(Pid::from_raw(i32::try_from(child.id().unwrap()).unwrap()));
     let mut output = AsyncBufReader::new(child.stdout.take().unwrap());

@@ -5,17 +5,15 @@
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use std::hint::black_box;
-use vtcode_core::tools::rate_limiter::{RateLimiter, RateLimiterConfig};
+use vtcode_core::tools::rate_limiter::RateLimiter;
 
 pub fn rate_limiter_benchmark(c: &mut Criterion) {
-    let config = RateLimiterConfig { per_sec: 100, burst: 200 };
-
-    let _rate_limiter_benchmark = c.bench_function("rate_limiter_acquire", |b| {
-        let mut limiter = RateLimiter::new_with_config(config);
+    let _ = c.bench_function("rate_limiter_acquire", |b| {
+        let limiter = RateLimiter::new(100.0, 200.0);
         b.iter(|| {
             // Benchmark token acquisition
-            drop(black_box(limiter.acquire("tool_name")));
-        })
+            black_box(limiter.try_acquire("tool_name")).is_ok()
+        });
     });
 }
 
@@ -61,7 +59,7 @@ fn simulated_tool_outcome_clone(c: &mut Criterion) {
                 modified_files: mod_files,
             };
             drop(black_box(outcome));
-        })
+        });
     });
 
     let _single_clone_benchmark = c.bench_function("outcome_single_clone", |b| {
@@ -80,7 +78,7 @@ fn simulated_tool_outcome_clone(c: &mut Criterion) {
                 modified_files: mod_files_copy,
             };
             drop(black_box(outcome));
-        })
+        });
     });
 }
 

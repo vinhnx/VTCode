@@ -172,12 +172,17 @@ impl ExecTargetIdentity {
 
 impl ToolExecutionHistory {
     /// Find the most recent spooled output for a tool call with identical args.
-    pub fn find_recent_spooled_result(&self, tool_name: &str, args: &Value, max_age: Duration) -> Option<Value> {
+    pub(crate) fn find_recent_spooled_result(&self, tool_name: &str, args: &Value, max_age: Duration) -> Option<Value> {
         self.find_recent_matching(tool_name, args, max_age, ReplayMode::RequireSpool)
     }
 
     /// Find the most recent successful output for a tool call with identical args.
-    pub fn find_recent_successful_result(&self, tool_name: &str, args: &Value, max_age: Duration) -> Option<Value> {
+    pub(crate) fn find_recent_successful_result(
+        &self,
+        tool_name: &str,
+        args: &Value,
+        max_age: Duration,
+    ) -> Option<Value> {
         self.find_recent_matching(tool_name, args, max_age, ReplayMode::Any)
     }
 
@@ -194,7 +199,7 @@ impl ToolExecutionHistory {
     ///
     /// Returns `None` for non-read-only tools or when no matching path can be
     /// extracted from the args.
-    pub fn find_recent_successful_by_read_target(
+    pub(crate) fn find_recent_successful_by_read_target(
         &self,
         tool_name: &str,
         query_args: &Value,
@@ -282,18 +287,18 @@ impl ToolExecutionHistory {
         mode: ReplayMode,
         mut matches: impl FnMut(&ToolExecutionRecord) -> Option<()>,
     ) -> Option<Value> {
-        let records = self.records.read().unwrap_or_else(|e| e.into_inner());
+        let records = self.records.read().unwrap_or_else(|poisoned| poisoned.into_inner());
         let now = SystemTime::now();
         let mut later_mutated_paths = Vec::new();
         let mut later_pathless_mutation = false;
 
         for record in records.iter().rev() {
-            if record.success && tool_intent::classify_tool_intent(&record.tool_name, &record.args).mutating {
+            if record.is_success() && tool_intent::classify_tool_intent(&record.tool_name, &record.args).mutating {
                 let mutation_paths = crate::tools::mutation_target_paths(&record.tool_name, &record.args);
                 later_pathless_mutation |= mutation_paths.is_empty();
                 later_mutated_paths.extend(mutation_paths);
             }
-            if record.tool_name != tool_name || !record.success {
+            if record.tool_name != tool_name || !record.is_success() {
                 continue;
             }
             if matches(record).is_none() {
@@ -347,7 +352,7 @@ impl ToolExecutionHistory {
     /// bounded shell slice reads (`sed -n '<range>p' <file>`), because both
     /// participate in cross-turn reuse and both go stale after a mutation of
     /// their target.
-    pub fn invalidate_for_path(&self, target_path: &str) {
+    pub(crate) fn invalidate_for_path(&self, target_path: &str) {
         let Ok(mut records) = self.records.write() else {
             return;
         };
@@ -391,7 +396,7 @@ impl ToolExecutionHistory {
     /// trusted afterward. Covers structured file reads and bounded shell slice
     /// reads; other command records (e.g. `cargo build`) are not reads and
     /// survive.
-    pub fn invalidate_all_reads(&self) {
+    pub(crate) fn invalidate_all_reads(&self) {
         let Ok(mut records) = self.records.write() else {
             return;
         };
@@ -496,13 +501,13 @@ impl ToolExecutionHistory {
     ///
     /// Returns `(next_offset, chunk_limit)` when the recent call indicates more chunks are
     /// available (`spool_chunked=true`, `has_more=true`).
-    pub fn find_recent_read_file_spool_progress(&self, path: &str, max_age: Duration) -> Option<(usize, usize)> {
-        let records = self.records.read().unwrap_or_else(|e| e.into_inner());
+    pub(crate) fn find_recent_read_file_spool_progress(&self, path: &str, max_age: Duration) -> Option<(usize, usize)> {
+        let records = self.records.read().unwrap_or_else(|poisoned| poisoned.into_inner());
         let now = SystemTime::now();
         let expected_path = path.trim();
 
         for record in records.iter().rev() {
-            if !record.success || !is_read_file_style_record(record) {
+            if !record.is_success() || !is_read_file_style_record(record) {
                 continue;
             }
 
@@ -524,8 +529,8 @@ impl ToolExecutionHistory {
             let Ok(result) = &record.result else {
                 continue;
             };
-            let chunked = result.get("spool_chunked").and_then(|v| v.as_bool()).unwrap_or(false);
-            let has_more = result.get("has_more").and_then(|v| v.as_bool()).unwrap_or(false);
+            let chunked = result.get("spool_chunked").and_then(Value::as_bool).unwrap_or(false);
+            let has_more = result.get("has_more").and_then(Value::as_bool).unwrap_or(false);
             if !(chunked && has_more) {
                 continue;
             }

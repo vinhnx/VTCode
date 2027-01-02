@@ -12,7 +12,7 @@ fn locale_files_stay_slim_versioned_and_grouped() {
         .expect("locales dir exists")
         .collect::<Result<Vec<_>, _>>()
         .expect("locales dir is readable");
-    entries.sort_by_key(|entry| entry.file_name());
+    entries.sort_by_key(|item| item.file_name());
     let mut namespaces = HashSet::new();
     let mut files = 0;
     for entry in entries {
@@ -88,7 +88,7 @@ fn locale_values_use_a_single_ellipsis_character() {
         .expect("locales dir exists")
         .collect::<Result<Vec<_>, _>>()
         .expect("locales dir is readable");
-    entries.sort_by_key(|entry| entry.file_name());
+    entries.sort_by_key(|item| item.file_name());
     for entry in entries {
         let path = entry.path();
         if path.extension().and_then(|ext| ext.to_str()) != Some("yml") {

@@ -1,8 +1,7 @@
-use vtcode_agent_plugins::{FileSystemPluginLoader, PluginLoader};
+use vtcode_agent_plugins::LoadedPlugin;
 
-pub(super) async fn handle_info(name: &str) -> anyhow::Result<()> {
+pub(super) fn handle_info(name: &str) -> anyhow::Result<()> {
     let roots = super::plugin_roots();
-    let loader = FileSystemPluginLoader::new();
     for root in roots {
         let plugin_dir = root.join(name);
         if !plugin_dir.is_dir() {
@@ -12,7 +11,7 @@ pub(super) async fn handle_info(name: &str) -> anyhow::Result<()> {
         if !plugin_json.is_file() {
             continue;
         }
-        let loaded = loader.load(&plugin_dir)?;
+        let loaded = LoadedPlugin::load_from_dir(&plugin_dir)?;
         println!("Name: {}", loaded.manifest.name);
         println!("Version: {}", loaded.manifest.version.as_deref().unwrap_or("unknown"));
         println!("Description: {}", loaded.manifest.description.as_deref().unwrap_or("(none)"));

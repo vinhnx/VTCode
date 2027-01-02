@@ -51,19 +51,19 @@ pub struct ConfigPhaseTiming {
 #[derive(Clone)]
 pub struct ConfigManager {
     pub(crate) config: VTCodeConfig,
-    pub(super) config_path: Option<PathBuf>,
-    pub(super) canonical_user_config_path: Option<PathBuf>,
-    pub(super) tracked_user_config_paths: Vec<PathBuf>,
-    write_global_config_to_canonical: bool,
+    config_path: Option<PathBuf>,
+    canonical_user_config_path: Option<PathBuf>,
+    tracked_user_config_paths: Vec<PathBuf>,
+
     /// Whether the associated file was explicitly selected by the user.
     ///
     /// Explicit files are trusted even when they are represented as a
     /// workspace layer internally. Repository and project layers are not.
-    pub(super) explicit_config_is_trusted: bool,
-    pub(super) workspace_root: Option<PathBuf>,
-    pub(super) config_file_name: String,
+    explicit_config_is_trusted: bool,
+    workspace_root: Option<PathBuf>,
+    config_file_name: String,
     pub(crate) layer_stack: ConfigLayerStack,
-    pub(super) phase_timing: Option<ConfigPhaseTiming>,
+    phase_timing: Option<ConfigPhaseTiming>,
 }
 
 impl ConfigManager {
@@ -87,7 +87,7 @@ impl ConfigManager {
     /// session workspace (not the explicit file's parent directory), so
     /// workspace-relative config writes and project-level paths keep
     /// resolving against the workspace.
-    pub fn load_for_session(workspace: impl AsRef<Path>, explicit_path: impl AsRef<Path>) -> Result<Self> {
+    fn load_for_session(workspace: impl AsRef<Path>, explicit_path: impl AsRef<Path>) -> Result<Self> {
         let workspace = workspace.as_ref();
         let explicit_path = explicit_path.as_ref();
         #[cfg(not(test))]
@@ -98,7 +98,7 @@ impl ConfigManager {
             return Ok(cached.as_ref().clone());
         }
 
-        let mut manager = Self::load_from_file_impl(explicit_path, false).with_context(|| {
+        let mut manager = Self::load_from_file_impl(explicit_path).with_context(|| {
             format!(
                 "Failed to load explicit session config file {} (from --config / VTCODE_CONFIG_PATH)",
                 explicit_path.display()
@@ -181,7 +181,6 @@ impl ConfigManager {
             config_path,
             canonical_user_config_path,
             tracked_user_config_paths,
-            write_global_config_to_canonical: false,
             explicit_config_is_trusted: false,
             workspace_root: None,
             config_file_name,
@@ -212,9 +211,9 @@ impl ConfigManager {
     /// keyed by canonical workspace only, so an override-loaded manager for any
     /// workspace must not leak into later default loads. This is a rare event
     /// (startup and tests), so a full sweep is cheap and safe.
-    pub fn invalidate_all_workspace_cache() {
+    pub(crate) fn invalidate_all_workspace_cache() {
         #[cfg(not(test))]
-        with_cache_mut(|map| map.clear());
+        with_cache_mut(|item| item.clear());
     }
 
     /// Load configuration from a specific workspace
@@ -384,7 +383,6 @@ impl ConfigManager {
                 config_path: None,
                 canonical_user_config_path,
                 tracked_user_config_paths,
-                write_global_config_to_canonical: false,
                 explicit_config_is_trusted: false,
                 workspace_root: Some(workspace_root),
                 config_file_name,
@@ -406,8 +404,7 @@ impl ConfigManager {
                         if *file == workspace_config_path
                 )
             })
-            .map(|l| Self::workspace_root_wants_root_config_only(&l.config))
-            .unwrap_or(false);
+            .is_some_and(|l| Self::workspace_root_wants_root_config_only(&l.config));
         if use_root_config {
             layer_stack.retain(|layer| {
                 matches!(
@@ -461,10 +458,10 @@ impl ConfigManager {
             .rev()
             .find(|layer| layer.is_enabled())
             .and_then(|l| match &l.source {
-                ConfigLayerSource::User { file } => Some(file.clone()),
-                ConfigLayerSource::Project { file } => Some(file.clone()),
-                ConfigLayerSource::Workspace { file } => Some(file.clone()),
-                ConfigLayerSource::System { file } => Some(file.clone()),
+                ConfigLayerSource::User { file }
+                | ConfigLayerSource::Project { file }
+                | ConfigLayerSource::Workspace { file }
+                | ConfigLayerSource::System { file } => Some(file.clone()),
                 ConfigLayerSource::Runtime => None,
             });
 
@@ -473,7 +470,6 @@ impl ConfigManager {
             config_path,
             canonical_user_config_path,
             tracked_user_config_paths,
-            write_global_config_to_canonical: false,
             explicit_config_is_trusted: false,
             workspace_root: Some(workspace_root),
             config_file_name,
@@ -567,16 +563,16 @@ impl ConfigManager {
         config
             .get("workspace")
             .and_then(|v| v.get("use_root_config"))
-            .and_then(|v| v.as_bool())
+            .and_then(toml::Value::as_bool)
             .unwrap_or(false)
     }
 
     /// Load configuration from a specific file
     pub fn load_from_file(path: impl AsRef<Path>) -> Result<Self> {
-        Self::load_from_file_impl(path, false)
+        Self::load_from_file_impl(path)
     }
 
-    fn load_from_file_impl(path: impl AsRef<Path>, write_global_config_to_canonical: bool) -> Result<Self> {
+    fn load_from_file_impl(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         let defaults_provider = defaults::current_config_defaults();
         // Global layer probing always uses the canonical config file name, never
@@ -614,7 +610,7 @@ impl ConfigManager {
         match Self::load_toml_from_file(path) {
             Ok(toml) => layer_stack.push(ConfigLayerEntry::new(ConfigLayerSource::Workspace { file }, toml)),
             Err(error) => {
-                layer_stack.push(Self::disabled_layer_from_error(ConfigLayerSource::Workspace { file }, error))
+                layer_stack.push(Self::disabled_layer_from_error(ConfigLayerSource::Workspace { file }, error));
             }
         }
 
@@ -630,8 +626,7 @@ impl ConfigManager {
                         if *file == path
                 )
             })
-            .map(|l| Self::workspace_root_wants_root_config_only(&l.config))
-            .unwrap_or(false);
+            .is_some_and(|l| Self::workspace_root_wants_root_config_only(&l.config));
         if use_root_config {
             layer_stack.retain(|layer| {
                 matches!(
@@ -667,7 +662,6 @@ impl ConfigManager {
             config_path: Some(canonicalize_workspace_root(path)),
             canonical_user_config_path,
             tracked_user_config_paths,
-            write_global_config_to_canonical,
             explicit_config_is_trusted: true,
             workspace_root: path.parent().map(canonicalize_workspace_root),
             config_file_name,

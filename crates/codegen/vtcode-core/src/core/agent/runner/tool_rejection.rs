@@ -45,14 +45,13 @@ pub(super) fn reject_invalid_args(
     agent_prefix: &str,
     tool_name: &str,
     tool_call_id: &str,
-    args: Option<&serde_json::Value>,
     err: &dyn std::fmt::Display,
     is_gemini: bool,
     log_msg: &'static str,
 ) {
     let detail = format!("Invalid arguments for tool '{tool_name}': {err}");
     error!(agent = %agent_prefix, tool = %tool_name, error = %err, "{log_msg}");
-    reject_tool_call(runtime, event_recorder, tool_name, args, tool_call_id, &detail, ToolOutcome::InvalidTool);
+    reject_tool_call(runtime, event_recorder, tool_name, None, tool_call_id, &detail, ToolOutcome::InvalidTool);
     runtime
         .state
         .push_tool_error(tool_call_id.to_string(), tool_name, &serde_json::Value::String(detail), is_gemini);
@@ -76,7 +75,6 @@ pub(super) fn reject_policy_denied(
     agent_prefix: &str,
     tool_name: &str,
     tool_call_id: &str,
-    args: Option<&serde_json::Value>,
     err: &anyhow::Error,
     is_gemini: bool,
     quiet: bool,
@@ -86,7 +84,7 @@ pub(super) fn reject_policy_denied(
     if !quiet {
         warn!(agent = %agent_prefix, tool = %tool_name, error = %detail, "Tool call denied by policy");
     }
-    reject_tool_call(runtime, event_recorder, tool_name, args, tool_call_id, &summary, ToolOutcome::HookDenied);
+    reject_tool_call(runtime, event_recorder, tool_name, None, tool_call_id, &summary, ToolOutcome::HookDenied);
     runtime
         .state
         .push_tool_error(tool_call_id.to_string(), tool_name, &serde_json::Value::String(detail), is_gemini);
@@ -159,7 +157,6 @@ pub(super) fn emit_failed_tool_outputs_for_completed_invocations(
             details.status.clone(),
             None,
             detail,
-            None,
             Vec::new(),
         );
     }

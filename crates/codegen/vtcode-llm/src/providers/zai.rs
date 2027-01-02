@@ -88,7 +88,6 @@ impl OpenAiCompatSpec for ZaiSpec {
                 return Ok(());
             }
 
-            use crate::rig_adapter::RigProviderCapabilities;
             use vtcode_config::models::Provider;
             let supported = crate::provider::catalog_or_explicit_reasoning_efforts(
                 Self::KEY,
@@ -98,9 +97,7 @@ impl OpenAiCompatSpec for ZaiSpec {
                     .and_then(|behavior| behavior.model_supports_reasoning_effort)
                     .unwrap_or(false),
             );
-            let reasoning_params = RigProviderCapabilities::new(Provider::ZAI, &request.model)
-                .reasoning_parameters_for_supported_efforts(effort, supported)
-                ?
+            let params = crate::rig_adapter::reasoning_parameters(Provider::ZAI, &request.model, effort, supported)?
                 .ok_or_else(|| LLMError::InvalidRequest {
                     message: format!(
                         "Reasoning effort `{effort}` is unsupported for Z.AI model `{}`; choose one of low, high, or max",
@@ -108,10 +105,8 @@ impl OpenAiCompatSpec for ZaiSpec {
                     ),
                     metadata: None,
                 })?;
-            if let Some(params_obj) = reasoning_params.as_object() {
-                for (k, v) in params_obj {
-                    payload.insert(k.clone(), v.clone());
-                }
+            if let Value::Object(params) = params {
+                payload.extend(params);
             }
         }
 
@@ -264,7 +259,10 @@ mod tests {
         };
 
         let payload = provider.core.convert_request(&request).expect("payload should be valid");
-        let top_p = payload.get("top_p").and_then(|v| v.as_f64()).expect("top_p should be present");
+        let top_p = payload
+            .get("top_p")
+            .and_then(serde_json::Value::as_f64)
+            .expect("top_p should be present");
         assert!((top_p - 0.95).abs() < 1e-6);
     }
 
@@ -290,8 +288,8 @@ mod tests {
         };
 
         let payload = provider.core.convert_request(&request).expect("payload should be valid");
-        assert_eq!(payload.get("stream").and_then(|v| v.as_bool()), Some(true));
-        assert_eq!(payload.get("tool_stream").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(payload.get("stream").and_then(serde_json::Value::as_bool), Some(true));
+        assert_eq!(payload.get("tool_stream").and_then(serde_json::Value::as_bool), Some(true));
     }
 
     #[test]
@@ -305,7 +303,7 @@ mod tests {
         };
 
         let payload = provider.core.convert_request(&request).expect("payload should be valid");
-        assert_eq!(payload.get("stream").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(payload.get("stream").and_then(serde_json::Value::as_bool), Some(true));
         assert!(payload.get("tool_stream").is_none());
     }
 
@@ -326,7 +324,7 @@ mod tests {
         };
 
         let payload = provider.core.convert_request(&request).expect("payload should be valid");
-        assert_eq!(payload.get("do_sample").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(payload.get("do_sample").and_then(serde_json::Value::as_bool), Some(false));
     }
 
     #[test]
@@ -400,7 +398,7 @@ mod tests {
             payload
                 .get("thinking")
                 .and_then(|v| v.get("clear_thinking"))
-                .and_then(|v| v.as_bool()),
+                .and_then(serde_json::Value::as_bool),
             Some(false)
         );
     }

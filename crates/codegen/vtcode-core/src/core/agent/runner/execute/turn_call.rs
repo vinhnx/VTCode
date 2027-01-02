@@ -119,7 +119,7 @@ impl AgentRunner {
 
     /// Record the turn cost, enforce the USD budget, and apply the
     /// terminal refusal path. Outcome is set before every Break.
-    pub(super) async fn account_turn_cost(&self, params: AccountTurnCost<'_>) -> super::TurnFlow {
+    pub(super) fn account_turn_cost(&self, params: AccountTurnCost<'_>) -> super::TurnFlow {
         let AccountTurnCost {
             runtime,
             event_recorder,
@@ -138,48 +138,45 @@ impl AgentRunner {
             let normalized = crate::llm::usage_cost::normalized_turn_usage(provider_name, usage);
             crate::llm::usage_cost::estimate_session_costs(provider_name, turn_model, &normalized)
         });
-        match session_costs.record(turn_cost) {
-            Some(estimate) => {
-                runtime.state.total_cost_usd = Some(estimate.effective_usd);
-                let threshold = self.config().agent.harness.budget_warning_threshold;
-                match crate::llm::usage_cost::BudgetStatus::classify(estimate.raw_usd, max_budget_usd, threshold) {
-                    crate::llm::usage_cost::BudgetStatus::Exceeded { max, .. } => {
-                        runtime.state.outcome = TaskOutcome::budget_limit_reached(max, estimate.raw_usd);
-                        return super::TurnFlow::Break;
-                    }
-                    crate::llm::usage_cost::BudgetStatus::Warning { max, .. } if !*budget_warning_emitted => {
-                        *budget_warning_emitted = true;
-                        warn!(
-                            provider = %self.config().agent.provider,
-                            model = %turn_model,
-                            cost_usd = estimate.raw_usd,
-                            max_budget_usd = max,
-                            "Session cost approaching budget limit"
-                        );
-                        runtime.state.push_warning(format!(
-                            "Session cost ${:.4} has reached {:.0}% of the ${max:.2} budget. {}",
-                            estimate.raw_usd,
-                            threshold * 100.0,
-                            runtime.state.stats.total_usage.cache_summary()
-                        ));
-                    }
-                    _ => {}
-                }
-            }
-            None => {
-                runtime.state.total_cost_usd = None;
-                if max_budget_usd.is_some() {
-                    runtime.state.outcome = TaskOutcome::failed(
-                        format!(
-                            "Pricing or usage became unavailable for `{provider_name}/{turn_model}`; budget enforcement stopped execution"
-                        ),
-                        Vec::new(),
-                        Some("Select a model route with complete pricing".to_string()),
-                        None,
-                    );
-                    *should_write_blocked_handoff = true;
+        if let Some(estimate) = session_costs.record(turn_cost) {
+            runtime.state.total_cost_usd = Some(estimate.effective_usd);
+            let threshold = self.config().agent.harness.budget_warning_threshold;
+            match crate::llm::usage_cost::BudgetStatus::classify(estimate.raw_usd, max_budget_usd, threshold) {
+                crate::llm::usage_cost::BudgetStatus::Exceeded { max, .. } => {
+                    runtime.state.outcome = TaskOutcome::budget_limit_reached(max, estimate.raw_usd);
                     return super::TurnFlow::Break;
                 }
+                crate::llm::usage_cost::BudgetStatus::Warning { max, .. } if !*budget_warning_emitted => {
+                    *budget_warning_emitted = true;
+                    warn!(
+                        provider = %self.config().agent.provider,
+                        model = %turn_model,
+                        cost_usd = estimate.raw_usd,
+                        max_budget_usd = max,
+                        "Session cost approaching budget limit"
+                    );
+                    runtime.state.push_warning(format!(
+                        "Session cost ${:.4} has reached {:.0}% of the ${max:.2} budget. {}",
+                        estimate.raw_usd,
+                        threshold * 100.0,
+                        runtime.state.stats.total_usage.cache_summary()
+                    ));
+                }
+                _ => {}
+            }
+        } else {
+            runtime.state.total_cost_usd = None;
+            if max_budget_usd.is_some() {
+                runtime.state.outcome = TaskOutcome::failed(
+                    format!(
+                        "Pricing or usage became unavailable for `{provider_name}/{turn_model}`; budget enforcement stopped execution"
+                    ),
+                    Vec::new(),
+                    Some("Select a model route with complete pricing".to_string()),
+                    None,
+                );
+                *should_write_blocked_handoff = true;
+                return super::TurnFlow::Break;
             }
         }
         // A refusal is terminal for this prompt: idle recovery would

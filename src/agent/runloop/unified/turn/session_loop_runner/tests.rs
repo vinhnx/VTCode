@@ -75,9 +75,9 @@ fn take_pending_resumed_user_prompt_removes_trailing_user_message() {
 
     let pending = take_pending_resumed_user_prompt(&mut history);
 
-    assert_eq!(pending.as_ref().map(|intent| intent.text()), Some("what is this project"));
+    assert_eq!(pending.as_ref().map(|item| item.text()), Some("what is this project"));
     assert_eq!(
-        pending.as_ref().map(|intent| intent.provenance()),
+        pending.as_ref().map(|item| item.provenance()),
         Some(vtcode_core::core::agent::steering::FollowUpProvenance::UserInput)
     );
     assert_eq!(history.len(), 1);
@@ -94,7 +94,7 @@ fn take_pending_resumed_user_prompt_handles_trailing_system_notes() {
 
     let pending = take_pending_resumed_user_prompt(&mut history);
 
-    assert_eq!(pending.as_ref().map(|intent| intent.text()), Some("what is this project"));
+    assert_eq!(pending.as_ref().map(|item| item.text()), Some("what is this project"));
     assert_eq!(history.len(), 2);
     assert_eq!(history[0].role, MessageRole::System);
     assert_eq!(history[1].role, MessageRole::System);

@@ -8,7 +8,6 @@ mod parse_dsml;
 mod parse_structured;
 mod parse_tagged;
 mod parse_yaml;
-mod parser;
 mod validate;
 
 fn collect_enclosed_regions(text: &str, open_marker: &str, close_marker: &str, regions: &mut Vec<(usize, usize)>) {
@@ -18,8 +17,7 @@ fn collect_enclosed_regions(text: &str, open_marker: &str, close_marker: &str, r
         let content_start = start + open_marker.len();
         let end = text[content_start..]
             .find(close_marker)
-            .map(|idx| content_start + idx + close_marker.len())
-            .unwrap_or(text.len());
+            .map_or(text.len(), |idx| content_start + idx + close_marker.len());
         if start < end && end <= text.len() {
             regions.push((start, end));
         }

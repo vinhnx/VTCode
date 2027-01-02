@@ -83,6 +83,7 @@ mod tests {
     use crate::config::constants::tools;
     use crate::llm::provider::ToolDefinition;
 
+    #[expect(clippy::unnecessary_wraps, reason = "matches the optional ceiling lists under test")]
     fn names(items: &[&str]) -> Option<Vec<String>> {
         Some(items.iter().map(|item| (*item).to_string()).collect())
     }

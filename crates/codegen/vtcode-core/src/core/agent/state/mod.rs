@@ -11,50 +11,19 @@ use vtcode_macros::StringNewtype;
 #[derive(Debug, Clone, PartialEq, Eq, Hash, StringNewtype)]
 pub struct ToolCallId(String);
 
-/// Status of a tool execution
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OutputStatus {
-    Success,
-    Failed,
-    Canceled,
-    Timeout,
-}
-
-impl OutputStatus {
-    /// Convert to string representation
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Success => "success",
-            Self::Failed => "failed",
-            Self::Canceled => "canceled",
-            Self::Timeout => "timeout",
-        }
-    }
-}
-
-/// Items that participate in call/output pairing for validation
-#[derive(Debug, Clone)]
-pub enum PairableHistoryItem {
-    /// Tool call without output (yet)
-    ToolCall { call_id: ToolCallId, tool_name: String },
-    /// Tool output for a previous call
-    ToolOutput { call_id: ToolCallId, status: OutputStatus },
-}
-
 /// Record of a missing output in conversation history
 #[derive(Debug, Clone)]
 pub struct MissingOutput {
-    pub call_id: ToolCallId,
-    pub tool_name: String,
+    pub(crate) call_id: ToolCallId,
 }
 
 /// Validation report for conversation history state
 #[derive(Debug, Default, Clone)]
 pub struct HistoryValidationReport {
     /// Tool calls without corresponding outputs
-    pub missing_outputs: Vec<MissingOutput>,
+    pub(crate) missing_outputs: Vec<MissingOutput>,
     /// Outputs without corresponding calls (orphans)
-    pub orphan_outputs: Vec<ToolCallId>,
+    pub(crate) orphan_outputs: Vec<ToolCallId>,
 }
 
 impl HistoryValidationReport {
@@ -64,7 +33,7 @@ impl HistoryValidationReport {
     }
 
     /// Get a human-readable summary
-    pub fn summary(&self) -> String {
+    pub(crate) fn summary(&self) -> String {
         if self.is_valid() {
             "History invariants are valid".to_string()
         } else {
@@ -95,30 +64,13 @@ pub(crate) fn record_turn_duration(
     }
 }
 
-/// API failure tracking for exponential backoff
-pub struct ApiFailureTracker {
-    pub consecutive_failures: u32,
-    pub last_failure: Option<std::time::Instant>,
-}
-
-impl Default for ApiFailureTracker {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl ApiFailureTracker {
-    pub fn new() -> Self {
-        Self { consecutive_failures: 0, last_failure: None }
-    }
-}
-
-pub fn summarize_list(items: &[String]) -> String {
+#[cfg(test)]
+pub(crate) fn summarize_list(items: &[String]) -> String {
     const MAX_ITEMS: usize = 5;
     if items.is_empty() {
         return "none".into();
     }
-    let shown: Vec<&str> = items.iter().take(MAX_ITEMS).map(|s| s.as_str()).collect();
+    let shown: Vec<&str> = items.iter().take(MAX_ITEMS).map(String::as_str).collect();
     if items.len() > MAX_ITEMS {
         format!("{} [+{} more]", shown.join(", "), items.len() - MAX_ITEMS)
     } else {
@@ -154,10 +106,7 @@ pub fn validate_history_invariants(messages: &[Message]) -> HistoryValidationRep
     let missing_outputs: Vec<_> = call_map
         .keys()
         .filter(|call_id| !output_ids.contains(*call_id))
-        .map(|call_id| MissingOutput {
-            call_id: ToolCallId::new(call_id.clone()),
-            tool_name: "unknown".to_string(),
-        })
+        .map(|call_id| MissingOutput { call_id: ToolCallId::new(call_id.clone()) })
         .collect();
 
     // Find orphan outputs (responses without matching calls)
@@ -430,8 +379,10 @@ pub fn normalize_history_for_request(messages: &[Message]) -> Vec<Message> {
 
 mod superseded_reads;
 mod tool_result_clearing;
+#[cfg(test)]
+pub(crate) use tool_result_clearing::clear_old_tool_results;
 pub use tool_result_clearing::{
-    clear_old_tool_results, clear_old_tool_results_with_recent_batches, resolve_tool_result_clearing_trigger,
+    clear_old_tool_results_with_recent_batches, resolve_tool_result_clearing_trigger,
     should_apply_local_tool_result_clearing,
 };
 
@@ -462,56 +413,6 @@ pub fn invalidate_reasoning_details_after_request_edits(
         }
     }
     invalidated
-}
-
-/// Find a split point that keeps tool-call outputs paired with their calls.
-pub fn safe_history_split_point(messages: &[Message], conversation_len: usize, preferred_split_at: usize) -> usize {
-    if preferred_split_at == 0 || preferred_split_at >= conversation_len {
-        return preferred_split_at;
-    }
-
-    let mut call_indices: HashMap<&str, usize> = HashMap::new();
-    for (i, msg) in messages.iter().enumerate() {
-        if let Some(tool_calls) = &msg.tool_calls {
-            for call in tool_calls {
-                call_indices.insert(&call.id, i);
-            }
-        }
-    }
-
-    // A result at index `i` paired with a call at index `c` forbids every
-    // split in `[c, i - 1]`. Find the topmost connected run of forbidden
-    // splits by sweeping those intervals once; the safe split is just below
-    // it. This replaces a full suffix re-scan per decrement (quadratic on
-    // long histories) without changing which split is chosen.
-    let mut forbidden: Vec<(usize, usize)> = Vec::new();
-    for (i, msg) in messages.iter().enumerate() {
-        let Some(id) = msg.tool_call_id.as_deref() else {
-            continue;
-        };
-        let Some(&call_idx) = call_indices.get(id) else {
-            continue;
-        };
-        if call_idx < i && call_idx <= preferred_split_at {
-            forbidden.push((call_idx, i - 1));
-        }
-    }
-    forbidden.sort_unstable_by_key(|&(start, _)| std::cmp::Reverse(start));
-
-    let mut safe_split_at = preferred_split_at;
-    for (start, end) in forbidden {
-        if start > safe_split_at {
-            continue;
-        }
-        if end >= safe_split_at {
-            safe_split_at = start.saturating_sub(1);
-            if safe_split_at == 0 {
-                break;
-            }
-        }
-    }
-
-    safe_split_at
 }
 
 mod recovery;

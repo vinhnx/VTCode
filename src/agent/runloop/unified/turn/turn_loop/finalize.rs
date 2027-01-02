@@ -2,21 +2,17 @@
 //! verification/preflight blocking, final-response guarantees, deferred
 //! plan-entry switch application, and `TurnLoopOutcome` assembly.
 
-use std::collections::HashSet;
-
 use super::*;
 
 /// Run the post-loop finalization phases and assemble the turn outcome.
 #[allow(clippy::too_many_arguments, reason = "finalization joins the loop's terminal state")]
 pub(super) async fn finalize_turn_loop_outcome(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
+    ctx: &mut TurnContext<'_>,
     mut result: TurnLoopResult,
     pending_primary_agent: &mut Option<String>,
     pending_plan_execution_target: &mut Option<crate::agent::runloop::unified::planning_workflow::PlanExecutionTarget>,
     repeated_tool_attempts: &mut LoopTracker,
     turn_modified_files: BTreeSet<PathBuf>,
-    touched_at_turn_start: &HashSet<String>,
     turn_history_start_len: usize,
     stopped_at_text_cap: bool,
     turn_usage: &HarnessUsage,
@@ -51,12 +47,7 @@ pub(super) async fn finalize_turn_loop_outcome(
     };
     }
     if let TurnLoopResult::Blocked { reason } = &result {
-        ensure_blocked_turn_response(
-            ctx,
-            working_history,
-            turn_history_start_len,
-            reason.as_deref().unwrap_or("blocked"),
-        )?;
+        ensure_blocked_turn_response(ctx, turn_history_start_len, reason.as_deref().unwrap_or("blocked"))?;
     }
 
     // An approved-plan handoff or plan-entry handoff is a completed control-
@@ -76,7 +67,7 @@ pub(super) async fn finalize_turn_loop_outcome(
         deferred_plan_entry_switch,
     );
     let final_response_was_fallback = if completed_turn_requires_final_response(&result, primary_agent_handoff) {
-        ensure_completed_turn_response(ctx, working_history, turn_history_start_len)?
+        ensure_completed_turn_response(ctx, turn_history_start_len)?
     } else {
         ctx.harness_state.final_response_was_fallback()
     };
@@ -85,7 +76,6 @@ pub(super) async fn finalize_turn_loop_outcome(
         &mut result,
         primary_agent_handoff,
         final_response_was_fallback,
-        working_history,
         turn_history_start_len,
     );
 
@@ -124,7 +114,7 @@ pub(super) async fn finalize_turn_loop_outcome(
         tracing::debug!(error = %err, "turn timestamp footer emission failed");
     }
     ctx.set_phase(TurnPhase::Finalizing);
-    finalize_turn(ctx, working_history, &result, turn_usage).await;
+    finalize_turn(ctx, &result, turn_usage).await;
 
     ctx.session_stats.record_turn_completed();
     let plan_approved_execution_pending =
@@ -146,17 +136,10 @@ pub(super) async fn finalize_turn_loop_outcome(
         .harness_state
         .snapshot_turn_diagnostics(turn_usage.clone(), repeated_tool_attempts.low_signal_tool_calls)
         .with_in_progress_exec_sessions(in_progress_sessions);
-    let mut turn_touched_files: BTreeSet<PathBuf> = turn_modified_files.clone();
-    for touched in ctx.session_stats.recent_touched_files() {
-        let trimmed = touched.trim();
-        if !trimmed.is_empty() && !touched_at_turn_start.contains(trimmed) {
-            turn_touched_files.insert(PathBuf::from(trimmed));
-        }
-    }
     let model_response = if final_response_was_fallback {
         None
     } else {
-        responses::latest_final_assistant_response(working_history, turn_history_start_len)
+        responses::latest_final_assistant_response(ctx.working_history, turn_history_start_len)
     };
     let (final_model_response, capped_model_response) = if stopped_at_text_cap {
         (None, model_response)
@@ -166,7 +149,6 @@ pub(super) async fn finalize_turn_loop_outcome(
     Ok(TurnLoopOutcome {
         result,
         turn_modified_files,
-        turn_touched_files,
         turn_diagnostics,
         pending_primary_agent: pending_primary_agent.take(),
         pending_plan_execution_target: pending_plan_execution_target.take(),

@@ -17,9 +17,7 @@ use pulldown_cmark::{Event, Options, Parser};
 use tables::TableBuffer;
 use vtcode_config::loader::SyntaxHighlightingConfig;
 
-pub use code_blocks::{
-    HighlightedSegment, highlight_code_to_ansi, highlight_code_to_segments, highlight_line_for_diff,
-};
+pub use code_blocks::highlight_line_for_diff;
 pub use vtcode_commons::ui_protocol::CodeBlockWeight;
 
 pub(crate) const LIST_INDENT_WIDTH: usize = 2;

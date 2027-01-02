@@ -219,22 +219,10 @@ fn env_seconds(name: &str) -> Option<u64> {
         .filter(|v| *v > 0)
 }
 
-/// Resolve a user-supplied timeout into a bounded, non-zero value.
-///
-/// Single runtime entry point; the bounds live in
-/// [`crate::constants::execution::resolve_timeout`] so the two spellings
-/// cannot drift apart.
-#[must_use]
-pub fn resolve_timeout(user_timeout: Option<u64>) -> u64 {
-    crate::constants::execution::resolve_timeout(user_timeout)
-}
-
 #[cfg(test)]
 mod tests {
     use super::MIN_HTTP_TIMEOUT_SECONDS;
     use super::TimeoutsConfig;
-    use super::resolve_timeout;
-    use crate::constants::execution::{DEFAULT_TIMEOUT_SECS, MAX_TIMEOUT_SECS, MIN_TIMEOUT_SECS};
 
     #[test]
     fn default_values_are_safe() {
@@ -273,15 +261,6 @@ mod tests {
             ..Default::default()
         };
         assert!(config_high.validate().is_err());
-    }
-
-    #[test]
-    fn resolve_timeout_applies_bounds() {
-        assert_eq!(resolve_timeout(None), DEFAULT_TIMEOUT_SECS);
-        assert_eq!(resolve_timeout(Some(0)), DEFAULT_TIMEOUT_SECS);
-        assert_eq!(resolve_timeout(Some(1)), MIN_TIMEOUT_SECS);
-        assert_eq!(resolve_timeout(Some(MAX_TIMEOUT_SECS + 1)), MAX_TIMEOUT_SECS);
-        assert_eq!(resolve_timeout(Some(120)), 120);
     }
 
     #[test]

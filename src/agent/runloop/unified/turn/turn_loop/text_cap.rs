@@ -1,11 +1,10 @@
 //! Anti-runaway text-response cap guard for the turn loop.
 
-use super::context::TurnLoopContext;
 use super::responses::{
     ASSISTANT_TEXT_RESPONSE_CAP_REASON, MAX_ASSISTANT_TEXT_RESPONSES_PER_TURN, promote_latest_commentary_to_final,
 };
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::context::TurnLoopResult;
-use vtcode_core::llm::provider as uni;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 /// Enforce the consecutive-assistant-text cap.
@@ -13,15 +12,14 @@ use vtcode_tui_runtime::utils::ansi::MessageStyle;
 /// Returns `Some(result)` when the cap trips (caller breaks with it);
 /// returns `None` to continue the turn loop.
 pub(super) fn enforce_text_response_cap(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut [uni::Message],
+    ctx: &mut TurnContext<'_>,
     turn_history_start_len: usize,
 ) -> Option<TurnLoopResult> {
     // Anti-runaway guard: if the model has already emitted
     // MAX_ASSISTANT_TEXT_RESPONSES_PER_TURN consecutive text-only
     // responses without admitted tool progress, the recovery / continuation
     // loop is regenerating the same answer. Conclude the turn with the
-    // last response stored in working_history and emit a warning so users
+    // last response stored in ctx.working_history and emit a warning so users
     // can see what happened. See MAX_ASSISTANT_TEXT_RESPONSES_PER_TURN for
     // the observed failure mode (checkpoint turn_594: 4 identical
     // 6500-token outline responses, ~90s of wasted context).
@@ -47,7 +45,7 @@ pub(super) fn enforce_text_response_cap(
             MessageStyle::Warning,
             "Turn ended: repeated replies made no tool progress. If work does not resume by itself, type `continue`.",
         );
-        let promoted_final = promote_latest_commentary_to_final(working_history, turn_history_start_len);
+        let promoted_final = promote_latest_commentary_to_final(ctx.working_history, turn_history_start_len);
         if promoted_final {
             // Commentary has already crossed the renderer surface. Avoid
             // rendering it a second time while still allowing the normal

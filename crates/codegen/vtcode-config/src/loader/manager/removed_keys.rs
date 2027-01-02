@@ -17,6 +17,14 @@ pub(in crate::loader) const REMOVED_CONFIG_KEY_PATHS: &[&[&str]] = &[
     &["ui", "show_timeline_pane"],
     &["context", "trim_to_percent"],
     &["prompt_cache", "providers", "anthropic", "default_ttl_seconds"],
+    // None of these were ever enforced.
+    &["dotfile_protection", "prevent_cascading_modifications"],
+    &["dotfile_protection", "create_backups"],
+    &["dotfile_protection", "backup_directory"],
+    &["dotfile_protection", "max_backups_per_file"],
+    &["dotfile_protection", "preserve_permissions"],
+    &["dotfile_protection", "block_during_automation"],
+    &["dotfile_protection", "blocked_operations"],
     // VT Code no longer signs in to ChatGPT itself; subscription access uses
     // the Codex sidecar (`provider = "codex"`).
     &["auth", "openai"],

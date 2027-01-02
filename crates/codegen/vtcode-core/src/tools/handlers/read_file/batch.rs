@@ -1,4 +1,4 @@
-//! Batch read orchestration and progress state.
+//! Batch read orchestration.
 //!
 //! This module owns only batch admission, bounded fan-out, result ordering, and
 //! response assembly. Indentation-aware range semantics remain behind the
@@ -7,8 +7,6 @@
 
 use std::fmt::Write;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use anyhow::{Result, bail};
 use futures::stream::{self, StreamExt};
@@ -21,97 +19,58 @@ use super::{ReadFileHandler, ReadRange, defaults};
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct BatchReadArgs {
     /// List of read requests to execute in parallel.
-    pub reads: Vec<BatchReadRequest>,
+    pub(crate) reads: Vec<BatchReadRequest>,
     /// Maximum concurrent file reads (default: 8).
     #[serde(default = "defaults::max_concurrency")]
-    pub max_concurrency: usize,
-    /// Whether to show progress in UI (default: true).
-    #[serde(default = "defaults::ui_progress")]
-    pub ui_progress: bool,
+    pub(crate) max_concurrency: usize,
 }
 
 /// A single file read request within a batch.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 pub struct BatchReadRequest {
     /// Absolute path to the file to read.
-    pub file_path: String,
+    pub(crate) file_path: String,
     /// Single range to read (mutually exclusive with `ranges`).
     #[serde(flatten)]
-    pub range: Option<ReadRange>,
+    pub(crate) range: Option<ReadRange>,
     /// Multiple ranges to read from the same file.
     #[serde(default)]
-    pub ranges: Option<Vec<ReadRange>>,
+    pub(crate) ranges: Option<Vec<ReadRange>>,
 }
 
 /// Result for a single file read in batch mode.
 #[derive(Serialize, Clone, Debug)]
 pub struct BatchReadResult {
     /// The file path that was read.
-    pub file_path: String,
+    pub(crate) file_path: String,
     /// Results for each range read.
-    pub ranges: Vec<RangeResult>,
+    pub(crate) ranges: Vec<RangeResult>,
     /// Error if the entire file read failed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
+    pub(crate) error: Option<String>,
 }
 
 /// Result for a single range read.
 #[derive(Serialize, Clone, Debug)]
 pub struct RangeResult {
     /// Starting line offset.
-    pub offset: usize,
+    pub(crate) offset: usize,
     /// Lines actually read.
-    pub lines_read: usize,
+    pub(crate) lines_read: usize,
     /// Whether content was condensed.
-    pub condensed: bool,
+    pub(crate) condensed: bool,
     /// Number of lines omitted if condensed.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub omitted_lines: Option<usize>,
+    pub(crate) omitted_lines: Option<usize>,
     /// Whether a physical source line exceeded the bounded reader limit.
     #[serde(skip_serializing_if = "is_false")]
-    pub line_truncated: bool,
+    pub(crate) line_truncated: bool,
     /// The content read.
-    pub content: String,
+    pub(crate) content: String,
 }
 
 fn is_false(value: &bool) -> bool {
     !*value
-}
-
-/// Progress tracking for batch reads.
-#[derive(Clone)]
-pub struct BatchProgress {
-    /// Total number of files to read.
-    pub total_files: Arc<AtomicUsize>,
-    /// Number of files completed.
-    pub completed_files: Arc<AtomicUsize>,
-    /// Current file being read.
-    pub current_file: Arc<tokio::sync::RwLock<String>>,
-    /// Total bytes to read (estimated).
-    pub total_bytes: Arc<AtomicU64>,
-    /// Bytes read so far.
-    pub bytes_read: Arc<AtomicU64>,
-}
-
-impl BatchProgress {
-    pub fn new(total_files: usize) -> Self {
-        Self {
-            total_files: Arc::new(AtomicUsize::new(total_files)),
-            completed_files: Arc::new(AtomicUsize::new(0)),
-            current_file: Arc::new(tokio::sync::RwLock::new(String::new())),
-            total_bytes: Arc::new(AtomicU64::new(0)),
-            bytes_read: Arc::new(AtomicU64::new(0)),
-        }
-    }
-
-    pub async fn file_started(&self, file_path: &str) {
-        let mut current = self.current_file.write().await;
-        *current = file_path.to_string();
-    }
-
-    pub fn file_completed(&self) {
-        self.completed_files.fetch_add(1, Ordering::Relaxed);
-    }
 }
 
 pub(super) async fn execute(handler: &ReadFileHandler, args: BatchReadArgs) -> Result<Value> {
@@ -129,17 +88,8 @@ pub(super) async fn execute(handler: &ReadFileHandler, args: BatchReadArgs) -> R
     // A concurrency value larger than the batch cannot add useful work and
     // should not size the stream's in-flight buffer.
     let max_concurrency = args.max_concurrency.min(args.reads.len());
-    let progress = BatchProgress::new(args.reads.len());
     let mut indexed_results: Vec<(usize, BatchReadResult)> = stream::iter(args.reads.into_iter().enumerate())
-        .map(|(index, request)| {
-            let progress = progress.clone();
-            async move {
-                progress.file_started(&request.file_path).await;
-                let result = read_single_request(handler, &request).await;
-                progress.file_completed();
-                (index, result)
-            }
-        })
+        .map(|(index, request)| async move { (index, read_single_request(handler, &request).await) })
         .buffer_unordered(max_concurrency)
         .collect()
         .await;

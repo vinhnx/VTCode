@@ -58,7 +58,7 @@ impl Default for ToolTimeoutPolicy {
 
 impl ToolTimeoutPolicy {
     /// Create a timeout policy from configuration.
-    pub fn from_config(config: &TimeoutsConfig) -> Self {
+    pub(crate) fn from_config(config: &TimeoutsConfig) -> Self {
         Self {
             default_ceiling: config.ceiling_duration(config.default_ceiling_seconds),
             pty_ceiling: config.ceiling_duration(config.pty_ceiling_seconds),
@@ -88,7 +88,7 @@ impl ToolTimeoutPolicy {
     /// - Ceiling values are within reasonable bounds (1s - 3600s)
     /// - Warning fraction is between 0.0 and 1.0
     /// - No ceiling is configured as 0 seconds
-    pub fn validate(&self) -> anyhow::Result<()> {
+    pub(crate) fn validate(&self) -> anyhow::Result<()> {
         Self::validate_ceiling(self.default_ceiling, "default_ceiling_seconds")?;
         Self::validate_ceiling(self.pty_ceiling, "pty_ceiling_seconds")?;
         Self::validate_ceiling(self.mcp_ceiling, "mcp_ceiling_seconds")?;
@@ -130,7 +130,7 @@ pub struct ToolLatencyStats {
 
 impl ToolLatencyStats {
     /// Create a new latency tracker with a maximum sample count.
-    pub fn new(max_samples: usize) -> Self {
+    pub(crate) fn new(max_samples: usize) -> Self {
         Self {
             samples: VecDeque::with_capacity(max_samples),
             max_samples,
@@ -138,7 +138,7 @@ impl ToolLatencyStats {
     }
 
     /// Record a new latency sample.
-    pub fn record(&mut self, duration: Duration) {
+    pub(crate) fn record(&mut self, duration: Duration) {
         if self.samples.len() >= self.max_samples {
             self.samples.pop_front();
         }
@@ -146,7 +146,7 @@ impl ToolLatencyStats {
     }
 
     /// Calculate the percentile latency from recorded samples.
-    pub fn percentile(&self, pct: f64) -> Option<Duration> {
+    pub(crate) fn percentile(&self, pct: f64) -> Option<Duration> {
         if self.samples.is_empty() {
             return None;
         }
@@ -165,11 +165,11 @@ impl ToolLatencyStats {
 #[derive(Debug, Clone, Copy)]
 pub struct AdaptiveTimeoutTuning {
     /// Ratio to decay timeout toward ceiling on success.
-    pub decay_ratio: f64,
+    pub(crate) decay_ratio: f64,
     /// Number of consecutive successes before decaying.
-    pub success_streak: u32,
+    pub(crate) success_streak: u32,
     /// Minimum floor for adaptive timeout in milliseconds.
-    pub min_floor_ms: u64,
+    pub(crate) min_floor_ms: u64,
 }
 
 impl Default for AdaptiveTimeoutTuning {
@@ -184,7 +184,7 @@ impl Default for AdaptiveTimeoutTuning {
 
 impl AdaptiveTimeoutTuning {
     /// Create adaptive tuning parameters from configuration.
-    pub fn from_config(timeouts: &TimeoutsConfig) -> Self {
+    pub(crate) fn from_config(timeouts: &TimeoutsConfig) -> Self {
         Self {
             decay_ratio: timeouts.adaptive_decay_ratio,
             success_streak: timeouts.adaptive_success_streak,

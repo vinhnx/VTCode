@@ -105,7 +105,7 @@ impl AgentCard {
     }
 
     /// Advertise bearer-token authentication for protected agent endpoints.
-    pub fn with_bearer_auth(mut self) -> Self {
+    pub(crate) fn with_bearer_auth(mut self) -> Self {
         drop(
             self.security_schemes
                 .get_or_insert_with(HashMap::new)

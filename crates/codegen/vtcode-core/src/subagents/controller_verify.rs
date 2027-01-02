@@ -39,8 +39,7 @@ use super::*;
 impl SubagentController {
     /// Reconcile a worktree-isolated child: diff → verify → merge → cleanup.
     ///
-    /// Uses `WorktreeReconciler::reconcile` in a single `spawn_blocking` call
-    /// with the canonical [`HeuristicDiffVerifier`](crate::git::HeuristicDiffVerifier).
+    /// Uses `WorktreeReconciler::reconcile` in a single `spawn_blocking` call.
     /// This avoids borrowing `&self` across spawn boundaries, which would make
     /// the parent `tokio::spawn` future non-Send due to the recursive spawn chain.
     pub(super) async fn run_worktree_reconciliation(&self, child_id: &str, wt_path: &std::path::Path, wt_name: &str) {
@@ -50,8 +49,7 @@ impl SubagentController {
 
         let result = tokio::task::spawn_blocking(move || {
             let reconciler = crate::git::WorktreeReconciler::new(&ws, "main");
-            let verifier: Box<dyn crate::git::DiffVerifier + Send + Sync> = Box::new(crate::git::HeuristicDiffVerifier);
-            reconciler.reconcile(&wt_name_owned, &wt_path_owned, verifier.as_ref())
+            reconciler.reconcile(&wt_name_owned, &wt_path_owned)
         })
         .await;
 

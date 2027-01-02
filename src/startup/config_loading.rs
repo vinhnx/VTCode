@@ -206,9 +206,8 @@ async fn migrate_aux_provider_preferences(
         return;
     }
 
-    let dot = match vtcode_core::utils::dot_config::load_user_config().await {
-        Ok(dot) => dot,
-        Err(_) => return,
+    let Ok(dot) = vtcode_core::utils::dot_config::load_user_config().await else {
+        return;
     };
 
     let effective_provider = config.agent.provider.clone();

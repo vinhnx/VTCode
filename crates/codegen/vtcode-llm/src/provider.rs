@@ -69,14 +69,9 @@ pub use decisions::{
     DecisionProbability, is_standard_decisions_endpoint,
 };
 pub use message::{AssistantPhase, ContentPart, ImageDetail, Message, MessageClearAt, MessageContent, MessageRole};
-pub use native::{
-    NativeCall, NativeCallBody, NativeExchange, NativeProvider, NativeResponse, NativeStream, NativeStreamEvent,
-};
-#[cfg(test)]
+pub use native::{NativeCall, NativeCallBody, NativeExchange, NativeProvider, NativeResponse};
 pub(crate) use provider_trait::catalog_or_generic_reasoning_efforts;
-pub use provider_trait::{
-    ContextWindowProvider, LLMError, LLMErrorMetadata, LLMProvider, ProviderCapabilities, get_cached_capabilities,
-};
+pub use provider_trait::{ContextWindowProvider, LLMError, LLMErrorMetadata, LLMProvider, ProviderCapabilities};
 pub(crate) use provider_trait::{
     GENERIC_REASONING_EFFORTS, catalog_context_window, catalog_or_explicit_reasoning_efforts, catalog_reasoning_efforts,
 };
@@ -93,7 +88,7 @@ pub use response::{
 pub use responses_continuation::{
     PreparedResponsesRequest, ResponsesContinuationState, ResponsesContinuationStore, prepare_openai_responses_request,
     prepare_responses_continuation_request, records_responses_continuation_state, responses_continuation_key,
-    supports_responses_chaining, uses_incremental_responses_history,
+    supports_responses_chaining,
 };
 pub use tool::{
     FunctionDefinition, GrammarDefinition, ShellToolDefinition, ToolDefinition, ToolNamespace, ToolSearchAlgorithm,

@@ -23,12 +23,12 @@ const MAX_READONLY_IDENTICAL_LIMIT: usize = 4;
 
 impl ToolExecutionHistory {
     /// Get the effective loop limit for a specific tool.
-    pub fn loop_limit_for(&self, tool_name: &str, args: &Value) -> usize {
+    pub(crate) fn loop_limit_for(&self, tool_name: &str, args: &Value) -> usize {
         self.effective_identical_limit_for_call(tool_name, args)
     }
 
     /// Get the rate limit per minute if configured.
-    pub fn rate_limit_per_minute(&self) -> Option<usize> {
+    pub(crate) fn rate_limit_per_minute(&self) -> Option<usize> {
         let val = self.rate_limit_per_minute.load(std::sync::atomic::Ordering::Relaxed);
         (val != 0).then_some(val)
     }
@@ -46,7 +46,7 @@ impl ToolExecutionHistory {
     }
 
     /// Count calls within a time window.
-    pub fn calls_in_window(&self, window: Duration) -> usize {
+    pub(crate) fn calls_in_window(&self, window: Duration) -> usize {
         let cutoff = SystemTime::now().checked_sub(window).unwrap_or(SystemTime::UNIX_EPOCH);
 
         let Ok(records) = self.records.read() else {
@@ -58,34 +58,22 @@ impl ToolExecutionHistory {
     /// Detect if the agent is stuck in a loop.
     ///
     /// Returns a `LoopDetectionResult` indicating whether a loop was detected.
-    pub fn detect_loop(&self, tool_name: &str, args: &Value) -> LoopDetectionResult {
+    pub(crate) fn detect_loop(&self, tool_name: &str, args: &Value) -> LoopDetectionResult {
         let limit = self.effective_identical_limit_for_call(tool_name, args);
         if limit == 0 {
-            return LoopDetectionResult {
-                detected: false,
-                repeat_count: 0,
-                tool_name: tool_name.to_string(),
-            };
+            return LoopDetectionResult { detected: false, repeat_count: 0 };
         }
 
         let detect_window = self.detect_window.load(std::sync::atomic::Ordering::Relaxed);
         let window = detect_window.max(limit.saturating_mul(2)).max(1);
 
         let Ok(records) = self.records.read() else {
-            return LoopDetectionResult {
-                detected: false,
-                repeat_count: 0,
-                tool_name: tool_name.to_string(),
-            };
+            return LoopDetectionResult { detected: false, repeat_count: 0 };
         };
         let recent: Vec<&ToolExecutionRecord> = records.iter().rev().take(window).collect();
 
         if recent.is_empty() {
-            return LoopDetectionResult {
-                detected: false,
-                repeat_count: 0,
-                tool_name: tool_name.to_string(),
-            };
+            return LoopDetectionResult { detected: false, repeat_count: 0 };
         }
 
         // Count how many recent calls match this tool's loop identity.
@@ -105,7 +93,7 @@ impl ToolExecutionHistory {
             if changed_at.is_some_and(|changed_at| record.timestamp <= changed_at) {
                 break;
             }
-            if !record.success {
+            if !record.is_success() {
                 continue;
             }
             // An edit changes what a test, build, or search returns, so earlier
@@ -133,10 +121,6 @@ impl ToolExecutionHistory {
         }
 
         let detected = identical_count >= limit;
-        LoopDetectionResult {
-            detected,
-            repeat_count: identical_count,
-            tool_name: tool_name.to_string(),
-        }
+        LoopDetectionResult { detected, repeat_count: identical_count }
     }
 }

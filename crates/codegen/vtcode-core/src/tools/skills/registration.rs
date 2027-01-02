@@ -1,14 +1,13 @@
 //! Skill-tool registration shared by the core runner constructor and
 //! unified runloop hydration.
 
-pub(super) const SKILL_TOOL_PROMPT_PATH: &str = "skills/skill_instructions.md";
 pub(super) const SKILL_ACTIVATED_STATUS: &str = "Associated tools activated and added to context.";
 pub(super) const SKILL_ALREADY_ACTIVE_STATUS: &str = "Associated tools were already active.";
 
 use super::{ListSkillsTool, LoadSkillResourceTool, LoadSkillTool, SkillMap, SkillToolSessionRuntime};
 use crate::config::constants::tools as tool_names;
 use crate::config::types::CapabilityLevel;
-use crate::tools::registry::{ToolRegistration, ToolRegistry, native_cgp_tool_factory};
+use crate::tools::registry::{ToolRegistration, ToolRegistry};
 use anyhow::Context;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -35,12 +34,7 @@ pub async fn register_skill_tools_on_registry(
     tool_registry
         .register_tool(
             ToolRegistration::from_tool_instance(tool_names::LIST_SKILLS, CapabilityLevel::Basic, list_skills_tool)
-                .with_catalog_source(ToolCatalogSource::Builtin)
-                .with_native_cgp_factory(native_cgp_tool_factory({
-                    let workspace_root = workspace_root.clone();
-                    let active_skills = Arc::clone(&active_skills);
-                    move || ListSkillsTool::new(workspace_root.clone(), Arc::clone(&active_skills))
-                })),
+                .with_catalog_source(ToolCatalogSource::Builtin),
         )
         .await
         .context("Failed to register list_skills tool")?;
@@ -53,11 +47,7 @@ pub async fn register_skill_tools_on_registry(
                 CapabilityLevel::Basic,
                 load_resource_tool,
             )
-            .with_catalog_source(ToolCatalogSource::Builtin)
-            .with_native_cgp_factory(native_cgp_tool_factory({
-                let active_skills = Arc::clone(&active_skills);
-                move || LoadSkillResourceTool::new(Arc::clone(&active_skills))
-            })),
+            .with_catalog_source(ToolCatalogSource::Builtin),
         )
         .await
         .context("Failed to register load_skill_resource tool")?;
@@ -66,12 +56,7 @@ pub async fn register_skill_tools_on_registry(
     tool_registry
         .register_tool(
             ToolRegistration::from_tool_instance(tool_names::LOAD_SKILL, CapabilityLevel::Basic, load_skill_tool)
-                .with_catalog_source(ToolCatalogSource::Builtin)
-                .with_native_cgp_factory(native_cgp_tool_factory({
-                    let workspace_root = workspace_root.clone();
-                    let active_skills = Arc::clone(&active_skills);
-                    move || LoadSkillTool::new(workspace_root.clone(), Arc::clone(&active_skills), runtime.clone())
-                })),
+                .with_catalog_source(ToolCatalogSource::Builtin),
         )
         .await
         .context("Failed to register load_skill tool")?;

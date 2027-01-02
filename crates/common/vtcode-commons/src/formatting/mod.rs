@@ -220,80 +220,6 @@ pub fn head_tail_truncate(value: &str, max_chars: usize, marker: &str) -> (Strin
     (truncated, true)
 }
 
-/// Word-wrap `text` into lines, allowing `first_width` chars on the first line
-/// and `continuation_width` chars on subsequent lines. Wrapping prefers
-/// whitespace boundaries and is UTF-8 safe (widths count chars, not bytes).
-///
-/// Returns an empty vec for blank input. Words longer than the width are split
-/// at the width boundary rather than overflowing.
-///
-/// ```
-/// # use vtcode_commons::formatting::wrap_text_words;
-/// let lines = wrap_text_words("the quick brown fox", 9, 9);
-/// assert_eq!(lines, vec!["the quick", "brown fox"]);
-/// assert!(wrap_text_words("   ", 5, 5).is_empty());
-/// ```
-pub fn wrap_text_words(text: &str, first_width: usize, continuation_width: usize) -> Vec<String> {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return Vec::new();
-    }
-
-    let mut result = Vec::new();
-    let mut remaining = trimmed;
-    let mut width = first_width.max(1);
-
-    while remaining.chars().take(width + 1).count() > width {
-        let split = split_at_word_boundary(remaining, width);
-        let (head, tail) = remaining.split_at(split);
-        let head = head.trim();
-        if head.is_empty() {
-            break;
-        }
-        result.push(head.to_string());
-        remaining = tail.trim_start();
-        if remaining.is_empty() {
-            break;
-        }
-        width = continuation_width.max(1);
-    }
-
-    if !remaining.is_empty() {
-        result.push(remaining.to_string());
-    }
-    result
-}
-
-fn split_at_word_boundary(input: &str, width: usize) -> usize {
-    let mut last_space: Option<usize> = None;
-    for (seen, (idx, ch)) in input.char_indices().enumerate() {
-        if seen > width {
-            break;
-        }
-        if ch.is_whitespace() {
-            last_space = Some(idx);
-        }
-    }
-    match last_space {
-        Some(pos) => pos,
-        None => byte_index_for_char_count(input, width),
-    }
-}
-
-fn byte_index_for_char_count(input: &str, chars: usize) -> usize {
-    if chars == 0 {
-        return 0;
-    }
-    let mut seen = 0usize;
-    for (idx, ch) in input.char_indices() {
-        seen += 1;
-        if seen == chars {
-            return idx + ch.len_utf8();
-        }
-    }
-    input.len()
-}
-
 /// Split `text` into shell-like words, keeping quoted spans atomic.
 ///
 /// Whitespace inside single (`'…'`) or double (`"…"`) quotes never separates
@@ -355,7 +281,7 @@ pub const RAN_COMMAND_CONTINUATION_WIDTH: usize = 58;
 /// Word-wrap a shell `command` into lines, allowing `first_width` chars on
 /// the first line and `continuation_width` chars on subsequent lines.
 ///
-/// Unlike [`wrap_text_words`], breaks happen only at unquoted whitespace, so
+/// Breaks happen only at unquoted whitespace, so
 /// quoted patterns containing spaces (e.g. `grep -rn "a b|c" docs`) stay on
 /// one line when they fit instead of splitting mid-quote and reading as
 /// broken shell. Words longer than the active width are hard-split at the

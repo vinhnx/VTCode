@@ -42,13 +42,13 @@ async fn admit_one_tool_call(
     args: serde_json::Value,
 ) -> Vec<ThreadEvent> {
     let provider = QueuedProvider::new(vec![tool_call_response(tool_name, args)]);
-    let mut provider_box: Box<dyn LLMProvider> = Box::new(provider);
+    let provider_box: Box<dyn LLMProvider> = Box::new(provider);
     let request = LLMRequest {
         model: "gpt-5-codex".to_string(),
         ..Default::default()
     };
     let turn = runtime
-        .run_turn_once(&mut provider_box, request, None)
+        .run_turn_once(provider_box.as_ref(), request, None)
         .await
         .expect("turn should succeed");
     let tool_calls = turn.response.tool_calls.expect("tool call response");
@@ -75,8 +75,7 @@ async fn planning_denial_reports_policy_denial_not_invalid_arguments() {
             .is_planning_active_allowed(tools::EXEC_COMMAND, &json!({"cmd": "cargo build"}))
     );
 
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-planning-denied".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
 
     let events = admit_one_tool_call(
         &mut runner,
@@ -132,8 +131,7 @@ async fn malformed_arguments_still_report_invalid_tool() {
     // Planning is inactive: this is a genuine argument failure, not a policy stop.
     assert!(!runner.tool_registry.is_planning_active());
 
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-invalid-args".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
 
     let events =
         admit_one_tool_call(&mut runner, &mut runtime, "thread-invalid-args", tools::APPLY_PATCH, json!({})).await;
@@ -159,15 +157,15 @@ async fn denied_tool_call_emits_one_failed_output_for_runtime_invocation() {
         }),
     );
     let provider = QueuedProvider::new(vec![response]);
-    let mut provider_box: Box<dyn LLMProvider> = Box::new(provider);
+    let provider_box: Box<dyn LLMProvider> = Box::new(provider);
 
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("session-denied".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     let request = LLMRequest {
         model: "gpt-5-codex".to_string(),
         ..Default::default()
     };
     let turn = runtime
-        .run_turn_once(&mut provider_box, request, None)
+        .run_turn_once(provider_box.as_ref(), request, None)
         .await
         .expect("turn should succeed");
 
@@ -202,8 +200,7 @@ async fn denied_parallel_tool_halt_returns_promptly() {
     .tool_calls
     .expect("tool call response");
 
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-denied-parallel".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     let mut recorder = ExecEventRecorder::new("thread-denied-parallel", None, None);
 
     let start = Instant::now();
@@ -240,8 +237,7 @@ async fn duplicate_parallel_tool_names_are_split_into_safe_batches() {
         ),
     ];
 
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-duplicate-parallel".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     let mut recorder = ExecEventRecorder::new("thread-duplicate-parallel", None, None);
 
     runner
@@ -321,8 +317,7 @@ async fn removed_public_tool_names_are_rejected() {
         ),
     ];
 
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-removed-public-tools".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     let mut recorder = ExecEventRecorder::new("thread-removed-public-tools", None, None);
 
     runner
@@ -378,8 +373,7 @@ async fn denied_sequential_tool_halt_returns_promptly() {
     .tool_calls
     .expect("tool call response");
 
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-denied-sequential".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     let mut recorder = ExecEventRecorder::new("thread-denied-sequential", None, None);
 
     let start = Instant::now();
@@ -399,11 +393,10 @@ async fn execute_tool_internal_retries_open_circuit_breaker() {
         failure_threshold: 1,
         min_backoff: Duration::from_millis(10),
         max_backoff: Duration::from_millis(10),
-        reset_timeout: Duration::from_millis(10),
         ..CircuitBreakerConfig::default()
     }));
     runner.tool_registry.set_shared_circuit_breaker(breaker.clone());
-    breaker.record_failure_category_for_tool(tools::EXEC_COMMAND, vtcode_commons::ErrorCategory::ExecutionError);
+    breaker.record_failure(tools::EXEC_COMMAND, vtcode_commons::ErrorCategory::ExecutionError);
 
     let start = Instant::now();
     let result = runner
@@ -450,8 +443,7 @@ async fn sequential_policy_failure_halts_following_tool_calls() {
         ),
     ];
 
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-policy-halt".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     let mut recorder = ExecEventRecorder::new("thread-policy-halt", None, None);
 
     runner
@@ -497,8 +489,7 @@ async fn sequential_tool_failures_record_categorized_user_message() {
         .to_string(),
     )];
 
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-policy-message".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     let mut recorder = ExecEventRecorder::new("thread-policy-message", None, None);
 
     runner
@@ -543,8 +534,7 @@ async fn sequential_tool_failures_do_not_record_interruption_guards() {
         .to_string(),
     )];
 
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-policy-guard".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     let mut recorder = ExecEventRecorder::new("thread-policy-guard", None, None);
 
     runner
@@ -570,17 +560,16 @@ async fn steer_stop_closes_open_tool_calls_with_failed_output_items() {
         }),
     );
     let provider = QueuedProvider::new(vec![response]);
-    let mut provider_box: Box<dyn LLMProvider> = Box::new(provider);
+    let provider_box: Box<dyn LLMProvider> = Box::new(provider);
 
     let (steering_tx, steering_rx) = tokio::sync::mpsc::unbounded_channel();
-    let mut runtime =
-        AgentRuntime::new(AgentSessionState::new("session-stop".to_string(), 16, 128_000), None, Some(steering_rx));
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, Some(steering_rx));
     let request = LLMRequest {
         model: "gpt-5-codex".to_string(),
         ..Default::default()
     };
     let turn = runtime
-        .run_turn_once(&mut provider_box, request, None)
+        .run_turn_once(provider_box.as_ref(), request, None)
         .await
         .expect("turn should succeed");
 
@@ -625,7 +614,7 @@ async fn halting_failure_answers_the_calls_it_kept_from_running() {
             ToolCall::function(id.to_string(), tools::EXEC_COMMAND.to_string(), json!({"cmd": cmd}).to_string())
         })
         .to_vec();
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("session-halt".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     // Providers may reuse ids between turns: an answer to an earlier `cmd-b`
     // must not count for this one.
     let history = runtime.state.messages_mut();
@@ -762,14 +751,14 @@ async fn history_is_published_before_each_tool_call_runs() {
     let temp = TempDir::new().expect("tempdir");
     let mut runner = Box::pin(make_runner(&temp, VTCodeConfig::default(), "thread-publish-before-call")).await;
     runner.enable_full_auto(&[tools::EXEC_COMMAND.to_string()]).await;
-    runner.set_publish_live_history(true);
+    runner.set_publish_live_history();
     // Same-name calls run as separate batches, so each gets its own boundary.
     let tool_calls = ["call-first", "call-second"]
         .map(|id| {
             ToolCall::function(id.to_string(), tools::EXEC_COMMAND.to_string(), json!({"cmd": "printf ok"}).to_string())
         })
         .to_vec();
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("session-publish".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     runtime
         .state
         .messages_mut()
@@ -809,7 +798,7 @@ async fn history_is_not_published_mid_run_without_an_opt_in() {
         tools::EXEC_COMMAND.to_string(),
         json!({"cmd": "printf ok"}).to_string(),
     )];
-    let mut runtime = AgentRuntime::new(AgentSessionState::new("session-no-live".to_string(), 16, 128_000), None, None);
+    let mut runtime = AgentRuntime::new(AgentSessionState::new(16, 128_000), None, None);
     let start_revision = runner.thread_handle().messages_revision();
     let mut recorder = ExecEventRecorder::new("thread-no-live-publish", None, None);
 

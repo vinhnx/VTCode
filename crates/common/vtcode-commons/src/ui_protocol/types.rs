@@ -429,7 +429,7 @@ impl PlanContent {
             if trimmed.starts_with(|c: char| c.is_ascii_digit()) && trimmed.contains('.') {
                 total_steps += 1;
                 if let Some(ref mut phase) = current_phase {
-                    let desc = trimmed.split_once('.').map(|x| x.1).unwrap_or("").trim();
+                    let desc = trimmed.split_once('.').map_or("", |x| x.1).trim();
                     phase.steps.push(PlanStep {
                         number: phase.steps.len() + 1,
                         description: desc.to_string(),
@@ -468,16 +468,6 @@ impl PlanContent {
             total_steps,
             completed_steps,
         }
-    }
-
-    /// Get progress as a percentage, clamped to the display range 0..=100.
-    pub fn progress_percent(&self) -> u8 {
-        if self.total_steps == 0 {
-            return 0;
-        }
-        // u128 keeps the multiplication exact for any usize step counts.
-        let percent = (self.completed_steps as u128 * 100) / self.total_steps as u128;
-        percent.min(100) as u8
     }
 }
 
@@ -554,16 +544,6 @@ impl AppIconPreference {
             pinned => pinned,
         }
     }
-
-    /// Whether the dark-mode artwork applies under the given UI mode.
-    ///
-    /// Only meaningful for the light/dark/dynamic family: `Clear` and
-    /// `Tinted` pin their own non-flat artwork, so this is always false for
-    /// them. Prefer [`Self::resolve`] when selecting artwork bytes.
-    #[must_use]
-    pub const fn is_dark(self, dark_mode: bool) -> bool {
-        matches!(self.resolve(dark_mode), Self::Dark)
-    }
 }
 
 #[cfg(test)]
@@ -582,70 +562,6 @@ mod tests {
         assert_eq!(plan.summary, "Focus on startup latency.");
         assert_eq!(plan.total_steps, 2);
         assert_eq!(plan.raw_content.lines().next(), Some("Summary"));
-    }
-
-    #[test]
-    fn progress_percent_clamps_to_100() {
-        let mut plan = PlanContent::from_markdown("Plan".to_string(), "", None);
-        plan.total_steps = 4;
-        plan.completed_steps = 1;
-        assert_eq!(plan.progress_percent(), 25);
-        // Exact integer percent: the old f32 path truncated 53/100 to 52.
-        plan.total_steps = 100;
-        plan.completed_steps = 53;
-        assert_eq!(plan.progress_percent(), 53);
-        plan.total_steps = 4;
-        plan.completed_steps = 10;
-        assert_eq!(plan.progress_percent(), 100);
-        // Exact at extreme counts: saturating usize math would give 5 here.
-        plan.total_steps = usize::MAX / 5;
-        plan.completed_steps = usize::MAX / 10;
-        assert_eq!(plan.progress_percent(), 49);
-        plan.total_steps = 0;
-        assert_eq!(plan.progress_percent(), 0);
-    }
-
-    #[test]
-    fn progress_percent_matches_exact_oracle_across_extremes() {
-        // The pre-fix f32 path truncated (53/100 became 52) and saturating
-        // usize math wrapped at extreme counts. The contract is exact
-        // integer percent, clamped to 0..=100, monotonic in completed.
-        let totals = [0usize, 1, 2, 3, 7, 100, 999, usize::MAX / 5, usize::MAX];
-        let mut plan = PlanContent::from_markdown("Plan".to_string(), "", None);
-        for total in totals {
-            let mut completed_values: Vec<usize> = vec![
-                0,
-                1,
-                total / 3,
-                total / 2,
-                total.saturating_sub(1),
-                total,
-                total.saturating_add(1),
-                usize::MAX,
-            ];
-            completed_values.sort_unstable();
-            completed_values.dedup();
-            let mut prev = 0u8;
-            for completed in completed_values {
-                plan.total_steps = total;
-                plan.completed_steps = completed;
-                let percent = plan.progress_percent();
-                let expected = if total == 0 {
-                    0u8
-                } else {
-                    (((completed as u128) * 100) / (total as u128)).min(100) as u8
-                };
-                assert_eq!(percent, expected, "completed={completed} total={total}");
-                assert!(percent >= prev, "percent decreased at completed={completed} total={total}");
-                prev = percent;
-                if total > 0 && completed >= total {
-                    assert_eq!(percent, 100, "completed={completed} total={total}");
-                }
-                if completed == 0 {
-                    assert_eq!(percent, 0, "total={total}");
-                }
-            }
-        }
     }
 
     #[test]
@@ -674,24 +590,6 @@ mod tests {
     fn app_icon_from_id_falls_back_to_dynamic_for_unknown_or_empty() {
         for raw in ["", "   ", "twilight", "bright", "dynamic-v2"] {
             assert_eq!(AppIconPreference::from_id(Some(raw)), AppIconPreference::Dynamic, "{raw:?}");
-        }
-    }
-
-    #[test]
-    fn app_icon_is_dark_pins_light_and_dark_but_follows_mode_for_dynamic() {
-        for dark_mode in [false, true] {
-            assert!(!AppIconPreference::Light.is_dark(dark_mode), "light pins light art");
-            assert!(AppIconPreference::Dark.is_dark(dark_mode), "dark pins dark art");
-            assert_eq!(AppIconPreference::Dynamic.is_dark(dark_mode), dark_mode, "dynamic follows mode");
-            assert_eq!(AppIconPreference::Unknown.is_dark(dark_mode), dark_mode, "unknown follows mode");
-            assert!(
-                !AppIconPreference::Clear.is_dark(dark_mode),
-                "clear pins its own glass art, never the dark flat tile"
-            );
-            assert!(
-                !AppIconPreference::Tinted.is_dark(dark_mode),
-                "tinted pins its own slate art, never the dark flat tile"
-            );
         }
     }
 

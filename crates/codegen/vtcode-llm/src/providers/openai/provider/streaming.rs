@@ -39,6 +39,24 @@ enum StreamingHttpResponse {
     Failure(StreamingHttpFailure),
 }
 
+/// How a Responses request went out.
+enum ResponsesStart {
+    Streaming(reqwest::Response),
+    /// The endpoint has no Responses API.
+    UseChatCompletions,
+}
+
+fn http_failure_error(context: &str, failure: &StreamingHttpFailure) -> provider::LLMError {
+    let StreamingHttpFailure { status, headers, error_text, client_request_id } = failure;
+    provider::LLMError::Provider {
+        message: error_display::format_llm_error(
+            "OpenAI",
+            &format_openai_error(*status, error_text, headers, context, Some(client_request_id)),
+        ),
+        metadata: None,
+    }
+}
+
 impl StreamingHttpResponse {
     async fn from_response(response: reqwest::Response, client_request_id: String) -> Self {
         if response.status().is_success() {
@@ -70,56 +88,11 @@ impl OpenAIProvider {
             }
         }
 
-        loop {
-            let model = request.model.clone();
-            let mut openai_request = self.convert_to_openai_responses_format(&request)?;
-            openai_request["stream"] = Value::Bool(true);
-            let openai_request = self.maybe_strip_flex_service_tier(&request.model, &openai_request);
-            self.log_ultrafast_websocket_hint(&request.model, &openai_request);
-            let StreamingHttpFailure { status, headers, error_text, client_request_id } =
-                match self.send_http_streaming_request(&request, &openai_request, true).await? {
-                    StreamingHttpResponse::Success(response) => {
-                        return Ok(self.responses_normalized_stream(response, model));
-                    }
-                    StreamingHttpResponse::Failure(failure) => failure,
-                };
-
-            if is_model_not_found(status, &error_text) {
-                if let Some(fallback_model) = fallback_model_if_not_found(&request.model)
-                    && fallback_model != request.model
-                {
-                    request.model = fallback_model;
-                    continue;
-                }
-                let formatted_error = error_display::format_llm_error(
-                    "OpenAI",
-                    &format_openai_error(
-                        status,
-                        &error_text,
-                        &headers,
-                        "Model not available",
-                        Some(&client_request_id),
-                    ),
-                );
-                return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
+        match self.start_responses_stream(&mut request, responses_state).await? {
+            ResponsesStart::Streaming(response) => {
+                Ok(self.responses_normalized_stream(response, request.model.clone()))
             }
-
-            if matches!(responses_state, ResponsesApiState::Allowed)
-                && is_responses_api_unsupported(status, &error_text)
-            {
-                self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
-                return self.stream_chat_completions_normalized(&request).await;
-            }
-
-            if is_rate_limit_error(status.as_u16(), &error_text) {
-                return Err(parse_api_error("OpenAI", status, &headers, &error_text));
-            }
-
-            let formatted_error = error_display::format_llm_error(
-                "OpenAI",
-                &format_openai_error(status, &error_text, &headers, "Responses API error", Some(&client_request_id)),
-            );
-            return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
+            ResponsesStart::UseChatCompletions => self.stream_chat_completions_normalized(&request).await,
         }
     }
 
@@ -138,10 +111,7 @@ impl OpenAIProvider {
         crate::providers::common::ensure_model(&mut request, &self.model);
 
         let responses_state = self.responses_api_state(&request.model);
-
-        let prefer_responses_stream = should_prefer_responses_stream(responses_state);
-
-        if !prefer_responses_stream {
+        if !should_prefer_responses_stream(responses_state) {
             return self.stream_chat_completions(&request).await;
         }
 
@@ -152,61 +122,57 @@ impl OpenAIProvider {
             }
         }
 
+        match self.start_responses_stream(&mut request, responses_state).await? {
+            ResponsesStart::Streaming(response) => Ok(stream_decoder::create_responses_stream(
+                response,
+                request.model.clone(),
+                self.prefers_completed_responses_text(),
+            )),
+            ResponsesStart::UseChatCompletions => self.stream_chat_completions(&request).await,
+        }
+    }
+
+    /// Open the HTTP stream, moving `request` to a fallback model when the
+    /// requested one does not exist.
+    async fn start_responses_stream(
+        &self,
+        request: &mut provider::LLMRequest,
+        responses_state: ResponsesApiState,
+    ) -> Result<ResponsesStart, provider::LLMError> {
         loop {
-            let model = request.model.clone();
-            let mut openai_request = self.convert_to_openai_responses_format(&request)?;
+            let mut openai_request = self.convert_to_openai_responses_format(request)?;
             openai_request["stream"] = Value::Bool(true);
             let openai_request = self.maybe_strip_flex_service_tier(&request.model, &openai_request);
             self.log_ultrafast_websocket_hint(&request.model, &openai_request);
-            let StreamingHttpFailure { status, headers, error_text, client_request_id } =
-                match self.send_http_streaming_request(&request, &openai_request, true).await? {
-                    StreamingHttpResponse::Success(response) => {
-                        return Ok(stream_decoder::create_responses_stream(
-                            response,
-                            model,
-                            true,
-                            self.prefers_completed_responses_text(),
-                        ));
-                    }
-                    StreamingHttpResponse::Failure(failure) => failure,
-                };
+            let failure = match self.send_http_streaming_request(request, &openai_request, true).await? {
+                StreamingHttpResponse::Success(response) => {
+                    return Ok(ResponsesStart::Streaming(response));
+                }
+                StreamingHttpResponse::Failure(failure) => failure,
+            };
 
-            if is_model_not_found(status, &error_text) {
+            if is_model_not_found(failure.status, &failure.error_text) {
                 if let Some(fallback_model) = fallback_model_if_not_found(&request.model)
                     && fallback_model != request.model
                 {
                     request.model = fallback_model;
                     continue;
                 }
-                let formatted_error = error_display::format_llm_error(
-                    "OpenAI",
-                    &format_openai_error(
-                        status,
-                        &error_text,
-                        &headers,
-                        "Model not available",
-                        Some(&client_request_id),
-                    ),
-                );
-                return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
+                return Err(http_failure_error("Model not available", &failure));
             }
 
             if matches!(responses_state, ResponsesApiState::Allowed)
-                && is_responses_api_unsupported(status, &error_text)
+                && is_responses_api_unsupported(failure.status, &failure.error_text)
             {
                 self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
-                return self.stream_chat_completions(&request).await;
+                return Ok(ResponsesStart::UseChatCompletions);
             }
 
-            if is_rate_limit_error(status.as_u16(), &error_text) {
-                return Err(parse_api_error("OpenAI", status, &headers, &error_text));
+            if is_rate_limit_error(failure.status.as_u16(), &failure.error_text) {
+                return Err(parse_api_error("OpenAI", failure.status, &failure.headers, &failure.error_text));
             }
 
-            let formatted_error = error_display::format_llm_error(
-                "OpenAI",
-                &format_openai_error(status, &error_text, &headers, "Responses API error", Some(&client_request_id)),
-            );
-            return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
+            return Err(http_failure_error("Responses API error", &failure));
         }
     }
 
@@ -340,21 +306,14 @@ impl OpenAIProvider {
             openai_request["stream_options"] = json!({ "include_usage": true });
         }
         let openai_request = self.maybe_strip_flex_service_tier(&request.model, &openai_request);
-        let StreamingHttpFailure { status, headers, error_text, client_request_id } =
-            match self.send_http_streaming_request(request, &openai_request, false).await? {
-                StreamingHttpResponse::Success(response) => return Ok(response),
-                StreamingHttpResponse::Failure(failure) => failure,
-            };
-
-        if is_rate_limit_error(status.as_u16(), &error_text) {
-            return Err(parse_api_error("OpenAI", status, &headers, &error_text));
+        let failure = match self.send_http_streaming_request(request, &openai_request, false).await? {
+            StreamingHttpResponse::Success(response) => return Ok(response),
+            StreamingHttpResponse::Failure(failure) => failure,
+        };
+        if is_rate_limit_error(failure.status.as_u16(), &failure.error_text) {
+            return Err(parse_api_error("OpenAI", failure.status, &failure.headers, &failure.error_text));
         }
-
-        let formatted_error = error_display::format_llm_error(
-            "OpenAI",
-            &format_openai_error(status, &error_text, &headers, "Chat Completions error", Some(&client_request_id)),
-        );
-        Err(provider::LLMError::Provider { message: formatted_error, metadata: None })
+        Err(http_failure_error("Chat Completions error", &failure))
     }
 }
 

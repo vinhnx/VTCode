@@ -49,16 +49,6 @@ pub fn escape_xml(value: &str) -> String {
     output
 }
 
-/// Escape one character: the five XML entities, plus control characters
-/// outside the ordinary-whitespace set replaced with U+FFFD (XML 1.0 does
-/// not allow most control characters; ordinary whitespace stays useful to
-/// the model).
-pub fn escape_xml_character(character: char) -> String {
-    let mut output = String::with_capacity(character.len_utf8());
-    push_escaped(&mut output, character);
-    output
-}
-
 /// The replacement text for `character`, or `None` when it is kept as is.
 /// The single definition of the escape table; every public helper uses it.
 const fn xml_replacement(character: char) -> Option<&'static str> {
@@ -88,15 +78,6 @@ mod tests {
     #[test]
     fn escape_xml_encodes_all_five_entities() {
         assert_eq!(escape_xml("a&b<c>d\"e'f"), "a&amp;b&lt;c&gt;d&quot;e&apos;f");
-    }
-
-    #[test]
-    fn escape_xml_character_replaces_control_characters_but_keeps_whitespace() {
-        assert_eq!(escape_xml_character('\u{07}'), "\u{FFFD}");
-        assert_eq!(escape_xml_character('\n'), "\n");
-        assert_eq!(escape_xml_character('\r'), "\r");
-        assert_eq!(escape_xml_character('\t'), "\t");
-        assert_eq!(escape_xml_character('x'), "x");
     }
 
     #[test]

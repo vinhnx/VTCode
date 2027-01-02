@@ -207,8 +207,8 @@ impl HarnessEventEmitter {
 
     /// Construct an ephemeral emitter that feeds live consumers without writing
     /// canonical session events or compatibility exports to disk.
-    pub(crate) async fn new_async_ephemeral(workspace: &Path, session_id: &str) -> Result<Self> {
-        Ok(Self {
+    pub(crate) fn new_async_ephemeral(workspace: &Path, session_id: &str) -> HarnessEventEmitter {
+        Self {
             inner: Arc::new(HarnessEventEmitterInner {
                 context: Mutex::new(Default::default()),
                 path: vtcode_memory::session_directory(workspace, session_id).join("events.jsonl"),
@@ -224,7 +224,7 @@ impl HarnessEventEmitter {
                 finalized: AtomicBool::new(false),
                 finish_result: OnceCell::new(),
             }),
-        })
+        }
     }
 
     /// Enables Open Responses event emission with the given configuration.
@@ -427,12 +427,10 @@ impl HarnessEventEmitter {
             if let Some(writer) = guard.as_ref() {
                 match serde_json::to_string(&VersionedThreadEvent::new(event.clone())) {
                     Ok(serialized) => {
-                        if let Err(error) = writer.write_line(serialized) {
-                            tracing::warn!(target: "vtcode.harness", phase = "legacy_export", path = %self.inner.path.display(), error = %error, "legacy harness export write failed");
-                        }
+                        writer.write_line(serialized);
                     }
                     Err(error) => {
-                        tracing::warn!(target: "vtcode.harness", phase = "legacy_export", path = %self.inner.path.display(), error = %error, "legacy harness event serialization failed")
+                        tracing::warn!(target: "vtcode.harness", phase = "legacy_export", path = %self.inner.path.display(), error = %error, "legacy harness event serialization failed");
                     }
                 }
             }
@@ -449,7 +447,7 @@ impl HarnessEventEmitter {
                 }
             }
             Err(error) => {
-                tracing::warn!(target: "vtcode.harness", phase = "open_responses_export", path = %self.inner.path.display(), error = %error, "Open Responses exporter lock poisoned")
+                tracing::warn!(target: "vtcode.harness", phase = "open_responses_export", path = %self.inner.path.display(), error = %error, "Open Responses exporter lock poisoned");
             }
         }
 
@@ -460,7 +458,7 @@ impl HarnessEventEmitter {
                 }
             }
             Err(error) => {
-                tracing::warn!(target: "vtcode.harness", phase = "atif_export", path = %self.inner.path.display(), error = %error, "ATIF exporter lock poisoned")
+                tracing::warn!(target: "vtcode.harness", phase = "atif_export", path = %self.inner.path.display(), error = %error, "ATIF exporter lock poisoned");
             }
         }
 

@@ -105,16 +105,16 @@ pub struct ConfigWriteRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OverrideMetadata {
-    pub source: ConfigLayerSource,
-    pub metadata: ConfigLayerMetadata,
-    pub effective_value: TomlValue,
+    pub(crate) source: ConfigLayerSource,
+    pub(crate) metadata: ConfigLayerMetadata,
+    pub(crate) effective_value: TomlValue,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigWriteResponse {
-    pub merged_version: String,
+    pub(crate) merged_version: String,
     pub written_layer_version: String,
-    pub effective_value: Option<TomlValue>,
+    pub(crate) effective_value: Option<TomlValue>,
     pub overridden_metadata: Option<OverrideMetadata>,
 }
 
@@ -145,15 +145,15 @@ pub struct ConfigResetRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfigResetResponse {
     /// Layer that was selected for reset.
-    pub target: ConfigWriteTarget,
+    pub(crate) target: ConfigWriteTarget,
     /// Resolved configuration file that was cleared.
     pub path: PathBuf,
     /// Whether the target file existed before the reset.
     pub had_file: bool,
     /// Version of the selected layer before it was cleared, when loaded.
-    pub previous_layer_version: Option<String>,
+    pub(crate) previous_layer_version: Option<String>,
     /// Fingerprint of the effective layer stack after the reset.
-    pub merged_version: String,
+    pub(crate) merged_version: String,
     /// Effective configuration after the reset.
     pub effective_config: serde_json::Value,
 }
@@ -319,22 +319,21 @@ impl ConfigService {
 
         let effective_value = get_value_by_path(&effective_toml, &request.path).cloned();
         let overridden_metadata = if let Some(origin) = origins.get(&request.path) {
-            if origin.version != written_layer.metadata.version {
+            if origin.version == written_layer.metadata.version {
+                None
+            } else {
                 let source = reloaded_manager
                     .layer_stack()
                     .layers()
                     .iter()
                     .find(|layer| layer.metadata.name == origin.name)
-                    .map(|layer| layer.source.clone())
-                    .unwrap_or(ConfigLayerSource::Runtime);
+                    .map_or(ConfigLayerSource::Runtime, |layer| layer.source.clone());
 
                 effective_value.clone().map(|value| OverrideMetadata {
                     source,
                     metadata: origin.clone(),
                     effective_value: value,
                 })
-            } else {
-                None
             }
         } else {
             None
@@ -357,17 +356,14 @@ impl ConfigService {
     pub fn reset(request: ConfigResetRequest) -> Result<ConfigResetResponse> {
         ConfigManager::invalidate_workspace_cache(&request.workspace);
         let manager_result = ConfigManager::load_from_workspace_with_repository_repair(&request.workspace);
-        let (target, target_path) = match request.path.as_deref() {
-            Some(requested_path) => {
-                resolve_requested_reset_path(&request.workspace, manager_result.as_ref().ok(), requested_path)?
-            }
-            None => {
-                let path = match &manager_result {
-                    Ok(manager) => resolve_target_path_from_manager(manager, &request.workspace, &request.target)?,
-                    Err(_) => resolve_target_path_without_manager(&request.workspace, &request.target)?,
-                };
-                (request.target, path)
-            }
+        let (target, target_path) = if let Some(requested_path) = request.path.as_deref() {
+            resolve_requested_reset_path(&request.workspace, manager_result.as_ref().ok(), requested_path)?
+        } else {
+            let path = match &manager_result {
+                Ok(manager) => resolve_target_path_from_manager(manager, &request.workspace, &request.target)?,
+                Err(_) => resolve_target_path_without_manager(&request.workspace, &request.target)?,
+            };
+            (request.target, path)
         };
 
         let previous_layer_version = manager_result.as_ref().ok().and_then(|manager| {
@@ -531,9 +527,8 @@ fn resolve_requested_reset_path(
 ) -> Result<(ConfigWriteTarget, PathBuf)> {
     let mut candidates = Vec::new();
     let provider = defaults::current_config_defaults();
-    let config_file_name = manager
-        .map(|loaded| loaded.config_file_name().to_string())
-        .unwrap_or_else(|| provider.config_file_name().to_string());
+    let config_file_name =
+        manager.map_or_else(|| provider.config_file_name().to_string(), |loaded| loaded.config_file_name().to_string());
 
     if let Some(explicit_path) = explicit_config_path() {
         candidates.push((ConfigWriteTarget::Workspace, explicit_path));
@@ -586,9 +581,9 @@ fn resolve_requested_reset_path(
 
 fn source_matches_target(source: &ConfigLayerSource, target: &ConfigWriteTarget, path: &Path) -> bool {
     match (source, target) {
-        (ConfigLayerSource::User { file }, ConfigWriteTarget::User) => same_config_path(file, path),
-        (ConfigLayerSource::Workspace { file }, ConfigWriteTarget::Workspace) => same_config_path(file, path),
-        (ConfigLayerSource::Project { file }, ConfigWriteTarget::Project) => same_config_path(file, path),
+        (ConfigLayerSource::User { file }, ConfigWriteTarget::User)
+        | (ConfigLayerSource::Workspace { file }, ConfigWriteTarget::Workspace)
+        | (ConfigLayerSource::Project { file }, ConfigWriteTarget::Project) => same_config_path(file, path),
         _ => false,
     }
 }
@@ -612,9 +607,8 @@ fn same_config_path(left: &Path, right: &Path) -> bool {
 
 fn path_entry_exists(path: &Path) -> bool {
     match fs::symlink_metadata(path) {
-        Ok(_) => true,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-        Err(_) => true,
+        Ok(_) | Err(_) => true,
     }
 }
 

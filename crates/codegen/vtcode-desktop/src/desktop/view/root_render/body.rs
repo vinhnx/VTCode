@@ -108,45 +108,41 @@ impl DesktopView {
                 }
                 cx.notify();
             }))
-            .on_action(
-                cx.listener(|view, _: &SidebarFilterAll, _, cx| {
-                    view.apply_sidebar_change(SidebarChange::FilterAll, cx)
-                }),
-            )
+            .on_action(cx.listener(|view, _: &SidebarFilterAll, _, cx| {
+                view.apply_sidebar_change(SidebarChange::FilterAll, cx);
+            }))
             .on_action(cx.listener(|view, _: &SidebarFilterPinned, _, cx| {
-                view.apply_sidebar_change(SidebarChange::FilterPinned, cx)
+                view.apply_sidebar_change(SidebarChange::FilterPinned, cx);
             }))
             .on_action(cx.listener(|view, _: &SidebarFilterCurrentWorkspace, _, cx| {
-                view.apply_sidebar_change(SidebarChange::FilterCurrentWorkspace, cx)
+                view.apply_sidebar_change(SidebarChange::FilterCurrentWorkspace, cx);
             }))
             .on_action(cx.listener(|view, _: &SidebarFilterActiveTags, _, cx| {
-                view.apply_sidebar_change(SidebarChange::FilterActiveTags, cx)
+                view.apply_sidebar_change(SidebarChange::FilterActiveTags, cx);
             }))
             .on_action(cx.listener(|view, _: &SidebarGroupPinnedFirst, _, cx| {
-                view.apply_sidebar_change(SidebarChange::GroupPinnedFirst, cx)
+                view.apply_sidebar_change(SidebarChange::GroupPinnedFirst, cx);
             }))
             .on_action(cx.listener(|view, _: &SidebarGroupByProject, _, cx| {
-                view.apply_sidebar_change(SidebarChange::GroupByProject, cx)
+                view.apply_sidebar_change(SidebarChange::GroupByProject, cx);
             }))
-            .on_action(
-                cx.listener(|view, _: &SidebarGroupFlat, _, cx| {
-                    view.apply_sidebar_change(SidebarChange::GroupFlat, cx)
-                }),
-            )
+            .on_action(cx.listener(|view, _: &SidebarGroupFlat, _, cx| {
+                view.apply_sidebar_change(SidebarChange::GroupFlat, cx);
+            }))
             .on_action(cx.listener(|view, _: &SidebarSortLastUpdated, _, cx| {
-                view.apply_sidebar_change(SidebarChange::SortLastUpdated, cx)
+                view.apply_sidebar_change(SidebarChange::SortLastUpdated, cx);
             }))
             .on_action(cx.listener(|view, _: &SidebarSortManualOrder, _, cx| {
-                view.apply_sidebar_change(SidebarChange::SortManualOrder, cx)
+                view.apply_sidebar_change(SidebarChange::SortManualOrder, cx);
             }))
             .on_action(cx.listener(|view, _: &SidebarClearFilters, _, cx| {
-                view.apply_sidebar_change(SidebarChange::ClearFilters, cx)
+                view.apply_sidebar_change(SidebarChange::ClearFilters, cx);
             }))
             .on_action(
                 cx.listener(|view, _: &SidebarNewSection, window, cx| view.open_custom_section_dialog(window, cx)),
             )
             .on_action(cx.listener(|view, action: &SidebarRemoveSection, _, cx| {
-                view.remove_custom_section(action.section_id.clone(), cx)
+                view.remove_custom_section(action.section_id.clone(), cx);
             }))
             .on_action(cx.listener(|view, _: &NavigateBack, window, cx| {
                 // Route steps win while a panel owns the content slot; session
@@ -262,18 +258,16 @@ impl DesktopView {
                 cx.listener(|view, action: &tabs::CloseThreadTab, _window, cx| view.close_tab(&action.session_id, cx)),
             )
             .on_action(cx.listener(|view, action: &tabs::CloseOtherThreadTabs, _window, cx| {
-                view.close_other_tabs(&action.session_id, cx)
+                view.close_other_tabs(&action.session_id, cx);
             }))
-            .on_action(
-                cx.listener(|view, action: &tabs::CopyThreadTitle, _, cx| {
-                    view.copy_thread_title(&action.session_id, cx)
-                }),
-            )
+            .on_action(cx.listener(|view, action: &tabs::CopyThreadTitle, _, cx| {
+                view.copy_thread_title(&action.session_id, cx);
+            }))
             .on_action(cx.listener(|view, action: &tabs::DeleteThread, window, cx| {
-                view.confirm_delete_thread(&action.session_id, window, cx)
+                view.confirm_delete_thread(&action.session_id, window, cx);
             }))
             .on_action(cx.listener(|view, action: &tabs::ToggleThreadPin, _, cx| {
-                view.toggle_pin_thread(&action.workspace, &action.session_id, cx)
+                view.toggle_pin_thread(&action.workspace, &action.session_id, cx);
             }))
             .on_action(cx.listener(|view, _: &TogglePinnedThread, _, cx| {
                 let Some(session) = view
@@ -289,10 +283,10 @@ impl DesktopView {
                 view.toggle_pin_thread(&workspace, &session_id, cx);
             }))
             .on_action(cx.listener(|view, action: &configuration::CopyConfigPath, _, cx| {
-                view.copy_config_path(&action.path, cx)
+                view.copy_config_path(&action.path, cx);
             }))
             .on_action(cx.listener(|view, action: &configuration::CopyConfigValue, _, cx| {
-                view.copy_config_value(&action.path, cx)
+                view.copy_config_value(&action.path, cx);
             }))
             .when(self.session_change_allowed(None), |body| {
                 body.on_action(cx.listener(|view, _: &OpenModelPicker, window, cx| view.open_model_palette(window, cx)))

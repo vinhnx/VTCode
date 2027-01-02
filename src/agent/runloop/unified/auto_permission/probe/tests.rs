@@ -107,12 +107,7 @@ impl uni::LLMProvider for ScriptedProvider {
             }),
             usage: self.usage.then(|| usage(311, 2)),
             finish_reason: self.generation_finish.clone(),
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         })
     }
     fn supported_models(&self) -> Vec<String> {
@@ -470,46 +465,18 @@ fn decisions_suggestion_is_local_once_at_eligible_idle_boundary_and_reevaluates_
     let provider = ScriptedProvider::default();
     let mut config = VTCodeConfig::default();
     let mut stats = SessionStats::default();
-    for (interactive, idle, planning) in [(false, true, false), (true, false, false), (true, true, true)] {
-        assert!(!stats.take_decisions_probe_suggestion(decisions_suggestion_applicable(
-            interactive,
-            idle,
-            planning,
-            &provider,
-            Some(&config)
-        )));
-    }
+    assert!(!stats.take_decisions_probe_suggestion(decisions_suggestion_applicable(true, &provider, Some(&config))));
     config.permissions.auto_permission.use_decisions_probe = true;
-    assert!(!stats.take_decisions_probe_suggestion(decisions_suggestion_applicable(
-        true,
-        true,
-        false,
-        &provider,
-        Some(&config)
-    )));
+    assert!(!stats.take_decisions_probe_suggestion(decisions_suggestion_applicable(false, &provider, Some(&config))));
     config.permissions.auto_permission.use_decisions_probe = false;
     let unsupported = ScriptedProvider { eligible: false, ..Default::default() };
     assert!(!stats.take_decisions_probe_suggestion(decisions_suggestion_applicable(
-        true,
-        true,
         false,
         &unsupported,
         Some(&config)
     )));
-    assert!(stats.take_decisions_probe_suggestion(decisions_suggestion_applicable(
-        true,
-        true,
-        false,
-        &provider,
-        Some(&config)
-    )));
-    assert!(!stats.take_decisions_probe_suggestion(decisions_suggestion_applicable(
-        true,
-        true,
-        false,
-        &provider,
-        Some(&config)
-    )));
+    assert!(stats.take_decisions_probe_suggestion(decisions_suggestion_applicable(false, &provider, Some(&config))));
+    assert!(!stats.take_decisions_probe_suggestion(decisions_suggestion_applicable(false, &provider, Some(&config))));
     assert!(provider.decisions_inputs.lock().unwrap().is_empty());
     assert!(provider.generation_requests.lock().unwrap().is_empty());
 }

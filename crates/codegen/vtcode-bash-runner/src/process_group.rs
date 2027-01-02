@@ -26,12 +26,11 @@ mod windows;
 
 #[cfg(unix)]
 use nix::errno::Errno;
-#[cfg(target_os = "linux")]
-use nix::sys::prctl;
 #[cfg(unix)]
 use nix::sys::signal::{self, Signal};
 #[cfg(unix)]
 use nix::unistd::{self, Pid};
+
 /// Default grace period for graceful termination (milliseconds).
 pub const DEFAULT_GRACEFUL_TIMEOUT_MS: u64 = 500;
 
@@ -62,28 +61,6 @@ impl KillSignal {
 #[cold]
 fn nix_err_to_io(err: Errno) -> io::Error {
     io::Error::from_raw_os_error(err as i32)
-}
-
-/// Ensure the child receives SIGTERM when the original parent dies.
-///
-/// This should run in `pre_exec` and uses `parent_pid` captured before spawn to
-/// avoid a race where the parent exits between fork and exec.
-#[cfg(target_os = "linux")]
-pub fn set_parent_death_signal(parent_pid: libc::pid_t) -> io::Result<()> {
-    prctl::set_pdeathsig(Some(Signal::SIGTERM)).map_err(nix_err_to_io)?;
-
-    // Re-check parent PID to avoid race condition where parent exits between fork and exec.
-    if unistd::getppid() != Pid::from_raw(parent_pid) {
-        signal::kill(unistd::getpid(), Signal::SIGTERM).map_err(nix_err_to_io)?;
-    }
-
-    Ok(())
-}
-
-/// No-op on non-Linux platforms.
-#[cfg(not(target_os = "linux"))]
-pub fn set_parent_death_signal(_parent_pid: i32) -> io::Result<()> {
-    Ok(())
 }
 
 /// Detach from the controlling TTY by starting a new session.
@@ -265,9 +242,8 @@ pub enum GracefulTerminationResult {
 pub fn is_process_running(pid: u32) -> bool {
     let target_pid = Pid::from_raw(pid as libc::pid_t);
     match signal::kill(target_pid, None::<Signal>) {
-        Ok(()) => true,
         // EPERM = exists but no permission (still running)
-        Err(Errno::EPERM) => true,
+        Ok(()) | Err(Errno::EPERM) => true,
         Err(_) => false,
     }
 }
@@ -419,24 +395,6 @@ mod tests {
         assert!(child.wait().expect("reap child").success());
         assert!(kill_process_group(pid).is_ok());
         assert!(kill_process_group_with_signal(pid, KillSignal::Int).is_ok());
-    }
-
-    #[test]
-    fn test_set_parent_death_signal_no_panic() {
-        // Just verify it doesn't panic
-        #[cfg(target_os = "linux")]
-        {
-            // Pass the real parent pid. A mismatched snapshot makes the race
-            // guard kill the caller, which is correct production behavior but
-            // here SIGTERMs the test process itself; delivery races the
-            // harness, so the abort only surfaces under load.
-            let parent_pid = unistd::getppid().as_raw();
-            let _ = set_parent_death_signal(parent_pid);
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            assert!(set_parent_death_signal(0).is_ok());
-        }
     }
 
     #[test]

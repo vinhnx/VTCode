@@ -60,8 +60,7 @@ pub(super) async fn initialize_header_context(
 
     let configured_effort = vt_cfg
         .as_ref()
-        .map(|cfg| cfg.agent.reasoning_effort)
-        .unwrap_or(config.reasoning_effort);
+        .map_or(config.reasoning_effort, |cfg| cfg.agent.reasoning_effort);
     let reasoning_label = if configured_effort.is_persistent() {
         match provider_client.persistent_deadline() {
             Some(deadline) => format!("persistent · {}", deadline.remaining_label(chrono::Utc::now().timestamp())),
@@ -121,14 +120,15 @@ pub(crate) fn maybe_render_system_prompt_budget_warning(
 ) -> Result<()> {
     let report = &session_bootstrap.system_prompt_report;
 
-    let warning_enabled = vt_cfg.map(|cfg| cfg.agent.system_prompt_budget_warning).unwrap_or(true);
+    let warning_enabled = vt_cfg.is_none_or(|cfg| cfg.agent.system_prompt_budget_warning);
     if !warning_enabled {
         return Ok(());
     }
 
     let max_tokens = vt_cfg
-        .map(|cfg| cfg.agent.max_system_prompt_tokens)
-        .unwrap_or(vtcode_core::config::constants::prompt_budget::DEFAULT_MAX_SYSTEM_PROMPT_TOKENS);
+        .map_or(vtcode_core::config::constants::prompt_budget::DEFAULT_MAX_SYSTEM_PROMPT_TOKENS, |cfg| {
+            cfg.agent.max_system_prompt_tokens
+        });
 
     if let Some(warning) = report.over_budget_warning(max_tokens) {
         renderer.line(MessageStyle::Warning, &warning)?;

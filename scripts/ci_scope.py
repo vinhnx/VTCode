@@ -71,7 +71,6 @@ PLATFORM_PREFIXES = (
     "Cargo.lock",
     "crates/codegen/vtcode-bash-runner/",
     "crates/codegen/vtcode-core/src/sandboxing/",
-    "crates/codegen/vtcode-core/src/tools/handlers/sandboxing",
     "crates/codegen/vtcode-core/src/tools/pty",
     "crates/codegen/vtcode-core/src/tools/registry/executors/sandbox_runtime",
     "crates/codegen/vtcode-core/tests/pty_",

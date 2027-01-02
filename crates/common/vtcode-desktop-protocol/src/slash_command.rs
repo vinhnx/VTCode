@@ -214,7 +214,16 @@ pub fn parse_goal_slash_command(arguments: &str) -> Result<GoalSlashCommand, Goa
     if arguments.is_empty() {
         return Ok(GoalSlashCommand::Status);
     }
-    if !arguments.contains(char::is_whitespace) {
+    if arguments.contains(char::is_whitespace) {
+        let mut parts = arguments.splitn(2, char::is_whitespace);
+        if parts.next().is_some_and(|verb| verb.eq_ignore_ascii_case("budget")) {
+            let tail = parts.next().unwrap_or("").trim();
+            return match tail.parse::<i64>() {
+                Ok(limit) if limit >= 0 => Ok(GoalSlashCommand::Budget { limit: Some(limit) }),
+                _ => Err(InvalidBudget),
+            };
+        }
+    } else {
         match arguments.to_ascii_lowercase().as_str() {
             "status" => return Ok(GoalSlashCommand::Status),
             "edit" => return Ok(GoalSlashCommand::Edit),
@@ -223,15 +232,6 @@ pub fn parse_goal_slash_command(arguments: &str) -> Result<GoalSlashCommand, Goa
             "clear" => return Ok(GoalSlashCommand::Clear),
             "budget" => return Ok(GoalSlashCommand::Budget { limit: None }),
             _ => {}
-        }
-    } else {
-        let mut parts = arguments.splitn(2, char::is_whitespace);
-        if parts.next().is_some_and(|verb| verb.eq_ignore_ascii_case("budget")) {
-            let tail = parts.next().unwrap_or("").trim();
-            return match tail.parse::<i64>() {
-                Ok(limit) if limit >= 0 => Ok(GoalSlashCommand::Budget { limit: Some(limit) }),
-                _ => Err(InvalidBudget),
-            };
         }
     }
     Ok(GoalSlashCommand::Set { objective: arguments.to_owned() })

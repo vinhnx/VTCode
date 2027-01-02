@@ -5,7 +5,7 @@ use crate::config::constants::tools;
 use crate::tool_policy::ToolPolicy;
 use crate::tools::handlers::{SessionToolCatalog, ToolCallError};
 
-use super::{ToolMetadata, ToolRegistration};
+use super::ToolRegistration;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct PublicToolResolution {
@@ -28,7 +28,7 @@ impl PublicToolResolution {
 }
 
 pub(super) struct ToolAssembly {
-    policy_seed_metadata: FxHashMap<String, ToolMetadata>,
+    policy_seeds: Vec<(String, ToolPolicy)>,
     catalog: SessionToolCatalog,
     public_routes: FxHashMap<String, PublicToolResolution>,
 }
@@ -39,27 +39,25 @@ impl ToolAssembly {
     }
 
     pub(super) fn from_registrations(registrations: Vec<ToolRegistration>) -> Self {
-        let registration_metadata = registrations
+        let default_permissions: FxHashMap<_, _> = registrations
             .iter()
-            .map(|registration| (registration.name().to_string(), registration.metadata().clone()))
-            .collect::<FxHashMap<_, _>>();
+            .filter_map(|registration| Some((registration.name().to_string(), registration.default_permission()?)))
+            .collect();
         let catalog = SessionToolCatalog::rebuild_from_registrations(registrations);
         let public_routes = build_public_routes(&catalog);
-        let policy_seed_metadata = catalog
+        let policy_seeds = catalog
             .entries()
             .iter()
             .filter_map(|entry| {
-                registration_metadata
-                    .get(&entry.registration_name)
-                    .cloned()
-                    .map(|metadata| (entry.registration_name.clone(), metadata))
+                let permission = default_permissions.get(&entry.registration_name)?;
+                Some((entry.registration_name.clone(), permission.clone()))
             })
             .collect();
-        Self { policy_seed_metadata, catalog, public_routes }
+        Self { policy_seeds, catalog, public_routes }
     }
 
-    pub(super) fn policy_seed_metadata(&self) -> &FxHashMap<String, ToolMetadata> {
-        &self.policy_seed_metadata
+    pub(super) fn policy_seeds(&self) -> &[(String, ToolPolicy)] {
+        &self.policy_seeds
     }
 
     pub(super) fn catalog(&self) -> &SessionToolCatalog {
@@ -276,7 +274,7 @@ mod tests {
 
     #[test]
     fn public_lookup_preserves_first_candidate_precedence_and_permissions() {
-        let literal = ToolRegistration::new("literal_tool", CapabilityLevel::Bash, true, noop_executor)
+        let literal = ToolRegistration::new("literal_tool", CapabilityLevel::Bash, noop_executor)
             .with_description("Literal aliases")
             .with_parameter_schema(json!({"type": "object"}))
             .with_permission(ToolPolicy::Prompt)
@@ -287,7 +285,7 @@ mod tests {
                 "left<|channel|>right",
                 "prefix:suffix",
             ]);
-        let fallback = ToolRegistration::new("fallback_tool", CapabilityLevel::Bash, true, noop_executor)
+        let fallback = ToolRegistration::new("fallback_tool", CapabilityLevel::Bash, noop_executor)
             .with_description("Fallback aliases")
             .with_parameter_schema(json!({"type": "object"}))
             .with_permission(ToolPolicy::Deny)
@@ -343,11 +341,11 @@ mod tests {
 
     #[test]
     fn unknown_tool_error_suggests_similar_public_names() {
-        let web_fetch = ToolRegistration::new("web_fetch", CapabilityLevel::Bash, true, noop_executor)
+        let web_fetch = ToolRegistration::new("web_fetch", CapabilityLevel::Bash, noop_executor)
             .with_description("Fetch a URL")
             .with_parameter_schema(json!({"type": "object"}))
             .with_permission(ToolPolicy::Prompt);
-        let code_search = ToolRegistration::new("code_search", CapabilityLevel::Bash, true, noop_executor)
+        let code_search = ToolRegistration::new("code_search", CapabilityLevel::Bash, noop_executor)
             .with_description("Search code")
             .with_parameter_schema(json!({"type": "object"}))
             .with_permission(ToolPolicy::Allow);
@@ -403,7 +401,7 @@ mod tests {
 
     #[test]
     fn public_lookup_keeps_padded_mixed_case_retired_aliases_hidden() {
-        let registration = ToolRegistration::new("visible_tool", CapabilityLevel::Bash, true, noop_executor)
+        let registration = ToolRegistration::new("visible_tool", CapabilityLevel::Bash, noop_executor)
             .with_description("Visible tool with retired aliases")
             .with_parameter_schema(json!({"type": "object"}))
             .with_permission(ToolPolicy::Allow)
@@ -434,7 +432,7 @@ mod tests {
 
     #[test]
     fn public_routes_keep_exact_aliases_only() {
-        let registration = ToolRegistration::new("visible_tool", CapabilityLevel::Bash, true, noop_executor)
+        let registration = ToolRegistration::new("visible_tool", CapabilityLevel::Bash, noop_executor)
             .with_description("Run commands")
             .with_parameter_schema(json!({"type": "object"}))
             .with_permission(ToolPolicy::Prompt)
@@ -461,12 +459,11 @@ mod tests {
 
     #[test]
     fn public_routes_resolve_canonical_mcp_registration_names() {
-        let registration =
-            ToolRegistration::new("mcp::time::get_current_time", CapabilityLevel::Bash, true, noop_executor)
-                .with_description("Get the current time")
-                .with_parameter_schema(json!({"type": "object"}))
-                .with_permission(ToolPolicy::Prompt)
-                .with_aliases(["mcp__time__get_current_time"]);
+        let registration = ToolRegistration::new("mcp::time::get_current_time", CapabilityLevel::Bash, noop_executor)
+            .with_description("Get the current time")
+            .with_parameter_schema(json!({"type": "object"}))
+            .with_permission(ToolPolicy::Prompt)
+            .with_aliases(["mcp__time__get_current_time"]);
 
         let assembly = ToolAssembly::from_registrations(vec![registration]);
 
@@ -490,7 +487,7 @@ mod tests {
         // The aliases are read from the shipped packs, not the test mirror:
         // the mirror is a parallel implementation, and an alias added only
         // there would pass this test while never resolving at runtime.
-        use crate::tools::registry::distributed::ToolConfigSnapshot;
+        use crate::tools::registry::builtin_tools::ToolConfigSnapshot;
         use crate::tools::registry::inventory::ToolInventory;
         use std::sync::Arc;
 
@@ -500,7 +497,7 @@ mod tests {
             Arc::new(crate::tools::edited_file_monitor::EditedFileMonitor::new()),
         );
         let plan_state = crate::tools::handlers::PlanningWorkflowState::new(temp.path().to_path_buf());
-        super::super::pack::register_builtin_packs(&inventory, &plan_state, &ToolConfigSnapshot::default()).await;
+        super::super::builtin_tools::register_builtin_tools(&inventory, &plan_state, &ToolConfigSnapshot::default());
 
         let assembly = ToolAssembly::from_registrations(inventory.registrations_snapshot());
 
@@ -555,18 +552,16 @@ mod tests {
 
     #[test]
     fn public_routes_reject_removed_file_surface_names_and_aliases() {
-        let legacy_registration =
-            ToolRegistration::new(tools::UNIFIED_FILE, CapabilityLevel::Editing, true, noop_executor)
-                .with_description("Legacy file surface")
-                .with_parameter_schema(json!({"type": "object"}))
-                .with_permission(ToolPolicy::Prompt)
-                .with_aliases([tools::READ_FILE, tools::WRITE_FILE]);
-        let custom_registration =
-            ToolRegistration::new("custom_tool", CapabilityLevel::CodeSearch, true, noop_executor)
-                .with_description("Custom tool")
-                .with_parameter_schema(json!({"type": "object"}))
-                .with_permission(ToolPolicy::Allow)
-                .with_aliases([tools::DELETE_FILE, "custom_alias"]);
+        let legacy_registration = ToolRegistration::new(tools::UNIFIED_FILE, CapabilityLevel::Editing, noop_executor)
+            .with_description("Legacy file surface")
+            .with_parameter_schema(json!({"type": "object"}))
+            .with_permission(ToolPolicy::Prompt)
+            .with_aliases([tools::READ_FILE, tools::WRITE_FILE]);
+        let custom_registration = ToolRegistration::new("custom_tool", CapabilityLevel::CodeSearch, noop_executor)
+            .with_description("Custom tool")
+            .with_parameter_schema(json!({"type": "object"}))
+            .with_permission(ToolPolicy::Allow)
+            .with_aliases([tools::DELETE_FILE, "custom_alias"]);
 
         let assembly = ToolAssembly::from_registrations(vec![legacy_registration, custom_registration]);
 

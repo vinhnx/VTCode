@@ -39,7 +39,7 @@ async fn websocket_pre_output_failures_use_http_once_and_post_output_never_repla
                 else {
                     panic!("server unavailable");
                 };
-                let http = http_stream_server(if post_output { 0 } else { 1 }).await;
+                let http = http_stream_server(u64::from(!post_output)).await;
                 let mut provider = websocket_test_provider(base);
                 provider.responses_url = Arc::from(format!("{}/responses", http.uri()));
                 if legacy {

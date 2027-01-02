@@ -170,10 +170,10 @@ impl ToolPipelineOutcome {
         }
     }
 
-    pub(crate) fn set_command_success(&mut self, command_success: bool) {
-        self.command_success = command_success;
+    pub(crate) fn set_command_success(&mut self) {
+        self.command_success = false;
         if let ToolExecutionStatus::Success { command_success: status_success, .. } = &mut self.status {
-            *status_success = command_success;
+            *status_success = false;
         }
     }
 }

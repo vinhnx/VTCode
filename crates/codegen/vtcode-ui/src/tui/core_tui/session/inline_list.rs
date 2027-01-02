@@ -52,7 +52,6 @@ pub(crate) fn list_cursor(is_selected: bool) -> String {
 pub(crate) struct InlineListRenderOptions {
     pub base_style: Style,
     pub scroll_padding: u16,
-    pub infinite_scrolling: bool,
 }
 
 pub(crate) fn render_inline_list_with_options(
@@ -74,7 +73,7 @@ pub(crate) fn render_inline_list_with_options(
     let widget = ListView::new(builder, item_count)
         .style(options.base_style)
         .scroll_padding(options.scroll_padding)
-        .infinite_scrolling(options.infinite_scrolling);
+        .infinite_scrolling(false);
     frame.render_stateful_widget(widget, area, &mut widget_state);
     widget_state
 }

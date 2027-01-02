@@ -9,7 +9,7 @@ async fn denied_interview_without_ready_plan_replaces_prose_with_hint() {
     // actionable message instead of rambling text.
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.plan_session.mark_interview_denied();
 
     let outcome = ctx
@@ -45,7 +45,7 @@ async fn denied_interview_exhausted_retry_ends_with_hint_not_prose() {
     // research prose.
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.plan_session.mark_interview_denied();
     ctx.plan_session.mark_plan_synthesis_retry_used();
 
@@ -82,7 +82,7 @@ async fn denied_interview_preserves_clarifying_question() {
     // so the user can answer it (checkpoint turn_856).
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.plan_session.mark_interview_denied();
 
     let outcome = ctx
@@ -124,7 +124,7 @@ async fn planless_planning_turn_ends_with_hint_in_history() {
     // no-approval-ready hint so the user knows planning is still active.
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.plan_session.mark_plan_validation_repair_used();
 
     let outcome = ctx
@@ -159,7 +159,7 @@ async fn planless_planning_turn_ends_with_hint_in_history() {
 async fn planless_planning_clarifying_question_ends_without_hint() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let outcome = ctx
         .handle_text_response(
@@ -194,7 +194,7 @@ async fn planless_planning_hint_is_not_stored_when_turn_continues() {
     // going.
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
 
     let outcome = ctx
         .handle_text_response(BROKEN_MARKUP_RESPONSE.to_string(), Vec::new(), None, None, false)

@@ -1,4 +1,7 @@
 use super::*;
+use crate::prompts::static_prompts::agent_identity_label;
+use crate::prompts::static_prompts::minimal_instruction_text;
+use crate::prompts::static_prompts::specialized_instruction_text;
 
 #[tokio::test]
 async fn test_temporal_context_inclusion() {
@@ -239,10 +242,6 @@ async fn test_skills_section_stays_lean_and_routing_focused() {
 }
 #[test]
 fn test_static_prompts_have_no_placeholders() {
-    let _minimal = generate_minimal_instruction();
-    let _lightweight = generate_lightweight_instruction();
-    let _specialized = generate_specialized_instruction();
-
     let minimal_text = minimal_instruction_text();
     let lightweight_text = lightweight_instruction_text();
     let specialized_text = specialized_instruction_text();
@@ -287,11 +286,7 @@ fn test_render_prompt_header_places_label_in_title_and_intro_once() {
     assert_eq!(header.matches("VT Code (Build mode)").count(), 2);
     assert_eq!(header.matches(PROMPT_IDENTITY_NAME).count(), 2);
 }
-#[test]
-#[expect(deprecated, reason = "pins the compatibility aliases to the rendered default header")]
-fn test_deprecated_header_constants_match_default_render() {
-    assert_eq!(render_prompt_header(PROMPT_IDENTITY_NAME), format!("{PROMPT_TITLE}\n\n{PROMPT_INTRO}"));
-}
+
 #[tokio::test]
 async fn test_system_prompt_includes_agent_identity() {
     let mut config = VTCodeConfig {

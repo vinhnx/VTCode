@@ -236,14 +236,7 @@ async fn old_runtime_pump_cannot_change_a_replacement_turn_in_the_same_session()
         .send(InlineCommand::ShowTransient {
             request: Box::new(TransientRequest::List(ListOverlayRequest {
                 title: "old interaction".into(),
-                lines: Vec::new(),
-                footer_hint: None,
-                items: Vec::new(),
-                selected: None,
-                search: None,
-                hotkeys: Vec::new(),
-                status: None,
-                plan_markdown: None,
+                ..Default::default()
             })),
         })
         .await

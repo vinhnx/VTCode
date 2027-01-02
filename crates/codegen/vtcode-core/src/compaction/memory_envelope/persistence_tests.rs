@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use super::{SessionMemoryEnvelope, write_memory_envelope_to_path, write_memory_envelope_to_path_async};
+use super::{SessionMemoryEnvelope, write_memory_envelope_to_path_async};
 
 fn envelope(summary: &str) -> SessionMemoryEnvelope {
     SessionMemoryEnvelope {
@@ -15,15 +15,15 @@ fn envelope(summary: &str) -> SessionMemoryEnvelope {
     }
 }
 
-#[test]
-fn full_follow_up_queue_survives_envelope_write_and_restore() {
+#[tokio::test]
+async fn full_follow_up_queue_survives_envelope_write_and_restore() {
     use crate::core::agent::runtime::AgentRuntime;
     use crate::core::agent::session::AgentSessionState;
     use crate::core::agent::steering::{MAX_OVERFLOW_FOLLOW_UP_INTENTS, MAX_QUEUED_FOLLOW_UP_INTENTS};
 
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("session.memory.json");
-    let state = AgentSessionState::new("session".into(), 8, 16_000);
+    let state = AgentSessionState::new(8, 16_000);
     let mut original = AgentRuntime::new(state, None, None);
     let capacity = MAX_QUEUED_FOLLOW_UP_INTENTS + MAX_OVERFLOW_FOLLOW_UP_INTENTS;
     for index in 0..capacity {
@@ -52,9 +52,9 @@ fn full_follow_up_queue_survives_envelope_write_and_restore() {
         &super::TaskTrackerSnapshot::default(),
         Some(&update),
     );
-    write_memory_envelope_to_path(&path, &snapshot).unwrap();
+    write_memory_envelope_to_path_async(&path, &snapshot).await.unwrap();
     let saved: SessionMemoryEnvelope = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    let state = AgentSessionState::new("restored".into(), 8, 16_000);
+    let state = AgentSessionState::new(8, 16_000);
     let mut restored = AgentRuntime::new(state, None, None);
     restored
         .restore_follow_up_state(saved.pending_intents, saved.applied_intent_ids)
@@ -80,19 +80,6 @@ fn assert_stored_envelope(path: &Path, expected: &SessionMemoryEnvelope) {
     }
 }
 
-#[test]
-fn sync_envelope_write_creates_parent_and_replaces_existing_file() {
-    let temp = tempfile::tempdir().expect("tempdir");
-    let path = temp.path().join("history/session.memory.json");
-    let first = envelope("original short summary");
-    let second = envelope("replacement summary with different content and length: 日本");
-
-    write_memory_envelope_to_path(&path, &first).expect("first write");
-    assert_stored_envelope(&path, &first);
-    write_memory_envelope_to_path(&path, &second).expect("replacement");
-    assert_stored_envelope(&path, &second);
-}
-
 #[tokio::test]
 async fn async_envelope_write_creates_parent_and_replaces_existing_file() {
     let temp = tempfile::tempdir().expect("tempdir");
@@ -115,13 +102,8 @@ async fn envelope_writers_accept_bare_relative_file_names() {
         .into_temp_path();
     let relative = Path::new(temporary.file_name().expect("file name"));
     assert!(relative.parent().expect("relative parent").as_os_str().is_empty());
-    let first = envelope("sync relative file");
     let second = envelope("async relative replacement");
 
-    write_memory_envelope_to_path(relative, &first).expect("sync relative write");
-    let stored: SessionMemoryEnvelope =
-        serde_json::from_slice(&fs::read(relative).expect("read sync file")).expect("parse sync envelope");
-    assert_eq!(stored, first);
     write_memory_envelope_to_path_async(relative, &second)
         .await
         .expect("async relative write");
@@ -138,16 +120,12 @@ async fn envelope_writers_reject_directory_without_leaving_temporary_files() {
     fs::write(path.join("retained"), b"keep directory contents").expect("retained file");
     let envelope = envelope("must not publish");
 
-    for result in [
-        write_memory_envelope_to_path(&path, &envelope),
-        write_memory_envelope_to_path_async(&path, &envelope).await,
-    ] {
-        let error = result.expect_err("reject non-file destination");
-        assert!(format!("{error:#}").contains("not a regular file"));
-        assert!(format!("{error:#}").contains("write memory envelope"));
-        assert_eq!(fs::read(path.join("retained")).expect("retained file"), b"keep directory contents");
-        assert_eq!(fs::read_dir(temp.path()).expect("directory").count(), 1);
-    }
+    let result = write_memory_envelope_to_path_async(&path, &envelope).await;
+    let error = result.expect_err("reject non-file destination");
+    assert!(format!("{error:#}").contains("not a regular file"));
+    assert!(format!("{error:#}").contains("write memory envelope"));
+    assert_eq!(fs::read(path.join("retained")).expect("retained file"), b"keep directory contents");
+    assert_eq!(fs::read_dir(temp.path()).expect("directory").count(), 1);
 }
 
 #[cfg(unix)]
@@ -159,20 +137,18 @@ async fn envelope_writers_reject_symlink_without_changing_committed_file() {
     let committed = temp.path().join("committed.json");
     let path = temp.path().join("session.memory.json");
     let original = envelope("committed envelope");
-    write_memory_envelope_to_path(&committed, &original).expect("committed write");
+    write_memory_envelope_to_path_async(&committed, &original)
+        .await
+        .expect("committed write");
     let original_bytes = fs::read(&committed).expect("committed bytes");
     symlink(&committed, &path).expect("symlink");
     let replacement = envelope("rejected replacement");
 
-    for result in [
-        write_memory_envelope_to_path(&path, &replacement),
-        write_memory_envelope_to_path_async(&path, &replacement).await,
-    ] {
-        assert!(format!("{:#}", result.expect_err("reject symlink")).contains("symlink"));
-        assert_eq!(fs::read(&committed).expect("committed bytes"), original_bytes);
-        assert!(fs::symlink_metadata(&path).expect("symlink metadata").file_type().is_symlink());
-        assert_eq!(fs::read_dir(temp.path()).expect("directory").count(), 2);
-    }
+    let result = write_memory_envelope_to_path_async(&path, &replacement).await;
+    assert!(format!("{:#}", result.expect_err("reject symlink")).contains("symlink"));
+    assert_eq!(fs::read(&committed).expect("committed bytes"), original_bytes);
+    assert!(fs::symlink_metadata(&path).expect("symlink metadata").file_type().is_symlink());
+    assert_eq!(fs::read_dir(temp.path()).expect("directory").count(), 2);
 }
 
 #[tokio::test]
@@ -214,14 +190,10 @@ async fn envelope_writers_reject_symlinked_parent_without_writing_outside() {
     let path = parent.join("session.memory.json");
     let candidate = envelope("must not escape");
 
-    for result in [
-        write_memory_envelope_to_path(&path, &candidate),
-        write_memory_envelope_to_path_async(&path, &candidate).await,
-    ] {
-        assert!(format!("{:#}", result.expect_err("reject escaping parent")).contains("symlink"));
-        assert_eq!(fs::read_dir(outside.path()).expect("outside directory").count(), 0);
-        assert_eq!(fs::read_dir(temp.path()).expect("fixture directory").count(), 1);
-    }
+    let result = write_memory_envelope_to_path_async(&path, &candidate).await;
+    assert!(format!("{:#}", result.expect_err("reject escaping parent")).contains("symlink"));
+    assert_eq!(fs::read_dir(outside.path()).expect("outside directory").count(), 0);
+    assert_eq!(fs::read_dir(temp.path()).expect("fixture directory").count(), 1);
 }
 
 #[tokio::test]

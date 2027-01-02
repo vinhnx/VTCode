@@ -163,9 +163,7 @@ fn config_defaults_provider_overrides_paths_and_theme() {
     let static_paths = StaticWorkspacePaths::new(workspace_root, &config_dir);
     let provider = WorkspacePathsDefaults::new(Arc::new(static_paths))
         .with_config_file_name(config_file_name)
-        .with_home_paths(Vec::new())
-        .with_syntax_theme("custom-theme")
-        .with_syntax_languages(vec!["zig".to_string()]);
+        .with_home_paths(Vec::new());
 
     defaults::provider::with_config_defaults_provider_for_test(Arc::new(provider), || {
         let manager = ConfigManager::load_from_workspace(workspace_root).expect("failed to load workspace config");
@@ -174,9 +172,6 @@ fn config_defaults_provider_overrides_paths_and_theme() {
         let resolved_canonical = canonicalize(resolved_path).expect("resolved config path should canonicalize");
         let expected_canonical = canonicalize(&config_path).expect("expected config path should canonicalize");
         assert_eq!(resolved_canonical, expected_canonical);
-
-        assert_eq!(SyntaxHighlightingDefaults::theme(), "custom-theme");
-        assert_eq!(SyntaxHighlightingDefaults::enabled_languages(), vec!["zig".to_string()]);
     });
 }
 
@@ -582,7 +577,7 @@ use_root_config = true
 }
 
 #[test]
-fn partial_optimization_agent_execution_uses_defaults() {
+fn removed_optimization_keys_do_not_break_existing_configs() {
     let toml_str = r#"
 [optimization.agent_execution]
 max_execution_time_secs = 300
@@ -591,11 +586,12 @@ resource_monitor_interval_ms = 5000
 max_memory_mb = 4096
 idle_timeout_ms = 30000
 idle_backoff_ms = 1000
+
+[optimization.memory_pool]
+enabled = true
 "#;
-    let config: VTCodeConfig = toml::from_str(toml_str).expect("parse partial agent_execution config");
+    let config: VTCodeConfig = toml::from_str(toml_str).expect("parse config with removed optimization keys");
     assert_eq!(config.optimization.agent_execution.max_execution_time_secs, 300);
-    assert_eq!(config.optimization.agent_execution.idle_timeout_ms, 30000);
-    assert_eq!(config.optimization.agent_execution.idle_backoff_ms, 1000);
 }
 
 #[test]

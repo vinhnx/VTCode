@@ -52,7 +52,7 @@ impl ToolRegistry {
         // not silently advance an earlier file's baseline (the patch is
         // atomic — its bookkeeping should be too).
         for (path, snapshot) in accepted_disk_snapshots {
-            self.edited_file_monitor_ref().record_read_snapshot(&path, snapshot)?;
+            self.edited_file_monitor_ref().record_read_snapshot(&path, snapshot);
             tracing::info!(
                 path = %path.display(),
                 "Patch anchors match current disk content; accepted external change and applying without file-conflict prompt"
@@ -70,23 +70,10 @@ impl ToolRegistry {
             crate::tools::source_inspection::call_key(crate::config::constants::tools::APPLY_PATCH, &args),
         );
         for write in planned_writes {
-            let (path, result) = match write {
-                PlannedPatchWrite::Text { path, content, .. } => {
-                    let result = self.edited_file_monitor_ref().record_agent_write_text(&path, &content);
-                    (path, result)
-                }
-                PlannedPatchWrite::Removal { path, .. } => {
-                    let result = self.edited_file_monitor_ref().record_agent_removal(&path);
-                    (path, result)
-                }
-            };
-
-            if let Err(err) = result {
-                tracing::warn!(
-                    path = %path.display(),
-                    error = %err,
-                    "Failed to refresh edited-file snapshot after apply_patch"
-                );
+            let monitor = self.edited_file_monitor_ref();
+            match write {
+                PlannedPatchWrite::Text { path, content, .. } => monitor.record_agent_write_text(&path, &content),
+                PlannedPatchWrite::Removal { path, .. } => monitor.record_agent_removal(&path),
             }
         }
 
@@ -180,7 +167,7 @@ impl ToolRegistry {
             }
             crate::tools::editing::PatchOperation::UpdateFile { path, chunks, .. } => {
                 let canonical_path = self.file_ops_tool().normalize_user_path(path).await?;
-                let intended_content = if let Some(content) = monitor.tracked_read_text(&canonical_path).await {
+                let intended_content = if let Some(content) = monitor.tracked_read_text(&canonical_path) {
                     match crate::tools::editing::patch::render_patch_update_content(
                         &canonical_path,
                         &content,

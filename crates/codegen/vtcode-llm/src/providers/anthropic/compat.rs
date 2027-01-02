@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// Anthropic Messages API request.
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Clone, Default)]
 pub struct AnthropicMessagesRequest {
     pub(crate) model: String,
     pub(crate) max_tokens: u32,
@@ -321,15 +321,13 @@ pub(crate) fn convert_anthropic_to_llm_request(request: AnthropicMessagesRequest
         .map(|budget| budget.total);
     let anthropic_request_overrides = Some(AnthropicRequestOverrides {
         speed: None,
-        thinking_mode: compatibility_thinking_mode(&request.model, request.thinking.as_ref()),
+        thinking_mode: compatibility_thinking_mode(request.thinking.as_ref()),
         thinking_display: compatibility_thinking_display(request.thinking.as_ref()),
-        effort: effort
-            .as_ref()
-            .map(|effort| AnthropicOptionalStringOverride::Explicit(effort.clone()))
-            .unwrap_or(AnthropicOptionalStringOverride::Omit),
+        effort: effort.as_ref().map_or(AnthropicOptionalStringOverride::Omit, |effort| {
+            AnthropicOptionalStringOverride::Explicit(effort.clone())
+        }),
         task_budget_tokens: task_budget_tokens
-            .map(AnthropicOptionalU32Override::Explicit)
-            .unwrap_or(AnthropicOptionalU32Override::Omit),
+            .map_or(AnthropicOptionalU32Override::Omit, AnthropicOptionalU32Override::Explicit),
     });
 
     let system_prompt = request
@@ -418,17 +416,8 @@ pub(crate) fn convert_anthropic_to_llm_request(request: AnthropicMessagesRequest
                     }
                     ToolDefinition {
                         tool_type: "advisor_20260301".to_string(),
-                        function: None,
-                        allowed_callers: None,
-                        input_examples: None,
-                        web_search: None,
-                        hosted_tool_config: None,
-                        shell: None,
-                        grammar: None,
-                        strict: None,
-                        defer_loading: None,
-                        namespace: None,
                         advisor: Some(Value::Object(options)),
+                        ..Default::default()
                     }
                 }
                 AnthropicTool::Function {
@@ -449,33 +438,11 @@ pub(crate) fn convert_anthropic_to_llm_request(request: AnthropicMessagesRequest
                     if tool_type.starts_with("web_search_") {
                         ToolDefinition {
                             tool_type,
-                            function: None,
-                            allowed_callers: None,
-                            input_examples: None,
                             web_search: (!options.is_empty()).then_some(Value::Object(options)),
-                            hosted_tool_config: None,
-                            shell: None,
-                            grammar: None,
-                            strict: None,
-                            defer_loading: None,
-                            namespace: None,
-                            advisor: None,
+                            ..Default::default()
                         }
                     } else if tool_type.starts_with("code_execution_") || tool_type.starts_with("memory_") {
-                        ToolDefinition {
-                            tool_type,
-                            function: None,
-                            allowed_callers: None,
-                            input_examples: None,
-                            web_search: None,
-                            hosted_tool_config: None,
-                            shell: None,
-                            grammar: None,
-                            strict: None,
-                            defer_loading: None,
-                            namespace: None,
-                            advisor: None,
-                        }
+                        ToolDefinition { tool_type, ..Default::default() }
                     } else {
                         continue;
                     }
@@ -806,7 +773,7 @@ fn anthropic_block_text(block: &AnthropicContentBlock) -> String {
     }
 }
 
-fn compatibility_thinking_mode(_model: &str, thinking: Option<&ThinkingConfig>) -> AnthropicThinkingModeOverride {
+fn compatibility_thinking_mode(thinking: Option<&ThinkingConfig>) -> AnthropicThinkingModeOverride {
     match thinking {
         Some(ThinkingConfig::Adaptive { .. }) => AnthropicThinkingModeOverride::Adaptive,
         Some(ThinkingConfig::Enabled { budget_tokens, .. }) => {

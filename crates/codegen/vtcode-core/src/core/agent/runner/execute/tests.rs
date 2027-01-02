@@ -74,7 +74,7 @@ fn successful_outcome_emits_only_turn_completed() {
 
 #[test]
 fn openai_prepare_responses_request_messages_keeps_full_history_without_previous_response_id() {
-    let mut state = AgentSessionState::new("session".to_string(), 4, 16_000);
+    let mut state = AgentSessionState::new(4, 16_000);
     let prior_messages = vec![Message::user("hello".to_string())];
     let current_messages = vec![
         Message::user("hello".to_string()),
@@ -96,10 +96,10 @@ fn openai_prepare_responses_request_messages_keeps_full_history_without_previous
 
 #[test]
 fn openai_runner_success_path_does_not_record_previous_response_chain() {
-    let mut state = AgentSessionState::new("session".to_string(), 4, 16_000);
+    let mut state = AgentSessionState::new(4, 16_000);
     let messages = vec![Message::user("hello".to_string())];
 
-    if records_responses_continuation_state("openai", true) {
+    if records_responses_continuation_state("openai") {
         state.set_previous_response_chain("openai", "gpt-5.6-sol", Some("resp_123"), messages);
     }
 
@@ -108,10 +108,10 @@ fn openai_runner_success_path_does_not_record_previous_response_chain() {
 
 #[test]
 fn compatible_runner_success_path_does_not_record_previous_response_chain() {
-    let mut state = AgentSessionState::new("session".to_string(), 4, 16_000);
+    let mut state = AgentSessionState::new(4, 16_000);
     let messages = vec![Message::user("hello".to_string())];
 
-    if records_responses_continuation_state("mycorp", true) {
+    if records_responses_continuation_state("mycorp") {
         state.set_previous_response_chain("mycorp", "gpt-5.6-sol", Some("resp_123"), messages);
     }
 
@@ -120,7 +120,7 @@ fn compatible_runner_success_path_does_not_record_previous_response_chain() {
 
 #[test]
 fn gemini_prepare_responses_request_messages_keeps_full_history() {
-    let mut state = AgentSessionState::new("session".to_string(), 4, 16_000);
+    let mut state = AgentSessionState::new(4, 16_000);
     let prior_messages = vec![Message::user("hello".to_string())];
     let current_messages = vec![
         Message::user("hello".to_string()),
@@ -142,7 +142,7 @@ fn gemini_prepare_responses_request_messages_keeps_full_history() {
 
 #[test]
 fn compatible_prepare_responses_request_messages_keeps_custom_provider_stateless() {
-    let mut state = AgentSessionState::new("session".to_string(), 4, 16_000);
+    let mut state = AgentSessionState::new(4, 16_000);
     let prior_messages = vec![Message::user("hello".to_string())];
     let current_messages = vec![
         Message::user("hello".to_string()),

@@ -12,35 +12,17 @@ impl Session {
         lines: Vec<String>,
         secure_prompt: Option<super::super::types::SecurePromptConfig>,
     ) {
-        self.show_overlay(OverlayRequest::Modal(ModalOverlayRequest {
-            title,
-            lines,
-            secure_prompt,
-            is_help_modal: false,
-        }));
+        self.show_overlay(ModalOverlayRequest { title, lines, secure_prompt, is_help_modal: false });
     }
 
-    /// Show the keyboard help table.
-    ///
-    /// The help flag travels on the request so a queued help modal still
-    /// renders as help when it activates instead of clobbering the overlay
-    /// that is currently visible.
-    pub(crate) fn show_help_modal(&mut self) {
-        self.show_overlay(OverlayRequest::Modal(ModalOverlayRequest {
-            title: "Keyboard Shortcuts".to_string(),
-            lines: Vec::new(),
-            secure_prompt: None,
-            is_help_modal: true,
-        }));
-    }
-
-    pub(crate) fn show_overlay(&mut self, request: OverlayRequest) {
+    /// Show a text modal, or queue it behind the overlay that is open.
+    pub(crate) fn show_overlay(&mut self, request: ModalOverlayRequest) {
         if self.has_active_overlay() {
             self.overlay_queue.push_back(request);
             self.mark_dirty();
             return;
         }
-        self.activate_overlay(request);
+        self.activate_overlay(OverlayRequest::Modal(request));
     }
 
     /// Show an overlay that owns the input surface and whose caller blocks
@@ -54,10 +36,6 @@ impl Session {
     /// callers in the same way.
     pub(crate) fn show_blocking_overlay(&mut self, request: OverlayRequest) {
         let _ = self.detach_active_overlay();
-        // The replaced overlay's selection must not anchor this prompt to the
-        // bottom: a blocking prompt selects its own explicit default (e.g.
-        // "Approve Once"), never the previous modal's last row.
-        self.clear_last_overlay_list_cache();
         self.activate_overlay(request);
     }
 
@@ -93,12 +71,10 @@ impl Session {
     fn activate_overlay(&mut self, request: OverlayRequest) {
         match request {
             OverlayRequest::Modal(request) => {
-                self.clear_last_overlay_list_cache();
                 self.activate_modal_overlay(request);
             }
             OverlayRequest::List(request) => self.activate_list_overlay(request),
             OverlayRequest::Wizard(request) => {
-                self.clear_last_overlay_list_cache();
                 self.activate_wizard_overlay(request);
             }
         }
@@ -120,14 +96,12 @@ impl Session {
     }
 
     pub(crate) fn close_overlay(&mut self) {
-        let Some(state) = self.detach_active_overlay() else {
+        if self.detach_active_overlay().is_none() {
             return;
-        };
-
-        self.cache_last_overlay_list_state(&state);
+        }
 
         if let Some(next_request) = self.overlay_queue.pop_front() {
-            self.activate_overlay(next_request);
+            self.activate_overlay(OverlayRequest::Modal(next_request));
             return;
         }
 
@@ -158,16 +132,11 @@ impl Session {
     }
 
     fn activate_list_overlay(&mut self, request: ListOverlayRequest) {
-        let anchor_to_bottom = self.should_anchor_list_to_bottom(request.selected.as_ref());
         let mut list_state = ModalListState::new(request.items, request.selected.clone());
         let search_state = request.search.map(ModalSearchState::from);
         if let Some(search) = &search_state {
             list_state.apply_search_with_preference(&search.query, request.selected, search.fuzzy);
         }
-        if anchor_to_bottom {
-            list_state.select_last();
-        }
-        self.clear_last_overlay_list_cache();
         let state = ModalState {
             title: request.title,
             lines: request.lines,
@@ -186,28 +155,6 @@ impl Session {
         self.cursor_visible = false;
         self.active_overlay = Some(ActiveOverlay::Modal(Box::new(state)));
         self.mark_dirty();
-    }
-
-    fn cache_last_overlay_list_state(&mut self, overlay: &ActiveOverlay) {
-        if let ActiveOverlay::Modal(state) = overlay
-            && let Some(list) = state.list.as_ref()
-        {
-            self.last_overlay_list_selection = list.current_selection();
-            self.last_overlay_list_was_last = list.selected_is_last();
-            return;
-        }
-
-        self.last_overlay_list_selection = None;
-        self.last_overlay_list_was_last = false;
-    }
-
-    fn should_anchor_list_to_bottom(&self, preferred: Option<&InlineListSelection>) -> bool {
-        self.last_overlay_list_was_last && self.last_overlay_list_selection.as_ref() == preferred
-    }
-
-    fn clear_last_overlay_list_cache(&mut self) {
-        self.last_overlay_list_selection = None;
-        self.last_overlay_list_was_last = false;
     }
 
     fn activate_wizard_overlay(&mut self, request: WizardOverlayRequest) {

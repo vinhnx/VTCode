@@ -2,7 +2,6 @@ use std::io::Write as _;
 
 use anyhow::Result;
 
-use tokio_util::sync::CancellationToken;
 use vtcode_ui::tui::app::InlineSession;
 
 use vtcode_core::config::loader::VTCodeConfig;
@@ -19,7 +18,7 @@ pub(crate) use session_loop_runner::{
     BACKGROUND_COMPLETION_CONTINUATION_PROMPT_PREFIX, MONITOR_CONTINUATION_PROMPT_PREFIX,
     VERIFICATION_AUTO_RECOVERY_PREFIX,
 };
-pub(crate) use session_loop_runner::{exec_task_description, is_harness_authored_prompt, load_recent_prompts};
+pub(crate) use session_loop_runner::{Session, exec_task_description, is_harness_authored_prompt, load_recent_prompts};
 
 const RECENT_MESSAGE_LIMIT: usize = 16;
 
@@ -65,11 +64,9 @@ pub(crate) async fn run_single_agent_loop_unified_with_host(
     config: &CoreAgentConfig,
     vt_cfg: Option<VTCodeConfig>,
     skip_confirmations: bool,
-    full_auto: bool,
     primary_agent_explicitly_configured: bool,
     planning_entry_source: PlanningEntrySource,
     resume: Option<ResumeSession>,
-    mut steering_receiver: Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>>,
     session: InlineSession,
     event_sender: vtcode_desktop_protocol::LiveEventSender,
     stop_slot: Option<crate::agent::runloop::unified::stop_requests::StopHandleSlot>,
@@ -78,11 +75,11 @@ pub(crate) async fn run_single_agent_loop_unified_with_host(
         config,
         vt_cfg,
         skip_confirmations,
-        full_auto,
+        false,
         primary_agent_explicitly_configured,
         planning_entry_source,
         resume,
-        &mut steering_receiver,
+        &mut None,
         Some(session),
         Some(event_sender),
         stop_slot,
@@ -109,14 +106,5 @@ impl Drop for TerminalCleanupGuard {
         let _ = vtcode_ui::tui::panic_hook::restore_tui();
         let _ = std::io::stdout().flush();
         let _ = std::io::stderr().flush();
-    }
-}
-
-/// Guard that ensures a CancellationToken is cancelled when dropped
-struct CancelGuard(CancellationToken);
-
-impl Drop for CancelGuard {
-    fn drop(&mut self) {
-        self.0.cancel();
     }
 }

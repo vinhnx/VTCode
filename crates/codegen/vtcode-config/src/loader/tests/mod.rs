@@ -3,7 +3,7 @@ pub(super) use super::*;
 pub(super) use crate::constants::tool_limits;
 pub(super) use crate::core::prompt_cache::PromptCacheRetention;
 pub(super) use crate::core::{CustomProviderApiFormat, CustomProviderConfig, CustomProviderProfileConfig};
-pub(super) use crate::defaults::{self, SyntaxHighlightingDefaults, WorkspacePathsDefaults};
+pub(super) use crate::defaults::{self, WorkspacePathsDefaults};
 pub(super) use crate::loader::layers::ConfigLayerSource;
 pub(super) use crate::types::ReasoningEffortLevel;
 pub(super) use serial_test::serial;

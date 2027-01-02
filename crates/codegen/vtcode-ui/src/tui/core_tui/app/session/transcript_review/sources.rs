@@ -88,7 +88,7 @@ pub(crate) fn collect_review_sources(session: &Session) -> Vec<ReviewSource> {
     sources
 }
 
-pub(crate) fn rendered_message_text(session: &Session, index: usize) -> String {
+fn rendered_message_text(session: &Session, index: usize) -> String {
     let Some(line) = session.core.lines.get(index) else {
         return String::new();
     };
@@ -103,11 +103,7 @@ pub(crate) fn rendered_message_text(session: &Session, index: usize) -> String {
         .collect()
 }
 
-pub(crate) fn tool_output_body_end(
-    session: &Session,
-    anchor: usize,
-    anchored_blocks: &HashMap<usize, Vec<usize>>,
-) -> usize {
+fn tool_output_body_end(session: &Session, anchor: usize, anchored_blocks: &HashMap<usize, Vec<usize>>) -> usize {
     let Some(anchor_line) = session.core.lines.get(anchor) else {
         return anchor.saturating_add(1);
     };
@@ -343,7 +339,7 @@ pub(crate) fn line_text(line: &Line<'static>) -> String {
         .collect()
 }
 
-pub(crate) fn tool_output_line_style(session: &Session, line: &str) -> Style {
+fn tool_output_line_style(session: &Session, line: &str) -> Style {
     let trimmed = line.trim_start();
     if trimmed.starts_with("• ") {
         return session.core.styles.accent_style().add_modifier(Modifier::BOLD);

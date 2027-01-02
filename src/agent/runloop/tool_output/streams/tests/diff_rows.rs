@@ -24,7 +24,7 @@ fn inline_diff_uses_shared_accessible_marker_gutter_and_two_level_palette() {
         &line,
         git.add,
         3,
-        git.add_word.and_then(|style| style.get_bg_color()),
+        git.add_word.and_then(anstyle::Style::get_bg_color),
         &git,
         &mut buffer,
     )
@@ -44,7 +44,7 @@ fn inline_diff_row_tint_reaches_the_requested_width() {
         &line,
         git.add,
         3,
-        git.add_word.and_then(|style| style.get_bg_color()),
+        git.add_word.and_then(anstyle::Style::get_bg_color),
         &git,
         RowSyntax::default(),
         Some(48),
@@ -68,7 +68,7 @@ fn compact_diff_row_drops_the_visible_gutter_but_keeps_semantic_styling() {
         &line,
         git.add,
         5,
-        git.add_word.and_then(|style| style.get_bg_color()),
+        git.add_word.and_then(anstyle::Style::get_bg_color),
         &git,
         RowSyntax::default(),
         Some(28),
@@ -96,7 +96,7 @@ fn compact_diff_row_truncates_before_applying_color() {
         &line,
         git.add,
         5,
-        git.add_word.and_then(|style| style.get_bg_color()),
+        git.add_word.and_then(anstyle::Style::get_bg_color),
         &git,
         RowSyntax::default(),
         Some(28),
@@ -169,7 +169,7 @@ fn wrap_for_reflow_keeps_long_diff_bodies_whole() {
         &line,
         git.add,
         3,
-        git.add_word.and_then(|style| style.get_bg_color()),
+        git.add_word.and_then(anstyle::Style::get_bg_color),
         &git,
         RowSyntax::default(),
         Some(28),
@@ -253,7 +253,7 @@ fn text_foregrounds(rows: &[StyledRow], backgrounds: [Option<anstyle::Color>; 2]
 }
 
 fn tints(row: Option<anstyle::Style>, word: Option<anstyle::Style>) -> [Option<anstyle::Color>; 2] {
-    [row, word].map(|style| style.and_then(|style| style.get_bg_color()))
+    [row, word].map(|style| style.and_then(anstyle::Style::get_bg_color))
 }
 
 #[test]

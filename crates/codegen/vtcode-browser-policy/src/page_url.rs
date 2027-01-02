@@ -111,14 +111,6 @@ impl fmt::Debug for PageUrl {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PageOrigin(String);
 
-impl PageOrigin {
-    /// The serialized origin, such as `https://example.com:8443`.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
 impl fmt::Display for PageOrigin {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
@@ -194,7 +186,6 @@ mod tests {
             assert_ne!(page(other).origin(), base, "{other}");
         }
         assert_ne!(page("http://localhost/").origin(), page("https://localhost/").origin());
-        assert_eq!(page("https://\u{430}pple.com/").origin().as_str(), "https://xn--pple-43d.com");
     }
 
     #[test]

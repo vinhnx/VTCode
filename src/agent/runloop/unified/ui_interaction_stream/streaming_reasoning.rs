@@ -41,7 +41,7 @@ impl StreamingReasoningState {
     /// collapsed, so the on-screen chain-of-thought stays compact. When rendering
     /// is deferred (non-streaming), the delta is buffered and emitted at
     /// [`Self::finalize`].
-    pub(super) fn handle_delta(&mut self, renderer: &mut AnsiRenderer, delta: &str) -> Result<bool> {
+    fn handle_delta(&mut self, renderer: &mut AnsiRenderer, delta: &str) -> Result<bool> {
         if !self.render_output {
             return Ok(false);
         }
@@ -53,7 +53,7 @@ impl StreamingReasoningState {
     }
 
     /// Render the newly-stabilized tail of the compacted reasoning buffer.
-    pub(super) fn render_new_tail(&mut self, renderer: &mut AnsiRenderer) -> Result<bool> {
+    fn render_new_tail(&mut self, renderer: &mut AnsiRenderer) -> Result<bool> {
         if self.buffered.is_empty() {
             return Ok(self.rendered_any);
         }
@@ -152,9 +152,8 @@ impl StreamingReasoningState {
         Ok(())
     }
 
-    pub(super) fn handle_stream_failure(&mut self, _renderer: &mut AnsiRenderer) -> Result<()> {
+    pub(super) fn handle_stream_failure(&mut self, _renderer: &mut AnsiRenderer) {
         self.buffered.clear();
-        Ok(())
     }
 
     pub(super) fn rendered_reasoning(&self) -> bool {

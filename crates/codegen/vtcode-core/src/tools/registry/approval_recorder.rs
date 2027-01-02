@@ -23,7 +23,7 @@ impl ApprovalRecorder {
     }
 
     /// Create a recorder that can recover approval patterns from older cache directories.
-    pub fn new_with_legacy_cache_dirs(
+    pub(crate) fn new_with_legacy_cache_dirs(
         cache_dir: PathBuf,
         legacy_cache_dirs: impl IntoIterator<Item = PathBuf>,
     ) -> Self {
@@ -85,15 +85,9 @@ impl ApprovalRecorder {
 
 impl ApprovalRecorder {
     /// Record a user's approval decision for a learned approval key
-    pub async fn record_approval(
-        &self,
-        approval_key: &str,
-        display_name: Option<&str>,
-        approved: bool,
-        reason: Option<String>,
-    ) -> Result<()> {
+    pub async fn record_approval(&self, approval_key: &str, display_name: Option<&str>, approved: bool) -> Result<()> {
         let manager = self.manager.write().await;
-        manager.record_decision(approval_key, display_name, approved, reason);
+        manager.record_decision(approval_key, display_name, approved);
         Ok(())
     }
 
@@ -101,16 +95,6 @@ impl ApprovalRecorder {
     pub async fn get_pattern(&self, approval_key: &str) -> Option<ApprovalPattern> {
         let manager = self.manager.read().await;
         manager.get_pattern(approval_key)
-    }
-
-    /// Check if a key has high approval rate from history within the TTL
-    pub async fn has_high_approval_rate(&self, approval_key: &str) -> bool {
-        let manager = self.manager.read().await;
-        if let Some(pattern) = manager.get_pattern(approval_key) {
-            pattern.has_high_approval_rate() && pattern.is_fresh(crate::tool_policy::epoch_secs_now())
-        } else {
-            false
-        }
     }
 
     /// Every learned pattern sorted by key, for management surfaces.
@@ -156,28 +140,6 @@ impl ApprovalRecorder {
             false
         }
     }
-
-    /// Suggest auto-approval message if user has approved this target many times
-    pub async fn get_auto_approval_suggestion(
-        &self,
-        approval_key: &str,
-        fallback_display_name: &str,
-    ) -> Option<String> {
-        let manager = self.manager.read().await;
-        if let Some(pattern) = manager.get_pattern(approval_key) {
-            let rate = pattern.approval_rate();
-            if pattern.approval_count() >= 5 && pattern.is_fresh(crate::tool_policy::epoch_secs_now()) {
-                let display_name = pattern.display_name(fallback_display_name);
-                return Some(format!(
-                    "You've approved {} {} times ({:.0}% approval rate)",
-                    display_name,
-                    pattern.approval_count(),
-                    rate * 100.0
-                ));
-            }
-        }
-        None
-    }
 }
 
 #[cfg(test)]
@@ -196,42 +158,14 @@ mod tests {
         let recorder = ApprovalRecorder::new(temp_dir.path().to_path_buf());
 
         // Record some approvals
-        recorder
-            .record_approval("read_file", Some("Read File"), true, None)
-            .await
-            .unwrap();
-        recorder
-            .record_approval("read_file", Some("Read File"), true, None)
-            .await
-            .unwrap();
-        recorder
-            .record_approval("read_file", Some("Read File"), false, None)
-            .await
-            .unwrap();
+        recorder.record_approval("read_file", Some("Read File"), true).await.unwrap();
+        recorder.record_approval("read_file", Some("Read File"), true).await.unwrap();
+        recorder.record_approval("read_file", Some("Read File"), false).await.unwrap();
 
         // Check pattern
         let pattern = recorder.get_pattern("read_file").await;
         assert!(pattern.is_some());
         assert_eq!(pattern.unwrap().approval_count(), 2);
-    }
-
-    #[tokio::test]
-    async fn test_auto_approval_suggestion() {
-        let temp_dir = temp_cache_dir();
-        let recorder = ApprovalRecorder::new(temp_dir.path().to_path_buf());
-
-        // Not enough approvals initially
-        assert!(recorder.get_auto_approval_suggestion("read_file", "Read File").await.is_none());
-
-        // Add 5 approvals
-        for _ in 0..5 {
-            let _ = recorder.record_approval("read_file", Some("Read File"), true, None).await;
-        }
-
-        // Now we should get a suggestion
-        let suggestion = recorder.get_auto_approval_suggestion("read_file", "Read File").await;
-        assert!(suggestion.is_some());
-        assert!(suggestion.unwrap().contains("100%"));
     }
 
     #[tokio::test]
@@ -244,37 +178,11 @@ mod tests {
 
         // Add 3 approvals (minimum threshold)
         for _ in 0..3 {
-            let _ = recorder.record_approval("run_command", Some("Run Command"), true, None).await;
+            let _ = recorder.record_approval("run_command", Some("Run Command"), true).await;
         }
 
         // Now should auto-approve
         assert!(recorder.should_auto_approve("run_command").await);
-    }
-
-    #[tokio::test]
-    async fn test_auto_approval_suggestion_uses_display_name() {
-        let temp_dir = temp_cache_dir();
-        let recorder = ApprovalRecorder::new(temp_dir.path().to_path_buf());
-
-        for _ in 0..5 {
-            let _ = recorder
-                .record_approval(
-                    "cargo test|sandbox_permissions=\"require_escalated\"|additional_permissions=null",
-                    Some("commands starting with `cargo test`"),
-                    true,
-                    None,
-                )
-                .await;
-        }
-
-        let suggestion = recorder
-            .get_auto_approval_suggestion(
-                "cargo test|sandbox_permissions=\"require_escalated\"|additional_permissions=null",
-                "fallback label",
-            )
-            .await
-            .expect("suggestion");
-        assert!(suggestion.contains("commands starting with `cargo test`"));
     }
 
     #[tokio::test]
@@ -292,7 +200,7 @@ mod tests {
 
         let writer = ApprovalRecorder::new(temp_dir.path().to_path_buf());
         for _ in 0..3 {
-            writer.record_approval(key, Some("find src"), true, None).await.unwrap();
+            writer.record_approval(key, Some("find src"), true).await.unwrap();
         }
 
         // Without the disk refresh in should_auto_approve, the reader's
@@ -314,10 +222,8 @@ mod tests {
                 tool_name: "run_command".to_string(),
                 display_name: Some("Run Command".to_string()),
                 approve_count: 3,
-                deny_count: 0,
                 last_decision: Some(true),
-                recent_reason: None,
-                last_decision_at: None,
+                ..Default::default()
             },
         );
         std::fs::write(
@@ -328,7 +234,7 @@ mod tests {
 
         let recorder = ApprovalRecorder::new_with_legacy_cache_dirs(canonical_dir.clone(), [legacy_dir]);
         assert_eq!(recorder.get_approval_count("run_command").await, 3);
-        assert!(recorder.has_high_approval_rate("run_command").await);
+        assert!(recorder.should_auto_approve("run_command").await);
         assert!(canonical_dir.join("approval_patterns.json").is_file());
     }
 
@@ -344,10 +250,8 @@ mod tests {
             tool_name: "run_command".to_owned(),
             display_name: Some("Run Command".to_owned()),
             approve_count,
-            deny_count: 0,
             last_decision: Some(true),
-            recent_reason: None,
-            last_decision_at: None,
+            ..Default::default()
         };
         let mut canonical_patterns = HashMap::new();
         canonical_patterns.insert("run_command".to_owned(), pattern(1));
@@ -386,10 +290,8 @@ mod tests {
                 tool_name: "run_command".to_owned(),
                 display_name: Some("Run Command".to_owned()),
                 approve_count: 3,
-                deny_count: 0,
                 last_decision: Some(true),
-                recent_reason: None,
-                last_decision_at: None,
+                ..Default::default()
             },
         );
         std::fs::write(
@@ -417,10 +319,8 @@ mod tests {
                 tool_name: "run_command".to_string(),
                 display_name: Some("Run Command".to_string()),
                 approve_count: 3,
-                deny_count: 0,
                 last_decision: Some(true),
-                recent_reason: None,
-                last_decision_at: None,
+                ..Default::default()
             },
         );
         std::fs::write(
@@ -438,7 +338,7 @@ mod tests {
 
         recorder.reload().await;
         assert_eq!(recorder.get_approval_count("run_command").await, 3);
-        assert!(recorder.has_high_approval_rate("run_command").await);
+        assert!(recorder.should_auto_approve("run_command").await);
     }
 
     #[tokio::test]
@@ -479,7 +379,7 @@ mod tests {
         let recorder = ApprovalRecorder::new(cache_dir.clone());
         for _ in 0..3 {
             recorder
-                .record_approval("run_command", Some("Run Command"), true, None)
+                .record_approval("run_command", Some("Run Command"), true)
                 .await
                 .unwrap();
         }
@@ -498,9 +398,7 @@ mod tests {
         let recorder = ApprovalRecorder::new(temp_dir.path().to_path_buf());
 
         for _ in 0..5 {
-            let _ = recorder
-                .record_approval("command_session", Some("Unified Exec"), true, None)
-                .await;
+            let _ = recorder.record_approval("command_session", Some("Unified Exec"), true).await;
         }
 
         assert_eq!(
@@ -508,15 +406,6 @@ mod tests {
                 .get_approval_count("cargo test|sandbox_permissions=\"require_escalated\"|additional_permissions=null")
                 .await,
             0
-        );
-        assert!(
-            recorder
-                .get_auto_approval_suggestion(
-                    "cargo test|sandbox_permissions=\"require_escalated\"|additional_permissions=null",
-                    "commands starting with `cargo test`",
-                )
-                .await
-                .is_none()
         );
     }
 }

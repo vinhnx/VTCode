@@ -1,36 +1,6 @@
 use super::*;
 
 #[test]
-fn reject_policy_blocks_sandbox_prompts() {
-    assert!(approval_policy_rejects_prompt(
-        AskForApproval::Reject(RejectConfig {
-            sandbox_approval: true,
-            rules: false,
-            request_permissions: false,
-            mcp_elicitations: false,
-        }),
-        false,
-        true,
-    ));
-}
-#[test]
-fn reject_policy_blocks_rule_prompts() {
-    assert!(approval_policy_rejects_prompt(
-        AskForApproval::Reject(RejectConfig {
-            sandbox_approval: false,
-            rules: true,
-            request_permissions: false,
-            mcp_elicitations: false,
-        }),
-        true,
-        false,
-    ));
-}
-#[test]
-fn on_request_policy_keeps_prompts_enabled() {
-    assert!(!approval_policy_rejects_prompt(AskForApproval::OnRequest, true, true));
-}
-#[test]
 fn shell_learning_target_uses_scoped_prefix_rule() {
     let args = json!({
         "action": "run",

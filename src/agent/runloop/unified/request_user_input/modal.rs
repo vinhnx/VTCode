@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use tokio::sync::Notify;
 use vtcode_ui::tui::app::{
-    InlineHandle, InlineListItem, InlineListSelection, InlineMessageKind, InlineSegment, InlineSession,
+    Freeform, InlineHandle, InlineListItem, InlineListSelection, InlineMessageKind, InlineSegment, InlineSession,
     InlineTextStyle, WizardStep,
 };
 
@@ -14,8 +14,8 @@ use super::super::state::CtrlCState;
 use super::super::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
 use super::options::{ensure_recommended_first, resolve_question_options};
 use super::schema::{
-    NormalizedRequestUserInput, RequestUserInputAnswer, RequestUserInputOption, RequestUserInputQuestion,
-    RequestUserInputResponse, normalize_request_user_input_args,
+    RequestUserInputAnswer, RequestUserInputOption, RequestUserInputQuestion, RequestUserInputResponse,
+    parse_request_user_input_args,
 };
 #[cfg(test)]
 use super::suggestions::generate_suggested_options;
@@ -28,15 +28,7 @@ pub(crate) async fn execute_request_user_input_tool(
     ctrl_c_state: &Arc<CtrlCState>,
     ctrl_c_notify: &Arc<Notify>,
 ) -> Result<Value> {
-    let NormalizedRequestUserInput {
-        args: parsed,
-        wizard_mode,
-        current_step,
-        title_override,
-        allow_freeform,
-        freeform_label,
-        freeform_placeholder,
-    } = normalize_request_user_input_args(args).context("Invalid request_user_input arguments")?;
+    let parsed = parse_request_user_input_args(args).context("Invalid request_user_input arguments")?;
 
     if parsed.questions.is_empty() {
         return Ok(json!({
@@ -58,40 +50,25 @@ pub(crate) async fn execute_request_user_input_tool(
                 title: q.header.clone(),
                 question: q.question.clone(),
                 items,
-                completed: false,
-                answer: None,
-                allow_freeform,
-                freeform_label: freeform_label.clone(),
-                freeform_placeholder: freeform_placeholder.clone(),
-                mask_input: false,
-                freeform_default: None,
+
+                freeform: Some(Freeform {
+                    label: Some("Custom note".to_string()),
+                    placeholder: Some("Type your response...".to_string()),
+                    ..Freeform::default()
+                }),
+                ..WizardStep::default()
             }
         })
         .collect();
 
-    let title = title_override.unwrap_or_else(|| {
-        if steps.len() == 1 {
-            steps[0].title.clone()
-        } else {
-            "Questions".to_string()
-        }
-    });
+    let title = if steps.len() == 1 {
+        steps[0].title.clone()
+    } else {
+        "Questions".to_string()
+    };
 
-    let safe_current_step = current_step.min(steps.len().saturating_sub(1));
     let _status_wait = handle.program_status_wait(vtcode_commons::program_status::InteractionKind::Question);
-    match show_wizard_modal_and_wait(
-        handle,
-        session,
-        title,
-        steps,
-        safe_current_step,
-        None,
-        wizard_mode,
-        ctrl_c_state,
-        ctrl_c_notify,
-    )
-    .await?
-    {
+    match show_wizard_modal_and_wait(handle, session, title, steps, ctrl_c_state, ctrl_c_notify).await? {
         WizardModalOutcome::Submitted(selections) => {
             let mut answers: HashMap<String, RequestUserInputAnswer> = HashMap::new();
 
@@ -101,7 +78,7 @@ pub(crate) async fn execute_request_user_input_tool(
                 }
             }
 
-            append_summary_lines(handle, &parsed.questions, &answers, wizard_mode);
+            append_summary_lines(handle, &parsed.questions, &answers);
 
             let response = RequestUserInputResponse { answers };
             serde_json::to_value(response).map_err(|e| anyhow::anyhow!("Failed to serialize response: {e}"))
@@ -131,7 +108,7 @@ pub(super) fn build_question_items(question: &RequestUserInputQuestion) -> Vec<I
     build_question_items_with_options(question, options)
 }
 
-pub(super) fn build_question_items_with_options(
+fn build_question_items_with_options(
     question: &RequestUserInputQuestion,
     options: Option<Vec<RequestUserInputOption>>,
 ) -> Vec<InlineListItem> {
@@ -146,8 +123,6 @@ pub(super) fn build_question_items_with_options(
             .map(|(index, (opt, displayed))| InlineListItem {
                 title: format!("{}. {}", index + 1, displayed.label),
                 subtitle: Some(opt.description.clone()),
-                badge: None,
-                indent: 0,
                 selection: Some(InlineListSelection::RequestUserInputAnswer {
                     question_id: question.id.clone(),
                     selected: vec![opt.label.clone()],
@@ -161,8 +136,6 @@ pub(super) fn build_question_items_with_options(
         items.push(InlineListItem {
             title: format!("{}. Custom note (inline)", options.len() + 1),
             subtitle: Some("Type your custom response inline, then press Enter to continue".to_string()),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::RequestUserInputAnswer {
                 question_id: question.id.clone(),
                 selected: vec![],
@@ -199,22 +172,16 @@ fn append_summary_lines(
     handle: &InlineHandle,
     questions: &[RequestUserInputQuestion],
     answers: &HashMap<String, RequestUserInputAnswer>,
-    wizard_mode: vtcode_ui::tui::app::WizardModalMode,
 ) {
-    if wizard_mode == vtcode_ui::tui::app::WizardModalMode::TabbedList {
-        append_info_line(handle, "• Selection captured");
-        return;
-    }
-
     let answered_count = answers.len();
     let total_count = questions.len();
     append_info_line(handle, &format!("• Questions {answered_count}/{total_count} answered"));
 
     for question in questions {
         append_info_line(handle, &format!("  • {}", question.question));
-        let answer_text = answers
-            .get(&question.id)
-            .map(|answer| {
+        let answer_text = answers.get(&question.id).map_or_else(
+            || "(unanswered)".to_string(),
+            |answer| {
                 let mut parts = Vec::new();
                 if !answer.selected.is_empty() {
                     parts.push(answer.selected.join(", "));
@@ -231,8 +198,8 @@ fn append_summary_lines(
                 } else {
                     parts.join(" — ")
                 }
-            })
-            .unwrap_or_else(|| "(unanswered)".to_string());
+            },
+        );
         append_info_line(handle, &format!("    answer: {answer_text}"));
     }
 }

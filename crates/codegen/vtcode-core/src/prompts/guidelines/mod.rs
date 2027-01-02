@@ -3,8 +3,7 @@ use crate::config::types::{CapabilityLevel, ResolvedShellPromptProfile};
 use crate::core::agent::harness_kernel::SessionToolCatalogSnapshot;
 use crate::llm::provider::ToolDefinition;
 use crate::prompts::sections::{
-    SectionBoundaryMode, append_prompt_block, remove_prompt_section, remove_prompt_section_after,
-    trim_trailing_newlines,
+    SectionBoundaryMode, append_prompt_block, remove_prompt_section_after, trim_trailing_newlines,
 };
 use crate::tools::registry::tool_groups;
 
@@ -80,7 +79,7 @@ pub(crate) enum ToolGuidanceProfile {
 
 impl ToolGuidanceProfile {
     #[must_use]
-    pub(crate) fn resolve(
+    fn resolve(
         context_tokens: usize,
         default_prompt_tokens: usize,
         max_prompt_tokens: usize,
@@ -133,7 +132,7 @@ use profile_lines::{
 };
 
 /// Render from resolved capabilities, without changing tool authorization.
-pub(crate) fn generate_tool_guidelines_with_capabilities(
+fn generate_tool_guidelines_with_capabilities(
     available_tools: &[String],
     capability_level: Option<CapabilityLevel>,
     shell_profile: ResolvedShellPromptProfile,
@@ -520,21 +519,6 @@ fn append_minimal_planning_addendum(guidance: &mut String, presence: &ToolPresen
         guidance.push('\n');
         guidance.push_str(REQUEST_USER_INPUT_LINE);
     }
-}
-
-/// Append a compact summary of tools omitted from a client-local wire payload.
-///
-/// The listing is bounded like the `## Skills` routing section: every group
-/// is named, while full description lines only fill
-/// `DEFERRED_TOOLS_CHAR_BUDGET` and then degrade to name/count lines, so
-/// MCP-heavy sessions cannot bloat every request and a partial listing
-/// never implies a missing server (MiniMax Code's deferred catalog,
-/// arXiv:2612.13801 Sec. 3.2). Group descriptions are server-provided and
-/// unbounded, so each line is truncated to
-/// `DEFERRED_TOOLS_MAX_DESC_CHARS` characters.
-pub fn append_deferred_tools_prompt_section(prompt: &mut String, tools: &[ToolDefinition]) {
-    remove_prompt_section(prompt, "[Deferred Tools]", SectionBoundaryMode::BracketOrMarkdown);
-    append_fresh_deferred_tools_prompt_section(prompt, tools);
 }
 
 /// Append deferred-tool guidance to a fresh runtime prompt without removing

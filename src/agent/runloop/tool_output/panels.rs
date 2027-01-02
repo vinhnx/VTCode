@@ -1,27 +1,21 @@
-use anstyle::Style as AnsiStyle;
 use anyhow::Result;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 #[derive(Clone)]
 pub(crate) struct PanelContentLine {
     pub(crate) rendered: String,
-    pub(crate) style: MessageStyle,
-    pub(crate) override_style: Option<AnsiStyle>,
+    style: MessageStyle,
 }
 
 impl PanelContentLine {
     pub(crate) fn new(text: impl Into<String>, style: MessageStyle) -> Self {
-        Self { rendered: text.into(), style, override_style: None }
+        Self { rendered: text.into(), style }
     }
 }
 
 pub(crate) fn render_left_border_panel(renderer: &mut AnsiRenderer, lines: Vec<PanelContentLine>) -> Result<()> {
     for line in lines {
-        if let Some(override_style) = line.override_style {
-            renderer.line_with_override_style(line.style, override_style, line.rendered.as_str())?;
-        } else {
-            renderer.line(line.style, line.rendered.as_str())?;
-        }
+        renderer.line(line.style, line.rendered.as_str())?;
     }
 
     Ok(())

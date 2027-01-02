@@ -51,7 +51,7 @@ pub(super) async fn load_complete_output(output: &serde_json::Value, workspace_r
     (!texts.is_empty()).then(|| texts.join("\n"))
 }
 
-pub(super) fn normalized_lines_contain_subsequence(container: &[String], candidate: &[String]) -> bool {
+fn normalized_lines_contain_subsequence(container: &[String], candidate: &[String]) -> bool {
     if candidate.is_empty() {
         return false;
     }
@@ -77,8 +77,7 @@ pub(super) fn command_output_header(name: &str, args: &serde_json::Value, worksp
         .map(|command| relativize_command_paths(&command, workspace_root))
         .map(|command| preview_full_command(&command))
         .filter(|command| !command.is_empty())
-        .map(|command| format!("• Ran {command}"))
-        .unwrap_or_else(|| format!("• Ran {name}"))
+        .map_or_else(|| format!("• Ran {name}"), |command| format!("• Ran {command}"))
 }
 
 pub(super) fn append_merged_output_lines(lines: &mut Vec<String>, output_lines: impl IntoIterator<Item = String>) {
@@ -91,22 +90,14 @@ pub(super) fn append_merged_output_lines(lines: &mut Vec<String>, output_lines: 
     }
 }
 
-pub(super) fn append_labeled_output_lines(
-    lines: &mut Vec<String>,
-    label: &str,
-    output_lines: impl IntoIterator<Item = String>,
-) {
+fn append_labeled_output_lines(lines: &mut Vec<String>, label: &str, output_lines: impl IntoIterator<Item = String>) {
     lines.push(format!("  {label}:"));
     for line in output_lines {
         lines.push(format!("    {line}"));
     }
 }
 
-pub(super) fn append_viewer_status_line(
-    lines: &mut Vec<String>,
-    output: &serde_json::Value,
-    status: ToolDisplayStatus,
-) {
+fn append_viewer_status_line(lines: &mut Vec<String>, output: &serde_json::Value, status: ToolDisplayStatus) {
     if !matches!(status, ToolDisplayStatus::Success)
         && let Some(completion) = compact_run_completion_line(output, status)
     {

@@ -121,8 +121,8 @@ fn test_line_start_line_end_normalized_to_offset_limit() {
 
     assert!(normalized.get("line_start").is_none());
     assert!(normalized.get("line_end").is_none());
-    assert_eq!(normalized.get("offset").and_then(|v| v.as_u64()), Some(1));
-    assert_eq!(normalized.get("limit").and_then(|v| v.as_u64()), Some(200));
+    assert_eq!(normalized.get("offset").and_then(serde_json::Value::as_u64), Some(1));
+    assert_eq!(normalized.get("limit").and_then(serde_json::Value::as_u64), Some(200));
 }
 #[test]
 fn test_start_line_end_line_normalized_to_offset_limit() {
@@ -131,6 +131,6 @@ fn test_start_line_end_line_normalized_to_offset_limit() {
 
     assert!(normalized.get("start_line").is_none());
     assert!(normalized.get("end_line").is_none());
-    assert_eq!(normalized.get("offset").and_then(|v| v.as_u64()), Some(550));
-    assert_eq!(normalized.get("limit").and_then(|v| v.as_u64()), Some(41));
+    assert_eq!(normalized.get("offset").and_then(serde_json::Value::as_u64), Some(550));
+    assert_eq!(normalized.get("limit").and_then(serde_json::Value::as_u64), Some(41));
 }

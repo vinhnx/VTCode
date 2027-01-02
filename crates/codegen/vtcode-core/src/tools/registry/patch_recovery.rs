@@ -151,7 +151,7 @@ mod tests {
                 reason: "outside workspace".into(),
             }),
         ] {
-            let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, false, None);
+            let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, None);
             registry.grant_patch_recovery_read(&error).await;
             assert!(!registry.has_patch_recovery_read(tools::READ_FILE, &read));
         }
@@ -160,7 +160,7 @@ mod tests {
             context: "missing".into(),
         })
         .context("contextual wrapping");
-        let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, false, None);
+        let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, None);
         registry.grant_patch_recovery_read(&error).await;
         assert!(!registry.has_patch_recovery_read(tools::READ_FILE, &json!({"path":"sample.txt"})));
         assert!(!registry.has_patch_recovery_read(tools::READ_FILE, &json!({"path":"sample.txt", "limit":201})));
@@ -205,7 +205,7 @@ mod tests {
         for path in ["sample.txt", "alias.txt", "escape.txt"] {
             let source =
                 anyhow::Error::new(PatchError::ContextNotFound { path: path.into(), context: "missing".into() });
-            let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, false, None);
+            let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, None);
             registry.grant_patch_recovery_read(&error).await;
             let read = json!({"path":path, "limit":10});
             // sample.txt and its symlink alias share one canonical quota
@@ -227,7 +227,7 @@ mod tests {
             path: "sample.txt".into(),
             context: "missing".into(),
         });
-        let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, false, None);
+        let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, None);
         registry.grant_patch_recovery_read(&error).await;
         for args in [
             json!({"path":"sample.txt", "limit_lines":1, "condense":false}),
@@ -279,7 +279,7 @@ mod tests {
             registry.begin_patch_recovery_turn();
             let source =
                 anyhow::Error::new(PatchError::ContextNotFound { path: path.into(), context: "missing".into() });
-            let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, false, None);
+            let error = ToolExecutionError::from_anyhow(tools::APPLY_PATCH, &source, 0, false, None);
             registry.grant_patch_recovery_read(&error).await;
             for field in ["workdir", "cwd", "working_dir"] {
                 let args = json!({"cmd":"sed -n '1,2p' sample.txt", field:"sub"});

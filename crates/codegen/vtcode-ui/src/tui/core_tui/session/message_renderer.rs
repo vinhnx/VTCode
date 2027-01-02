@@ -101,7 +101,7 @@ pub(crate) fn agent_prefix_spans(
         spans.push(Span::styled(bullet, bullet_style));
     }
     let has_label = labels.agent.as_ref().is_some_and(|label| !label.is_empty());
-    let prefix_has_trailing_space = bullet.chars().last().is_some_and(|ch| ch.is_whitespace());
+    let prefix_has_trailing_space = bullet.chars().last().is_some_and(char::is_whitespace);
     if has_label && !spans.is_empty() && !prefix_has_trailing_space {
         spans.push(Span::styled(" ", prefix_style));
     }

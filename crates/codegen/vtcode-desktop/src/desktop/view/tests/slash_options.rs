@@ -600,7 +600,7 @@ fn late_resource_discovery_keeps_the_selected_command_identity(cx: &mut TestAppC
         view.update(cx, |view, cx| {
             view.focus_palette_state(window, cx);
             view.palette_panel.palette.as_ref().unwrap().update(cx, |state, cx| {
-                state.set_selected_index(Some(gpui_kit::component::IndexPath::new(0).section(4)), window, cx)
+                state.set_selected_index(Some(gpui_kit::component::IndexPath::new(0).section(4)), window, cx);
             });
             view.handle_backend_event(
                 BackendEvent::Response {

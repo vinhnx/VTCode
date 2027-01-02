@@ -146,7 +146,6 @@ impl ToolRegistry {
         let intended_content = self
             .edited_file_monitor_ref()
             .tracked_read_text(&canonical_path)
-            .await
             .and_then(|content| {
                 ReplacementPlan::build(&canonical_path, &content, &effective_old_str, &effective_new_str)
                     .ok()
@@ -213,7 +212,7 @@ impl ToolRegistry {
         Ok(result)
     }
 
-    pub async fn list_files(&self, args: Value) -> Result<Value> {
+    pub(crate) async fn list_files(&self, args: Value) -> Result<Value> {
         // Dispatch directly to the underlying list implementation so a top-level
         // `list_files` call can safely run alongside `code_search` in the same batch.
         let tool = self.inventory.file_ops_tool().clone();

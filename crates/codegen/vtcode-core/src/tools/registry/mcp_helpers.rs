@@ -6,7 +6,7 @@ use crate::utils::path::normalize_ascii_identifier;
 impl ToolRegistry {
     pub(super) async fn mcp_policy_keys(&self) -> Vec<String> {
         let index = self.mcp_tool_index.read().await;
-        let capacity: usize = index.values().map(|tools| tools.len()).sum();
+        let capacity: usize = index.values().map(Vec::len).sum();
         let mut keys = Vec::with_capacity(capacity);
         for (provider, tools) in index.iter() {
             for tool in tools {

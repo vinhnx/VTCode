@@ -194,7 +194,7 @@ fn is_code_expression_value(value: &str) -> bool {
         }
     }
     let rest = rest.trim_start();
-    let after_bang = rest.strip_prefix('!').map(str::trim_start).unwrap_or(rest);
+    let after_bang = rest.strip_prefix('!').map_or(rest, str::trim_start);
     if after_bang.starts_with('(') || after_bang.starts_with('[') {
         return true;
     }

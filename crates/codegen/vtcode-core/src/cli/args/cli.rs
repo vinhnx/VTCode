@@ -45,7 +45,7 @@ pub struct Cli {
 
     /// Enable research-preview features
     #[arg(long, global = true)]
-    pub research_preview: bool,
+    pub(crate) research_preview: bool,
 
     /// Security level for tool execution (strict, moderate, permissive)
     #[arg(long, global = true, default_value = "moderate")]
@@ -53,7 +53,7 @@ pub struct Cli {
 
     /// Show diffs for file changes in chat interface
     #[arg(long, global = true)]
-    pub show_file_diffs: bool,
+    pub(crate) show_file_diffs: bool,
 
     /// Maximum concurrent async operations
     #[arg(long, global = true, default_value_t = 5)]
@@ -73,7 +73,7 @@ pub struct Cli {
 
     /// Enable verbose logging
     #[arg(long, global = true)]
-    pub verbose: bool,
+    pub(crate) verbose: bool,
 
     /// Suppress all non-essential output (for scripting, CI/CD)
     #[arg(short, long, global = true)]
@@ -91,7 +91,7 @@ pub struct Cli {
 
     /// Log level (error, warn, info, debug, trace)
     #[arg(long, global = true, default_value = "info")]
-    pub log_level: String,
+    pub(crate) log_level: String,
 
     /// Disable color output (equivalent to `--color never`)
     #[arg(long, global = true)]
@@ -103,15 +103,15 @@ pub struct Cli {
 
     /// App tick rate in milliseconds (default: 250)
     #[arg(short = 't', long, default_value_t = 250)]
-    pub tick_rate: u64,
+    pub(crate) tick_rate: u64,
 
     /// Frame rate in FPS (default: 60)
     #[arg(short = 'f', long, default_value_t = 60)]
-    pub frame_rate: u64,
+    pub(crate) frame_rate: u64,
 
     /// Enable skills system
     #[arg(long, global = true)]
-    pub enable_skills: bool,
+    pub(crate) enable_skills: bool,
 
     /// Enable Chrome browser integration for web automation
     #[arg(long, global = true)]
@@ -294,19 +294,6 @@ impl Default for Cli {
 }
 
 impl Cli {
-    /// Get the effective API key environment variable
-    ///
-    /// Automatically infers the API key environment variable based on the provider
-    /// when the current value matches the default or is not explicitly set.
-    pub fn get_api_key_env(&self) -> String {
-        crate::config::api_keys::resolve_api_key_env(
-            self.provider
-                .as_deref()
-                .unwrap_or(crate::config::constants::defaults::DEFAULT_PROVIDER),
-            &self.api_key_env,
-        )
-    }
-
     pub fn codex_experimental_override(&self) -> Option<bool> {
         if self.codex_experimental {
             Some(true)

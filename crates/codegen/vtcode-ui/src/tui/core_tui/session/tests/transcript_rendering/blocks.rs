@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn pty_block_omits_placeholder_when_empty() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Pty, Vec::new());
 
     let lines = session.reflow_pty_lines(0, 80);
@@ -10,7 +10,7 @@ fn pty_block_omits_placeholder_when_empty() {
 }
 #[test]
 fn pty_block_hides_until_output_available() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Pty, Vec::new());
 
     assert!(session.reflow_pty_lines(0, 80).is_empty());
@@ -24,7 +24,7 @@ fn pty_block_hides_until_output_available() {
 }
 #[test]
 fn pty_block_skips_status_only_sequence() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Pty, Vec::new());
     session.push_line(InlineMessageKind::Pty, Vec::new());
 
@@ -33,7 +33,7 @@ fn pty_block_skips_status_only_sequence() {
 }
 #[test]
 fn pty_tool_block_has_top_and_bottom_spacing() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     push_pty_line(&mut session, "first output");
     push_pty_line(&mut session, "second output");
 
@@ -45,7 +45,7 @@ fn pty_tool_block_has_top_and_bottom_spacing() {
 }
 #[test]
 fn tool_block_has_top_and_bottom_spacing() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Tool, vec![make_segment("tool output")]);
 
     let rendered = session.reflow_message_lines(0, 80, false);
@@ -55,7 +55,7 @@ fn tool_block_has_top_and_bottom_spacing() {
 }
 #[test]
 fn cached_reflow_refreshes_tool_and_pty_block_boundaries() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("I will run the check.")]);
     let _ = rendered_transcript_widget_lines(&mut session, VIEW_WIDTH, VIEW_ROWS);
 
@@ -72,7 +72,7 @@ fn cached_reflow_refreshes_tool_and_pty_block_boundaries() {
     assert_eq!(tool, agent + 2, "agent-to-tool boundary needs exactly one blank row: {rendered:?}");
     assert!(rendered[agent + 1].trim().is_empty(), "tool gap must be blank: {rendered:?}");
 
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::User, vec![make_segment("Run the check.")]);
     let _ = rendered_transcript_widget_lines(&mut session, VIEW_WIDTH, VIEW_ROWS);
 
@@ -90,7 +90,7 @@ fn cached_reflow_refreshes_tool_and_pty_block_boundaries() {
     assert!(rendered[user + 1].trim().is_empty(), "tool gap must be blank: {rendered:?}");
 
     for kind in [InlineMessageKind::Tool, InlineMessageKind::Pty] {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         session.push_line(kind, vec![make_segment("• Ran first-command")]);
         let _ = rendered_transcript_widget_lines(&mut session, VIEW_WIDTH, VIEW_ROWS);
 
@@ -113,7 +113,7 @@ fn cached_reflow_refreshes_tool_and_pty_block_boundaries() {
 }
 #[test]
 fn cached_reflow_drops_replaced_info_group_details() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Info, vec![make_segment("First info detail")]);
     session.push_line(InlineMessageKind::Info, vec![make_segment("Removed info detail")]);
     let _ = rendered_transcript_widget_lines(&mut session, VIEW_WIDTH, VIEW_ROWS);
@@ -136,7 +136,7 @@ fn cached_reflow_drops_replaced_info_group_details() {
 }
 #[test]
 fn agent_followed_by_user_has_single_blank_before_divider() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("the answer")]);
     session.push_line(InlineMessageKind::User, vec![make_segment("follow-up")]);
 

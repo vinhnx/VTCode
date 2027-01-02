@@ -136,9 +136,10 @@ fn write_agents_file_skips_existing_when_not_overwriting() {
     let workspace = TempDir::new().expect("workspace");
     write_file(&workspace, "AGENTS.md", "# Existing\n");
 
-    let report = write_agents_file(workspace.path(), "# Fresh\n", false).expect("report");
+    write_agents_file(workspace.path(), "# Fresh\n", false).expect("report");
 
-    assert_eq!(report.status, GenerateAgentsFileStatus::SkippedExisting);
+    let content = fs::read_to_string(workspace.path().join("AGENTS.md")).expect("AGENTS.md");
+    assert_eq!(content, "# Existing\n");
 }
 
 #[test]

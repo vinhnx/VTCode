@@ -1,26 +1,13 @@
 use anyhow::{Context, Result};
 use std::fmt::{self, Display};
-use std::sync::{Arc, RwLock as StdRwLock};
+use std::sync::Arc;
 use tokio::sync::{Mutex, RwLock};
 use tracing::{error, info, warn};
 use vtcode_core::config::mcp::McpClientConfig;
-use vtcode_core::exec_policy::{AskForApproval, RejectConfig};
 use vtcode_core::mcp::{McpClient, McpSandboxContext};
 
 use crate::agent::runloop::mcp_events::McpEvent;
-
-pub(crate) fn approval_policy_from_human_in_the_loop(human_in_the_loop: bool) -> AskForApproval {
-    if human_in_the_loop {
-        AskForApproval::OnRequest
-    } else {
-        AskForApproval::Reject(RejectConfig {
-            sandbox_approval: true,
-            rules: true,
-            request_permissions: true,
-            mcp_elicitations: true,
-        })
-    }
-}
+use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
 
 /// Represents the initialization status of MCP components
 #[derive(Clone)]
@@ -85,9 +72,9 @@ impl Display for McpInitStatus {
 /// Async manager for MCP client initialization and lifecycle
 pub(crate) struct AsyncMcpManager {
     /// Configuration for MCP client
-    config: Arc<StdRwLock<McpClientConfig>>,
+    config: Arc<parking_lot::RwLock<McpClientConfig>>,
     /// Approval policy used by MCP elicitation handling.
-    approval_policy: Arc<StdRwLock<AskForApproval>>,
+    approval_prompts: Arc<parking_lot::RwLock<ApprovalPrompts>>,
     /// Current initialization status
     status: Arc<RwLock<McpInitStatus>>,
     /// Mutex to prevent multiple concurrent initializations
@@ -110,15 +97,15 @@ impl AsyncMcpManager {
     )]
     pub(crate) fn new(
         config: McpClientConfig,
-        approval_policy: AskForApproval,
+        approval_prompts: ApprovalPrompts,
         event_callback: Arc<dyn Fn(McpEvent) + Send + Sync>,
     ) -> Self {
-        Self::new_with_sandbox(config, approval_policy, event_callback, None)
+        Self::new_with_sandbox(config, approval_prompts, event_callback, None)
     }
 
     pub(crate) fn new_with_sandbox(
         config: McpClientConfig,
-        approval_policy: AskForApproval,
+        approval_prompts: ApprovalPrompts,
         event_callback: Arc<dyn Fn(McpEvent) + Send + Sync>,
         sandbox_context: Option<McpSandboxContext>,
     ) -> Self {
@@ -129,8 +116,8 @@ impl AsyncMcpManager {
         };
 
         Self {
-            config: Arc::new(StdRwLock::new(config)),
-            approval_policy: Arc::new(StdRwLock::new(approval_policy)),
+            config: Arc::new(parking_lot::RwLock::new(config)),
+            approval_prompts: Arc::new(parking_lot::RwLock::new(approval_prompts)),
             status: Arc::new(RwLock::new(init_status)),
             initialization_mutex: Arc::new(Mutex::new(())),
             event_callback,
@@ -146,28 +133,28 @@ impl AsyncMcpManager {
     /// This method is designed to never block tokio worker threads, ensuring
     /// that signal handling (Ctrl+C) remains responsive. The initialization
     /// is spawned as a background task that does not block the caller.
-    pub(crate) fn start_initialization(&self) -> Result<()> {
+    pub(crate) fn start_initialization(&self) {
         let config = self.config();
         if !config.enabled {
             // MCP is disabled. Status is already set to Disabled in the
             // constructor (new()), so no additional write is needed.
             // This avoids blocking a tokio worker thread and ensures
             // signal handling remains responsive.
-            return Ok(());
+            return;
         }
 
         if let Ok(guard) = self.init_task.lock()
             && let Some(existing_task) = guard.as_ref()
             && !existing_task.is_finished()
         {
-            return Ok(());
+            return;
         }
 
         // Clone what we need for the async task
         let status = Arc::clone(&self.status);
         let mutex = Arc::clone(&self.initialization_mutex);
         let event_callback = Arc::clone(&self.event_callback);
-        let approval_policy = Arc::clone(&self.approval_policy);
+        let approval_prompts = Arc::clone(&self.approval_prompts);
         let sandbox_context = self.sandbox_context.clone();
 
         // Spawn the initialization task. Store the JoinHandle so it can be
@@ -194,7 +181,7 @@ impl AsyncMcpManager {
             }
 
             // Initialize MCP client
-            match Self::initialize_mcp_client(config, approval_policy, event_callback, sandbox_context).await {
+            match Self::initialize_mcp_client(config, approval_prompts, event_callback, sandbox_context).await {
                 Ok(client) => {
                     let mut status_guard = status.write().await;
                     *status_guard = McpInitStatus::Ready { client: Arc::new(client) };
@@ -222,18 +209,10 @@ impl AsyncMcpManager {
         if let Ok(mut guard) = self.init_task.lock() {
             *guard = Some(init_handle);
         }
-
-        Ok(())
     }
 
     pub(crate) fn config(&self) -> McpClientConfig {
-        match self.config.read() {
-            Ok(config) => config.clone(),
-            Err(poisoned) => {
-                warn!("MCP config lock was poisoned; continuing with last known value");
-                poisoned.into_inner().clone()
-            }
-        }
+        self.config.read().clone()
     }
 
     pub(crate) async fn reconfigure(&self, config: McpClientConfig) -> Result<()> {
@@ -247,16 +226,7 @@ impl AsyncMcpManager {
             client.shutdown().await?;
         }
 
-        {
-            let mut guard = match self.config.write() {
-                Ok(config_guard) => config_guard,
-                Err(poisoned) => {
-                    warn!("MCP config lock was poisoned during reconfigure; recovering");
-                    poisoned.into_inner()
-                }
-            };
-            *guard = config.clone();
-        }
+        *self.config.write() = config.clone();
 
         let mut status_guard = self.status.write().await;
         *status_guard = if config.enabled {
@@ -276,7 +246,7 @@ impl AsyncMcpManager {
         self.reconfigure(config).await?;
 
         if should_restart {
-            self.start_initialization()?;
+            self.start_initialization();
         }
 
         Ok(should_restart)
@@ -299,7 +269,7 @@ impl AsyncMcpManager {
 
     async fn initialize_mcp_client(
         config: McpClientConfig,
-        approval_policy: Arc<StdRwLock<AskForApproval>>,
+        approval_prompts: Arc<parking_lot::RwLock<ApprovalPrompts>>,
         event_callback: Arc<dyn Fn(McpEvent) + Send + Sync>,
         sandbox_context: Option<McpSandboxContext>,
     ) -> Result<McpClient> {
@@ -314,7 +284,7 @@ impl AsyncMcpManager {
 
         // Set up elicitation handler
         use crate::agent::runloop::mcp_elicitation::InteractiveMcpElicitationHandler;
-        client.set_elicitation_handler(Arc::new(InteractiveMcpElicitationHandler::new(approval_policy)));
+        client.set_elicitation_handler(Arc::new(InteractiveMcpElicitationHandler::new(approval_prompts)));
 
         // The client gives every provider its own deadlines. An overall one here
         // would let a single hung server take the healthy ones down with it.
@@ -341,25 +311,9 @@ impl AsyncMcpManager {
         self.status.read().await.clone()
     }
 
-    pub(crate) fn approval_policy(&self) -> AskForApproval {
-        match self.approval_policy.read() {
-            Ok(policy) => *policy,
-            Err(poisoned) => {
-                warn!("MCP approval policy lock was poisoned; continuing with last known value");
-                *poisoned.into_inner()
-            }
-        }
-    }
-
-    pub(crate) fn set_approval_policy(&self, approval_policy: AskForApproval) {
-        let mut policy_guard = match self.approval_policy.write() {
-            Ok(policy) => policy,
-            Err(poisoned) => {
-                warn!("MCP approval policy lock was poisoned during update; recovering");
-                poisoned.into_inner()
-            }
-        };
-        *policy_guard = approval_policy;
+    /// Apply a changed `security.human_in_the_loop` setting to the running client.
+    pub(crate) fn set_approval_prompts(&self, prompts: ApprovalPrompts) {
+        *self.approval_prompts.write() = prompts;
     }
 
     /// Shutdown MCP client if active
@@ -407,14 +361,13 @@ mod tests {
     use super::*;
     use std::time::Duration;
     use vtcode_core::config::mcp::McpClientConfig;
-    use vtcode_core::exec_policy::RejectConfig;
 
     #[tokio::test]
     async fn test_async_mcp_manager_creation() {
         let config = McpClientConfig::default();
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
 
-        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config, ApprovalPrompts::Ask, event_callback);
         let status = manager.get_status().await;
 
         // With default config, MCP should be disabled
@@ -457,7 +410,7 @@ mod tests {
             };
             let client = AsyncMcpManager::initialize_mcp_client(
                 config,
-                Arc::new(StdRwLock::new(AskForApproval::OnRequest)),
+                Arc::new(parking_lot::RwLock::new(ApprovalPrompts::Ask)),
                 Arc::new(|_event| {}),
                 None,
             )
@@ -472,7 +425,7 @@ mod tests {
     async fn test_start_initialization_skips_when_task_already_running() {
         let config = McpClientConfig { enabled: true, ..McpClientConfig::default() };
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config, ApprovalPrompts::Ask, event_callback);
 
         let blocker = tokio::spawn(async {
             tokio::time::sleep(Duration::from_secs(60)).await;
@@ -482,7 +435,7 @@ mod tests {
             *guard = Some(blocker);
         }
 
-        manager.start_initialization().expect("start should succeed");
+        manager.start_initialization();
 
         if let Ok(mut guard) = manager.init_task.lock() {
             let task = guard.as_ref().expect("running init task should still be present");
@@ -500,7 +453,7 @@ mod tests {
     async fn reconfigure_active_runtime_restarts_running_initialization() {
         let config = McpClientConfig { enabled: true, ..McpClientConfig::default() };
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config.clone(), AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config.clone(), ApprovalPrompts::Ask, event_callback);
         let initialization_guard = manager.initialization_mutex.lock().await;
 
         let blocker = tokio::spawn(async {
@@ -534,7 +487,7 @@ mod tests {
     async fn reconfigure_active_runtime_restarts_ready_client_without_registry_attachment() {
         let config = McpClientConfig { enabled: true, ..McpClientConfig::default() };
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config.clone(), AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config.clone(), ApprovalPrompts::Ask, event_callback);
         *manager.status.write().await = McpInitStatus::Ready { client: Arc::new(McpClient::new(config.clone())) };
         let initialization_guard = manager.initialization_mutex.lock().await;
 
@@ -562,7 +515,7 @@ mod tests {
     async fn reconfigure_active_runtime_preserves_manual_activation_pending() {
         let config = McpClientConfig { enabled: true, ..McpClientConfig::default() };
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config.clone(), AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config.clone(), ApprovalPrompts::Ask, event_callback);
 
         let restarted = manager
             .reconfigure_active_runtime(config)
@@ -589,32 +542,6 @@ mod tests {
         let initializing_status = McpInitStatus::Initializing { progress: "Init...".to_string() };
         assert!(initializing_status.is_initializing());
         assert!(!initializing_status.is_ready());
-    }
-
-    #[test]
-    fn test_approval_policy_mapping_from_hitl() {
-        assert_eq!(approval_policy_from_human_in_the_loop(true), AskForApproval::OnRequest);
-        assert_eq!(
-            approval_policy_from_human_in_the_loop(false),
-            AskForApproval::Reject(RejectConfig {
-                sandbox_approval: true,
-                rules: true,
-                request_permissions: true,
-                mcp_elicitations: true,
-            })
-        );
-    }
-
-    #[test]
-    fn test_set_approval_policy_updates_policy() {
-        let config = McpClientConfig::default();
-        let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-
-        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, event_callback);
-        assert_eq!(manager.approval_policy(), AskForApproval::OnRequest);
-
-        manager.set_approval_policy(AskForApproval::Never);
-        assert_eq!(manager.approval_policy(), AskForApproval::Never);
     }
 
     #[test]
@@ -669,7 +596,7 @@ mod tests {
         config.providers.extend(providers);
 
         let event_callback: Arc<dyn Fn(McpEvent) + Send + Sync> = Arc::new(|_event| {});
-        let manager = AsyncMcpManager::new(config, AskForApproval::OnRequest, event_callback);
+        let manager = AsyncMcpManager::new(config, ApprovalPrompts::Ask, event_callback);
         let stored_config = manager.config();
 
         let names: Vec<_> = stored_config.providers.iter().map(|p| p.name.as_str()).collect();

@@ -12,6 +12,15 @@ use super::*;
 const BACKGROUND_STOP_TIMEOUT: Duration = Duration::from_secs(4);
 const BACKGROUND_STOP_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
+/// How a background subprocess is asked to stop.
+#[derive(Debug, Clone, Copy)]
+enum StopMode {
+    /// Terminate the exec session, then drop it once it exited.
+    Graceful,
+    /// Close the exec session at once.
+    Force,
+}
+
 impl SubagentController {
     /// Stop a managed subprocess and wait until its process has ended.
     ///
@@ -72,7 +81,7 @@ impl SubagentController {
         if record.status.is_active() {
             if let Some(session) = ended {
                 record.exit_code = session.exit_code;
-                Self::mark_background_record_stopped_or_error(record, session, &self.config);
+                Self::mark_background_record_stopped_or_error(record, session);
             } else {
                 record.status = BackgroundSubprocessStatus::Error;
                 record.summary = None;
@@ -87,6 +96,15 @@ impl SubagentController {
 
     /// Gracefully stops a background subprocess by setting its desired state to disabled.
     pub async fn graceful_stop_background(&self, target: &str) -> Result<BackgroundSubprocessEntry> {
+        self.stop_background(target, StopMode::Graceful).await
+    }
+
+    /// Force-cancels a background subprocess, closing its exec session immediately.
+    pub async fn force_cancel_background(&self, target: &str) -> Result<BackgroundSubprocessEntry> {
+        self.stop_background(target, StopMode::Force).await
+    }
+
+    async fn stop_background(&self, target: &str, mode: StopMode) -> Result<BackgroundSubprocessEntry> {
         let (agent_name, exec_session_id) = {
             let mut state = self.state.write().await;
             let record = state
@@ -107,54 +125,27 @@ impl SubagentController {
             agent_name = agent_name.as_str(),
             record_id = target,
             exec_session_id = exec_session_id.as_str(),
-            "Gracefully stopping background subagent subprocess"
+            ?mode,
+            "Stopping background subagent subprocess"
         );
 
         if !exec_session_id.is_empty() {
-            let _ = self.config.exec_sessions.terminate_session(&exec_session_id).await;
-            let _ = self.config.exec_sessions.prune_exited_session(&exec_session_id).await;
+            let sessions = &self.config.exec_sessions;
+            match mode {
+                StopMode::Graceful => {
+                    let _ = sessions.terminate_session(&exec_session_id).await;
+                    let _ = sessions.prune_exited_session(&exec_session_id).await;
+                }
+                StopMode::Force => {
+                    let _ = sessions.close_session(&exec_session_id).await;
+                }
+            }
         }
 
         self.refresh_background_archive_metadata(target).await?;
         self.save_background_state().await?;
         // The monitor cannot report a session that was pruned before it looked.
         // Publication is deduplicated per run, so either order reports once.
-        self.publish_terminal_background_completion(target, &exec_session_id, None)
-            .await?;
-        self.background_status_for(target).await
-    }
-
-    /// Force-cancels a background subprocess, closing its exec session immediately.
-    pub async fn force_cancel_background(&self, target: &str) -> Result<BackgroundSubprocessEntry> {
-        let (agent_name, exec_session_id) = {
-            let mut state = self.state.write().await;
-            let record = state
-                .background_children
-                .get_mut(target)
-                .ok_or_else(|| anyhow!("Unknown background subprocess {target}"))?;
-            record.termination_requested = true;
-            record.desired_enabled = false;
-            record.status = BackgroundSubprocessStatus::Stopped;
-            record.summary = Some("Background subprocess stopped".to_string());
-            record.error = None;
-            record.updated_at = Utc::now();
-            record.ended_at = Some(Utc::now());
-            (record.agent_name.clone(), record.exec_session_id.clone())
-        };
-
-        tracing::info!(
-            agent_name = agent_name.as_str(),
-            record_id = target,
-            exec_session_id = exec_session_id.as_str(),
-            "Force cancelling background subagent subprocess"
-        );
-
-        if !exec_session_id.is_empty() {
-            let _ = self.config.exec_sessions.close_session(&exec_session_id).await;
-        }
-
-        self.refresh_background_archive_metadata(target).await?;
-        self.save_background_state().await?;
         self.publish_terminal_background_completion(target, &exec_session_id, None)
             .await?;
         self.background_status_for(target).await

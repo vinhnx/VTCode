@@ -88,7 +88,7 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
                 choices: Vec::new(), steps: Vec::new(), selected_choice_id: None, selected_choice_ids: Vec::new(),
                 plan_markdown: None,
             }), cx);
-            view.submit_interaction(Vec::new(), true, window, cx);
+            view.submit_interaction(Vec::new(), true, cx);
         });
         assert!(matches!(requests.try_recv(), Ok(BackendCommand::Request { method, .. }) if method == vtcode_desktop_protocol::method::INTERACTION_RESPOND));
         assert!(requests.try_recv().is_err(), "the first prompt waits for the acknowledged decision");
@@ -98,7 +98,7 @@ fn rejected_first_prompt_waits_for_startup_answer_and_retries_once(cx: &mut Test
             }, error: Some("Decision rejected".into()) }, cx);
             assert!(view.submissions.first_submission.is_some(), "a failed decision must not send or discard the prompt");
             assert!(view.interaction_panel.interaction.is_some());
-            view.submit_interaction(Vec::new(), true, window, cx);
+            view.submit_interaction(Vec::new(), true, cx);
         });
         assert!(matches!(requests.try_recv(), Ok(BackendCommand::Request { method, .. }) if method == vtcode_desktop_protocol::method::INTERACTION_RESPOND));
         assert!(requests.try_recv().is_err());

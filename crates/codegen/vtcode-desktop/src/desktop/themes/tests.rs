@@ -851,8 +851,8 @@ fn picker_swatches_group_every_entry_by_mode() {
 
     // Featured VT Code themes keep their headline slot inside their own mode
     // group: all three are dark, so the light group starts at the system base.
-    let light_ids: Vec<_> = picker_swatches_for(ThemeMode::Light).map(|entry| entry.id()).collect();
-    let dark_ids: Vec<_> = picker_swatches_for(ThemeMode::Dark).map(|entry| entry.id()).collect();
+    let light_ids: Vec<_> = picker_swatches_for(ThemeMode::Light).map(|item| item.id()).collect();
+    let dark_ids: Vec<_> = picker_swatches_for(ThemeMode::Dark).map(|item| item.id()).collect();
     assert_eq!(light_ids.first().map(String::as_str), Some(SYSTEM_LIGHT_ID));
     let dark_head: Vec<&str> = dark_ids.iter().take(4).map(String::as_str).collect();
     assert_eq!(
@@ -874,12 +874,12 @@ fn picker_swatches_group_every_entry_by_mode() {
         .chain([SYSTEM_LIGHT_ID.to_string(), SYSTEM_DARK_ID.to_string()])
         .collect();
     expected.sort();
-    let mut actual: Vec<String> = picker_swatches().map(|entry| entry.id()).collect();
+    let mut actual: Vec<String> = picker_swatches().map(|item| item.id()).collect();
     actual.sort();
     assert_eq!(actual, expected);
 
     // Grouped order: every light swatch precedes every dark swatch.
-    let modes: Vec<ThemeMode> = picker_swatches().map(|entry| entry.mode()).collect();
+    let modes: Vec<ThemeMode> = picker_swatches().map(|item| item.mode()).collect();
     let first_dark = modes
         .iter()
         .position(|mode| *mode == ThemeMode::Dark)

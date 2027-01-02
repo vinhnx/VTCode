@@ -265,19 +265,7 @@ impl InputManager {
             let end_byte = textarea_bridge::char_col_to_byte_offset(line, end_col);
             let remaining = &line[end_byte..];
 
-            if !has_newlines {
-                // Single-line replacement: fast path.
-                let mut new_line = String::with_capacity(start_byte + replacement.len() + remaining.len());
-                new_line.push_str(&line[..start_byte]);
-                new_line.push_str(replacement);
-                new_line.push_str(remaining);
-                self.textarea = TextArea::from(
-                    lines
-                        .iter()
-                        .enumerate()
-                        .map(|(i, l)| if i == start_line { new_line.as_str() } else { l.as_str() }),
-                );
-            } else {
+            if has_newlines {
                 // Multi-line replacement: split across lines.
                 let mut new_lines: Vec<String> = Vec::with_capacity(lines.len() + rep_parts.len() - 1);
                 for (i, l) in lines.iter().enumerate() {
@@ -303,6 +291,18 @@ impl InputManager {
                     }
                 }
                 self.textarea = TextArea::from(new_lines);
+            } else {
+                // Single-line replacement: fast path.
+                let mut new_line = String::with_capacity(start_byte + replacement.len() + remaining.len());
+                new_line.push_str(&line[..start_byte]);
+                new_line.push_str(replacement);
+                new_line.push_str(remaining);
+                self.textarea = TextArea::from(
+                    lines
+                        .iter()
+                        .enumerate()
+                        .map(|(i, l)| if i == start_line { new_line.as_str() } else { l.as_str() }),
+                );
             }
         } else {
             let end_line_obj = &lines[end_line];
@@ -315,13 +315,7 @@ impl InputManager {
                     new_lines.push(line.clone());
                 } else if i == start_line {
                     let start_byte = textarea_bridge::char_col_to_byte_offset(line, start_col);
-                    if !has_newlines {
-                        let mut merged = String::with_capacity(start_byte + replacement.len() + remaining.len());
-                        merged.push_str(&line[..start_byte]);
-                        merged.push_str(replacement);
-                        merged.push_str(remaining);
-                        new_lines.push(merged);
-                    } else {
+                    if has_newlines {
                         let mut first = String::with_capacity(start_byte + rep_parts[0].len());
                         first.push_str(&line[..start_byte]);
                         first.push_str(rep_parts[0]);
@@ -336,6 +330,12 @@ impl InputManager {
                         last_line.push_str(last);
                         last_line.push_str(remaining);
                         new_lines.push(last_line);
+                    } else {
+                        let mut merged = String::with_capacity(start_byte + replacement.len() + remaining.len());
+                        merged.push_str(&line[..start_byte]);
+                        merged.push_str(replacement);
+                        merged.push_str(remaining);
+                        new_lines.push(merged);
                     }
                 } else if i > end_line {
                     new_lines.push(line.clone());
@@ -409,7 +409,7 @@ impl InputManager {
         for line in lines.iter().take(row) {
             start = start.saturating_add(line.len()).saturating_add(1);
         }
-        let end = start.saturating_add(lines.get(row).map_or(0, |line| line.len()));
+        let end = start.saturating_add(lines.get(row).map_or(0, String::len));
         let content_len = self.content_cache.len();
         (start.min(content_len), end.min(content_len))
     }
@@ -588,7 +588,7 @@ impl InputManager {
             let new_content: String = chars.into_iter().collect();
             // Move to just after the char now at index 0 (byte-correct for
             // multi-byte UTF-8; cursor + 1 would panic on non-ASCII).
-            let new_cursor = new_content.chars().next().map_or(0, |c| c.len_utf8());
+            let new_cursor = new_content.chars().next().map_or(0, char::len_utf8);
             self.set_content(new_content);
             self.set_cursor(new_cursor);
         } else if char_pos >= chars.len() {
@@ -675,11 +675,11 @@ impl InputManager {
     }
 
     pub fn uppercase_word(&mut self) {
-        self.transform_word(|s| s.to_uppercase());
+        self.transform_word(str::to_uppercase);
     }
 
     pub fn lowercase_word(&mut self) {
-        self.transform_word(|s| s.to_lowercase());
+        self.transform_word(str::to_lowercase);
     }
 
     pub fn capitalize_word(&mut self) {
@@ -689,7 +689,7 @@ impl InputManager {
                 None => String::new(),
                 Some(c) => {
                     let mut result = c.to_uppercase().to_string();
-                    result.extend(chars.flat_map(|c| c.to_lowercase()));
+                    result.extend(chars.flat_map(char::to_lowercase));
                     result
                 }
             }

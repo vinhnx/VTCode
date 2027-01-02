@@ -83,7 +83,7 @@ pub(crate) struct CronField {
 }
 
 impl CronField {
-    pub(crate) fn parse(raw: &str, min: u32, max: u32, is_day_of_week: bool) -> Result<Self> {
+    fn parse(raw: &str, min: u32, max: u32, is_day_of_week: bool) -> Result<Self> {
         if raw.contains(['L', 'W', '?']) {
             bail!("Unsupported cron syntax in field '{raw}'");
         }
@@ -167,7 +167,7 @@ impl CronField {
     }
 }
 
-pub(crate) fn parse_cron_number(raw: &str, min: u32, max: u32, is_day_of_week: bool) -> Result<u32> {
+fn parse_cron_number(raw: &str, min: u32, max: u32, is_day_of_week: bool) -> Result<u32> {
     let mut value = raw.parse::<u32>().with_context(|| format!("Invalid cron value '{raw}'"))?;
     if is_day_of_week && value == 7 {
         value = 0;

@@ -68,7 +68,7 @@ pub fn inline_theme_from_core_styles(styles: &ThemeStyles) -> InlineTheme {
 }
 
 /// Convert core [`ThemeStyles`] to the TUI `ThemeStyles` variant (TUI build).
-pub fn tui_theme_styles_from_core(styles: &ThemeStyles) -> TuiThemeStyles {
+pub(crate) fn tui_theme_styles_from_core(styles: &ThemeStyles) -> TuiThemeStyles {
     TuiThemeStyles {
         info: styles.info,
         error: styles.error,
@@ -115,7 +115,7 @@ pub fn to_tui_appearance(config: &VTCodeConfig) -> SessionAppearanceConfig {
         transcript_bottom_padding: 0,
         dim_completed_todos: config.ui.dim_completed_todos,
         show_task_panel: config.ui.show_task_panel,
-        message_block_spacing: if config.ui.message_block_spacing { 1 } else { 0 },
+        message_block_spacing: u8::from(config.ui.message_block_spacing),
         layout_mode: match config.ui.layout_mode {
             vtcode_config::LayoutModeOverride::Auto | vtcode_config::LayoutModeOverride::Unknown => {
                 LayoutModeOverride::Auto

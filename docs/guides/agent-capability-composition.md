@@ -13,12 +13,12 @@ they reinforce the long-horizon progress invariant. It complements [`docs/archit
 
 | Component            | Role in the system                                                                             | Where it lives                                                                                                                                                                                                                            |
 | -------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Model**            | Reasoning engine.                                                                              | `vtcode-llm/` (canonical provider trait, `providers/`, `cgp.rs`, `capabilities.rs`, `model_resolver.rs`); `crates/common/vtcode-commons/src/model_family.rs`; `crates/codegen/vtcode-core/src/llm/` re-export facade + `models_manager/`. |
+| **Model**            | Reasoning engine.                                                                              | `vtcode-llm/` (canonical provider trait, `providers/`, `capabilities.rs`, `model_resolver.rs`); `crates/common/vtcode-commons/src/model_family.rs`; `crates/codegen/vtcode-core/src/llm/` re-export facade + `models_manager/`. |
 | **Harness**          | The runtime that makes reasoning useful: instruction memory, continuation, hooks, guard rails. | `crates/codegen/vtcode-core/src/core/agent/` + `src/agent/runloop/`; `crates/codegen/vtcode-core/src/prompts/`; `continuation.rs` (`ContinuationController`).                                                                             |
 | **Context**          | Finite attention budget, curated each turn.                                                    | `crates/codegen/vtcode-core/src/context/`; `crates/codegen/vtcode-core/src/compaction/` (`memory_envelope.rs`); `context.dynamic` spooling.                                                                                               |
 | **Tools**            | External capability surface.                                                                   | `crates/codegen/vtcode-core/src/tools/`; `vtcode-utility-tool-specs/`; `vtcode-mcp/`; `vtcode-skills/`.                                                                                                                                   |
 | **Evals**            | Closing the loop on quality.                                                                   | `scripts/evals/` (Python `eval_engine.py`, `metrics.py`); `crates/codegen/vtcode-eval/` (pass@k/pass^k metrics, capability/regression evals).                                                                                             |
-| **Sandbox**          | The controlled, changing environment.                                                          | `vtcode-bash-runner/`; `vtcode-safety/` (`command_safety`, `exec_policy`, `sandboxing`).                                                                                                                                                  |
+| **Sandbox**          | The controlled, changing environment.                                                          | `vtcode-bash-runner/`; `vtcode-safety/` (`command_safety`, `sandboxing`).                                                                                                                                                                 |
 | **State management** | Durable, resumable, cross-session.                                                             | `vtcode-memory/`; `vtcode-exec-events/` (`ThreadEvent`); `crates/codegen/vtcode-core/src/loop_state.rs`, `persistent_memory`.                                                                                                             |
 
 ## The three environmental constraints
@@ -35,8 +35,8 @@ they reinforce the long-horizon progress invariant. It complements [`docs/archit
    allow-lists (`tool_policy.rs`, `permissions.rs`) bound what the environment will permit.
 
 3. **Changing environment.** The sandbox (`vtcode-bash-runner`, `vtcode-safety`) defines where code runs and what it can
-   touch, and `crates/common/vtcode-commons/src/workspace_snapshot.rs` provides cheap environment-delta detection
-   (added/changed/removed files per turn) so the harness can re-ground stale assumptions.
+   touch, and `crates/codegen/vtcode-core/src/tools/edited_file_monitor/` detects when a file that the agent works on
+   changed on disk, so the harness can re-ground stale assumptions.
 
 ## The progress invariant
 

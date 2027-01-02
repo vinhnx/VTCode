@@ -72,6 +72,11 @@ impl ToolRegistry {
         self.planning_workflow_state.is_active()
     }
 
+    /// Skill activations and runs recorded in this session.
+    pub fn skill_usage(&self) -> std::sync::Arc<crate::skills::usage::SkillUsageLog> {
+        self.skill_usage.clone()
+    }
+
     /// Get the shared Planning workflow state (used by planning workflow tools and pipeline transitions).
     #[inline]
     pub fn planning_workflow_state(&self) -> PlanningWorkflowState {
@@ -148,17 +153,17 @@ mod tests {
         let temp_dir = TempDir::new().expect("tempdir");
         let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
 
-        let inactive = registry.available_tools().await;
+        let inactive = registry.available_tools();
         assert!(!inactive.contains(&tools::CODE_SEARCH.to_string()));
         assert!(!inactive.contains(&tools::REQUEST_USER_INPUT.to_string()));
 
         registry.enable_planning();
-        let active = registry.available_tools().await;
+        let active = registry.available_tools();
         assert!(active.contains(&tools::CODE_SEARCH.to_string()));
         assert!(active.contains(&tools::REQUEST_USER_INPUT.to_string()));
 
         registry.disable_planning();
-        let inactive_again = registry.available_tools().await;
+        let inactive_again = registry.available_tools();
         assert!(!inactive_again.contains(&tools::CODE_SEARCH.to_string()));
         assert!(!inactive_again.contains(&tools::REQUEST_USER_INPUT.to_string()));
     }

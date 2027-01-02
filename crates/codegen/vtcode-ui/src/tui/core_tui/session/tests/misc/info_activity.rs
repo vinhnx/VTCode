@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn timeline_hidden_keeps_navigation_unselected() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Agent, vec![make_segment("Response")]);
 
     let backend = TestBackend::new(VIEW_WIDTH, VIEW_ROWS);
@@ -20,7 +20,7 @@ fn info_warning_error_lines_render_without_borders() {
     ];
 
     for kind in cases {
-        let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+        let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
         session.push_line(kind, vec![make_segment("Theme switched to Ciapre")]);
 
         let rendered = rendered_transcript_widget_lines(&mut session, VIEW_WIDTH, VIEW_ROWS);
@@ -56,7 +56,7 @@ fn info_warning_error_lines_render_without_borders() {
 }
 #[test]
 fn info_warning_error_lines_use_semantic_colors() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Error, vec![make_segment("error content")]);
     session.push_line(InlineMessageKind::Warning, vec![make_segment("warning content")]);
     session.push_line(InlineMessageKind::Info, vec![make_segment("info content")]);
@@ -106,7 +106,7 @@ fn info_recedes_by_color_in_true_color_themes_and_stays_readable() {
             background: rgb(background.0, background.1, background.2),
             ..InlineTheme::default()
         };
-        let mut session = Session::new(theme, None, VIEW_ROWS);
+        let mut session = AppSession::new(theme, None, VIEW_ROWS);
         session.push_line(InlineMessageKind::Info, vec![make_segment("a tip")]);
         let lines = session.reflow_transcript_lines(80);
         let span = lines
@@ -125,7 +125,7 @@ fn info_recedes_by_color_in_true_color_themes_and_stays_readable() {
 }
 #[test]
 fn active_file_operation_indicator_shimmers_without_losing_text() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Info, vec![make_segment("❋ Editing vtcode.toml...")]);
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running tool: edit_file".to_string()),
@@ -140,7 +140,7 @@ fn active_file_operation_indicator_shimmers_without_losing_text() {
 }
 #[test]
 fn reduced_motion_keeps_file_operation_marker_static() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.reduce_motion_mode = true;
     session.push_line(InlineMessageKind::Info, vec![make_segment("❋ Editing vtcode.toml...")]);
     session.handle_command(InlineCommand::SetInputStatus {
@@ -162,7 +162,7 @@ fn reduced_motion_keeps_file_operation_marker_static() {
 }
 #[test]
 fn non_file_tool_status_keeps_static_file_operation_indicator() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Info, vec![make_segment("❋ Editing vtcode.toml...")]);
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running tool: code_search".to_string()),
@@ -178,7 +178,7 @@ fn non_file_tool_status_keeps_static_file_operation_indicator() {
 }
 #[test]
 fn planning_indicator_shimmers_without_losing_text() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Info, vec![make_segment("❋ Drafting plan — researching codebase...")]);
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Drafting plan... (42 chars)".to_string()),
@@ -195,7 +195,7 @@ fn planning_indicator_shimmers_without_losing_text() {
 }
 #[test]
 fn planning_indicator_shimmers_while_validating() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Info, vec![make_segment("❋ Validating plan...")]);
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Validating plan...".to_string()),
@@ -210,7 +210,7 @@ fn planning_indicator_shimmers_while_validating() {
 }
 #[test]
 fn unrelated_status_keeps_planning_indicator_static() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::Info, vec![make_segment("❋ Drafting plan — researching codebase...")]);
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running tool: code_search".to_string()),
@@ -226,7 +226,7 @@ fn unrelated_status_keeps_planning_indicator_static() {
 }
 #[test]
 fn reduced_motion_keeps_planning_marker_static() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.appearance.reduce_motion_mode = true;
     session.push_line(InlineMessageKind::Info, vec![make_segment("❋ Drafting plan — researching codebase...")]);
     session.handle_command(InlineCommand::SetInputStatus {
@@ -248,7 +248,7 @@ fn reduced_motion_keeps_planning_marker_static() {
 }
 #[test]
 fn empty_enter_with_active_pty_opens_jobs() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.active_pty_sessions = Some(Arc::new(AtomicUsize::new(1)));
 
     let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
@@ -257,7 +257,7 @@ fn empty_enter_with_active_pty_opens_jobs() {
 }
 #[test]
 fn active_pty_observer_drives_compact_loading_status() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let active_pty_sessions = Arc::new(AtomicUsize::new(1));
     session.active_pty_sessions = Some(Arc::clone(&active_pty_sessions));
     session.handle_command(InlineCommand::SetInputStatus { left: Some("main*".to_string()), right: None });

@@ -15,7 +15,7 @@ small number of short attributed references for orientation. Read the original f
 
 ## Why this matters to VT Code
 
-VT Code generates a large share of its provider, UI-command, and CGP wiring code through exported `macro_rules!`
+VT Code generates a large share of its provider and UI-command code through exported `macro_rules!`
 macros. Rust macros re-parse at their *invocation site*, with **mixed-site hygiene**: functions, types, and other named
 items resolve at the call site, while local variables and labels resolve at the definition site. That makes two classes
 of bug easy to introduce and hard to see in review:
@@ -57,10 +57,7 @@ Ask, for every `macro_rules!` that is exported or used across modules:
 | Macro | Location | Reach | Status |
 | --- | --- | --- | --- |
 | `model_family!` | `vtcode-commons/src/model_family.rs` | exported, in-crate only | uses `$crate` ✅ |
-| `delegate_components!` | `vtcode-commons/src/cgp.rs` | exported, cross-crate | uses `$crate` ✅ |
-| `create_provider_builder!` | `vtcode-core/src/llm/provider_config.rs` | exported, `pub(crate)` | uses `$crate` ✅ |
 | `impl_llm_client!` | `vtcode-llm/src/providers/common.rs` | crate-local, cross-module | fixed: `super::common::` → `crate::providers::common::` |
-| `impl_inline_control_methods!` | `vtcode-ui/.../control_commands.rs` | crate-local, cross-module | types reachable via `$crate`; `vtcode_commons::` is an absolute crate path ✅ |
 | `file_err!` / `ctx_err!` | `vtcode-commons/src/errors.rs` | exported | pure `format!`; shape tests added |
 
 `benchmark!` was an exported but unused macro in `vtcode-core/src/core/performance_profiler.rs`; removed 2026-12-26

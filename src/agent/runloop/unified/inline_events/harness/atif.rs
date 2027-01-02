@@ -46,17 +46,13 @@ impl AtifExporter {
         let (ndjson, metrics, new_steps) = spawn_blocking(move || {
             let new_steps = builder.step_count() as u64;
             let trajectory = builder.finish(None);
-            let metrics = trajectory
-                .final_metrics
-                .as_ref()
-                .map(|final_metrics| {
-                    (
-                        final_metrics.total_prompt_tokens.unwrap_or(0),
-                        final_metrics.total_completion_tokens.unwrap_or(0),
-                        final_metrics.total_cached_tokens.unwrap_or(0),
-                    )
-                })
-                .unwrap_or((0, 0, 0));
+            let metrics = trajectory.final_metrics.as_ref().map_or((0, 0, 0), |final_metrics| {
+                (
+                    final_metrics.total_prompt_tokens.unwrap_or(0),
+                    final_metrics.total_completion_tokens.unwrap_or(0),
+                    final_metrics.total_cached_tokens.unwrap_or(0),
+                )
+            });
             // ATIF v2.0 trajectories NDJSON. Redact secrets at write time,
             // matching the native trajectory logger: builder output copies
             // live event payloads that persistence redaction never sees.

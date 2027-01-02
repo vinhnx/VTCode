@@ -130,12 +130,9 @@ pub fn modal_list_item_lines(
     is_selected: bool,
     shortcut_number: Option<usize>,
 ) -> Vec<Line<'static>> {
-    let item = match list.items.get(item_index) {
-        Some(i) => i,
-        None => {
-            tracing::warn!("modal list item index {item_index} out of bounds");
-            return vec![Line::default()];
-        }
+    let Some(item) = list.items.get(item_index) else {
+        tracing::warn!("modal list item index {item_index} out of bounds");
+        return vec![Line::default()];
     };
     if item.is_divider {
         // Untitled dividers span the list content width so option groups

@@ -76,12 +76,6 @@ impl ResponsesContinuationStore {
             messages,
             continuation,
         );
-        if prepared.clear_stale_chain
-            && let Some(key) = key
-        {
-            self.chains.remove(&key);
-        }
-
         (prepared.messages, prepared.previous_response_id)
     }
 }
@@ -89,7 +83,6 @@ impl ResponsesContinuationStore {
 pub struct PreparedResponsesRequest<'a, M: Clone = Message> {
     pub messages: Cow<'a, [M]>,
     pub previous_response_id: Option<String>,
-    pub clear_stale_chain: bool,
 }
 
 pub fn responses_continuation_key(provider: &str, model: &str) -> Option<(String, String)> {
@@ -109,19 +102,8 @@ pub fn supports_responses_chaining(provider_name: &str, provider_supports_respon
         || provider_name.eq_ignore_ascii_case("gemini")
 }
 
-pub fn records_responses_continuation_state(
-    provider_name: &str,
-    _provider_supports_responses_compaction: bool,
-) -> bool {
+pub fn records_responses_continuation_state(provider_name: &str) -> bool {
     provider_name.eq_ignore_ascii_case("openresponses") || provider_name.eq_ignore_ascii_case("gemini")
-}
-
-/// Compatibility shim for older callers.
-///
-/// Responses continuation now preserves full request history. Use
-/// [`prepare_responses_continuation_request`] to derive request state.
-pub fn uses_incremental_responses_history(_provider_name: &str, _provider_supports_responses_compaction: bool) -> bool {
-    false
 }
 
 pub fn prepare_responses_continuation_request<'a, M>(
@@ -134,14 +116,13 @@ where
     M: Clone + PartialEq,
 {
     if provider_name.eq_ignore_ascii_case("openai") {
-        return prepare_openai_responses_request(messages, continuation);
+        return prepare_openai_responses_request(messages);
     }
 
     if !supports_responses_chaining(provider_name, provider_supports_responses_compaction) {
         return PreparedResponsesRequest {
             messages: Cow::Borrowed(messages),
             previous_response_id: None,
-            clear_stale_chain: false,
         };
     }
 
@@ -149,24 +130,19 @@ where
         return PreparedResponsesRequest {
             messages: Cow::Borrowed(messages),
             previous_response_id: continuation.map(|chain| chain.response_id.clone()),
-            clear_stale_chain: false,
         };
     }
 
-    prepare_openai_responses_request(messages, continuation)
+    prepare_openai_responses_request(messages)
 }
 
-pub fn prepare_openai_responses_request<'a, M>(
-    messages: &'a [M],
-    _continuation: Option<&ResponsesContinuationState<M>>,
-) -> PreparedResponsesRequest<'a, M>
+pub fn prepare_openai_responses_request<'a, M>(messages: &'a [M]) -> PreparedResponsesRequest<'a, M>
 where
     M: Clone,
 {
     PreparedResponsesRequest {
         messages: Cow::Borrowed(messages),
         previous_response_id: None,
-        clear_stale_chain: false,
     }
 }
 
@@ -250,16 +226,16 @@ mod tests {
 
     #[test]
     fn openai_does_not_record_normal_responses_continuation_state() {
-        assert!(!records_responses_continuation_state("openai", true));
-        assert!(!records_responses_continuation_state("OpenAI", false));
+        assert!(!records_responses_continuation_state("openai"));
+        assert!(!records_responses_continuation_state("OpenAI"));
     }
 
     #[test]
     fn provider_specific_responses_chaining_records_continuation_state() {
-        assert!(!records_responses_continuation_state("mycorp", true));
-        assert!(records_responses_continuation_state("gemini", false));
-        assert!(records_responses_continuation_state("openresponses", false));
-        assert!(!records_responses_continuation_state("anthropic", false));
+        assert!(!records_responses_continuation_state("mycorp"));
+        assert!(records_responses_continuation_state("gemini"));
+        assert!(records_responses_continuation_state("openresponses"));
+        assert!(!records_responses_continuation_state("anthropic"));
     }
 
     #[test]
@@ -268,35 +244,21 @@ mod tests {
             Message::user("hello".to_string()),
             Message::user("continue".to_string()),
         ];
-        let prepared = prepare_openai_responses_request(
-            &messages,
-            Some(&ResponsesContinuationState {
-                response_id: "resp_123".to_string(),
-                messages: vec![Message::user("hello".to_string())].into(),
-            }),
-        );
+        let prepared = prepare_openai_responses_request(&messages);
 
         assert_eq!(prepared.previous_response_id, None);
         assert!(matches!(prepared.messages, Cow::Borrowed(_)));
         assert_eq!(prepared.messages.as_ref(), messages.as_slice());
-        assert!(!prepared.clear_stale_chain);
     }
 
     #[test]
     fn prepare_openai_request_ignores_stale_chain_without_retry_recovery() {
         let messages = vec![Message::user("continue".to_string())];
-        let prepared = prepare_openai_responses_request(
-            &messages,
-            Some(&ResponsesContinuationState {
-                response_id: "resp_123".to_string(),
-                messages: vec![Message::user("hello".to_string())].into(),
-            }),
-        );
+        let prepared = prepare_openai_responses_request(&messages);
 
         assert_eq!(prepared.previous_response_id, None);
         assert!(matches!(prepared.messages, Cow::Borrowed(_)));
         assert_eq!(prepared.messages.as_ref(), messages.as_slice());
-        assert!(!prepared.clear_stale_chain);
     }
 
     #[test]
@@ -318,7 +280,6 @@ mod tests {
         assert_eq!(prepared.previous_response_id, None);
         assert!(matches!(prepared.messages, Cow::Borrowed(_)));
         assert_eq!(prepared.messages.as_ref(), messages.as_slice());
-        assert!(!prepared.clear_stale_chain);
     }
 
     #[test]
@@ -340,7 +301,6 @@ mod tests {
         assert_eq!(prepared.previous_response_id, None);
         assert!(matches!(prepared.messages, Cow::Borrowed(_)));
         assert_eq!(prepared.messages.as_ref(), messages.as_slice());
-        assert!(!prepared.clear_stale_chain);
     }
 
     #[test]
@@ -362,7 +322,6 @@ mod tests {
         assert_eq!(prepared.previous_response_id.as_deref(), Some("resp_123"));
         assert!(matches!(prepared.messages, Cow::Borrowed(_)));
         assert_eq!(prepared.messages.as_ref(), messages.as_slice());
-        assert!(!prepared.clear_stale_chain);
     }
 
     #[test]
@@ -381,7 +340,6 @@ mod tests {
         assert_eq!(prepared.previous_response_id, None);
         assert!(matches!(prepared.messages, Cow::Borrowed(_)));
         assert_eq!(prepared.messages.as_ref(), messages.as_slice());
-        assert!(!prepared.clear_stale_chain);
     }
 
     #[test]
@@ -400,6 +358,5 @@ mod tests {
         assert_eq!(prepared.previous_response_id, None);
         assert!(matches!(prepared.messages, Cow::Borrowed(_)));
         assert_eq!(prepared.messages.as_ref(), messages.as_slice());
-        assert!(!prepared.clear_stale_chain);
     }
 }

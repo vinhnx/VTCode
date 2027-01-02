@@ -17,6 +17,6 @@ use crate::config::models::ModelId;
 pub fn make_client(api_key: String, model: ModelId) -> Result<AnyClient, LLMError> {
     let model_id = model.to_string();
     // Use the factory to create the provider, then adapt it to the client trait.
-    let provider = super::factory::create_provider_for_model(&model_id, api_key, None, None)?;
+    let provider = super::factory::create_provider_for_model(&model_id, api_key)?;
     Ok(Box::new(ProviderClientAdapter::new(provider, model_id)))
 }

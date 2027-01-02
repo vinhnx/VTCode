@@ -47,7 +47,7 @@ impl PanicContext {
         Self {
             thread: thread.name().unwrap_or("<unnamed>").to_string(),
             message: panic_message(info.payload()).to_string(),
-            location: info.location().map(location_label).unwrap_or_else(|| "<unknown>".to_string()),
+            location: info.location().map_or_else(|| "<unknown>".to_string(), location_label),
             count: PANIC_COUNT.fetch_add(1, Ordering::Relaxed) + 1,
         }
     }

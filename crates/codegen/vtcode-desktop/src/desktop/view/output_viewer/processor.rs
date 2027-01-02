@@ -84,7 +84,7 @@ pub(super) fn join_pages(pages: &mut Vec<gpui_kit::SharedString>, more: Vec<gpui
 /// a possible metadata marker is present. Parsing the joined input is
 /// necessary because the marker and JSON can cross arbitrary page boundaries.
 pub(super) fn output_pages(chunks: &[gpui_kit::SharedString]) -> Vec<gpui_kit::SharedString> {
-    let raw = chunks.iter().map(|chunk| chunk.as_str()).collect::<String>();
+    let raw = chunks.iter().map(gpui::SharedString::as_str).collect::<String>();
     let human = human_output_text(&raw);
     let mut processor = OutputProcessor::default();
     let mut pages = processor.append(&[human.into()]);
@@ -105,7 +105,7 @@ mod tests {
         join_pages(&mut pages, vec!["b".into(), "c".into(), "d".into()]);
         assert_eq!(pages.len(), 2);
         assert_eq!(pages.first().map(|page| page.len()), Some(VIEWER_PAGE_BYTES));
-        assert_eq!(pages.last().map(|page| page.as_str()), Some("cd"));
+        assert_eq!(pages.last().map(gpui::SharedString::as_str), Some("cd"));
     }
 
     #[test]
@@ -120,7 +120,7 @@ mod tests {
         let pages = output_pages(&chunks);
         assert!(pages.iter().all(|page| page.len() <= VIEWER_PAGE_BYTES));
         assert_eq!(
-            pages.iter().map(|page| page.as_str()).collect::<String>(),
+            pages.iter().map(gpui::SharedString::as_str).collect::<String>(),
             format!("{}界\nkept note\ntrailing red", "x".repeat(VIEWER_PAGE_BYTES - 5))
         );
     }
@@ -138,7 +138,7 @@ mod tests {
         for (chunks, expected) in cases {
             let chunks = chunks.into_iter().map(gpui_kit::SharedString::from).collect::<Vec<_>>();
             let pages = output_pages(&chunks);
-            assert_eq!(pages.iter().map(|page| page.as_str()).collect::<String>(), expected);
+            assert_eq!(pages.iter().map(gpui::SharedString::as_str).collect::<String>(), expected);
         }
     }
     #[test]
@@ -151,8 +151,8 @@ mod tests {
         let next = processor.append(&["1m界\u{1b}[0m".into()]);
         assert_eq!(processor.bytes_seen, first.len() + 4 + "1m界\u{1b}[0m".len());
         assert!(!processor.requires_projection);
-        assert_eq!(pages.iter().map(|page| page.as_str()).collect::<String>(), format!("{first} "));
-        assert_eq!(next.iter().map(|page| page.as_str()).collect::<String>(), "界");
+        assert_eq!(pages.iter().map(gpui::SharedString::as_str).collect::<String>(), format!("{first} "));
+        assert_eq!(next.iter().map(gpui::SharedString::as_str).collect::<String>(), "界");
 
         let mut metadata = OutputProcessor::default();
         let _pages = metadata.append(&["plain\nStruct".into()]);

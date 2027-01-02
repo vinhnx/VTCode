@@ -1,7 +1,7 @@
 use super::*;
 
 fn vec_str(args: &[&str]) -> Vec<String> {
-    args.iter().map(|s| s.to_string()).collect()
+    args.iter().map(ToString::to_string).collect()
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn powershell_option_near_misses_and_non_powershell_programs_stay_distinct() {
 #[test]
 fn git_reset_recoverable_modes_pass_preflight() {
     // Bare reset and --soft/--mixed only move HEAD or the index; the
-    // reflog restores them, matching exec_policy's validate_git_reset.
+    // reflog restores them.
     assert!(!is_dangerous_to_call_with_exec(&vec_str(&["git", "reset"])));
     assert!(!is_dangerous_to_call_with_exec(&vec_str(&["git", "reset", "--soft", "HEAD~1"])));
     assert!(!is_dangerous_to_call_with_exec(&vec_str(&["git", "reset", "--mixed", "HEAD~1"])));
@@ -483,7 +483,7 @@ fn prefix_unwrap_handles_degenerate_commands() {
     ];
     for (input, expected) in cases {
         let command = vec_str(input);
-        let unwrapped = unwrap_command_prefix(&command).map(|rest| rest.to_vec());
+        let unwrapped = unwrap_command_prefix(&command).map(<[String]>::to_vec);
         assert_eq!(unwrapped, expected.map(vec_str), "prefix unwrap of {command:?}");
     }
 }

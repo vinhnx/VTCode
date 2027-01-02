@@ -62,7 +62,7 @@ pub enum ElapsedUnit {
 impl ElapsedUnit {
     /// Locale-neutral symbol used by surfaces without an i18n layer.
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
+    const fn as_str(self) -> &'static str {
         match self {
             Self::Seconds => "s",
             Self::Minutes => "m",
@@ -116,7 +116,7 @@ pub fn format_elapsed_secs(seconds: u64) -> String {
 /// Compact two-tier elapsed label for a millisecond count; sub-second
 /// remainders truncate toward zero, matching [`GoalSnapshot::elapsed_label`].
 #[must_use]
-pub fn format_elapsed_ms(elapsed_ms: u64) -> String {
+fn format_elapsed_ms(elapsed_ms: u64) -> String {
     format_elapsed_secs(elapsed_ms / 1000)
 }
 

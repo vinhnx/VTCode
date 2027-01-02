@@ -17,7 +17,7 @@ fn main() -> anyhow::Result<()> {
 
     std::fs::create_dir_all(&config_dir)?;
     std::fs::write(
-        config_dir.join("settings.toml"),
+        config_dir.join("vtcode.toml"),
         r#"
             [agent]
             provider = "anthropic"
@@ -27,16 +27,10 @@ fn main() -> anyhow::Result<()> {
     )?;
 
     // Wrap the custom workspace paths with a defaults provider so the loader
-    // searches the new directories and uses the desired syntax defaults.
-    let static_paths = StaticWorkspacePaths::new(&workspace_root, &config_dir)
-        .with_cache_dir(config_dir.join("cache"))
-        .with_telemetry_dir(config_dir.join("telemetry"));
+    // searches the new directories.
+    let static_paths = StaticWorkspacePaths::new(&workspace_root, &config_dir);
 
-    let defaults = WorkspacePathsDefaults::new(Arc::new(static_paths))
-        .with_config_file_name("settings.toml")
-        .with_home_paths(Vec::<PathBuf>::new())
-        .with_syntax_theme("tokyonight_night")
-        .with_syntax_languages(vec!["rust".to_string(), "python".to_string(), "typescript".to_string()]);
+    let defaults = WorkspacePathsDefaults::new(Arc::new(static_paths)).with_home_paths(Vec::<PathBuf>::new());
     let defaults: Arc<dyn ConfigDefaultsProvider> = Arc::new(defaults);
 
     // Swap the provider during the configuration load so downstream adopters

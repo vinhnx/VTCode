@@ -11,8 +11,7 @@ pub(super) enum FactsInput<'a> {
 impl FactsInput<'_> {
     fn as_slice(&self) -> &[GroundedFactRecord] {
         match self {
-            FactsInput::Preclassified(facts) => facts,
-            FactsInput::Candidates(facts) => facts,
+            FactsInput::Preclassified(facts) | FactsInput::Candidates(facts) => facts,
         }
     }
 }
@@ -379,7 +378,7 @@ pub(super) fn detect_memory_cleanup_status(files: &PersistentMemoryFiles) -> Res
     })
 }
 
-pub(super) async fn detect_memory_cleanup_status_async(files: &PersistentMemoryFiles) -> Result<MemoryCleanupStatus> {
+async fn detect_memory_cleanup_status_async(files: &PersistentMemoryFiles) -> Result<MemoryCleanupStatus> {
     let files = files.clone();
     tokio::task::spawn_blocking(move || detect_memory_cleanup_status(&files))
         .await
@@ -520,14 +519,14 @@ pub(super) async fn consolidate_memory_files(
     }
     for pending in &pending_files {
         let finalized = finalize_rollout_summary_path(pending.clone());
-        if !tokio::fs::try_exists(&finalized).await.unwrap_or(false) {
-            tokio::fs::rename(pending, &finalized)
-                .await
-                .with_context(|| format!("Failed to finalize rollout summary {}", pending.display()))?;
-        } else {
+        if tokio::fs::try_exists(&finalized).await.unwrap_or(false) {
             tokio::fs::remove_file(pending)
                 .await
                 .with_context(|| format!("Failed to remove {}", pending.display()))?;
+        } else {
+            tokio::fs::rename(pending, &finalized)
+                .await
+                .with_context(|| format!("Failed to finalize rollout summary {}", pending.display()))?;
         }
     }
     Ok(ConsolidationResult { created_files, added_facts })

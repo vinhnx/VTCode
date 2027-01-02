@@ -21,10 +21,8 @@ mod tool_kind;
 
 pub use collaboration::{
     AGENT_DESCRIPTION, ANSWER_SESSION_DESCRIPTION, ASK_SESSION_DESCRIPTION, LIST_SESSIONS_DESCRIPTION,
-    SUBAGENT_REASONING_EFFORT_VALUES, agent_parameters, answer_session_parameters, ask_session_parameters,
-    close_agent_parameters, list_sessions_parameters, request_user_input_description, request_user_input_parameters,
-    resume_agent_parameters, send_input_parameters, spawn_agent_parameters, spawn_background_subprocess_parameters,
-    wait_agent_parameters,
+    agent_parameters, answer_session_parameters, ask_session_parameters, list_sessions_parameters,
+    request_user_input_description, request_user_input_parameters,
 };
 pub use goal::{get_goal_description, get_goal_parameters, update_goal_description, update_goal_parameters};
 pub use json_schema::{AdditionalProperties, JsonSchema, parse_tool_input_schema};
@@ -37,7 +35,6 @@ pub use mcp_tool::{
 pub use output_fields::{MAX_OUTPUT_FIELDS, OUTPUT_FIELDS_FIELD, with_output_fields_parameter};
 pub use responses_api::{FreeformTool, FreeformToolFormat, ResponsesApiTool};
 pub use structured_items::{MESSAGE_USER_MAX_TEXT_CHARS, message_user_parameters, record_decision_parameters};
-pub use tool_kind::{CanonicalToolMeta, TokenBucket, ToolKind, ToolNamespace};
 
 pub const SEMANTIC_ANCHOR_GUIDANCE: &str =
     "Prefer stable semantic @@ anchors such as function, class, method, or impl names.";
@@ -213,45 +210,6 @@ pub fn mcp_parameters() -> Value {
             "name": {"type": "string", "description": "get_tool_details: exact MCP tool name. connect or disconnect: configured MCP server name."}
         },
         "additionalProperties": false
-    })
-}
-
-#[must_use]
-pub fn cron_create_parameters() -> Value {
-    json!({
-        "type": "object",
-        "required": ["prompt"],
-        "additionalProperties": false,
-        "properties": {
-            "prompt": {"type": "string", "description": "Prompt to run when the task fires."},
-            "name": {"type": "string", "description": "Optional short label for the task."},
-            "cron": {"type": "string", "description": "Five-field cron expression for recurring tasks."},
-            "delay_minutes": {"type": "integer", "description": "Fixed recurring interval in minutes."},
-            "run_at": {
-                "type": "string",
-                "description": "One-shot fire time in RFC3339 or local datetime form. Use this instead of `cron` or `delay_minutes` for reminders."
-            }
-        }
-    })
-}
-
-#[must_use]
-pub fn cron_list_parameters() -> Value {
-    json!({
-        "type": "object",
-        "properties": {},
-        "additionalProperties": false
-    })
-}
-
-#[must_use]
-pub fn cron_delete_parameters() -> Value {
-    json!({
-        "type": "object",
-        "required": ["id"],
-        "properties": {
-            "id": {"type": "string", "description": "Session scheduled task id to delete."}
-        }
     })
 }
 

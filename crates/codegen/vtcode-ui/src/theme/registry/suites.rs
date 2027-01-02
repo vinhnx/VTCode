@@ -47,18 +47,13 @@ fn suite_label(suite_id: &str) -> Option<&'static str> {
         GpuiKitThemeSet::ALL
             .iter()
             .find(|set| set.suite_id() == suite_id)
-            .map(|set| set.label())
+            .map(GpuiKitThemeSet::label)
     })
 }
 
 /// Return the logical theme suite identifier for a built-in theme.
 pub fn theme_suite_id(theme_id: &str) -> Option<&'static str> {
     suite_id_for_theme(theme_id)
-}
-
-/// Return the logical theme suite label for a built-in theme.
-pub fn theme_suite_label(theme_id: &str) -> Option<&'static str> {
-    suite_id_for_theme(theme_id).and_then(suite_label)
 }
 
 /// Grouping of the gpui-kit theme variants into selectable theme suites.

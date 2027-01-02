@@ -1,20 +1,6 @@
 use super::*;
+use vtcode_skills::types::SkillVariety;
 
-#[tokio::test]
-async fn test_skill_tool_adapter_exposes_underlying_skill_name() {
-    let manifest = SkillManifest {
-        name: "test-skill".to_string(),
-        description: "Test skill".to_string(),
-        vtcode_native: Some(true),
-        ..Default::default()
-    };
-
-    let skill =
-        Skill::new(manifest, PathBuf::from("/tmp"), "# Instructions".to_string()).expect("failed to create skill");
-
-    let adapter = SkillToolAdapter::new(skill);
-    assert_eq!(adapter.skill().name(), "test-skill");
-}
 #[tokio::test]
 async fn test_skill_tool_adapter_execute() {
     let manifest = SkillManifest {
@@ -27,7 +13,7 @@ async fn test_skill_tool_adapter_execute() {
     let skill =
         Skill::new(manifest, PathBuf::from("/tmp"), "# Test Instructions".to_string()).expect("failed to create skill");
 
-    let adapter = SkillToolAdapter::new(skill);
+    let adapter = SkillToolAdapter::new(skill, None);
     let args = serde_json::json!({"test": "value"});
     let result = adapter.execute(args).await;
 
@@ -49,7 +35,7 @@ async fn test_fork_skill_adapter_uses_fork_executor() {
     let skill =
         Skill::new(manifest, PathBuf::from("/tmp"), "# Test Instructions".to_string()).expect("failed to create skill");
 
-    let adapter = SkillToolAdapter::with_fork_executor(skill, Arc::new(FakeForkExecutor));
+    let adapter = SkillToolAdapter::new(skill, Some(Arc::new(FakeForkExecutor)));
     let args = serde_json::json!({"task": "value"});
     let result = adapter.execute(args.clone()).await.expect("fork execution");
 
@@ -484,9 +470,9 @@ async fn skill_executor_forces_final_synthesis_after_max_iterations() {
 
 #[tokio::test]
 async fn test_skill_adapter_records_success_and_failure_executions() {
-    let collector = Arc::new(MetricsCollector::new());
-    collector.record_skill_created("test-skill".to_string(), "agent_skill".to_string());
-    collector.record_skill_created("fork-skill".to_string(), "agent_skill".to_string());
+    let usage_log = Arc::new(SkillUsageLog::default());
+    usage_log.record_activated("test-skill", SkillVariety::AgentSkill);
+    usage_log.record_activated("fork-skill", SkillVariety::AgentSkill);
 
     let manifest = SkillManifest {
         name: "test-skill".to_string(),
@@ -495,7 +481,7 @@ async fn test_skill_adapter_records_success_and_failure_executions() {
         ..Default::default()
     };
     let skill = Skill::new(manifest, PathBuf::from("/tmp"), "# Test Instructions".to_string()).expect("skill");
-    let adapter = SkillToolAdapter::new(skill).with_metrics(Arc::clone(&collector));
+    let adapter = SkillToolAdapter::new(skill, None).with_usage_log(Arc::clone(&usage_log));
     adapter.execute(json!({})).await.expect("in-LM execution succeeds");
 
     let fork_manifest = SkillManifest {
@@ -505,16 +491,15 @@ async fn test_skill_adapter_records_success_and_failure_executions() {
         ..Default::default()
     };
     let fork_skill = Skill::new(fork_manifest, PathBuf::from("/tmp"), "# Fork".to_string()).expect("fork skill");
-    let fork_adapter = SkillToolAdapter::new(fork_skill).with_metrics(Arc::clone(&collector));
+    let fork_adapter = SkillToolAdapter::new(fork_skill, None).with_usage_log(Arc::clone(&usage_log));
     assert!(fork_adapter.execute(json!({})).await.is_err(), "fork skill without an executor must fail");
 
-    let snapshot = collector.get_skill_metrics();
-    let success = snapshot.skill_stats.get("test-skill").expect("success stats");
-    assert_eq!(success.execution_count, 1);
-    assert_eq!(success.success_count, 1);
-    let failure = snapshot.skill_stats.get("fork-skill").expect("failure stats");
-    assert_eq!(failure.execution_count, 1);
-    assert_eq!(failure.success_count, 0);
+    let success = usage_log.usage("test-skill").expect("success stats");
+    assert_eq!(success.runs, 1);
+    assert_eq!(success.successes, 1);
+    let failure = usage_log.usage("fork-skill").expect("failure stats");
+    assert_eq!(failure.runs, 1);
+    assert_eq!(failure.successes, 0);
 }
 
 #[tokio::test]
@@ -527,7 +512,7 @@ async fn test_skill_adapter_without_metrics_runs_unrecorded() {
     };
     let skill = Skill::new(manifest, PathBuf::from("/tmp"), "# Test Instructions".to_string()).expect("skill");
 
-    let adapter = SkillToolAdapter::new(skill);
+    let adapter = SkillToolAdapter::new(skill, None);
     let result = adapter.execute(json!({})).await.expect("unmetered execution succeeds");
     assert_eq!(result["skill_name"], "test-skill");
 }

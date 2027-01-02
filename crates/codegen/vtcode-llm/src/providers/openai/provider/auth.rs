@@ -4,7 +4,7 @@
 use super::*;
 
 impl OpenAIProvider {
-    pub(super) fn auth_retryable_status(status: StatusCode) -> bool {
+    fn auth_retryable_status(status: StatusCode) -> bool {
         matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
     }
 
@@ -12,7 +12,7 @@ impl OpenAIProvider {
         format!("vtcode-{}", Uuid::new_v4())
     }
 
-    pub(super) fn format_network_error(&self, error: impl std::fmt::Display) -> provider::LLMError {
+    fn format_network_error(&self, error: impl std::fmt::Display) -> provider::LLMError {
         let label = self.provider_display_override.as_deref().unwrap_or("OpenAI");
         provider::LLMError::Network {
             message: error_display::format_llm_error(label, &format!("Network error: {error}")),
@@ -20,7 +20,7 @@ impl OpenAIProvider {
         }
     }
 
-    pub(super) fn format_auth_error(&self, error: impl std::fmt::Display) -> provider::LLMError {
+    fn format_auth_error(&self, error: impl std::fmt::Display) -> provider::LLMError {
         let label = self.provider_display_override.as_deref().unwrap_or("OpenAI");
         provider::LLMError::Authentication {
             message: error_display::format_llm_error(label, &format!("Authentication error: {error}")),
@@ -35,18 +35,18 @@ impl OpenAIProvider {
         }
     }
 
-    pub(super) async fn current_request_auth(&self) -> Result<OpenAIRequestAuth, provider::LLMError> {
+    async fn current_request_auth(&self) -> Result<OpenAIRequestAuth, provider::LLMError> {
         Ok(OpenAIRequestAuth::bearer_token(self.current_api_key().await?))
     }
 
-    pub(super) async fn refresh_api_key_for_retry(&self) -> Result<String, provider::LLMError> {
+    async fn refresh_api_key_for_retry(&self) -> Result<String, provider::LLMError> {
         match &self.custom_provider_auth {
             Some(handle) => handle.force_refresh().await.map_err(|e| self.format_auth_error(e)),
             None => Ok(self.api_key.to_string()),
         }
     }
 
-    pub(super) async fn refresh_request_auth_for_retry(&self) -> Result<OpenAIRequestAuth, provider::LLMError> {
+    async fn refresh_request_auth_for_retry(&self) -> Result<OpenAIRequestAuth, provider::LLMError> {
         Ok(OpenAIRequestAuth::bearer_token(self.refresh_api_key_for_retry().await?))
     }
 

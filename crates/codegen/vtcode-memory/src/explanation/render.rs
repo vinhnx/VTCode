@@ -249,11 +249,6 @@ pub fn render_diagram(model: &ExplanationModel, width: usize) -> String {
     wrapped
 }
 
-/// Self-contained offline report; evidence is embedded and all text is escaped.
-pub fn render_html(model: &ExplanationModel, evidence: &[EvidencePage]) -> String {
-    render_html_with_workspace(model, evidence, None)
-}
-
 /// Offline report with separately captured, unattributed current workspace state.
 pub fn render_html_with_workspace(
     model: &ExplanationModel,

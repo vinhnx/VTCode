@@ -47,11 +47,11 @@ impl ZedAgent {
         }
     }
 
-    pub(super) fn tool_choice(&self, tools_available: bool) -> Option<ToolChoice> {
+    pub(super) fn tool_choice(&self, tools_available: bool) -> ToolChoice {
         if tools_available {
-            Some(ToolChoice::auto())
+            ToolChoice::auto()
         } else {
-            Some(ToolChoice::none())
+            ToolChoice::none()
         }
     }
 

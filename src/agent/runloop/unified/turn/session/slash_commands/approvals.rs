@@ -12,41 +12,41 @@ use anyhow::Result;
 use vtcode_core::tool_policy::{ApprovalCacheKind, epoch_secs_now};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use crate::agent::runloop::slash_commands::ApprovalsCommandAction;
 
 pub(crate) async fn handle_manage_approvals(
-    ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     action: ApprovalsCommandAction,
 ) -> Result<SlashCommandControl> {
     match action {
         ApprovalsCommandAction::List => {
             // Merge disk state first: another running session may have
             // recorded patterns this process has not refreshed yet.
-            ctx.approval_recorder.reload().await;
-            let entries = ctx.tool_registry.approval_cache_entries().await;
-            let patterns = ctx.approval_recorder.list_patterns().await;
+            s.execution.approval_recorder.reload().await;
+            let entries = s.tool_registry.approval_cache_entries().await;
+            let patterns = s.execution.approval_recorder.list_patterns().await;
             if entries.is_empty() && patterns.is_empty() {
-                ctx.renderer.line(
+                s.renderer.line(
                     MessageStyle::Info,
                     "No remembered approvals. Protected actions ask first until you approve a pattern.",
                 )?;
                 return Ok(SlashCommandControl::Continue);
             }
             let now = epoch_secs_now();
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 "Remembered approvals (prompts they skip are not asked again until they expire or you clear them):",
             )?;
             for entry in &entries {
-                ctx.renderer.line(
+                s.renderer.line(
                     MessageStyle::Info,
                     &format!("  {}: {} ({})", kind_label(entry.kind), entry.key, age_label(entry.recorded_at, now)),
                 )?;
             }
             for (key, pattern) in &patterns {
                 let label = pattern.display_name(key);
-                ctx.renderer.line(
+                s.renderer.line(
                     MessageStyle::Info,
                     &format!(
                         "  pattern: {label} — {} approvals ({:.0}%), last {}",
@@ -56,25 +56,25 @@ pub(crate) async fn handle_manage_approvals(
                     ),
                 )?;
             }
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "Run /approvals clear to forget all of the above.")?;
             Ok(SlashCommandControl::Continue)
         }
         ApprovalsCommandAction::Clear => {
-            ctx.approval_recorder.reload().await;
-            let entries = ctx.tool_registry.approval_cache_entries().await;
-            let patterns = ctx.approval_recorder.list_patterns().await;
-            if let Err(err) = ctx.tool_registry.clear_approval_cache().await {
-                ctx.renderer
+            s.execution.approval_recorder.reload().await;
+            let entries = s.tool_registry.approval_cache_entries().await;
+            let patterns = s.execution.approval_recorder.list_patterns().await;
+            if let Err(err) = s.tool_registry.clear_approval_cache().await {
+                s.renderer
                     .line(MessageStyle::Error, &format!("Couldn't clear remembered approvals: {err}"))?;
                 return Ok(SlashCommandControl::Continue);
             }
-            if let Err(err) = ctx.approval_recorder.clear_patterns().await {
-                ctx.renderer
+            if let Err(err) = s.execution.approval_recorder.clear_patterns().await {
+                s.renderer
                     .line(MessageStyle::Error, &format!("Couldn't clear learned approval patterns: {err}"))?;
                 return Ok(SlashCommandControl::Continue);
             }
-            ctx.renderer.line(
+            s.renderer.line(
                 MessageStyle::Info,
                 &format!(
                     "Cleared {} remembered approvals and {} learned patterns. Matching prompts will ask again.",

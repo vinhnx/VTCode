@@ -49,11 +49,11 @@ use vtcode_webmcp::runtime::{
 use vtcode_webmcp::{FileChange, FilesystemWorkspace};
 
 use crate::agent::agents::{ResumeSession, load_resume_session};
-use crate::agent::runloop::unified::QueuedInput;
 use crate::agent::runloop::unified::stop_requests::StopHandleSlot;
 use crate::agent::runloop::unified::turn::run_single_agent_loop_unified_with_host;
 use crate::agent::runloop::unified::webmcp::{WebmcpListener, browser_workspace, configured_origins};
 use crate::startup::StartupContext;
+use vtcode_ui::tui::queue::QueuedInput;
 
 mod cancel;
 #[cfg(test)]
@@ -246,7 +246,7 @@ struct ServiceContext {
 pub(crate) async fn handle_desktop_server_command(startup: &StartupContext) -> Result<()> {
     // The desktop frontend maps interaction and turn events to its own in-app
     // toasts and OS banners. Other backend notifications remain enabled.
-    vtcode_core::notifications::set_global_frontend_notification_ownership(true);
+    vtcode_core::notifications::set_global_frontend_notification_ownership();
     let workspace = vtcode_commons::paths::canonicalize(&startup.workspace)
         .with_context(|| format!("failed to resolve workspace {}", startup.workspace.display()))?;
     let (notifications, mut notification_rx) = mpsc::channel(protocol::DEFAULT_QUEUE_CAPACITY);
@@ -380,12 +380,9 @@ async fn process_frame<W>(
 where
     W: AsyncWrite + Unpin,
 {
-    let value = match serde_json::from_slice::<Value>(frame) {
-        Ok(value) => value,
-        Err(_) => {
-            protocol::write_frame(stdout, &protocol::error_response(None, -32700, "invalid JSON-RPC message")).await?;
-            return Ok(true);
-        }
+    let Ok(value) = serde_json::from_slice::<Value>(frame) else {
+        protocol::write_frame(stdout, &protocol::error_response(None, -32700, "invalid JSON-RPC message")).await?;
+        return Ok(true);
     };
 
     let Some(raw_id) = value.get("id") else {
@@ -558,18 +555,17 @@ async fn pair_webmcp(
     let allowed_origins = configured_origins(settings, origin)?;
 
     let mut bridge_slot = context.webmcp.lock().await;
-    let bridge = match bridge_slot.as_ref() {
-        Some(bridge) => bridge,
-        None => {
-            let adapter = DesktopWebmcpRuntime {
-                workspace: browser_workspace(&context.workspace).await?,
-                state: std::sync::Arc::clone(&context.state),
-                notifications: context.notifications.clone(),
-            };
-            let bridge = WebmcpListener::start(adapter, settings, allowed_origins).await?;
-            context.state.lock().await.webmcp_event_hub = Some(bridge.event_hub());
-            bridge_slot.insert(bridge)
-        }
+    let bridge = if let Some(bridge) = bridge_slot.as_ref() {
+        bridge
+    } else {
+        let adapter = DesktopWebmcpRuntime {
+            workspace: browser_workspace(&context.workspace).await?,
+            state: std::sync::Arc::clone(&context.state),
+            notifications: context.notifications.clone(),
+        };
+        let bridge = WebmcpListener::start(adapter, settings, allowed_origins).await?;
+        context.state.lock().await.webmcp_event_hub = Some(bridge.event_hub());
+        bridge_slot.insert(bridge)
     };
     let pairing = bridge.pair(origin, params.replace)?;
     Ok(protocol::WebmcpPairResult {

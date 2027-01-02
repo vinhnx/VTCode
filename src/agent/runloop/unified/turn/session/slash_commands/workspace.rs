@@ -11,12 +11,11 @@ use vtcode_core::subagents::SpawnAgentRequest;
 use vtcode_core::subagents::SubagentStatusEntry;
 use vtcode_core::{llm::provider::Message, persistent_memory::scaffold_persistent_memory};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
-use vtcode_ui::tui::app::{InlineListItem, InlineListSelection, WizardModalMode, WizardStep};
+use vtcode_ui::tui::app::{Freeform, InlineListItem, InlineListSelection, WizardStep};
 
 use crate::agent::runloop::unified::turn::workspace::{bootstrap_config_files, build_workspace_index};
-use crate::agent::runloop::unified::wizard_modal::{WizardModalOutcome, show_wizard_modal_and_wait};
 
-use super::{SlashCommandContext, SlashCommandControl, ui};
+use super::{Session, SlashCommandControl, ui};
 
 const OVERWRITE_PROMPT_ID: &str = "overwrite_agents";
 const INIT_GROUNDING_TIMEOUT_MS: u64 = 120_000;
@@ -45,31 +44,27 @@ Requirements:
 - Use null for anything that is not well supported by the repository.
 - The reply is parsed as JSON, so include no explanations, markdown fences, or extra keys."#;
 
-pub(crate) async fn handle_initialize_workspace(
-    ctx: SlashCommandContext<'_>,
-    force: bool,
-) -> Result<SlashCommandControl> {
-    let mut ctx = ctx;
-    let workspace_path = ctx.config.workspace.clone();
+pub(crate) async fn handle_initialize_workspace(s: &mut Session<'_>, force: bool) -> Result<SlashCommandControl> {
+    let workspace_path = s.config.workspace.clone();
     let workspace_label = workspace_path.display().to_string();
 
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Info, &format!("Initializing VT Code configuration in {workspace_label}..."))?;
 
     let created_files = match bootstrap_config_files(workspace_path.clone(), force).await {
         Ok(files) => files,
         Err(err) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, &format!("Failed to initialize configuration: {err}"))?;
             return Ok(SlashCommandControl::Continue);
         }
     };
 
     if created_files.is_empty() {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, "Existing configuration detected; no files were changed.")?;
     } else {
-        ctx.renderer.line(
+        s.renderer.line(
             MessageStyle::Info,
             &format!(
                 "Created {}: {}",
@@ -81,49 +76,45 @@ pub(crate) async fn handle_initialize_workspace(
 
     match prepare_guided_init(workspace_path.as_path(), force) {
         Ok(plan) => {
-            let plan = match maybe_ground_project_context(&mut ctx).await {
+            let plan = match maybe_ground_project_context(s).await {
                 Ok(Some(grounding)) => plan.with_grounding(grounding),
                 Ok(None) => plan,
                 Err(err) => {
-                    ctx.renderer
+                    s.renderer
                         .line(MessageStyle::Info, &format!("Skipped VT Code explorer grounding for `/init`: {err}"))?;
                     plan
                 }
             };
-            run_guided_agents_generation(&mut ctx, &plan).await?;
+            run_guided_agents_generation(s, &plan).await?;
         }
         Err(err) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, &format!("Failed to analyze workspace for AGENTS.md: {err}"))?;
         }
     }
 
-    let persistent_memory_config = ctx
-        .vt_cfg
-        .as_ref()
-        .map(|cfg| cfg.agent.persistent_memory.clone())
-        .unwrap_or_default();
+    let persistent_memory_config = s.vt_cfg.as_ref().map_or_default(|cfg| cfg.agent.persistent_memory.clone());
     match scaffold_persistent_memory(&persistent_memory_config, workspace_path.as_path()).await {
         Ok(Some(status)) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, &format!("Persistent memory: {}", status.directory.display()))?;
         }
         Ok(None) => {}
         Err(err) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, &format!("Failed to scaffold persistent memory: {err}"))?;
         }
     }
 
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Info, "Indexing workspace context (this may take a moment)...")?;
     match build_workspace_index(workspace_path).await {
         Ok(()) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, "Workspace indexing complete. Stored under .vtcode/index.")?;
         }
         Err(err) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, &format!("Failed to index workspace: {err}"))?;
         }
     }
@@ -131,15 +122,15 @@ pub(crate) async fn handle_initialize_workspace(
     Ok(SlashCommandControl::Continue)
 }
 
-async fn maybe_ground_project_context(ctx: &mut SlashCommandContext<'_>) -> Result<Option<GuidedInitGrounding>> {
-    let Some(controller) = ctx.tool_registry.subagent_controller() else {
+async fn maybe_ground_project_context(s: &mut Session<'_>) -> Result<Option<GuidedInitGrounding>> {
+    let Some(controller) = s.tool_registry.subagent_controller() else {
         return Ok(None);
     };
 
-    ctx.renderer
+    s.renderer
         .line(MessageStyle::Info, "Grounding project context with VT Code explorer subagent...")?;
     let Some(spec) = build_init_grounding_subagent_spec(controller.effective_specs().await.as_slice()) else {
-        ctx.renderer.line(
+        s.renderer.line(
             MessageStyle::Info,
             "VT Code explorer grounding unavailable: no read-only explorer subagent definition found.",
         )?;
@@ -159,20 +150,20 @@ async fn maybe_ground_project_context(ctx: &mut SlashCommandContext<'_>) -> Resu
     let spawned = match spawned {
         Ok(spawned) => spawned,
         Err(err) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, &format!("VT Code explorer grounding unavailable: {err}"))?;
             return Ok(None);
         }
     };
 
-    let grounding = wait_for_init_grounding(ctx, &controller, &spawned).await;
+    let grounding = wait_for_init_grounding(s, &controller, &spawned).await;
     let _ = controller.close(&spawned.id).await;
     let grounding = grounding.with_context(|| format!("grounding subagent {}", spawned.id))?;
     Ok(grounding)
 }
 
 async fn wait_for_init_grounding(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     controller: &std::sync::Arc<vtcode_core::subagents::SubagentController>,
     spawned: &SubagentStatusEntry,
 ) -> Result<Option<GuidedInitGrounding>> {
@@ -180,7 +171,7 @@ async fn wait_for_init_grounding(
         .wait(std::slice::from_ref(&spawned.id), Some(INIT_GROUNDING_TIMEOUT_MS))
         .await?
     else {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, "VT Code explorer grounding timed out; continuing with repository heuristics.")?;
         return Ok(None);
     };
@@ -192,13 +183,13 @@ async fn wait_for_init_grounding(
         None => parse_grounding_from_snapshot(controller, &spawned.id).await,
     };
     if let Some(grounding) = grounding {
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, "VT Code explorer grounding added repo context to `/init` suggestions.")?;
         return Ok(Some(grounding));
     }
 
     let status_message = status.error.as_deref().unwrap_or_else(|| status.status.as_str());
-    ctx.renderer.line(
+    s.renderer.line(
         MessageStyle::Info,
         &format!("VT Code explorer grounding finished without usable structured output ({status_message})."),
     )?;
@@ -319,25 +310,22 @@ fn extract_first_json_block(text: &str) -> Option<&str> {
     None
 }
 
-async fn run_guided_agents_generation(ctx: &mut SlashCommandContext<'_>, plan: &GuidedInitPlan) -> Result<()> {
+async fn run_guided_agents_generation(s: &mut Session<'_>, plan: &GuidedInitPlan) -> Result<()> {
     let should_write = match plan.overwrite_state {
         GuidedInitOverwriteState::Skip | GuidedInitOverwriteState::Force => true,
-        GuidedInitOverwriteState::Confirm => {
-            if !can_use_inline_wizard(ctx, "confirming AGENTS.md overwrite")? {
-                ctx.renderer.line(
-                    MessageStyle::Info,
-                    "AGENTS.md already exists. Re-run `/init --force` to overwrite without an interactive confirmation.",
-                )?;
-                false
-            } else {
-                match prompt_overwrite_confirmation(ctx, &plan.path).await? {
-                    Some(result) => result,
-                    None => {
-                        ctx.renderer.line(MessageStyle::Info, "AGENTS.md generation cancelled.")?;
-                        false
-                    }
-                }
+        GuidedInitOverwriteState::Confirm if can_use_inline_wizard(s, "confirming AGENTS.md overwrite")? => {
+            let answer = prompt_overwrite_confirmation(s, &plan.path).await?;
+            if answer.is_none() {
+                s.renderer.line(MessageStyle::Info, "AGENTS.md generation cancelled.")?;
             }
+            answer.unwrap_or(false)
+        }
+        GuidedInitOverwriteState::Confirm => {
+            s.renderer.line(
+                MessageStyle::Info,
+                "AGENTS.md already exists. Re-run `/init --force` to overwrite without an interactive confirmation.",
+            )?;
+            false
         }
     };
 
@@ -347,16 +335,15 @@ async fn run_guided_agents_generation(ctx: &mut SlashCommandContext<'_>, plan: &
 
     let answers = if plan.questions.is_empty() {
         GuidedInitAnswers::default()
-    } else if can_use_inline_wizard(ctx, "answering guided `/init` questions")? {
-        match prompt_guided_answers(ctx, &plan.questions).await? {
-            Some(answers) => answers,
-            None => {
-                ctx.renderer.line(MessageStyle::Info, "AGENTS.md generation cancelled.")?;
-                return Ok(());
-            }
+    } else if can_use_inline_wizard(s, "answering guided `/init` questions")? {
+        if let Some(answers) = prompt_guided_answers(s, &plan.questions).await? {
+            answers
+        } else {
+            s.renderer.line(MessageStyle::Info, "AGENTS.md generation cancelled.")?;
+            return Ok(());
         }
     } else {
-        ctx.renderer.line(
+        s.renderer.line(
             MessageStyle::Info,
             "Guided `/init` questions require inline UI. Using inferred defaults for AGENTS.md.",
         )?;
@@ -366,13 +353,13 @@ async fn run_guided_agents_generation(ctx: &mut SlashCommandContext<'_>, plan: &
     let content = render_agents_md(plan, &answers)?;
     let overwrite_existing =
         matches!(plan.overwrite_state, GuidedInitOverwriteState::Confirm | GuidedInitOverwriteState::Force);
-    match write_agents_file(ctx.config.workspace.as_path(), &content, overwrite_existing) {
+    match write_agents_file(s.config.workspace.as_path(), &content, overwrite_existing) {
         Ok(report) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Info, &format!("AGENTS.md: {}", report.path.display()))?;
         }
         Err(err) => {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Error, &format!("Failed to scaffold AGENTS.md: {err}"))?;
         }
     }
@@ -380,19 +367,12 @@ async fn run_guided_agents_generation(ctx: &mut SlashCommandContext<'_>, plan: &
     Ok(())
 }
 
-fn can_use_inline_wizard(ctx: &mut SlashCommandContext<'_>, activity: &str) -> Result<bool> {
-    if !ctx.renderer.supports_inline_ui() {
-        return Ok(false);
-    }
-    ui::ensure_selection_ui_available(ctx, activity)
+fn can_use_inline_wizard(s: &mut Session<'_>, activity: &str) -> Result<bool> {
+    ui::ensure_selection_ui_available(s, activity)
 }
 
-async fn prompt_overwrite_confirmation(
-    ctx: &mut SlashCommandContext<'_>,
-    path: &std::path::Path,
-) -> Result<Option<bool>> {
+async fn prompt_overwrite_confirmation(s: &mut Session<'_>, path: &std::path::Path) -> Result<Option<bool>> {
     let step = WizardStep {
-        multi_select: false,
         title: "Overwrite".to_string(),
         question: format!("AGENTS.md already exists at {}. Overwrite it?", path.display()),
         items: vec![
@@ -417,30 +397,13 @@ async fn prompt_overwrite_confirmation(
             )
             .with_search_value("keep skip no".to_string()),
         ],
-        completed: false,
-        answer: None,
-        allow_freeform: false,
-        freeform_label: None,
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
+        ..WizardStep::default()
     };
 
-    let outcome = show_wizard_modal_and_wait(
-        ctx.handle,
-        ctx.session,
-        "AGENTS.md".to_string(),
-        vec![step],
-        0,
-        None,
-        WizardModalMode::MultiStep,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
-    )
-    .await?;
+    let outcome = s.ask("AGENTS.md", vec![step]).await?;
 
     Ok(match outcome {
-        WizardModalOutcome::Submitted(selections) => selections.into_iter().find_map(|selection| match selection {
+        Some(selections) => selections.into_iter().find_map(|selection| match selection {
             InlineListSelection::RequestUserInputAnswer { question_id, selected, .. }
                 if question_id == OVERWRITE_PROMPT_ID =>
             {
@@ -448,31 +411,20 @@ async fn prompt_overwrite_confirmation(
             }
             _ => None,
         }),
-        WizardModalOutcome::Cancelled { .. } => None,
+        None => None,
     })
 }
 
 async fn prompt_guided_answers(
-    ctx: &mut SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     questions: &[GuidedInitQuestion],
 ) -> Result<Option<GuidedInitAnswers>> {
     let steps = questions.iter().map(build_question_step).collect::<Vec<_>>();
 
-    let outcome = show_wizard_modal_and_wait(
-        ctx.handle,
-        ctx.session,
-        "Guided /init".to_string(),
-        steps,
-        0,
-        None,
-        WizardModalMode::MultiStep,
-        ctx.ctrl_c_state,
-        ctx.ctrl_c_notify,
-    )
-    .await?;
+    let outcome = s.ask("Guided /init", steps).await?;
 
     Ok(match outcome {
-        WizardModalOutcome::Submitted(selections) => {
+        Some(selections) => {
             let mut answers = GuidedInitAnswers::default();
             for selection in selections {
                 if let Some(answer) = selection_to_answer(selection) {
@@ -481,7 +433,7 @@ async fn prompt_guided_answers(
             }
             Some(answers)
         }
-        WizardModalOutcome::Cancelled { .. } => None,
+        None => None,
     })
 }
 
@@ -493,8 +445,6 @@ fn build_question_step(question: &GuidedInitQuestion) -> WizardStep {
         .map(|(index, option)| InlineListItem {
             title: format!("{}. {}{}", index + 1, option.label, if option.recommended { " (Recommended)" } else { "" }),
             subtitle: Some(option.description.clone()),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::RequestUserInputAnswer {
                 question_id: question.key.as_str().to_string(),
                 selected: vec![option.value.clone()],
@@ -509,8 +459,6 @@ fn build_question_step(question: &GuidedInitQuestion) -> WizardStep {
         items.push(InlineListItem {
             title: format!("{}. Custom", items.len() + 1),
             subtitle: Some("Type a custom answer inline, then press Enter.".to_string()),
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::RequestUserInputAnswer {
                 question_id: question.key.as_str().to_string(),
                 selected: vec![],
@@ -522,17 +470,16 @@ fn build_question_step(question: &GuidedInitQuestion) -> WizardStep {
     }
 
     WizardStep {
-        multi_select: false,
         title: question.header.clone(),
         question: question.prompt.clone(),
         items,
-        completed: false,
-        answer: None,
-        allow_freeform: question.allow_custom,
-        freeform_label: question.allow_custom.then(|| question.key.custom_label().to_string()),
-        freeform_placeholder: question.allow_custom.then(|| question.key.custom_placeholder().to_string()),
-        mask_input: false,
-        freeform_default: None,
+
+        freeform: question.allow_custom.then(|| Freeform {
+            label: Some(question.key.custom_label().to_string()),
+            placeholder: Some(question.key.custom_placeholder().to_string()),
+            ..Freeform::default()
+        }),
+        ..WizardStep::default()
     }
 }
 
@@ -576,20 +523,15 @@ mod tests {
             reasoning_effort: Some(vtcode_config::ReasoningEffortLevel::Medium),
             permissions: AgentPermissionsConfig::new(PermissionDefault::Deny),
             skills: vec!["repo-skill".to_string()],
-            mcp_servers: Vec::new(),
-            hooks: None,
             background: true,
             mode: vtcode_config::AgentMode::Subagent,
             max_turns: Some(9),
             nickname_candidates: vec!["repo".to_string()],
             initial_prompt: Some("ignored".to_string()),
-            memory: None,
-            isolation: None,
             aliases: vec!["explore".to_string()],
             source: SubagentSource::ProjectVtcode,
-            file_path: None,
             warnings: vec!["warning".to_string()],
-            tool_policy_overrides: std::collections::BTreeMap::new(),
+            ..Default::default()
         }])
         .expect("init grounding spec");
 

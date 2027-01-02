@@ -46,8 +46,7 @@ pub(super) fn startup_timeout() -> Duration {
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
         .filter(|seconds| *seconds > 0)
-        .map(Duration::from_secs)
-        .unwrap_or_else(|| Duration::from_secs(DEFAULT_STARTUP_TIMEOUT_SECONDS))
+        .map_or_else(|| Duration::from_secs(DEFAULT_STARTUP_TIMEOUT_SECONDS), Duration::from_secs)
 }
 
 pub(super) fn host_port(base_url: &str) -> Result<u16> {

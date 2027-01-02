@@ -54,7 +54,7 @@ impl SelectionStyles {
 /// `try_layout::<N>` is const-generic on the constraint count: mismatched N
 /// always errors and would leave the picker blank. Keep 3- and 4-row paths
 /// separate (search-off vs search-on).
-pub(super) fn selection_layout(area: Rect, search_enabled: bool, instruction_height: u16) -> (Rect, Rect, Rect, Rect) {
+fn selection_layout(area: Rect, search_enabled: bool, instruction_height: u16) -> (Rect, Rect, Rect, Rect) {
     let footer_height: u16 = 4;
     if search_enabled {
         let [instructions_area, search_area, list_area, footer_area] = area
@@ -218,7 +218,7 @@ pub(super) fn draw_selection_ui(
 }
 
 /// Shared haystack for one entry: title + description + keywords.
-pub(super) fn entry_haystack(entry: &SelectionEntry) -> String {
+fn entry_haystack(entry: &SelectionEntry) -> String {
     use crate::tui::ui::search::SearchCandidate;
     let keywords = entry.keywords.join(" ");
     SearchCandidate::new(entry.title.as_str())
@@ -228,8 +228,8 @@ pub(super) fn entry_haystack(entry: &SelectionEntry) -> String {
 }
 
 /// Filter entries with the shared list search filter.
-pub(super) fn filter_entries(entries: &[SelectionEntry], query: &str, fuzzy: bool) -> Vec<usize> {
-    let mut filter = ListSearchFilter::new(query, fuzzy);
+pub(super) fn filter_entries(entries: &[SelectionEntry], query: &str) -> Vec<usize> {
+    let mut filter = ListSearchFilter::new(query, true);
     let haystacks: Vec<String> = entries.iter().map(entry_haystack).collect();
     filter.filter_haystacks(&haystacks)
 }

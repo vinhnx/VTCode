@@ -141,8 +141,9 @@ pub(crate) fn emit_tool_completion_for_status(
             ToolResultFacts::from_value(output).exit_code_i32(),
             tool_output_payload_from_value(output),
         ),
-        ToolExecutionStatus::Failure { error } => (ToolCallStatus::Failed, None, tool_error_output_payload(error)),
-        ToolExecutionStatus::Timeout { error } => (ToolCallStatus::Failed, None, tool_error_output_payload(error)),
+        ToolExecutionStatus::Failure { error } | ToolExecutionStatus::Timeout { error } => {
+            (ToolCallStatus::Failed, None, tool_error_output_payload(error))
+        }
         ToolExecutionStatus::Cancelled => (
             ToolCallStatus::Failed,
             None,

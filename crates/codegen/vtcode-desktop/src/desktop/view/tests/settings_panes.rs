@@ -14,10 +14,7 @@ fn open_config_panes(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Deskto
                         config_page_setting("agent.default_model", json!("model-a"), "Model & Provider"),
                         config_page_setting("tools.auto_approve", json!(true), "Tools"),
                     ],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.config_page.config_page_open = true;
             view.open_settings(window, cx);
@@ -405,10 +402,7 @@ fn computer_use_tab_reflects_snapshot_and_writes_on_toggle(cx: &mut TestAppConte
                         config_page_setting("computer_use.max_actions_per_turn", json!(50), "Computer Use"),
                         config_page_setting("computer_use.turn_timeout_secs", json!(300), "Computer Use"),
                     ],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.open_settings(window, cx);
         });
@@ -455,10 +449,7 @@ fn computer_use_configure_lands_on_the_browser_target_setting(cx: &mut TestAppCo
                         config_page_setting("computer_use.enabled", json!(false), "Computer Use"),
                         config_page_setting("computer_use.browser_build", json!("/tmp/fixture-build"), "Computer Use"),
                     ],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.open_settings(window, cx);
         });
@@ -501,10 +492,7 @@ fn computer_use_snapshot_with_review(
             config_page_setting("computer_use.enabled", json!(enabled), "Computer Use"),
             config_page_setting("computer_use.decisions_review", json!(decisions), "Computer Use"),
         ],
-        target_versions: Vec::new(),
-        omitted_sensitive: 0,
-        omitted_large: 0,
-        omitted_limit: 0,
+        ..Default::default()
     })
 }
 

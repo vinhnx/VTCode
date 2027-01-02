@@ -20,11 +20,11 @@ async fn planning_recovery_displayed_retry_reaches_provider_and_persists_plan_be
     let mut modal = RecoveryModalFixture::new();
     let popup = modal.answer_displayed_options(vec![vec![PopupAnswer::Option(0)]], true);
     let mut history = retained_history();
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut history);
     ctx.handle = &modal.handle;
     ctx.session = &mut modal.session;
     ctx.renderer = &mut modal.renderer;
-    let outcome = run_turn_loop(&mut history, ctx).await.expect("retry from displayed popup");
+    let outcome = run_turn_loop(ctx).await.expect("retry from displayed popup");
     assert_eq!(popup.await.expect("popup interaction"), 1);
     assert_tool_free(&requests, 4);
     assert!(!outcome.plan_approved_execution_pending, "retry cannot approve implementation");
@@ -55,7 +55,7 @@ async fn planning_recovery_runtime_retry_answer_starts_one_cycle_without_approva
     let harness = backing.enable_harness_emitter();
     let mut modal = RecoveryModalFixture::new();
     let popup = modal.answer_displayed_options(vec![vec![PopupAnswer::Option(0)]], false);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.plan_session.recovery = PlanningRecoverySnapshot {
         research_closed: false,
         ..exhausted_recovery_snapshot()
@@ -98,7 +98,7 @@ async fn planning_recovery_runtime_clarification_preserves_text_and_requires_exp
             ],
             false,
         );
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.plan_session.recovery = exhausted_recovery_snapshot();
         ctx.handle = &modal.handle;
         ctx.session = &mut modal.session;
@@ -136,7 +136,7 @@ async fn planning_recovery_runtime_model_answer_waits_for_explicit_picker_select
     let harness = backing.enable_harness_emitter();
     let mut modal = RecoveryModalFixture::new();
     let popup = modal.answer_displayed_options(vec![vec![PopupAnswer::Option(2)]], false);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.plan_session.recovery = PlanningRecoverySnapshot {
         research_closed: false,
         ..exhausted_recovery_snapshot()
@@ -179,7 +179,7 @@ async fn planning_recovery_runtime_cancelled_or_unavailable_modal_stays_idle_wit
                 .send(InlineEvent::Transient(TransientEvent::Cancelled))
                 .expect("cancel recovery modal");
         }
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.plan_session.recovery = exhausted_recovery_snapshot();
         ctx.handle = &modal.handle;
         ctx.session = &mut modal.session;

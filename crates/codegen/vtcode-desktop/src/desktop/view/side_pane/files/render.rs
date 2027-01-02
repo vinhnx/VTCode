@@ -48,7 +48,7 @@ pub(super) fn entry_menu(
             rust_i18n::t!("app.side_pane.rename_file").to_string(),
             rel_path,
             view,
-            |view, path, window, cx| view.start_file_rename(path, window, cx),
+            DesktopView::start_file_rename,
         ))
         .item(file_menu_item(
             rust_i18n::t!("app.side_pane.delete_file").to_string(),

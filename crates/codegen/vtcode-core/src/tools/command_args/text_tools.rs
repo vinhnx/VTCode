@@ -123,7 +123,7 @@ fn consume_sed_address(chars: &[char], start: usize) -> Option<usize> {
     match chars.get(start)? {
         character if character.is_ascii_digit() => {
             let mut index = start + 1;
-            while chars.get(index).is_some_and(|character| character.is_ascii_digit()) {
+            while chars.get(index).is_some_and(char::is_ascii_digit) {
                 index += 1;
             }
             Some(index)

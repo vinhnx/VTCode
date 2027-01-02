@@ -1,4 +1,5 @@
 use super::*;
+use crate::api_keys::credential_resolution::get_api_key;
 use std::sync::Mutex;
 use tempfile::tempdir;
 
@@ -25,6 +26,18 @@ impl Drop for EnvOverrideGuard {
     }
 }
 
+fn provider_credential_detail(provider: Provider) -> Option<DiscoveredProvider> {
+    provider_credential_detail_with_mode(provider, crate::auth::AuthCredentialsStoreMode::default())
+}
+
+fn provider_credential_source(provider: Provider) -> Option<CredentialSource> {
+    provider_credential_detail(provider).map(|detail| detail.source)
+}
+
+fn discover_available_providers() -> Vec<DiscoveredProvider> {
+    discover_available_providers_with_mode(crate::auth::AuthCredentialsStoreMode::default())
+}
+
 fn with_override<F>(key: &'static str, value: Option<&str>, f: F)
 where
     F: FnOnce(),
@@ -46,14 +59,10 @@ where
     f();
 }
 
-fn default_sources() -> ApiKeySources {
-    ApiKeySources::default()
-}
-
 #[test]
 fn gemini_reads_env_var() {
     with_override("GEMINI_API_KEY", Some("test-gemini-key"), || {
-        let result = get_api_key("gemini", &default_sources());
+        let result = get_api_key("gemini");
         assert_eq!(result.unwrap(), "test-gemini-key");
     });
 }
@@ -68,13 +77,13 @@ fn gemini_falls_back_to_google_api_key() {
         ],
         || {
             // With GEMINI_API_KEY set, it should be preferred
-            let result = get_api_key("gemini", &default_sources());
+            let result = get_api_key("gemini");
             assert_eq!(result.unwrap(), "gemini-primary");
         },
     );
     with_overrides(&[("GEMINI_API_KEY", None), ("GOOGLE_API_KEY", Some("google-fallback"))], || {
         // Without GEMINI_API_KEY, it should fall back to GOOGLE_API_KEY
-        let result = get_api_key("gemini", &default_sources());
+        let result = get_api_key("gemini");
         assert_eq!(result.unwrap(), "google-fallback");
     });
 }
@@ -82,7 +91,7 @@ fn gemini_falls_back_to_google_api_key() {
 #[test]
 fn anthropic_reads_env_var() {
     with_override("ANTHROPIC_API_KEY", Some("test-anthropic-key"), || {
-        let result = get_api_key("anthropic", &default_sources());
+        let result = get_api_key("anthropic");
         assert_eq!(result.unwrap(), "test-anthropic-key");
     });
 }
@@ -90,7 +99,7 @@ fn anthropic_reads_env_var() {
 #[test]
 fn openai_reads_env_var() {
     with_override("OPENAI_API_KEY", Some("test-openai-key"), || {
-        let result = get_api_key("openai", &default_sources());
+        let result = get_api_key("openai");
         assert_eq!(result.unwrap(), "test-openai-key");
     });
 }
@@ -98,7 +107,7 @@ fn openai_reads_env_var() {
 #[test]
 fn deepseek_reads_env_var() {
     with_override("DEEPSEEK_API_KEY", Some("test-deepseek-key"), || {
-        let result = get_api_key("deepseek", &default_sources());
+        let result = get_api_key("deepseek");
         assert_eq!(result.unwrap(), "test-deepseek-key");
     });
 }
@@ -106,7 +115,7 @@ fn deepseek_reads_env_var() {
 #[test]
 fn qwen_falls_back_to_dashscope() {
     with_overrides(&[("QWEN_API_KEY", None), ("DASHSCOPE_API_KEY", Some("dashscope-key"))], || {
-        let result = get_api_key("qwen", &default_sources());
+        let result = get_api_key("qwen");
         assert_eq!(result.unwrap(), "dashscope-key");
     });
 }
@@ -114,7 +123,7 @@ fn qwen_falls_back_to_dashscope() {
 #[test]
 fn ollama_allows_empty_key() {
     with_override("OLLAMA_API_KEY", None, || {
-        let result = get_api_key("ollama", &default_sources());
+        let result = get_api_key("ollama");
         assert!(result.is_ok());
         assert!(result.unwrap().is_empty());
     });
@@ -123,7 +132,7 @@ fn ollama_allows_empty_key() {
 #[test]
 fn lmstudio_allows_empty_key() {
     with_override("LMSTUDIO_API_KEY", None, || {
-        let result = get_api_key("lmstudio", &default_sources());
+        let result = get_api_key("lmstudio");
         assert!(result.is_ok());
         assert!(result.unwrap().is_empty());
     });
@@ -132,7 +141,7 @@ fn lmstudio_allows_empty_key() {
 #[test]
 fn ollama_reads_env_var_when_set() {
     with_override("OLLAMA_API_KEY", Some("test-ollama-key"), || {
-        let result = get_api_key("ollama", &default_sources());
+        let result = get_api_key("ollama");
         assert_eq!(result.unwrap(), "test-ollama-key");
     });
 }
@@ -181,14 +190,14 @@ fn workspace_aware_detail_finds_dotenv_credentials() {
 
 #[test]
 fn copilot_returns_managed_auth_error() {
-    let result = get_api_key("copilot", &default_sources());
+    let result = get_api_key("copilot");
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("copilot"));
 }
 
 #[test]
 fn codex_returns_managed_auth_error() {
-    let result = get_api_key("codex", &default_sources());
+    let result = get_api_key("codex");
     assert!(result.is_err());
     assert!(result.unwrap_err().to_string().contains("codex"));
 }
@@ -196,7 +205,7 @@ fn codex_returns_managed_auth_error() {
 #[test]
 fn unknown_provider_returns_error_with_env_hint() {
     with_override("SOMEUNKNOWN_API_KEY", None, || {
-        let result = get_api_key("someunknown", &default_sources());
+        let result = get_api_key("someunknown");
         assert!(result.is_err());
         let msg = result.unwrap_err().to_string();
         assert!(msg.contains("SOMEUNKNOWN_API_KEY"));
@@ -206,7 +215,7 @@ fn unknown_provider_returns_error_with_env_hint() {
 #[test]
 fn merge_gateway_reads_env_var() {
     with_override("MERGE_GATEWAY_API_KEY", Some("test-merge-gateway-key"), || {
-        let result = get_api_key("merge-gateway", &default_sources());
+        let result = get_api_key("merge-gateway");
         assert_eq!(result.unwrap(), "test-merge-gateway-key");
     });
 }
@@ -219,7 +228,7 @@ fn meta_reads_provider_specific_env_var() {
             ("MODEL_API_KEY", Some("model-fallback")),
         ],
         || {
-            let result = get_api_key("meta", &default_sources());
+            let result = get_api_key("meta");
             assert_eq!(result.expect("Meta key"), "meta-primary");
         },
     );
@@ -228,7 +237,7 @@ fn meta_reads_provider_specific_env_var() {
 #[test]
 fn meta_falls_back_to_documented_model_api_key() {
     with_overrides(&[("META_API_KEY", None), ("MODEL_API_KEY", Some("model-key"))], || {
-        let result = get_api_key("meta", &default_sources());
+        let result = get_api_key("meta");
         assert_eq!(result.expect("Meta fallback key"), "model-key");
     });
 }
@@ -236,7 +245,7 @@ fn meta_falls_back_to_documented_model_api_key() {
 #[test]
 fn meta_missing_key_error_names_both_supported_env_vars() {
     with_overrides(&[("META_API_KEY", None), ("MODEL_API_KEY", None)], || {
-        let error = get_api_key("meta", &default_sources()).expect_err("missing Meta key");
+        let error = get_api_key("meta").expect_err("missing Meta key");
         assert!(error.to_string().contains("META_API_KEY or MODEL_API_KEY"));
     });
 }
@@ -312,31 +321,6 @@ fn resolver_prefers_process_environment_over_workspace_dotenv() {
         assert_eq!(resolved.identity.provider(), "mycorp");
         assert_eq!(resolved.identity.key_name(), "MYCORP_API_KEY");
     });
-}
-
-#[test]
-#[allow(deprecated, reason = "compatibility shim must stay callable")]
-fn load_dotenv_does_not_import_workspace_settings() {
-    const CHILD: &str = "VTCODE_DOTENV_ISOLATION_TEST_CHILD";
-    const SETTING: &str = "VTCODE_DOTENV_ISOLATION_TEST_SETTING";
-    if std::env::var_os(CHILD).is_some() {
-        load_dotenv().expect("compatibility call");
-        assert!(std::env::var_os(SETTING).is_none());
-        return;
-    }
-
-    let workspace = tempdir().expect("workspace");
-    std::fs::write(workspace.path().join(".env"), format!("{SETTING}=untrusted\n")).expect("write dotenv");
-    let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
-        .arg("--exact")
-        .arg("api_keys::tests::load_dotenv_does_not_import_workspace_settings")
-        .env(CHILD, "1")
-        .env_remove(SETTING)
-        .current_dir(workspace.path())
-        .output()
-        .expect("run isolated test");
-    assert!(output.status.success());
-    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
 }
 
 #[test]
@@ -564,7 +548,7 @@ fn credential_source_describes_origin() {
 #[test]
 fn get_api_key_trims_non_empty_environment_values() {
     with_override("STEPFUN_API_KEY", Some("  test-stepfun-key  "), || {
-        let result = get_api_key_with_mode("stepfun", &default_sources(), crate::auth::AuthCredentialsStoreMode::File);
+        let result = get_api_key_with_mode("stepfun", crate::auth::AuthCredentialsStoreMode::File);
         assert_eq!(result.unwrap(), "test-stepfun-key");
     });
 }

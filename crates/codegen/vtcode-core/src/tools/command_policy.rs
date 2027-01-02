@@ -1,109 +1,54 @@
-use crate::audit::PermissionDecision;
 use crate::config::CommandsConfig;
-use crate::tools::command_cache::PermissionCache;
-use crate::tools::command_resolver::CommandResolver;
 use regex::Regex;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::path::Path;
 use tracing::warn;
 
 #[derive(Clone)]
 pub struct CommandPolicyEvaluator {
-    allow_prefixes: Vec<String>,
-    deny_prefixes: Vec<String>,
-    allow_regexes: Vec<Regex>,
-    deny_regexes: Vec<Regex>,
-    allow_glob_regexes: Vec<Regex>,
-    deny_glob_regexes: Vec<Regex>,
-    allow_regexes_empty: bool,
-    allow_globs_empty: bool,
-    // NEW: Command resolution and caching for improved security visibility
-    resolver: Arc<Mutex<CommandResolver>>,
-    cache: Arc<Mutex<PermissionCache>>,
-}
-
-/// Verdict of one per-segment policy evaluation.
-///
-/// `reason` names the rule family that decided, using static strings: the
-/// command itself is never cloned into it (it is already the cache key and
-/// travels as a separate audit field).
-struct PolicyVerdict {
-    allowed: bool,
-    reason: &'static str,
+    allow: RuleSet,
+    deny: RuleSet,
+    /// No allow rule is configured, so anything not denied may run.
+    allow_everything_else: bool,
 }
 
 impl CommandPolicyEvaluator {
-    pub fn from_config(config: &CommandsConfig) -> Self {
-        let allow_prefixes = crate::utils::merge_env_patterns(&config.allow_list, "VTCODE_COMMANDS_ALLOW_LIST");
+    pub(crate) fn from_config(config: &CommandsConfig) -> Self {
+        use crate::utils::merge_env_patterns as merge;
+
+        let allow_prefixes = merge(&config.allow_list, "VTCODE_COMMANDS_ALLOW_LIST");
+        let allow_regex = merge(&config.allow_regex, "VTCODE_COMMANDS_ALLOW_REGEX");
+        let allow_glob = merge(&config.allow_glob, "VTCODE_COMMANDS_ALLOW_GLOB");
+        let deny_regex = merge(&config.deny_regex, "VTCODE_COMMANDS_DENY_REGEX");
+        let deny_glob = merge(&config.deny_glob, "VTCODE_COMMANDS_DENY_GLOB");
         // Deny prefix entries are matched against policy segments whose
         // leading `KEY=value` / `env` words are already stripped, so an entry
         // authored with an assignment prefix (`FOO=1 rm`) would never match.
         // Normalize the entry the same way; this is fail-safe because it can
         // only widen deny matching, never narrow it.
-        let deny_prefixes = crate::utils::merge_env_patterns(&config.deny_list, "VTCODE_COMMANDS_DENY_LIST")
+        let deny_prefixes = merge(&config.deny_list, "VTCODE_COMMANDS_DENY_LIST")
             .into_iter()
             .map(|pattern| {
                 let words: Vec<String> = pattern.split_whitespace().map(str::to_string).collect();
                 crate::tools::command_args::command_words_after_environment_prefix(&words).join(" ")
             })
-            .collect::<Vec<_>>();
-
-        let allow_regex_patterns = crate::utils::merge_env_patterns(&config.allow_regex, "VTCODE_COMMANDS_ALLOW_REGEX");
-        let deny_regex_patterns = crate::utils::merge_env_patterns(&config.deny_regex, "VTCODE_COMMANDS_DENY_REGEX");
-
-        let allow_glob_patterns = crate::utils::merge_env_patterns(&config.allow_glob, "VTCODE_COMMANDS_ALLOW_GLOB");
-        let deny_glob_patterns = crate::utils::merge_env_patterns(&config.deny_glob, "VTCODE_COMMANDS_DENY_GLOB");
-
-        let allow_regexes = compile_regexes(&allow_regex_patterns);
-        let deny_regexes = compile_regexes(&deny_regex_patterns);
-        let allow_glob_regexes = compile_globs(&allow_glob_patterns);
-        let deny_glob_regexes = compile_globs(&deny_glob_patterns);
+            .collect();
 
         Self {
-            allow_prefixes,
-            deny_prefixes,
-            allow_regexes,
-            deny_regexes,
-            allow_glob_regexes,
-            deny_glob_regexes,
-            allow_regexes_empty: allow_regex_patterns.is_empty(),
-            allow_globs_empty: allow_glob_patterns.is_empty(),
-            resolver: Arc::new(Mutex::new(CommandResolver::new())),
-            cache: Arc::new(Mutex::new(PermissionCache::new())),
+            // Judged on the configured patterns: an allow rule that does not
+            // compile must not open everything.
+            allow_everything_else: allow_prefixes.is_empty() && allow_regex.is_empty() && allow_glob.is_empty(),
+            allow: RuleSet {
+                prefixes: allow_prefixes,
+                regexes: compile_patterns(&allow_regex, &allow_glob),
+            },
+            deny: RuleSet {
+                prefixes: deny_prefixes,
+                regexes: compile_patterns(&deny_regex, &deny_glob),
+            },
         }
     }
 
-    fn cached_decision(&self, command_text: &str) -> Option<bool> {
-        self.cache
-            .lock()
-            .unwrap_or_else(|poisoned| {
-                warn!("command_policy: permission cache mutex poisoned; recovering");
-                poisoned.into_inner()
-            })
-            .get(command_text)
-    }
-
-    fn resolve_path(&self, command_text: &str) -> Option<PathBuf> {
-        self.resolver
-            .lock()
-            .unwrap_or_else(|poisoned| {
-                warn!("command_policy: command resolver mutex poisoned; recovering");
-                poisoned.into_inner()
-            })
-            .resolve(command_text)
-            .resolved_path
-            .clone()
-    }
-
-    fn cache_decision(&self, command_text: &str, allowed: bool, reason: &str) {
-        let mut cache = self.cache.lock().unwrap_or_else(|poisoned| {
-            warn!("command_policy: permission cache mutex poisoned; recovering");
-            poisoned.into_inner()
-        });
-        cache.put(command_text, allowed, reason);
-    }
-
-    pub fn allows(&self, command: &[String]) -> bool {
+    pub(crate) fn allows(&self, command: &[String]) -> bool {
         if command.is_empty() {
             return false;
         }
@@ -117,133 +62,51 @@ impl CommandPolicyEvaluator {
         self.allows_text(&command_text)
     }
 
-    pub fn allows_text(&self, command_text: &str) -> bool {
+    pub(crate) fn allows_text(&self, command_text: &str) -> bool {
         let cmd = command_text.trim();
         if cmd.is_empty() {
             return false;
         }
 
-        self.evaluate_policy(cmd).allowed
-    }
-
-    /// Evaluate deny/allow rules once per shell segment.
-    ///
-    /// Single source of truth for [`Self::allows_text`] and
-    /// [`Self::evaluate_with_resolution`], so the reported reason can never
-    /// disagree with the verdict. (The old resolution path re-matched the
-    /// whole command string for its reason while the verdict matched per
-    /// segment, so a denied stage in `cargo check | rm x` was reported as a
-    /// regex match instead of the deny-list hit.)
-    fn evaluate_policy(&self, cmd: &str) -> PolicyVerdict {
-        let segments = policy_segments(cmd);
-
         // Deny takes precedence. Every shell segment is evaluated so chained,
-        // piped, or list-joined commands cannot ride on an earlier match. The
-        // first denying segment names its family; priority matches the
-        // historical reason order (prefix, glob, regex).
-        let denied_readings = segments
+        // piped, or list-joined commands cannot ride on an earlier match.
+        let segments = policy_segments(cmd);
+        let denied = segments
             .iter()
-            .flat_map(|segment| std::iter::once(&segment.text).chain(&segment.without_expansions));
-        for segment in denied_readings {
-            if self.matches_prefix(segment, &self.deny_prefixes) {
-                return PolicyVerdict { allowed: false, reason: "deny_list match" };
-            }
-            if Self::matches_any(&self.deny_glob_regexes, segment) {
-                return PolicyVerdict { allowed: false, reason: "deny_glob match" };
-            }
-            if Self::matches_any(&self.deny_regexes, segment) {
-                return PolicyVerdict { allowed: false, reason: "deny_regex match" };
-            }
+            .flat_map(|segment| std::iter::once(&segment.text).chain(&segment.without_expansions))
+            .any(|text| self.deny.matches(text));
+        if denied {
+            return false;
+        }
+        if self.allow_everything_else {
+            return true;
         }
 
-        // If no allow rules defined, allow by default
-        if self.allow_prefixes.is_empty() && self.allow_regexes_empty && self.allow_globs_empty {
-            return PolicyVerdict {
-                allowed: true,
-                reason: "default allow (no allow rules)",
-            };
-        }
-
-        // Check allow rules: each segment must independently match
-        // The harness's exact, statically validated pipefail setup only makes
-        // status stricter. It needs no executable grant; every pipeline stage
-        // still needs its own grant, and deny rules above include the setup.
+        // Each segment must independently match an allow rule. The harness's
+        // exact, statically validated pipefail setup only makes status
+        // stricter, so it needs no executable grant; the deny rules above
+        // still cover it.
         let verifier_setup = crate::tools::tool_intent::activity::pipefail_verifier_pipeline(cmd).is_some();
-        let allowed = segments
-            .iter()
-            .map(|segment| &segment.text)
-            .enumerate()
-            .all(|(index, segment)| {
-                (index == 0 && verifier_setup && segment == "set -o pipefail")
-                    || self.matches_prefix(segment, &self.allow_prefixes)
-                    || Self::matches_any(&self.allow_regexes, segment)
-                    || Self::matches_any(&self.allow_glob_regexes, segment)
-            });
-        if !allowed {
-            return PolicyVerdict { allowed: false, reason: "no allow rule matched" };
-        }
-
-        // Name the first real stage's family as the representative reason (the
-        // pipefail setup line itself carries no grant). Single-stage commands,
-        // the common case, are exact.
-        let representative = segments
-            .iter()
-            .map(|segment| segment.text.as_str())
-            .find(|segment| *segment != "set -o pipefail")
-            .unwrap_or("");
-        if self.matches_prefix(representative, &self.allow_prefixes) {
-            PolicyVerdict { allowed: true, reason: "allow_list match" }
-        } else if Self::matches_any(&self.allow_glob_regexes, representative) {
-            PolicyVerdict { allowed: true, reason: "allow_glob match" }
-        } else {
-            PolicyVerdict { allowed: true, reason: "allow_regex match" }
-        }
+        segments.iter().enumerate().all(|(index, segment)| {
+            (index == 0 && verifier_setup && segment.text == "set -o pipefail") || self.allow.matches(&segment.text)
+        })
     }
+}
 
-    /// Enhanced async evaluation with command resolution and caching
-    /// Returns (allowed, resolved_path, reason, decision)
-    pub fn evaluate_with_resolution(&self, command_text: &str) -> (bool, Option<PathBuf>, String, PermissionDecision) {
-        let cmd = command_text.trim();
+/// Rules of one kind, allow or deny.
+#[derive(Clone)]
+struct RuleSet {
+    prefixes: Vec<String>,
+    /// Configured regexes and compiled globs.
+    regexes: Vec<Regex>,
+}
 
-        // Check cache first
-        if let Some(allowed) = self.cached_decision(cmd) {
-            let reason = if allowed {
-                "Cached allow decision"
-            } else {
-                "Cached deny decision"
-            };
-            return (allowed, None, reason.to_string(), PermissionDecision::Cached);
-        }
-
-        // Resolve command to actual path
-        let resolved_path = self.resolve_path(cmd);
-
-        // Verdict and reason come from the same per-segment evaluation, so
-        // they cannot disagree and no second whole-command regex pass runs.
-        let verdict = self.evaluate_policy(cmd);
-        let reason = verdict.reason.to_string();
-
-        // Cache the result (the cache stores only the verdict; the reason is
-        // the return value, so no command text is cloned into it).
-        self.cache_decision(cmd, verdict.allowed, &reason);
-
-        let decision = if verdict.allowed {
-            PermissionDecision::Allowed
-        } else {
-            PermissionDecision::Denied
-        };
-
-        (verdict.allowed, resolved_path, reason, decision)
-    }
-
-    fn matches_prefix(&self, value: &str, prefixes: &[String]) -> bool {
-        prefixes
+impl RuleSet {
+    fn matches(&self, command: &str) -> bool {
+        self.prefixes
             .iter()
-            .filter(|pattern| !pattern.is_empty())
-            .any(|pattern| value.starts_with(pattern))
-    }
-    fn matches_any(regexes: &[Regex], value: &str) -> bool {
-        regexes.iter().any(|re| re.is_match(value))
+            .any(|prefix| !prefix.is_empty() && command.starts_with(prefix))
+            || self.regexes.iter().any(|regex| regex.is_match(command))
     }
 }
 
@@ -356,31 +219,18 @@ fn policy_segments(command_text: &str) -> Vec<PolicySegment> {
     }
 }
 
-fn compile_regexes(patterns: &[String]) -> Vec<Regex> {
-    patterns
+fn compile_patterns(regexes: &[String], globs: &[String]) -> Vec<Regex> {
+    let globs = globs.iter().map(|glob| {
+        let escaped = regex::escape(glob);
+        format!("^{}$", escaped.replace(r"\*", ".*").replace(r"\?", "."))
+    });
+    regexes
         .iter()
+        .cloned()
+        .chain(globs)
         .filter_map(|pattern| {
-            Regex::new(pattern)
-                .map_err(|error| {
-                    warn!(%error, %pattern, "Ignoring invalid command regex pattern");
-                    error
-                })
-                .ok()
-        })
-        .collect()
-}
-
-fn compile_globs(patterns: &[String]) -> Vec<Regex> {
-    patterns
-        .iter()
-        .filter_map(|pattern| {
-            let escaped = regex::escape(pattern);
-            let glob_regex = format!("^{}$", escaped.replace(r"\*", ".*").replace(r"\?", "."));
-            Regex::new(&glob_regex)
-                .map_err(|error| {
-                    warn!(%error, pattern = %pattern, "Ignoring invalid command glob pattern");
-                    error
-                })
+            Regex::new(&pattern)
+                .inspect_err(|error| warn!(%error, %pattern, "Ignoring invalid command pattern"))
                 .ok()
         })
         .collect()
@@ -595,85 +445,31 @@ mod tests {
         assert_eq!(shell_script_from_argv(&["rg".to_string(), "foo".to_string()]), None);
     }
 
-    fn policy_config_with(allow: &[&str], deny: &[&str]) -> CommandsConfig {
-        CommandsConfig {
-            allow_list: allow.iter().map(|rule| (*rule).to_string()).collect(),
-            deny_list: deny.iter().map(|rule| (*rule).to_string()).collect(),
+    #[test]
+    fn no_allow_rules_allow_everything_but_an_invalid_one_does_not() {
+        let mut config = CommandsConfig {
+            allow_list: vec![],
+            allow_regex: vec![],
+            allow_glob: vec![],
+            deny_list: vec!["rm".into()],
             ..Default::default()
-        }
+        };
+        let open = CommandPolicyEvaluator::from_config(&config);
+        assert!(open.allows_text("anything goes"));
+        assert!(!open.allows_text("anything goes | rm x"));
+        config.allow_regex = vec!["(".into()];
+        assert!(!CommandPolicyEvaluator::from_config(&config).allows_text("anything goes"));
     }
 
     #[test]
-    fn evaluate_with_resolution_agrees_with_allows_text() {
-        let evaluator =
-            CommandPolicyEvaluator::from_config(&policy_config_with(&["cargo check", "cargo", "grep"], &["rm"]));
-        for command in [
-            "cargo check",
-            "rm -rf /",
-            "cargo check | grep warning",
-            "cargo check | rm -rf /",
-            "LANG=C cargo check",
-            "set -o pipefail && cargo check | grep warning",
-            "true",
-        ] {
-            let expected = evaluator.allows_text(command);
-            let (allowed, _, _, decision) = evaluator.evaluate_with_resolution(command);
-            assert_eq!(allowed, expected, "{command}");
-            assert!(matches!(decision, PermissionDecision::Allowed | PermissionDecision::Denied), "{command}");
-            // The verdict is cached: a repeat reports the same outcome as a
-            // cache hit without re-evaluating.
-            let (cached_allowed, _, _, cached) = evaluator.evaluate_with_resolution(command);
-            assert_eq!(cached_allowed, expected, "{command}");
-            assert!(matches!(cached, PermissionDecision::Cached), "{command}");
-        }
-    }
-
-    #[test]
-    fn evaluate_with_resolution_names_the_denying_stage() {
-        let evaluator =
-            CommandPolicyEvaluator::from_config(&policy_config_with(&["cargo check", "cargo", "grep"], &["rm"]));
-        // The denied stage is `rm`, even though the whole command starts with
-        // an allowed program: the old whole-string reason reported this as a
-        // regex match instead of the deny-list hit.
-        let (allowed, _, reason, _) = evaluator.evaluate_with_resolution("cargo check | rm -rf /");
-        assert!(!allowed);
-        assert_eq!(reason, "deny_list match");
-        assert!(!reason.contains("cargo check"), "reason must not clone the command");
-    }
-
-    #[test]
-    fn evaluate_with_resolution_reasons_use_static_families() {
-        let prefix = CommandPolicyEvaluator::from_config(&policy_config_with(&["cargo check"], &["rm"]));
-        let (_, _, reason, _) = prefix.evaluate_with_resolution("cargo check");
-        assert_eq!(reason, "allow_list match");
-        let (_, _, reason, _) = prefix.evaluate_with_resolution("rm -rf /");
-        assert_eq!(reason, "deny_list match");
-
-        let mut globbed = CommandsConfig::default();
-        globbed.allow_list.clear();
-        globbed.allow_regex.clear();
-        globbed.allow_glob = vec!["cargo *".to_string()];
-        let globbed = CommandPolicyEvaluator::from_config(&globbed);
-        let (allowed, _, reason, _) = globbed.evaluate_with_resolution("cargo fmt");
-        assert!(allowed);
-        assert_eq!(reason, "allow_glob match");
-
-        let mut regexed = CommandsConfig::default();
-        regexed.allow_list.clear();
-        regexed.allow_glob.clear();
-        regexed.allow_regex = vec!["^cargo\\s+fmt".to_string()];
-        let regexed = CommandPolicyEvaluator::from_config(&regexed);
-        let (allowed, _, reason, _) = regexed.evaluate_with_resolution("cargo fmt");
-        assert!(allowed);
-        assert_eq!(reason, "allow_regex match");
-
-        let mut defaulted = CommandsConfig::default();
-        defaulted.allow_list.clear();
-        defaulted.allow_regex.clear();
-        defaulted.allow_glob.clear();
-        let defaulted = CommandPolicyEvaluator::from_config(&defaulted);
-        let (allowed, _, reason, _) = defaulted.evaluate_with_resolution("anything goes");
-        assert!(allowed);
-        assert_eq!(reason, "default allow (no allow rules)");
+    fn allow_regexes_grant_matching_commands() {
+        let evaluator = CommandPolicyEvaluator::from_config(&CommandsConfig {
+            allow_list: vec![],
+            allow_regex: vec![r"^cargo\s+fmt".into()],
+            allow_glob: vec![],
+            ..Default::default()
+        });
+        assert!(evaluator.allows_text("cargo  fmt"));
+        assert!(!evaluator.allows_text("cargo build"));
     }
 }

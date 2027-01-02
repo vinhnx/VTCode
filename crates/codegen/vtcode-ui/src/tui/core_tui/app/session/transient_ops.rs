@@ -35,7 +35,7 @@ impl AppSession {
             Some(TransientSurface::DiffPreview) => self.close_diff_overlay(),
             Some(TransientSurface::ToolOutputViewer) => self.close_tool_output_viewer(),
             // The task, goal, and queue panels are persistent.
-            Some(TransientSurface::TaskPanel | TransientSurface::GoalPanel | TransientSurface::QueuePanel) => {}
+            Some(TransientSurface::TaskPanel | TransientSurface::GoalPanel | TransientSurface::QueuePanel) | None => {}
             // Only the user closes an open background viewer. Hosts send this
             // close for a prompt they showed, which the UI usually closed
             // already as it was answered; the viewer beneath must survive it.
@@ -45,9 +45,8 @@ impl AppSession {
             Some(TransientSurface::FilePalette) => self.close_file_palette(),
             Some(TransientSurface::SlashPalette) => slash::clear_slash_suggestions(self),
             Some(TransientSurface::LocalAgents) => {
-                self.close_local_agents_drawer(true);
+                self.close_local_agents_drawer();
             }
-            None => {}
         }
     }
 
@@ -60,10 +59,8 @@ impl AppSession {
 
     /// Close the panel, and with it an open viewer. A caller that can emit
     /// events passes on the returned one, which stops the host's stream.
-    pub(crate) fn close_local_agents_drawer(&mut self, clear_auto_opened: bool) -> Option<InlineEvent> {
-        if clear_auto_opened {
-            self.local_agents_auto_opened = false;
-        }
+    pub(crate) fn close_local_agents_drawer(&mut self) -> Option<InlineEvent> {
+        self.local_agents_auto_opened = false;
         let stop_stream = self.close_background_viewer();
         self.local_agents_state.withdraw_stop_question();
         self.close_transient_surface(TransientSurface::LocalAgents);

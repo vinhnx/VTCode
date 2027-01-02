@@ -38,7 +38,7 @@
 //! - Rendering functions are pure (no state mutation) and receive `&SelectionDetail` + current value.
 //! - State machine functions mutate `ModelPickerState` and return `ModelPickerProgress`.
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Result, anyhow};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -48,7 +48,6 @@ use vtcode_core::config::models::Provider;
 use vtcode_core::config::types::ReasoningEffortLevel;
 use vtcode_tui_runtime::ui::{InlineListSelection, OpenAIServiceTierChoice, reasoning_from_selection_string};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
-use vtcode_ui::tui::ui::interactive_list::SelectionInterrupted;
 
 use catalog::custom_provider_selections;
 pub(crate) use catalog::{
@@ -56,26 +55,21 @@ pub(crate) use catalog::{
     supported_reasoning_efforts,
 };
 pub(crate) use config_persistence::persist_selection;
-use interaction::{
-    ModelSelectionListOutcome, select_decisions_probe_with_ratatui, select_model_with_ratatui_list,
-    select_reasoning_with_ratatui, select_service_tier_with_ratatui,
-};
 use options::{
     ModelOption, build_filtered_options, find_option_index, picker_provider_order, picker_provider_order_with_whitelist,
 };
 use rendering::{
     CLOSE_THEME_MESSAGE, StepOneLists, is_openai_login_request, prompt_api_key_plain, prompt_custom_model_entry,
-    prompt_decisions_probe_plain, prompt_mimo_auth_method_plain, prompt_reasoning_plain, prompt_service_tier_plain,
-    render_decisions_probe_inline, render_mimo_auth_method_inline, render_openai_login_hint, render_reasoning_inline,
-    render_service_tier_inline, render_step_one_inline, render_step_one_plain, show_secure_api_modal,
+    prompt_service_tier_plain, render_decisions_probe_inline, render_mimo_auth_method_inline, render_openai_login_hint,
+    render_reasoning_inline, render_service_tier_inline, render_step_one_inline, show_secure_api_modal,
 };
 #[cfg(test)]
 use rendering::{dynamic_model_subtitle, model_search_value, static_model_subtitle};
 #[cfg(test)]
 use selection::selection_from_option;
 use selection::{
-    ReasoningChoice, SelectionDetail, ServiceTierChoice, external_preset_result, external_preset_selections,
-    is_cancel_command, parse_model_selection, selection_from_external_preset,
+    SelectionDetail, external_preset_result, external_preset_selections, is_cancel_command, parse_model_selection,
+    selection_from_external_preset,
 };
 #[cfg(test)]
 use selection::{supports_gpt5_none_reasoning, supports_max_reasoning, supports_xhigh_reasoning};
@@ -97,30 +91,6 @@ mod rendering;
 mod selection;
 mod state_machine;
 mod subagent;
-
-enum RatatuiOutcome {
-    Completed(ModelSelectionResult),
-    ExternalPreset(ExternalAcpPresetId),
-    InProgress,
-    Exit,
-    FallbackToPlain,
-    NeedsRefresh,
-}
-
-impl RatatuiOutcome {
-    fn from_progress(renderer: &mut AnsiRenderer, progress: ModelPickerProgress) -> Result<Self> {
-        match progress {
-            ModelPickerProgress::Completed(result) => Ok(Self::Completed(result)),
-            ModelPickerProgress::ExternalPreset(preset) => Ok(Self::ExternalPreset(preset)),
-            ModelPickerProgress::InProgress => Ok(Self::InProgress),
-            ModelPickerProgress::Cancelled => {
-                renderer.line(MessageStyle::Info, "Model picker cancelled.")?;
-                Ok(Self::Exit)
-            }
-            ModelPickerProgress::NeedsRefresh => Ok(Self::NeedsRefresh),
-        }
-    }
-}
 
 pub(crate) use self::dynamic_models::{DynamicModelRegistry, prewarm as prewarm_models};
 pub(crate) use selection::ModelSelectionResult;
@@ -155,7 +125,6 @@ pub(crate) enum ModelPickerProgress {
 
 pub(crate) struct PickerSettings {
     options: Cow<'static, [ModelOption]>,
-    inline_enabled: bool,
     vt_cfg: Option<VTCodeConfig>,
     workspace: Option<PathBuf>,
     provider_order: Vec<Provider>,
@@ -180,24 +149,10 @@ pub(crate) struct ModelPickerState {
     selected_decisions_probe: Option<bool>,
     pending_api_key: Option<String>,
     pending_credential_source: Option<vtcode_config::api_keys::CredentialSource>,
-    plain_mode_active: bool,
     status_wait: Option<vtcode_ui::tui::core_tui::types::ProgramStatusWaitGuard>,
 }
 
-pub(crate) enum ModelPickerStart {
-    Completed {
-        state: ModelPickerState,
-        selection: ModelSelectionResult,
-    },
-    InProgress(ModelPickerState),
-    Exit,
-}
-
 impl ModelPickerState {
-    #[expect(
-        clippy::new_ret_no_self,
-        reason = "Intentional compatibility, platform, test, or API-shape suppression."
-    )]
     pub(crate) async fn new(
         renderer: &mut AnsiRenderer,
         vt_cfg: Option<VTCodeConfig>,
@@ -206,13 +161,12 @@ impl ModelPickerState {
         workspace: Option<PathBuf>,
         current_provider: String,
         current_model: String,
-    ) -> Result<ModelPickerStart> {
+    ) -> Result<Self> {
         let options = build_filtered_options(vt_cfg.as_ref());
-        let provider_order = vt_cfg
-            .as_ref()
-            .map(|cfg| picker_provider_order_with_whitelist(&cfg.providers_whitelist))
-            .unwrap_or_else(|| picker_provider_order().to_vec());
-        let inline_enabled = renderer.supports_inline_ui();
+        let provider_order = vt_cfg.as_ref().map_or_else(
+            || picker_provider_order().to_vec(),
+            |cfg| picker_provider_order_with_whitelist(&cfg.providers_whitelist),
+        );
         let dynamic_models = DynamicModelRegistry::open(&options, workspace.as_deref(), vt_cfg.as_ref()).await;
         let custom_providers = custom_provider_selections(vt_cfg.as_ref());
         let external_presets =
@@ -220,11 +174,9 @@ impl ModelPickerState {
 
         let current_decisions_probe = vt_cfg
             .as_ref()
-            .map(|cfg| cfg.permissions.auto_permission.use_decisions_probe)
-            .unwrap_or(false);
+            .is_some_and(|cfg| cfg.permissions.auto_permission.use_decisions_probe);
         let settings = PickerSettings {
             options,
-            inline_enabled,
             vt_cfg,
             workspace,
             provider_order,
@@ -235,7 +187,7 @@ impl ModelPickerState {
             current_model,
         };
 
-        let mut state = Self {
+        let state = Self {
             settings,
             step: PickerStep::AwaitModel,
             selection: None,
@@ -249,56 +201,24 @@ impl ModelPickerState {
             pending_api_key: None,
             pending_credential_source: None,
             dynamic_models,
-            plain_mode_active: false,
             status_wait: None,
         };
 
-        if inline_enabled {
-            render_step_one_inline(
-                renderer,
-                StepOneLists {
-                    options: &state.settings.options,
-                    dynamic_models: &state.dynamic_models,
-                    custom_providers: &state.custom_providers,
-                    external_presets: &state.external_presets,
-                    provider_order: &state.settings.provider_order,
-                },
-                current_reasoning,
-                state.preferred_model_selection(),
-                &state.settings.current_provider,
-                &state.settings.current_model,
-            )?;
-        }
+        render_step_one_inline(
+            renderer,
+            StepOneLists {
+                options: &state.settings.options,
+                dynamic_models: &state.dynamic_models,
+                custom_providers: &state.custom_providers,
+                external_presets: &state.external_presets,
+                provider_order: &state.settings.provider_order,
+            },
+            state.preferred_model_selection(),
+            &state.settings.current_provider,
+            &state.settings.current_model,
+        );
 
-        if !inline_enabled {
-            loop {
-                match state.run_ratatui_selection(renderer, current_reasoning).await? {
-                    RatatuiOutcome::Completed(result) => {
-                        return Ok(ModelPickerStart::Completed { state, selection: result });
-                    }
-                    RatatuiOutcome::ExternalPreset(preset) => {
-                        if let Err(error) = state.persist_external_preset(preset).await {
-                            renderer.line(
-                                MessageStyle::Error,
-                                &format!("Could not save the external agent selection: {error:#}"),
-                            )?;
-                        }
-                        return Ok(ModelPickerStart::Exit);
-                    }
-                    RatatuiOutcome::InProgress => return Ok(ModelPickerStart::InProgress(state)),
-                    RatatuiOutcome::Exit => return Ok(ModelPickerStart::Exit),
-                    RatatuiOutcome::FallbackToPlain => break,
-                    RatatuiOutcome::NeedsRefresh => {
-                        state
-                            .refresh_dynamic_models(renderer)
-                            .await
-                            .context("Failed to refresh local models")?;
-                    }
-                }
-            }
-        }
-
-        Ok(ModelPickerStart::InProgress(state))
+        Ok(state)
     }
 
     pub async fn refresh_dynamic_models(&mut self, renderer: &mut AnsiRenderer) -> Result<()> {
@@ -326,40 +246,24 @@ impl ModelPickerState {
         self.pending_credential_source = None;
         self.status_wait = None;
         self.step = PickerStep::AwaitModel;
-        if self.settings.inline_enabled {
-            render_step_one_inline(
-                renderer,
-                StepOneLists {
-                    options: &self.settings.options,
-                    dynamic_models: &self.dynamic_models,
-                    custom_providers: &self.custom_providers,
-                    external_presets: &self.external_presets,
-                    provider_order: &self.settings.provider_order,
-                },
-                self.settings.current_reasoning,
-                self.preferred_model_selection(),
-                &self.settings.current_provider,
-                &self.settings.current_model,
-            )?;
-        } else if self.plain_mode_active {
-            render_step_one_plain(
-                renderer,
-                StepOneLists {
-                    options: &self.settings.options,
-                    dynamic_models: &self.dynamic_models,
-                    custom_providers: &self.custom_providers,
-                    external_presets: &self.external_presets,
-                    provider_order: &self.settings.provider_order,
-                },
-                &self.settings.current_provider,
-            )?;
-            prompt_custom_model_entry(renderer)?;
-        }
+        render_step_one_inline(
+            renderer,
+            StepOneLists {
+                options: &self.settings.options,
+                dynamic_models: &self.dynamic_models,
+                custom_providers: &self.custom_providers,
+                external_presets: &self.external_presets,
+                provider_order: &self.settings.provider_order,
+            },
+            self.preferred_model_selection(),
+            &self.settings.current_provider,
+            &self.settings.current_model,
+        );
         Ok(())
     }
 
     /// Follow-up steps return to the model list without cancelling the picker.
-    fn back_to_model_list(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
+    fn back_to_model_list(&mut self, renderer: &mut AnsiRenderer) -> ModelPickerProgress {
         self.status_wait = None;
         self.step = PickerStep::AwaitModel;
         self.selection = None;
@@ -370,35 +274,29 @@ impl ModelPickerState {
         self.selected_decisions_probe = None;
         self.pending_api_key = None;
         self.pending_credential_source = None;
-        if self.settings.inline_enabled {
-            render_step_one_inline(
-                renderer,
-                StepOneLists {
-                    options: &self.settings.options,
-                    dynamic_models: &self.dynamic_models,
-                    custom_providers: &self.custom_providers,
-                    external_presets: &self.external_presets,
-                    provider_order: &self.settings.provider_order,
-                },
-                self.settings.current_reasoning,
-                self.preferred_model_selection(),
-                &self.settings.current_provider,
-                &self.settings.current_model,
-            )?;
-        }
-        Ok(ModelPickerProgress::InProgress)
+        render_step_one_inline(
+            renderer,
+            StepOneLists {
+                options: &self.settings.options,
+                dynamic_models: &self.dynamic_models,
+                custom_providers: &self.custom_providers,
+                external_presets: &self.external_presets,
+                provider_order: &self.settings.provider_order,
+            },
+            self.preferred_model_selection(),
+            &self.settings.current_provider,
+            &self.settings.current_model,
+        );
+        ModelPickerProgress::InProgress
     }
 
-    pub async fn handle_input(&mut self, renderer: &mut AnsiRenderer, input: &str) -> Result<ModelPickerProgress> {
+    pub fn handle_input(&mut self, renderer: &mut AnsiRenderer, input: &str) -> Result<ModelPickerProgress> {
         let trimmed = input.trim();
         if trimmed.is_empty() {
             renderer.line(MessageStyle::Error, "Please enter a value or type 'cancel'.")?;
             return Ok(ModelPickerProgress::InProgress);
         }
         if is_cancel_command(trimmed) {
-            if !self.settings.inline_enabled {
-                renderer.line(MessageStyle::Info, "Model picker cancelled.")?;
-            }
             self.status_wait = None;
             return Ok(ModelPickerProgress::Cancelled);
         }
@@ -413,7 +311,7 @@ impl ModelPickerState {
             PickerStep::AwaitMiMoAuthMethod => self.handle_mimo_auth_method(renderer, trimmed),
             PickerStep::AwaitServiceTier => self.handle_service_tier(renderer, trimmed),
             PickerStep::AwaitAnthropicSpeed => self.handle_anthropic_speed(renderer, trimmed),
-            PickerStep::AwaitApiKey => self.handle_api_key(renderer, trimmed).await,
+            PickerStep::AwaitApiKey => self.handle_api_key(renderer, trimmed),
             PickerStep::AwaitDecisionsProbe => self.handle_decisions_probe(renderer, trimmed),
         }
     }
@@ -433,67 +331,6 @@ impl ModelPickerState {
         let selection = external_preset_result(preset, self.settings.current_reasoning);
         self.persist_selection(workspace, &selection).await?;
         Ok(())
-    }
-
-    async fn run_ratatui_selection(
-        &mut self,
-        renderer: &mut AnsiRenderer,
-        current_reasoning: ReasoningEffortLevel,
-    ) -> Result<RatatuiOutcome> {
-        match select_model_with_ratatui_list(
-            &self.settings.options,
-            current_reasoning,
-            &self.dynamic_models,
-            &self.custom_providers,
-            &self.external_presets,
-            &self.settings.provider_order,
-            self.storage_mode(),
-        ) {
-            Ok(ModelSelectionListOutcome::Predefined(detail)) => {
-                let progress = self.process_model_selection(renderer, detail)?;
-                RatatuiOutcome::from_progress(renderer, progress)
-            }
-            Ok(ModelSelectionListOutcome::Manual | ModelSelectionListOutcome::Cancelled) => {
-                self.plain_mode_active = true;
-                render_step_one_plain(
-                    renderer,
-                    StepOneLists {
-                        options: &self.settings.options,
-                        dynamic_models: &self.dynamic_models,
-                        custom_providers: &self.custom_providers,
-                        external_presets: &self.external_presets,
-                        provider_order: &self.settings.provider_order,
-                    },
-                    &self.settings.current_provider,
-                )?;
-                prompt_custom_model_entry(renderer)?;
-                Ok(RatatuiOutcome::FallbackToPlain)
-            }
-            Ok(ModelSelectionListOutcome::Refresh) => Ok(RatatuiOutcome::NeedsRefresh),
-            Err(err) => {
-                if err.is::<SelectionInterrupted>() {
-                    return Err(err);
-                }
-                renderer.line(
-                    MessageStyle::Info,
-                    &format!("Interactive model picker unavailable ({err}). Falling back to manual input."),
-                )?;
-                self.plain_mode_active = true;
-                render_step_one_plain(
-                    renderer,
-                    StepOneLists {
-                        options: &self.settings.options,
-                        dynamic_models: &self.dynamic_models,
-                        custom_providers: &self.custom_providers,
-                        external_presets: &self.external_presets,
-                        provider_order: &self.settings.provider_order,
-                    },
-                    &self.settings.current_provider,
-                )?;
-                prompt_custom_model_entry(renderer)?;
-                Ok(RatatuiOutcome::FallbackToPlain)
-            }
-        }
     }
 
     fn handle_model_selection(&mut self, renderer: &mut AnsiRenderer, input: &str) -> Result<ModelPickerProgress> {
@@ -517,8 +354,7 @@ impl ModelPickerState {
         self.settings
             .vt_cfg
             .as_ref()
-            .map(|cfg| cfg.agent.credential_storage_mode)
-            .unwrap_or_default()
+            .map_or_default(|cfg| cfg.agent.credential_storage_mode)
     }
 }
 

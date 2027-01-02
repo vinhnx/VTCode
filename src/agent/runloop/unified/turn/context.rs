@@ -16,12 +16,11 @@ mod runtime_context;
 mod tool_response_events;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use tokio::sync::{Notify, RwLock};
 use vtcode_core::config::loader::VTCodeConfig;
 use vtcode_core::core::agent::runtime::RuntimeSteering;
-use vtcode_core::core::agent::snapshots::SnapshotManager;
 use vtcode_core::hooks::{LifecycleHookEngine, SessionEndReason};
 use vtcode_core::llm::provider as uni;
 use vtcode_core::llm::providers::ReasoningSegment;
@@ -46,8 +45,7 @@ pub(crate) use self::message_history::{last_user_message, last_user_message_inde
 pub(crate) use self::response_handling::PLANNING_RECOVERY_EMPTY_SYNTHESIS_DETAIL;
 pub(crate) use self::response_handling::planning_tokens_without_content_handoff_detail;
 pub(crate) use self::runtime_context::{
-    LLMContext, NoOutputFacts, ToolContext, TurnHandlerOutcome, TurnOutcomeContext, TurnProcessingContext,
-    TurnProcessingContextParts, TurnProcessingResult, TurnProcessingState, UIContext,
+    NoOutputFacts, TurnContext, TurnHandlerOutcome, TurnOutcomeContext, TurnProcessingResult,
 };
 use crate::agent::runloop::mcp_events;
 #[cfg(test)]
@@ -136,8 +134,7 @@ impl PreparedAssistantToolCall {
         self.raw_call
             .function
             .as_ref()
-            .map(|function| function.name.as_str())
-            .unwrap_or(self.raw_call.call_type.as_str())
+            .map_or(self.raw_call.call_type.as_str(), |function| function.name.as_str())
     }
 
     pub(crate) fn args(&self) -> Option<&serde_json::Value> {
@@ -153,7 +150,7 @@ impl PreparedAssistantToolCall {
     }
 }
 
-impl<'a> TurnProcessingContext<'a> {
+impl<'a> TurnContext<'a> {
     pub(crate) fn is_planning_active(&self) -> bool {
         self.tool_registry.is_planning_active()
     }
@@ -311,14 +308,9 @@ impl<'a> TurnProcessingContext<'a> {
         self.push_tool_response(tool_call_id, tool_name, content);
     }
 
-    pub(crate) async fn record_recovery_error(
-        &self,
-        scope: &str,
-        error: &anyhow::Error,
-        error_type: vtcode_core::core::agent::error_recovery::ErrorType,
-    ) {
+    pub(crate) async fn record_recovery_error(&self, scope: &str, error: &anyhow::Error) {
         let mut recovery = self.error_recovery.write().await;
-        recovery.record_error(scope, format!("{error:#}"), error_type);
+        recovery.record_error(scope, format!("{error:#}"), vtcode_core::core::agent::error_recovery::ErrorType::Other);
     }
 
     pub(crate) async fn record_recovery_tool_error(
@@ -328,7 +320,7 @@ impl<'a> TurnProcessingContext<'a> {
         error_type: vtcode_core::core::agent::error_recovery::ErrorType,
     ) {
         let mut recovery = self.error_recovery.write().await;
-        recovery.record_error_with_category(scope, error.message.clone(), error_type, Some(error.category));
+        recovery.record_error(scope, error.message.clone(), error_type);
     }
 
     pub(crate) async fn turn_metadata(&mut self) -> anyhow::Result<Option<serde_json::Value>> {

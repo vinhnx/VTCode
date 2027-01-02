@@ -70,13 +70,13 @@ impl Session {
     }
 
     fn compact_highlight_entries(&self, entries: &[String]) -> String {
-        let mut summary = self.truncate_highlight_preview(entries.first().map(String::as_str).unwrap_or(""));
+        let mut summary = self.truncate_highlight_preview(entries.first().map_or("", String::as_str));
         if entries.len() > 1 {
             let remaining = entries.len() - 1;
-            if !summary.is_empty() {
-                let _ = write!(summary, " (+{remaining} more)");
-            } else {
+            if summary.is_empty() {
                 summary = format!("(+{remaining} more)");
+            } else {
+                let _ = write!(summary, " (+{remaining} more)");
             }
         }
         summary

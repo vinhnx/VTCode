@@ -136,9 +136,8 @@ pub(crate) fn is_functional() -> bool {
         #[cfg(not(target_os = "macos"))]
         {
             let test_user = format!("test_{}", std::process::id());
-            let entry = match entry("vtcode", &test_user) {
-                Ok(e) => e,
-                Err(_) => return false,
+            let Ok(entry) = entry("vtcode", &test_user) else {
+                return false;
             };
 
             if entry.set_password("test").is_err() {

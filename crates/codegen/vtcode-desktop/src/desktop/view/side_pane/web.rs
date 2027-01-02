@@ -251,7 +251,7 @@ impl DesktopView {
         }
         // Until the first page is shown there is nothing to mistake it for.
         let shown = self.web_pane.status.url.as_ref().or(self.web_pane.requested.as_ref());
-        let shown = shown.map(|url| url.as_str().to_owned()).unwrap_or_default();
+        let shown = shown.map_or_default(|url| url.as_str().to_owned());
         if address.read(cx).value() != shown {
             address.update(cx, |input, cx| input.set_value(shown, window, cx));
         }

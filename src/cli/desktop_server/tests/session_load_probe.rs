@@ -111,13 +111,10 @@ async fn a_forked_handoff_loads_while_the_cli_holds_the_live_thread() {
         .await
         .expect("find live listing")
         .expect("live archive");
-    let (fork_id, _archive) = vtcode_core::core::threads::fork_thread_for_handoff(
-        &listing,
-        canonical_workspace,
-        listing.snapshot.metadata.clone(),
-    )
-    .await
-    .expect("fork thread");
+    let (fork_id, _archive) =
+        vtcode_core::core::threads::fork_thread_for_handoff(&listing, listing.snapshot.metadata.clone())
+            .await
+            .expect("fork thread");
     assert_ne!(fork_id, live_id, "the fork owns a new id");
 
     // The fork loads: it is a different session, so the live thread's lock

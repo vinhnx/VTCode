@@ -19,7 +19,7 @@ impl ToolRegistry {
 
     async fn sync_policy_catalog_serialized(&self) {
         // Include aliases so policy prompts stay in sync with exposed names
-        let mut available = self.available_tools().await;
+        let mut available = self.available_tools();
         available.extend(
             self.inventory
                 .registrations_snapshot()
@@ -31,11 +31,9 @@ impl ToolRegistry {
         );
         let mcp_keys = self.mcp_policy_keys().await;
         let full_auto_catalogue_config = self.policy_gateway.full_auto_catalogue_config().await;
-        let full_auto_visible_policy_names = if let Some(config) = &full_auto_catalogue_config {
-            Some(self.visible_policy_names(config.clone()).await)
-        } else {
-            None
-        };
+        let full_auto_visible_policy_names = full_auto_catalogue_config
+            .as_ref()
+            .map(|config| self.visible_policy_names(config.clone()));
         #[cfg(test)]
         {
             let test_hooks = self.policy_gateway.full_auto_catalogue_test_hooks();
@@ -55,25 +53,18 @@ impl ToolRegistry {
         // Seed default permissions from tool metadata when policy manager is present
         let policy_seeds = {
             let assembly = self.tool_assembly.read().unwrap_or_else(std::sync::PoisonError::into_inner);
-            assembly
-                .policy_seed_metadata()
-                .iter()
-                .map(|(name, metadata)| (name.clone(), metadata.clone()))
-                .collect::<Vec<_>>()
+            assembly.policy_seeds().to_vec()
         };
         let policy_arc = self.policy_gateway.tool_policy_arc();
         let mut seeds_to_apply: Vec<(String, ToolPolicy)> = Vec::new();
         {
             let mut policy_lock = policy_arc.lock().await;
-            let policy_guard = match policy_lock.as_mut() {
-                Some(guard) => guard,
-                None => return,
+            let Some(policy_guard) = policy_lock.as_mut() else {
+                return;
             };
-            for (name, metadata) in &policy_seeds {
-                if let Some(default_policy) = metadata.default_permission() {
-                    if matches!(policy_guard.get_policy(name), ToolPolicy::Prompt) {
-                        seeds_to_apply.push((name.clone(), default_policy.clone()));
-                    }
+            for (name, default_policy) in policy_seeds {
+                if matches!(policy_guard.get_policy(&name), ToolPolicy::Prompt) {
+                    seeds_to_apply.push((name, default_policy));
                 }
             }
         }

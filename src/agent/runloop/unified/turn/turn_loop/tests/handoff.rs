@@ -29,7 +29,6 @@ async fn interrupted_provider_follow_up_stops_after_completed_tool_without_recov
                 "late-mutation.txt"
             };
             Ok(uni::LLMResponse {
-                content: None,
                 model: request.model,
                 tool_calls: Some(vec![uni::ToolCall::function(
                     "write".to_owned(),
@@ -37,14 +36,8 @@ async fn interrupted_provider_follow_up_stops_after_completed_tool_without_recov
                     json!({"input": format!("*** Begin Patch\n*** Add File: {path}\n+retained\n*** End Patch\n")})
                         .to_string(),
                 )]),
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
         fn supported_models(&self) -> Vec<String> {
@@ -57,12 +50,12 @@ async fn interrupted_provider_follow_up_stops_after_completed_tool_without_recov
     let requests = Arc::new(AtomicUsize::new(0));
     let mut backing = TestTurnProcessingBacking::new().await;
     let harness_path = backing.enable_harness_emitter();
-    let stop = backing.turn_loop_context().ctrl_c_state.clone();
+    let stop = backing.turn_context().ctrl_c_state.clone();
     backing.set_provider(Box::new(InterruptedProvider { requests: requests.clone(), stop }));
     let mut history = vec![uni::Message::user("write the file".to_owned())];
-    let context = backing.turn_loop_context();
+    let context = backing.turn_context_with(&mut history);
     let emitter = context.harness_emitter.cloned().unwrap();
-    let outcome = run_turn_loop(&mut history, context).await.expect("cancelled turn");
+    let outcome = run_turn_loop(context).await.expect("cancelled turn");
     emitter.finish().await.unwrap();
     assert!(matches!(outcome.result, TurnLoopResult::Cancelled));
     assert_eq!(requests.load(Ordering::SeqCst), 2);
@@ -128,14 +121,14 @@ async fn cancelled_successful_response_is_not_retained_as_a_plan() {
 
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
-    let stop = backing.turn_loop_context().ctrl_c_state.clone();
+    let stop = backing.turn_context().ctrl_c_state.clone();
     backing.set_provider(Box::new(CancelledPlanProvider { stop }));
     let mut history = vec![uni::Message::user("investigate the handoff".to_owned())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("cancelled turn");
     assert!(matches!(outcome.result, TurnLoopResult::Cancelled));
-    assert!(backing.turn_loop_context().plan_session.recovery.best_draft.is_none());
+    assert!(backing.turn_context().plan_session.recovery.best_draft.is_none());
 }
 
 #[test]
@@ -249,7 +242,7 @@ async fn recovery_input_does_not_approve_an_older_plan(prepared_user_input: bool
         calls: calls.clone(),
     }));
     {
-        let ctx = backing.turn_loop_context();
+        let ctx = backing.turn_context();
         ctx.plan_session.recovery.outcome = PlanningOutcome::AwaitingInput;
         if prepared_user_input {
             ctx.plan_session.begin_explicit_recovery_cycle_for_user_input();
@@ -257,7 +250,7 @@ async fn recovery_input_does_not_approve_an_older_plan(prepared_user_input: bool
     }
 
     let mut history = vec![uni::Message::user("yes".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("recovery input should continue planning");
 
@@ -270,16 +263,16 @@ async fn recovery_input_allows_explicit_cancel() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
     {
-        let ctx = backing.turn_loop_context();
+        let ctx = backing.turn_context();
         ctx.plan_session.recovery.outcome = vtcode_core::exec::events::planning::PlanningOutcome::AwaitingInput;
         ctx.plan_session.begin_explicit_recovery_cycle_for_user_input();
     }
     let mut history = vec![uni::Message::user("cancel plan".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("cancel planning");
     assert!(!outcome.plan_approved_execution_pending);
-    assert!(!backing.turn_loop_context().is_planning_active());
+    assert!(!backing.turn_context().is_planning_active());
 }
 
 #[tokio::test]
@@ -288,14 +281,14 @@ async fn approved_plan_handoff_without_assistant_response_stays_completed() {
     backing.activate_planning_for_test();
     backing.persist_plan_for_test(STREAMED_VALID_PLAN).await;
     {
-        let ctx = backing.turn_loop_context();
+        let ctx = backing.turn_context();
         ctx.plan_session.recovery.outcome = vtcode_core::exec::events::planning::PlanningOutcome::AwaitingApproval;
         ctx.plan_session.begin_explicit_recovery_cycle_for_user_input();
     }
     let harness_path = backing.enable_harness_emitter();
 
     let mut history = vec![uni::Message::user("yes".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("approved plan should hand off without a synthesis response");
 
@@ -367,7 +360,7 @@ async fn session_164101_provider_cancellation_without_local_stop_can_resume_plan
     let calls = Arc::new(AtomicUsize::new(0));
     backing.set_provider(Box::new(PlanningProvider { calls: calls.clone() }));
     let mut history = vec![uni::Message::user("Refine README prose.".into())];
-    let first = run_turn_loop(&mut history, backing.turn_loop_context())
+    let first = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("provider failure handoff");
     assert!(
@@ -376,7 +369,7 @@ async fn session_164101_provider_cancellation_without_local_stop_can_resume_plan
     );
     assert_eq!(calls.load(Ordering::SeqCst), 2);
     history.push(uni::Message::user("Continue drafting the proposal.".into()));
-    let second = run_turn_loop(&mut history, backing.turn_loop_context())
+    let second = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("explicit fresh continuation");
     assert!(second.plan_approved_execution_pending);

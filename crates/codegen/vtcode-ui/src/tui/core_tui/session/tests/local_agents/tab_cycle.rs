@@ -8,7 +8,7 @@ fn alt_s_remains_subprocesses_entrypoint() {
 
     assert!(matches!(
         event,
-        Some(app_types::InlineEvent::Submit(value)) if value == "/subprocesses"
+        Some(InlineEvent::Submit(value)) if value == "/subprocesses"
     ));
 }
 #[test]
@@ -19,11 +19,11 @@ fn tab_cycles_primary_agent_when_composer_is_empty() {
 
     let event = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
 
-    assert!(matches!(event, Some(app_types::InlineEvent::ProcessLatestQueued)));
+    assert!(matches!(event, Some(InlineEvent::ProcessLatestQueued)));
 
     let cycle = session.process_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
 
-    assert!(matches!(cycle, Some(app_types::InlineEvent::CyclePrimaryAgent)));
+    assert!(matches!(cycle, Some(InlineEvent::CyclePrimaryAgent)));
 }
 #[test]
 fn tab_character_cycles_primary_agent_when_composer_is_empty() {
@@ -32,15 +32,15 @@ fn tab_character_cycles_primary_agent_when_composer_is_empty() {
 
     let event = session.process_key(KeyEvent::new(KeyCode::Char('\t'), KeyModifiers::NONE));
 
-    assert!(matches!(event, Some(app_types::InlineEvent::ProcessLatestQueued)));
+    assert!(matches!(event, Some(InlineEvent::ProcessLatestQueued)));
 
     let cycle = session.process_key(KeyEvent::new(KeyCode::Char('\t'), KeyModifiers::SHIFT));
 
-    assert!(matches!(cycle, Some(app_types::InlineEvent::CyclePrimaryAgent)));
+    assert!(matches!(cycle, Some(InlineEvent::CyclePrimaryAgent)));
 }
 #[test]
 fn core_tab_cycles_primary_agent_when_composer_is_empty() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let event = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
 
@@ -73,7 +73,7 @@ fn tab_does_not_cycle_primary_agent_while_running_with_draft() {
 
     assert!(matches!(
         event,
-        Some(app_types::InlineEvent::QueueSubmit(value)) if value.text == "Review this"
+        Some(InlineEvent::QueueSubmit(value)) if value.text == "Review this"
     ));
     assert_eq!(session.core.input_manager.content(), "");
 }
@@ -90,11 +90,11 @@ fn shift_tab_does_not_cycle_primary_agent_while_running() {
 #[test]
 fn tab_cycles_primary_agent_back_to_default_after_last_agent() {
     let mut session = app_session_with_input("", 0);
-    session.handle_command(app_types::InlineCommand::SetPrimaryAgent { name: Some("beta".to_string()), color: None });
+    session.handle_command(InlineCommand::SetPrimaryAgent { name: Some("beta".to_string()), color: None });
 
     let event = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT));
 
-    assert!(matches!(event, Some(app_types::InlineEvent::CyclePrimaryAgent)));
+    assert!(matches!(event, Some(InlineEvent::CyclePrimaryAgent)));
 }
 #[test]
 fn tab_accepts_inline_prompt_suggestion_before_primary_agent_cycle() {
@@ -120,7 +120,7 @@ fn tab_cycles_primary_agent_with_draft() {
 
     assert!(matches!(
         event,
-        Some(app_types::InlineEvent::Submit(value)) if value == "Review this"
+        Some(InlineEvent::Submit(value)) if value == "Review this"
     ));
     assert_eq!(session.core.input_manager.content(), "");
 
@@ -128,7 +128,7 @@ fn tab_cycles_primary_agent_with_draft() {
     load_primary_agent_palette(&mut session);
     let cycle = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT));
 
-    assert!(matches!(cycle, Some(app_types::InlineEvent::CyclePrimaryAgent)));
+    assert!(matches!(cycle, Some(InlineEvent::CyclePrimaryAgent)));
     assert_eq!(session.core.input_manager.content(), "Review this");
 }
 #[test]
@@ -140,12 +140,12 @@ fn tab_cycles_primary_agent_when_queued_input_exists() {
 
     let event = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
 
-    assert!(matches!(event, Some(app_types::InlineEvent::ProcessLatestQueued)));
+    assert!(matches!(event, Some(InlineEvent::ProcessLatestQueued)));
     assert_eq!(session.core.queued_input_labels(), vec!["queued follow-up".to_string()]);
 
     let cycle = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT));
 
-    assert!(matches!(cycle, Some(app_types::InlineEvent::CyclePrimaryAgent)));
+    assert!(matches!(cycle, Some(InlineEvent::CyclePrimaryAgent)));
 }
 #[test]
 fn tab_does_not_cycle_primary_agent_in_building_recovery_or_blocked_states() {
@@ -153,11 +153,11 @@ fn tab_does_not_cycle_primary_agent_in_building_recovery_or_blocked_states() {
         // Plain Tab never cycles (it enqueues); Shift+Tab cycling stays locked.
         let mut session = app_session_with_input("", 0);
         load_primary_agent_palette(&mut session);
-        session.handle_command(app_types::InlineCommand::SetActivityState(state));
+        session.handle_command(InlineCommand::SetActivityState(state));
 
         let tab = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
         assert!(
-            !matches!(tab, Some(app_types::InlineEvent::CyclePrimaryAgent)),
+            !matches!(tab, Some(InlineEvent::CyclePrimaryAgent)),
             "plain Tab must not cycle in {state:?}, got {tab:?}"
         );
 

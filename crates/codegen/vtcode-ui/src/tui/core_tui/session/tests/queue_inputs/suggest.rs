@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn apply_suggested_prompt_replaces_empty_input() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.apply_suggested_prompt("Review the latest diff.".to_string());
 
@@ -11,7 +11,7 @@ fn apply_suggested_prompt_replaces_empty_input() {
 }
 #[test]
 fn apply_suggested_prompt_appends_to_existing_input() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("Initial draft".to_string());
 
     session.apply_suggested_prompt("Review the latest diff.".to_string());
@@ -21,7 +21,7 @@ fn apply_suggested_prompt_appends_to_existing_input() {
 }
 #[test]
 fn suggested_prompt_state_clears_after_manual_edit() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.apply_suggested_prompt("Review the latest diff.".to_string());
 
     session.insert_char('!');
@@ -30,7 +30,7 @@ fn suggested_prompt_state_clears_after_manual_edit() {
 }
 #[test]
 fn alt_p_requests_inline_prompt_suggestion() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("Review the current".to_string());
 
     let event = session.process_key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::ALT));
@@ -43,7 +43,7 @@ fn alt_p_requests_inline_prompt_suggestion() {
 }
 #[test]
 fn tab_accepts_visible_inline_prompt_suggestion() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("Review the current".to_string());
     session.set_inline_prompt_suggestion("Review the current.diff".to_string(), true);
 
@@ -55,7 +55,7 @@ fn tab_accepts_visible_inline_prompt_suggestion() {
 }
 #[test]
 fn tab_accepts_inline_prompt_suggestion_with_trailing_space_prefix() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("Review the current.diff ".to_string());
     session.set_inline_prompt_suggestion("Review the current.diff and summarize it".to_string(), true);
 
@@ -68,7 +68,7 @@ fn tab_accepts_inline_prompt_suggestion_with_trailing_space_prefix() {
 #[test]
 fn tab_cycles_primary_agent_when_no_inline_prompt_suggestion_is_visible() {
     // Without a suggestion, plain Tab submits like Ctrl+Enter.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("Review the current.diff".to_string());
 
     let event = session.process_key(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
@@ -84,7 +84,7 @@ fn tab_cycles_primary_agent_when_no_inline_prompt_suggestion_is_visible() {
 }
 #[test]
 fn inline_prompt_suggestion_clears_after_cursor_movement() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("Review the current".to_string());
     session.set_inline_prompt_suggestion("Review the current.diff".to_string(), false);
 

@@ -1,6 +1,5 @@
 use super::FileOpsTool;
 use crate::tools::file_ops::path_policy::PathSuggestionKind;
-use crate::tools::traits::FileTool;
 use crate::tools::types::ListInput;
 use anyhow::{Result, anyhow};
 use hashbrown::HashSet;
@@ -13,11 +12,11 @@ impl FileOpsTool {
         let search_root = self.normalize_list_path(input).await?;
 
         if !tokio::fs::try_exists(&search_root).await.unwrap_or(false) {
-            let suggestion = self.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any).await;
+            let suggestion = self.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any);
             return Err(anyhow!("Path '{}' does not exist{}", input.path, suggestion,));
         }
 
-        if self.should_exclude(&search_root).await {
+        if self.should_exclude(&search_root) {
             return Err(anyhow!("Path '{}' is excluded by .vtcodegitignore", input.path));
         }
 
@@ -127,7 +126,7 @@ impl FileOpsTool {
             // Every row here already passed the `is_file` gate above, so the
             // directory flag is known: pass it instead of letting the matcher
             // stat each path again.
-            if self.should_exclude_with_is_dir(&abs_path, false).await {
+            if self.should_exclude_with_is_dir(&abs_path, false) {
                 continue;
             }
             total_entries += 1;
@@ -168,8 +167,7 @@ impl FileOpsTool {
         for (idx, (size, rel_path, modified)) in entries.into_iter().enumerate() {
             let name = rel_path
                 .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| rel_path.display().to_string());
+                .map_or_else(|| rel_path.display().to_string(), |n| n.to_string_lossy().into_owned());
             ranked.push(json!({
                 "rank": idx + 1,
                 "name": name,
@@ -189,7 +187,7 @@ impl FileOpsTool {
 
         let note = format!(
             "Results sorted by file size (descending). Showing top {} file(s).",
-            output.get("count").and_then(|value| value.as_u64()).unwrap_or(0)
+            output.get("count").and_then(Value::as_u64).unwrap_or(0)
         );
         if let Some(obj) = output.as_object_mut() {
             obj.entry("message".to_string())
@@ -220,10 +218,7 @@ mod tests {
     use tempfile::TempDir;
 
     fn make_tool(workspace: &TempDir) -> FileOpsTool {
-        FileOpsTool::new(
-            workspace.path().to_path_buf(),
-            Arc::new(GrepSearchManager::new(workspace.path().to_path_buf())),
-        )
+        FileOpsTool::new(workspace.path().to_path_buf(), Arc::new(GrepSearchManager::default()))
     }
 
     fn write_sized(dir: &Path, name: &str, size: usize) {

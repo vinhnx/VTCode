@@ -43,7 +43,6 @@ static SECTION_HEADINGS: &[(&str, &str, &str)] = &[
         "Lightweight Model Helpers",
         "Low-cost lightweight-model routing for memory and other side tasks.",
     ),
-    ("agent.vibe_coding", "Vibe Coding", "Loose-input parsing and extra contextual assistance."),
     ("auth", "Authentication", "Provider login and token handling."),
     ("auth.openrouter", "OpenRouter OAuth", "Browser login flow and token refresh behavior."),
     ("automation", "Automation", "Autonomous run controls and safety defaults."),
@@ -96,18 +95,8 @@ static SECTION_HEADINGS: &[(&str, &str, &str)] = &[
     ("model_config", "Model Config", "Focused main-model configuration."),
     ("model_config.main", "Main Model", "Provider and default model for the active conversation model."),
     ("optimization", "Performance", "Caching and runtime performance tuning."),
-    (
-        "optimization.agent_execution",
-        "Agent Execution",
-        "Concurrency and execution scheduling for agent turns.",
-    ),
-    ("optimization.async_pipeline", "Async Pipeline", "Background streaming and async pipeline tuning."),
-    ("optimization.command_cache", "Command Cache", "Cache repeated shell command results."),
+    ("optimization.agent_execution", "Agent Execution", "Time limit for agent turns."),
     ("optimization.file_read_cache", "File Read Cache", "Reuse hot file reads to reduce I/O churn."),
-    ("optimization.llm_client", "LLM Client", "HTTP client behavior for model requests."),
-    ("optimization.memory_pool", "Memory Pool", "Allocator and buffer reuse settings."),
-    ("optimization.profiling", "Profiling", "Performance instrumentation and trace sampling."),
-    ("optimization.tool_registry", "Tool Registry", "Startup and lookup behavior for tool metadata."),
     ("output_style", "Output Style", "Formatting and readability preferences."),
     ("permissions", "Permissions", "Default approval and trust behavior."),
     ("prompt_cache", "Prompt Cache", "Reuse prompts to cut duplicate provider work."),
@@ -147,7 +136,6 @@ static SECTION_HEADINGS: &[(&str, &str, &str)] = &[
     ("timeouts", "Timeouts", "Global operation time limits."),
     ("tools", "Tool Defaults", "Loop limits and default tool behavior."),
     ("tools.editor", "External Editor", "Editor launch command and editor fallback."),
-    ("tools.loop_thresholds", "Loop Thresholds", "Warn or stop when repeated tool loops are detected."),
     ("tools.plugins", "Tool Plugins", "Plugin loading and trust settings."),
     ("tools.policies", "Tool Policies", "Per-tool allow, prompt, or deny rules."),
     ("tools.web_fetch", "Web Fetch", "Remote fetch limits and safety checks."),
@@ -191,8 +179,7 @@ pub(super) fn heading_for_path(path: &str) -> SectionHeading {
     let title = normalized_path
         .rsplit('.')
         .next()
-        .map(humanize_identifier)
-        .unwrap_or_else(|| "Settings".to_string());
+        .map_or_else(|| "Settings".to_string(), humanize_identifier);
     SectionHeading {
         title: Cow::Owned(title),
         summary: Cow::Borrowed(""),

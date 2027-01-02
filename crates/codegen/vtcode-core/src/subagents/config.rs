@@ -24,30 +24,30 @@ use crate::utils::session_archive::{SessionArchiveMetadata, SessionForkMode};
 
 #[derive(Debug, Clone)]
 pub struct ResolvedAgentRuntimeView {
-    pub canonical_name: String,
-    pub display_name: String,
-    pub description: String,
-    pub color: Option<String>,
-    pub aliases: Vec<String>,
-    pub instructions: String,
-    pub tools: Option<Vec<String>>,
-    pub disallowed_tools: Vec<String>,
-    pub permissions: AgentPermissionsConfig,
-    pub model: Option<String>,
-    pub reasoning_effort: Option<ReasoningEffortLevel>,
-    pub hooks: Option<HooksConfig>,
-    pub mcp_servers: Vec<SubagentMcpServer>,
-    pub skills: Vec<String>,
-    pub memory: Option<SubagentMemoryScope>,
-    pub read_only: bool,
-    pub source: SubagentSource,
-    pub file_path: Option<PathBuf>,
-    pub tool_policy_overrides: BTreeMap<String, ToolPolicy>,
+    pub(crate) canonical_name: String,
+    pub(crate) display_name: String,
+    pub(crate) description: String,
+    pub(crate) color: Option<String>,
+    pub(crate) aliases: Vec<String>,
+    pub(crate) instructions: String,
+    pub(crate) tools: Option<Vec<String>>,
+    pub(crate) disallowed_tools: Vec<String>,
+    pub(crate) permissions: AgentPermissionsConfig,
+    pub(crate) model: Option<String>,
+    pub(crate) reasoning_effort: Option<ReasoningEffortLevel>,
+    pub(crate) hooks: Option<HooksConfig>,
+    pub(crate) mcp_servers: Vec<SubagentMcpServer>,
+    pub(crate) skills: Vec<String>,
+    pub(crate) memory: Option<SubagentMemoryScope>,
+    pub(crate) read_only: bool,
+    pub(crate) source: SubagentSource,
+    pub(crate) file_path: Option<PathBuf>,
+    pub(crate) tool_policy_overrides: BTreeMap<String, ToolPolicy>,
 }
 
 impl ResolvedAgentRuntimeView {
     #[must_use]
-    pub fn from_spec(spec: &SubagentSpec) -> Self {
+    pub(crate) fn from_spec(spec: &SubagentSpec) -> Self {
         Self {
             canonical_name: spec.name.clone(),
             display_name: spec.display_name().to_owned(),
@@ -74,7 +74,8 @@ impl ResolvedAgentRuntimeView {
 
 // ─── Child Config Building ─────────────────────────────────────────────────
 
-pub fn build_child_config(
+#[cfg(test)]
+pub(crate) fn build_child_config(
     parent: &VTCodeConfig,
     spec: &SubagentSpec,
     model: &str,
@@ -605,10 +606,11 @@ pub fn filter_child_tools(
 }
 #[cfg(test)]
 mod slice4_tests {
-    use super::{READ_ONLY_TOOL_REMINDER, WRITE_TOOL_REMINDER, build_child_config, filter_child_tools};
+    use super::{READ_ONLY_TOOL_REMINDER, WRITE_TOOL_REMINDER, filter_child_tools};
     use crate::config::VTCodeConfig;
     use crate::config::constants::tools;
     use crate::llm::provider::ToolDefinition;
+    use crate::subagents::config::build_child_config;
 
     fn definition(name: &str) -> ToolDefinition {
         ToolDefinition::function(name.to_string(), name.to_string(), serde_json::json!({"type": "object"}))

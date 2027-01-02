@@ -42,7 +42,7 @@ async fn counting_registry() -> Result<(TempDir, ToolRegistry, Arc<AtomicUsize>)
 }
 
 fn chain_text(error: &anyhow::Error) -> String {
-    error.chain().map(|cause| cause.to_string()).collect::<Vec<_>>().join(" | ")
+    error.chain().map(ToString::to_string).collect::<Vec<_>>().join(" | ")
 }
 
 #[tokio::test]
@@ -74,8 +74,8 @@ async fn open_shared_breaker_denies_before_handler() -> Result<()> {
     let breaker = Arc::new(crate::tools::circuit_breaker::CircuitBreaker::new(
         crate::tools::circuit_breaker::CircuitBreakerConfig { failure_threshold: 1, ..Default::default() },
     ));
-    breaker.record_failure_for_tool(ORDER_PROBE_TOOL, false);
-    assert!(!breaker.allow_request_for_tool(ORDER_PROBE_TOOL), "breaker must start open");
+    breaker.record_failure(ORDER_PROBE_TOOL, vtcode_commons::ErrorCategory::ExecutionError);
+    assert!(breaker.admit(ORDER_PROBE_TOOL).is_err(), "breaker must start open");
     registry.set_shared_circuit_breaker(breaker);
 
     let error = registry

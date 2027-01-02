@@ -212,10 +212,10 @@ fn unpin_resolved_blocker_session(workspace: &Path, session_id: &str) {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BlockedHandoffInfo {
     pub session_id: String,
-    pub outcome_code: String,
+    pub(crate) outcome_code: String,
     pub blocker_summary: String,
-    pub created_at: Option<String>,
-    pub resume_command: Option<String>,
+    pub(crate) created_at: Option<String>,
+    pub(crate) resume_command: Option<String>,
 }
 
 /// Reads `.vtcode/tasks/current_blocked.md` if it exists, parsing the front-matter
@@ -655,66 +655,6 @@ const fn single_link_file(_metadata: &fs::Metadata) -> bool {
     // Refuse resolution on platforms without a stable link-count API rather
     // than appending to a file whose identity cannot be checked.
     false
-}
-
-/// Artifacts produced by [`write_async_approval_blocker`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AsyncApprovalArtifacts {
-    /// Path to the async approval blocker markdown file.
-    pub current_path: PathBuf,
-    /// Unique token used to approve or reject this request via CLI.
-    pub approval_token: String,
-}
-
-/// Write an async (deferred) approval blocker file.
-///
-/// Unlike [`write_blocked_handoff`] which signals a hard stop, this writes a
-/// blocker that can be resolved out-of-band via CLI (`vtcode approve <token>`).
-/// The blocker includes the approval question, tool details, and a unique token.
-pub fn write_async_approval_blocker(
-    workspace: &Path,
-    session_id: &str,
-    approval_question: &str,
-    tool_name: &str,
-    args: &serde_json::Value,
-    estimated_cost: Option<f64>,
-    notify_command: Option<&str>,
-) -> Result<AsyncApprovalArtifacts> {
-    let (_, _, blockers_dir) = safe_handoff_directories(workspace)?;
-    fs::create_dir_all(&blockers_dir)
-        .with_context(|| format!("failed to create blockers dir {}", blockers_dir.display()))?;
-
-    let approval_token = Uuid::new_v4().to_string();
-    let timestamp = Utc::now();
-    let archive_name = format!(
-        "async-{}-{}-{}.md",
-        sanitize_debug_component(session_id, "session"),
-        timestamp.format("%Y%m%dT%H%M%SZ"),
-        Uuid::new_v4()
-    );
-    let current_path = blockers_dir.join(archive_name);
-
-    let cost_line = estimated_cost.map(|c| format!("Estimated cost: ${c:.4}")).unwrap_or_default();
-
-    let notify_line = notify_command.map(|cmd| format!("Notify command: `{cmd}`")).unwrap_or_default();
-
-    let markdown = format!(
-        "---\ntoken: {approval_token}\nsession_id: {quoted_session_id}\ntool: {quoted_tool_name}\ncreated_at: {created_at}\ntype: async_approval\n---\n\n\
-         # Async Approval Request\n\n\
-         ## Question\n\n{approval_question}\n\n\
-         ## Tool\n- Name: `{tool_name}`\n- Arguments: ```json\n{args_json}\n```\n\
-         {cost_line}\n{notify_line}\n\n\
-         ## How to Approve\n\n\
-         ```\nvtcode approve {approval_token}\nvtcode reject {approval_token}\nvtcode approve list\n```\n",
-        quoted_session_id = render::quoted_scalar(session_id),
-        quoted_tool_name = render::quoted_scalar(tool_name),
-        created_at = timestamp.to_rfc3339(),
-        args_json = serde_json::to_string_pretty(args).unwrap_or_else(|_| args.to_string()),
-    );
-
-    write_handoff_file(&current_path, &markdown, false)?;
-
-    Ok(AsyncApprovalArtifacts { current_path, approval_token })
 }
 
 mod render;

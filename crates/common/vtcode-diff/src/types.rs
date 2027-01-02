@@ -7,17 +7,6 @@
 use std::fmt;
 use std::time::Duration;
 
-/// A contiguous borrowed character-level diff chunk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Chunk<'a> {
-    /// Text present on both sides.
-    Equal(&'a str),
-    /// Text present only on the old side.
-    Delete(&'a str),
-    /// Text present only on the new side.
-    Insert(&'a str),
-}
-
 /// Algorithms suitable for interactive diff previews.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -83,7 +72,7 @@ impl Default for DiffOptions<'_> {
 ///   empty-side hunks such as `@@ -0,0 +1 @@`).
 /// - Ensures (hunk invariant): `lines` contains exactly `old_lines`
 ///   old-side entries (Context + Deletion) and exactly `new_lines` new-side
-///   entries (Context + Addition). See [`DiffHunk::counts_match`].
+///   entries (Context + Addition). See `DiffHunk::counts_match`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DiffHunk {
@@ -108,7 +97,7 @@ impl DiffHunk {
     /// Returns `true` iff old-side lines equal `old_count` and new-side lines
     /// equal `new_count`. Total (terminating): iterates `lines` once.
     #[must_use]
-    pub fn counts_match(&self, old_count: usize, new_count: usize) -> bool {
+    pub(crate) fn counts_match(&self, old_count: usize, new_count: usize) -> bool {
         let old_side = self.lines.iter().filter(|line| line.kind != DiffLineKind::Addition).count();
         let new_side = self.lines.iter().filter(|line| line.kind != DiffLineKind::Deletion).count();
         old_side == old_count && new_side == new_count
@@ -157,11 +146,11 @@ pub struct DiffLine {
     /// Semantic line role.
     pub kind: DiffLineKind,
     /// One-based old-side line number, when present.
-    pub old_line: Option<u32>,
+    pub(crate) old_line: Option<u32>,
     /// One-based new-side line number, when present.
-    pub new_line: Option<u32>,
+    pub(crate) new_line: Option<u32>,
     /// Source text, including its original line terminator when present.
-    pub text: String,
+    pub(crate) text: String,
 }
 
 /// Aggregate statistics for a complete document.
@@ -169,15 +158,15 @@ pub struct DiffLine {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DiffStats {
     /// Added lines.
-    pub additions: usize,
+    pub(crate) additions: usize,
     /// Deleted lines.
-    pub deletions: usize,
+    pub(crate) deletions: usize,
     /// Context lines represented by hunks.
-    pub context: usize,
+    pub(crate) context: usize,
     /// Number of hunks.
-    pub hunks: usize,
+    pub(crate) hunks: usize,
     /// Semantic rows omitted by a bounded layout.
-    pub omitted_rows: usize,
+    pub(crate) omitted_rows: usize,
 }
 
 /// A complete renderer-independent diff.
@@ -187,7 +176,7 @@ pub struct DiffDocument {
     /// Structured hunks.
     pub hunks: Vec<DiffHunk>,
     /// Whole-document statistics.
-    pub stats: DiffStats,
+    pub(crate) stats: DiffStats,
     #[cfg_attr(feature = "serde", serde(default = "default_inline_timeout"))]
     pub(crate) inline_timeout: Duration,
 }
@@ -226,27 +215,6 @@ impl fmt::Display for ParseDiffError {
 
 impl std::error::Error for ParseDiffError {}
 
-/// A diff rendered with both structured hunks and formatted text.
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct DiffBundle {
-    /// Structured hunks.
-    pub hunks: Vec<DiffHunk>,
-    /// Caller-formatted representation.
-    pub formatted: String,
-    /// Whether both inputs were identical.
-    pub is_empty: bool,
-}
-/// Intraline byte range, always aligned to UTF-8 boundaries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct IntralineRange {
-    /// Inclusive byte start.
-    pub start: usize,
-    /// Exclusive byte end.
-    pub end: usize,
-}
-
 /// Intra-line highlight ranges retained for compatibility.
 pub type WordChangedRanges = Vec<(usize, usize)>;
 
@@ -257,19 +225,6 @@ pub struct DiffChangeCounts {
     pub additions: usize,
     /// Deleted lines.
     pub deletions: usize,
-}
-
-impl DiffChangeCounts {
-    /// Total changed lines.
-    ///
-    /// # Ensures
-    ///
-    /// Returns `additions.saturating_add(deletions)`: overflow-free
-    /// (Creusot absence-of-overflow obligation). Total and pure.
-    #[must_use]
-    pub const fn total(self) -> usize {
-        self.additions.saturating_add(self.deletions)
-    }
 }
 
 /// Semantic role used by legacy preview consumers.
@@ -372,7 +327,7 @@ pub const fn diff_side_by_side_fits(available_width: Option<usize>) -> bool {
 /// This keeps the marker, line number, separator, and a useful amount of
 /// source text together. Narrower layouts should hide the gutter and give its
 /// columns back to the source body.
-pub const DIFF_MIN_BODY_WIDTH_WITH_GUTTER: usize = 20;
+const DIFF_MIN_BODY_WIDTH_WITH_GUTTER: usize = 20;
 
 /// Width consumed by a unified diff gutter after the line-number field.
 ///
@@ -446,8 +401,7 @@ pub struct LayoutOptions {
     pub width: usize,
     /// Maximum rows, including an omission marker.
     pub max_rows: usize,
-    /// Whether source bodies hard-wrap at display width.
-    pub wrap: bool,
+
     /// Side-by-side fallback threshold.
     pub min_side_by_side_width: usize,
 }
@@ -458,7 +412,6 @@ impl Default for LayoutOptions {
             layout: DiffLayout::Unified,
             width: 80,
             max_rows: 2_000,
-            wrap: true,
             min_side_by_side_width: DIFF_MIN_SIDE_BY_SIDE_WIDTH,
         }
     }
@@ -509,9 +462,9 @@ pub struct DiffRow {
     /// Semantic role.
     pub kind: DiffRowKind,
     /// Marker for unified renderers and simple inspection.
-    pub marker: char,
+    pub(crate) marker: char,
     /// Stable zero-based hunk identity.
-    pub hunk_index: Option<usize>,
+    pub(crate) hunk_index: Option<usize>,
     /// Whether this row continues a hard-wrapped source line.
     pub continuation: bool,
     /// Unified or old-side cell.

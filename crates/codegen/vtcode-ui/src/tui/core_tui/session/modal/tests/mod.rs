@@ -2,22 +2,14 @@ pub(super) use super::render::highlight_segments;
 pub(super) use super::*;
 pub(super) use crate::tui::config::constants::ui;
 pub(super) use crate::tui::ui::tui::{
-    InlineEvent, InlineListItem, InlineListSearchConfig, InlineListSelection, OverlayEvent, OverlaySelectionChange,
-    OverlaySubmission, WizardStep, types::WizardModalMode,
+    Freeform, InlineEvent, InlineListItem, InlineListSearchConfig, InlineListSelection, TransientEvent,
+    TransientSelectionChange, TransientSubmission, WizardStep, types::WizardModalMode,
 };
 pub(super) use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 pub(super) use ratatui::style::{Modifier, Style};
 
 fn base_item(title: &str) -> InlineListItem {
-    InlineListItem {
-        title: title.to_owned(),
-        subtitle: None,
-        badge: None,
-        indent: 0,
-        selection: None,
-        search_value: None,
-        ..Default::default()
-    }
+    InlineListItem { title: title.to_owned(), ..Default::default() }
 }
 
 fn sample_list_modal() -> ModalState {
@@ -37,11 +29,8 @@ fn sample_list_modal() -> ModalState {
     ];
 
     let list_state = ModalListState::new(items, None);
-    let search_state = ModalSearchState::from(InlineListSearchConfig {
-        label: "Search".to_owned(),
-        placeholder: None,
-        fuzzy: false,
-    });
+    let search_state =
+        ModalSearchState::from(InlineListSearchConfig { label: "Search".to_owned(), ..Default::default() });
 
     let mut modal = ModalState {
         title: "Test".to_owned(),
@@ -77,7 +66,6 @@ fn make_key_with_modifiers(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
 
 fn single_custom_note_step(default: Option<&str>) -> WizardStep {
     WizardStep {
-        multi_select: false,
         title: "Q1".to_owned(),
         question: "Pick".to_owned(),
         items: vec![InlineListItem {
@@ -89,13 +77,14 @@ fn single_custom_note_step(default: Option<&str>) -> WizardStep {
             }),
             ..base_item("Custom note")
         }],
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some("Custom note".to_string()),
-        freeform_placeholder: Some("Type your response...".to_string()),
-        mask_input: false,
-        freeform_default: default.map(ToOwned::to_owned),
+
+        freeform: Some(Freeform {
+            label: Some("Custom note".to_string()),
+            placeholder: Some("Type your response...".to_string()),
+            default: default.map(ToOwned::to_owned),
+            ..Freeform::default()
+        }),
+        ..WizardStep::default()
     }
 }
 
@@ -131,11 +120,7 @@ fn searchless_approval_modal() -> ModalState {
     fn option(title: &str, selection: InlineListSelection) -> InlineListItem {
         InlineListItem {
             title: title.to_owned(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(selection),
-            search_value: None,
             ..Default::default()
         }
     }
@@ -148,15 +133,7 @@ fn searchless_approval_modal() -> ModalState {
             vec![
                 option("Approve once", InlineListSelection::Model(0)),
                 option("Allow for session", InlineListSelection::Model(1)),
-                InlineListItem {
-                    title: String::new(),
-                    subtitle: None,
-                    badge: None,
-                    indent: 0,
-                    selection: None,
-                    search_value: None,
-                    ..Default::default()
-                },
+                InlineListItem::default(),
                 option("Deny once", InlineListSelection::Model(2)),
             ],
             None,
@@ -173,7 +150,6 @@ fn searchless_approval_modal() -> ModalState {
 
 fn wizard_step_with_options(count: usize) -> WizardStep {
     WizardStep {
-        multi_select: false,
         title: "Q1".to_owned(),
         question: "Pick".to_owned(),
         items: (0..count)
@@ -187,13 +163,7 @@ fn wizard_step_with_options(count: usize) -> WizardStep {
                 ..base_item(&format!("Choice {}", index + 1))
             })
             .collect(),
-        completed: false,
-        answer: None,
-        allow_freeform: false,
-        freeform_label: None,
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
+        ..WizardStep::default()
     }
 }
 

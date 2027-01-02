@@ -231,13 +231,10 @@ fn a_capture_overtaken_by_the_end_of_a_turn_stays_stale(cx: &mut TestAppContext)
                 let request_id = view.review_screen.workspace_review.as_ref().unwrap().request_id.clone();
                 view.accept_workspace_review(
                     vtcode_desktop_protocol::WorkspaceReviewResult {
-                        include_untracked: false,
-                        scope: String::new(),
                         request_id,
                         workspace: "/workspace".into(),
                         captured_at: "now".into(),
                         patch: Some(REVIEW_PATCH.into()),
-                        truncated: false,
                         note: "Tracked changes".into(),
                         ..Default::default()
                     },

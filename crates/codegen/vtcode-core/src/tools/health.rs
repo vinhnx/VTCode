@@ -9,19 +9,18 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct ExecutionResult {
     success: bool,
-    latency_ms: f64,
 }
 
 /// Metrics for a single tool.
 #[derive(Debug, Clone, Default)]
 pub struct ToolStats {
-    pub success_count: u64,
-    pub failure_count: u64,
-    pub total_count: u64,
-    pub consecutive_failures: u64,
-    pub avg_latency_ms: f64,
+    pub(crate) success_count: u64,
+    pub(crate) failure_count: u64,
+    pub(crate) total_count: u64,
+    pub(crate) consecutive_failures: u64,
+    pub(crate) avg_latency_ms: f64,
     /// Number of failures in the recent history window.
-    pub recent_failure_count: u64,
+    pub(crate) recent_failure_count: u64,
     /// Sliding window of recent executions (last N).
     recent_history: VecDeque<ExecutionResult>,
 }
@@ -78,7 +77,7 @@ impl ToolHealthTracker {
         }
 
         // Update sliding window
-        tool_stats.recent_history.push_back(ExecutionResult { success, latency_ms });
+        tool_stats.recent_history.push_back(ExecutionResult { success });
 
         if tool_stats.recent_history.len() > self.window_size
             && let Some(removed) = tool_stats.recent_history.pop_front()

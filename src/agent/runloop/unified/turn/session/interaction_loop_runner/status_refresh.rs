@@ -1,102 +1,25 @@
-use std::path::Path;
-
-use super::super::interaction_loop::{InteractionLoopContext, InteractionState};
-use super::support::selected_model_supports_image_input;
-use crate::agent::runloop::unified::context_manager::ContextManager;
-use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::unified::status_line;
+use crate::agent::runloop::unified::turn::Session;
 use crate::agent::runloop::unified::turn::turn_processing::resolve_effective_request_model;
-use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::llm::provider::LLMProvider;
-use vtcode_core::tools::registry::ToolRegistry;
-use vtcode_ui::tui::app::{InlineHandle, InlineHeaderContext};
-
-#[derive(Clone, Copy)]
-pub(super) enum StatusRefreshReason {
-    Cadence,
-    ConfigurationReloaded,
-}
-
-impl StatusRefreshReason {
-    fn configuration_reloaded(self) -> bool {
-        matches!(self, Self::ConfigurationReloaded)
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct StatusRefreshRequest {
-    pub(super) reason: StatusRefreshReason,
-}
-
-/// The smallest set of runtime state needed by the status/title refresh.
-/// Keeping this adapter separate from `InteractionLoopContext` prevents this
-/// UI cadence from gaining accidental access to turn execution state.
-pub(super) struct StatusRefreshContext<'a> {
-    handle: &'a InlineHandle,
-    header_context: &'a mut InlineHeaderContext,
-    context_manager: &'a mut ContextManager,
-    active_primary_agent: &'a vtcode_core::primary_agent::ActivePrimaryAgentState,
-    workspace: &'a Path,
-    provider: &'a str,
-    model: &'a str,
-    reasoning_effort: &'a str,
-    vt_cfg: Option<&'a VTCodeConfig>,
-    provider_client: &'a dyn LLMProvider,
-    tool_registry: &'a ToolRegistry,
-    active_thread_label: &'a str,
-    session_stats: &'a SessionStats,
-}
-
-impl<'a> StatusRefreshContext<'a> {
-    pub(super) fn from_loop(ctx: &'a mut InteractionLoopContext<'_>) -> Self {
-        Self {
-            handle: ctx.handle,
-            header_context: ctx.header_context,
-            context_manager: ctx.context_manager,
-            active_primary_agent: &*ctx.active_primary_agent,
-            workspace: ctx.config.workspace.as_path(),
-            provider: &ctx.config.provider,
-            model: &ctx.config.model,
-            reasoning_effort: ctx.config.reasoning_effort.as_str(),
-            vt_cfg: ctx.vt_cfg.as_ref(),
-            provider_client: ctx.provider_client.as_ref(),
-            tool_registry: ctx.tool_registry,
-            active_thread_label: ctx.active_thread_label,
-            session_stats: ctx.session_stats,
-        }
-    }
-}
 
 /// Refresh UI-facing runtime state on the interaction loop's cadence.
 ///
 /// This boundary owns only status and title synchronization; turn
 /// execution and MCP lifecycle remain in the orchestration loop.
-pub(super) async fn refresh_interaction_ui(
-    mut ctx: StatusRefreshContext<'_>,
-    state: &mut InteractionState<'_>,
-    request: StatusRefreshRequest,
-) {
-    refresh_image_capability(&ctx);
-    refresh_runtime_counters(&mut ctx, state).await;
-    refresh_status_line(&ctx, state, request).await;
-    refresh_balance(&ctx, state).await;
-    sync_terminal_title(&ctx, state);
+pub(super) async fn refresh_interaction_ui(s: &mut Session<'_>, config_reloaded: bool) {
+    refresh_runtime_counters(s).await;
+    refresh_status_line(s, config_reloaded).await;
+    refresh_balance(s).await;
+    sync_terminal_title(s);
 }
 
-fn refresh_image_capability(ctx: &StatusRefreshContext<'_>) {
-    let provider_supports_vision = ctx.provider_client.supports_vision(ctx.model);
-    let model_supports_image_input =
-        selected_model_supports_image_input(ctx.provider, ctx.model, provider_supports_vision);
-    ctx.handle.set_image_input_enabled(model_supports_image_input);
-}
+async fn refresh_runtime_counters(s: &mut Session<'_>) {
+    let spooled_count = s.tool_registry.spooled_files_count().await;
+    status_line::update_spooled_files_count(&mut s.input_status_state, spooled_count);
 
-async fn refresh_runtime_counters(ctx: &mut StatusRefreshContext<'_>, state: &mut InteractionState<'_>) {
-    let spooled_count = ctx.tool_registry.spooled_files_count().await;
-    status_line::update_spooled_files_count(state.input_status_state, spooled_count);
-
-    let local_agent_count = if let Some(controller) = ctx.tool_registry.subagent_controller() {
+    let local_agent_count = if let Some(controller) = s.tool_registry.subagent_controller() {
         let entries = controller.status_entries().await;
-        crate::agent::runloop::ui::sync_active_subagent_badges(ctx.header_context, ctx.handle, &entries);
+        crate::agent::runloop::ui::sync_active_subagent_badges(&mut s.header_context, &s.handle, &entries);
         let live = controller.live_work().await;
         // Live-work count only (status line "Running N background tasks...").
         // Intentionally NOT the same predicate as `visible_background_local_agents`:
@@ -118,44 +41,43 @@ async fn refresh_runtime_counters(ctx: &mut StatusRefreshContext<'_>, state: &mu
         // background indicator count them.
         live.delegated_agents + live.managed_exec_sessions.len() + restarting_count
     } else {
-        crate::agent::runloop::ui::sync_active_subagent_badges(ctx.header_context, ctx.handle, &[]);
+        crate::agent::runloop::ui::sync_active_subagent_badges(&mut s.header_context, &s.handle, &[]);
         0
     };
-    status_line::update_thread_context(state.input_status_state, ctx.active_thread_label, local_agent_count);
+    status_line::update_thread_context(&mut s.input_status_state, &s.active_thread_label, local_agent_count);
 
-    let effective_model = resolve_effective_request_model(ctx.model, ctx.active_primary_agent.active());
-    let context_limit_tokens =
-        vtcode_core::compaction::effective_context_budget(ctx.vt_cfg, ctx.provider_client, &effective_model);
-    let context_used_tokens = ctx.context_manager.current_token_usage();
-    if status_line::update_context_budget(state.input_status_state, context_used_tokens, context_limit_tokens) {
-        ctx.handle
+    let effective_model = resolve_effective_request_model(&s.config.model, s.active_primary_agent.active());
+    let context_limit_tokens = vtcode_core::compaction::effective_context_budget(
+        s.vt_cfg.as_ref(),
+        s.provider_client.as_ref(),
+        &effective_model,
+    );
+    let context_used_tokens = s.context_manager.current_token_usage();
+    if status_line::update_context_budget(&mut s.input_status_state, context_used_tokens, context_limit_tokens) {
+        s.handle
             .set_context_usage(context_used_tokens as u64, context_limit_tokens as u64);
     }
 }
 
-async fn refresh_status_line(
-    ctx: &StatusRefreshContext<'_>,
-    state: &mut InteractionState<'_>,
-    request: StatusRefreshRequest,
-) {
-    let status = &mut *state.input_status_state;
-    if request.reason.configuration_reloaded() {
+async fn refresh_status_line(s: &mut Session<'_>, config_reloaded: bool) {
+    let status = &mut s.input_status_state;
+    if config_reloaded {
         status_line::invalidate_for_config_reload(status);
     }
 
-    let status_config = ctx.vt_cfg.map(|cfg| &cfg.ui.status_line);
+    let status_config = s.vt_cfg.as_ref().map(|cfg| &cfg.ui.status_line);
     let new_show_costs = status_line::status_line_shows_auto_components(status_config)
-        && matches!(ctx.provider_client.name(), "deepseek" | "openai");
+        && matches!(s.provider_client.name(), "deepseek" | "openai");
     if status.show_costs != new_show_costs {
         status.show_costs = new_show_costs;
         status.status_dirty = true;
     }
-    let new_cost = ctx.session_stats.total_cost_usd();
+    let new_cost = s.session_stats.total_cost_usd();
     if status.cost_usd != new_cost {
         status.cost_usd = new_cost;
         status.status_dirty = true;
     }
-    let usage = ctx.session_stats.total_usage();
+    let usage = s.session_stats.total_usage();
     let total_cache = usage.cached_input_tokens + usage.cache_creation_tokens;
     let new_cache_pct = (total_cache > 0).then(|| (usage.cached_input_tokens as f64 / total_cache as f64) * 100.0);
     if status.cache_hit_pct != new_cache_pct {
@@ -172,10 +94,10 @@ async fn refresh_status_line(
     }
 
     match status_line::update_input_status_if_changed(
-        ctx.handle,
-        ctx.workspace,
-        ctx.model,
-        ctx.reasoning_effort,
+        &s.handle,
+        &s.config.workspace,
+        &s.config.model,
+        s.config.reasoning_effort.as_str(),
         status_config,
         status,
     )
@@ -186,16 +108,16 @@ async fn refresh_status_line(
     }
 }
 
-async fn refresh_balance(ctx: &StatusRefreshContext<'_>, state: &mut InteractionState<'_>) {
-    let status = &mut *state.input_status_state;
-    let status_config = ctx.vt_cfg.map(|cfg| &cfg.ui.status_line);
+async fn refresh_balance(s: &mut Session<'_>) {
+    let status = &mut s.input_status_state;
+    let status_config = s.vt_cfg.as_ref().map(|cfg| &cfg.ui.status_line);
     if status.show_costs {
         status_line::refresh_balance_info(
-            ctx.provider_client,
-            ctx.handle,
-            ctx.workspace,
-            ctx.model,
-            ctx.reasoning_effort,
+            s.provider_client.as_ref(),
+            &s.handle,
+            &s.config.workspace,
+            &s.config.model,
+            s.config.reasoning_effort.as_str(),
             status_config,
             status,
         )
@@ -208,12 +130,12 @@ async fn refresh_balance(ctx: &StatusRefreshContext<'_>, state: &mut Interaction
     }
 }
 
-fn sync_terminal_title(ctx: &StatusRefreshContext<'_>, state: &mut InteractionState<'_>) {
-    let title_items = status_line::configured_title_items(ctx.vt_cfg);
+fn sync_terminal_title(s: &mut Session<'_>) {
+    let title_items = status_line::configured_title_items(s.vt_cfg.as_ref());
     status_line::sync_terminal_title(
-        ctx.handle,
-        state.input_status_state,
+        &s.handle,
+        &mut s.input_status_state,
         title_items.as_deref(),
-        ctx.active_thread_label,
+        &s.active_thread_label,
     );
 }

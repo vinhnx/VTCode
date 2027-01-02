@@ -30,7 +30,7 @@
 /// The canonical MiniMax streaming-noise token. It appears as a bracketed
 /// pseudo-XML fragment that the model emits between (and sometimes inside)
 /// content deltas, reasoning blocks, and tool-call invocations.
-pub(crate) const MINIMAX_NOISE_TOKEN: &str = "]<]minimax[>[";
+const MINIMAX_NOISE_TOKEN: &str = "]<]minimax[>[";
 
 /// All known provider-noise tokens. Add new entries here when a new provider
 /// starts emitting stray control tokens; every call site updates automatically.

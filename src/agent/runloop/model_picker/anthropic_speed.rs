@@ -2,7 +2,6 @@
 
 use super::*;
 use vtcode_config::AnthropicSpeed;
-use vtcode_ui::tui::ui::interactive_list::{SelectionEntry, run_interactive_selection};
 
 const ACTION_PREFIX: &str = "anthropic-speed:";
 struct SpeedChoice {
@@ -41,7 +40,7 @@ impl ModelPickerState {
         })
     }
 
-    pub(super) fn prompt_anthropic_speed(&mut self, renderer: &mut AnsiRenderer) -> Result<ModelPickerProgress> {
+    pub(super) fn prompt_anthropic_speed(&mut self, renderer: &mut AnsiRenderer) -> ModelPickerProgress {
         let current = self
             .settings
             .vt_cfg
@@ -52,52 +51,23 @@ impl ModelPickerState {
         let instructions = format!(
             "Claude speed (current: {current}). Fast uses premium pricing; switching speeds affects prompt-cache reuse."
         );
-        if self.settings.inline_enabled {
-            let mut items = vec![rendering::back_to_model_list_row()];
-            for choice in &SPEED_CHOICES {
-                items.push(vtcode_ui::design::list::choice(
-                    choice.label,
-                    Some(choice.description.to_owned()),
-                    Some(InlineListSelection::ConfigAction(format!("{ACTION_PREFIX}{}", choice.value))),
-                ));
-            }
-            renderer.show_list_modal_with_footer(
-                "Claude speed",
-                vec![instructions],
-                items,
-                Some(InlineListSelection::ConfigAction(format!("{ACTION_PREFIX}keep"))),
-                None,
-                Some("Esc cancels without saving.".to_owned()),
-            );
-            return Ok(ModelPickerProgress::InProgress);
+        let mut items = vec![rendering::back_to_model_list_row()];
+        for choice in &SPEED_CHOICES {
+            items.push(vtcode_ui::design::list::choice(
+                choice.label,
+                Some(choice.description.to_owned()),
+                Some(InlineListSelection::ConfigAction(format!("{ACTION_PREFIX}{}", choice.value))),
+            ));
         }
-        if !self.plain_mode_active {
-            let entries: Vec<_> = SPEED_CHOICES
-                .iter()
-                .map(|choice| SelectionEntry::new(choice.label.to_owned(), Some(choice.description.to_owned())))
-                .collect();
-            match run_interactive_selection("Claude speed", &instructions, &entries, 0) {
-                Ok(Some(index)) => {
-                    let choice = SPEED_CHOICES
-                        .get(index)
-                        .ok_or_else(|| anyhow!("Invalid Claude speed selection index"))?;
-                    return self.handle_anthropic_speed(renderer, choice.value);
-                }
-                Ok(None) => return Ok(ModelPickerProgress::Cancelled),
-                Err(err) if err.is::<SelectionInterrupted>() => return Err(err),
-                Err(err) => {
-                    renderer.line(
-                        MessageStyle::Info,
-                        &format!(
-                            "Interactive Claude speed selector unavailable ({err}). Falling back to manual input."
-                        ),
-                    )?;
-                    self.plain_mode_active = true;
-                }
-            }
-        }
-        renderer.line(MessageStyle::Info, &format!("{instructions} Choose keep, standard, or fast; cancel aborts."))?;
-        Ok(ModelPickerProgress::InProgress)
+        renderer.show_list_modal_with_footer(
+            "Claude speed",
+            vec![instructions],
+            items,
+            Some(InlineListSelection::ConfigAction(format!("{ACTION_PREFIX}keep"))),
+            None,
+            Some("Esc cancels without saving.".to_owned()),
+        );
+        ModelPickerProgress::InProgress
     }
 
     pub(super) fn handle_anthropic_speed(

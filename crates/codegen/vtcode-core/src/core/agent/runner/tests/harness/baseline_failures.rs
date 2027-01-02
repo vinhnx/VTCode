@@ -112,7 +112,7 @@ async fn old_failures_are_named_and_only_a_passing_check_completes_the_run() {
     assert_eq!(result.outcome, TaskOutcome::Success);
     let warning = result.warnings.iter().find(|warning| warning.contains("test_old"));
     assert!(warning.is_some_and(|warning| warning.contains(CHECK)), "{:?}", result.warnings);
-    let copies = fs::read_dir(workspace_root(&temp).join(".vtcode/tmp")).map_or(0, |entries| entries.count());
+    let copies = fs::read_dir(workspace_root(&temp).join(".vtcode/tmp")).map_or(0, Iterator::count);
     assert_eq!(copies, 0, "the copy of the old code is removed");
 }
 

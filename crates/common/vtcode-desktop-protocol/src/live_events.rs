@@ -211,15 +211,12 @@ impl LiveEventQueueInner {
             // ordered event. Active streams are at the back (see above), so a
             // quiet item is the victim rather than a running command's tail.
             let victim = queue.iter().position(|slot| slot.key.is_some());
-            match victim {
-                Some(index) => {
-                    drop(queue.remove(index));
-                    let _ = self.dropped_stale.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                }
-                None => {
-                    drop(queue.pop_front());
-                    let _ = self.dropped_ordered.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                }
+            if let Some(index) = victim {
+                drop(queue.remove(index));
+                let _ = self.dropped_stale.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            } else {
+                drop(queue.pop_front());
+                let _ = self.dropped_ordered.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
         }
     }

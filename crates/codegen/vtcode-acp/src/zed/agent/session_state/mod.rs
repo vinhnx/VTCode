@@ -42,15 +42,13 @@ impl ZedAgent {
     fn session_provider_for_thread(&self, thread: &vtcode_core::core::threads::ThreadRuntimeHandle) -> String {
         thread
             .metadata()
-            .map(|metadata| metadata.provider)
-            .unwrap_or_else(|| self.config.provider.clone())
+            .map_or_else(|| self.config.provider.clone(), |metadata| metadata.provider)
     }
 
     fn session_model_for_thread(&self, thread: &vtcode_core::core::threads::ThreadRuntimeHandle) -> String {
         thread
             .metadata()
-            .map(|metadata| metadata.model)
-            .unwrap_or_else(|| self.config.model.clone())
+            .map_or_else(|| self.config.model.clone(), |metadata| metadata.model)
     }
 
     fn session_primary_agent_for_thread(&self, thread: &vtcode_core::core::threads::ThreadRuntimeHandle) -> String {
@@ -58,8 +56,7 @@ impl ZedAgent {
             .metadata()
             .and_then(|metadata| metadata.primary_agent)
             .and_then(|primary_agent| self.primary_agents.resolve_id(&primary_agent))
-            .map(ToString::to_string)
-            .unwrap_or_else(|| self.primary_agents.default_id().to_string())
+            .map_or_else(|| self.primary_agents.default_id().to_string(), ToString::to_string)
     }
 
     fn sync_thread_primary_agent(&self, thread: &vtcode_core::core::threads::ThreadRuntimeHandle, primary_agent: &str) {
@@ -88,8 +85,7 @@ impl ZedAgent {
         // configured a different storage mode, even though the same model is
         // selectable and usable in this session.
         ModelResolver::resolve_with_mode(Some(provider), model, &[], None, self.settings.agent.credential_storage_mode)
-            .map(|resolved| resolved.reasoning_supported())
-            .unwrap_or(false)
+            .is_some_and(|resolved| resolved.reasoning_supported())
     }
 
     pub(super) fn build_session_handle(
@@ -137,7 +133,11 @@ impl ZedAgent {
     }
 
     pub(crate) fn session_handle(&self, session_id: &acp::SessionId) -> Option<SessionHandle> {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner()).get(session_id).cloned()
+        self.sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(session_id)
+            .cloned()
     }
 
     pub(super) fn push_message(&self, session: &SessionHandle, message: Message) {
@@ -150,9 +150,8 @@ impl ZedAgent {
         let Some(primary_agent) = self.primary_agents.resolve_id(&primary_agent) else {
             return false;
         };
-        let mut data = match session.data.lock() {
-            Ok(guard) => guard,
-            Err(_) => return false,
+        let Ok(mut data) = session.data.lock() else {
+            return false;
         };
         if data.primary_agent.eq_ignore_ascii_case(primary_agent) {
             return false;
@@ -163,9 +162,8 @@ impl ZedAgent {
     }
 
     fn update_session_reasoning_effort(&self, session: &SessionHandle, reasoning_effort: ReasoningEffortLevel) -> bool {
-        let mut data = match session.data.lock() {
-            Ok(guard) => guard,
-            Err(_) => return false,
+        let Ok(mut data) = session.data.lock() else {
+            return false;
         };
         if data.reasoning_effort == reasoning_effort {
             return false;
@@ -176,9 +174,8 @@ impl ZedAgent {
     }
 
     fn update_session_provider_and_model(&self, session: &SessionHandle, provider: String, model: String) -> bool {
-        let mut data = match session.data.lock() {
-            Ok(guard) => guard,
-            Err(_) => return false,
+        let Ok(mut data) = session.data.lock() else {
+            return false;
         };
         if data.provider == provider && data.model == model {
             return false;
@@ -218,11 +215,7 @@ impl ZedAgent {
     }
 
     fn provider_select_options(&self, current_provider: &str) -> Vec<acp::SessionConfigSelectOption> {
-        let mut providers = get_factory()
-            .lock()
-            .ok()
-            .map(|factory| factory.list_providers())
-            .unwrap_or_default();
+        let mut providers = get_factory().lock().ok().map_or_default(|factory| factory.list_providers());
         if providers.is_empty() {
             tracing::warn!("LLM factory has no registered providers, falling back to Provider::all_providers()");
             providers = Provider::all_providers()
@@ -253,28 +246,21 @@ impl ZedAgent {
             .map(|provider| {
                 let name = Provider::from_str(&provider)
                     .ok()
-                    .map(|parsed| parsed.label().to_string())
-                    .unwrap_or_else(|| provider.clone());
+                    .map_or_else(|| provider.clone(), |parsed| parsed.label().to_string());
                 acp::SessionConfigSelectOption::new(provider, name)
             })
             .collect()
     }
 
     fn model_select_options(&self, provider: &str, current_model: &str) -> Vec<acp::SessionConfigSelectOption> {
-        let mut options = Provider::from_str(provider)
-            .ok()
-            .map(|provider| {
-                ModelId::models_for_provider(provider)
-                    .into_iter()
-                    .map(|model| {
-                        acp::SessionConfigSelectOption::new(
-                            model.as_str().into_owned(),
-                            model.display_name().into_owned(),
-                        )
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let mut options = Provider::from_str(provider).ok().map_or_default(|provider| {
+            ModelId::models_for_provider(provider)
+                .into_iter()
+                .map(|model| {
+                    acp::SessionConfigSelectOption::new(model.as_str().into_owned(), model.display_name().into_owned())
+                })
+                .collect::<Vec<_>>()
+        });
 
         if !options.iter().any(|option| option.value.0.as_ref() == current_model) {
             options.push(acp::SessionConfigSelectOption::new(current_model.to_string(), current_model.to_string()));
@@ -296,9 +282,8 @@ impl ZedAgent {
     }
 
     fn current_session_config_options(&self, session: &SessionHandle) -> Vec<acp::SessionConfigOption> {
-        let data = match session.data.lock() {
-            Ok(guard) => guard,
-            Err(_) => return Vec::new(),
+        let Ok(data) = session.data.lock() else {
+            return Vec::new();
         };
         let provider_options = self.provider_select_options(&data.provider);
         let model_options = self.model_select_options(&data.provider, &data.model);
@@ -360,10 +345,9 @@ impl ZedAgent {
 
     pub(super) fn stop_reason_from_finish(finish: FinishReason) -> acp::StopReason {
         match finish {
-            FinishReason::Stop | FinishReason::ToolCalls => acp::StopReason::EndTurn,
             FinishReason::Length => acp::StopReason::MaxTokens,
             FinishReason::ContentFilter | FinishReason::Refusal | FinishReason::Error(_) => acp::StopReason::Refusal,
-            FinishReason::Pause => acp::StopReason::EndTurn,
+            FinishReason::Stop | FinishReason::ToolCalls | FinishReason::Pause => acp::StopReason::EndTurn,
         }
     }
 
@@ -392,8 +376,7 @@ impl ZedAgent {
         let session_id = self.register_session();
         let config_options = self
             .session_handle(&session_id)
-            .map(|session| self.current_session_config_options(&session))
-            .unwrap_or_default();
+            .map_or_default(|session| self.current_session_config_options(&session));
 
         if let Err(error) = self.send_available_commands_update(&session_id).await {
             warn!(%error, "Failed to advertise initial slash commands");
@@ -436,12 +419,9 @@ impl ZedAgent {
     /// as its `cwd` with no `title`/`updated_at`. `cursor` pagination is not
     /// implemented (full sorted list, no `next_cursor`); `cwd` filters by exact
     /// equality against the workspace.
-    pub(crate) async fn list_sessions(
-        &self,
-        args: acp::ListSessionsRequest,
-    ) -> Result<acp::ListSessionsResponse, acp::Error> {
+    pub(crate) fn list_sessions(&self, args: acp::ListSessionsRequest) -> acp::ListSessionsResponse {
         let cwd_filter = args.cwd.clone();
-        let sessions = self.sessions.lock().unwrap_or_else(|e| e.into_inner());
+        let sessions = self.sessions.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut infos: Vec<acp::SessionInfo> = sessions
             .keys()
             .map(|session_id| acp::SessionInfo::new(session_id.clone(), self.config.workspace.clone()))
@@ -453,7 +433,7 @@ impl ZedAgent {
         {
             infos.clear();
         }
-        Ok(acp::ListSessionsResponse::new(infos))
+        acp::ListSessionsResponse::new(infos)
     }
 
     /// Programmatic equivalent of the SACP `session/resume` handler.
@@ -479,22 +459,32 @@ impl ZedAgent {
         Ok(acp::ResumeSessionResponse::new().config_options(config_options))
     }
 
+    /// Cancel in-flight work and drop the live handle.
+    fn cancel_and_drop_session(&self, session_id: &acp::SessionId) -> Result<(), acp::Error> {
+        let session = self
+            .sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(session_id)
+            .ok_or_else(|| {
+                acp::Error::invalid_params().data(serde_json::json!({
+                    "reason": "unknown_session",
+                }))
+            })?;
+        session.cancel.cancel();
+        Ok(())
+    }
+
     /// Programmatic equivalent of the SACP `session/close` handler.
     ///
     /// Cancels in-flight work (like `session/cancel`) and drops the live handle.
     /// A later `resume` for the id fails; `load` may still attach archived
     /// history by identifier (disaster recovery, not a reopen).
-    pub(crate) async fn close_session(
+    pub(crate) fn close_session(
         &self,
         args: acp::CloseSessionRequest,
     ) -> Result<acp::CloseSessionResponse, acp::Error> {
-        let Some(session) = self.session_handle(&args.session_id) else {
-            return Err(acp::Error::invalid_params().data(serde_json::json!({
-                "reason": "unknown_session",
-            })));
-        };
-        session.cancel.cancel();
-        drop(self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&args.session_id));
+        self.cancel_and_drop_session(&args.session_id)?;
         Ok(acp::CloseSessionResponse::new())
     }
 
@@ -503,23 +493,17 @@ impl ZedAgent {
     /// Matches `close`: cancel work and drop the live handle. Unknown ids fail
     /// with `unknown_session` (consistent with `close`/`resume`). Archive files
     /// are retained, so `load` by archived identifier can still attach history.
-    pub(crate) async fn delete_session(
+    pub(crate) fn delete_session(
         &self,
         args: acp::DeleteSessionRequest,
     ) -> Result<acp::DeleteSessionResponse, acp::Error> {
-        let Some(session) = self.session_handle(&args.session_id) else {
-            return Err(acp::Error::invalid_params().data(serde_json::json!({
-                "reason": "unknown_session",
-            })));
-        };
-        session.cancel.cancel();
-        drop(self.sessions.lock().unwrap_or_else(|e| e.into_inner()).remove(&args.session_id));
+        self.cancel_and_drop_session(&args.session_id)?;
         Ok(acp::DeleteSessionResponse::new())
     }
 
     /// Programmatic equivalent of the SACP `session/set_config_option`
     /// handler. Used both by the SACP handler and by the test suite.
-    pub(crate) async fn set_session_config_option(
+    pub(crate) fn set_session_config_option(
         &self,
         args: acp::SetSessionConfigOptionRequest,
     ) -> Result<acp::SetSessionConfigOptionResponse, acp::Error> {
@@ -633,10 +617,7 @@ impl ZedAgent {
         if updated {
             let config_options = self.current_session_config_options(&session);
             let update = acp::ConfigOptionUpdate::new(config_options);
-            drop(
-                self.send_update(&args.session_id, acp::SessionUpdate::ConfigOptionUpdate(update))
-                    .await,
-            );
+            drop(self.send_update(&args.session_id, acp::SessionUpdate::ConfigOptionUpdate(update)));
         }
 
         let config_options = self.current_session_config_options(&session);

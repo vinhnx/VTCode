@@ -39,9 +39,6 @@ fn responses_payload_serializes_hosted_shell_allowlist_and_domain_secrets() {
             hosted_shell: OpenAIHostedShellConfig {
                 enabled: true,
                 environment: OpenAIHostedShellEnvironment::ContainerAuto,
-                container_id: None,
-                file_ids: Vec::new(),
-                skills: Vec::new(),
                 network_policy: OpenAIHostedShellNetworkPolicy {
                     policy_type: OpenAIHostedShellNetworkPolicyType::Allowlist,
                     allowed_domains: vec!["httpbin.org".to_string()],
@@ -51,6 +48,7 @@ fn responses_payload_serializes_hosted_shell_allowlist_and_domain_secrets() {
                         value: "debug-secret-123".to_string(),
                     }],
                 },
+                ..Default::default()
             },
             ..Default::default()
         }),
@@ -79,13 +77,12 @@ fn responses_payload_omits_explicit_latest_version_and_uses_container_reference(
             hosted_shell: OpenAIHostedShellConfig {
                 enabled: true,
                 environment: OpenAIHostedShellEnvironment::ContainerAuto,
-                container_id: None,
-                file_ids: Vec::new(),
                 skills: vec![OpenAIHostedSkill::SkillReference {
                     skill_id: "skill_123".to_string(),
                     version: OpenAIHostedSkillVersion::String(" latest ".to_string()),
                 }],
                 network_policy: OpenAIHostedShellNetworkPolicy::default(),
+                ..Default::default()
             },
             ..Default::default()
         }),
@@ -160,9 +157,8 @@ fn hosted_shell_keeps_local_tool_when_conditions_not_met() {
                 enabled: true,
                 environment: OpenAIHostedShellEnvironment::ContainerReference,
                 container_id: Some("   ".to_string()),
-                file_ids: Vec::new(),
-                skills: Vec::new(),
                 network_policy: OpenAIHostedShellNetworkPolicy::default(),
+                ..Default::default()
             },
             ..Default::default()
         }),
@@ -187,13 +183,12 @@ fn hosted_shell_keeps_local_tool_when_conditions_not_met() {
             hosted_shell: OpenAIHostedShellConfig {
                 enabled: true,
                 environment: OpenAIHostedShellEnvironment::ContainerAuto,
-                container_id: None,
-                file_ids: Vec::new(),
                 skills: vec![OpenAIHostedSkill::SkillReference {
                     skill_id: "   ".to_string(),
                     version: OpenAIHostedSkillVersion::default(),
                 }],
                 network_policy: OpenAIHostedShellNetworkPolicy::default(),
+                ..Default::default()
             },
             ..Default::default()
         }),
@@ -216,14 +211,11 @@ fn hosted_shell_keeps_local_tool_when_conditions_not_met() {
             hosted_shell: OpenAIHostedShellConfig {
                 enabled: true,
                 environment: OpenAIHostedShellEnvironment::ContainerAuto,
-                container_id: None,
-                file_ids: Vec::new(),
-                skills: Vec::new(),
                 network_policy: OpenAIHostedShellNetworkPolicy {
                     policy_type: OpenAIHostedShellNetworkPolicyType::Allowlist,
-                    allowed_domains: Vec::new(),
-                    domain_secrets: Vec::new(),
+                    ..Default::default()
                 },
+                ..Default::default()
             },
             ..Default::default()
         }),

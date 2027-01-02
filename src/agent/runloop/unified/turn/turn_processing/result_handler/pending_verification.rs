@@ -1,11 +1,10 @@
 //! Completion accounting while verification is pending: withhold the
 //! answer, run the registry's missing verifier, or block with a reason.
 
-use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers;
 
 /// Outcome of accounting for one text response while verification is pending.
@@ -16,7 +15,7 @@ pub(crate) enum PendingVerificationTextOutcome {
     AutoVerify { command: String },
 }
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     /// Account for a text response while verification is pending.
     ///
     /// The answer is withheld until missing checks finish. The registry owns
@@ -29,21 +28,20 @@ impl TurnProcessingContext<'_> {
     pub(crate) fn handle_pending_verification_text_response(
         &mut self,
         repeated_tool_attempts: &mut helpers::LoopTracker,
-        _assistant_text: &str,
         turn_modified_files: &BTreeSet<PathBuf>,
-    ) -> Result<PendingVerificationTextOutcome> {
+    ) -> PendingVerificationTextOutcome {
         repeated_tool_attempts.mark_verification_pending();
         if let Some(reason) = self.verification_execution_blocker(turn_modified_files) {
-            return Ok(PendingVerificationTextOutcome::Block { reason });
+            return PendingVerificationTextOutcome::Block { reason };
         }
         // A tool-free answer is a completion attempt. Editing and inspection
         // never schedule checks; run only the registry's missing verifier here.
         if let Some(command) = self.try_harness_auto_verify(repeated_tool_attempts, turn_modified_files) {
-            return Ok(PendingVerificationTextOutcome::AutoVerify { command });
+            return PendingVerificationTextOutcome::AutoVerify { command };
         }
-        Ok(PendingVerificationTextOutcome::Block {
+        PendingVerificationTextOutcome::Block {
             reason: self.tool_registry.unverified_completion_reason(),
-        })
+        }
     }
 
     pub(super) fn verification_execution_blocker(&self, turn_modified_files: &BTreeSet<PathBuf>) -> Option<String> {
@@ -53,10 +51,9 @@ impl TurnProcessingContext<'_> {
                     .to_string(),
             );
         }
-        let budget_notice = self
-            .harness_state
-            .wall_clock_budget_exhaustion()
-            .map(|budget| budget.synthesis_directive_message())?;
+        let budget_notice = self.harness_state.wall_clock_budget_exhaustion().map(
+            crate::agent::runloop::unified::run_loop_context::ToolWallClockExhaustion::synthesis_directive_message,
+        )?;
         let cause = crate::agent::runloop::unified::run_loop_context::budget_exhaustion_cause(&budget_notice)?;
         // Keep `{cause}.` first: budget classifiers match on that prefix.
         // Only claim unverified changes when the turn actually mutated files;
@@ -80,14 +77,17 @@ impl TurnProcessingContext<'_> {
         repeated_tool_attempts: &mut helpers::LoopTracker,
         turn_modified_files: &BTreeSet<PathBuf>,
     ) -> Option<String> {
-        let max_failures = helpers::verification_max_consecutive_failures(self.vt_cfg);
-        if helpers::verification_auto_execute_enabled(self.vt_cfg)
+        let max_failures = helpers::verification_max_consecutive_failures(self.vt_cfg.as_ref());
+        if helpers::verification_auto_execute_enabled(self.vt_cfg.as_ref())
             && self.verification_execution_blocker(turn_modified_files).is_none()
             && self.session_stats.verification_consecutive_failures() < max_failures
             && repeated_tool_attempts.should_auto_execute_verifier()
         {
-            let command =
-                helpers::resolve_pending_verifier_command(self.vt_cfg, self.tool_registry, self.working_history);
+            let command = helpers::resolve_pending_verifier_command(
+                self.vt_cfg.as_ref(),
+                self.tool_registry,
+                self.working_history,
+            );
             return command.or_else(|| {
                 repeated_tool_attempts
                     .pending_verifier_session_id

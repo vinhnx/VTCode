@@ -23,7 +23,7 @@ pub(crate) fn parse(input: &str) -> Result<Vec<PatchOperation>, PatchError> {
         return Err(PatchError::InvalidFormat("missing '*** Begin Patch' marker".to_string()));
     }
 
-    let lines = normalize_patch_lines(raw_lines.as_slice(), true)?;
+    let lines = normalize_patch_lines(raw_lines.as_slice())?;
 
     let mut operations = Vec::new();
     let mut offset = 1usize; // skip begin marker
@@ -52,17 +52,13 @@ pub(crate) fn parse(input: &str) -> Result<Vec<PatchOperation>, PatchError> {
     Ok(operations)
 }
 
-fn normalize_patch_lines<'a>(lines: &'a [&'a str], lenient: bool) -> Result<&'a [&'a str], PatchError> {
+fn normalize_patch_lines<'a>(lines: &'a [&'a str]) -> Result<&'a [&'a str], PatchError> {
     match check_patch_boundaries(lines) {
         Ok(()) => Ok(lines),
         Err(err) => {
-            if lenient {
-                if let Some(inner) = strip_heredoc(lines) {
-                    check_patch_boundaries(inner)?;
-                    Ok(inner)
-                } else {
-                    Err(err)
-                }
+            if let Some(inner) = strip_heredoc(lines) {
+                check_patch_boundaries(inner)?;
+                Ok(inner)
             } else {
                 Err(err)
             }

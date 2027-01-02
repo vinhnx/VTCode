@@ -10,7 +10,7 @@ use tracing::info;
 
 use super::registration::ToolRegistration;
 use crate::config::CommandsConfig;
-use crate::tools::command::CommandTool;
+use crate::tools::command_policy::CommandPolicyEvaluator;
 use crate::tools::edited_file_monitor::EditedFileMonitor;
 use crate::tools::file_ops::FileOpsTool;
 use crate::tools::grep_file::GrepSearchManager;
@@ -45,9 +45,8 @@ struct RigRegistrationTool {
 
 impl RigRegistrationTool {
     fn from_registration(name: String, registration: &ToolRegistration) -> Self {
-        let metadata = registration.metadata();
-        let description = metadata.description().unwrap_or_default().to_owned();
-        let parameters = metadata
+        let description = registration.description().unwrap_or_default().to_owned();
+        let parameters = registration
             .parameter_schema()
             .cloned()
             .unwrap_or_else(|| json!({"type": "object"}));
@@ -91,15 +90,13 @@ pub(super) struct ToolInventory {
 
     // Common tools that are used frequently
     file_ops_tool: FileOpsTool,
-    command_tool: Arc<RwLock<CommandTool>>,
+    command_policy: Arc<RwLock<CommandPolicyEvaluator>>,
 }
 
 impl ToolInventory {
     pub fn new(workspace_root: PathBuf, edited_file_monitor: Arc<EditedFileMonitor>) -> Self {
         let workspace_root = canonicalize_workspace(&workspace_root);
-        // Clone once for command_tool (needs ownership), share reference for others
-        let command_tool = CommandTool::new(workspace_root.clone());
-        let grep_search = Arc::new(GrepSearchManager::new(workspace_root.clone()));
+        let grep_search = Arc::new(GrepSearchManager::default());
         let file_ops_tool =
             FileOpsTool::new_with_monitor(workspace_root.clone(), Arc::clone(&grep_search), edited_file_monitor);
         Self {
@@ -113,13 +110,13 @@ impl ToolInventory {
             })),
             alias_metrics: Arc::new(Mutex::new(AliasMetrics::default())),
             file_ops_tool,
-            command_tool: Arc::new(RwLock::new(command_tool)),
+            command_policy: Arc::new(RwLock::new(CommandPolicyEvaluator::from_config(&CommandsConfig::default()))),
         }
     }
 
     /// Get alias usage metrics for debugging and analytics
     #[cfg(test)]
-    pub fn alias_metrics(&self) -> AliasMetrics {
+    pub(crate) fn alias_metrics(&self) -> AliasMetrics {
         self.alias_metrics.lock().clone()
     }
 
@@ -132,17 +129,17 @@ impl ToolInventory {
     }
 
     pub(super) fn update_commands_config(&self, commands_config: &CommandsConfig) {
-        self.command_tool.write().update_commands_config(commands_config);
+        *self.command_policy.write() = CommandPolicyEvaluator::from_config(commands_config);
     }
 
     pub(super) fn command_policy_allows(&self, command: &[String]) -> bool {
-        self.command_tool.read().policy_allows(command)
+        self.command_policy.read().allows(command)
     }
 
     pub fn register_tool(&self, registration: ToolRegistration) -> anyhow::Result<()> {
         let name = registration.name().to_owned();
         let name_lower = name.to_ascii_lowercase();
-        let aliases = registration.metadata().aliases().to_vec();
+        let aliases = registration.aliases().to_vec();
 
         {
             let tools = self.tools.read();
@@ -201,16 +198,14 @@ impl ToolInventory {
         Ok(())
     }
 
-    pub fn remove_tool(&self, name: &str) -> anyhow::Result<Option<ToolRegistration>> {
+    pub fn remove_tool(&self, name: &str) -> Option<ToolRegistration> {
         let name_lower = name.to_ascii_lowercase();
         let removed = {
             let mut tools = self.tools.write();
             tools.remove(&name_lower)
         };
 
-        let Some(removed) = removed else {
-            return Ok(None);
-        };
+        let removed = removed?;
 
         {
             let mut state = self.state.write();
@@ -225,7 +220,7 @@ impl ToolInventory {
             .usage
             .retain(|_, (canonical, _)| canonical != &name_lower);
 
-        Ok(Some(removed.registration.clone()))
+        Some(removed.registration.clone())
     }
 
     /// Register case-insensitive aliases for a tool and track metrics
@@ -330,40 +325,6 @@ impl ToolInventory {
         matches!(name, "file_ops" | "command" | "grep" | "plan")
     }
 
-    /// Replace the handler of an existing tool registration, preserving metadata.
-    ///
-    /// Used by the CGP pipeline to swap a raw `TraitObject` handler with a
-    /// CGP-wrapped facade without changing name, aliases, capability, or metadata.
-    pub fn replace_tool_handler(
-        &self,
-        name: &str,
-        new_handler: super::registration::ToolHandler,
-    ) -> anyhow::Result<()> {
-        let name_lower = name.to_ascii_lowercase();
-        let mut tools = self.tools.write();
-
-        let entry = tools
-            .get(&name_lower)
-            .ok_or_else(|| anyhow::anyhow!("tool '{name}' not found for handler replacement"))?;
-
-        let old_reg = &entry.registration;
-        if !matches!(&new_handler, super::registration::ToolHandler::TraitObject(_)) {
-            return Err(anyhow::anyhow!("CGP handler replacement requires a TraitObject handler"));
-        }
-        let updated = old_reg.clone().with_handler(new_handler).with_cgp_wrapped(true);
-
-        tools.insert(
-            name_lower,
-            Arc::new(ToolCacheEntry {
-                registration: updated,
-                last_used: RwLock::new(Instant::now()),
-                use_count: std::sync::atomic::AtomicU64::new(0),
-            }),
-        );
-
-        Ok(())
-    }
-
     /// Clean up old cache entries if needed
     fn cleanup_cache_if_needed(&self) {
         const CACHE_CLEANUP_INTERVAL: Duration = Duration::from_secs(300);
@@ -435,12 +396,12 @@ mod tests {
     }
 
     fn make_visible_registration(name: impl Into<Arc<str>>) -> ToolRegistration {
-        ToolRegistration::new(name, CapabilityLevel::Basic, false, |_, _| Box::pin(async { Ok(Value::Null) }))
+        ToolRegistration::new(name, CapabilityLevel::Basic, |_, _| Box::pin(async { Ok(Value::Null) }))
     }
 
     fn make_hidden_registration(name: impl Into<Arc<str>>) -> ToolRegistration {
-        ToolRegistration::new(name, CapabilityLevel::Basic, false, |_, _| Box::pin(async { Ok(Value::Null) }))
-            .with_llm_visibility(false)
+        ToolRegistration::new(name, CapabilityLevel::Basic, |_, _| Box::pin(async { Ok(Value::Null) }))
+            .hidden_from_llm()
     }
 
     fn rig_definition_names(inventory: &ToolInventory) -> Vec<String> {
@@ -606,7 +567,7 @@ mod tests {
         };
         assert_eq!(rig_defs[0].description, "second");
         assert_eq!(rig_defs[0].parameters, json!({"type": "object", "properties": {"new": {"type": "string"}}}));
-        assert_eq!(inventory.registrations_snapshot()[0].metadata().description(), Some("second"));
+        assert_eq!(inventory.registrations_snapshot()[0].description(), Some("second"));
     }
 
     #[test]
@@ -641,9 +602,8 @@ mod tests {
         for idx in 0..1001 {
             let name = format!("tool_{idx}");
             let leaked_name: &'static str = Box::leak(name.into_boxed_str());
-            let registration = ToolRegistration::new(leaked_name, CapabilityLevel::Basic, false, |_, _| {
-                Box::pin(async { Ok(Value::Null) })
-            });
+            let registration =
+                ToolRegistration::new(leaked_name, CapabilityLevel::Basic, |_, _| Box::pin(async { Ok(Value::Null) }));
             inventory.register_tool(registration).unwrap();
         }
 

@@ -38,21 +38,9 @@ impl CopilotAcpClient {
         model_selection_mode: CopilotModelSelectionMode,
     ) -> Result<Self> {
         let resolved = resolve_copilot_command(config)?;
-        let mut child = spawn_copilot_acp_process(&resolved, config, workspace_root, raw_model, model_selection_mode)?;
-        let stdin = child
-            .stdin
-            .take()
-            .ok_or_else(|| anyhow!("copilot acp child stdin unavailable"))?;
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| anyhow!("copilot acp child stdout unavailable"))?;
-        let stderr = child
-            .stderr
-            .take()
-            .ok_or_else(|| anyhow!("copilot acp child stderr unavailable"))?;
-
-        let transport = StdioTransport::from_child(child, stdin, stdout, stderr, resolved.auth_timeout);
+        let child = spawn_copilot_acp_process(&resolved, config, workspace_root, raw_model, model_selection_mode)?;
+        let transport = StdioTransport::from_child(child, resolved.auth_timeout, VersionField::Sent)
+            .context("copilot acp connection failed")?;
 
         let inner = Arc::new(CopilotAcpClientInner {
             transport,
@@ -65,12 +53,12 @@ impl CopilotAcpClient {
         // Use a Weak reference to avoid a retain cycle:
         //   Arc<Inner> → StdioTransport → handler → Weak<Inner>
         let inner_weak = Arc::downgrade(&inner);
-        inner.transport.set_notification_handler(Arc::new(move |message| {
+        inner.transport.set_notification_handler(move |message| {
             if let Some(inner_strong) = inner_weak.upgrade() {
                 handle_acp_message(&inner_strong, message)?;
             }
             Ok(())
-        }));
+        });
 
         let client = Self { inner };
         timeout(resolved.startup_timeout, async {
@@ -105,7 +93,7 @@ impl CopilotAcpClient {
             .ok_or_else(|| anyhow!("copilot acp session not initialized"))
     }
 
-    pub(crate) async fn start_prompt(&self, prompt_text: String) -> Result<PromptSession> {
+    pub(crate) fn start_prompt(&self, prompt_text: String) -> Result<PromptSession> {
         let (updates_tx, updates_rx) = tokio::sync::mpsc::unbounded_channel();
         let (runtime_tx, runtime_rx) = tokio::sync::mpsc::unbounded_channel();
         {
@@ -133,8 +121,12 @@ impl CopilotAcpClient {
         let client = self.clone();
         let session_id = self.session_id()?;
         let completion = tokio::spawn(async move {
+            // The reply marks the end of the turn, which may take longer than any
+            // request deadline; cancelling or losing the process ends the wait.
             let result = client
-                .call(
+                .inner
+                .transport
+                .call_with_timeout(
                     "session/prompt",
                     json!({
                         "sessionId": session_id,
@@ -145,6 +137,7 @@ impl CopilotAcpClient {
                             }
                         ]
                     }),
+                    None,
                 )
                 .await
                 .context("copilot acp session/prompt");

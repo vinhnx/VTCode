@@ -14,16 +14,14 @@ fn overlay_retains_input_ownership_across_activity_transitions() {
             ActivityState::Building,
             ActivityState::Blocked,
         ] {
-            let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+            let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
             session.handle_command(InlineCommand::SetActivityState(initial));
-            session.handle_command(InlineCommand::ShowOverlay {
-                request: Box::new(OverlayRequest::Modal(crate::tui::core_tui::types::ModalOverlayRequest {
-                    title: "Ownership".to_string(),
-                    lines: Vec::new(),
-                    secure_prompt: None,
-                    is_help_modal: false,
-                })),
-            });
+            session.show_transient(TransientRequest::Modal(crate::tui::core_tui::types::ModalOverlayRequest {
+                title: "Ownership".to_string(),
+                lines: Vec::new(),
+                secure_prompt: None,
+                is_help_modal: false,
+            }));
             session.handle_command(InlineCommand::SetActivityState(next));
             assert_eq!(session.input_owner(), InputOwner::Overlay);
             assert!(!session.input_enabled());
@@ -34,7 +32,7 @@ fn overlay_retains_input_ownership_across_activity_transitions() {
 }
 #[test]
 fn clear_mouse_selection_reports_and_drops_a_visible_selection() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     assert!(!session.clear_mouse_selection(), "an empty selection must report no change");
 
@@ -48,7 +46,7 @@ fn clear_mouse_selection_reports_and_drops_a_visible_selection() {
 }
 #[test]
 fn escape_dismisses_selection_before_arming_rewind() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.mouse_selection.set_selection((1, 1), (6, 1));
 
     let event = session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
@@ -61,7 +59,7 @@ fn escape_dismisses_selection_before_arming_rewind() {
 fn escape_still_interrupts_running_activity_with_a_selection() {
     // Asymmetric guard: the selection branch must not shadow interrupt
     // precedence while a turn is running.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.mouse_selection.set_selection((1, 1), (6, 1));
     session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running tool: read_file".to_string()),
@@ -79,7 +77,7 @@ fn escape_still_interrupts_running_activity_with_a_selection() {
 }
 #[test]
 fn set_fullscreen_interaction_command_updates_all_fields() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(session.fullscreen.interaction.copy_on_select, "copy_on_select defaults on");
     assert_eq!(session.fullscreen.interaction.scroll_speed, 3);
 

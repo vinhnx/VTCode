@@ -1,249 +1,101 @@
-//! Simple in‑process rate limiter for tool execution.
-//!
-//! This is a lightweight fallback used when the full `governor` crate is not
-//! available in the build. It limits the number of tool calls per second
-//! globally for the process. The limiter is deliberately cheap – a `Mutex`
-//! protecting a counter and a timestamp – because the surrounding code already
-//! performs async work, so contention is minimal.
-//!
-//! The implementation is intentionally minimalistic: it provides a `RateLimiter`
-//! struct with a `try_acquire()` method that returns `Ok(())` when the call is
-//! allowed or an `Err` when the limit would be exceeded. Callers can decide how
-//! to handle the error (e.g., retry after a delay or surface a user‑friendly
-//! message).
-//!
-//! The limiter is configured via environment variables to keep the core
-//! library free of additional runtime configuration files:
-//!
-//! * `VTTOOL_RATE_LIMIT` – maximum calls per second (default = 20).
-//! * `VTTOOL_BURST` – maximum burst size (default = rate limit, min 5).
-//!
-//! The values are read once at startup.
-//!
-//! This file is added as part of the optimization plan to provide a central
-//! rate‑limiting mechanism for all external tool invocations (PTY, web fetch,
-//! filesystem, etc.).
+//! Token-bucket rate limiter keyed by tool name.
 
-use anyhow::{Result, anyhow};
-use std::sync::Mutex;
-use std::time::Instant;
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
-/// Configuration for the limiter.
-#[derive(Debug, Clone, Copy)]
-pub struct RateLimiterConfig {
-    /// Allowed calls per second.
-    pub per_sec: u32,
-    /// Maximum burst capacity.
-    pub burst: u32,
-}
+use hashbrown::HashMap;
+use parking_lot::Mutex;
 
-impl Default for RateLimiterConfig {
-    fn default() -> Self {
-        // Environment variables are optional; fall back to sensible defaults.
-        let per_sec = std::env::var("VTTOOL_RATE_LIMIT")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(20);
-        let burst = std::env::var("VTTOOL_BURST")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(per_sec.max(5));
-        RateLimiterConfig { per_sec, burst }
-    }
-}
+use crate::types::CompactStr;
 
-/// Simple token‑bucket implementation.
-pub struct RateLimiterInner {
-    config: RateLimiterConfig,
-    /// Current number of available tokens.
-    tokens: u32,
-    /// When the bucket was last refilled.
+struct TokenBucket {
+    tokens: f64,
     last_refill: Instant,
 }
 
-impl RateLimiterInner {
-    pub fn new_with_config(config: RateLimiterConfig) -> Self {
-        Self {
-            config,
-            tokens: config.burst,
-            last_refill: Instant::now(),
-        }
-    }
-
-    /// Refill tokens based on elapsed time.
-    /// Uses fractional refill based on milliseconds for smoother rate limiting.
-    /// `speed_multiplier` allows adaptive rate limiting (faster refill for high priority).
-    fn refill(&mut self, speed_multiplier: f64) {
-        let now = Instant::now();
-        let elapsed = now.duration_since(self.last_refill);
-
-        // Calculate refill based on milliseconds for finer granularity
-        let millis = elapsed.as_millis() as u64;
-
-        // Minimum refill interval of 50ms to avoid excessive overhead
-        if millis < 50 {
-            return;
-        }
-
-        // Fractional refill: (per_sec * multiplier) tokens per 1000ms
-        #[allow(
-            clippy::cast_sign_loss,
-            reason = "Intentional compatibility, platform, or test-only suppression."
-        )]
-        let effective_rate = ((self.config.per_sec as f64 * speed_multiplier).max(0.0)) as u64;
-
-        // Using integer math: tokens = (effective_rate * millis) / 1000
-        let added = u32::try_from(effective_rate.saturating_mul(millis) / 1000).unwrap_or(u32::MAX);
-
-        if added > 0 {
-            let effective_burst = self.config.burst as f64 * speed_multiplier.max(1.0);
-            #[allow(
-                clippy::cast_sign_loss,
-                reason = "Intentional compatibility, platform, or test-only suppression."
-            )]
-            let effective_burst: u32 =
-                if effective_burst.is_finite() && effective_burst >= 0.0 && effective_burst <= u32::MAX as f64 {
-                    effective_burst as u32
-                } else {
-                    u32::MAX
-                };
-            self.tokens = self.tokens.saturating_add(added).min(effective_burst);
-            self.last_refill = now;
-        }
-    }
-
-    /// Attempt to acquire a single token with default speed (1.0).
-    pub fn try_acquire(&mut self) -> Result<()> {
-        self.try_acquire_scaled(1.0)
-    }
-
-    /// Attempt to acquire a single token with a speed multiplier.
-    pub fn try_acquire_scaled(&mut self, speed_multiplier: f64) -> Result<()> {
-        self.refill(speed_multiplier);
-        if self.tokens == 0 {
-            Err(anyhow!("tool rate limit exceeded"))
-        } else {
-            self.tokens -= 1;
-            Ok(())
-        }
-    }
+/// Each key gets its own bucket of `burst` tokens, refilled at `per_second`.
+pub struct RateLimiter {
+    buckets: Mutex<HashMap<CompactStr, TokenBucket>>,
+    per_second: f64,
+    burst: f64,
 }
 
-/// Public alias for benchmark compatibility
-pub type RateLimiter = PerToolRateLimiter;
-
-use crate::types::CompactStr;
-use hashbrown::HashMap;
-/// Per-tool rate limiter for finer-grained control.
-/// Each tool gets its own token bucket, allowing different rate limits per tool.
-pub struct PerToolRateLimiter {
-    /// Per-tool token buckets. Key is tool name.
-    buckets: HashMap<CompactStr, RateLimiterInner>,
-    /// Default config for new tool buckets.
-    default_config: RateLimiterConfig,
-}
-
-impl Default for PerToolRateLimiter {
+impl Default for RateLimiter {
     fn default() -> Self {
-        Self::new()
+        Self::new(2.0, 10.0)
     }
 }
 
-impl PerToolRateLimiter {
-    /// Create a new per-tool rate limiter with default configuration.
-    pub fn new() -> Self {
-        Self {
-            buckets: HashMap::new(),
-            default_config: RateLimiterConfig::default(),
+impl RateLimiter {
+    pub fn new(per_second: f64, burst: f64) -> Self {
+        Self { buckets: Mutex::default(), per_second, burst }
+    }
+
+    /// Take a token, or return how long to wait for the next one.
+    pub fn try_acquire(&self, key: &str) -> Result<(), Duration> {
+        self.try_acquire_scaled(key, 1.0)
+    }
+
+    /// Like [`Self::try_acquire`], with the rate and burst multiplied by `scale`.
+    pub(crate) fn try_acquire_scaled(&self, key: &str, scale: f64) -> Result<(), Duration> {
+        let per_second = self.per_second * scale;
+        let burst = self.burst * scale;
+        let now = Instant::now();
+        let mut buckets = self.buckets.lock();
+        let bucket = buckets
+            .entry(CompactStr::from(key))
+            .or_insert(TokenBucket { tokens: burst, last_refill: now });
+        let refill = now.duration_since(bucket.last_refill).as_secs_f64() * per_second;
+        bucket.tokens = (bucket.tokens + refill).min(burst);
+        bucket.last_refill = now;
+        if bucket.tokens >= 1.0 {
+            bucket.tokens -= 1.0;
+            return Ok(());
         }
-    }
-
-    pub fn new_with_config(config: RateLimiterConfig) -> Self {
-        Self { buckets: HashMap::new(), default_config: config }
-    }
-
-    /// Try to acquire a token for a specific tool.
-    /// Returns `Ok(())` if allowed, `Err` if rate limited.
-    pub fn try_acquire_for(&mut self, tool_name: &str) -> Result<()> {
-        self.try_acquire_for_scaled(tool_name, 1.0)
-    }
-
-    /// Try to acquire a token with a priority multiplier.
-    pub fn try_acquire_for_scaled(&mut self, tool_name: &str, multiplier: f64) -> Result<()> {
-        let bucket = self
-            .buckets
-            .entry(CompactStr::from(tool_name))
-            .or_insert_with(|| RateLimiterInner::new_with_config(self.default_config));
-        bucket.try_acquire_scaled(multiplier)
-    }
-
-    /// Alias for try_acquire_for (used by benchmarks)
-    pub fn acquire(&mut self, tool_name: &str) -> Result<()> {
-        self.try_acquire_for(tool_name)
-    }
-
-    /// Check if a tool is currently rate limited without consuming a token.
-    pub fn is_limited(&mut self, tool_name: &str) -> bool {
-        if let Some(bucket) = self.buckets.get_mut(tool_name) {
-            bucket.refill(1.0); // Assume default refresher for check
-            bucket.tokens == 0
-        } else {
-            false
-        }
-    }
-
-    /// Reset the rate limiter for a specific tool.
-    pub fn reset_tool(&mut self, tool_name: &str) {
-        if let Some(bucket) = self.buckets.get_mut(tool_name) {
-            bucket.tokens = bucket.config.burst;
-            bucket.last_refill = Instant::now();
-        }
+        // Wait slightly longer than needed so the retry finds a whole token.
+        let wait = (1.0 - bucket.tokens) / per_second * 1.1;
+        Err(Duration::try_from_secs_f64(wait).unwrap_or(Duration::from_secs(60)))
     }
 }
 
-use std::sync::LazyLock;
-
-/// Global per-tool rate limiter instance.
-pub static PER_TOOL_RATE_LIMITER: LazyLock<Mutex<PerToolRateLimiter>> =
-    LazyLock::new(|| Mutex::new(PerToolRateLimiter::new()));
+/// Process-wide limit on command-session calls, set by `VTTOOL_RATE_LIMIT`
+/// (calls per second) and `VTTOOL_BURST`.
+pub(crate) static EXECUTOR_RATE_LIMITER: LazyLock<RateLimiter> = LazyLock::new(|| {
+    let read = |name| std::env::var(name).ok().and_then(|value| value.parse::<u32>().ok());
+    let per_second = read("VTTOOL_RATE_LIMIT").unwrap_or(20);
+    let burst = read("VTTOOL_BURST").unwrap_or(per_second.max(5));
+    RateLimiter::new(f64::from(per_second), f64::from(burst))
+});
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn test_global_limiter_allows_burst() {
-        let mut limiter = RateLimiterInner::new_with_config(RateLimiterConfig::default());
-        // Should allow up to burst capacity
-        for _ in 0..limiter.config.burst {
-            limiter.try_acquire().unwrap();
-        }
-        // Next should fail
-        assert!(limiter.try_acquire().is_err());
+    fn exhausting_one_key_leaves_others_and_hints_the_wait() {
+        let limiter = RateLimiter::new(1.0, 2.0);
+        assert_eq!(limiter.try_acquire("a"), Ok(()));
+        assert_eq!(limiter.try_acquire("a"), Ok(()));
+        let wait = limiter.try_acquire("a").unwrap_err();
+        assert!(wait > Duration::from_millis(900) && wait <= Duration::from_millis(1_100), "{wait:?}");
+        assert_eq!(limiter.try_acquire("b"), Ok(()));
     }
 
     #[test]
-    fn test_per_tool_limiter_isolates_tools() {
-        let mut limiter = PerToolRateLimiter::new();
-        // Exhaust tool_a
-        for _ in 0..5 {
-            let _ = limiter.try_acquire_for("tool_a");
+    fn scale_raises_burst_and_refill() {
+        let limiter = RateLimiter::new(100.0, 1.0);
+        for _ in 0..3 {
+            assert_eq!(limiter.try_acquire_scaled("poll", 3.0), Ok(()));
         }
-        // tool_b should still have tokens
-        limiter.try_acquire_for("tool_b").unwrap();
+        let wait = limiter.try_acquire_scaled("poll", 3.0).unwrap_err();
+        assert!(wait <= Duration::from_micros(3_700), "{wait:?}");
+        std::thread::sleep(wait);
+        assert_eq!(limiter.try_acquire_scaled("poll", 3.0), Ok(()));
     }
 
     #[test]
-    fn test_reset_tool_restores_tokens() {
-        let mut limiter = PerToolRateLimiter::new();
-        // Exhaust tokens
-        let burst = limiter.default_config.burst;
-        for _ in 0..burst {
-            let _ = limiter.try_acquire_for("tool_x");
-        }
-        assert!(limiter.is_limited("tool_x"));
-        // Reset
-        limiter.reset_tool("tool_x");
-        assert!(!limiter.is_limited("tool_x"));
+    fn zero_rate_reports_a_bounded_wait() {
+        let limiter = RateLimiter::new(0.0, 0.0);
+        assert_eq!(limiter.try_acquire("a"), Err(Duration::from_secs(60)));
     }
 }

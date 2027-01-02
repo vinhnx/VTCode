@@ -1,6 +1,7 @@
 use super::steps::parse_bracket_list;
+use super::steps::split_bracket_items;
+use super::validate_plan_content;
 use super::verification::{is_independent_rederivation, validate_concrete_verification};
-use super::{split_bracket_items, validate_plan_content};
 
 #[test]
 fn concrete_file_existence_checks_are_valid_plan_verifiers() {
@@ -196,28 +197,6 @@ fn vacuous_independent_compare_without_rederive_still_rejected() {
 }
 
 #[test]
-fn bracket_split_keeps_quoted_commas_inside_one_item() {
-    let items = split_bracket_items("rg -n 'a,b' README.md, cargo check --locked");
-    assert_eq!(items.len(), 2);
-    assert!(items[0].contains("rg -n"));
-    assert!(items[1].contains("cargo check"));
-
-    // Session session-vtcode-20260914T031505Z_075199-09813 step 4: the
-    // comma inside the quoted sed range must not split the item.
-    let single =
-        parse_bracket_list("[sed -n '/^## Documentation/,/^## Development/p' README.md | wc -l reports fewer lines]");
-    assert_eq!(single.len(), 1);
-    assert!(
-        validate_concrete_verification(&single[0]).is_ok(),
-        "quoted-comma sed inspection command must be one concrete verify item"
-    );
-
-    let concrete = parse_bracket_list("[rg -n 'a,b' README.md]");
-    assert_eq!(concrete.len(), 1);
-    assert!(validate_concrete_verification(&concrete[0]).is_ok());
-}
-
-#[test]
 fn inspection_commands_count_as_concrete_verification() {
     // Live planning drafts (checkpoints turn_1234–1243) emitted sed/grep
     // verifies for README/docs changes and were rejected as
@@ -287,19 +266,6 @@ fn per_item_brackets_in_verify_list_validate_as_one_plan() {
         "## Summary\nRefine README.\n\n## Implementation Steps\n1. Refine intro -> files: [README.md] -> verify: [git diff -- README.md]\n2. Check links -> files: [README.md, docs/index.md] -> verify: [python3 scripts/check_markdown_location.py]\n3. Review format -> files: [README.md] -> verify: {verify}\n\n## Test Cases and Validation\nRun checks.\n\n## Assumptions and Defaults\nREADME only."
     );
     assert!(validate_plan_content(&plan).is_ready());
-}
-
-#[test]
-fn bracket_split_handles_backslash_escapes_outside_single_quotes() {
-    // Escaped comma outside quotes stays inside one item.
-    let items = split_bracket_items("foo\\,bar, baz");
-    assert_eq!(items, vec!["foo\\,bar".to_string(), " baz".to_string()]);
-
-    // Escaped quote inside double quotes neither toggles nor splits.
-    let items = split_bracket_items("rg -n \"a\\\"b,c\", cargo check");
-    assert_eq!(items.len(), 2);
-    assert!(items[0].contains("rg -n"));
-    assert!(items[1].contains("cargo check"));
 }
 
 #[test]
@@ -670,4 +636,39 @@ fn sanitized_checkpoint_1867_retains_a_complete_approvable_draft() {
     assert!(tracker.contains("  scope-review: git diff --stat HEAD -- README.md"));
     assert!(!tracker.contains("  verify: git status"));
     assert!(!tracker.contains("  verify: git diff --stat"));
+}
+
+#[test]
+fn bracket_split_keeps_quoted_commas_inside_one_item() {
+    let items = split_bracket_items("rg -n 'a,b' README.md, cargo check --locked");
+    assert_eq!(items.len(), 2);
+    assert!(items[0].contains("rg -n"));
+    assert!(items[1].contains("cargo check"));
+
+    // Session session-vtcode-20260914T031505Z_075199-09813 step 4: the
+    // comma inside the quoted sed range must not split the item.
+    let single =
+        parse_bracket_list("[sed -n '/^## Documentation/,/^## Development/p' README.md | wc -l reports fewer lines]");
+    assert_eq!(single.len(), 1);
+    assert!(
+        validate_concrete_verification(&single[0]).is_ok(),
+        "quoted-comma sed inspection command must be one concrete verify item"
+    );
+
+    let concrete = parse_bracket_list("[rg -n 'a,b' README.md]");
+    assert_eq!(concrete.len(), 1);
+    assert!(validate_concrete_verification(&concrete[0]).is_ok());
+}
+
+#[test]
+fn bracket_split_handles_backslash_escapes_outside_single_quotes() {
+    // Escaped comma outside quotes stays inside one item.
+    let items = split_bracket_items("foo\\,bar, baz");
+    assert_eq!(items, vec!["foo\\,bar".to_string(), " baz".to_string()]);
+
+    // Escaped quote inside double quotes neither toggles nor splits.
+    let items = split_bracket_items("rg -n \"a\\\"b,c\", cargo check");
+    assert_eq!(items.len(), 2);
+    assert!(items[0].contains("rg -n"));
+    assert!(items[1].contains("cargo check"));
 }

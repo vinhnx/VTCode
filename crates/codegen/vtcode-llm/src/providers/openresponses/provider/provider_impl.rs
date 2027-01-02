@@ -107,7 +107,7 @@ impl LLMProvider for OpenResponsesProvider {
 
     fn supported_models(&self) -> Vec<String> {
         use vtcode_config::constants::models::openresponses::SUPPORTED_MODELS;
-        SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect()
+        SUPPORTED_MODELS.iter().map(|item| item.to_string()).collect()
     }
 
     fn validate_request(&self, request: &LLMRequest) -> Result<(), LLMError> {

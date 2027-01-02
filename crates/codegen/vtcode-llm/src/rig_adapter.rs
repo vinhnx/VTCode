@@ -3,119 +3,101 @@ use serde_json::{Value, json};
 use vtcode_config::models::Provider;
 use vtcode_config::types::ReasoningEffortLevel;
 
-/// Internal bridge for provider reasoning-parameter construction.
-#[derive(Debug, Clone)]
-pub struct RigProviderCapabilities {
+use crate::provider::LLMError;
+use crate::reasoning_effort::ReasoningEffortMapper;
+
+/// Check that the route accepts `effort` exactly; nothing is coerced or dropped.
+///
+/// `supported` comes from the catalog for built-in models and from the
+/// provider's advertised levels for custom routes.
+pub(crate) fn validate_reasoning_effort(
     provider: Provider,
-    model: compact_str::CompactString,
+    model: &str,
+    effort: ReasoningEffortLevel,
+    supported: &[&str],
+) -> Result<(), LLMError> {
+    if let Err(error) = ReasoningEffortMapper::map(effort, supported, false) {
+        return Err(invalid_request(error.to_string()));
+    }
+    // Persistent reasoning is not an effort value: only the native OpenAI
+    // Responses envelope carries it, so every other provider rejects it even
+    // if a route advertised the level.
+    if effort.is_persistent() && provider != Provider::OpenAI {
+        return Err(invalid_request(format!(
+            "Persistent reasoning mode is only supported by native OpenAI models that advertise it, not by {provider} / {model}"
+        )));
+    }
+    Ok(())
 }
 
-impl RigProviderCapabilities {
-    #[must_use]
-    pub fn new(provider: Provider, model: impl Into<String>) -> Self {
-        Self { provider, model: model.into().into() }
+/// The provider's request fields for `effort`, or `None` when the provider
+/// builds them itself.
+pub fn reasoning_parameters(
+    provider: Provider,
+    model: &str,
+    effort: ReasoningEffortLevel,
+    supported: &[&str],
+) -> Result<Option<Value>, LLMError> {
+    if effort == ReasoningEffortLevel::None {
+        return Ok(None);
     }
-
-    /// Serialize an already mapped effort without changing its fidelity.
-    /// Unsupported controls are returned as an invalid request so callers
-    /// cannot silently drop or coerce the requested effort.
-    pub fn reasoning_parameters(
-        &self,
-        effort: ReasoningEffortLevel,
-    ) -> Result<Option<Value>, crate::provider::LLMError> {
-        let supported = crate::provider::catalog_reasoning_efforts(self.provider.as_ref(), &self.model)
-            .or_else(|| (self.provider == Provider::Anthropic).then_some(crate::provider::GENERIC_REASONING_EFFORTS))
-            .unwrap_or(&[]);
-        self.reasoning_parameters_for_supported_efforts(effort, supported)
-    }
-
-    /// Serialize an effort against a provider-resolved capability list.
-    ///
-    /// Built-in model routes should use [`Self::reasoning_parameters`], which
-    /// validates against the catalog. Configured custom routes can instead
-    /// pass the Provider trait's advertised levels so strict validation does
-    /// not reject a capability that was explicitly supplied by the user.
-    pub fn reasoning_parameters_for_supported_efforts(
-        &self,
-        effort: ReasoningEffortLevel,
-        supported: &[&str],
-    ) -> Result<Option<Value>, crate::provider::LLMError> {
-        if effort == ReasoningEffortLevel::None {
-            return Ok(None);
+    validate_reasoning_effort(provider, model, effort, supported)?;
+    Ok(match provider {
+        Provider::OpenAI if effort.is_persistent() => Some(persistent_reasoning_payload()),
+        Provider::OpenAI | Provider::OpenRouter => Some(json!({ "effort": effort.as_str() })),
+        Provider::Gemini => {
+            let budget = match effort {
+                ReasoningEffortLevel::Minimal => 16,
+                ReasoningEffortLevel::Low => 64,
+                ReasoningEffortLevel::Medium => 128,
+                ReasoningEffortLevel::High => 256,
+                _ => return Err(invalid_request(format!("Gemini does not serialize reasoning effort `{effort}`"))),
+            };
+            let config = ThinkingConfig {
+                thinking_budget: Some(budget),
+                thinking_level: None,
+                include_thoughts: Some(effort == ReasoningEffortLevel::High),
+            };
+            serde_json::to_value(config)
+                .ok()
+                .map(|value| json!({ "thinking_config": value }))
         }
-        let _mapping =
-            crate::reasoning_effort::ReasoningEffortMapper::map(effort, supported, false).map_err(|error| {
-                crate::provider::LLMError::InvalidRequest { message: error.to_string(), metadata: None }
-            })?;
-        // Persistent reasoning is not an effort value: only the native
-        // OpenAI Responses envelope carries it, as the experimental payload
-        // with no `effort` field. Every other provider rejects it here even
-        // if a route somehow advertised the level.
-        if effort.is_persistent() && self.provider != Provider::OpenAI {
-            return Err(crate::provider::LLMError::InvalidRequest {
-                message: format!(
-                    "Persistent reasoning mode is only supported by native OpenAI models that advertise it, not by {} / {}",
-                    self.provider, self.model
-                ),
-                metadata: None,
-            });
+        Provider::DeepSeek | Provider::ZAI => {
+            Some(json!({ "thinking": { "type": "enabled" }, "reasoning_effort": effort.as_str() }))
         }
-        let payload = match self.provider {
-            Provider::OpenAI => {
-                if effort.is_persistent() {
-                    Some(json!({
-                        "experimental": {
-                            "persistent": {
-                                "deadline": vtcode_config::constants::models::openai::PERSISTENT_REASONING_DEADLINE
-                            }
-                        }
-                    }))
-                } else {
-                    Some(json!({ "effort": effort.as_str() }))
-                }
+        Provider::HuggingFace | Provider::Meta => Some(json!({ "reasoning_effort": effort.as_str() })),
+        // StepFun speaks the native Responses envelope.
+        Provider::StepFun => Some(json!({ "reasoning": { "effort": effort.as_str() } })),
+        _ => None,
+    })
+}
+
+pub(crate) fn persistent_reasoning_payload() -> Value {
+    json!({
+        "experimental": {
+            "persistent": {
+                "deadline": vtcode_config::constants::models::openai::PERSISTENT_REASONING_DEADLINE
             }
-            Provider::Gemini => {
-                let budget = match effort {
-                    ReasoningEffortLevel::Minimal => 16,
-                    ReasoningEffortLevel::Low => 64,
-                    ReasoningEffortLevel::Medium => 128,
-                    ReasoningEffortLevel::High => 256,
-                    _ => {
-                        return Err(crate::provider::LLMError::InvalidRequest {
-                            message: format!("Gemini does not serialize reasoning effort `{effort}`"),
-                            metadata: None,
-                        });
-                    }
-                };
-                let config = ThinkingConfig {
-                    thinking_budget: Some(budget),
-                    thinking_level: None,
-                    include_thoughts: Some(effort == ReasoningEffortLevel::High),
-                };
-                serde_json::to_value(config)
-                    .ok()
-                    .map(|value| json!({ "thinking_config": value }))
-            }
-            Provider::DeepSeek | Provider::ZAI => Some(json!({
-                "thinking": { "type": "enabled" }, "reasoning_effort": effort.as_str()
-            })),
-            Provider::HuggingFace | Provider::Meta => Some(json!({ "reasoning_effort": effort.as_str() })),
-            // StepFun speaks the native Responses envelope (`reasoning.effort`).
-            Provider::StepFun => Some(json!({ "reasoning": { "effort": effort.as_str() } })),
-            // OpenRouter follows the OpenAI-compatible `reasoning.effort`
-            // envelope, including for custom routes whose capabilities are
-            // supplied by the Provider trait rather than the built-in catalog.
-            Provider::OpenRouter => Some(json!({ "effort": effort.as_str() })),
-            Provider::Anthropic => None,
-            _ => None,
-        };
-        Ok(payload)
-    }
+        }
+    })
+}
+
+fn invalid_request(message: String) -> LLMError {
+    LLMError::InvalidRequest { message, metadata: None }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn catalog_parameters(
+        provider: Provider,
+        model: &str,
+        effort: ReasoningEffortLevel,
+    ) -> Result<Option<Value>, LLMError> {
+        let supported = crate::provider::catalog_reasoning_efforts(provider.as_ref(), model).unwrap_or(&[]);
+        reasoning_parameters(provider, model, effort, supported)
+    }
 
     #[test]
     fn rig_serialization_preserves_exact_catalog_effort() {
@@ -128,8 +110,7 @@ mod tests {
                 ReasoningEffortLevel::High,
                 ReasoningEffortLevel::Max,
             ] {
-                let payload = RigProviderCapabilities::new(provider, model)
-                    .reasoning_parameters(effort)
+                let payload = catalog_parameters(provider, model, effort)
                     .expect("reasoning serialization should not fail")
                     .expect("catalog-supported effort");
                 assert_eq!(payload[key], effort.as_str());
@@ -139,8 +120,7 @@ mod tests {
 
     #[test]
     fn rig_serialization_persistent_is_native_openai_only() {
-        let payload = RigProviderCapabilities::new(Provider::OpenAI, "gpt-6.3-astra")
-            .reasoning_parameters(ReasoningEffortLevel::Persistent)
+        let payload = catalog_parameters(Provider::OpenAI, "gpt-6.3-astra", ReasoningEffortLevel::Persistent)
             .expect("native persistent serialization should not fail")
             .expect("persistent payload");
         assert_eq!(payload.pointer("/experimental/persistent/deadline").and_then(Value::as_str), Some("24h"));
@@ -152,11 +132,12 @@ mod tests {
             Provider::MergeGateway,
             Provider::OpenRouter,
         ] {
-            let result = RigProviderCapabilities::new(provider, "gpt-6.3-astra")
-                .reasoning_parameters_for_supported_efforts(
-                    ReasoningEffortLevel::Persistent,
-                    &["low", "medium", "high", "persistent"],
-                );
+            let result = reasoning_parameters(
+                provider,
+                "gpt-6.3-astra",
+                ReasoningEffortLevel::Persistent,
+                &["low", "medium", "high", "persistent"],
+            );
             assert!(result.is_err(), "persistent must fail closed for {provider}");
         }
     }
@@ -170,34 +151,21 @@ mod tests {
             (Provider::OpenAI, "unknown-model", ReasoningEffortLevel::High),
             (Provider::OpenRouter, "meta/muse-spark-1.3", ReasoningEffortLevel::High),
         ] {
-            assert!(
-                RigProviderCapabilities::new(provider, model)
-                    .reasoning_parameters(effort)
-                    .is_err()
-            );
+            assert!(catalog_parameters(provider, model, effort).is_err());
         }
     }
 
     #[test]
     fn rig_serialization_accepts_explicit_custom_capability_levels() {
-        let payload = RigProviderCapabilities::new(Provider::OpenAI, "custom-route")
-            .reasoning_parameters_for_supported_efforts(ReasoningEffortLevel::High, &["low", "medium", "high"])
-            .expect("explicit provider capability should validate")
-            .expect("OpenRouter should serialize reasoning effort");
+        let payload = reasoning_parameters(
+            Provider::OpenAI,
+            "custom-route",
+            ReasoningEffortLevel::High,
+            &["low", "medium", "high"],
+        )
+        .expect("explicit provider capability should validate")
+        .expect("OpenRouter should serialize reasoning effort");
         assert_eq!(payload["effort"], "high");
-    }
-
-    #[test]
-    fn anthropic_custom_routes_use_generic_efforts_without_silent_drops() {
-        let payload = RigProviderCapabilities::new(Provider::Anthropic, "custom-route")
-            .reasoning_parameters(ReasoningEffortLevel::High)
-            .expect("generic custom effort should validate");
-        assert!(payload.is_none(), "Anthropic encodes this effort in output_config");
-        assert!(
-            RigProviderCapabilities::new(Provider::Anthropic, "custom-route")
-                .reasoning_parameters(ReasoningEffortLevel::Max)
-                .is_err()
-        );
     }
 
     #[test]
@@ -206,8 +174,7 @@ mod tests {
             (Provider::MergeGateway, "openai/gpt-5.5"),
             (Provider::OllamaCloud, "gpt-oss:120b-cloud"),
         ] {
-            let payload = RigProviderCapabilities::new(provider, model)
-                .reasoning_parameters_for_supported_efforts(ReasoningEffortLevel::High, &["low", "medium", "high"])
+            let payload = reasoning_parameters(provider, model, ReasoningEffortLevel::High, &["low", "medium", "high"])
                 .expect("native provider should not error on supported effort");
             assert!(payload.is_none(), "native provider handles reasoning effort on its own");
         }
@@ -240,8 +207,7 @@ mod tests {
             (Provider::MergeGateway, "openai/gpt-5.5"),
             (Provider::Vercel, "claude-sonnet-5"),
         ] {
-            let result = RigProviderCapabilities::new(provider, model)
-                .reasoning_parameters_for_supported_efforts(ReasoningEffortLevel::High, supported_efforts);
+            let result = reasoning_parameters(provider, model, ReasoningEffortLevel::High, supported_efforts);
             assert!(result.is_ok(), "provider {provider:?} with model {model} should not error on supported effort");
         }
     }

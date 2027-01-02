@@ -3,14 +3,12 @@ use ratatui::{
     layout::Rect,
     style::Modifier,
     text::{Line, Span},
-    widgets::{Block, Clear, Paragraph, Widget},
+    widgets::{Clear, Paragraph, Widget},
 };
 
 use super::layout_mode::LayoutMode;
-use super::panel::PanelStyles;
 use crate::tui::core_tui::language_badge::language_badge_style;
 use crate::tui::ui::tui::session::styling::SessionStyles;
-use crate::tui::ui::tui::session::terminal_capabilities;
 use tui_shimmer::shimmer_spans_with_style_at_phase;
 
 use crate::tui::ui::tui::session::status_requires_shimmer;
@@ -37,7 +35,7 @@ pub struct FooterWidget<'a> {
     right_status: Option<&'a str>,
     hint: Option<&'a str>,
     mode: LayoutMode,
-    show_border: bool,
+
     spinner: Option<&'a str>,
     shimmer_phase: Option<f32>,
 }
@@ -51,7 +49,6 @@ impl<'a> FooterWidget<'a> {
             right_status: None,
             hint: None,
             mode: LayoutMode::Standard,
-            show_border: false,
             spinner: None,
             shimmer_phase: None,
         }
@@ -115,7 +112,7 @@ impl<'a> FooterWidget<'a> {
                         phase,
                     ));
                 } else {
-                    spans.push(Span::styled(left.to_string(), self.styles.muted_style()));
+                    spans.push(Span::styled(left.to_string(), self.styles.muted_text_style()));
                 }
             } else {
                 spans.push(Span::styled(left.to_string(), self.styles.accent_style()));
@@ -127,7 +124,7 @@ impl<'a> FooterWidget<'a> {
             if !spans.is_empty() {
                 spans.push(Span::raw(" "));
             }
-            spans.push(Span::styled(spinner.to_string(), self.styles.muted_style()));
+            spans.push(Span::styled(spinner.to_string(), self.styles.muted_text_style()));
         }
 
         // Reserve right-side content before fitting variable left activity.
@@ -161,11 +158,11 @@ impl<'a> FooterWidget<'a> {
         let mut parts = status.split(" · ").peekable();
 
         while let Some(part) = parts.next() {
-            let style = language_badge_style(part).unwrap_or_else(|| self.styles.muted_style());
+            let style = language_badge_style(part).unwrap_or_else(|| self.styles.muted_text_style());
             spans.push(Span::styled(part.to_string(), style));
 
             if parts.peek().is_some() {
-                spans.push(Span::styled(" · ".to_string(), self.styles.muted_style()));
+                spans.push(Span::styled(" · ".to_string(), self.styles.muted_text_style()));
             }
         }
 
@@ -177,7 +174,7 @@ impl<'a> FooterWidget<'a> {
             LayoutMode::Compact => None,
             _ => self
                 .hint
-                .map(|hint| Line::from(Span::styled(hint.to_string(), self.styles.muted_style()))),
+                .map(|hint| Line::from(Span::styled(hint.to_string(), self.styles.muted_text_style()))),
         }
     }
 }
@@ -190,16 +187,7 @@ impl Widget for FooterWidget<'_> {
 
         Clear.render(area, buf);
 
-        let inner = if self.show_border && self.mode.show_borders() {
-            let block = Block::bordered()
-                .border_set(terminal_capabilities::get_border_set())
-                .border_style(self.styles.border_style());
-            let inner = block.inner(area);
-            block.render(area, buf);
-            inner
-        } else {
-            area
-        };
+        let inner = area;
 
         if inner.height == 0 {
             return;

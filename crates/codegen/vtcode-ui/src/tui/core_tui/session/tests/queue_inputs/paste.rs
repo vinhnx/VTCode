@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn shift_enter_inserts_newline() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.input_manager.set_content("queued".to_string());
 
@@ -13,7 +13,7 @@ fn shift_enter_inserts_newline() {
 }
 #[test]
 fn paste_preserves_all_newlines() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let pasted = (0..15).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
     let (tx, _rx) = mpsc::unbounded_channel();
 
@@ -23,7 +23,7 @@ fn paste_preserves_all_newlines() {
 }
 #[test]
 fn pasted_message_displays_full_content() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let line_total = ui::INLINE_PASTE_COLLAPSE_LINE_THRESHOLD + 1;
     let pasted_lines: Vec<String> = (1..=line_total).map(|idx| format!("paste-{idx}")).collect();
@@ -42,7 +42,7 @@ fn pasted_message_displays_full_content() {
 }
 #[test]
 fn pasted_message_collapses_large_json_for_tool() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     let mut json = String::from("{\n");
     let line_total = ui::INLINE_JSON_COLLAPSE_LINE_THRESHOLD + 5;
@@ -71,7 +71,7 @@ fn pasted_message_collapses_large_json_for_tool() {
 }
 #[test]
 fn input_compact_preview_for_large_paste() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let line_total = ui::INLINE_PASTE_COLLAPSE_LINE_THRESHOLD + 1;
     let pasted_lines: Vec<String> = (1..=line_total).map(|idx| format!("line-{idx}")).collect();
     let pasted_text = pasted_lines.join("\n");
@@ -84,7 +84,7 @@ fn input_compact_preview_for_large_paste() {
 }
 #[test]
 fn input_compact_preview_keeps_text_after_large_paste_visible() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("before".to_string());
     let line_total = ui::INLINE_PASTE_COLLAPSE_LINE_THRESHOLD + 1;
     let pasted_lines: Vec<String> = (1..=line_total).map(|idx| format!("line-{idx}")).collect();
@@ -105,7 +105,7 @@ fn input_compact_preview_keeps_text_after_large_paste_visible() {
 }
 #[test]
 fn shift_enter_after_large_paste_inserts_newline() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("hello ".to_string());
     let line_total = ui::INLINE_PASTE_COLLAPSE_LINE_THRESHOLD + 1;
     let pasted_lines: Vec<String> = (1..=line_total).map(|idx| format!("line-{idx}")).collect();
@@ -133,7 +133,7 @@ fn shift_enter_after_large_paste_inserts_newline() {
 fn paste_expand_pins_viewport_while_following() {
     use crate::tui::core::InlineSegment;
 
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.apply_transcript_width(100);
     for index in 0..40 {
         session.push_line(
@@ -162,7 +162,7 @@ fn paste_expand_pins_viewport_while_following() {
             }],
         );
     }
-    let top_row = |session: &mut Session| session.current_max_scroll_offset() - session.scroll_manager.offset();
+    let top_row = |session: &mut AppSession| session.current_max_scroll_offset() - session.scroll_manager.offset();
     assert_eq!(session.scroll_manager.offset(), 0, "the transcript starts bottom-following");
     let pinned_top = top_row(&mut session);
 

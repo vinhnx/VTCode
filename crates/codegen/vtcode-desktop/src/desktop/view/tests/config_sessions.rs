@@ -195,10 +195,7 @@ fn escape_closes_cli_config_editor_before_the_settings_page(cx: &mut TestAppCont
                         group_description: None,
                         editable: true,
                     }],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("agent.default_model".into(), window, cx);
@@ -295,10 +292,7 @@ fn settings_surface_close_clears_the_editor_first_and_never_during_a_write(cx: &
                         group_description: None,
                         editable: true,
                     }],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("agent.default_model".into(), window, cx);
@@ -368,10 +362,7 @@ fn cli_config_enum_editor_uses_kit_select_and_writes_the_selected_option(cx: &mu
                         group_description: None,
                         editable: true,
                     }],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("provider.openai.service_tier".into(), window, cx);
@@ -869,10 +860,7 @@ fn cli_config_enum_editor_contains_tab_focus(cx: &mut TestAppContext) {
                         group_description: None,
                         editable: true,
                     }],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("provider.openai.service_tier".into(), window, cx);
@@ -936,10 +924,7 @@ fn cli_config_editor_copy_buttons_write_path_and_saved_value(cx: &mut TestAppCon
                         group_description: None,
                         editable: true,
                     }],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.open_settings(window, cx);
             view.open_cli_config_editor("agent.default_model".into(), window, cx);

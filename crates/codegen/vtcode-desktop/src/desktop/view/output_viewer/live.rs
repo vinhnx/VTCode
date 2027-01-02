@@ -84,17 +84,14 @@ fn take_row_output(viewer: &mut OutputViewer, text: &gpui_kit::SharedString) {
     }
     viewer.follow =
         viewer.page + 1 >= viewer.pages.len() && viewer.scroll.offset().y + viewer.scroll.max_offset().y <= px(1.);
-    match more {
-        Some(more) => {
-            viewer.raw.push(more.to_owned().into());
-            viewer.join = true;
-        }
-        None => {
-            viewer.raw = vec![text.clone()];
-            viewer.processor = Some(OutputProcessor::default());
-            viewer.processed_raw = 0;
-            viewer.replace_pages = true;
-        }
+    if let Some(more) = more {
+        viewer.raw.push(more.to_owned().into());
+        viewer.join = true;
+    } else {
+        viewer.raw = vec![text.clone()];
+        viewer.processor = Some(OutputProcessor::default());
+        viewer.processed_raw = 0;
+        viewer.replace_pages = true;
     }
 }
 
@@ -117,7 +114,11 @@ fn continuation<'a>(chunks: &[gpui_kit::SharedString], text: &'a str) -> Option<
                 wanted
             })
             .count();
-        let tail: String = chunks.iter().skip(chunks.len() - recent).map(|chunk| chunk.as_str()).collect();
+        let tail: String = chunks
+            .iter()
+            .skip(chunks.len() - recent)
+            .map(gpui::SharedString::as_str)
+            .collect();
         let probe = text.get(..text.ceil_char_boundary(OVERLAP_PROBE.min(text.len())))?;
         if probe.len() < OVERLAP_PROBE {
             return None;

@@ -4,15 +4,12 @@ mod approval_recorder;
 mod assembly;
 mod availability_facade;
 mod builder;
+mod builtin_tools;
 mod builtins;
 mod catalog_facade;
-mod cgp_facade;
-mod circuit_breaker;
 mod commands_facade;
 mod completion_verification;
 mod config_helpers;
-mod distributed;
-mod dual_output;
 mod error;
 mod execution_attempts;
 mod execution_facade;
@@ -28,20 +25,14 @@ mod file_monitor_facade;
 mod harness;
 mod harness_facade;
 mod history_facade;
-pub mod interfaces;
 mod inventory;
 mod inventory_facade;
 mod justification;
-mod justification_extractor;
 pub mod labels;
 mod maintenance;
 mod mcp_facade;
 mod mcp_helpers;
-mod metrics_facade;
-mod optimization_facade;
 mod output_processing;
-mod pack;
-mod pack_impls;
 mod patch_recovery;
 mod planning_workflow_checks;
 mod planning_workflow_facade;
@@ -67,46 +58,34 @@ mod skill_approval_pin;
 mod spool_processing;
 mod spooler_facade;
 mod subagent_facade;
-mod telemetry;
 mod timeout;
 mod timeout_category;
 mod timeout_facade;
 mod tool_catalog_facade;
-mod tool_executor_impl;
 mod tool_search_index;
-mod trait_impls;
 mod unified_actions;
 mod utils;
 mod workspace_fingerprint;
 
 pub use approval_recorder::ApprovalRecorder;
-pub use cgp_facade::CgpRuntimeMode;
-pub use cgp_facade::native_cgp_tool_factory;
-pub use cgp_facade::wrap_registered_native_tool;
 pub use error::{EditFailure, EditFailureKind, EditLocation, ToolErrorType, ToolExecutionError};
-pub use execution_history::{
-    HarnessContextSnapshot, ToolExecutionHistory, ToolExecutionRecord, ToolTaskTelemetrySnapshot,
-};
+pub use execution_history::{HarnessContextSnapshot, ToolExecutionHistory, ToolExecutionRecord};
 pub use execution_kernel::ToolPreflightOutcome;
 pub use execution_request::{ExecSettlementMode, ExecutionPolicySnapshot, ToolExecutionOutcome, ToolExecutionRequest};
 pub use executors::sandbox_policy_from_runtime_config;
 pub use harness::HarnessContext;
-pub use justification::{ApprovalPattern, JustificationManager, ToolJustification};
-pub use justification_extractor::JustificationExtractor;
+pub use justification::{ApprovalPattern, JustificationManager};
 pub use pty::{PtySessionGuard, PtySessionManager};
-pub use registration::{
-    NativeCgpToolFactory, ToolCatalogSource, ToolExecutorFn, ToolHandler, ToolNetworkAccess, ToolRegistration,
-    ToolRegistrationSpec as ToolMetadata,
-};
+pub use registration::{ToolCatalogSource, ToolExecutorFn, ToolHandler, ToolNetworkAccess, ToolRegistration};
 pub use resiliency::{ResiliencyContext, ToolFailureTracker};
-pub use risk_scorer::{RiskLevel, ToolRiskContext, ToolRiskScorer, ToolSource, WorkspaceTrust};
+pub use risk_scorer::RiskLevel;
+pub(crate) use risk_scorer::{ToolSource, calculate_risk};
 pub use shell_policy::ShellPolicyChecker;
-pub use telemetry::ToolTelemetryEvent;
 pub use timeout::{AdaptiveTimeoutTuning, ToolLatencyStats, ToolTimeoutCategory, ToolTimeoutPolicy};
-pub use tool_catalog_facade::{SessionToolCatalogState, ToolEmbeddingIndex, ToolGroup, ToolSearchEngine, tool_groups};
+pub(crate) use tool_catalog_facade::tool_groups;
+pub use tool_catalog_facade::{SessionToolCatalogState, ToolEmbeddingIndex};
 
 // Re-export trait interfaces for external consumers.
-pub use interfaces::{McpBridge, PtySessionControl, ToolCatalog, ToolMetrics, ToolResilience, ToolSecurity};
 
 use assembly::ToolAssembly;
 use inventory::ToolInventory;
@@ -117,7 +96,6 @@ use crate::tool_policy::ToolPolicy;
 use crate::tools::exec_session::ExecSessionManager;
 use crate::tools::handlers::PlanningWorkflowState;
 pub(super) use crate::tools::pty::PtyManager;
-use crate::tools::result::ToolResult as SplitToolResult;
 use crate::tools::safety_gateway::SafetyGateway;
 use indexmap::IndexMap;
 use parking_lot::Mutex; // Use parking_lot for better performance
@@ -166,7 +144,7 @@ pub struct ToolRegistry {
     resiliency: Arc<Mutex<ResiliencyContext>>,
 
     /// MP-3: Circuit breaker for MCP client failures
-    mcp_circuit_breaker: Arc<circuit_breaker::McpCircuitBreaker>,
+    mcp_circuit_breaker: Arc<crate::tools::circuit_breaker::CircuitBreaker>,
     /// Shared per-tool circuit breaker state used by the runloop.
     shared_circuit_breaker: Arc<RwLock<Option<Arc<crate::tools::circuit_breaker::CircuitBreaker>>>>,
     initialized: Arc<std::sync::atomic::AtomicBool>,
@@ -189,27 +167,10 @@ pub struct ToolRegistry {
     code_mode_audit_enabled: Arc<RwLock<bool>>,
     /// Callback for streaming tool output and progress
     progress_callback: Arc<RwLock<Option<ToolProgressCallback>>>,
-    // Performance Observability
-    /// Total tool calls made in current session
-    tool_call_counter: Arc<std::sync::atomic::AtomicU64>,
-    /// Total PTY poll iterations (for monitoring CPU usage)
-    pty_poll_counter: Arc<std::sync::atomic::AtomicU64>,
     /// Canonical `.vtcode/plans` directory, resolved once per registry for
     /// the planning-mode hot path (`is_plan_file_operation`).
     canonical_plans_dir: Arc<std::sync::OnceLock<std::path::PathBuf>>,
-    /// Shared metrics collector for reliability and execution observability
-    metrics: Arc<crate::metrics::MetricsCollector>,
-
-    // PERFORMANCE OPTIMIZATIONS - Actually integrated into the real registry
-    /// Memory pool for reducing allocations in hot paths
-    memory_pool: Arc<crate::core::memory_pool::MemoryPool>,
-    /// Hot cache for frequently accessed tools (reduces HashMap lookups)
-    hot_tool_cache: Arc<parking_lot::RwLock<lru::LruCache<String, Arc<dyn Tool>>>>,
-    /// Optimization configuration
-    optimization_config: vtcode_config::OptimizationConfig,
-
-    /// Composable middleware chain for pre/post tool execution hooks.
-    middleware: crate::tools::tool_middleware::MiddlewareChain,
+    skill_usage: Arc<crate::skills::usage::SkillUsageLog>,
 
     /// Output spooler for dynamic context discovery (large outputs to files)
     output_spooler: Arc<super::output_spooler::ToolOutputSpooler>,
@@ -224,8 +185,6 @@ pub struct ToolRegistry {
     planning_mode_policy_overrides: Arc<parking_lot::RwLock<Option<IndexMap<String, ToolPolicy>>>>,
     /// Canonical safety gateway shared across registry execution surfaces.
     safety_gateway: Arc<SafetyGateway>,
-    /// Active CGP runtime mode for wrapping registrations added after startup.
-    cgp_runtime_mode: Arc<RwLock<Option<CgpRuntimeMode>>>,
     /// Canonical manifest-driven tool assembly used by routing, catalog projections, and policy sync.
     tool_assembly: Arc<RwLock<ToolAssembly>>,
     /// Registry-owned tool catalog snapshot cache shared by harnesses.
@@ -277,10 +236,6 @@ fn builtin_code_tool_description(name: &str) -> String {
 }
 
 impl ToolRegistry {
-    pub fn set_self_ref(&self, registry: Arc<ToolRegistry>) {
-        *self.self_ref.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::downgrade(&registry));
-    }
-
     fn builtin_executor_for_code(&self) -> Option<Arc<dyn BuiltinToolExecutor>> {
         self.self_ref
             .read()

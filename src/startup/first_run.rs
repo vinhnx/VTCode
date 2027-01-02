@@ -9,7 +9,7 @@ use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_core::cli::args::{Cli, Commands};
 use vtcode_core::config::constants::{llm_generation, tool_limits};
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
-use vtcode_core::config::models::Provider;
+use vtcode_core::config::models::{Provider, ProviderModelSupport};
 use vtcode_core::config::types::ReasoningEffortLevel;
 use vtcode_core::config::{ConfigService, ConfigWriteRequest, ConfigWriteStrategy, ConfigWriteTarget};
 use vtcode_core::initialize_dot_folder;
@@ -18,10 +18,10 @@ use vtcode_core::utils::file_utils::ensure_dir_exists_sync;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
 use super::first_run_prompts::{
-    default_model_for_provider, is_setup_interrupted, prompt_agent_mode, prompt_api_key_interactive,
-    prompt_bundled_skills_consent, prompt_lightweight_model, prompt_model, prompt_permission_mode,
-    prompt_persistent_memory, prompt_provider, prompt_reasoning_effort, prompt_trust, resolve_bundled_skills_answer,
-    resolve_initial_persistent_memory_enabled, resolve_initial_provider,
+    is_setup_interrupted, prompt_agent_mode, prompt_api_key_interactive, prompt_bundled_skills_consent,
+    prompt_lightweight_model, prompt_model, prompt_permission_mode, prompt_persistent_memory, prompt_provider,
+    prompt_reasoning_effort, prompt_trust, resolve_bundled_skills_answer, resolve_initial_persistent_memory_enabled,
+    resolve_initial_provider,
 };
 use super::theme::{explicitly_recorded, theme_for_scheme_mode};
 use vtcode_config::consent::BUNDLED_SKILLS_SETTING_PATH;
@@ -129,7 +129,7 @@ fn suggested_model(workspace: &Path, config: &VTCodeConfig, provider: Provider, 
     {
         return config.agent.default_model.clone();
     }
-    default_model_for_provider(provider).to_string()
+    provider.default_model().to_string()
 }
 
 /// Whether setup already completed for this workspace: an explicit
@@ -187,14 +187,13 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
     let workspace_for_modes = workspace.to_path_buf();
     let agent_specs = tokio::task::spawn_blocking(move || {
         vtcode_config::discover_subagents(&vtcode_config::SubagentDiscoveryInput::new(workspace_for_modes))
-            .map(|discovered| {
+            .map_or_default(|discovered| {
                 discovered
                     .effective
                     .into_iter()
                     .filter(vtcode_config::SubagentSpec::is_primary)
                     .collect::<Vec<_>>()
             })
-            .unwrap_or_default()
     })
     .await
     .unwrap_or_default();
@@ -275,20 +274,17 @@ async fn run_first_run_setup(workspace: &Path, config: &mut VTCodeConfig, mode: 
                 renderer.line(MessageStyle::Info, "")?;
 
                 renderer.line(MessageStyle::Status, &step_header(10, SETUP_STEP_TITLES[9]))?;
-                let consent = match prior_consent {
-                    Some(allowed) => {
-                        renderer.line(
-                            MessageStyle::Info,
-                            &format!("Bundled skills: already {}.", if allowed { "allowed" } else { "declined" }),
-                        )?;
-                        renderer.line(MessageStyle::Info, "")?;
-                        allowed
-                    }
-                    None => {
-                        let allowed = prompt_bundled_skills_consent(&mut renderer)?;
-                        renderer.line(MessageStyle::Info, "")?;
-                        allowed
-                    }
+                let consent = if let Some(allowed) = prior_consent {
+                    renderer.line(
+                        MessageStyle::Info,
+                        &format!("Bundled skills: already {}.", if allowed { "allowed" } else { "declined" }),
+                    )?;
+                    renderer.line(MessageStyle::Info, "")?;
+                    allowed
+                } else {
+                    let allowed = prompt_bundled_skills_consent(&mut renderer)?;
+                    renderer.line(MessageStyle::Info, "")?;
+                    allowed
                 };
 
                 Ok((

@@ -4,7 +4,7 @@ use super::*;
 async fn registers_builtin_tools() -> Result<()> {
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
-    let available = registry.available_tools().await;
+    let available = registry.available_tools();
 
     assert!(available.contains(&tools::EXEC_COMMAND.to_string()));
     assert!(available.contains(&tools::WRITE_STDIN.to_string()));
@@ -44,30 +44,19 @@ async fn public_tool_projections_stay_in_sync() -> Result<()> {
         ToolModelCapabilities::default(),
     );
 
-    let names = registry
-        .public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch)
-        .await;
+    let names = registry.public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch);
     let schema_names = registry
         .schema_entries(config.clone())
-        .await
-        .into_iter()
-        .map(|entry| entry.name)
-        .collect::<Vec<_>>();
-    let declaration_names = registry
-        .function_declarations(config.clone())
-        .await
         .into_iter()
         .map(|entry| entry.name)
         .collect::<Vec<_>>();
     let model_tool_names = registry
         .model_tools(config)
-        .await
         .into_iter()
         .map(|tool| tool.function_name().to_string())
         .collect::<Vec<_>>();
 
     assert_eq!(schema_names, names);
-    assert_eq!(declaration_names, names);
     assert_eq!(model_tool_names, names);
     assert_eq!(
         names,
@@ -91,18 +80,14 @@ async fn public_tool_projections_stay_in_sync() -> Result<()> {
         tools::MOVE_FILE,
         tools::COPY_FILE,
     ] {
-        assert!(
-            registry.get_tool_schema(removed_tool).await.is_none(),
-            "{removed_tool} schema should not be discoverable"
-        );
         assert!(!registry.has_tool(removed_tool).await, "{removed_tool} should not be reported as available");
     }
 
-    let code_search_schema = registry
-        .get_tool_schema(tools::CODE_SEARCH)
-        .await
-        .expect("code_search schema should be discoverable on request");
-    let code_search_parameters = &code_search_schema["parameters"];
+    let code_search = registry
+        .inventory
+        .get_registration(tools::CODE_SEARCH)
+        .expect("code_search should be registered");
+    let code_search_parameters = code_search.parameter_schema().expect("code_search schema");
     assert_eq!(code_search_parameters["required"], json!(["query"]));
     assert_eq!(code_search_parameters["additionalProperties"], false);
     let mut property_names = code_search_parameters["properties"]
@@ -130,7 +115,6 @@ async fn advanced_profile_exposes_code_search_without_removed_public_names() -> 
 
     let names = registry
         .schema_entries(config.clone())
-        .await
         .into_iter()
         .map(|entry| entry.name)
         .collect::<Vec<_>>();
@@ -153,7 +137,6 @@ async fn advanced_profile_exposes_code_search_without_removed_public_names() -> 
 
     let model_tool_names = registry
         .model_tools(config)
-        .await
         .into_iter()
         .map(|tool| tool.function_name().to_string())
         .collect::<Vec<_>>();
@@ -177,7 +160,6 @@ async fn registered_planning_task_tracker_exposes_planning_index_contract() -> R
     .with_planning_active(true);
     let planning_entry = registry
         .schema_entries(planning_config)
-        .await
         .into_iter()
         .find(|entry| entry.name == tools::TASK_TRACKER)
         .expect("planning task tracker schema");
@@ -190,41 +172,6 @@ async fn registered_planning_task_tracker_exposes_planning_index_contract() -> R
     let standard_parameters = standard_tool.parameter_schema().expect("standard task tracker schema");
     assert_eq!(standard_parameters["properties"]["index"]["minimum"], 0);
     assert_eq!(standard_parameters["properties"]["index_path"]["pattern"], "^[1-9][0-9]*$");
-    Ok(())
-}
-#[tokio::test]
-async fn get_tool_schema_uses_runtime_planning_state_for_task_tracker() -> Result<()> {
-    let temp_dir = TempDir::new()?;
-    let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
-
-    let standard_schema = registry
-        .get_tool_schema(tools::TASK_TRACKER)
-        .await
-        .expect("standard task_tracker schema");
-    assert_eq!(
-        standard_schema["description"].as_str(),
-        Some(crate::tools::handlers::task_tracker::task_tracker_description_for_workflow(false))
-    );
-    assert_eq!(standard_schema["parameters"]["properties"]["index"]["minimum"], 0);
-    assert_eq!(standard_schema["parameters"]["properties"]["index_path"]["pattern"], "^[1-9][0-9]*$");
-
-    registry.enable_planning();
-    registry.planning_workflow_state().enable();
-
-    let planning_schema = registry
-        .get_tool_schema(tools::TASK_TRACKER)
-        .await
-        .expect("planning task_tracker schema");
-    assert_eq!(
-        planning_schema["description"].as_str(),
-        Some(crate::tools::handlers::task_tracker::task_tracker_description_for_workflow(true))
-    );
-    assert_eq!(planning_schema["parameters"]["properties"]["index"]["minimum"], 1);
-    assert_eq!(
-        planning_schema["parameters"]["properties"]["index_path"]["pattern"],
-        "^[1-9][0-9]*(\\.[1-9][0-9]*)*$"
-    );
-
     Ok(())
 }
 #[tokio::test]
@@ -257,9 +204,7 @@ async fn public_routing_keeps_aliases_private_and_rebuilds_on_dynamic_updates() 
 
     registry.allow_all_tools().await?;
 
-    let public_names = registry
-        .public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch)
-        .await;
+    let public_names = registry.public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch);
     assert!(!public_names.contains(&CUSTOM_TOOL_NAME.to_string()));
     assert!(!public_names.contains(&"custom_tool_alias".to_string()));
 
@@ -270,7 +215,6 @@ async fn public_routing_keeps_aliases_private_and_rebuilds_on_dynamic_updates() 
             ConfigToolDocumentationMode::Full,
             ToolModelCapabilities::default(),
         ))
-        .await
         .into_iter()
         .map(|entry| entry.name)
         .collect::<Vec<_>>();
@@ -284,9 +228,7 @@ async fn public_routing_keeps_aliases_private_and_rebuilds_on_dynamic_updates() 
 
     registry.unregister_tool(CUSTOM_TOOL_NAME).await?;
 
-    let public_names = registry
-        .public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch)
-        .await;
+    let public_names = registry.public_tool_names(SessionSurface::Interactive, CapabilityLevel::CodeSearch);
     assert!(!public_names.contains(&CUSTOM_TOOL_NAME.to_string()));
 
     let err = registry
@@ -316,7 +258,7 @@ async fn allows_registering_custom_tools() -> Result<()> {
 
     registry.allow_all_tools().await?;
 
-    let available = registry.available_tools().await;
+    let available = registry.available_tools();
     assert!(!available.contains(&CUSTOM_TOOL_NAME.to_string()));
 
     let response = registry.execute_tool(CUSTOM_TOOL_NAME, json!({"input": "value"})).await?;
@@ -355,46 +297,37 @@ async fn duplicate_registration_replaces_schema_and_runtime_dispatch() -> Result
 
     registry
         .register_tool(
-            ToolRegistration::new(
-                REPLACE_DISPATCH_TOOL_NAME,
-                CapabilityLevel::CodeSearch,
-                false,
-                replacement_first_executor,
-            )
-            .with_description("first version")
-            .with_parameter_schema(json!({
-                "type": "object",
-                "properties": {
-                    "old": {"type": "string"}
-                }
-            })),
+            ToolRegistration::new(REPLACE_DISPATCH_TOOL_NAME, CapabilityLevel::CodeSearch, replacement_first_executor)
+                .with_description("first version")
+                .with_parameter_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "old": {"type": "string"}
+                    }
+                })),
         )
         .await?;
     registry
         .register_tool(
-            ToolRegistration::new(
-                REPLACE_DISPATCH_TOOL_NAME,
-                CapabilityLevel::CodeSearch,
-                false,
-                replacement_second_executor,
-            )
-            .with_description("second version")
-            .with_parameter_schema(json!({
-                "type": "object",
-                "properties": {
-                    "new": {"type": "string"}
-                }
-            })),
+            ToolRegistration::new(REPLACE_DISPATCH_TOOL_NAME, CapabilityLevel::CodeSearch, replacement_second_executor)
+                .with_description("second version")
+                .with_parameter_schema(json!({
+                    "type": "object",
+                    "properties": {
+                        "new": {"type": "string"}
+                    }
+                })),
         )
         .await?;
     registry.allow_all_tools().await?;
 
-    let schema = registry
-        .get_tool_schema(REPLACE_DISPATCH_TOOL_NAME)
-        .await
-        .expect("replacement schema should be present");
-    assert_eq!(schema.pointer("/parameters/properties/new/type"), Some(&json!("string")));
-    assert!(schema.pointer("/parameters/properties/old").is_none());
+    let registration = registry
+        .inventory
+        .get_registration(REPLACE_DISPATCH_TOOL_NAME)
+        .expect("replacement should be registered");
+    let schema = registration.parameter_schema().expect("replacement schema should be present");
+    assert_eq!(schema.pointer("/properties/new/type"), Some(&json!("string")));
+    assert!(schema.pointer("/properties/old").is_none());
 
     let response = registry.execute_tool(REPLACE_DISPATCH_TOOL_NAME, json!({})).await?;
     assert_eq!(response.get("version"), Some(&json!(2)));

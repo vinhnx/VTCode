@@ -24,21 +24,21 @@ pub enum PatchLine {
 /// Represents a chunk of changes within an update operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PatchChunk {
-    pub change_context: Option<String>,
-    pub lines: Vec<PatchLine>,
-    pub is_end_of_file: bool,
+    pub(crate) change_context: Option<String>,
+    pub(crate) lines: Vec<PatchLine>,
+    pub(crate) is_end_of_file: bool,
 }
 
 impl PatchChunk {
-    pub fn lines(&self) -> &[PatchLine] {
+    pub(crate) fn lines(&self) -> &[PatchLine] {
         &self.lines
     }
 
-    pub fn change_context(&self) -> Option<&str> {
+    pub(crate) fn change_context(&self) -> Option<&str> {
         self.change_context.as_deref()
     }
 
-    pub fn is_end_of_file(&self) -> bool {
+    pub(crate) fn is_end_of_file(&self) -> bool {
         self.is_end_of_file
     }
 
@@ -71,7 +71,7 @@ impl PatchChunk {
             .any(|line| matches!(line, PatchLine::Context(_) | PatchLine::Removal(_)))
     }
 
-    pub fn parse_line_number(&self) -> Option<usize> {
+    pub(crate) fn parse_line_number(&self) -> Option<usize> {
         let ctx = self.change_context()?;
         // Format is typically: -old_start,old_count +new_start,new_count @@
         let parts: Vec<&str> = ctx.split_whitespace().collect();
@@ -119,7 +119,7 @@ impl Patch {
         Ok(Self { operations })
     }
 
-    pub fn operations(&self) -> &[PatchOperation] {
+    pub(crate) fn operations(&self) -> &[PatchOperation] {
         &self.operations
     }
 
@@ -128,7 +128,7 @@ impl Patch {
     }
 }
 
-pub async fn render_patch_update_content(
+pub(crate) async fn render_patch_update_content(
     source_path: &Path,
     content: &str,
     chunks: &[PatchChunk],

@@ -5,160 +5,98 @@ use toml::Value as TomlValue;
 use vtcode_core::config::current_config_defaults;
 use vtcode_core::config::loader::ConfigManager;
 
-use crate::agent::runloop::unified::palettes::refresh_runtime_config_from_manager;
+use crate::agent::runloop::unified::palettes::refresh_runtime_config;
 
 use super::super::super::config_toml::{edit_toml_value, ensure_child_table, preferred_workspace_config_path};
-use super::SlashCommandContext;
+use super::Session;
 
-pub(crate) async fn persist_workspace_config_change<F>(ctx: &mut SlashCommandContext<'_>, update: F) -> Result<()>
+const MEMORY: &[&str] = &["agent", "persistent_memory"];
+const SMALL_MODEL: &[&str] = &["agent", "small_model"];
+
+pub(crate) async fn persist_workspace_config_change<F>(s: &mut Session<'_>, update: F) -> Result<()>
 where
     F: FnOnce(&mut toml::map::Map<String, TomlValue>) -> Result<()>,
 {
     let manager =
-        ConfigManager::load_from_workspace(&ctx.config.workspace).context("Failed to load VT Code configuration")?;
-    let workspace_config_path = preferred_workspace_config_path(&manager, &ctx.config.workspace);
+        ConfigManager::load_from_workspace(&s.config.workspace).context("Failed to load VT Code configuration")?;
+    let workspace_config_path = preferred_workspace_config_path(&manager, &s.config.workspace);
     edit_toml_value(&workspace_config_path, update)?;
-    refresh_runtime_config_from_manager(
-        ctx.renderer,
-        ctx.handle,
-        ctx.config,
-        ctx.vt_cfg,
-        ctx.provider_client.as_ref(),
-        ctx.session_bootstrap,
-        ctx.full_auto,
-    )
-    .await
+    refresh_runtime_config(s).await
 }
 
-pub(super) async fn persist_user_directory_override(
-    ctx: &mut SlashCommandContext<'_>,
-    value: Option<String>,
-) -> Result<()> {
+pub(super) async fn persist_user_directory_override(s: &mut Session<'_>, value: Option<String>) -> Result<()> {
     let manager =
-        ConfigManager::load_from_workspace(&ctx.config.workspace).context("Failed to load VT Code configuration")?;
+        ConfigManager::load_from_workspace(&s.config.workspace).context("Failed to load VT Code configuration")?;
     let user_config_path = preferred_user_config_path(&manager).context("Could not resolve user config path")?;
     write_user_directory_override(&user_config_path, value)?;
-    refresh_runtime_config_from_manager(
-        ctx.renderer,
-        ctx.handle,
-        ctx.config,
-        ctx.vt_cfg,
-        ctx.provider_client.as_ref(),
-        ctx.session_bootstrap,
-        ctx.full_auto,
-    )
-    .await
+    refresh_runtime_config(s).await
 }
 
 pub(super) fn write_user_directory_override(path: &Path, value: Option<String>) -> Result<()> {
-    edit_toml_value(path, |root_table| {
-        match value {
-            Some(value) if !value.trim().is_empty() => {
-                let agent_table = ensure_child_table(root_table, "agent");
-                let memory_table = ensure_child_table(agent_table, "persistent_memory");
-                memory_table.insert("directory_override".to_string(), TomlValue::String(value));
-            }
-            _ => {
-                let remove_memory_table = {
-                    let agent_table = ensure_child_table(root_table, "agent");
-                    let memory_table = ensure_child_table(agent_table, "persistent_memory");
-                    memory_table.remove("directory_override");
-                    memory_table.is_empty()
-                };
-                if remove_memory_table {
-                    let remove_agent_table = {
-                        let agent_table = ensure_child_table(root_table, "agent");
-                        agent_table.remove("persistent_memory");
-                        agent_table.is_empty()
-                    };
-                    if remove_agent_table {
-                        root_table.remove("agent");
-                    }
-                }
-            }
+    edit_toml_value(path, |root| {
+        if let Some(value) = value.filter(|value| !value.trim().is_empty()) {
+            set_in(root, MEMORY, "directory_override", value);
+            return Ok(());
+        }
+        // Drop the key, then the tables that it leaves empty.
+        let agent = ensure_child_table(root, "agent");
+        let memory = ensure_child_table(agent, "persistent_memory");
+        memory.remove("directory_override");
+        if memory.is_empty() {
+            agent.remove("persistent_memory");
+        }
+        if agent.is_empty() {
+            root.remove("agent");
         }
         Ok(())
     })
 }
 
-pub(super) fn set_workspace_memory_enabled(root_table: &mut toml::map::Map<String, TomlValue>, value: bool) {
-    let features_table = ensure_child_table(root_table, "features");
-    features_table.insert("memories".to_string(), TomlValue::Boolean(value));
+type Table = toml::map::Map<String, TomlValue>;
 
-    let agent_table = ensure_child_table(root_table, "agent");
-    let memory_table = ensure_child_table(agent_table, "persistent_memory");
-    memory_table.insert("enabled".to_string(), TomlValue::Boolean(value));
+/// Set `key` in the table at `path`, creating the tables on the way.
+fn set_in(root: &mut Table, path: &[&str], key: &str, value: impl Into<TomlValue>) {
+    let table = path.iter().fold(root, |table, name| ensure_child_table(table, name));
+    table.insert(key.to_string(), value.into());
 }
 
-pub(super) fn set_workspace_memory_auto_write(root_table: &mut toml::map::Map<String, TomlValue>, value: bool) {
-    let agent_table = ensure_child_table(root_table, "agent");
-    let memory_table = ensure_child_table(agent_table, "persistent_memory");
-    memory_table.insert("auto_write".to_string(), TomlValue::Boolean(value));
-}
-
-pub(super) fn set_workspace_memory_line_limit(
-    root_table: &mut toml::map::Map<String, TomlValue>,
-    value: usize,
-) -> Result<()> {
-    let agent_table = ensure_child_table(root_table, "agent");
-    let memory_table = ensure_child_table(agent_table, "persistent_memory");
-    memory_table.insert(
-        "startup_line_limit".to_string(),
-        TomlValue::Integer(usize_to_toml_integer(value, "startup_line_limit")?),
-    );
+fn set_limit_in(root: &mut Table, path: &[&str], key: &str, value: usize) -> Result<()> {
+    let value = i64::try_from(value).with_context(|| format!("{key} is too large to persist"))?;
+    set_in(root, path, key, value);
     Ok(())
 }
 
-pub(super) fn set_workspace_memory_byte_limit(
-    root_table: &mut toml::map::Map<String, TomlValue>,
-    value: usize,
-) -> Result<()> {
-    let agent_table = ensure_child_table(root_table, "agent");
-    let memory_table = ensure_child_table(agent_table, "persistent_memory");
-    memory_table.insert(
-        "startup_byte_limit".to_string(),
-        TomlValue::Integer(usize_to_toml_integer(value, "startup_byte_limit")?),
-    );
-    Ok(())
+pub(super) fn set_workspace_memory_enabled(root: &mut Table, value: bool) {
+    set_in(root, &["features"], "memories", value);
+    set_in(root, MEMORY, "enabled", value);
 }
 
-pub(super) fn set_workspace_instruction_import_depth(
-    root_table: &mut toml::map::Map<String, TomlValue>,
-    value: usize,
-) -> Result<()> {
-    let agent_table = ensure_child_table(root_table, "agent");
-    agent_table.insert(
-        "instruction_import_max_depth".to_string(),
-        TomlValue::Integer(usize_to_toml_integer(value, "instruction_import_max_depth")?),
-    );
-    Ok(())
+pub(super) fn set_workspace_memory_auto_write(root: &mut Table, value: bool) {
+    set_in(root, MEMORY, "auto_write", value);
 }
 
-pub(super) fn set_workspace_instruction_excludes(
-    root_table: &mut toml::map::Map<String, TomlValue>,
-    values: Vec<String>,
-) {
-    let agent_table = ensure_child_table(root_table, "agent");
-    agent_table.insert(
-        "instruction_excludes".to_string(),
-        TomlValue::Array(values.into_iter().map(TomlValue::String).collect()),
-    );
+pub(super) fn set_workspace_memory_line_limit(root: &mut Table, value: usize) -> Result<()> {
+    set_limit_in(root, MEMORY, "startup_line_limit", value)
 }
 
-pub(super) fn set_workspace_small_model_for_memory(root_table: &mut toml::map::Map<String, TomlValue>, value: bool) {
-    let agent_table = ensure_child_table(root_table, "agent");
-    let small_model_table = ensure_child_table(agent_table, "small_model");
-    small_model_table.insert("use_for_memory".to_string(), TomlValue::Boolean(value));
+pub(super) fn set_workspace_memory_byte_limit(root: &mut Table, value: usize) -> Result<()> {
+    set_limit_in(root, MEMORY, "startup_byte_limit", value)
 }
 
-pub(super) fn set_workspace_small_model_model(root_table: &mut toml::map::Map<String, TomlValue>, value: String) {
-    let agent_table = ensure_child_table(root_table, "agent");
-    let small_model_table = ensure_child_table(agent_table, "small_model");
-    small_model_table.insert("model".to_string(), TomlValue::String(value));
+pub(super) fn set_workspace_instruction_import_depth(root: &mut Table, value: usize) -> Result<()> {
+    set_limit_in(root, &["agent"], "instruction_import_max_depth", value)
 }
 
-fn usize_to_toml_integer(value: usize, label: &str) -> Result<i64> {
-    i64::try_from(value).with_context(|| format!("{label} is too large to persist"))
+pub(super) fn set_workspace_instruction_excludes(root: &mut Table, values: Vec<String>) {
+    set_in(root, &["agent"], "instruction_excludes", values);
+}
+
+pub(super) fn set_workspace_small_model_for_memory(root: &mut Table, value: bool) {
+    set_in(root, SMALL_MODEL, "use_for_memory", value);
+}
+
+pub(super) fn set_workspace_small_model_model(root: &mut Table, value: String) {
+    set_in(root, SMALL_MODEL, "model", value);
 }
 
 pub(super) fn preferred_user_config_path(manager: &ConfigManager) -> Option<PathBuf> {
@@ -223,13 +161,7 @@ mod tests {
         assert_eq!(agent.get("theme").and_then(TomlValue::as_str), Some("ciapre"));
         assert!(agent.get("provider").is_none());
         assert_eq!(agent.get("instruction_import_max_depth").and_then(TomlValue::as_integer), Some(7));
-        assert_eq!(
-            agent
-                .get("instruction_excludes")
-                .and_then(TomlValue::as_array)
-                .map(|entries| entries.len()),
-            Some(1)
-        );
+        assert_eq!(agent.get("instruction_excludes").and_then(TomlValue::as_array).map(Vec::len), Some(1));
 
         let memory = agent
             .get("persistent_memory")

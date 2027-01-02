@@ -49,7 +49,7 @@ pub(super) fn is_verification_invocation(words: &[String]) -> bool {
         return false;
     }
     let command_words = crate::tools::command_args::command_words_after_environment_prefix(words);
-    let first = command_words.first().map(String::as_str).unwrap_or_default();
+    let first = command_words.first().map_or_default(String::as_str);
     let second = command_words.get(1).map(|word| word.to_ascii_lowercase());
     let third = command_words.get(2).map(|word| word.to_ascii_lowercase());
     let program = Path::new(first)
@@ -599,9 +599,8 @@ fn is_pure_truncation_stage(stage: &str) -> bool {
             return false;
         }
     }
-    let words = match shell_words::split(trimmed) {
-        Ok(words) => words,
-        Err(_) => return false,
+    let Ok(words) = shell_words::split(trimmed) else {
+        return false;
     };
     let Some(parsed) = NonEmptySlice::from_slice(&words) else {
         return false;

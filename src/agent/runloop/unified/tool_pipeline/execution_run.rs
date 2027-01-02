@@ -4,10 +4,8 @@ use std::sync::Arc;
 use anyhow::anyhow;
 use serde_json::Value;
 use tokio::sync::Notify;
-use vtcode_core::ToolCatalog;
 use vtcode_core::config::constants::tools;
 use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::exec::events::ToolCallStatus;
 use vtcode_core::hooks::LifecycleHookEngine;
 use vtcode_core::tools::ToolInvocationId;
@@ -16,13 +14,12 @@ use vtcode_core::tools::registry::{ExecSettlementMode, ToolExecutionError};
 use vtcode_core::tools::tool_intent;
 
 use crate::agent::runloop::git::confirm_changes_with_git_diff;
-use crate::agent::runloop::unified::async_mcp_manager::approval_policy_from_human_in_the_loop;
+use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::run_loop_context::RunLoopContext;
 use crate::agent::runloop::unified::state::CtrlCState;
-use crate::agent::runloop::unified::tool_call_safety::invocation_id_from_call_id;
 use crate::agent::runloop::unified::tool_routing::{
-    PreToolHookPhaseResult, ToolPermissionFlow, ensure_tool_permission_with_call_id,
+    PreToolHookPhaseResult, ToolPermissionFlow, ensure_tool_permission_with_call_id, run_pre_tool_hooks,
 };
 
 use super::execute_hitl_tool;
@@ -33,27 +30,27 @@ use super::execution_events::{
 use super::execution_runtime::execute_with_cache_and_streaming;
 use super::file_conflict_prompt::{FILE_CONFLICT_PROMPT_TIMEOUT, resolve_file_conflict_status};
 use super::status::{ToolExecutionStatus, ToolPipelineOutcome};
-use super::validation::{SafetyValidationFailure, validate_tool_call_safety};
+use super::validation::{invocation_id_from_call_id, validate_tool_call_safety};
 use crate::agent::runloop::unified::planning_workflow::handle_start_planning;
 use vtcode_commons::canonicalize;
+use vtcode_core::tools::SafetyDecision;
 
 pub(crate) fn resolve_harness_item_identity(tool_item_id: &str) -> (ToolInvocationId, String) {
-    match ToolInvocationId::parse(tool_item_id) {
-        Ok(invocation_id) => (invocation_id, tool_item_id.to_string()),
-        Err(_) => {
-            let invocation_id = invocation_id_from_call_id(tool_item_id);
-            (invocation_id, format!("{tool_item_id}:{}", invocation_id.short()))
-        }
+    if let Ok(invocation_id) = ToolInvocationId::parse(tool_item_id) {
+        (invocation_id, tool_item_id.to_string())
+    } else {
+        let invocation_id = invocation_id_from_call_id(tool_item_id);
+        (invocation_id, format!("{tool_item_id}:{}", invocation_id.short()))
     }
 }
 
 fn structured_failure_from_message(tool_name: &str, message: impl Into<String>) -> ToolExecutionError {
     let message = message.into();
-    ToolExecutionError::from_anyhow(tool_name, &anyhow!(message), 0, false, false, Some("unified_runloop"))
+    ToolExecutionError::from_anyhow(tool_name, &anyhow!(message), 0, false, Some("unified_runloop"))
 }
 
 fn structured_failure(tool_name: &str, error: &anyhow::Error) -> ToolExecutionError {
-    ToolExecutionError::from_anyhow(tool_name, error, 0, false, false, Some("unified_runloop"))
+    ToolExecutionError::from_anyhow(tool_name, error, 0, false, Some("unified_runloop"))
 }
 
 fn annotate_tool_status_with_call_id(mut status: ToolExecutionStatus, tool_call_id: &str) -> ToolExecutionStatus {
@@ -220,11 +217,13 @@ async fn run_tool_call_with_args_inner(
         .set_progress_phase(vtcode_commons::ui_protocol::ProgressPhase::CheckingPermissions);
     let invocation_started_at = std::time::Instant::now();
     let mut effective_args = std::borrow::Cow::Borrowed(args_val);
-    let mut canonical_name = None;
+    let canonical_name;
     let tool_call_id = tool_item_id.as_str();
     let (safety_invocation_id, fallback_harness_item_id) = resolve_harness_item_identity(&tool_item_id);
 
-    if !prevalidated {
+    if prevalidated {
+        canonical_name = ctx.tool_registry.resolve_public_tool_name(requested_name).ok();
+    } else {
         match ctx.tool_registry.admit_public_tool_call(requested_name, args_val) {
             Ok(prepared) => {
                 canonical_name = Some(prepared.canonical_name);
@@ -248,11 +247,6 @@ async fn run_tool_call_with_args_inner(
                 return Ok(outcome);
             }
         }
-    } else if let Some(tool) = ctx.tool_registry.get_tool(requested_name) {
-        canonical_name = Some(match ctx.tool_registry.resolve_tool_name(requested_name) {
-            Ok(resolved_name) => resolved_name,
-            Err(_) => tool.name().to_string(),
-        });
     }
     let name = canonical_name.as_deref().unwrap_or(requested_name);
 
@@ -315,16 +309,10 @@ async fn run_tool_call_with_args_inner(
         // PreToolUse hooks run before the safety gateway so that rewritten
         // arguments (e.g. hook-wrapped commands) are what every downstream
         // check — safety, policy, permissions — evaluates and approves.
-        let hook_phase = crate::agent::runloop::unified::tool_routing::pipeline_pre_tool_hooks(
-            lifecycle_hooks,
-            ctx.renderer,
-            name,
-            effective_args.as_ref(),
-            tool_call_id,
-        )
-        .await;
-        let hook_phase = match hook_phase {
-            Ok(Some(PreToolHookPhaseResult::Deny)) => {
+        let hook_phase =
+            run_pre_tool_hooks(lifecycle_hooks, ctx.renderer, name, effective_args.as_ref(), Some(tool_call_id)).await;
+        let hook_requires_prompt = match hook_phase {
+            PreToolHookPhaseResult::Deny => {
                 ctx.harness_state.record_denied_tool_call();
                 return Ok(finish_with_status(
                     ToolExecutionStatus::Failure {
@@ -334,7 +322,7 @@ async fn run_tool_call_with_args_inner(
                     effective_args.as_ref(),
                 ));
             }
-            Ok(Some(PreToolHookPhaseResult::Proceed { rewritten_args: Some(rewritten), requires_prompt })) => {
+            PreToolHookPhaseResult::Proceed { rewritten_args: Some(rewritten), requires_prompt } => {
                 // Re-validate the rewritten arguments: preflight ran on the
                 // original payload, so a rewrite could otherwise bypass schema
                 // checks. A hook-produced invalid payload is a hook error —
@@ -352,20 +340,9 @@ async fn run_tool_call_with_args_inner(
                     ));
                 }
                 effective_args = std::borrow::Cow::Owned(rewritten);
-                // Forward the phase with the rewrite stripped so the
-                // permission flow neither re-runs hooks (double invocation,
-                // double rewrite) nor loses the Ask decision. The rewritten
-                // args are already reflected in effective_args below.
-                Some(PreToolHookPhaseResult::Proceed { rewritten_args: None, requires_prompt })
+                requires_prompt
             }
-            Ok(phase) => phase,
-            Err(err) => {
-                return Ok(finish_with_status(
-                    ToolExecutionStatus::Failure { error: structured_failure(name, &err) },
-                    false,
-                    effective_args.as_ref(),
-                ));
-            }
+            PreToolHookPhaseResult::Proceed { rewritten_args: None, requires_prompt } => requires_prompt,
         };
 
         let safety_approval_justification =
@@ -388,7 +365,7 @@ async fn run_tool_call_with_args_inner(
             skip_confirmations,
             vt_cfg,
             safety_approval_justification.as_deref(),
-            hook_phase,
+            hook_requires_prompt,
         )
         .await
         {
@@ -438,8 +415,7 @@ async fn run_tool_call_with_args_inner(
     // pipeline has run it.
     let safety_prevalidated = prevalidated || ctx.safety_validator.is_some();
 
-    let request_user_input_enabled = FeatureSet::from_config(vt_cfg)
-        .request_user_input_enabled(ctx.tool_registry.is_planning_active(), ctx.renderer.supports_inline_ui())
+    let request_user_input_enabled = vt_cfg.is_none_or(|cfg| cfg.chat.ask_questions.enabled)
         // Also reject if the interview was permanently denied this session
         // (prevents a hallucinated tool call from reaching the HITL path).
         && !ctx.plan_session.is_interview_denied();
@@ -652,10 +628,10 @@ pub(crate) fn exec_settlement_mode_for_tool_call(prevalidated: bool, name: &str,
     };
 
     if action.eq_ignore_ascii_case("run") {
-        return if !args.get("tty").and_then(Value::as_bool).unwrap_or(false) {
-            ExecSettlementMode::SettleNonInteractive
-        } else {
+        return if args.get("tty").and_then(Value::as_bool).unwrap_or(false) {
             ExecSettlementMode::Manual
+        } else {
+            ExecSettlementMode::SettleNonInteractive
         };
     }
 
@@ -681,9 +657,9 @@ async fn check_tool_safety(
     };
 
     match validate_tool_call_safety(safety_validator, name, args_val, invocation_id).await {
-        Ok(()) => Ok(None),
-        Err(SafetyValidationFailure::NeedsApproval(justification)) => Ok(Some(justification)),
-        Err(SafetyValidationFailure::Validation(error)) => Err(Box::new(ToolExecutionStatus::Failure {
+        SafetyDecision::Allow => Ok(None),
+        SafetyDecision::NeedsApproval(justification) => Ok(Some(justification)),
+        SafetyDecision::Deny(error) => Err(Box::new(ToolExecutionStatus::Failure {
             error: structured_failure(
                 name,
                 &vtcode_commons::SafeguardDenial::safety_validation(format!("Safety validation failed: {error}")),
@@ -708,12 +684,8 @@ async fn check_tool_permission(
     skip_confirmations: bool,
     vt_cfg: Option<&VTCodeConfig>,
     safety_approval_justification: Option<&str>,
-    hook_phase: Option<PreToolHookPhaseResult>,
+    hook_requires_prompt: bool,
 ) -> Result<Option<Value>, Box<ToolExecutionStatus>> {
-    // PreToolUse hooks already ran upstream (see run_tool_call_with_args), so
-    // the permission flow consumes the forwarded phase result instead of
-    // running them again. The engine is still passed through for the later
-    // PermissionRequest hook phase.
     let permissions_ctx = build_tool_permissions_context(
         ctx,
         ctrl_c_state,
@@ -725,8 +697,14 @@ async fn check_tool_permission(
         safety_approval_justification,
     );
 
-    match ensure_tool_permission_with_call_id(permissions_ctx, name, Some(args_val), Some(tool_call_id), hook_phase)
-        .await
+    match ensure_tool_permission_with_call_id(
+        permissions_ctx,
+        name,
+        Some(args_val),
+        Some(tool_call_id),
+        hook_requires_prompt,
+    )
+    .await
     {
         Ok(ToolPermissionFlow::Approved { updated_args }) => Ok(updated_args),
         Ok(ToolPermissionFlow::Denied) => Err(Box::new(ToolExecutionStatus::Failure {
@@ -769,18 +747,13 @@ fn build_tool_permissions_context<'a>(
         ctrl_c_state,
         ctrl_c_notify,
         hooks: lifecycle_hooks,
-        justification: None,
         approval_recorder: Some(ctx.approval_recorder),
-        decision_ledger: Some(ctx.decision_ledger),
         tool_permission_cache: Some(ctx.tool_permission_cache),
         permissions_state: Some(ctx.permissions_state),
         active_agent_permissions: ctx
             .active_agent_permissions
             .or_else(|| vt_cfg.and_then(|cfg| cfg.runtime_agent_permissions.as_ref())),
-        approval_policy: vt_cfg
-            .map(|cfg| cfg.security.human_in_the_loop)
-            .map(approval_policy_from_human_in_the_loop)
-            .unwrap_or(vtcode_core::exec_policy::AskForApproval::OnRequest),
+        approval_prompts: ApprovalPrompts::from_config(vt_cfg),
         skip_confirmations,
         permissions_config: vt_cfg.map(|cfg| &cfg.permissions),
         auto_permission_runtime,
@@ -806,7 +779,17 @@ async fn apply_post_execution_side_effects(
     tool_started_emitted: bool,
     pipeline_outcome: &mut ToolPipelineOutcome,
 ) -> Result<(), anyhow::Error> {
-    if !pipeline_outcome.modified_files().is_empty() {
+    if pipeline_outcome.modified_files().is_empty() {
+        ctx.traj.log_tool_call(
+            turn_index,
+            name,
+            args_val,
+            pipeline_outcome.command_success,
+            ctx.agent_name.as_deref(),
+            ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
+            &ctx.harness_state.run_id.0,
+        );
+    } else {
         let modified_files = pipeline_outcome.modified_files().to_vec();
         let keep_changes = match confirm_changes_with_git_diff(&modified_files, skip_confirmations).await {
             Ok(value) => value,
@@ -870,18 +853,8 @@ async fn apply_post_execution_side_effects(
             if let Some(files) = pipeline_outcome.modified_files_mut() {
                 files.clear();
             }
-            pipeline_outcome.set_command_success(false);
+            pipeline_outcome.set_command_success();
         }
-    } else {
-        ctx.traj.log_tool_call(
-            turn_index,
-            name,
-            args_val,
-            pipeline_outcome.command_success,
-            ctx.agent_name.as_deref(),
-            ctx.is_subagent || vtcode_core::subagents::is_subagent_tool(name),
-            &ctx.harness_state.run_id.0,
-        );
     }
 
     Ok(())

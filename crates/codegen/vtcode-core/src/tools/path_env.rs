@@ -56,12 +56,12 @@ fn expand_entry(entry: &str, workspace_root: &Path) -> Option<PathBuf> {
 fn expand_environment_variables(input: &str) -> String {
     let unix_expanded = UNIX_ENV_PATTERN
         .replace_all(input, |caps: &regex::Captures<'_>| {
-            let var_name = caps.get(1).or_else(|| caps.get(2)).map(|m| m.as_str()).unwrap_or_default();
+            let var_name = caps.get(1).or_else(|| caps.get(2)).map_or_default(|m| m.as_str());
             // Try to get the environment variable, with special handling for HOME
             match var_name {
                 "HOME" => std::env::var("HOME")
                     .or_else(|_| std::env::var("USERPROFILE"))
-                    .unwrap_or_else(|_| dirs::home_dir().map(|p| p.display().to_string()).unwrap_or_default()),
+                    .unwrap_or_else(|_| dirs::home_dir().map_or_default(|p| p.display().to_string())),
                 _ => std::env::var(var_name).unwrap_or_default(),
             }
         })
@@ -74,7 +74,7 @@ fn expand_environment_variables(input: &str) -> String {
             match var_name {
                 "HOME" | "USERPROFILE" => std::env::var("USERPROFILE")
                     .or_else(|_| std::env::var("HOME"))
-                    .unwrap_or_else(|_| dirs::home_dir().map(|p| p.display().to_string()).unwrap_or_default()),
+                    .unwrap_or_else(|_| dirs::home_dir().map_or_default(|p| p.display().to_string())),
                 _ => std::env::var(var_name).unwrap_or_default(),
             }
         })
@@ -123,7 +123,7 @@ pub(crate) fn merge_path_env(current: Option<&OsStr>, extra_paths: &[PathBuf]) -
         return None;
     }
 
-    let mut combined: Vec<PathBuf> = current.map(|value| std::env::split_paths(value).collect()).unwrap_or_default();
+    let mut combined: Vec<PathBuf> = current.map_or_default(|value| std::env::split_paths(value).collect());
 
     // Ensure common development tool paths are included for fallback
     // These paths are often added by shell initialization files but we include them
@@ -213,7 +213,7 @@ mod tests {
         }
 
         let resolved = resolve_program_path_from_paths("fake-tool", [bin_dir.to_path_buf()].into_iter());
-        assert_eq!(resolved, Some(fake.to_string_lossy().into_owned()))
+        assert_eq!(resolved, Some(fake.to_string_lossy().into_owned()));
     }
 }
 

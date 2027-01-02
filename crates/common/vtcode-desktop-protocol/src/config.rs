@@ -125,7 +125,7 @@ pub struct ConfigTargetVersion {
 }
 
 /// Bounded, credential-filtered catalog of the CLI's effective and documented settings.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ConfigSettingsSnapshot {
     /// Effective settings and documented schema entries from the shared CLI `/config` catalog.

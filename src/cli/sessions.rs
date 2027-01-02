@@ -451,10 +451,8 @@ mod tests {
                 turn_number: 2,
                 recent_messages: vec![progress_msg.clone()],
                 tool_summaries: vec!["tool_a".to_string()],
-                token_usage: None,
                 max_context_tokens: Some(128),
-                loaded_skills: Vec::new(),
-                turn_diagnostics: None,
+                ..Default::default()
             })),
             error_logs: Vec::new(),
         };
@@ -482,10 +480,8 @@ mod tests {
                 turn_number: 2,
                 recent_messages: vec![progress_msg.clone()],
                 tool_summaries: vec!["tool_a".to_string()],
-                token_usage: None,
                 max_context_tokens: Some(128),
-                loaded_skills: Vec::new(),
-                turn_diagnostics: None,
+                ..Default::default()
             })),
             error_logs: Vec::new(),
         };

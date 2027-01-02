@@ -121,7 +121,7 @@ pub(super) fn loading_marker_row(
     tone: gpui_kit::Hsla,
     cx: &App,
 ) -> AnyElement {
-    loading_marker_row_inner(id, text, tone, None, cx)
+    loading_marker_row_inner(id, text, tone, cx)
 }
 
 /// Full-width loading row with an explicit leading spinner, for rows
@@ -131,20 +131,16 @@ pub(super) fn loading_marker_row_inner(
     id: impl Into<gpui_kit::ElementId>,
     text: impl Into<gpui_kit::SharedString>,
     tone: gpui_kit::Hsla,
-    leading: Option<(Spinner, gpui_kit::Hsla)>,
     cx: &App,
 ) -> AnyElement {
     let (resting, highlight) = shimmer_tones(tone, cx);
     // `Marker` builds its own `ShimmerText`, so the band arrives through the
     // shimmer style and the glyph tone through `MarkerContent` (which is
     // `Styled`). Setting either on the outer marker alone would be dropped.
-    let mut marker = Marker::new()
+    let marker = Marker::new()
         .loading(true)
         .with_loading_style(MarkerLoadingStyle::Shimmer)
         .with_shimmer_style(ShimmerStyle::new().highlight_color(highlight));
-    if let Some((spinner, spinner_tone)) = leading {
-        marker = marker.icon(MarkerIcon::new().child(spinner)).text_color(spinner_tone);
-    }
     div()
         .id(id)
         .test_support()
@@ -728,14 +724,17 @@ pub(super) fn workspace_short_name(path: &str) -> &str {
 /// ids read `session-<project>-<start time>_…`; the start time is the only part
 /// that tells two untitled threads apart.
 pub(super) fn session_display_title(session_id: &str, title: Option<&str>) -> String {
-    title.map(str::to_owned).unwrap_or_else(|| {
-        let name = session_id.strip_prefix("session").unwrap_or(session_id).trim_matches('-');
-        let short = session_start_label(name).unwrap_or_else(|| name.chars().take(8).collect());
-        if short.is_empty() {
-            return rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string();
-        }
-        rust_i18n::t!(i18n::SESSION_FALLBACK_TITLE, id = short.as_str()).to_string()
-    })
+    title.map_or_else(
+        || {
+            let name = session_id.strip_prefix("session").unwrap_or(session_id).trim_matches('-');
+            let short = session_start_label(name).unwrap_or_else(|| name.chars().take(8).collect());
+            if short.is_empty() {
+                return rust_i18n::t!(i18n::NAVIGATION_NEW_THREAD).to_string();
+            }
+            rust_i18n::t!(i18n::SESSION_FALLBACK_TITLE, id = short.as_str()).to_string()
+        },
+        str::to_owned,
+    )
 }
 
 /// Local start time encoded in an archive id, in a locale-neutral form.

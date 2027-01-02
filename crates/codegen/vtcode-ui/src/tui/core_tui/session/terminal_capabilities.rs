@@ -17,7 +17,11 @@ mod test_env_overrides {
     static OVERRIDES: LazyLock<Mutex<HashMap<String, Option<String>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
     pub(super) fn get(key: &str) -> Option<Option<String>> {
-        OVERRIDES.lock().unwrap_or_else(|e| e.into_inner()).get(key).cloned()
+        OVERRIDES
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(key)
+            .cloned()
     }
 
     pub(super) fn set(key: &str, value: Option<&str>) {
@@ -66,9 +70,7 @@ pub(crate) fn queued_input_edit_uses_shift_left() -> bool {
         return true;
     }
 
-    read_env_var("TERM")
-        .map(|term| term.to_lowercase().contains("tmux"))
-        .unwrap_or(false)
+    read_env_var("TERM").is_some_and(|term| term.to_lowercase().contains("tmux"))
 }
 
 pub(crate) fn queued_input_edit_hint() -> &'static str {

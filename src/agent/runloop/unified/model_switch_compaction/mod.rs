@@ -21,7 +21,7 @@ use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
 use crate::agent::runloop::unified::state::SessionStats;
 use crate::agent::runloop::unified::turn::compaction::{
-    CompactionContext, CompactionOutcome, CompactionState, compact_history_on_model_switch_in_place,
+    CompactionContext, CompactionOutcome, CompactionRequest, CompactionState, compact_history,
 };
 use vtcode_core::core::agent::request_envelope::SegmentBoundaryReason;
 
@@ -135,7 +135,7 @@ fn sanitize_resume_fragment(value: &str, max_chars: usize) -> String {
         .to_string()
 }
 
-pub(crate) fn build_mid_turn_resume_message(
+fn build_mid_turn_resume_message(
     prev_provider: &str,
     prev_model: &str,
     new_provider: &str,
@@ -284,8 +284,7 @@ pub(crate) async fn compact_on_model_switch(
         return Ok(ModelSwitchCompactionOutcome::Unchanged);
     }
 
-    req.targets.session_stats.auto_compact_suppressed = vtcode_core::compaction::SUPPRESS_NONE;
-    req.targets.session_stats.prefire.clear();
+    req.targets.session_stats.auto_compact_suppressed = false;
 
     // The selection changed (for example an unconfigured custom provider) but no
     // usable client was installed, so we cannot summarize with the new
@@ -331,7 +330,7 @@ pub(crate) async fn compact_on_model_switch(
         return Ok(ModelSwitchCompactionOutcome::LineageCleared);
     }
 
-    match compact_history_on_model_switch_in_place(
+    match compact_history(
         CompactionContext::new(
             provider,
             &new_model,
@@ -343,6 +342,7 @@ pub(crate) async fn compact_on_model_switch(
             harness_emitter,
         ),
         CompactionState::new(&mut *history, &mut *session_stats, &mut *context_manager),
+        CompactionRequest::ModelSwitch,
     )
     .await
     {

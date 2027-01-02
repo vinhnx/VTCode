@@ -13,7 +13,7 @@ use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::core::agent::hypothesis::{MismatchKind, revision_guidance};
 use vtcode_core::tools::registry::ToolExecutionError;
 
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 mod classification;
 mod evidence;
@@ -100,7 +100,7 @@ impl ToolFailureDiagnosis {
     }
 
     /// Audience class of this failure; selects the persisted `Diagnostic` code.
-    pub(crate) fn failure_class(&self) -> ToolFailureClass {
+    fn failure_class(&self) -> ToolFailureClass {
         self.failure_class
     }
 
@@ -109,7 +109,7 @@ impl ToolFailureDiagnosis {
         self
     }
 
-    pub(crate) fn is_complete(&self) -> bool {
+    fn is_complete(&self) -> bool {
         !self.observed.is_empty() && !self.likely_cause.is_empty() && !self.next_action.is_empty()
     }
 
@@ -195,7 +195,7 @@ impl ToolFailureDiagnosis {
 
 /// Diagnose a failure represented by a structured tool error.
 pub(super) async fn diagnose_error(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     args: &Value,
     error: &ToolExecutionError,
@@ -218,7 +218,7 @@ pub(super) async fn diagnose_error(
 /// Diagnose a command/tool result whose execution completed with a non-zero
 /// status while retaining its output for recovery and partial-state handling.
 pub(super) async fn diagnose_output(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_name: &str,
     args: &Value,
     output: &Value,

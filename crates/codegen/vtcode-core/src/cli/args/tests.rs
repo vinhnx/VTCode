@@ -33,20 +33,6 @@ fn long_version_first_line_is_the_caller_supplied_stamp() {
 }
 
 #[test]
-fn config_file_api_key_env_uses_provider_default() {
-    let cli = Cli::parse_from(["vtcode", "--provider", "minimax"]);
-
-    assert_eq!(cli.get_api_key_env(), "MINIMAX_API_KEY");
-}
-
-#[test]
-fn config_file_api_key_env_preserves_explicit_override() {
-    let cli = Cli::parse_from(["vtcode", "--provider", "openai", "--api-key-env", "CUSTOM_OPENAI_KEY"]);
-
-    assert_eq!(cli.get_api_key_env(), "CUSTOM_OPENAI_KEY");
-}
-
-#[test]
 fn parses_app_server_command_with_stdio_listen_target() {
     let cli = Cli::parse_from(["vtcode", "app-server", "--listen", "stdio://"]);
 

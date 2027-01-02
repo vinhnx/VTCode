@@ -1,7 +1,5 @@
 use super::text_utils::display_width;
-use crate::tui::utils::transcript::{
-    has_explicit_path_syntax, quoted_path_ranges, token_ranges, trim_transcript_token_bounds,
-};
+use crate::tui::utils::transcript::{LinkMatch, detect_link_matches, has_explicit_path_syntax};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, ModifierKeyCode};
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -40,12 +38,7 @@ pub(crate) enum TranscriptLinkTarget {
     Url(String),
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct DetectedLinkMatch {
-    start: usize,
-    end: usize,
-    target: TranscriptLinkTarget,
-}
+type DetectedLinkMatch = LinkMatch<TranscriptLinkTarget>;
 
 #[derive(Clone, Copy, Debug)]
 struct StyledLinkMatch {
@@ -400,7 +393,7 @@ fn decorate_transcript_line(
         let text = transcript_line_text(&line);
         let matches = detect_transcript_link_matches(&text, workspace_root);
         styled_matches.reserve(matches.len());
-        for DetectedLinkMatch { start, end, target } in matches {
+        for LinkMatch { start, end, target } in matches {
             if styled_matches
                 .iter()
                 .any(|existing| start < existing.end && end > existing.start)
@@ -488,8 +481,7 @@ fn append_explicit_link_matches(
         let hovered = last_mouse_position.is_some_and(|(column, row)| point_in_rect(target_area, column, row));
         let target = match &explicit.target {
             InlineLinkTarget::Url(url) => resolve_transcript_file_target(url, workspace_root)
-                .map(TranscriptLinkTarget::File)
-                .unwrap_or_else(|| TranscriptLinkTarget::Url(url.clone())),
+                .map_or_else(|| TranscriptLinkTarget::Url(url.clone()), TranscriptLinkTarget::File),
         };
         targets.push(TranscriptFileLinkTarget { area: target_area, target });
         styled_matches.push(StyledLinkMatch { start: explicit.start, end: explicit.end, hovered });

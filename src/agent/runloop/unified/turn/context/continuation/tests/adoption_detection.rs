@@ -161,7 +161,7 @@ fn tracker_adoption_does_not_match_reused_ids_from_another_batch() {
 async fn informational_answer_with_tool_activity_does_not_resume_workspace_tracker() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_vt_cfg_for_test(vtcode_core::config::loader::VTCodeConfig::default());
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let tracker = ctx.tool_registry.get_tool("task_tracker").expect("tracker");
     tracker
         .execute(serde_json::json!({
@@ -200,7 +200,7 @@ async fn informational_answer_with_tool_activity_does_not_resume_workspace_track
 async fn explicit_continuation_resumes_incomplete_workspace_tracker() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_vt_cfg_for_test(vtcode_core::config::loader::VTCodeConfig::default());
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.tool_registry
         .get_tool("task_tracker")
         .expect("tracker")
@@ -223,7 +223,7 @@ async fn explicit_continuation_resumes_incomplete_workspace_tracker() {
 async fn interactive_tracker_adoption_survives_compaction_and_resets_for_a_fresh_request() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_vt_cfg_for_test(vtcode_core::config::loader::VTCodeConfig::default());
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.tool_registry.begin_tracker_request(false);
     ctx.working_history
         .push(uni::Message::user("repair the README table".to_string()));

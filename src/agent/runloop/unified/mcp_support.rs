@@ -69,7 +69,7 @@ pub(crate) async fn display_mcp_config_summary(
     } else {
         match session_bootstrap.mcp_enabled {
             Some(true) => {
-                renderer.line(MessageStyle::Info, "  MCP enabled via runtime defaults (vtcode.toml not loaded)")?
+                renderer.line(MessageStyle::Info, "  MCP enabled via runtime defaults (vtcode.toml not loaded)")?;
             }
             Some(false) => renderer.line(MessageStyle::Info, "  MCP disabled via runtime defaults")?,
             None => renderer.line(MessageStyle::Info, "  No vtcode.toml found; using default MCP settings")?,
@@ -146,10 +146,7 @@ pub(crate) async fn repair_mcp_runtime(
     manager.shutdown().await?;
 
     renderer.line(MessageStyle::Info, "  Restarting MCP manager…")?;
-    if let Err(err) = manager.start_initialization() {
-        renderer.line(MessageStyle::Error, &format!("  Failed to restart MCP manager: {err}"))?;
-        return Ok(false);
-    }
+    manager.start_initialization();
 
     const MAX_ATTEMPTS: usize = 20;
     let mut stabilized = false;
@@ -168,7 +165,7 @@ pub(crate) async fn repair_mcp_runtime(
                 renderer.line(MessageStyle::Info, "  MCP disabled during restart; check vtcode.toml settings.")?;
                 return Ok(false);
             }
-            _ => {
+            McpInitStatus::Initializing { .. } => {
                 if attempt == MAX_ATTEMPTS - 1 {
                     renderer.line(MessageStyle::Info, "  MCP still initializing; check /mcp status shortly.")?;
                 } else {

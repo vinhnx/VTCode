@@ -560,7 +560,7 @@ impl Default for AnthropicFallbacks {
 
 impl AnthropicFallbacks {
     /// Maximum number of explicit fallback entries the API accepts.
-    pub const MAX_MODELS: usize = 3;
+    const MAX_MODELS: usize = 3;
 
     /// Returns a validation message when an explicit list is empty, too long,
     /// has a blank model, or repeats a model.

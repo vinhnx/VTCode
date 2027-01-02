@@ -57,9 +57,8 @@ impl_openai_compat_provider!(VercelProvider, VercelSpec, {
         true
     }
 
-    fn supports_reasoning(&self, model: &str) -> bool {
-        use vtcode_config::constants::models;
-        !models::vercel::NON_REASONING_MODELS.contains(&model)
+    fn supports_reasoning(&self, _model: &str) -> bool {
+        true
     }
 
     fn effective_context_size(&self, model: &str) -> usize {

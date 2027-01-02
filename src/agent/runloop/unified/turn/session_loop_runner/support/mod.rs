@@ -77,19 +77,16 @@ impl RefusedTurnRollback {
             Some(prompt) => history.iter().rposition(|message| message == prompt),
             None => (self.index <= history.len()).then_some(self.index),
         };
-        match boundary {
-            Some(boundary) => {
-                history.truncate(boundary);
-                true
-            }
-            None => {
-                tracing::warn!(
-                    index = self.index,
-                    history_len = history.len(),
-                    "Refused turn boundary not found; history left unchanged"
-                );
-                false
-            }
+        if let Some(boundary) = boundary {
+            history.truncate(boundary);
+            true
+        } else {
+            tracing::warn!(
+                index = self.index,
+                history_len = history.len(),
+                "Refused turn boundary not found; history left unchanged"
+            );
+            false
         }
     }
 }
@@ -381,7 +378,7 @@ const EXEC_SESSION_RESUME_COMMAND_MAX_BYTES: usize = 160;
 /// The note carries the session id, command display, and a pre-filled
 /// `next_wait_args` shape so the model can settle the session without
 /// reconstructing anything. Bounded to a few hundred bytes.
-pub(super) async fn build_exec_session_resume_note(tool_registry: &ToolRegistry) -> Option<String> {
+async fn build_exec_session_resume_note(tool_registry: &ToolRegistry) -> Option<String> {
     // Background sessions are intentionally retained across turns; surfacing
     // them as mandatory resume work would make the next model turn wait on
     // the very sessions the caller asked to keep running asynchronously.
@@ -411,17 +408,14 @@ fn format_exec_session_resume_note(sessions: &[VTCodeExecSession]) -> Option<Str
                 EXEC_SESSION_RESUME_COMMAND_MAX_BYTES,
                 "…",
             );
-            let elapsed = session
-                .started_at
-                .map(|started| {
-                    let secs = u64::try_from(chrono::Utc::now().signed_duration_since(started).num_seconds())
-                        .unwrap_or_default();
-                    format!(
-                        ", running {}",
-                        vtcode_commons::message_timestamp::format_turn_elapsed(std::time::Duration::from_secs(secs))
-                    )
-                })
-                .unwrap_or_default();
+            let elapsed = session.started_at.map_or_default(|started| {
+                let secs =
+                    u64::try_from(chrono::Utc::now().signed_duration_since(started).num_seconds()).unwrap_or_default();
+                format!(
+                    ", running {}",
+                    vtcode_commons::message_timestamp::format_turn_elapsed(std::time::Duration::from_secs(secs))
+                )
+            });
             format!("- {} (`{}`{})", session.id.as_str(), command_display, elapsed)
         })
         .collect::<Vec<_>>()

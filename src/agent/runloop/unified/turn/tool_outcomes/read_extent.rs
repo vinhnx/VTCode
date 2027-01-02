@@ -51,10 +51,10 @@ pub(crate) const LIMIT_KEYS: &[&str] = &[
 ];
 
 /// Pagination keys that scope a read without mapping cleanly to offset/limit.
-pub(crate) const PAGE_KEYS: &[&str] = &["page", "per_page"];
+const PAGE_KEYS: &[&str] = &["page", "per_page"];
 
 /// Every key that scopes a read to a sub-range (offset ∪ limit ∪ page).
-pub(crate) fn bounded_extent_keys() -> impl Iterator<Item = &'static str> {
+fn bounded_extent_keys() -> impl Iterator<Item = &'static str> {
     OFFSET_KEYS.iter().chain(LIMIT_KEYS).chain(PAGE_KEYS).copied()
 }
 
@@ -87,7 +87,7 @@ fn as_u64_lenient(value: &Value) -> Option<u64> {
 }
 
 /// First offset value present in `args` under any [`OFFSET_KEYS`] alias, or `0`.
-pub(crate) fn extent_offset(args: &Value) -> u64 {
+fn extent_offset(args: &Value) -> u64 {
     OFFSET_KEYS
         .iter()
         .find_map(|key| args.get(*key).and_then(as_u64_lenient))
@@ -95,7 +95,7 @@ pub(crate) fn extent_offset(args: &Value) -> u64 {
 }
 
 /// First limit value present in `args` under any [`LIMIT_KEYS`] alias, if any.
-pub(crate) fn extent_limit(args: &Value) -> Option<u64> {
+fn extent_limit(args: &Value) -> Option<u64> {
     LIMIT_KEYS.iter().find_map(|key| args.get(*key).and_then(as_u64_lenient))
 }
 

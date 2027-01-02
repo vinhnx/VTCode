@@ -10,7 +10,7 @@ use vtcode_commons::ErrorCategory;
 
 use crate::retry::RetryPolicyCoreExt;
 use crate::tools::invocation::ToolInvocationId;
-use crate::tools::safety_gateway::{SafetyContext, SafetyDecision, SafetyError as GatewaySafetyError};
+use crate::tools::safety_gateway::{SafetyDecision, SafetyDenial};
 use crate::tools::tool_intent;
 
 use super::execution_kernel;
@@ -47,38 +47,17 @@ fn requests_unsandboxed_shell_permissions(tool_name: &str, args: &Value) -> bool
 }
 
 impl ToolRegistry {
-    fn safety_denial_error(
-        &self,
-        tool_name: &str,
-        reason: &str,
-        violation: Option<GatewaySafetyError>,
-        retry_after: Option<Duration>,
-    ) -> ToolExecutionError {
+    fn safety_denial_error(tool_name: &str, denial: &SafetyDenial) -> ToolExecutionError {
         let mut error = ToolExecutionError::policy_violation(
             tool_name.to_string(),
-            format!("Safety gateway denied execution: {reason}"),
+            format!("Safety gateway denied execution: {denial}"),
         );
-
-        match violation {
-            Some(GatewaySafetyError::RateLimitExceeded { .. }) => {
-                error.error_type = ToolErrorType::NetworkError;
-                error.category = ErrorCategory::RateLimit;
-                error.retryable = true;
-                error.is_recoverable = true;
-            }
-            Some(GatewaySafetyError::PlanningPolicyViolation(_)) => {
-                error.error_type = ToolErrorType::PolicyViolation;
-                error.category = ErrorCategory::PlanningPolicyViolation;
-                error.retryable = false;
-                error.is_recoverable = true;
-            }
-            Some(GatewaySafetyError::CommandPolicyDenied(_))
-            | Some(GatewaySafetyError::DotfileProtectionViolation(_))
-            | None => {}
-        }
-
-        if let Some(delay) = retry_after {
-            error.retry_after_ms = Some(delay.as_millis() as u64);
+        if let SafetyDenial::RateLimited(exceeded) = denial {
+            error.error_type = ToolErrorType::NetworkError;
+            error.category = ErrorCategory::RateLimit;
+            error.retryable = true;
+            error.is_recoverable = true;
+            error.retry_after_ms = Some(exceeded.retry_after.as_millis() as u64);
         }
         error.circuit_breaker_impact = error.category.should_trip_circuit_breaker();
         error.recovery_suggestions = error.category.recovery_suggestions();
@@ -99,30 +78,27 @@ impl ToolRegistry {
         invocation_id: Option<String>,
         deadline: Option<Instant>,
     ) -> Option<ToolExecutionError> {
-        let context = SafetyContext::new(self.harness_context_snapshot().session_id);
+        let session_id = self.harness_context_snapshot().session_id;
         let invocation_id = invocation_id
             .and_then(|id| ToolInvocationId::parse(&id).ok())
             .unwrap_or_default();
-        let safety_result = loop {
-            let result = self
+        loop {
+            let denial = match self
                 .safety_gateway
-                .check_and_record_with_id(&context, tool_name, args, Some(invocation_id))
-                .await;
-            let Some(delay) = result.pacing_delay() else {
-                break result;
+                .check_and_record(&session_id, tool_name, args, invocation_id)
+                .await
+            {
+                SafetyDecision::Allow | SafetyDecision::NeedsApproval(_) => return None,
+                SafetyDecision::Deny(denial) => denial,
             };
-            if deadline.is_some_and(|deadline| delay >= deadline.saturating_duration_since(Instant::now())) {
-                break result;
+            if let SafetyDenial::RateLimited(exceeded) = &denial
+                && let Some(delay) = exceeded.pacing_delay()
+                && deadline.is_none_or(|deadline| delay < deadline.saturating_duration_since(Instant::now()))
+            {
+                tokio::time::sleep(delay).await;
+                continue;
             }
-            tokio::time::sleep(delay).await;
-        };
-
-        match safety_result.decision {
-            SafetyDecision::Allow | SafetyDecision::NeedsApproval(_) => None,
-            SafetyDecision::Deny(reason) => Some(
-                self.safety_denial_error(tool_name, &reason, safety_result.violation, safety_result.retry_after)
-                    .with_surface("tool_registry"),
-            ),
+            return Some(Self::safety_denial_error(tool_name, &denial).with_surface("tool_registry"));
         }
     }
 
@@ -135,8 +111,7 @@ impl ToolRegistry {
         // dispatch, while retaining the requested name for safety and errors.
         let route_name = self
             .resolve_public_tool(&request.tool_name)
-            .map(|resolution| resolution.registration_name().to_owned())
-            .unwrap_or_else(|_| request.tool_name.clone());
+            .map_or_else(|_| request.tool_name.clone(), |resolution| resolution.registration_name().to_owned());
         let fetch_budget = (route_name == crate::config::constants::tools::WEB_FETCH).then(|| {
             let request_deadline = Instant::now()
                 + Duration::from_secs(request.args.get("timeout_secs").and_then(Value::as_u64).unwrap_or(30).min(120));
@@ -177,7 +152,7 @@ impl ToolRegistry {
             let error = ToolExecutionError::new(tool_name.clone(), ToolErrorType::PolicyViolation, message)
                 .with_tool_call_context(tool_name, &request.args)
                 .with_surface("tool_registry");
-            return ToolExecutionOutcome::failure(tool_name.clone(), 1, error)
+            return ToolExecutionOutcome::failure(1, error)
                 .with_execution_metadata(execution_started_at.elapsed(), None);
         }
 
@@ -227,7 +202,7 @@ impl ToolRegistry {
                 .await
                 {
                     let category = Some(terminal.category);
-                    return ToolExecutionOutcome::failure(tool_name, attempt_index + 1, terminal)
+                    return ToolExecutionOutcome::failure(attempt_index + 1, terminal)
                         .with_execution_metadata(execution_started_at.elapsed(), category);
                 }
                 continue;
@@ -262,25 +237,19 @@ impl ToolRegistry {
                         .await
                         {
                             let category = Some(terminal.category);
-                            return ToolExecutionOutcome::failure(tool_name, attempt_index + 1, terminal)
+                            return ToolExecutionOutcome::failure(attempt_index + 1, terminal)
                                 .with_execution_metadata(execution_started_at.elapsed(), category);
                         }
                         continue;
                     }
 
                     let recovered_category = last_error.as_ref().map(|error| error.category);
-                    return ToolExecutionOutcome::success(tool_name, attempt_index + 1, output)
+                    return ToolExecutionOutcome::success(attempt_index + 1, output)
                         .with_execution_metadata(execution_started_at.elapsed(), recovered_category);
                 }
                 Err(error) => {
-                    let mut base = ToolExecutionError::from_anyhow(
-                        tool_name,
-                        &error,
-                        attempt_index,
-                        false,
-                        false,
-                        Some("tool_registry"),
-                    );
+                    let mut base =
+                        ToolExecutionError::from_anyhow(tool_name, &error, attempt_index, false, Some("tool_registry"));
                     let lower_message = base.message.to_ascii_lowercase();
                     let lower_original = base.original_error.as_deref().unwrap_or_default().to_ascii_lowercase();
                     if lower_message.contains("circuit breaker") || lower_original.contains("circuit breaker") {
@@ -304,7 +273,7 @@ impl ToolRegistry {
                     .await
                     {
                         let category = Some(terminal.category);
-                        return ToolExecutionOutcome::failure(tool_name, attempt_index + 1, terminal)
+                        return ToolExecutionOutcome::failure(attempt_index + 1, terminal)
                             .with_execution_metadata(execution_started_at.elapsed(), category);
                     }
                     continue;
@@ -313,7 +282,6 @@ impl ToolRegistry {
         }
 
         let outcome = ToolExecutionOutcome::failure(
-            tool_name,
             max_attempts,
             last_error.unwrap_or_else(|| {
                 ToolExecutionError::new(

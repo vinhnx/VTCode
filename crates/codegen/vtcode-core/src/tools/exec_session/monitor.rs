@@ -177,8 +177,7 @@ impl MonitorState {
             .remainder
             .char_indices()
             .nth(cut_chars)
-            .map(|(index, _)| index)
-            .unwrap_or(self.remainder.len());
+            .map_or(self.remainder.len(), |(index, _)| index);
         let tail = self.remainder.split_off(cut_byte);
         let head = std::mem::replace(&mut self.remainder, tail);
         self.push_line(&head);

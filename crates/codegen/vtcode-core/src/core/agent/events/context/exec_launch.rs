@@ -9,7 +9,7 @@ pub(super) const MAX_TRACKED_EXEC_LAUNCHES: usize = 256;
 pub(super) struct ExecSessionLaunch {
     pub(super) session_id: Option<String>,
     pub(super) call_item_id: String,
-    pub(super) tool_call_id: Option<String>,
+    tool_call_id: Option<String>,
     pub(super) context: Box<ItemContext>,
     /// Output of the item that says this command runs, which has to be ended.
     pub(super) running_output: Option<String>,

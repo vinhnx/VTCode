@@ -36,16 +36,16 @@ impl PromptCapabilityIdentity {
     /// so it uses this catalog-only identity and keeps missing capability bits
     /// explicit rather than falling back to a model-name hash.
     #[must_use]
-    pub fn from_catalog(
+    pub(crate) fn from_catalog(
         provider: &str,
         model: &str,
         reasoning: Option<crate::config::types::ReasoningEffortLevel>,
         catalog_epoch: u64,
         catalog: Option<vtcode_config::models::ModelCatalogEntry>,
     ) -> Self {
-        let context_window = catalog.map(|entry| entry.context_window).unwrap_or_default();
+        let context_window = catalog.map_or_default(|entry| entry.context_window);
         let reasoning_effort = catalog.is_some_and(|entry| !entry.reasoning_efforts.is_empty());
-        let tools = catalog.map(|entry| entry.tool_call).unwrap_or(true);
+        let tools = catalog.is_none_or(|entry| entry.tool_call);
         let caching = catalog.is_some_and(|entry| entry.caching);
         Self {
             provider: provider.into(),
@@ -83,14 +83,7 @@ impl PromptCapabilityIdentity {
         }
     }
 
-    #[must_use]
-    pub fn prefix_hash(&self, prompt_hash: u64) -> u64 {
-        hash_value(&(prompt_hash, self))
-    }
-
-    /// Return the digest for the resolved capabilities alone. Callers that
-    /// also have a stable prompt hash can combine the two with
-    /// [`Self::prefix_hash`].
+    /// Return the digest of the resolved capabilities.
     #[must_use]
     pub fn digest(&self) -> u64 {
         hash_value(self)
@@ -212,15 +205,15 @@ mod capability_tests {
             assert_eq!(identity.reasoning_effort, !provider.supported_reasoning_efforts(model).is_empty());
             let repeat =
                 PromptCapabilityIdentity::resolve(provider.as_ref(), model, Some(ReasoningEffortLevel::High), 1);
-            assert_eq!(identity.prefix_hash(7), repeat.prefix_hash(7));
+            assert_eq!(identity.digest(), repeat.digest());
             let refreshed =
                 PromptCapabilityIdentity::resolve(provider.as_ref(), model, Some(ReasoningEffortLevel::High), 2);
-            assert_ne!(identity.prefix_hash(7), refreshed.prefix_hash(7));
+            assert_ne!(identity.digest(), refreshed.digest());
         }
     }
 
     #[test]
-    fn capability_prefix_tracks_changes_for_three_provider_families() {
+    fn capability_digest_tracks_changes_for_three_provider_families() {
         for (provider, model, context_window) in [
             ("openai", "openai-fixture", 1_000_000),
             ("anthropic", "claude-fixture", 200_000),
@@ -237,20 +230,20 @@ mod capability_tests {
                 caching: true,
                 catalog_epoch: 1,
             };
-            let baseline = identity.prefix_hash(7);
-            assert_eq!(baseline, identity.clone().prefix_hash(7));
+            let baseline = identity.digest();
+            assert_eq!(baseline, identity.clone().digest());
             let mut changed = identity.clone();
             changed.catalog_epoch += 1;
-            assert_ne!(baseline, changed.prefix_hash(7));
+            assert_ne!(baseline, changed.digest());
             changed = identity.clone();
             changed.reasoning_tag = "low".into();
-            assert_ne!(baseline, changed.prefix_hash(7));
+            assert_ne!(baseline, changed.digest());
             changed = identity.clone();
             changed.context_window /= 2;
-            assert_ne!(baseline, changed.prefix_hash(7));
+            assert_ne!(baseline, changed.digest());
             changed = identity;
             changed.parallel_tools = false;
-            assert_ne!(baseline, changed.prefix_hash(7));
+            assert_ne!(baseline, changed.digest());
         }
     }
 }
@@ -260,7 +253,7 @@ mod capability_tests {
 /// `std::collections::hash_map::DefaultHasher` uses per-process random keys,
 /// so hashes differ across restarts. Cache and harness keys must be comparable
 /// across processes, hence this deterministic alternative shared by
-/// [`hash_value`], [`hash_json_value`], and execution-cache builders.
+/// [`hash_value`], `hash_json_value`, and execution-cache builders.
 #[derive(Debug, Clone)]
 pub struct StableHasher {
     hash: u64,
@@ -274,7 +267,7 @@ impl Default for StableHasher {
 
 impl StableHasher {
     #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 }
@@ -300,7 +293,7 @@ pub fn hash_value<T: Hash>(value: &T) -> u64 {
 }
 
 /// Hash a serializable value as JSON with a stable cross-process hash.
-pub fn hash_json_value<T: Serialize + ?Sized>(value: &T) -> Option<u64> {
+pub(crate) fn hash_json_value<T: Serialize + ?Sized>(value: &T) -> Option<u64> {
     let mut hasher = StableHasher::new();
     serde_json::to_writer(HasherWriter::new(&mut hasher), value).ok().map(|_| {
         hasher.write_u8(0xff);

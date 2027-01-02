@@ -6,8 +6,7 @@ impl Session {
     pub(crate) fn active_pty_session_count(&self) -> usize {
         self.active_pty_sessions
             .as_ref()
-            .map(|counter| counter.load(Ordering::Relaxed))
-            .unwrap_or(0)
+            .map_or(0, |counter| counter.load(Ordering::Relaxed))
     }
 
     pub(crate) fn has_active_foreground_pty(&self) -> bool {
@@ -46,7 +45,7 @@ impl Session {
         self.background_activity_count > 0
     }
 
-    pub(crate) fn has_background_history(&self) -> bool {
+    fn has_background_history(&self) -> bool {
         self.background_finished_count > 0
     }
 

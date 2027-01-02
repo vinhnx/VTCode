@@ -16,9 +16,9 @@ const MAX_SUBSCRIBER_BYTES: usize = 8 * 1024 * 1024;
 #[derive(Debug, Clone, Copy)]
 pub struct EventHubConfig {
     /// Number of events retained for reconnect replay.
-    pub replay_capacity: usize,
+    pub(crate) replay_capacity: usize,
     /// Number of events buffered per connected browser.
-    pub subscriber_capacity: usize,
+    pub(crate) subscriber_capacity: usize,
 }
 
 impl Default for EventHubConfig {
@@ -61,9 +61,9 @@ pub struct WebmcpEventHub {
 #[derive(Debug, Clone)]
 pub struct SequencedThreadEvent {
     /// Monotonic bridge sequence number.
-    pub sequence: u64,
+    pub(crate) sequence: u64,
     /// Canonical versioned runtime event.
-    pub event: VersionedThreadEvent,
+    pub(crate) event: VersionedThreadEvent,
 }
 
 /// A browser event subscription with a replay prefix.
@@ -77,7 +77,8 @@ pub struct EventHubSubscription {
 
 impl WebmcpEventHub {
     /// Creates a bounded event hub.
-    pub fn new(config: EventHubConfig) -> Result<Self> {
+    #[cfg(test)]
+    pub(crate) fn new(config: EventHubConfig) -> Result<Self> {
         Self::new_with_max_event_bytes(config, MAX_EVENT_BYTES)
     }
 
@@ -145,7 +146,7 @@ impl WebmcpEventHub {
     }
 
     /// Subscribes after a sequence, returning retained events before live events.
-    pub fn subscribe(&self, after_sequence: Option<u64>) -> Result<EventHubSubscription> {
+    pub(crate) fn subscribe(&self, after_sequence: Option<u64>) -> Result<EventHubSubscription> {
         let hub_state = Arc::clone(&self.state);
         let mut state = hub_state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let replay = match after_sequence {
@@ -190,7 +191,7 @@ impl WebmcpEventHub {
     }
 
     /// Returns the latest assigned sequence, or zero before the first event.
-    pub fn latest_sequence(&self) -> u64 {
+    pub(crate) fn latest_sequence(&self) -> u64 {
         let state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         state.next_sequence.saturating_sub(1)
     }
@@ -198,14 +199,14 @@ impl WebmcpEventHub {
 
 impl EventHubSubscription {
     /// Returns retained replay events in sequence order.
-    pub fn replay(&self) -> &[SequencedThreadEvent] {
+    pub(crate) fn replay(&self) -> &[SequencedThreadEvent] {
         &self.replay
     }
 
     /// Waits for the next live event. A closed receiver means the client was
     /// removed because it could not keep up. The subscription owns the state
     /// needed to receive retained and live events after the hub is dropped.
-    pub async fn recv(&mut self) -> Option<SequencedThreadEvent> {
+    pub(crate) async fn recv(&mut self) -> Option<SequencedThreadEvent> {
         let event = self.receiver.recv().await?;
         let _ = self.queued_bytes.fetch_sub(event.size_bytes, Ordering::Relaxed);
         Some(SequencedThreadEvent { sequence: event.sequence, event: event.event })

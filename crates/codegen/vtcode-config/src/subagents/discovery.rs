@@ -28,9 +28,10 @@ pub fn discover_subagents(input: &SubagentDiscoveryInput) -> Result<DiscoveredSu
         discovered.extend(load_subagents_from_dir(&home.join(".claude/agents"), SubagentSource::UserClaude)?);
         // Read the legacy root first so a canonical XDG agent with the same
         // name wins the same-priority compatibility tie below.
-        let user_vtcode_roots = VtCodePaths::resolve()
-            .map(|paths| vec![paths.legacy_dir().join("agents"), paths.config_dir().join("agents")])
-            .unwrap_or_else(|_| vec![home.join(".vtcode/agents")]);
+        let user_vtcode_roots = VtCodePaths::resolve().map_or_else(
+            |_| vec![home.join(".vtcode/agents")],
+            |paths| vec![paths.legacy_dir().join("agents"), paths.config_dir().join("agents")],
+        );
         for root in user_vtcode_roots {
             discovered.extend(load_subagents_from_dir(&root, SubagentSource::UserVtcode)?);
         }
@@ -217,9 +218,8 @@ pub(super) fn load_cli_agents(value: &JsonValue) -> Result<Vec<SubagentSpec>> {
             isolation,
             aliases,
             source: SubagentSource::Cli,
-            file_path: None,
             warnings,
-            tool_policy_overrides: BTreeMap::new(),
+            ..Default::default()
         });
     }
 

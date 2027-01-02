@@ -85,7 +85,6 @@ fn prepared_spooled_response_records_spool_metadata_without_visible_bytes() {
         "exit_code": 1,
         "failure_diagnostics": "command completed with status 1"
     });
-    let content = maybe_inline_spooled_with_preview(tool_names::UNIFIED_EXEC, &output);
     let mut harness_state = HarnessTurnState::new(
         TurnRunId("response-content-run".to_string()),
         TurnId("response-content-turn".to_string()),
@@ -93,7 +92,7 @@ fn prepared_spooled_response_records_spool_metadata_without_visible_bytes() {
         2,
     );
 
-    record_prepared_tool_response_metrics(&mut harness_state, &output, &content);
+    record_prepared_tool_response_metrics(&mut harness_state, &output);
 
     let diagnostics = harness_state.snapshot_turn_diagnostics(Default::default(), 0);
     assert_eq!(diagnostics.spooled_results, 1);
@@ -132,7 +131,7 @@ async fn successful_prepared_tool_response_counts_visible_bytes_once_after_histo
     let mut backing = TestTurnProcessingBacking::new().await;
 
     let diagnostics = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let args = json!({ "cmd": "printf test", "raw": true });
         let content = prepare_tool_response_content(&mut ctx, tool_names::UNIFIED_EXEC, &args, &output).await;
         let expected_visible_bytes = content.len() as u64;
@@ -149,39 +148,6 @@ async fn successful_prepared_tool_response_counts_visible_bytes_once_after_histo
 }
 
 #[tokio::test]
-async fn same_call_tool_response_overwrite_replaces_visible_byte_accounting() {
-    let mut backing = TestTurnProcessingBacking::new().await;
-
-    let diagnostics = {
-        let mut ctx = backing.turn_processing_context();
-        let first_content = r#"{"output":"first"}"#.to_string();
-        let final_content = r#"{"output":"latest result"}"#.to_string();
-
-        ctx.push_tool_response("call_1", Some(tool_names::READ_FILE), first_content);
-        ctx.push_tool_response("call_1", Some(tool_names::READ_FILE), final_content.clone());
-
-        let tool_messages: Vec<&vtcode_core::llm::provider::Message> = ctx
-            .working_history
-            .iter()
-            .filter(|message| matches!(message.role, vtcode_core::llm::provider::MessageRole::Tool))
-            .collect();
-        assert_eq!(tool_messages.len(), 1, "same-call overwrite should replace the in-place history entry");
-        assert_eq!(tool_messages[0].content.as_text_borrowed(), Some(final_content.as_str()));
-
-        let diagnostics = ctx.harness_state.snapshot_turn_diagnostics(Default::default(), 0);
-        assert_eq!(
-            diagnostics.model_visible_output_bytes,
-            final_content.len() as u64,
-            "visible-byte diagnostics should match the final history content exactly once"
-        );
-        diagnostics
-    };
-
-    assert_eq!(diagnostics.spooled_results, 0);
-    assert_eq!(diagnostics.raw_spooled_bytes, 0);
-}
-
-#[tokio::test]
 async fn raw_tool_response_applies_reduce_tool_result_hard_caps() {
     // Interactive path must share the headless AgentRunner's reduce caps
     // even when raw=true skips summarization (the previous leak).
@@ -190,7 +156,7 @@ async fn raw_tool_response_applies_reduce_tool_result_hard_caps() {
     let output = json!({ "stdout": stdout, "exit_code": 0 });
     let args = json!({ "cmd": "gen", "raw": true });
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let content = prepare_tool_response_content(&mut ctx, tool_names::UNIFIED_EXEC, &args, &output).await;
 
     let shaped: serde_json::Value = serde_json::from_str(&content).expect("model content should be JSON");
@@ -236,4 +202,37 @@ fn compact_continuation_passes_through_unparsable() {
     let missing = json!({"unrelated": 1});
     assert_eq!(compact_next_continue_args(&missing), missing);
     assert_eq!(compact_next_read_args(&missing), missing);
+}
+
+#[tokio::test]
+async fn same_call_tool_response_overwrite_replaces_visible_byte_accounting() {
+    let mut backing = TestTurnProcessingBacking::new().await;
+
+    let diagnostics = {
+        let mut ctx = backing.turn_context();
+        let first_content = r#"{"output":"first"}"#.to_string();
+        let final_content = r#"{"output":"latest result"}"#.to_string();
+
+        ctx.push_tool_response("call_1", Some(tool_names::READ_FILE), first_content);
+        ctx.push_tool_response("call_1", Some(tool_names::READ_FILE), final_content.clone());
+
+        let tool_messages: Vec<&vtcode_core::llm::provider::Message> = ctx
+            .working_history
+            .iter()
+            .filter(|message| matches!(message.role, vtcode_core::llm::provider::MessageRole::Tool))
+            .collect();
+        assert_eq!(tool_messages.len(), 1, "same-call overwrite should replace the in-place history entry");
+        assert_eq!(tool_messages[0].content.as_text(), final_content);
+
+        let diagnostics = ctx.harness_state.snapshot_turn_diagnostics(Default::default(), 0);
+        assert_eq!(
+            diagnostics.model_visible_output_bytes,
+            final_content.len() as u64,
+            "visible-byte diagnostics should match the final history content exactly once"
+        );
+        diagnostics
+    };
+
+    assert_eq!(diagnostics.spooled_results, 0);
+    assert_eq!(diagnostics.raw_spooled_bytes, 0);
 }

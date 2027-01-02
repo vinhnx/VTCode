@@ -377,8 +377,7 @@ fn external_acp_tui_ctrl_c_cancels_the_turn_without_ending_the_session() {
         .unwrap_or_else(|| panic!("overlay offset out of bounds:\n{screen}"));
     let second_overlay = after_first_overlay
         .find("Antigravity permission")
-        .map(|offset| offset + overlay + 1)
-        .unwrap_or_else(|| panic!("missing the second permission overlay:\n{screen}"));
+        .map_or_else(|| panic!("missing the second permission overlay:\n{screen}"), |offset| offset + overlay + 1);
     let created = position("created");
     assert!(
         overlay < denied && denied < cancelled && cancelled < second_overlay && second_overlay < created,

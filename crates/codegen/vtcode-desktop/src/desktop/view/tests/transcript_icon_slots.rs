@@ -80,7 +80,7 @@ fn completed_tools_stay_quiet_and_exceptions_keep_their_color(cx: &mut TestAppCo
             ));
         });
         window.render_frame(cx);
-        let label = window.find("tool-done").label().map(str::to_owned).unwrap_or_default();
+        let label = window.find("tool-done").label().map_or_default(str::to_owned);
         assert!(label.contains("completed"), "status stays in the accessible name: {label}");
     })
     .unwrap();
@@ -176,7 +176,7 @@ fn a_tool_row_follows_its_state(cx: &mut TestAppContext) {
                 view.transcript.toggle_activity_group("run");
             });
             window.render_frame(cx);
-            let label = window.find("tool-run").label().map(str::to_owned).unwrap_or_default();
+            let label = window.find("tool-run").label().map_or_default(str::to_owned);
             assert!(label.contains(&format!("{verb} cargo test")), "{status}: {label}");
             assert_eq!(window.try_find("tool-indicator-run-spinner").is_some(), spinner, "{status}: row spinner");
             assert_eq!(

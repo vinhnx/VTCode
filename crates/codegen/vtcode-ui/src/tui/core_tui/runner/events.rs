@@ -7,8 +7,8 @@ use ratatui::crossterm::event::{Event as CrosstermEvent, MouseEventKind};
 use tokio::sync::mpsc::{Receiver, Sender, error::TryRecvError, error::TrySendError};
 use tokio_util::sync::CancellationToken;
 
-use super::TuiSessionDriver;
 use crate::tui::config::constants::ui;
+use crate::tui::core_tui::app::AppSession;
 
 #[derive(Debug, Clone)]
 pub(crate) enum TerminalEvent {
@@ -47,7 +47,7 @@ impl EventSender {
         result
     }
 
-    pub(super) fn is_closed(&self) -> bool {
+    fn is_closed(&self) -> bool {
         self.sender.is_closed()
     }
 }
@@ -171,7 +171,7 @@ impl ScrollAccumulator {
     }
 
     /// Apply accumulated scroll to the session using the coalesced scroll method
-    pub(super) fn apply<S: TuiSessionDriver>(&self, session: &mut S) {
+    pub(super) fn apply(&self, session: &mut AppSession) {
         if self.has_scroll() {
             session.apply_coalesced_scroll(self.line_delta);
             session.mark_dirty();

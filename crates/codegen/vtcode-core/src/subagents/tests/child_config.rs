@@ -1,4 +1,5 @@
 use super::*;
+use crate::subagents::config::build_child_config;
 
 #[test]
 fn build_child_config_does_not_inherit_coordinator_role_or_remove_discovery_permissions() {
@@ -52,10 +53,8 @@ async fn subagent_restart_at_cap_waits_for_aborted_launch_before_restarting() {
             let waiting = controller
                 .send_input(SendInputRequest {
                     target: Some("existing".into()),
-                    targets: vec![],
                     message: Some(message.into()),
-                    items: vec![],
-                    interrupt: false,
+                    ..Default::default()
                 })
                 .await
                 .unwrap();
@@ -77,10 +76,9 @@ async fn subagent_restart_at_cap_waits_for_aborted_launch_before_restarting() {
             controller
                 .send_input(SendInputRequest {
                     target: Some("existing".into()),
-                    targets: vec![],
                     message: Some("Inspect source.rs".into()),
-                    items: vec![],
                     interrupt: true,
+                    ..Default::default()
                 })
                 .await
                 .map(|_| ())
@@ -164,10 +162,8 @@ async fn matrix_active_admission_rejects_child_resume_and_input_without_mutation
         controller
             .send_input(SendInputRequest {
                 target: Some("existing".into()),
-                targets: vec![],
                 message: Some("Inspect source.rs".into()),
-                items: vec![],
-                interrupt: false,
+                ..Default::default()
             })
             .await
             .map(|_| ()),

@@ -194,20 +194,11 @@ fn code_execution_tool_definition_requires_object_config() {
 fn anthropic_web_search_tool_definition_accepts_object_config() {
     let tool = ToolDefinition {
         tool_type: "web_search_20250305".to_string(),
-        function: None,
-        allowed_callers: None,
-        input_examples: None,
         web_search: Some(json!({
             "max_uses": 5,
             "allowed_domains": ["docs.rs"]
         })),
-        hosted_tool_config: None,
-        shell: None,
-        grammar: None,
-        strict: None,
-        defer_loading: None,
-        namespace: None,
-        advisor: None,
+        ..Default::default()
     };
 
     tool.validate().unwrap();
@@ -217,17 +208,8 @@ fn anthropic_web_search_tool_definition_accepts_object_config() {
 fn anthropic_web_search_tool_definition_rejects_non_object_config() {
     let tool = ToolDefinition {
         tool_type: "web_search_20260209".to_string(),
-        function: None,
-        allowed_callers: None,
-        input_examples: None,
         web_search: Some(json!(["direct"])),
-        hosted_tool_config: None,
-        shell: None,
-        grammar: None,
-        strict: None,
-        defer_loading: None,
-        namespace: None,
-        advisor: None,
+        ..Default::default()
     };
 
     assert!(tool.validate().is_err());
@@ -237,20 +219,11 @@ fn anthropic_web_search_tool_definition_rejects_non_object_config() {
 fn anthropic_web_search_tool_definition_rejects_mixed_domain_filters() {
     let tool = ToolDefinition {
         tool_type: "web_search_20250305".to_string(),
-        function: None,
-        allowed_callers: None,
-        input_examples: None,
         web_search: Some(json!({
             "allowed_domains": ["docs.rs"],
             "blocked_domains": ["example.com"]
         })),
-        hosted_tool_config: None,
-        shell: None,
-        grammar: None,
-        strict: None,
-        defer_loading: None,
-        namespace: None,
-        advisor: None,
+        ..Default::default()
     };
 
     assert!(tool.validate().is_err());
@@ -260,17 +233,7 @@ fn anthropic_web_search_tool_definition_rejects_mixed_domain_filters() {
 fn anthropic_code_execution_tool_definition_is_supported() {
     let tool = ToolDefinition {
         tool_type: "code_execution_20250825".to_string(),
-        function: None,
-        allowed_callers: None,
-        input_examples: None,
-        web_search: None,
-        hosted_tool_config: None,
-        shell: None,
-        grammar: None,
-        strict: None,
-        defer_loading: None,
-        namespace: None,
-        advisor: None,
+        ..Default::default()
     };
 
     tool.validate().unwrap();
@@ -281,17 +244,7 @@ fn anthropic_code_execution_tool_definition_is_supported() {
 fn anthropic_memory_tool_definition_is_supported() {
     let tool = ToolDefinition {
         tool_type: "memory_20250818".to_string(),
-        function: None,
-        allowed_callers: None,
-        input_examples: None,
-        web_search: None,
-        hosted_tool_config: None,
-        shell: None,
-        grammar: None,
-        strict: None,
-        defer_loading: None,
-        namespace: None,
-        advisor: None,
+        ..Default::default()
     };
 
     tool.validate().unwrap();

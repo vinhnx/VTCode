@@ -66,15 +66,14 @@ pub(crate) fn load_snapshot_entries(index_dir: &Path) -> Vec<FileIndex> {
     let Ok(text) = fs::read_to_string(dir.join(SNAPSHOT_FILE)) else {
         return Vec::new();
     };
-    match parse_snapshot(&text) {
-        Some(entries) => entries,
-        None => {
-            tracing::debug!(
-                index_dir = %index_dir.display(),
-                "index snapshot malformed; falling back to a full re-index"
-            );
-            Vec::new()
-        }
+    if let Some(entries) = parse_snapshot(&text) {
+        entries
+    } else {
+        tracing::debug!(
+            index_dir = %index_dir.display(),
+            "index snapshot malformed; falling back to a full re-index"
+        );
+        Vec::new()
     }
 }
 

@@ -1,5 +1,6 @@
+use super::UiLanguage;
 use super::test_support::assert_localized;
-use super::{UiLanguage, UiLanguageOption};
+use crate::desktop::preferences::{choice::ChoiceOption, choice_index};
 
 #[test]
 fn menu_bar_copy_is_localized_for_every_language() {
@@ -175,15 +176,15 @@ fn saved_locale_values_are_validated_and_unknown_values_fall_back_to_english() {
 
 #[test]
 fn language_options_match_native_names_and_locale_codes() {
-    let hindi = UiLanguageOption(UiLanguage::Hindi);
+    let hindi = ChoiceOption(UiLanguage::Hindi);
     assert!(hindi.matches("हिन्दी"));
     assert!(hindi.matches("HI"));
-    let ukrainian = UiLanguageOption(UiLanguage::Ukrainian);
+    let ukrainian = ChoiceOption(UiLanguage::Ukrainian);
     assert!(ukrainian.matches("Українська"));
     assert!(ukrainian.matches("UK"));
     assert!(!ukrainian.matches("Swedish"));
-    assert_eq!(UiLanguageOption::selected_index(UiLanguage::Hindi).map(|index| index.row), Some(17));
-    assert_eq!(UiLanguageOption::selected_index(UiLanguage::Ukrainian).map(|index| index.row), Some(18));
+    assert_eq!(choice_index(&UiLanguage::ALL, UiLanguage::Hindi).map(|index| index.row), Some(17));
+    assert_eq!(choice_index(&UiLanguage::ALL, UiLanguage::Ukrainian).map(|index| index.row), Some(18));
 }
 
 #[test]

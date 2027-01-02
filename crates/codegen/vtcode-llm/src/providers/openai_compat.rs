@@ -110,7 +110,7 @@ pub(crate) trait OpenAiCompatSpec: Sized + Send + Sync + 'static {
 
     /// Whether prompt-cache metrics should be surfaced for this provider.
     fn prompt_cache_enabled(prompt_cache: Option<&PromptCachingConfig>) -> bool {
-        extract_prompt_cache_settings_default(prompt_cache.cloned(), Self::KEY).0
+        extract_prompt_cache_settings_default(prompt_cache.cloned()).0
     }
 
     /// Whether non-streaming responses report cache metrics.
@@ -171,11 +171,6 @@ pub(crate) trait OpenAiCompatSpec: Sized + Send + Sync + 'static {
     /// When set, dispatch attaches the header with the lineage from `prompt_cache_key`.
     fn session_affinity_header() -> Option<&'static str> {
         None
-    }
-
-    /// Environment variable named in HTTP auth error hints.
-    fn api_key_env(_core: &OpenAiCompatCore<Self>) -> &'static str {
-        Self::API_KEY_ENV
     }
 
     /// Models advertised through `supported_models()`; instance-dependent
@@ -394,15 +389,12 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
         if let Some(tools) = &request.tools {
             let serialized_tools = {
                 let mut cache = self.tools_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-                match cache.get(tools) {
-                    Some(serialized) => serialized,
-                    None => {
-                        let serialized = serialize_tools_openai_format(tools)
-                            .map(Arc::new)
-                            .unwrap_or_else(|| Arc::new(Vec::new()));
-                        cache.insert(tools, Arc::clone(&serialized));
-                        serialized
-                    }
+                if let Some(serialized) = cache.get(tools) {
+                    serialized
+                } else {
+                    let serialized = Arc::new(serialize_tools_openai_format(tools).unwrap_or_default());
+                    cache.insert(tools, Arc::clone(&serialized));
+                    serialized
                 }
             };
             if !serialized_tools.is_empty() {
@@ -414,12 +406,10 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
         S::insert_reasoning(self, request, &mut payload)?;
 
         if let Some(tier) = request.service_tier.as_deref().map(str::trim).filter(|v| !v.is_empty())
-            && <vtcode_config::models::Provider as std::str::FromStr>::from_str(S::KEY)
-                .map(|provider| {
-                    use vtcode_config::models::ProviderModelSupport;
-                    provider.supports_service_tier(&request.model)
-                })
-                .unwrap_or(false)
+            && <vtcode_config::models::Provider as std::str::FromStr>::from_str(S::KEY).is_ok_and(|provider| {
+                use vtcode_config::models::ProviderModelSupport;
+                provider.supports_service_tier(&request.model)
+            })
         {
             payload.insert("service_tier".to_owned(), Value::String(tier.to_owned()));
         }
@@ -439,7 +429,7 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
         Ok(Value::Object(payload))
     }
 
-    pub(crate) async fn dispatch(&self, request: &LLMRequest) -> Result<reqwest::Response, LLMError> {
+    async fn dispatch(&self, request: &LLMRequest) -> Result<reqwest::Response, LLMError> {
         let payload = self.convert_request(request)?;
         let url = chat_completions_url(&self.base_url);
         let mut builder = S::apply_auth(self, self.http_client.post(&url));
@@ -451,7 +441,7 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
             }
         }
         let response = send_chat_completions(builder, &payload, S::NAME).await?;
-        handle_openai_http_error(response, S::NAME, S::api_key_env(self)).await
+        handle_openai_http_error(response, S::NAME).await
     }
 
     /// Executes a prepared (model-resolved, validated as needed) generate call.
@@ -483,7 +473,7 @@ impl<S: OpenAiCompatSpec> OpenAiCompatCore<S> {
     }
 
     pub(crate) fn supported_models(&self) -> Vec<String> {
-        S::listed_models(self).iter().map(|model| model.to_string()).collect()
+        S::listed_models(self).iter().map(|item| item.to_string()).collect()
     }
 
     pub(crate) fn validate(&self, request: &LLMRequest) -> Result<(), LLMError> {

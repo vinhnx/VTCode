@@ -2,6 +2,7 @@ use super::shell_approval::derived_shell_approval_prefixes;
 use super::*;
 use crate::config::constants::tools;
 use crate::config::core::tools::ToolsConfig;
+use crate::tool_policy::model::APPROVAL_CACHE_MAX_ENTRIES;
 use hashbrown::{HashMap, HashSet};
 use tempfile::tempdir;
 
@@ -99,7 +100,6 @@ api_key_env = "STALE_API_KEY"
     let manager = ToolPolicyManager {
         config_path: dir.path().join("tool-policy.json"),
         config: ToolPolicyConfig::default(),
-        permission_handler: None,
         workspace_root: Some(workspace),
         private_storage: false,
     };
@@ -135,7 +135,9 @@ async fn approval_cache_keys_round_trip() {
     let mut manager = ToolPolicyManager::new_with_config_path(&config_path).await.expect("manager");
 
     manager
-        .add_approval_cache_key("cargo test|sandbox_permissions=\"use_default\"|additional_permissions=null")
+        .add_approval_cache_key_with_segments(
+            "cargo test|sandbox_permissions=\"use_default\"|additional_permissions=null",
+        )
         .await
         .expect("persist approval");
 
@@ -197,7 +199,6 @@ fn prune_approval_cache_expires_entries_in_a_running_process() {
     let mut manager = ToolPolicyManager {
         config_path: std::path::PathBuf::from("tool-policy.json"),
         config: ToolPolicyConfig::default(),
-        permission_handler: None,
         workspace_root: None,
         private_storage: false,
     };
@@ -220,7 +221,10 @@ async fn approval_cache_expired_key_no_longer_bypasses_after_reload() {
     let config_path = dir.path().join("tool-policy.json");
     let mut manager = ToolPolicyManager::new_with_config_path(&config_path).await.expect("manager");
 
-    manager.add_approval_cache_key("cargo test").await.expect("persist approval");
+    manager
+        .add_approval_cache_key_with_segments("cargo test")
+        .await
+        .expect("persist approval");
     assert!(manager.has_approval_cache_key("cargo test"));
 
     // Backdate the stamp to the epoch so the entry is far past the TTL, then
@@ -243,7 +247,7 @@ async fn approval_cache_persist_trims_to_budget() {
 
     for index in 0..(APPROVAL_CACHE_MAX_ENTRIES + 5) {
         manager
-            .add_approval_cache_key(format!("persist-key-{index:04}"))
+            .add_approval_cache_key_with_segments(format!("persist-key-{index:04}"))
             .await
             .expect("persist approval");
     }
@@ -481,7 +485,10 @@ async fn reset_to_prompt_clears_approval_cache() {
     let config_path = dir.path().join("tool-policy.json");
     let mut manager = ToolPolicyManager::new_with_config_path(&config_path).await.expect("manager");
 
-    manager.add_approval_cache_key("read_file").await.expect("persist approval");
+    manager
+        .add_approval_cache_key_with_segments("read_file")
+        .await
+        .expect("persist approval");
     manager
         .add_approval_cache_prefix("cargo check|sandbox_permissions=\"use_default\"|additional_permissions=null")
         .await
@@ -626,7 +633,6 @@ async fn batch_policy_update_persists_every_entry_and_keeps_unrelated_ones() {
     let mut manager = ToolPolicyManager {
         config_path: policy_path.clone(),
         config: ToolPolicyConfig::default(),
-        permission_handler: None,
         workspace_root: Some(workspace),
         private_storage: false,
     };

@@ -110,6 +110,6 @@ fn keyword_set(text: &str) -> HashSet<String> {
     text.split_whitespace()
         .map(|token| token.trim_matches(|ch: char| !ch.is_alphanumeric()))
         .filter(|token| token.len() >= MIN_KEYWORD_LENGTH)
-        .map(|token| token.to_ascii_lowercase())
+        .map(str::to_ascii_lowercase)
         .collect()
 }

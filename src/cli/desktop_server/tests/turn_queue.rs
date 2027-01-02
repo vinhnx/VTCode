@@ -378,7 +378,7 @@ async fn remove_request_deletes_one_queued_message_by_entry_id() {
     }
     let entry_ids: Vec<String> = {
         let state = context.state.lock().await;
-        state.queue.iter().map(|entry| entry.entry_id()).collect()
+        state.queue.iter().map(|item| item.entry_id()).collect()
     };
     assert_eq!(entry_ids.len(), 3, "every queue entry carries a service-minted id");
 
@@ -719,7 +719,7 @@ async fn steer_request_injects_into_the_live_turn_and_drops_only_the_addressed_r
     }
     let entry_ids: Vec<String> = {
         let state = context.state.lock().await;
-        state.queue.iter().map(|entry| entry.entry_id()).collect()
+        state.queue.iter().map(|item| item.entry_id()).collect()
     };
     // The turn becomes active after the queue was built, as in real usage.
     {
@@ -764,7 +764,7 @@ async fn steer_request_injects_into_the_live_turn_and_drops_only_the_addressed_r
     assert_eq!(second.params()["queueDepth"], 1);
     let remaining: Vec<String> = {
         let state = context.state.lock().await;
-        state.queue.iter().map(|entry| entry.entry_id()).collect()
+        state.queue.iter().map(|item| item.entry_id()).collect()
     };
     assert_eq!(remaining, vec![entry_ids[1].clone()], "only the addressed row is removed");
     assert!(notifications.try_recv().is_err(), "one status plus one result per successful steer");
@@ -903,7 +903,7 @@ async fn edit_request_replaces_one_queued_prompt_in_place() {
     }
     let entry_ids: Vec<String> = {
         let state = context.state.lock().await;
-        state.queue.iter().map(|entry| entry.entry_id()).collect()
+        state.queue.iter().map(|item| item.entry_id()).collect()
     };
 
     let edit = Request {

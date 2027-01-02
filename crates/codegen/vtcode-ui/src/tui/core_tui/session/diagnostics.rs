@@ -328,7 +328,7 @@ fn details_source(details: &str) -> String {
     }
     // The fence must be longer than any backtick run in the payload, or the
     // payload could close the fence early and lose content.
-    let longest_run = trimmed.split(|c: char| c != '`').map(|run| run.len()).max().unwrap_or(0);
+    let longest_run = trimmed.split(|c: char| c != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest_run.max(2) + 1);
     format!("{fence}json\n{trimmed}\n{fence}")
 }

@@ -46,7 +46,7 @@ impl UrlGuardPrompt {
         }
 
         let host = parsed.host_str()?.to_ascii_lowercase();
-        let port = parsed.port().map(|value| format!(":{value}")).unwrap_or_default();
+        let port = parsed.port().map_or_default(|value| format!(":{value}"));
         let host_label = format!("{host}{port}");
 
         let shown_url = if url.chars().all(|character| character.is_ascii_graphic()) {
@@ -123,9 +123,7 @@ impl UrlGuardPrompt {
                 title: "Open in browser".to_string(),
                 subtitle: Some("Launch the exact URL in your default browser after approval.".to_string()),
                 badge,
-                indent: 0,
                 selection: Some(InlineListSelection::ConfigAction(URL_GUARD_APPROVE_ACTION.to_string())),
-                search_value: None,
                 ..Default::default()
             },
         ]
@@ -139,13 +137,9 @@ impl UrlGuardPrompt {
         TransientRequest::List(ListOverlayRequest {
             title: URL_GUARD_TITLE.to_string(),
             lines: self.lines(),
-            footer_hint: None,
             items: self.items(),
             selected: Some(self.default_selection()),
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         })
     }
 }

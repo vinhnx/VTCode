@@ -141,10 +141,10 @@ pub(crate) fn build_chat_request(
         .reasoning_effort
         .or_else(|| default_reasoning_effort_for_model(&request.model));
 
-    let max_tokens_field = if !ctx.is_native_openai {
-        "max_tokens"
-    } else {
+    let max_tokens_field = if ctx.is_native_openai {
         MAX_COMPLETION_TOKENS_FIELD
+    } else {
+        "max_tokens"
     };
 
     if let Some(max_tokens) = request.max_tokens {

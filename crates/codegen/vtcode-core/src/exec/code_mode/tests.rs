@@ -489,23 +489,6 @@ fn summary_description_neutralizes_forged_fence_and_builtin_named_server() {
 }
 
 #[test]
-fn audit_record_serializes() {
-    let record = CodeAuditRecord {
-        language: "python3".to_string(),
-        code: "result = 1".to_string(),
-        inner_calls: vec![CodeInnerCall {
-            tool_name: "fs::read".to_string(),
-            args: json!({"path": "a.txt"}),
-            success: true,
-            duration_ms: 3,
-        }],
-        duration_ms: 10,
-    };
-    let json = record.to_json().expect("serializes");
-    assert!(json.contains("fs::read"));
-}
-
-#[test]
 fn audit_writer_redacts_and_uses_private_permissions() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("nested/code_mode_audit.jsonl");

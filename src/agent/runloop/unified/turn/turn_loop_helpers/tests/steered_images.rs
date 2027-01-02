@@ -15,7 +15,7 @@ async fn steer_image_path(vision: bool) -> (vtcode_core::llm::provider::Message,
 
     let mut history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
-    handle_steering_messages(&mut backing.turn_loop_context(), &mut history, &mut result)
+    handle_steering_messages(&mut backing.turn_context_with(&mut history), &mut result)
         .await
         .expect("apply steer");
     (history.pop().expect("steered message"), image)
@@ -126,11 +126,10 @@ async fn steer_goal_behind_a_stalled_image(
     let mut history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let returned = {
-        let mut ctx = backing.turn_loop_context();
+        let mut ctx = backing.turn_context_with(&mut history);
         let goal_tracker = ctx.goal_tracker.clone();
         let (ctrl_c_state, ctrl_c_notify) = (ctx.ctrl_c_state, ctx.ctrl_c_notify);
-        let steering =
-            tokio::time::timeout(Duration::from_secs(5), handle_steering_messages(&mut ctx, &mut history, &mut result));
+        let steering = tokio::time::timeout(Duration::from_secs(5), handle_steering_messages(&mut ctx, &mut result));
         let (returned, ()) = tokio::join!(steering, async {
             tokio::time::sleep(Duration::from_millis(50)).await;
             during(&goal_tracker, ctrl_c_state, ctrl_c_notify).await;

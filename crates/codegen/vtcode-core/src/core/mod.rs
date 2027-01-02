@@ -35,27 +35,16 @@
 //!
 pub mod agent;
 
-pub mod decision_tracker;
-pub mod error_recovery;
 pub mod interfaces;
 pub mod loop_detector;
-pub mod memory_pool;
 pub mod message_metadata;
-pub mod pending_actions;
-pub mod performance_profiler;
-pub mod prompt_caching;
-pub mod state_schema;
-pub mod telemetry;
 pub mod threads;
-pub mod timeout_detector;
 pub mod trajectory;
 
 /// Number of seconds in one day (24 * 60 * 60).
 pub(crate) const SECONDS_PER_DAY: u64 = 24 * 60 * 60;
 
 // Re-export main types
-pub use memory_pool::MemoryPool;
-pub use performance_profiler::{BenchmarkResults, BenchmarkUtils, PerformanceProfiler};
 pub use threads::{
     SubmissionId, ThreadBootstrap, ThreadEventRecord, ThreadId, ThreadManager, ThreadRuntimeHandle, ThreadSnapshot,
     build_thread_archive_metadata, loaded_skills_from_session_listing, messages_from_session_listing,

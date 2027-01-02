@@ -127,32 +127,25 @@ pub mod error_messages;
 pub(crate) mod rate_limit_config;
 pub mod request_user_input;
 
-pub mod autonomous_executor;
 pub mod cache;
 pub(crate) mod code_search;
 pub use code_search::normalised_identity as normalised_code_search_identity;
 pub use code_search::normalised_loop_identity as normalised_code_search_loop_identity;
 pub use code_search::normalised_path as normalised_code_search_path;
 pub use code_search::scope_contains_mutated_path as code_search_scope_contains_mutated_path;
-pub mod command;
 pub mod command_args;
-pub mod command_cache;
 pub mod command_policy;
-pub mod command_resolver;
 pub mod continuation;
 pub mod edited_file_monitor;
 pub mod editing;
-pub mod error_helpers;
+pub(crate) mod error_helpers;
 pub mod exec_read_target;
 pub mod exec_session;
 pub mod exec_session_id;
-pub mod execution_context;
-pub mod execution_tracker;
 pub mod file_ops;
 pub mod file_search_bridge;
 pub mod file_tracker;
 mod grep_backend;
-pub mod grep_cache;
 pub mod grep_file;
 pub mod handlers;
 pub mod invocation;
@@ -160,178 +153,65 @@ pub mod mcp;
 pub mod names;
 pub mod native_memory;
 pub(crate) mod output_limits;
-pub use output_limits::{AVAILABLE_FIELDS_KEY, OUTPUT_FIELDS_APPLIED_KEY, projected_tool_result_for_args};
-pub mod path_env;
-pub mod plugins;
+pub use output_limits::{OUTPUT_FIELDS_APPLIED_KEY, projected_tool_result_for_args};
+pub(crate) mod path_env;
 pub mod pty;
-pub mod read_limits;
+pub(crate) mod read_limits;
 pub mod resilience;
 
 pub use resilience::rate_limiter;
-pub mod outline_search;
+pub(crate) mod outline_search;
 pub mod registry;
-pub mod result;
 pub mod result_cache;
-pub mod result_metadata;
 pub mod safety_gateway;
 pub(crate) mod search_runtime;
-pub mod shell;
-pub mod shell_snapshot;
+pub(crate) mod shell;
 pub mod skills;
-pub mod summarizers;
-pub mod tool_effectiveness;
 pub mod tool_intent;
 pub mod traits;
 pub mod types;
 pub mod validation;
-pub mod validation_cache;
 pub mod web_fetch;
 pub mod web_search;
 
 // Production-grade improvements modules
-pub use resilience::adaptive_rate_limiter;
-pub mod async_middleware;
-pub mod cached_executor;
-pub mod lru_cache;
-pub mod pattern_detection;
-pub mod registry_adapters;
-pub mod tool_middleware;
-pub mod workflow_optimizer;
 pub use resilience::circuit_breaker;
 pub mod health;
-pub mod improvement_algorithms;
-pub mod improvements_config;
-pub mod improvements_errors;
-pub mod improvements_registry_ext;
 pub mod output_spooler;
-pub mod pattern_engine;
 pub mod recovery_guidance;
 pub mod request_response;
 pub mod result_facts;
 pub mod spool_reference;
-pub mod unified_error;
-pub mod untrusted_data;
 
 // Re-export main types and traits for backward compatibility
-pub use autonomous_executor::{AutonomousExecutor, AutonomousPolicy};
 pub use cache::FileCache;
-pub use command_cache::PermissionCache;
-pub use command_resolver::CommandResolver;
 pub use editing::{Patch, PatchError, PatchLine, PatchOperation};
 pub use exec_read_target::{
     ExecReadTarget, ExecSegmentRead, parse_exec_read_target, parse_exec_read_targets, parse_shell_segment_reads,
 };
 pub use exec_session_id::ExecSessionId;
-pub use execution_context::{ToolExecutionContext, ToolExecutionRecord, ToolPattern};
-pub use execution_tracker::{ExecutionRecord, ExecutionStats, ExecutionStatus, ExecutionTracker};
 pub use grep_file::GrepSearchManager;
-pub use invocation::{InvocationBuilder, ToolInvocation as UnifiedToolInvocation, ToolInvocationId};
+pub use invocation::ToolInvocationId;
 pub use search_runtime::{
     SearchToolBundleStatus, SearchToolReadiness, dominant_workspace_language, search_tool_bundle_status,
 };
 
-pub use plugins::{PluginHandle, PluginId, PluginManifest, PluginRuntime};
 pub use pty::{PtyCommandRequest, PtyCommandResult, PtyManager};
 pub use registry::{
-    ApprovalPattern, ApprovalRecorder, CgpRuntimeMode, JustificationExtractor, JustificationManager, RiskLevel,
-    ToolJustification, ToolRegistration, ToolRegistry, ToolRiskContext, ToolRiskScorer, ToolSource, WorkspaceTrust,
-    native_cgp_tool_factory, wrap_registered_native_tool,
+    ApprovalPattern, ApprovalRecorder, JustificationManager, RiskLevel, ToolRegistration, ToolRegistry,
 };
-pub use request_response::{ToolCallRequest, ToolCallResponse};
-pub use result::{TokenCounts, ToolMetadata, ToolMetadataBuilder, ToolResult as SplitToolResult};
 pub use result_cache::{ToolCacheKey, ToolResultCache};
-pub use result_metadata::{EnhancedToolResult, ResultCompleteness, ResultMetadata, ResultScorer, ScorerRegistry};
-pub use safety_gateway::{
-    SafetyCheckResult, SafetyContext, SafetyDecision, SafetyError, SafetyGateway, SafetyGatewayConfig, SafetyTrustLevel,
-};
-pub use shell_snapshot::{
-    FileFingerprint, ShellKind, ShellSnapshot, ShellSnapshotManager, SnapshotStats, apply_snapshot_env,
-    global_snapshot_manager,
-};
-pub use tool_effectiveness::{
-    AdaptiveToolSelector, ToolEffectiveness, ToolEffectivenessTracker, ToolFailureMode, ToolSelectionContext,
-    ToolSelector,
-};
-pub use traits::{Tool, ToolExecutor};
+pub use safety_gateway::{RateLimitExceeded, RateWindow, SafetyDecision, SafetyDenial, SafetyGateway};
+pub use strsim::jaro_winkler;
+pub use traits::Tool;
 pub use types::*;
-pub use unified_error::{
-    DebugContext as UnifiedToolDebugContext, ErrorSeverity as UnifiedErrorSeverity, UnifiedErrorKind, UnifiedToolError,
-};
 pub use web_fetch::WebFetchTool;
 pub use web_search::WebSearchTool;
 
 // Dynamic context discovery
-pub use output_spooler::{SpoolResult, SpoolState, SpooledOutputReference, SpoolerConfig, ToolOutputSpooler};
+pub use output_spooler::{SpoolState, SpooledOutputReference, SpoolerConfig, ToolOutputSpooler};
 
 // Production-grade improvements re-exports
-pub use async_middleware::{
-    AsyncCachingMiddleware, AsyncLoggingMiddleware, AsyncMiddleware, AsyncMiddlewareChain, AsyncRetryMiddleware,
-    MiddlewareToolResult, ToolRequest as MiddlewareToolRequest,
-};
-pub use cached_executor::{CachedToolExecutor, ExecutorStats};
-pub use handlers::{
-    // Apply patch handler
-    // Orchestrator and sandboxing
-    // Core handler traits and types
-    ApprovalPolicy,
-    AskForApproval,
-    // Turn diff tracker with Agent Trace support
-    ChangeAttribution,
-    CommandSpec,
-    ConfiguredToolSpec,
-    ContentItem,
-    DiffTracker,
-    ExecApprovalRequirement,
-    // Event emission
-    ExecEnv,
-    ExecPolicyAmendment,
-    ExecToolCallOutput,
-    FileChange,
-    FileChangeKind,
-    FreeformTool,
-    FreeformToolFormat,
-    JsonSchema as ToolJsonSchema,
-    McpToolResult,
-    RejectConfig,
-    ResponsesApiTool,
-    SandboxConfig,
-    SandboxManager,
-    SandboxPermissions,
-    SandboxPolicy,
-    SandboxTransformError,
-    SandboxablePreference,
-    SharedTurnDiffTracker,
-    ShellEnvironmentPolicy,
-    ShellToolCallParams,
-    ToolCallError,
-    ToolError,
-    ToolHandler,
-    ToolInvocation,
-    ToolKind,
-    ToolOutput,
-    ToolPayload,
-    ToolSession,
-    ToolSpec,
-    TurnContext,
-    TurnDiffTracker,
-    default_exec_approval_requirement,
-    new_shared_tracker,
-};
-pub use improvement_algorithms::{
-    MLScoreComponents, PatternState, TimeDecayedScore, ToolCallRecord, detect_pattern, jaro_winkler_similarity,
-};
-pub use improvements_config::{
-    CacheConfig, ContextConfig, FallbackConfig, ImprovementsConfig, PatternConfig, SimilarityConfig, TimeDecayConfig,
-};
-pub use improvements_errors::{
-    ErrorKind, EventType, ImprovementError, ImprovementEvent, ImprovementSeverity,
-    ImprovementSeverity as ErrorSeverity, ObservabilityContext, ObservabilitySink,
-};
-pub use improvements_registry_ext::{ToolMetrics, ToolRegistryImprovement};
-pub use lru_cache::{CacheObserver, CacheStats, LruCache};
-pub use pattern_detection::{DetectedPattern, PatternDetector};
-pub use tool_middleware::{Middleware, MiddlewareChain};
-pub use vtcode_utility_tool_specs::parse_tool_input_schema;
-pub use workflow_optimizer::{Optimization, OptimizationType, WorkflowOptimizer};
+pub use handlers::ToolCallError;
 
 pub mod source_inspection;

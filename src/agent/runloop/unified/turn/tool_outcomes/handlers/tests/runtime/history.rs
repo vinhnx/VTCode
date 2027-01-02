@@ -13,7 +13,7 @@ async fn cached_heading_inspection_adopted_as_required_check_executes_fresh() {
         let args = json!({"cmd":command});
         let mut tracker = LoopTracker::new();
         let mut modified = BTreeSet::new();
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         for (id, required, contents, exit_code) in [
             ("prime", false, "# Cached heading\n", 0),
             ("required", true, required_contents, required_exit),
@@ -70,7 +70,7 @@ async fn repeated_read_only_guard_dedups_plan_file_in_planning_mode() {
     let plan_content = "# Plan\n\n1. Fix planning-mode clarity\n2. Throttle memory envelopes\n";
     std::fs::write(&plan_path, plan_content).expect("write plan file");
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.tool_registry.enable_planning();
 
     let args = json!({
@@ -178,7 +178,7 @@ async fn tracker_repeated_lists_observe_current_progress_without_replay() {
     for case in &calls {
         cache_tool_permission(&mut backing, tool_names::TASK_TRACKER, &case.args, PermissionGrant::Permanent).await;
     }
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
     let mut outcome_ctx = ToolOutcomeContext {
@@ -217,7 +217,7 @@ async fn tracker_repeated_update_targets_replaced_checklist_instead_of_old_histo
     for args in [&old_create, &finish_second, &new_create] {
         cache_tool_permission(&mut backing, tool_names::TASK_TRACKER, args, PermissionGrant::Permanent).await;
     }
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
     let mut outcome_ctx = ToolOutcomeContext {
@@ -257,7 +257,7 @@ async fn repeated_registry_results_keep_new_inspections_visible() {
             .collect::<Vec<_>>();
         let mut tracker = LoopTracker::new();
         let mut modified = BTreeSet::new();
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut outcome_ctx = ToolOutcomeContext {
             ctx: &mut ctx,
             repeated_tool_attempts: &mut tracker,
@@ -293,7 +293,7 @@ async fn repeated_registry_results_keep_new_inspections_visible() {
 async fn spool_page_remains_visible_after_large_results() {
     use crate::agent::runloop::unified::turn::tool_outcomes::handlers::guards::spool_guard::enforce_spool_chunk_read_guard;
     let mut backing = TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.push_tool_response("large", Some(tool_names::EXEC_COMMAND), "x".repeat(100_000));
     let passed = enforce_spool_chunk_read_guard(
         &mut ctx,

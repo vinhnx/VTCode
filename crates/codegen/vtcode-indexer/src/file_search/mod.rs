@@ -41,13 +41,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use rayon::prelude::*;
 use vtcode_commons::StringId;
 
-mod cache;
 mod types;
 
-pub use cache::FileIndexCache;
 pub use types::{FileMatch, FileSearchConfig, FileSearchResults, MatchType};
 
 /// Pre-computed file index for instant queries.
@@ -72,14 +69,13 @@ fn build_parallel_walker(
     exclude: &[String],
     threads: usize,
     respect_gitignore: bool,
-    follow_links: bool,
 ) -> anyhow::Result<ignore::WalkParallel> {
     let mut walk_builder = ignore::WalkBuilder::new(search_directory);
     vtcode_commons::walk::apply_defaults(&mut walk_builder);
 
     // File-search-specific overrides
     walk_builder.threads(threads);
-    walk_builder.follow_links(follow_links);
+    walk_builder.follow_links(true);
     walk_builder.require_git(false); // Search works outside git repos
 
     if !respect_gitignore {
@@ -101,207 +97,6 @@ fn build_parallel_walker(
     }
 
     Ok(walk_builder.build_parallel())
-}
-
-impl FileIndex {
-    /// Build a file index by traversing the directory tree.
-    /// This is expensive but only done once.
-    fn build_from_directory(
-        search_directory: &Path,
-        exclude: &[String],
-        respect_gitignore: bool,
-        threads: usize,
-    ) -> anyhow::Result<Self> {
-        let walker = build_parallel_walker(search_directory, exclude, threads, respect_gitignore, true)?;
-
-        // Collect all files and directories
-        let worker_results = Arc::new(Mutex::new(Vec::new()));
-
-        walker.run(|| {
-            let search_dir = search_directory.to_path_buf();
-            let mut state = IndexWorkerGuard {
-                results: Arc::clone(&worker_results),
-                files: Vec::new(),
-                directories: Vec::new(),
-            };
-
-            Box::new(move |result| {
-                let entry = match result {
-                    Ok(e) => e,
-                    Err(_) => return ignore::WalkState::Continue,
-                };
-
-                // Make path relative to search directory
-                if let Some(rel_path) = entry.path().strip_prefix(&search_dir).ok().and_then(|p| p.to_str())
-                    && !rel_path.is_empty()
-                {
-                    if entry.file_type().is_some_and(|file_type| file_type.is_dir()) {
-                        state.directories.push(rel_path.to_string());
-                    } else {
-                        state.files.push(rel_path.to_string());
-                    }
-                }
-
-                ignore::WalkState::Continue
-            })
-        });
-
-        let worker_results = Arc::try_unwrap(worker_results)
-            .map_err(|results| {
-                anyhow::anyhow!("file index worker results still referenced: {}", Arc::strong_count(&results))
-            })?
-            .into_inner();
-        let (files, directories) =
-            worker_results
-                .into_iter()
-                .fold((Vec::new(), Vec::new()), |(mut files, mut directories), result| {
-                    files.extend(result.files);
-                    directories.extend(result.directories);
-                    (files, directories)
-                });
-
-        // Pre-size the interner arena and lookup tables from the collected
-        // paths so the build below does not repeatedly realloc and rehash.
-        let total_path_bytes: usize =
-            files.iter().map(String::len).sum::<usize>() + directories.iter().map(String::len).sum::<usize>();
-        let mut interner =
-            vtcode_commons::StringInterner::with_capacity(total_path_bytes, files.len() + directories.len());
-        let mut path_texts_by_id = Vec::with_capacity(files.len() + directories.len());
-        let interned_files: Vec<StringId> = files
-            .iter()
-            .map(|path| intern_path(path, &mut interner, &mut path_texts_by_id))
-            .collect();
-        let interned_dirs: Vec<StringId> = directories
-            .iter()
-            .map(|path| intern_path(path, &mut interner, &mut path_texts_by_id))
-            .collect();
-
-        Ok(Self {
-            files: interned_files,
-            directories: interned_dirs,
-            path_texts_by_id: Arc::new(path_texts_by_id),
-            interner,
-            last_built: std::time::Instant::now(),
-        })
-    }
-
-    /// Query the index for matching paths.
-    /// Much faster than re-traversing the filesystem.
-    fn query(
-        &self,
-        pattern_text: &str,
-        limit: usize,
-        match_type_filter: Option<MatchType>,
-    ) -> Vec<(u32, StringId, MatchType)> {
-        // `query` stays serial and declarative: the parallel scoring strategy
-        // is isolated behind `score_paths_top_k`, and the per-chunk top-K heaps
-        // are merged by the shared `merge_top_k` helper. This keeps the index
-        // query logic testable without a rayon runtime in the loop.
-        let mut heaps = Vec::new();
-
-        if match_type_filter.is_none_or(|t| t == MatchType::File) {
-            heaps.push(score_paths_top_k(
-                &self.files,
-                self.path_texts_by_id.as_slice(),
-                limit,
-                pattern_text,
-                MatchType::File,
-            ));
-        }
-
-        if match_type_filter.is_none_or(|t| t == MatchType::Directory) {
-            heaps.push(score_paths_top_k(
-                &self.directories,
-                self.path_texts_by_id.as_slice(),
-                limit,
-                pattern_text,
-                MatchType::Directory,
-            ));
-        }
-
-        merge_top_k(heaps, limit)
-            .into_sorted_vec()
-            .into_iter()
-            .map(|Reverse(item)| item)
-            .collect()
-    }
-}
-
-fn intern_path(
-    path: &str,
-    interner: &mut vtcode_commons::StringInterner,
-    path_texts_by_id: &mut Vec<Arc<str>>,
-) -> StringId {
-    let path_id = interner.intern(path);
-    let path_index = path_id.as_u32() as usize;
-    if path_index == path_texts_by_id.len() {
-        path_texts_by_id.push(Arc::from(path));
-    }
-    path_id
-}
-
-/// Score `paths` in parallel rayon chunks, returning the worker-merged top-K
-/// heap for `match_type`.
-///
-/// This is the single boundary for the parallel scoring strategy: each worker
-/// thread gets its own `BestMatchesList` (matcher + haystack buffer reused via
-/// `map_init`), keeps its own top-K heap, and the partial heaps are merged by
-/// `merge_top_k`. Callers must not depend on equal-score ordering.
-fn score_paths_top_k(
-    paths: &[StringId],
-    path_texts_by_id: &[Arc<str>],
-    limit: usize,
-    pattern_text: &str,
-    match_type: MatchType,
-) -> BinaryHeap<Reverse<(u32, StringId, MatchType)>> {
-    const CHUNK: usize = 1024;
-
-    // Serial fast path for small inputs: avoids the rayon thread-pool spawn
-    // overhead and keeps equal-score ordering deterministic.
-    if paths.len() <= CHUNK {
-        let mut list = BestMatchesList::new(limit, pattern_text);
-        for &path_id in paths {
-            if let Some(path) = path_texts_by_id.get(path_id.as_u32() as usize) {
-                list.record_match(path_id, path, match_type);
-            }
-        }
-        return list.matches;
-    }
-
-    let heaps: Vec<_> = paths
-        .par_chunks(CHUNK)
-        .map_init(
-            || BestMatchesList::new(limit, pattern_text),
-            |list, chunk| {
-                for &path_id in chunk {
-                    if let Some(path) = path_texts_by_id.get(path_id.as_u32() as usize) {
-                        list.record_match(path_id, path, match_type);
-                    }
-                }
-                std::mem::take(&mut list.matches)
-            },
-        )
-        .collect();
-
-    merge_top_k(heaps, limit)
-}
-
-/// Merge worker-local top-K heaps into a single top-K heap.
-///
-/// Because each input heap already holds only its own highest-scoring `limit`
-/// entries, the global top-K is a subset of their union; merging and re-keeping
-/// the top-K yields the correct global result.
-fn merge_top_k(
-    heaps: Vec<BinaryHeap<Reverse<(u32, StringId, MatchType)>>>,
-    limit: usize,
-) -> BinaryHeap<Reverse<(u32, StringId, MatchType)>> {
-    let mut merged = BinaryHeap::with_capacity(limit);
-    for heap in heaps {
-        for Reverse(item) in heap.into_vec() {
-            push_top_match(&mut merged, limit, item.0, item.1, item.2);
-        }
-    }
-    merged
 }
 
 // Make FileIndex cloneable
@@ -358,26 +153,6 @@ impl PartialOrd for OwnedMatchCandidate {
 struct SearchAggregation {
     matches: BinaryHeap<Reverse<OwnedMatchCandidate>>,
     total_match_count: usize,
-}
-
-struct IndexWorkerResult {
-    files: Vec<String>,
-    directories: Vec<String>,
-}
-
-struct IndexWorkerGuard {
-    results: Arc<Mutex<Vec<IndexWorkerResult>>>,
-    files: Vec<String>,
-    directories: Vec<String>,
-}
-
-impl Drop for IndexWorkerGuard {
-    fn drop(&mut self) {
-        self.results.lock().push(IndexWorkerResult {
-            files: std::mem::take(&mut self.files),
-            directories: std::mem::take(&mut self.directories),
-        });
-    }
 }
 
 struct SearchWorkerGuard {
@@ -438,17 +213,8 @@ impl BestMatchesList {
         self.matcher.fuzzy_match(haystack, needle).map(|score| score as u32)
     }
 
-    /// Record a matching path with an already-known [`StringId`].
-    fn record_match(&mut self, path_id: StringId, path: &str, match_type: MatchType) -> bool {
-        let Some(score) = self.score_path(path) else {
-            return false;
-        };
-        push_top_match(&mut self.matches, self.limit, score, path_id, match_type);
-        true
-    }
-
-    fn record_scored_match(&mut self, path_id: StringId, score: u32, match_type: MatchType) {
-        push_top_match(&mut self.matches, self.limit, score, path_id, match_type);
+    fn record_scored_match(&mut self, path_id: StringId, score: u32) {
+        push_top_match(&mut self.matches, self.limit, score, path_id);
     }
 
     fn record_owned_match(&mut self, path: &str, score: u32, match_type: MatchType) {
@@ -500,9 +266,8 @@ fn push_top_match(
     limit: usize,
     score: u32,
     path: StringId,
-    match_type: MatchType,
 ) -> bool {
-    let candidate = (score, path, match_type);
+    let candidate = (score, path, MatchType::File);
     if matches.len() < limit {
         matches.push(Reverse(candidate));
         return true;
@@ -521,63 +286,6 @@ fn push_top_match(
     true
 }
 
-/// Run fuzzy file search using a pre-computed file index.
-///
-/// This is much faster than `run()` for repeated queries on the same
-/// directory because it avoids re-traversing the filesystem.
-///
-/// # Arguments
-///
-/// * `config` - File search configuration
-/// * `index_cache` - Shared cache for the pre-computed file index
-///
-/// # Returns
-///
-/// FileSearchResults containing matched files and total match count.
-pub async fn run_with_index(
-    config: FileSearchConfig,
-    index_cache: &FileIndexCache,
-) -> anyhow::Result<FileSearchResults> {
-    let limit = config.limit.get();
-    let cancel_flag = &config.cancel_flag;
-    let compute_indices = config.compute_indices;
-
-    // Get or build the file index
-    let index = index_cache.get_or_build().await?;
-
-    // Check cancellation
-    if cancel_flag.load(Ordering::Relaxed) {
-        return Ok(FileSearchResults { matches: Vec::new(), total_match_count: 0 });
-    }
-
-    // Query the index off the async runtime thread to avoid stalling
-    // the tokio worker while rayon parallel-scoring runs.
-    let index_for_results = index.clone();
-    let matched_paths = tokio::task::spawn_blocking({
-        let pattern_text = config.pattern_text.clone();
-        move || Ok::<_, anyhow::Error>(index.query(&pattern_text, limit, None))
-    })
-    .await??;
-
-    let total_match_count = matched_paths.len();
-
-    // Build final results
-    let matches = matched_paths
-        .into_iter()
-        .filter_map(|(score, path_id, match_type)| {
-            let path = index_for_results.path_texts_by_id.get(path_id.as_u32() as usize)?.to_string();
-            Some(FileMatch {
-                score,
-                path,
-                match_type,
-                indices: if compute_indices { Some(Vec::new()) } else { None },
-            })
-        })
-        .collect();
-
-    Ok(FileSearchResults { matches, total_match_count })
-}
-
 /// Run fuzzy file search with parallel traversal.
 ///
 /// # Arguments
@@ -588,14 +296,14 @@ pub async fn run_with_index(
 ///
 /// FileSearchResults containing matched files and total match count.
 pub fn run(config: FileSearchConfig) -> anyhow::Result<FileSearchResults> {
-    run_with_policy(config, true, false)
+    run_with_policy(config)
 }
 
 /// Run a bounded fuzzy path search without following symbolic links.
 ///
 /// This focused route is intended for request-scoped code search. It traverses
 /// eligible paths in deterministic order and stops at the candidate cap. It
-/// deliberately avoids the persistent [`FileIndexCache`].
+/// deliberately keeps no persistent index.
 pub fn run_bounded_no_follow(config: FileSearchConfig) -> anyhow::Result<FileSearchResults> {
     run_bounded_no_follow_with_visit(config, |_| {})
 }
@@ -608,10 +316,7 @@ fn run_bounded_no_follow_with_visit(
     let search_directory = &config.search_directory;
     let mut walk_builder = ignore::WalkBuilder::new(search_directory);
     vtcode_commons::walk::apply_defaults(&mut walk_builder);
-    walk_builder
-        .follow_links(false)
-        .require_git(false)
-        .sort_by_file_path(|left, right| left.cmp(right));
+    walk_builder.follow_links(false).require_git(false).sort_by_file_path(Ord::cmp);
 
     if !config.respect_gitignore {
         walk_builder
@@ -637,10 +342,7 @@ fn run_bounded_no_follow_with_visit(
         if config.cancel_flag.load(Ordering::Relaxed) {
             break;
         }
-        let entry = match result {
-            Ok(entry) => entry,
-            Err(_) => continue,
-        };
+        let Ok(entry) = result else { continue };
         visit(entry.path());
         if !entry.file_type().is_some_and(|file_type| file_type.is_file()) {
             continue;
@@ -658,7 +360,7 @@ fn run_bounded_no_follow_with_visit(
             continue;
         };
         let path_id = interner.lock().intern(relative_path);
-        matches.record_scored_match(path_id, score, MatchType::File);
+        matches.record_scored_match(path_id, score);
         matching_count += 1;
         if matching_count >= limit {
             break;
@@ -689,11 +391,7 @@ fn run_bounded_no_follow_with_visit(
     })
 }
 
-fn run_with_policy(
-    config: FileSearchConfig,
-    follow_links: bool,
-    files_only: bool,
-) -> anyhow::Result<FileSearchResults> {
+fn run_with_policy(config: FileSearchConfig) -> anyhow::Result<FileSearchResults> {
     let limit = config.limit.get();
     let search_directory = &config.search_directory;
     let exclude = &config.exclude;
@@ -702,7 +400,7 @@ fn run_with_policy(
     let compute_indices = config.compute_indices;
     let respect_gitignore = config.respect_gitignore;
 
-    let walker = build_parallel_walker(search_directory, exclude, threads, respect_gitignore, follow_links)?;
+    let walker = build_parallel_walker(search_directory, exclude, threads, respect_gitignore)?;
 
     let worker_results = Arc::new(Mutex::new(SearchAggregation { matches: BinaryHeap::new(), total_match_count: 0 }));
     walker.run(|| {
@@ -719,9 +417,8 @@ fn run_with_policy(
                 return ignore::WalkState::Quit;
             }
 
-            let entry = match result {
-                Ok(e) => e,
-                Err(_) => return ignore::WalkState::Continue,
+            let Ok(entry) = result else {
+                return ignore::WalkState::Continue;
             };
 
             // Make path relative to search directory
@@ -740,10 +437,6 @@ fn run_with_policy(
             } else {
                 MatchType::File
             };
-
-            if files_only && match_type == MatchType::Directory {
-                return ignore::WalkState::Continue;
-            }
 
             // Try to add to results - no contention with other workers
             let Some(score) = state.best_list.score_path(path_to_match) else {

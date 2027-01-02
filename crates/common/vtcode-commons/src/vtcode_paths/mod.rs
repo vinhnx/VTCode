@@ -14,9 +14,8 @@ use crate::paths::validate_no_escaping_symlink_ancestors;
 
 #[path = "../vtcode_paths_migration.rs"]
 mod migration;
-pub use migration::{
-    LegacyMigrator, MigrationEntry, MigrationFailure, MigrationReport, MigrationSkip, MigrationSkipReason,
-};
+pub(crate) use migration::LegacyMigrator;
+pub use migration::{MigrationEntry, MigrationFailure, MigrationReport, MigrationSkip, MigrationSkipReason};
 
 const APP: &str = "vtcode";
 const MARKER: &str = "legacy-v1.complete";
@@ -32,6 +31,13 @@ struct NativeRoots {
     executable_dir: PathBuf,
 }
 
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "windows")),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "macOS and Windows look up system folders, which can fail"
+    )
+)]
 fn native_roots(
     #[cfg_attr(
         target_os = "windows",
@@ -102,11 +108,11 @@ pub struct VtCodePaths {
 
 impl VtCodePaths {
     /// Resolves paths from the process environment.
-    pub fn from_env() -> Result<Self> {
+    fn from_env() -> Result<Self> {
         Self::from_environment_os(&std::env::vars_os().collect())
     }
 
-    /// Alias for [`Self::from_env`], useful during startup resolution.
+    /// Alias for `Self::from_env`, useful during startup resolution.
     pub fn resolve() -> Result<Self> {
         Self::from_env()
     }
@@ -141,22 +147,21 @@ impl VtCodePaths {
                 validate_absolute("VTCODE_CONFIG", &path)?;
                 path
             }
-            None => xdg_app_dir(environment, "XDG_CONFIG_HOME", &native.config_dir)?,
+            None => xdg_app_dir(environment, "XDG_CONFIG_HOME", &native.config_dir),
         };
         let data_dir = match env_path(environment, "VTCODE_DATA") {
             Some(path) => {
                 validate_absolute("VTCODE_DATA", &path)?;
                 path
             }
-            None => xdg_app_dir(environment, "XDG_DATA_HOME", &native.data_dir)?,
+            None => xdg_app_dir(environment, "XDG_DATA_HOME", &native.data_dir),
         };
-        let state_dir = xdg_app_dir(environment, "XDG_STATE_HOME", &native.state_dir)?;
-        let cache_dir = xdg_app_dir(environment, "XDG_CACHE_HOME", &native.cache_dir)?;
+        let state_dir = xdg_app_dir(environment, "XDG_STATE_HOME", &native.state_dir);
+        let cache_dir = xdg_app_dir(environment, "XDG_CACHE_HOME", &native.cache_dir);
         let runtime_dir = match () {
             _ if is_xdg_platform() => match env_path(environment, "XDG_RUNTIME_DIR") {
                 Some(path) if path.is_absolute() => path.join(APP),
-                None => state_dir.join("runtime"),
-                Some(_) => state_dir.join("runtime"),
+                None | Some(_) => state_dir.join("runtime"),
             },
             _ => native.runtime_dir.unwrap_or_else(|| state_dir.join("runtime")),
         };
@@ -175,9 +180,9 @@ impl VtCodePaths {
             state_dir,
             cache_dir,
             runtime_dir,
-            executable_dir: executable_dir(environment, native.executable_dir)?,
-            system_config_dirs: system_config_dirs(environment)?,
-            system_data_dirs: system_data_dirs(environment)?,
+            executable_dir: executable_dir(environment, native.executable_dir),
+            system_config_dirs: system_dirs(environment, "XDG_CONFIG_DIRS", &["/etc/xdg"]),
+            system_data_dirs: system_dirs(environment, "XDG_DATA_DIRS", &["/usr/local/share", "/usr/share"]),
             legacy_home_dir,
         })
     }
@@ -291,24 +296,11 @@ impl VtCodePaths {
         self.state_dir.join("migration").join("legacy-v1.json")
     }
 
-    /// Creates the runtime directory with private permissions.
-    pub fn ensure_runtime_dir(&self) -> Result<&Path> {
-        ensure_private_dir(&self.runtime_dir).context("could not create VT Code runtime directory")?;
-        Ok(&self.runtime_dir)
-    }
-
     /// Creates the canonical user configuration directory when needed.
     /// Existing directories retain their permissions.
     pub fn ensure_config_dir(&self) -> Result<&Path> {
         ensure_user_dir(&self.config_dir).context("could not create VT Code configuration directory")?;
         Ok(&self.config_dir)
-    }
-
-    /// Creates the canonical user data directory when needed.
-    /// Existing directories retain their permissions.
-    pub fn ensure_data_dir(&self) -> Result<&Path> {
-        ensure_user_dir(&self.data_dir).context("could not create VT Code data directory")?;
-        Ok(&self.data_dir)
     }
 
     /// Creates the canonical user state directory when needed.
@@ -323,13 +315,6 @@ impl VtCodePaths {
     pub fn ensure_cache_dir(&self) -> Result<&Path> {
         ensure_user_dir(&self.cache_dir).context("could not create VT Code cache directory")?;
         Ok(&self.cache_dir)
-    }
-
-    /// Creates the managed executable directory when needed.
-    /// Existing directories retain their permissions.
-    pub fn ensure_executable_dir(&self) -> Result<&Path> {
-        ensure_user_dir(&self.executable_dir).context("could not create VT Code executable directory")?;
-        Ok(&self.executable_dir)
     }
 
     /// Creates an arbitrary user-owned directory without following symlinks.
@@ -391,7 +376,7 @@ impl VtCodePaths {
             .parent()
             .ok_or_else(|| anyhow!("private file {} has no parent", destination.display()))?;
         let stem = destination.file_name().unwrap_or_else(|| OsStr::new("file"));
-        let (temporary, mut file) = unique_private_file(parent, stem)?;
+        let (temporary, mut file) = unique_private_file(parent, stem, "tmp")?;
         let result: io::Result<()> = (|| {
             file.write_all(contents)?;
             file.sync_all()?;
@@ -424,7 +409,7 @@ impl VtCodePaths {
             .parent()
             .ok_or_else(|| anyhow!("private file {} has no parent", destination.display()))?;
         let stem = destination.file_name().unwrap_or_else(|| OsStr::new("file"));
-        let (temporary, mut file) = unique_private_file(parent, stem)?;
+        let (temporary, mut file) = unique_private_file(parent, stem, "tmp")?;
         let result: io::Result<bool> = (|| {
             file.write_all(contents)?;
             file.sync_all()?;
@@ -456,13 +441,6 @@ impl VtCodePaths {
         operation()
     }
 
-    /// Creates a user state child directory after validating its path.
-    pub fn ensure_state_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
-        let path = self.state_path(relative)?;
-        ensure_user_dir(&path).context("could not create VT Code state child directory")?;
-        Ok(path)
-    }
-
     /// Creates a user cache child directory after validating its path.
     pub fn ensure_cache_child_dir(&self, relative: impl AsRef<Path>) -> Result<PathBuf> {
         let path = self.cache_path(relative)?;
@@ -474,18 +452,6 @@ impl VtCodePaths {
     pub fn ensure_auth_dir(&self) -> Result<PathBuf> {
         let path = self.auth_dir();
         ensure_private_dir(&path).context("could not create VT Code authentication directory")?;
-        Ok(path)
-    }
-
-    /// Creates an empty, private auth file. The name must not contain a path.
-    pub fn create_auth_file(&self, name: impl AsRef<str>) -> Result<PathBuf> {
-        let name = name.as_ref();
-        if !is_safe_file_name(name) {
-            bail!("authentication file name '{name}' must be one normal path component");
-        }
-        let path = self.ensure_auth_dir()?.join(name);
-        let _file = create_private_new_file(&path)
-            .with_context(|| format!("could not create authentication file {}", path.display()))?;
         Ok(path)
     }
 
@@ -508,53 +474,40 @@ fn env_path(environment: &BTreeMap<OsString, OsString>, name: &str) -> Option<Pa
             }
         })
 }
-fn xdg_app_dir(environment: &BTreeMap<OsString, OsString>, name: &str, native: &Path) -> Result<PathBuf> {
+fn xdg_app_dir(environment: &BTreeMap<OsString, OsString>, name: &str, native: &Path) -> PathBuf {
     if is_xdg_platform()
         && let Some(path) = env_path(environment, name)
         && path.is_absolute()
     {
-        return Ok(path.join(APP));
+        return path.join(APP);
     }
-    Ok(native.to_path_buf())
+    native.to_path_buf()
 }
-fn executable_dir(environment: &BTreeMap<OsString, OsString>, native: PathBuf) -> Result<PathBuf> {
+fn executable_dir(environment: &BTreeMap<OsString, OsString>, native: PathBuf) -> PathBuf {
     if is_xdg_platform()
         && let Some(path) = env_path(environment, "XDG_BIN_HOME")
         && path.is_absolute()
     {
-        return Ok(path);
+        return path;
     }
-    Ok(native)
+    native
 }
-fn system_config_dirs(environment: &BTreeMap<OsString, OsString>) -> Result<Vec<PathBuf>> {
+/// The absolute directories listed in an XDG search variable, or `defaults`.
+fn system_dirs(environment: &BTreeMap<OsString, OsString>, variable: &str, defaults: &[&str]) -> Vec<PathBuf> {
     if !is_xdg_platform() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
-    let configured = environment.get(OsStr::new("XDG_CONFIG_DIRS")).map(OsString::as_os_str);
-    let mut paths = configured
+    let paths: Vec<PathBuf> = environment
+        .get(OsStr::new(variable))
         .into_iter()
         .flat_map(std::env::split_paths)
         .filter(|path| path.is_absolute())
-        .collect::<Vec<_>>();
+        .collect();
     if paths.is_empty() {
-        paths.push(PathBuf::from("/etc/xdg"));
+        defaults.iter().map(PathBuf::from).collect()
+    } else {
+        paths
     }
-    Ok(paths)
-}
-fn system_data_dirs(environment: &BTreeMap<OsString, OsString>) -> Result<Vec<PathBuf>> {
-    if !is_xdg_platform() {
-        return Ok(Vec::new());
-    }
-    let configured = environment.get(OsStr::new("XDG_DATA_DIRS")).map(OsString::as_os_str);
-    let mut paths = configured
-        .into_iter()
-        .flat_map(std::env::split_paths)
-        .filter(|path| path.is_absolute())
-        .collect::<Vec<_>>();
-    if paths.is_empty() {
-        paths.extend([PathBuf::from("/usr/local/share"), PathBuf::from("/usr/share")]);
-    }
-    Ok(paths)
 }
 fn validate_absolute(name: &str, path: &Path) -> Result<()> {
     if path.is_absolute() {
@@ -583,10 +536,6 @@ const fn is_xdg_platform() -> bool {
         target_os = "openbsd",
         target_os = "dragonfly"
     ))
-}
-fn is_safe_file_name(name: &str) -> bool {
-    let mut parts = Path::new(name).components();
-    matches!(parts.next(), Some(Component::Normal(_))) && parts.next().is_none()
 }
 fn ensure_private_dir(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
@@ -763,14 +712,15 @@ fn validate_file_destination(path: &Path) -> Result<()> {
     }
 }
 
-fn unique_private_file(parent: &Path, stem: &OsStr) -> Result<(PathBuf, File)> {
+/// Create a new private file beside the final one, named
+/// `.{stem}.{process}.{time}.{attempt}.{suffix}`.
+pub(crate) fn unique_private_file(parent: &Path, stem: &OsStr, suffix: &str) -> Result<(PathBuf, File)> {
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|duration| duration.as_nanos())
-        .unwrap_or_default();
+        .map_or_default(|duration| duration.as_nanos());
     let stem = stem.to_string_lossy();
     for attempt in 0..32u8 {
-        let temporary = parent.join(format!(".{stem}.{}.{}.{}.tmp", std::process::id(), timestamp, attempt));
+        let temporary = parent.join(format!(".{stem}.{}.{}.{}.{suffix}", std::process::id(), timestamp, attempt));
         match create_private_new_file(&temporary) {
             Ok(file) => return Ok((temporary, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,

@@ -7,10 +7,7 @@ fn paged_snapshot(prefix: &str, group: &str, count: usize) -> vtcode_desktop_pro
         settings: (0..count)
             .map(|index| config_page_setting(&format!("{prefix}.row_{index:03}"), json!(index), group))
             .collect(),
-        target_versions: Vec::new(),
-        omitted_sensitive: 0,
-        omitted_large: 0,
-        omitted_limit: 0,
+        ..Default::default()
     }
 }
 
@@ -233,10 +230,7 @@ fn catalog_cache_groups_filters_and_counts_in_catalog_order() {
             setting("a.first", Some("Alpha"), false),
             setting("c.ungrouped", None, true),
         ],
-        target_versions: Vec::new(),
-        omitted_sensitive: 0,
-        omitted_large: 0,
-        omitted_limit: 0,
+        ..Default::default()
     };
     let corpus = ConfigSearchCorpus::build(&snapshot, 7);
     let cache = build_config_catalog_cache(&snapshot, &corpus, "", 7);
@@ -269,10 +263,7 @@ fn search_corpus_tracks_epochs_and_matches_direct_filtering() {
             config_page_setting("agent.second", json!("two"), "Zulu"),
             config_page_setting("agent.third", json!("three"), "Alpha"),
         ],
-        target_versions: Vec::new(),
-        omitted_sensitive: 0,
-        omitted_large: 0,
-        omitted_limit: 0,
+        ..Default::default()
     };
     let corpus = ConfigSearchCorpus::build(&snapshot, 7);
     assert!(corpus.is_fresh(&snapshot, 7));

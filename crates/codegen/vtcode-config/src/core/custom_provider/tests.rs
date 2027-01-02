@@ -9,33 +9,12 @@ use super::{
 #[test]
 fn validate_accepts_lowercase_provider_name() {
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorp".to_string(),
         base_url: "https://llm.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
-        api_key_env: String::new(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
-        profiles: BTreeMap::new(),
+        ..Default::default()
     };
 
     assert!(config.validate().is_ok());
@@ -45,33 +24,12 @@ fn validate_accepts_lowercase_provider_name() {
 #[test]
 fn validate_rejects_invalid_provider_name() {
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "My Corp".to_string(),
         display_name: "My Corp".to_string(),
         base_url: "https://llm.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
-        api_key_env: String::new(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
-        profiles: BTreeMap::new(),
+        ..Default::default()
     };
 
     let err = config.validate().expect_err("invalid name should fail");
@@ -81,28 +39,10 @@ fn validate_rejects_invalid_provider_name() {
 #[test]
 fn validate_rejects_auth_and_api_key_env_together() {
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorp".to_string(),
         base_url: "https://llm.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
         api_key_env: "MYCORP_API_KEY".to_string(),
         auth: Some(CustomProviderCommandAuthConfig {
             command: "print-token".to_string(),
@@ -112,8 +52,7 @@ fn validate_rejects_auth_and_api_key_env_together() {
             refresh_interval_ms: default_auth_refresh_interval_ms(),
         }),
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
-        profiles: BTreeMap::new(),
+        ..Default::default()
     };
 
     let err = config.validate().expect_err("conflicting auth should fail");
@@ -123,29 +62,10 @@ fn validate_rejects_auth_and_api_key_env_together() {
 #[test]
 fn validate_accepts_command_auth_without_static_env_key() {
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorp".to_string(),
         base_url: "https://llm.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
-        api_key_env: String::new(),
         auth: Some(CustomProviderCommandAuthConfig {
             command: "print-token".to_string(),
             args: vec!["--json".to_string()],
@@ -154,8 +74,7 @@ fn validate_accepts_command_auth_without_static_env_key() {
             refresh_interval_ms: 60_000,
         }),
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
-        profiles: BTreeMap::new(),
+        ..Default::default()
     };
 
     assert!(config.validate().is_ok());
@@ -165,33 +84,14 @@ fn validate_accepts_command_auth_without_static_env_key() {
 #[test]
 fn validate_rejects_empty_model_entry_in_models_list() {
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorp".to_string(),
         base_url: "https://llm.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
         api_key_env: "MYCORP_API_KEY".to_string(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
         models: vec!["valid-model".to_string(), "   ".to_string()],
-        profiles: BTreeMap::new(),
+        ..Default::default()
     };
 
     let err = config.validate().expect_err("blank models entry should fail");
@@ -201,33 +101,13 @@ fn validate_rejects_empty_model_entry_in_models_list() {
 #[test]
 fn validate_rejects_zero_context_window() {
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorp".to_string(),
         base_url: "https://llm.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
         context_window: Some(0),
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
-        api_key_env: String::new(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
-        profiles: BTreeMap::new(),
+        ..Default::default()
     };
 
     let err = config.validate().expect_err("zero context window should fail");
@@ -240,56 +120,20 @@ fn validate_rejects_malformed_profile_key() {
     profiles.insert(
         " gpt-5-mini ".to_string(),
         CustomProviderProfileConfig {
-            temperature: None,
-            top_p: None,
-            top_k: None,
-            presence_penalty: None,
-            frequency_penalty: None,
-            max_tokens: None,
-            reasoning_effort: None,
             api_format: CustomProviderApiFormat::Auto,
             context_window: Some(128_000),
-            supports_tools: None,
-            supports_reasoning: None,
-            supports_reasoning_effort: None,
-            supports_vision: None,
-            supports_structured_output: None,
-            supports_parallel_tool_calls: None,
-            supports_context_caching: None,
-            supports_responses_compaction: None,
-            supports_prompt_cache_options: None,
-            supports_context_edits: None,
+            ..Default::default()
         },
     );
 
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorp".to_string(),
         base_url: "https://llm.example/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
-        api_key_env: String::new(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
         profiles,
+        ..Default::default()
     };
 
     let err = config.validate().expect_err("profile key with whitespace should fail");
@@ -299,30 +143,11 @@ fn validate_rejects_malformed_profile_key() {
 #[test]
 fn effective_models_uses_models_list_when_present() {
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "atlascloud".to_string(),
         display_name: "Atlas Cloud".to_string(),
         base_url: "https://api.atlascloud.ai/v1".to_string(),
         api_format: CustomProviderApiFormat::Auto,
-        context_window: None,
-        supports_tools: None,
-        supports_reasoning: None,
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
         api_key_env: "ATLASCLOUD_API_KEY".to_string(),
-        auth: None,
         model: "deepseek-ai/deepseek-flash".to_string(),
         models: vec![
             "deepseek-ai/deepseek-flash".to_string(),
@@ -334,7 +159,7 @@ fn effective_models_uses_models_list_when_present() {
             "zai-org/glm-5.2".to_string(),
             "minimaxai/minimax-m3".to_string(),
         ],
-        profiles: BTreeMap::new(),
+        ..Default::default()
     };
 
     assert_eq!(
@@ -355,13 +180,6 @@ fn effective_models_uses_models_list_when_present() {
 #[test]
 fn effective_models_falls_back_to_single_model_field() {
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         model: "gpt-5-mini".to_string(),
         ..CustomProviderConfig::default()
     };
@@ -375,36 +193,14 @@ fn resolved_profile_prefers_exact_model_key() {
     profiles.insert(
         "gpt-5-mini".to_string(),
         CustomProviderProfileConfig {
-            temperature: None,
-            top_p: None,
-            top_k: None,
-            presence_penalty: None,
-            frequency_penalty: None,
-            max_tokens: None,
-            reasoning_effort: None,
             api_format: CustomProviderApiFormat::OpenAIResponses,
             context_window: Some(128_000),
             supports_tools: Some(true),
-            supports_reasoning: None,
-            supports_reasoning_effort: None,
-            supports_vision: None,
-            supports_structured_output: None,
-            supports_parallel_tool_calls: None,
-            supports_context_caching: None,
-            supports_responses_compaction: None,
-            supports_prompt_cache_options: None,
-            supports_context_edits: None,
+            ..Default::default()
         },
     );
 
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorp".to_string(),
         base_url: "https://llm.example/v1".to_string(),
@@ -412,19 +208,9 @@ fn resolved_profile_prefers_exact_model_key() {
         context_window: Some(256_000),
         supports_tools: Some(true),
         supports_reasoning: Some(true),
-        supports_reasoning_effort: None,
-        supports_vision: None,
-        supports_structured_output: None,
-        supports_parallel_tool_calls: None,
-        supports_context_caching: None,
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
-        api_key_env: String::new(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
         profiles,
+        ..Default::default()
     };
 
     let resolved = config.resolved_profile("gpt-5-mini");
@@ -433,23 +219,9 @@ fn resolved_profile_prefers_exact_model_key() {
         ResolvedCustomProviderProfile {
             api_format: Some(CustomProviderApiFormat::OpenAIResponses),
             context_window: Some(128_000),
-            temperature: None,
-            top_p: None,
-            top_k: None,
-            presence_penalty: None,
-            frequency_penalty: None,
-            max_tokens: None,
-            reasoning_effort: None,
             supports_tools: Some(true),
             supports_reasoning: Some(true),
-            supports_reasoning_effort: None,
-            supports_vision: None,
-            supports_structured_output: None,
-            supports_parallel_tool_calls: None,
-            supports_context_caching: None,
-            supports_responses_compaction: None,
-            supports_prompt_cache_options: None,
-            supports_context_edits: None,
+            ..Default::default()
         }
     );
     assert!(config.profile("gpt-5").is_none());
@@ -461,36 +233,14 @@ fn sparse_inheritance_preserves_provider_defaults() {
     profiles.insert(
         "gpt-5-mini".to_string(),
         CustomProviderProfileConfig {
-            temperature: None,
-            top_p: None,
-            top_k: None,
-            presence_penalty: None,
-            frequency_penalty: None,
-            max_tokens: None,
-            reasoning_effort: None,
             api_format: CustomProviderApiFormat::Auto,
-            context_window: None,
             supports_tools: Some(false),
-            supports_reasoning: None,
             supports_reasoning_effort: Some(true),
-            supports_vision: None,
-            supports_structured_output: None,
-            supports_parallel_tool_calls: None,
-            supports_context_caching: None,
-            supports_responses_compaction: None,
-            supports_prompt_cache_options: None,
-            supports_context_edits: None,
+            ..Default::default()
         },
     );
 
     let config = CustomProviderConfig {
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         name: "mycorp".to_string(),
         display_name: "MyCorp".to_string(),
         base_url: "https://llm.example/v1".to_string(),
@@ -498,19 +248,12 @@ fn sparse_inheritance_preserves_provider_defaults() {
         context_window: Some(256_000),
         supports_tools: Some(true),
         supports_reasoning: Some(false),
-        supports_reasoning_effort: None,
         supports_vision: Some(true),
-        supports_structured_output: None,
         supports_parallel_tool_calls: Some(true),
         supports_context_caching: Some(false),
-        supports_responses_compaction: None,
-        supports_prompt_cache_options: None,
-        supports_context_edits: None,
-        api_key_env: String::new(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
-        models: Vec::new(),
         profiles,
+        ..Default::default()
     };
 
     let resolved = config.resolved_profile("gpt-5-mini");

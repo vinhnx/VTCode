@@ -89,7 +89,7 @@ async fn handle_success_common(
         ctx.renderer.flush_compact_command_group();
         ctx.renderer.end_session_poll_run();
         ctx.renderer.line(MessageStyle::Response, text)?;
-    } else if is_task_tracker_tool(name) && ctx.renderer.supports_inline_ui() {
+    } else if is_task_tracker_tool(name) {
         ctx.renderer.flush_compact_command_group();
         // Tracker blocks render outside the summary path: end the run here.
         ctx.renderer.end_session_poll_run();
@@ -173,12 +173,12 @@ fn handle_non_success_common(
 
     // PTY tools render the "• Ran ..." header in their live inline block in
     // every display mode, so a second transcript summary would duplicate it.
-    let has_live_pty_preview = ctx.renderer.supports_inline_ui() && is_run_pty_tool(name, args_val);
+    let has_live_pty_preview = is_run_pty_tool(name, args_val);
 
     match status {
         ToolExecutionStatus::Failure { error } | ToolExecutionStatus::Timeout { error } => {
             let user_message = error.user_message();
-            let viewer_id = if ctx.renderer.supports_inline_ui() && is_command_output_call(name, args_val) {
+            let viewer_id = if is_command_output_call(name, args_val) {
                 Some(ctx.handle.record_tool_output(vec![
                     command_output_header(name, args_val, ctx.workspace_root),
                     format!(
@@ -219,7 +219,7 @@ fn handle_non_success_common(
             )?;
         }
         ToolExecutionStatus::Cancelled => {
-            let viewer_id = if ctx.renderer.supports_inline_ui() && is_command_output_call(name, args_val) {
+            let viewer_id = if is_command_output_call(name, args_val) {
                 Some(ctx.handle.record_tool_output(vec![
                     command_output_header(name, args_val, ctx.workspace_root),
                     "    warning: tool execution cancelled".to_string(),
@@ -310,7 +310,7 @@ pub(crate) async fn handle_pipeline_output(
     Ok((modified, stdout))
 }
 
-pub(crate) async fn handle_pipeline_output_full(
+async fn handle_pipeline_output_full(
     ctx: &mut RunLoopContext<'_>,
     name: &str,
     args_val: &serde_json::Value,
@@ -321,7 +321,7 @@ pub(crate) async fn handle_pipeline_output_full(
     // Use it here even on the Copilot path, whose lightweight run-loop
     // context intentionally does not carry an auto-permission context.
     let workspace_root = Some(ctx.tool_registry.workspace_root().as_path());
-    let live_stream = ctx.renderer.supports_inline_ui() && streams_pty_output(name, args_val);
+    let live_stream = streams_pty_output(name, args_val);
     ctx.renderer.set_live_stream_active(live_stream);
     let mut output_ctx = OutcomeContext {
         session_stats: ctx.session_stats,
@@ -337,15 +337,15 @@ pub(crate) async fn handle_pipeline_output_full(
     Ok(state.into_full_tuple())
 }
 
-// Adapter for TurnLoopContext (to avoid duplication when handling tool output in the turn loop)
+/// Render a tool outcome and keep the prompt context in step with what it touched.
 pub(crate) async fn handle_pipeline_output_from_turn_ctx(
-    ctx: &mut crate::agent::runloop::unified::turn::TurnLoopContext<'_>,
+    ctx: &mut crate::agent::runloop::unified::turn::context::TurnContext<'_>,
     name: &str,
     args_val: &serde_json::Value,
     outcome: &ToolPipelineOutcome,
-    vt_config: Option<&VTCodeConfig>,
 ) -> Result<(Vec<PathBuf>, Option<String>)> {
     let mut run_ctx = ctx.as_run_loop_context();
+    let vt_config = run_ctx.auto_permission.as_ref().and_then(|auto| auto.vt_cfg);
     // `handle_pipeline_output_full` already records touched files into
     // `session_stats` via `handle_success_common` (same underlying stats
     // object); do not record a second time here. Modified files remain the

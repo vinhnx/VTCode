@@ -1,7 +1,6 @@
 use serde_json::{Map, Value};
 
 use crate::agent::runloop::text_tools::parse_args::parse_scalar_value;
-use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, TextualToolParser};
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
 pub(super) fn parse_yaml_tool_call(text: &str) -> Option<(String, Value)> {
@@ -17,7 +16,7 @@ pub(super) fn parse_yaml_tool_call(text: &str) -> Option<(String, Value)> {
 }
 
 fn parse_yaml_tool_block(block: &str) -> Option<(String, Value)> {
-    let mut lines = block.lines().map(|line| line.trim_end()).peekable();
+    let mut lines = block.lines().map(str::trim_end).peekable();
     let mut name = None;
     const LANGUAGE_HINTS: &[&str] = &[
         "rust",
@@ -129,28 +128,5 @@ fn parse_yaml_tool_block(block: &str) -> Option<(String, Value)> {
         None
     } else {
         Some((name, Value::Object(object)))
-    }
-}
-
-/// Parser for YAML-style tool calls.
-pub(crate) struct YamlToolParser;
-
-impl TextualToolParser for YamlToolParser {
-    fn name(&self) -> &'static str {
-        "yaml"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        match parse_yaml_tool_call(text) {
-            Some((name, args)) => ParseResult::Success(ParsedToolCall { name, args }),
-            None => {
-                tracing::debug!(
-                    parser = "yaml",
-                    reason = "no matching YAML tool call pattern",
-                    "Rejected textual tool call"
-                );
-                ParseResult::Reject("no matching YAML tool call pattern")
-            }
-        }
     }
 }

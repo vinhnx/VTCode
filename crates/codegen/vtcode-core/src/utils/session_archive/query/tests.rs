@@ -1,6 +1,6 @@
 use super::{
-    delete_session_archive, find_session_by_id_or_name, list_recent_session_summaries_in_workspace,
-    list_recent_sessions, list_recent_sessions_in_workspace, resolve_sessions_dir_for_archive_writes,
+    delete_session_archive, list_recent_session_summaries_in_workspace, list_recent_sessions,
+    list_recent_sessions_in_workspace, resolve_sessions_dir_for_archive_writes,
 };
 use crate::llm::provider::MessageRole;
 use crate::utils::session_archive::{
@@ -244,42 +244,6 @@ async fn workspace_listing_matches_non_normalized_query_paths() {
         .await
         .expect("list other workspace");
     assert!(foreign.is_empty());
-
-    clear_sessions_dir_override_for_tests();
-}
-
-#[tokio::test]
-#[serial_test::serial(session_dir_override)]
-async fn find_session_by_id_or_name_exact_substring_and_missing() {
-    let sessions_dir = TempDir::new().expect("sessions directory");
-    override_sessions_dir_for_tests(sessions_dir.path());
-    let workspace = sessions_dir.path().join("workspace");
-    let now = Utc::now();
-    write_snapshot(
-        &sessions_dir,
-        "session-alpha-old.json",
-        &seed_snapshot(&workspace, now - chrono::Duration::seconds(30), "old alpha"),
-    );
-    write_snapshot(
-        &sessions_dir,
-        "session-alpha-new.json",
-        &seed_snapshot(&workspace, now - chrono::Duration::seconds(5), "new alpha"),
-    );
-    write_snapshot(
-        &sessions_dir,
-        "session-beta.json",
-        &seed_snapshot(&workspace, now - chrono::Duration::seconds(10), "beta"),
-    );
-
-    let exact = find_session_by_id_or_name("session-beta").await.expect("exact match");
-    assert_eq!(exact.path.file_stem().unwrap().to_str().unwrap(), "session-beta");
-
-    // Substring search is case-insensitive and prefers the newest match.
-    let substring = find_session_by_id_or_name("ALPHA").await.expect("substring match");
-    assert_eq!(substring.path.file_stem().unwrap().to_str().unwrap(), "session-alpha-new");
-    assert!(!substring.snapshot.messages.is_empty(), "winner must be fully parsed");
-
-    assert!(find_session_by_id_or_name("no-such-session-xyz").await.is_err());
 
     clear_sessions_dir_override_for_tests();
 }

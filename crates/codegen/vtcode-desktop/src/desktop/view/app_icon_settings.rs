@@ -85,7 +85,7 @@ impl DesktopView {
                         div()
                             .text_xs()
                             .truncate()
-                            .when(active, |label| label.font_semibold())
+                            .when(active, |item| item.font_semibold())
                             .child(label),
                     ),
             )

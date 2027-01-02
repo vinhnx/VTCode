@@ -7,7 +7,7 @@ use crate::tui::core_tui::types::ContentPart;
 
 #[test]
 fn multi_line_paste_collapses_to_one_line_summary() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let pasted = "first line\nsecond line\nthird line";
     session.insert_paste_text(pasted);
 
@@ -27,7 +27,7 @@ fn multi_line_paste_collapses_to_one_line_summary() {
 
 #[test]
 fn single_line_paste_stays_inline() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.insert_paste_text("one line only");
 
     assert!(!session.input_compact_mode);
@@ -39,7 +39,7 @@ fn single_line_paste_stays_inline() {
 
 #[test]
 fn single_line_paste_with_trailing_newline_stays_inline() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     // Terminal copies usually append a newline. That trailing newline must not
     // turn a one-line copy into a "2 lines" summary.
     session.insert_paste_text("one line only\n");
@@ -53,7 +53,7 @@ fn single_line_paste_with_trailing_newline_stays_inline() {
 
 #[test]
 fn composer_grows_when_typing_newlines_after_condensed_paste() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.insert_paste_text("first line\nsecond line\nthird line");
     assert_eq!(session.desired_input_lines(VIEW_WIDTH), 1);
 
@@ -68,7 +68,7 @@ fn composer_grows_when_typing_newlines_after_condensed_paste() {
 
 #[test]
 fn typed_text_after_condensed_paste_stays_visible_and_grows_composer() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.insert_paste_text("first line\nsecond line");
     let typed = "x".repeat(200);
     for ch in typed.chars() {
@@ -94,7 +94,7 @@ fn typed_text_after_condensed_paste_stays_visible_and_grows_composer() {
 
 #[test]
 fn typed_lines_before_condensed_paste_stay_visible() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("typed one\ntyped two\n".to_string());
     session.insert_paste_text("pasted one\npasted two");
 
@@ -110,7 +110,7 @@ fn typed_lines_before_condensed_paste_stay_visible() {
 
 #[test]
 fn long_single_line_paste_collapses_to_summary() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let pasted = "a".repeat(ui::INLINE_INPUT_COMPACT_CHAR_THRESHOLD + 100);
     session.insert_paste_text(&pasted);
     assert!(session.input_manager.compact_paste_range().is_some());
@@ -126,7 +126,7 @@ fn long_single_line_paste_collapses_to_summary() {
 
 #[test]
 fn long_typed_content_collapses_without_paste_range() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let typed = "b".repeat(ui::INLINE_INPUT_COMPACT_CHAR_THRESHOLD + 50);
     session.set_input(typed.clone());
     assert!(session.input_manager.compact_paste_range().is_none());
@@ -141,7 +141,7 @@ fn long_typed_content_collapses_without_paste_range() {
 
 #[test]
 fn short_input_does_not_collapse() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("hello world".to_string());
     assert!(session.input_compact_placeholder().is_none());
 
@@ -153,7 +153,7 @@ fn short_input_does_not_collapse() {
 
 #[test]
 fn many_images_collapse_to_summary_with_counts() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let content = "[Image #1][Image #2][Image #3] describe them".to_string();
     session.set_input(content.clone());
     session.input_manager.set_attachments(vec![
@@ -178,7 +178,7 @@ fn many_images_collapse_to_summary_with_counts() {
 
 #[test]
 fn many_file_tokens_collapse_to_summary_with_counts() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let content = "@src/a.rs @src/b.rs @src/c.rs @src/d.rs @src/e.rs @src/f.rs".to_string();
     session.set_input(content.clone());
 
@@ -195,14 +195,14 @@ fn many_file_tokens_collapse_to_summary_with_counts() {
 
 #[test]
 fn few_file_tokens_do_not_collapse() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input("check @src/main.rs please".to_string());
     assert!(session.input_compact_placeholder().is_none());
 }
 
 #[test]
 fn large_char_paste_sets_compact_range_and_backspace_clears_atomically() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let pasted = "x".repeat(ui::INLINE_INPUT_COMPACT_CHAR_THRESHOLD + 10);
     session.insert_paste_text(&pasted);
     assert!(session.input_manager.compact_paste_range().is_some());
@@ -213,7 +213,7 @@ fn large_char_paste_sets_compact_range_and_backspace_clears_atomically() {
 
 #[test]
 fn large_input_summary_shows_head_and_tail() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let head = "HEAD-".repeat(40);
     let tail = "TAIL-".repeat(40);
     let middle = "m".repeat(ui::INLINE_INPUT_COMPACT_CHAR_THRESHOLD);
@@ -232,7 +232,7 @@ fn large_input_summary_shows_head_and_tail() {
 #[test]
 fn collapse_threshold_boundaries_are_asymmetric_per_dimension() {
     // Lines: 9 short lines stay expanded, 10 collapse.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let nine = (0..9).map(|i| format!("l{i}")).collect::<Vec<_>>().join("\n");
     session.set_input(nine);
     assert!(session.input_compact_placeholder().is_none());
@@ -261,7 +261,7 @@ fn collapse_threshold_boundaries_are_asymmetric_per_dimension() {
 
 #[test]
 fn multibyte_flood_collapses_without_panicking() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let flooded = "😀".repeat(ui::INLINE_INPUT_COMPACT_CHAR_THRESHOLD + 10);
     session.set_input(flooded.clone());
     assert!(session.input_compact_placeholder().is_some());
@@ -273,7 +273,7 @@ fn multibyte_flood_collapses_without_panicking() {
     assert!(rendered.len() < flooded.len(), "rendered should be bounded");
 
     // Paste path with multibyte content must track byte ranges without panicking.
-    let mut pasted_session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut pasted_session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     pasted_session.insert_paste_text(&flooded);
     assert!(pasted_session.input_manager.compact_paste_range().is_some());
     assert_eq!(pasted_session.input_manager.content(), flooded);
@@ -284,7 +284,7 @@ fn typed_context_before_condensed_paste_is_bounded_by_flood_gate() {
     let pasted = (0..11).map(|i| format!("paste-{i}")).collect::<Vec<_>>().join("\n");
 
     // Below the flood gate the typed prefix stays in the layout.
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.set_input(format!("{}NEAR", "A".repeat(500)));
     session.insert_paste_text(&pasted);
 
@@ -294,7 +294,7 @@ fn typed_context_before_condensed_paste_is_bounded_by_flood_gate() {
     assert!(rendered.matches('A').count() >= 500, "typed prefix must stay visible: {rendered}");
 
     // A flood-sized prefix falls back to the bounded snippet preview.
-    let mut flooded = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut flooded = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     flooded.set_input(format!("{}NEAR", "A".repeat(5000)));
     flooded.insert_paste_text(&pasted);
 
@@ -306,7 +306,7 @@ fn typed_context_before_condensed_paste_is_bounded_by_flood_gate() {
 
 #[test]
 fn paste_into_typed_flood_condenses_instead_of_expanding() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let typed = "A".repeat(ui::INLINE_INPUT_COMPACT_CHAR_THRESHOLD + 100);
     session.set_input(typed);
     // A typed flood is compact without a tracked paste block; the first paste
@@ -324,7 +324,7 @@ fn paste_into_typed_flood_condenses_instead_of_expanding() {
 
 #[test]
 fn second_paste_expands_to_full_content() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let first = (0..11).map(|i| format!("paste-{i}")).collect::<Vec<_>>().join("\n");
     session.insert_paste_text(&first);
     assert!(session.input_compact_mode);
@@ -347,7 +347,7 @@ fn second_paste_expands_to_full_content() {
 
 #[test]
 fn third_paste_collapses_again() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let first = (0..11).map(|i| format!("paste-{i}")).collect::<Vec<_>>().join("\n");
     session.insert_paste_text(&first);
     session.insert_paste_text("more");
@@ -363,7 +363,7 @@ fn third_paste_collapses_again() {
 
 #[test]
 fn backspace_in_expanded_view_deletes_single_char() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let pasted = (0..11).map(|i| format!("paste-{i}")).collect::<Vec<_>>().join("\n");
     session.insert_paste_text(&pasted);
     assert!(session.input_compact_mode);
@@ -379,7 +379,7 @@ fn backspace_in_expanded_view_deletes_single_char() {
 
 #[test]
 fn line_clear_in_expanded_view_clears_only_cursor_line() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let lines: Vec<String> = (0..11).map(|i| format!("paste-{i}")).collect();
     session.insert_paste_text(&lines.join("\n"));
     assert!(session.input_compact_mode);
@@ -399,7 +399,7 @@ fn line_clear_in_expanded_view_clears_only_cursor_line() {
 
 #[test]
 fn paste_with_large_single_line_after_truncates_far_tail() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let pasted = (0..11).map(|i| format!("paste-{i}")).collect::<Vec<_>>().join("\n");
     session.insert_paste_text(&pasted);
     for ch in format!("NEAR {}", "B".repeat(2000)).chars() {

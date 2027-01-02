@@ -48,7 +48,7 @@ pub fn is_public_evidence_path(path: &str) -> bool {
     })
 }
 
-pub(super) fn is_sensitive_relative_path(relative: &Path) -> bool {
+fn is_sensitive_relative_path(relative: &Path) -> bool {
     relative.components().any(|component| {
         let Component::Normal(name) = component else {
             return false;
@@ -64,7 +64,7 @@ pub(super) fn is_sensitive_relative_path(relative: &Path) -> bool {
 }
 
 #[cfg(unix)]
-pub(super) fn has_multiple_hard_links(metadata: &std::fs::Metadata) -> bool {
+fn has_multiple_hard_links(metadata: &std::fs::Metadata) -> bool {
     use std::os::unix::fs::MetadataExt;
 
     metadata.nlink() > 1
@@ -109,7 +109,7 @@ pub(super) fn list_files_blocking(
     Ok(files)
 }
 
-pub(super) fn visit_directory(
+fn visit_directory(
     root: &Path,
     root_dir: &std::fs::File,
     directory: &Path,
@@ -252,7 +252,7 @@ pub(super) fn resolve_check_executable(program: &str, workspace: &Path) -> Resul
     )))
 }
 
-pub(super) fn is_executable_file(metadata: &std::fs::Metadata) -> bool {
+fn is_executable_file(metadata: &std::fs::Metadata) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -287,7 +287,7 @@ pub(super) fn trusted_executable_path(executable: &Path) -> Result<String> {
         .map_err(|error| WebmcpError::Adapter(format!("failed to build trusted check PATH: {error}")))
 }
 
-pub(super) fn sensitive_path_for_policy(path: &Path) -> Result<SensitivePath> {
+fn sensitive_path_for_policy(path: &Path) -> Result<SensitivePath> {
     let path_string = path.to_str().ok_or_else(|| {
         WebmcpError::Adapter(format!("cannot sandbox a non-UTF-8 sensitive path: {}", path.display()))
     })?;
@@ -302,7 +302,7 @@ pub(super) fn sensitive_path_for_policy(path: &Path) -> Result<SensitivePath> {
     Ok(SensitivePath::new(path_string))
 }
 
-pub(super) fn collect_workspace_sensitive_paths(root: &Path) -> Result<Vec<SensitivePath>> {
+fn collect_workspace_sensitive_paths(root: &Path) -> Result<Vec<SensitivePath>> {
     let mut sensitive_paths = Vec::new();
     let mut pending = vec![(root.to_path_buf(), 0usize)];
     let mut visited_directories = 0usize;

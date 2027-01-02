@@ -157,7 +157,7 @@ impl LLMProvider for MinimaxProvider {
     }
 
     fn supported_models(&self) -> Vec<String> {
-        models::minimax::SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect()
+        models::minimax::SUPPORTED_MODELS.iter().map(|item| item.to_string()).collect()
     }
 
     fn validate_request(&self, request: &LLMRequest) -> Result<(), LLMError> {

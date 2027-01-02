@@ -21,7 +21,7 @@ fn runtime_progress_owns_feedback_through_the_production_event_path() {
         session.handle_command(command_rx.try_recv().unwrap());
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
         terminal.draw(|frame| session.render(frame)).unwrap();
-        let text: String = terminal.backend().buffer().content.iter().map(|cell| cell.symbol()).collect();
+        let text: String = terminal.backend().buffer().content.iter().map(|item| item.symbol()).collect();
         assert!(text.contains("Preparing context"));
         assert!(!session.core.is_running_activity());
         assert!(session.core.transcript_export_text().is_empty());
@@ -30,7 +30,7 @@ fn runtime_progress_owns_feedback_through_the_production_event_path() {
         session.handle_command(command_rx.try_recv().unwrap());
         assert!(!session.core.progress.is_active());
         terminal.draw(|frame| session.render(frame)).unwrap();
-        let text: String = terminal.backend().buffer().content.iter().map(|cell| cell.symbol()).collect();
+        let text: String = terminal.backend().buffer().content.iter().map(|item| item.symbol()).collect();
         assert!(!text.contains("Preparing context"));
     }
 }
@@ -91,22 +91,13 @@ fn cancelling_a_list_modal_notifies_the_preview_owner() {
     }));
     session.show_transient(TransientRequest::List(ListOverlayRequest {
         title: "Theme".to_string(),
-        lines: Vec::new(),
-        footer_hint: None,
         items: vec![InlineListItem {
             title: "Ciapre".to_string(),
-            subtitle: None,
-            badge: None,
-            indent: 0,
             selection: Some(InlineListSelection::Theme("ciapre".to_string())),
-            search_value: None,
             ..Default::default()
         }],
         selected: Some(InlineListSelection::Theme("ciapre".to_string())),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     }));
 
     let event = session.process_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
@@ -126,29 +117,17 @@ fn paste_routes_to_list_search_after_composer_is_reenabled() {
         session.core.input_manager.set_content("draft".to_string());
         session.show_transient(TransientRequest::List(ListOverlayRequest {
             title: "Choose".to_string(),
-            lines: Vec::new(),
-            footer_hint: None,
             items: ["alpha", "beta"]
                 .into_iter()
                 .map(|title| InlineListItem {
                     title: title.to_string(),
-                    subtitle: None,
-                    badge: None,
-                    indent: 0,
                     selection: Some(InlineListSelection::SlashCommand(title.to_string())),
                     search_value: Some(title.to_string()),
                     ..Default::default()
                 })
                 .collect(),
-            selected: None,
-            search: searchable.then(|| InlineListSearchConfig {
-                label: "Filter".to_string(),
-                placeholder: None,
-                fuzzy: false,
-            }),
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            search: searchable.then(|| InlineListSearchConfig { label: "Filter".to_string(), ..Default::default() }),
+            ..Default::default()
         }));
         session.core.set_input_enabled(true);
         let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();

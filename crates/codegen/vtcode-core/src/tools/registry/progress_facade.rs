@@ -11,19 +11,20 @@ impl ToolRegistry {
         std::mem::replace(&mut *slot, callback)
     }
 
+    /// Get the current progress callback if set
+    pub fn progress_callback(&self) -> Option<ToolProgressCallback> {
+        self.progress_callback.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     /// Set the callback for streaming tool output and progress
     pub fn set_progress_callback(&self, callback: ToolProgressCallback) {
         let _ = self.replace_progress_callback(Some(callback));
     }
 
+    #[cfg(test)]
     /// Clear the progress callback
-    pub fn clear_progress_callback(&self) {
+    pub(crate) fn clear_progress_callback(&self) {
         let _ = self.replace_progress_callback(None);
-    }
-
-    /// Get the current progress callback if set
-    pub fn progress_callback(&self) -> Option<ToolProgressCallback> {
-        self.progress_callback.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 }
 

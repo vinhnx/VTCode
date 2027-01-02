@@ -10,7 +10,7 @@ async fn denied_tool_permission_emits_policy_response_without_tool_call_count() 
 
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut tp_ctx = backing.turn_processing_context();
+    let mut tp_ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut tp_ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -48,7 +48,7 @@ async fn prepared_tool_calls_execute_without_call_count_cap() {
 
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut tp_ctx = backing.turn_processing_context();
+    let mut tp_ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut tp_ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -100,7 +100,7 @@ async fn many_prepared_tool_calls_execute_without_call_count_cap() {
 
     let mut repeated_tool_attempts = LoopTracker::new();
     let mut turn_modified_files = BTreeSet::new();
-    let mut tp_ctx = backing.turn_processing_context();
+    let mut tp_ctx = backing.turn_context();
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut tp_ctx,
         repeated_tool_attempts: &mut repeated_tool_attempts,
@@ -138,7 +138,7 @@ async fn end_to_end_blocked_calls_do_not_count_before_valid_calls() {
 
     let mut turn_modified_files: BTreeSet<std::path::PathBuf> = BTreeSet::new();
     let mut repeated_tool_attempts = LoopTracker::new();
-    let mut tp_ctx = backing.turn_processing_context();
+    let mut tp_ctx = backing.turn_context();
 
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut tp_ctx,
@@ -181,7 +181,7 @@ async fn control_plane_wait_needs_no_exemption_without_call_count_cap() {
     let sample_file = backing.sample_file.to_string_lossy().to_string();
     let mut turn_modified_files: BTreeSet<std::path::PathBuf> = BTreeSet::new();
     let mut repeated_tool_attempts = LoopTracker::new();
-    let mut tp_ctx = backing.turn_processing_context();
+    let mut tp_ctx = backing.turn_context();
 
     let mut outcome_ctx = ToolOutcomeContext {
         ctx: &mut tp_ctx,
@@ -223,7 +223,7 @@ async fn pending_verification_allows_more_than_six_edits_and_repairs() {
     let mut tracker = LoopTracker::new();
     tracker.mark_verification_pending();
     let mut modified = BTreeSet::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     for index in 0..9 {
         if index == 3 {
             let mut outcome_ctx = ToolOutcomeContext {

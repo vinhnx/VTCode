@@ -7,7 +7,6 @@
 
 use vtcode_config::core::{AnthropicConfig, AnthropicPromptCacheSettings};
 
-use super::capabilities::supports_manual_interleaved_beta;
 use super::prompt_cache::requires_extended_ttl_beta;
 use super::thinking_binding::THINKING_BINDING_CONTROLS_BETA;
 use crate::provider::PromptCacheProfile;
@@ -18,13 +17,13 @@ pub(crate) const MID_CONVERSATION_SYSTEM_CLEAR_AT_BETA: &str = "mid-conversation
 pub(crate) const THINKING_DISPLAY_UPDATES_BETA: &str = "thinking-display-updates-2026-08-18";
 
 /// Beta for the `fallbacks: "default"` keyword form.
-pub(crate) const SERVER_SIDE_FALLBACK_DEFAULT_BETA: &str = "server-side-fallback-2026-07-01";
+const SERVER_SIDE_FALLBACK_DEFAULT_BETA: &str = "server-side-fallback-2026-07-01";
 /// Beta for the explicit-list `fallbacks` form. The date is older than the
 /// keyword form's on purpose; each header is rejected with the other form.
-pub(crate) const SERVER_SIDE_FALLBACK_LIST_BETA: &str = "server-side-fallback-2026-06-01";
+const SERVER_SIDE_FALLBACK_LIST_BETA: &str = "server-side-fallback-2026-06-01";
 /// Beta that makes a refusal return a `fallback_credit_token` and lets a
 /// client-side retry echo it.
-pub(crate) const FALLBACK_CREDIT_BETA: &str = "fallback-credit-2026-07-01";
+const FALLBACK_CREDIT_BETA: &str = "fallback-credit-2026-07-01";
 
 /// Which `fallbacks` form a request sends; each needs its own beta header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,16 +55,14 @@ impl ServerSideFallbackForm {
 /// Configuration for beta header generation
 pub struct BetaHeaderConfig<'a> {
     pub config: &'a AnthropicConfig,
-    pub model: &'a str,
     pub include_advanced_tool_use: bool,
-    pub include_manual_interleaved_beta: bool,
     pub request_betas: Option<&'a [String]>,
     pub include_task_budget: bool,
     /// The effective serialized request includes speed on a preview model.
     pub include_fast_mode: bool,
     pub server_side_fallback: Option<ServerSideFallbackForm>,
     pub include_fallback_credit: bool,
-    pub include_mid_conversation_tool_changes: bool,
+
     pub include_mid_conversation_system_clear_at: bool,
     pub include_thinking_display_updates: bool,
     /// The request sends `thinking.block_binding`.
@@ -87,10 +84,6 @@ pub fn combined_beta_header_value(
         pieces.push(EXTENDED_CACHE_TTL_BETA.to_owned());
     }
 
-    if config.include_manual_interleaved_beta && supports_manual_interleaved_beta(config.model, config.model) {
-        pieces.push(config.config.interleaved_thinking_beta.clone());
-    }
-
     if config.include_advanced_tool_use {
         pieces.push("advanced-tool-use-2025-11-20".to_owned());
     }
@@ -105,10 +98,6 @@ pub fn combined_beta_header_value(
 
     if config.include_fallback_credit {
         pieces.push(FALLBACK_CREDIT_BETA.to_owned());
-    }
-
-    if config.include_mid_conversation_tool_changes {
-        pieces.push("mid-conversation-tool-changes-2026-07-01".to_owned());
     }
 
     if config.include_mid_conversation_system_clear_at {
@@ -149,15 +138,12 @@ mod tests {
     fn beta_config(config: &AnthropicConfig) -> BetaHeaderConfig<'_> {
         BetaHeaderConfig {
             config,
-            model: vtcode_config::constants::models::anthropic::DEFAULT_MODEL,
             include_advanced_tool_use: false,
-            include_manual_interleaved_beta: false,
             request_betas: None,
             include_task_budget: false,
             include_fast_mode: false,
             server_side_fallback: None,
             include_fallback_credit: false,
-            include_mid_conversation_tool_changes: false,
             include_mid_conversation_system_clear_at: false,
             include_thinking_display_updates: false,
             include_thinking_binding_controls: false,

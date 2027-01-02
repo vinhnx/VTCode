@@ -3,9 +3,9 @@ use std::sync::Arc;
 use tokio::sync::{Notify, mpsc};
 
 use super::{
-    PlanApprovalRoute, PlanConfirmationOutcome, build_plan_confirmation_request_with_context,
-    execute_plan_confirmation, execute_plan_confirmation_with_context, plan_approval_route,
-    plan_confirmation_submission_to_outcome, render_plan_summary, render_structured_plan,
+    PlanConfirmationOutcome, build_plan_confirmation_request_with_context, execute_plan_confirmation,
+    execute_plan_confirmation_with_context, plan_confirmation_submission_to_outcome, render_plan_summary,
+    render_structured_plan,
 };
 use crate::agent::runloop::unified::overlay_prompt::take_attention_events;
 use crate::agent::runloop::unified::state::CtrlCState;
@@ -50,14 +50,6 @@ fn sample_plan() -> PlanContent {
 }
 
 // --- B: render_structured_plan ----------------------------------------
-
-#[test]
-fn approval_route_separates_inline_headless_and_automatic_policies() {
-    assert_eq!(plan_approval_route(true, true, false, false), PlanApprovalRoute::Inline);
-    assert_eq!(plan_approval_route(true, false, false, false), PlanApprovalRoute::Headless);
-    assert_eq!(plan_approval_route(true, false, true, false), PlanApprovalRoute::Automatic);
-    assert_eq!(plan_approval_route(false, true, false, false), PlanApprovalRoute::Automatic);
-}
 
 #[test]
 fn render_structured_plan_prefers_phases_over_raw() {
@@ -216,9 +208,8 @@ fn plan_confirmation_submission_maps_switch_outcomes() {
 #[test]
 fn plan_confirmation_request_has_build_auto_and_revision_choices() {
     let req = build_plan_confirmation_request_with_context(&sample_plan(), false, 7, false);
-    let ListOverlayRequest { items, .. } = match req {
-        TransientRequest::List(list) => list,
-        _ => panic!("expected a list overlay request"),
+    let TransientRequest::List(ListOverlayRequest { items, .. }) = req else {
+        panic!("expected a list overlay request")
     };
     let selections: Vec<InlineListSelection> = items.into_iter().filter_map(|item| item.selection).collect();
     assert!(selections.iter().any(|s| matches!(s, InlineListSelection::PlanApprovalExecute)));
@@ -587,7 +578,7 @@ fn plan_code_rows_stay_preformatted_and_prose_does_not() {
     let (command_tx, mut command_rx) = mpsc::unbounded_channel();
     let handle = InlineHandle::new_for_tests(command_tx);
     let plan = "Run the check.\n\n```\ncargo check\n```\n";
-    assert!(super::append_markdown_message(&handle, InlineMessageKind::Agent, plan));
+    assert!(super::append_markdown_message(&handle, plan));
 
     let mut flags = Vec::new();
     while let Ok(command) = command_rx.try_recv() {

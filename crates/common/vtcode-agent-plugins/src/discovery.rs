@@ -55,7 +55,7 @@ impl LoadedPlugin {
     }
 
     /// Parse the `plugin.json` manifest from a plugin directory.
-    pub fn parse_manifest_dir(plugin_root: &Path) -> Result<PluginManifest, PluginError> {
+    fn parse_manifest_dir(plugin_root: &Path) -> Result<PluginManifest, PluginError> {
         let manifest_path = plugin_root.join("plugin.json");
         // §4.1 boundary 1: plugin.json escaping the root rejects the plugin.
         let _ = ensure_package_path_within(plugin_root, &manifest_path)?;
@@ -68,12 +68,12 @@ impl LoadedPlugin {
     }
 
     /// Discover bundled skills under `skills/*/SKILL.md`.
-    pub fn discover_skills_dir(plugin_root: &Path) -> Result<Vec<DiscoveredSkill>, PluginError> {
+    fn discover_skills_dir(plugin_root: &Path) -> Result<Vec<DiscoveredSkill>, PluginError> {
         discover_skills(plugin_root)
     }
 
     /// Discover the optional `mcp.json` MCP server configuration.
-    pub fn discover_mcp_dir(plugin_root: &Path) -> Result<Option<McpConfig>, PluginError> {
+    fn discover_mcp_dir(plugin_root: &Path) -> Result<Option<McpConfig>, PluginError> {
         discover_mcp(plugin_root)
     }
 }

@@ -156,7 +156,6 @@ impl AgentRunner {
                 ToolCallStatus::Failed,
                 None,
                 &failure_text,
-                None,
                 Vec::new(),
             );
         }

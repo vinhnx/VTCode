@@ -70,9 +70,10 @@ fn is_public_ipv6(address: Ipv6Addr) -> bool {
     match address.segments() {
         // IPv4-mapped (`::ffff:0:0/96`) and NAT64 (`64:ff9b::/96`), which
         // IPv6-only networks use for every IPv4 host.
-        [0, 0, 0, 0, 0, 0xffff, high, low] | [0x64, 0xff9b, 0, 0, 0, 0, high, low] => embedded(high, low),
         // 6to4 (`2002::/16`).
-        [0x2002, high, low, ..] => embedded(high, low),
+        [0, 0, 0, 0, 0, 0xffff, high, low] | [0x64, 0xff9b, 0, 0, 0, 0, high, low] | [0x2002, high, low, ..] => {
+            embedded(high, low)
+        }
         // Protocol assignments (`2001::/23`, including Teredo) and documentation.
         [0x2001, 0..=0x01ff | 0x0db8, ..] | [0x3fff, 0..=0x0fff, ..] => false,
         [first, ..] => first & 0xe000 == 0x2000,

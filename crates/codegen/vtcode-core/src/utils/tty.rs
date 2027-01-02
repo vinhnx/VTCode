@@ -2,7 +2,7 @@
 //!
 //! The canonical [`TtyExt`] trait lives in [`vtcode_commons::tty`] and is
 //! re-exported here so existing `vtcode_core::utils::tty::*` import paths
-//! keep resolving. [`TtyCapabilities`] and [`is_interactive_session`] are re-exported from the
+//! keep resolving. [`TtyCapabilities`] is re-exported from the
 //! same module. Terminal sizing lives with the renderer in `vtcode-tui-runtime`.
 //!
 //! # Example
@@ -19,7 +19,7 @@
 
 pub use vtcode_commons::tty::TtyExt;
 
-pub use vtcode_commons::tty::{TtyCapabilities, is_interactive_session};
+pub use vtcode_commons::tty::TtyCapabilities;
 
 #[cfg(test)]
 mod tests {
@@ -49,11 +49,5 @@ mod tests {
         // In a test environment, this might be None
         // Just verify the method works
         let _ = caps.is_some() || caps.is_none();
-    }
-
-    #[test]
-    fn test_interactive_session() {
-        // Test interactive session detection
-        let _ = is_interactive_session();
     }
 }

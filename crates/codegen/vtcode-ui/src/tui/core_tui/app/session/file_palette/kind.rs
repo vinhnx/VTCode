@@ -168,7 +168,7 @@ impl FileKind {
 
     /// Whether a path is executable by extension, used on platforms without a
     /// POSIX exec bit.
-    pub(crate) fn has_executable_extension(path: &Path) -> bool {
+    fn has_executable_extension(path: &Path) -> bool {
         path.extension()
             .and_then(|ext| ext.to_str())
             .map(str::to_ascii_lowercase)
@@ -179,10 +179,9 @@ impl FileKind {
     pub(crate) fn glyph(self) -> &'static str {
         match self {
             Self::Directory => "▸",
-            Self::Code => " ",
+            Self::Code | Self::Other => " ",
             Self::Image => "▧",
             Self::Executable => "⚙",
-            Self::Other => " ",
         }
     }
 }
@@ -202,15 +201,15 @@ fn is_extensionless_code_name(name: &str) -> bool {
 #[derive(Debug, Clone)]
 pub struct DirEntryInfo {
     /// Absolute path of the child.
-    pub path: PathBuf,
+    pub(crate) path: PathBuf,
     /// Whether the child is a directory (or a symlink resolving to one).
-    pub is_dir: bool,
+    pub(crate) is_dir: bool,
     /// Type glyph classification.
-    pub kind: FileKind,
+    pub(crate) kind: FileKind,
     /// Resolved symlink target, when `path` is a symbolic link.
-    pub symlink_target: Option<PathBuf>,
+    pub(crate) symlink_target: Option<PathBuf>,
     /// `true` when `path` is a symlink whose target does not exist.
-    pub symlink_broken: bool,
+    pub(crate) symlink_broken: bool,
 }
 
 impl DirEntryInfo {
@@ -251,9 +250,7 @@ impl DirEntryInfo {
 fn is_posix_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
 
-    std::fs::metadata(path)
-        .map(|meta| meta.permissions().mode() & 0o111 != 0)
-        .unwrap_or(false)
+    std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(not(unix))]

@@ -21,7 +21,7 @@ mod client;
 pub mod errors;
 mod provider;
 mod rmcp_client;
-pub mod rmcp_transport;
+pub(crate) mod rmcp_transport;
 mod sandbox_context;
 pub mod tool_discovery;
 pub mod traits;
@@ -31,21 +31,17 @@ pub(crate) mod utils;
 
 pub use client::McpClient;
 
-pub use errors::{ErrorCode, initialization_timeout, provider_not_found, tool_invocation_failed, tool_not_found};
 pub use provider::McpProvider;
 pub(crate) use rmcp_client::RmcpClient;
-pub use rmcp_transport::{create_stdio_transport, create_stdio_transport_with_stderr};
 pub use sandbox_context::McpSandboxContext;
 pub use tool_discovery::{DetailLevel, ToolDiscovery, ToolDiscoveryResult};
 pub use traits::{McpElicitationHandler, McpToolExecutor};
-pub use trust::{
-    MAX_MCP_TOOL_DESCRIPTION_CHARS, MAX_UNTRUSTED_MCP_DESCRIPTION_BYTES, render_untrusted_mcp_description,
-};
+pub use trust::{MAX_MCP_TOOL_DESCRIPTION_CHARS, render_untrusted_mcp_description};
 pub use types::{
-    FileParamSchemaEntry, MCP_APP_DISCLOSURE_KEY, MCP_APP_SUPPRESSED_KEY, MCP_UI_EXTENSION_ID,
-    MCP_UI_RESOURCE_MIME_TYPE, MCP_UI_RESOURCE_SCHEME, McpAppDisclosure, McpClientStatus, McpElicitationRequest,
-    McpElicitationResponse, McpPromptDetail, McpPromptInfo, McpResourceData, McpResourceInfo, McpToolInfo,
-    McpToolVisibility, McpUiResourceMeta, McpUiToolMeta, disclose_app_resource, parse_ui_resource_meta,
+    MCP_APP_DISCLOSURE_KEY, MCP_APP_SUPPRESSED_KEY, MCP_UI_EXTENSION_ID, MCP_UI_RESOURCE_MIME_TYPE,
+    MCP_UI_RESOURCE_SCHEME, McpAppDisclosure, McpClientStatus, McpElicitationRequest, McpElicitationResponse,
+    McpResourceData, McpResourceInfo, McpToolInfo, McpToolVisibility, McpUiResourceMeta, McpUiToolMeta,
+    disclose_app_resource, parse_ui_resource_meta,
 };
 pub(crate) use utils::{
     TIMEZONE_ARGUMENT, apply_ui_extension_gate, build_headers, ensure_timezone_argument,
@@ -317,7 +313,7 @@ mod tests {
         let _guard = EnvGuard::set(LOCAL_TIMEZONE_ENV_VAR, "Etc/UTC");
         let mut arguments = Map::new();
 
-        ensure_timezone_argument(&mut arguments, true).unwrap();
+        ensure_timezone_argument(&mut arguments, true);
 
         assert_eq!(arguments.get(TIMEZONE_ARGUMENT).and_then(Value::as_str), Some("Etc/UTC"));
     }
@@ -327,7 +323,7 @@ mod tests {
         let mut arguments = Map::new();
         drop(arguments.insert(TIMEZONE_ARGUMENT.to_string(), Value::String("America/New_York".to_owned())));
 
-        ensure_timezone_argument(&mut arguments, true).unwrap();
+        ensure_timezone_argument(&mut arguments, true);
 
         assert_eq!(arguments.get(TIMEZONE_ARGUMENT).and_then(Value::as_str), Some("America/New_York"));
     }
@@ -382,7 +378,7 @@ mod tests {
     fn supported_protocol_versions_cover_known_rmcp_versions_newest_first() {
         let known: Vec<String> = rmcp::model::ProtocolVersion::KNOWN_VERSIONS
             .iter()
-            .map(|version| version.to_string())
+            .map(ToString::to_string)
             .collect();
         let mut known_newest_first = known.clone();
         known_newest_first.reverse();
@@ -461,11 +457,7 @@ mod tests {
 
         let config = McpProviderConfig {
             name: "test".into(),
-            transport: McpTransportConfig::Stdio(McpStdioServerConfig {
-                command: "cat".into(),
-                args: vec![],
-                working_directory: None,
-            }),
+            transport: McpTransportConfig::Stdio(McpStdioServerConfig { command: "cat".into(), ..Default::default() }),
             env: HashMap::new(),
             enabled: true,
             max_concurrent_requests: 0,

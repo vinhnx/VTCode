@@ -1,5 +1,5 @@
 use anyhow::Context;
-use vtcode_agent_plugins::{FileSystemPluginInstaller, PluginInstaller};
+use vtcode_agent_plugins::{remove_plugin, user_plugin_root};
 
 pub(super) async fn handle_remove(name: &str) -> anyhow::Result<()> {
     let name = name.to_string();
@@ -7,10 +7,7 @@ pub(super) async fn handle_remove(name: &str) -> anyhow::Result<()> {
     // async executor. See `# Blocking` docs in `src/agent/runloop/git.rs`.
     tokio::task::spawn_blocking({
         let name = name.clone();
-        move || {
-            let installer = FileSystemPluginInstaller::new();
-            installer.remove(&name)
-        }
+        move || remove_plugin(&user_plugin_root()?, &name)
     })
     .await
     .context("plugin remove task panicked")?

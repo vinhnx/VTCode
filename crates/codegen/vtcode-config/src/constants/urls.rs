@@ -12,7 +12,6 @@ pub const NVIDIA_API_BASE: &str = "https://integrate.api.nvidia.com/v1";
 pub const META_API_BASE: &str = "https://api.meta.ai/v1";
 pub const DEEPSEEK_API_BASE: &str = "https://api.deepseek.com/v1";
 pub const MISTRAL_API_BASE: &str = "https://api.mistral.ai/v1";
-pub const Z_AI_API_BASE: &str = "https://api.z.ai/api/paas/v4";
 pub const ZAI_API_BASE: &str = "https://api.z.ai/api/paas/v4";
 pub const MOONSHOT_API_BASE: &str = "https://api.moonshot.cn/v1";
 pub const LMSTUDIO_API_BASE: &str = "http://localhost:1234/v1";

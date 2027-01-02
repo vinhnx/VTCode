@@ -102,8 +102,7 @@ pub(crate) async fn initialize_session_shell(
         .or_else(|| Some(ui_constants::CHAT_INPUT_PLACEHOLDER_BOOTSTRAP.to_string()));
     let inline_rows = vt_cfg
         .as_ref()
-        .map(|cfg| cfg.ui.inline_viewport_rows)
-        .unwrap_or(ui_constants::DEFAULT_INLINE_VIEWPORT_ROWS);
+        .map_or(ui_constants::DEFAULT_INLINE_VIEWPORT_ROWS, |cfg| cfg.ui.inline_viewport_rows);
 
     if host_session.is_none() && !is_tui_mode() {
         set_tui_mode(true);
@@ -234,10 +233,8 @@ pub(crate) async fn initialize_session_shell(
             focus_callback: Some(focus_callback),
             active_pty_sessions: Some(pty_counter.clone()),
             input_activity_counter: Some(input_activity_counter.clone()),
-            keyboard_protocol: vt_cfg
-                .map(|cfg| to_tui_keyboard_protocol(cfg.ui.keyboard_protocol.clone()))
-                .unwrap_or_default(),
-            fullscreen: vt_cfg.map(to_tui_fullscreen).unwrap_or_default(),
+            keyboard_protocol: vt_cfg.map_or_default(|cfg| to_tui_keyboard_protocol(cfg.ui.keyboard_protocol.clone())),
+            fullscreen: vt_cfg.map_or_default(to_tui_fullscreen),
             workspace_root: Some(config.workspace.clone()),
             slash_commands: slash_command_items,
             appearance: vt_cfg.map(to_tui_appearance),
@@ -256,9 +253,8 @@ pub(crate) async fn initialize_session_shell(
     }
 
     let handle = session.clone_inline_handle();
-    let color_scheme_auto = vt_cfg
-        .map(|cfg| matches!(cfg.ui.color_scheme_mode, ColorSchemeMode::Auto | ColorSchemeMode::Unknown))
-        .unwrap_or(true);
+    let color_scheme_auto =
+        vt_cfg.is_none_or(|cfg| matches!(cfg.ui.color_scheme_mode, ColorSchemeMode::Auto | ColorSchemeMode::Unknown));
     session.set_color_scheme_auto(color_scheme_auto);
     handle.program_status(vtcode_commons::program_status::ProgramStatusUpdate::Configure {
         enabled: vt_cfg.is_some_and(|cfg| cfg.ui.program_status.enabled),
@@ -309,12 +305,10 @@ fn resolve_surface_preference(
     if screen_reader_mode {
         return SessionSurface::Inline;
     }
-    alternate_screen
-        .map(|mode| match mode {
-            TuiAlternateScreen::Always => SessionSurface::Alternate,
-            TuiAlternateScreen::Never | TuiAlternateScreen::Unknown => SessionSurface::Inline,
-        })
-        .unwrap_or(fallback)
+    alternate_screen.map_or(fallback, |mode| match mode {
+        TuiAlternateScreen::Always => SessionSurface::Alternate,
+        TuiAlternateScreen::Never | TuiAlternateScreen::Unknown => SessionSurface::Inline,
+    })
 }
 
 #[cfg(test)]

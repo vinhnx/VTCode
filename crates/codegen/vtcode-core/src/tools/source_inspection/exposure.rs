@@ -103,7 +103,7 @@ fn retained_signatures(messages: &[Message]) -> RetainedSignatures {
 impl SourceInspection {
     /// Revoke evidence whose exact source output or authored patch is no longer
     /// present. This must receive the normalized, locally cleared request view.
-    pub fn reconcile(&self, messages: &[Message]) {
+    pub(crate) fn reconcile(&self, messages: &[Message]) {
         let RetainedSignatures { by_call_id: signatures, call_ids: current_calls } = retained_signatures(messages);
         let mut ledger = self.0.lock();
         let previous_calls = ledger.previous_calls.clone();
@@ -141,7 +141,7 @@ impl SourceInspection {
     }
     /// Revoke only evidence affected by a retry projection. Unsent earlier
     /// server continuation context remains available and is not reconstructed.
-    pub fn reconcile_projection_change(&self, before: &[Message], after: &[Message]) {
+    pub(crate) fn reconcile_projection_change(&self, before: &[Message], after: &[Message]) {
         let affected = retained_signatures(before).call_ids;
         let signatures = retained_signatures(after).by_call_id;
         let mut ledger = self.0.lock();
@@ -182,10 +182,6 @@ impl ToolRegistry {
 
     pub fn set_inspection_mode(&self, mode: InspectionMode) {
         self.edited_file_monitor_ref().source_inspection().set_mode(mode);
-    }
-
-    pub fn inspection_mode(&self) -> InspectionMode {
-        self.edited_file_monitor_ref().source_inspection().mode()
     }
 
     pub(crate) async fn observe_source_output(&self, name: &str, args: &Value, output: &Value) {
@@ -263,11 +259,8 @@ impl ToolRegistry {
         let Ok(content) = tokio::fs::read_to_string(&path).await else {
             return;
         };
-        if !file_read
-            && complete_shell_output(args, output, text, &content)
-            && let Err(error) = self.edited_file_monitor_ref().record_read_text(&path, &content)
-        {
-            tracing::warn!(path = %path.display(), %error, "failed to record complete shell read");
+        if !file_read && complete_shell_output(args, output, text, &content) {
+            self.edited_file_monitor_ref().record_read_text(&path, &content);
         }
         if !inspection_enabled {
             return;

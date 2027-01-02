@@ -33,7 +33,6 @@ use axum::{
 };
 use serde_json::{Value, json};
 use std::fmt;
-use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 use tower_http::cors::CorsLayer;
@@ -222,13 +221,13 @@ async fn handle_rpc(
 
     // Dispatch to method handler
     let result = match request.method.as_str() {
-        METHOD_MESSAGE_SEND => handle_message_send(&state, request.params, request.id.clone()).await,
-        METHOD_MESSAGE_STREAM => handle_message_stream(&state, request.params, request.id.clone()).await,
-        METHOD_TASKS_GET => handle_tasks_get(&state, request.params, request.id.clone()).await,
-        METHOD_TASKS_LIST => handle_tasks_list(&state, request.params, request.id.clone()).await,
-        METHOD_TASKS_CANCEL => handle_tasks_cancel(&state, request.params, request.id.clone()).await,
-        METHOD_TASKS_PUSH_CONFIG_SET => handle_push_config_set(&state, request.params, request.id.clone()).await,
-        METHOD_TASKS_PUSH_CONFIG_GET => handle_push_config_get(&state, request.params, request.id.clone()).await,
+        // A stream request gets the whole reply at once; replies are not streamed yet.
+        METHOD_MESSAGE_SEND | METHOD_MESSAGE_STREAM => handle_message_send(&state, request.params).await,
+        METHOD_TASKS_GET => handle_tasks_get(&state, request.params).await,
+        METHOD_TASKS_LIST => handle_tasks_list(&state, request.params).await,
+        METHOD_TASKS_CANCEL => handle_tasks_cancel(&state, request.params).await,
+        METHOD_TASKS_PUSH_CONFIG_SET => handle_push_config_set(&state, request.params).await,
+        METHOD_TASKS_PUSH_CONFIG_GET => handle_push_config_get(&state, request.params).await,
         _ => {
             return Err(A2aErrorResponse::method_not_found(&request.method, request.id));
         }
@@ -422,7 +421,7 @@ async fn handle_stream(State(state): State<A2aServerState>, Json(request): Json<
 // ============================================================================
 
 /// Handle message/send RPC method
-async fn handle_message_send(state: &A2aServerState, params: Option<Value>, _id: Value) -> A2aResult<Value> {
+async fn handle_message_send(state: &A2aServerState, params: Option<Value>) -> A2aResult<Value> {
     let params: MessageSendParams = serde_json::from_value(params.unwrap_or_default())
         .map_err(|_e| A2aError::rpc(A2aErrorCode::InvalidParams, "Invalid message/send params"))?;
 
@@ -445,7 +444,7 @@ async fn handle_message_send(state: &A2aServerState, params: Option<Value>, _id:
 }
 
 /// Handle tasks/pushNotificationConfig/set RPC method
-async fn handle_push_config_set(state: &A2aServerState, params: Option<Value>, _id: Value) -> A2aResult<Value> {
+async fn handle_push_config_set(state: &A2aServerState, params: Option<Value>) -> A2aResult<Value> {
     let config: crate::rpc::TaskPushNotificationConfig = serde_json::from_value(params.unwrap_or_default())
         .map_err(|_e| A2aError::rpc(A2aErrorCode::InvalidParams, "Invalid pushNotificationConfig/set params"))?;
 
@@ -455,7 +454,7 @@ async fn handle_push_config_set(state: &A2aServerState, params: Option<Value>, _
 }
 
 /// Handle tasks/pushNotificationConfig/get RPC method
-async fn handle_push_config_get(state: &A2aServerState, params: Option<Value>, _id: Value) -> A2aResult<Value> {
+async fn handle_push_config_get(state: &A2aServerState, params: Option<Value>) -> A2aResult<Value> {
     let params: TaskIdParams = serde_json::from_value(params.unwrap_or_default())
         .map_err(|_e| A2aError::rpc(A2aErrorCode::InvalidParams, "Invalid pushNotificationConfig/get params"))?;
 
@@ -464,18 +463,8 @@ async fn handle_push_config_get(state: &A2aServerState, params: Option<Value>, _
     Ok(serde_json::to_value(config)?)
 }
 
-/// Handle message/stream RPC method
-fn handle_message_stream<'a>(
-    state: &'a A2aServerState,
-    params: Option<Value>,
-    id: Value,
-) -> impl Future<Output = A2aResult<Value>> + 'a {
-    // Same as message_send for now, but would support streaming
-    handle_message_send(state, params, id)
-}
-
 /// Handle tasks/get RPC method
-async fn handle_tasks_get(state: &A2aServerState, params: Option<Value>, _id: Value) -> A2aResult<Value> {
+async fn handle_tasks_get(state: &A2aServerState, params: Option<Value>) -> A2aResult<Value> {
     let params: TaskQueryParams = serde_json::from_value(params.unwrap_or_default())
         .map_err(|_e| A2aError::rpc(A2aErrorCode::InvalidParams, "Invalid tasks/get params"))?;
 
@@ -488,7 +477,7 @@ async fn handle_tasks_get(state: &A2aServerState, params: Option<Value>, _id: Va
 }
 
 /// Handle tasks/list RPC method
-async fn handle_tasks_list(state: &A2aServerState, params: Option<Value>, _id: Value) -> A2aResult<Value> {
+async fn handle_tasks_list(state: &A2aServerState, params: Option<Value>) -> A2aResult<Value> {
     let params = match params {
         Some(params) => serde_json::from_value(params)
             .map_err(|_e| A2aError::rpc(A2aErrorCode::InvalidParams, "Invalid tasks/list params"))?,
@@ -501,7 +490,7 @@ async fn handle_tasks_list(state: &A2aServerState, params: Option<Value>, _id: V
 }
 
 /// Handle tasks/cancel RPC method
-async fn handle_tasks_cancel(state: &A2aServerState, params: Option<Value>, _id: Value) -> A2aResult<Value> {
+async fn handle_tasks_cancel(state: &A2aServerState, params: Option<Value>) -> A2aResult<Value> {
     let params: TaskIdParams = serde_json::from_value(params.unwrap_or_default())
         .map_err(|_e| A2aError::rpc(A2aErrorCode::InvalidParams, "Invalid tasks/cancel params"))?;
 

@@ -19,7 +19,7 @@ pub struct FileColorizer {
 
 impl FileColorizer {
     /// Create a new FileColorizer by parsing LS_COLORS environment variable
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let ls_colors = env::var("LS_COLORS").unwrap_or_default();
         let ls_colors_map = if ls_colors.is_empty() {
             HashMap::new()
@@ -57,7 +57,7 @@ impl FileColorizer {
     }
 
     /// Get the appropriate style for a file path based on its type and extension
-    pub fn style_for_path(&self, path: &Path) -> Option<AnsiStyle> {
+    pub(crate) fn style_for_path(&self, path: &Path) -> Option<AnsiStyle> {
         if !self.has_ls_colors {
             return None;
         }

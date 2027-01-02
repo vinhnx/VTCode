@@ -145,7 +145,6 @@ impl Session {
         {
             let placeholder_style = InlineTextStyle {
                 color: self.placeholder_color(),
-                bg_color: None,
                 effects: Effects::new(),
                 ..InlineTextStyle::default()
             };
@@ -159,7 +158,7 @@ impl Session {
                     spans.push(Span::styled(" ".to_string(), accent_style));
                 }
             }
-            let first_after = preview.after_lines.first().map(String::as_str).unwrap_or_default();
+            let first_after = preview.after_lines.first().map_or_default(String::as_str);
             let needs_after_space = !first_after.is_empty() && !first_after.starts_with(char::is_whitespace);
             spans.push(Span::styled(preview.placeholder, style));
             if needs_after_space {
@@ -186,7 +185,7 @@ impl Session {
                     .map(|span| display_width(span.content.as_ref()) as u16)
                     .fold(prompt_display_width, u16::saturating_add)
             } else {
-                let last_line = preview.after_lines.last().map(String::as_str).unwrap_or_default();
+                let last_line = preview.after_lines.last().map_or_default(String::as_str);
                 prompt_display_width.saturating_add(display_width(last_line) as u16)
             };
             return InputRender { text: Text::from(lines), cursor_x, cursor_y };
@@ -200,7 +199,6 @@ impl Session {
                 let ghost_style = ratatui_style_from_inline(
                     &InlineTextStyle {
                         color: self.placeholder_color(),
-                        bg_color: None,
                         effects: Effects::ITALIC,
                         ..InlineTextStyle::default()
                     },
@@ -210,7 +208,6 @@ impl Session {
             } else if let Some(placeholder) = &self.placeholder {
                 let placeholder_style = self.placeholder_style.clone().unwrap_or(InlineTextStyle {
                     color: self.placeholder_color(),
-                    bg_color: None,
                     effects: Effects::ITALIC,
                     ..InlineTextStyle::default()
                 });
@@ -279,7 +276,7 @@ impl Session {
     /// text around it stays in the layout so the composer grows and scrolls as
     /// the user types. `None` while the cursor is inside the block (editing
     /// shows the full text) or when no qualifying range is tracked.
-    pub(super) fn compact_paste_display(&self) -> Option<String> {
+    fn compact_paste_display(&self) -> Option<String> {
         if !self.input_compact_mode || self.input_manager.cursor() != self.input_manager.content().len() {
             return None;
         }
@@ -346,7 +343,6 @@ impl Session {
             let ghost_style = ratatui_style_from_inline(
                 &InlineTextStyle {
                     color: self.placeholder_color(),
-                    bg_color: None,
                     effects: Effects::ITALIC,
                     ..InlineTextStyle::default()
                 },
@@ -538,23 +534,20 @@ impl Session {
         }
         let right_width = Line::from(right_spans.clone()).width() as u16;
         let left_budget = width.saturating_sub(right_width.saturating_add(u16::from(right_width > 0)));
-        let mut spans = left
-            .as_ref()
-            .map(|text| {
-                if !self.footer_context_configured
-                    && status_requires_shimmer(text)
-                    && self.appearance.should_animate_progress_status()
-                {
-                    shimmer_spans_with_style_at_phase(
-                        text,
-                        self.styles.accent_style().add_modifier(Modifier::DIM),
-                        self.shimmer_state.phase(),
-                    )
-                } else {
-                    self.create_git_status_spans(text, dim_style)
-                }
-            })
-            .unwrap_or_default();
+        let mut spans = left.as_ref().map_or_default(|text| {
+            if !self.footer_context_configured
+                && status_requires_shimmer(text)
+                && self.appearance.should_animate_progress_status()
+            {
+                shimmer_spans_with_style_at_phase(
+                    text,
+                    self.styles.accent_style().add_modifier(Modifier::DIM),
+                    self.shimmer_state.phase(),
+                )
+            } else {
+                self.create_git_status_spans(text, dim_style)
+            }
+        });
         spans = if left_budget == 0 {
             Vec::new()
         } else {

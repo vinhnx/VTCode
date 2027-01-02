@@ -23,23 +23,11 @@ impl FunctionOutputContentItem {
         }
     }
 
-    fn to_function_output_json(&self) -> Value {
+    /// The wire block. `text_type` is `input_text` or `output_text`.
+    fn to_json(&self, text_type: &str) -> Value {
         match self {
             Self::InputText { text } => serde_json::json!({
-                "type": "input_text",
-                "text": text
-            }),
-            Self::InputImage { image_url } => serde_json::json!({
-                "type": "input_image",
-                "image_url": image_url
-            }),
-        }
-    }
-
-    fn to_tool_result_json(&self) -> Value {
-        match self {
-            Self::InputText { text } => serde_json::json!({
-                "type": "output_text",
+                "type": text_type,
                 "text": text
             }),
             Self::InputImage { image_url } => serde_json::json!({
@@ -106,7 +94,7 @@ pub(crate) fn tool_result_content_from_message_content(content: &MessageContent)
                 return Vec::new();
             }
             if let Some(items) = parse_function_output_content_items_text(text) {
-                return items.iter().map(FunctionOutputContentItem::to_tool_result_json).collect();
+                return items.iter().map(|item| item.to_json("output_text")).collect();
             }
             vec![serde_json::json!({
                 "type": "output_text",
@@ -115,7 +103,7 @@ pub(crate) fn tool_result_content_from_message_content(content: &MessageContent)
         }
         MessageContent::Parts(parts) => function_output_items_from_parts(parts)
             .iter()
-            .map(FunctionOutputContentItem::to_tool_result_json)
+            .map(|item| item.to_json("output_text"))
             .collect(),
     }
 }
@@ -128,7 +116,7 @@ fn function_output_value_from_items(items: Vec<FunctionOutputContentItem>) -> Va
         .iter()
         .any(|item| matches!(item, FunctionOutputContentItem::InputImage { .. }));
     if has_image {
-        return Value::Array(items.iter().map(FunctionOutputContentItem::to_function_output_json).collect());
+        return Value::Array(items.iter().map(|item| item.to_json("input_text")).collect());
     }
     Value::String(text_from_function_output_items(&items).unwrap_or_default())
 }
@@ -228,10 +216,8 @@ fn parse_function_call_item(item: &Value) -> Option<ToolCall> {
         .to_string();
 
     let arguments_value = function_obj.and_then(|f| f.get("arguments")).or_else(|| item.get("arguments"));
-    let arguments = arguments_value.map_or_else(
-        || "{}".to_string(),
-        |value| value.as_str().map(ToOwned::to_owned).unwrap_or_else(|| value.to_string()),
-    );
+    let arguments = arguments_value
+        .map_or_else(|| "{}".to_string(), |value| value.as_str().map_or_else(|| value.to_string(), ToOwned::to_owned));
 
     Some(ToolCall::function_with_namespace(id, namespace, name, arguments))
 }
@@ -278,8 +264,7 @@ fn parse_message_item(item: &Value) -> Option<Message> {
         .and_then(AssistantPhase::from_wire_str);
 
     match role {
-        "system" => Some(Message::system(content)),
-        "developer" => Some(Message::system(content)),
+        "system" | "developer" => Some(Message::system(content)),
         "user" => Some(Message::user(content)),
         "assistant" => {
             if tool_calls.is_empty() {
@@ -342,10 +327,7 @@ pub(crate) fn parse_compacted_output_messages(output: &[Value]) -> Vec<Message> 
                     .or_else(|| item.get("id").and_then(Value::as_str))
                     .filter(|value| !value.is_empty());
                 if let Some(call_id) = call_id {
-                    let output_text = item
-                        .get("output")
-                        .map(function_output_value_to_history_text)
-                        .unwrap_or_default();
+                    let output_text = item.get("output").map_or_default(function_output_value_to_history_text);
                     messages.push(Message::tool_response(call_id.to_string(), output_text));
                 } else {
                     messages.push(preserve_opaque_item(item));

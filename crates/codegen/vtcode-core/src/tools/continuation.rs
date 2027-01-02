@@ -1,8 +1,9 @@
 use serde_json::{Value, json};
+use vtcode_commons::serde_helpers::maybe_quoted_usize;
 
 pub const NEXT_CONTINUE_PROMPT: &str = "Still running — check again for more output.";
 pub const NEXT_READ_PROMPT: &str = "More output available — read the next chunk.";
-pub const DEFAULT_NEXT_READ_LIMIT: usize = 40;
+pub(crate) const DEFAULT_NEXT_READ_LIMIT: usize = 40;
 
 const SESSION_ID_KEY: &str = "session_id";
 const COMPACT_SESSION_ID_KEY: &str = "s";
@@ -21,7 +22,7 @@ pub struct PtyContinuationArgs {
 }
 
 impl PtyContinuationArgs {
-    pub fn new(session_id: impl Into<String>) -> Self {
+    pub(crate) fn new(session_id: impl Into<String>) -> Self {
         Self { session_id: session_id.into() }
     }
 
@@ -33,7 +34,7 @@ impl PtyContinuationArgs {
             .map(Self::new)
     }
 
-    pub fn to_value(&self) -> Value {
+    pub(crate) fn to_value(&self) -> Value {
         json!({ SESSION_ID_KEY: self.session_id })
     }
 
@@ -47,29 +48,18 @@ pub struct ReadChunkContinuationArgs {
     pub path: String,
     pub offset: usize,
     pub limit: usize,
-    pub offset_bytes: Option<u64>,
-    pub page_size_bytes: Option<usize>,
+    pub(crate) offset_bytes: Option<u64>,
+    pub(crate) page_size_bytes: Option<usize>,
 }
 
 impl ReadChunkContinuationArgs {
-    pub fn new(path: impl Into<String>, offset: usize, limit: usize) -> Self {
+    pub(crate) fn new(path: impl Into<String>, offset: usize, limit: usize) -> Self {
         Self {
             path: path.into(),
             offset: offset.max(1),
             limit: limit.max(1),
             offset_bytes: None,
             page_size_bytes: None,
-        }
-    }
-
-    /// Create byte-based continuation args.
-    pub fn new_byte_range(path: impl Into<String>, offset_bytes: u64, page_size_bytes: usize) -> Self {
-        Self {
-            path: path.into(),
-            offset: 1,
-            limit: DEFAULT_NEXT_READ_LIMIT,
-            offset_bytes: Some(offset_bytes),
-            page_size_bytes: Some(page_size_bytes),
         }
     }
 
@@ -82,7 +72,7 @@ impl ReadChunkContinuationArgs {
 
         // Byte-based continuation
         let offset_bytes = value.get(OFFSET_BYTES_KEY).and_then(Value::as_u64);
-        let page_size_bytes = value.get(PAGE_SIZE_BYTES_KEY).and_then(value_to_usize);
+        let page_size_bytes = value.get(PAGE_SIZE_BYTES_KEY).and_then(maybe_quoted_usize);
 
         if offset_bytes.is_some() || page_size_bytes.is_some() {
             return Some(Self {
@@ -98,12 +88,12 @@ impl ReadChunkContinuationArgs {
         let offset = value
             .get(OFFSET_KEY)
             .or_else(|| value.get(COMPACT_OFFSET_KEY))
-            .and_then(value_to_usize)?
+            .and_then(maybe_quoted_usize)?
             .max(1);
         let limit = value
             .get(LIMIT_KEY)
             .or_else(|| value.get(COMPACT_LIMIT_KEY))
-            .and_then(value_to_usize)
+            .and_then(maybe_quoted_usize)
             .unwrap_or(DEFAULT_NEXT_READ_LIMIT)
             .max(1);
         Some(Self {
@@ -115,7 +105,7 @@ impl ReadChunkContinuationArgs {
         })
     }
 
-    pub fn to_value(&self) -> Value {
+    pub(crate) fn to_value(&self) -> Value {
         self.serialize_inner(PATH_KEY, OFFSET_KEY, LIMIT_KEY)
     }
 
@@ -142,18 +132,11 @@ impl ReadChunkContinuationArgs {
     }
 }
 
-pub fn read_chunk_progress_from_result(result: &Value) -> Option<(usize, usize)> {
+pub(crate) fn read_chunk_progress_from_result(result: &Value) -> Option<(usize, usize)> {
     result
         .get("next_read_args")
         .and_then(ReadChunkContinuationArgs::from_value)
         .map(|next_read_args| (next_read_args.offset, next_read_args.limit))
-}
-
-fn value_to_usize(value: &Value) -> Option<usize> {
-    value
-        .as_u64()
-        .and_then(|n| usize::try_from(n).ok())
-        .or_else(|| value.as_str().and_then(|s| s.parse::<usize>().ok()))
 }
 
 #[cfg(test)]
@@ -252,17 +235,6 @@ mod tests {
     }
 
     #[test]
-    fn byte_range_continuation_round_trips() {
-        let args = ReadChunkContinuationArgs::new_byte_range("big.bin", 8192, 4096);
-        let payload = args.to_value();
-        let parsed = ReadChunkContinuationArgs::from_value(&payload).unwrap();
-
-        assert_eq!(parsed.path, "big.bin");
-        assert_eq!(parsed.offset_bytes, Some(8192));
-        assert_eq!(parsed.page_size_bytes, Some(4096));
-    }
-
-    #[test]
     fn byte_range_continuation_from_value() {
         let parsed = ReadChunkContinuationArgs::from_value(&json!({
             "path": "data.log",
@@ -274,19 +246,6 @@ mod tests {
         assert_eq!(parsed.path, "data.log");
         assert_eq!(parsed.offset_bytes, Some(1024));
         assert_eq!(parsed.page_size_bytes, Some(2048));
-    }
-
-    #[test]
-    fn byte_range_continuation_to_value_includes_byte_fields() {
-        let args = ReadChunkContinuationArgs::new_byte_range("out.bin", 0, 8192);
-        let value = args.to_value();
-
-        assert_eq!(value["path"], "out.bin");
-        assert_eq!(value["offset_bytes"], 0);
-        assert_eq!(value["page_size_bytes"], 8192);
-        // Line-based fields should not be present
-        assert!(value.get("offset").is_none());
-        assert!(value.get("limit").is_none());
     }
 
     #[test]

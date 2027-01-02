@@ -24,8 +24,7 @@ mod macos;
 
 use global::{GLOBAL_FRONTEND_NOTIFICATION_OWNERSHIP, get_global_notification_hook_engine};
 pub use global::{
-    apply_global_notification_config, apply_global_notification_config_from_vtcode, get_global_notification_manager,
-    init_global_notification_manager, init_global_notification_manager_with_config, notify_tool_failure,
+    apply_global_notification_config_from_vtcode, init_global_notification_manager, notify_tool_failure,
     notify_tool_success, send_global_notification, send_global_notification_force,
     set_global_frontend_notification_ownership, set_global_notification_hook_engine, set_global_terminal_focused,
 };
@@ -82,40 +81,40 @@ pub enum CompletionStatus {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NotificationConfig {
     /// Enable command failure notifications
-    pub command_failure_notifications: bool,
+    pub(crate) command_failure_notifications: bool,
     /// Enable tool failure notifications
-    pub tool_failure_notifications: bool,
+    pub(crate) tool_failure_notifications: bool,
     /// Enable error notifications
-    pub error_notifications: bool,
+    pub(crate) error_notifications: bool,
     /// Enable policy approval request notifications
-    pub policy_approval_notifications: bool,
+    pub(crate) policy_approval_notifications: bool,
     /// Enable human in the loop notifications
-    pub hitl_notifications: bool,
+    pub(crate) hitl_notifications: bool,
     /// Enable completion notifications for successful turns/tasks
-    pub completion_success_notifications: bool,
+    pub(crate) completion_success_notifications: bool,
     /// Enable completion notifications for partial/failure/cancelled turns/tasks
-    pub completion_failure_notifications: bool,
+    pub(crate) completion_failure_notifications: bool,
     /// Enable request notifications
-    pub request_notifications: bool,
+    pub(crate) request_notifications: bool,
     /// Enable tool success notifications
-    pub tool_success_notifications: bool,
+    pub(crate) tool_success_notifications: bool,
     /// Enable/disable all terminal notifications (overrides other settings)
-    pub terminal_notifications_enabled: bool,
+    pub(crate) terminal_notifications_enabled: bool,
     /// Suppress notifications while terminal is focused.
-    pub suppress_when_focused: bool,
+    pub(crate) suppress_when_focused: bool,
     /// Delivery mode for notifications.
-    pub delivery_mode: NotificationDeliveryMode,
+    pub(crate) delivery_mode: NotificationDeliveryMode,
     /// Preferred backend for desktop notification delivery.
-    pub backend: NotificationBackend,
+    pub(crate) backend: NotificationBackend,
     /// Preferred terminal notification transport.
-    pub notification_method: TerminalNotificationMethod,
+    pub(crate) notification_method: TerminalNotificationMethod,
     /// When to deliver notifications relative to terminal focus.
     /// Defaults to `Unfocused` (only when terminal is not focused).
-    pub notification_condition: NotificationCondition,
+    pub(crate) notification_condition: NotificationCondition,
     /// Time window for suppressing repeated identical notifications.
-    pub repeat_window_seconds: u64,
+    pub(crate) repeat_window_seconds: u64,
     /// Maximum identical notifications allowed per suppression window.
-    pub max_identical_notifications_in_window: u32,
+    pub(crate) max_identical_notifications_in_window: u32,
 }
 
 impl Default for NotificationConfig {
@@ -144,7 +143,7 @@ impl Default for NotificationConfig {
 
 impl NotificationConfig {
     /// Build runtime notification config from full VTCodeConfig.
-    pub fn from_vtcode_config(config: &VTCodeConfig) -> Self {
+    pub(crate) fn from_vtcode_config(config: &VTCodeConfig) -> Self {
         let notifications = &config.ui.notifications;
         let mut resolved = Self {
             command_failure_notifications: notifications.command_failure.unwrap_or(notifications.tool_failure),
@@ -247,7 +246,7 @@ pub struct NotificationManager {
 
 impl NotificationManager {
     /// Create a new notification manager with default configuration
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             config: Arc::new(RwLock::new(NotificationConfig::default())),
             terminal_focused: Arc::new(AtomicBool::new(false)), // Start as not focused
@@ -259,7 +258,7 @@ impl NotificationManager {
     }
 
     /// Create a new notification manager with custom configuration
-    pub fn with_config(config: NotificationConfig) -> Self {
+    pub(crate) fn with_config(config: NotificationConfig) -> Self {
         Self {
             config: Arc::new(RwLock::new(config)),
             terminal_focused: Arc::new(AtomicBool::new(false)), // Start as not focused
@@ -271,7 +270,7 @@ impl NotificationManager {
     }
 
     /// Send a notification for an event
-    pub async fn send_notification(&self, event: NotificationEvent) -> Result<()> {
+    pub(crate) async fn send_notification(&self, event: NotificationEvent) -> Result<()> {
         self.send_notification_inner(event, false).await
     }
 
@@ -280,7 +279,7 @@ impl NotificationManager {
     /// The bypass is a call-time flag, never a config rewrite: toggling the
     /// shared config around the send would race with concurrent sends and
     /// clobber unrelated settings updates.
-    pub async fn send_notification_forced(&self, event: NotificationEvent) -> Result<()> {
+    pub(crate) async fn send_notification_forced(&self, event: NotificationEvent) -> Result<()> {
         self.send_notification_inner(event, true).await
     }
 
@@ -311,7 +310,7 @@ impl NotificationManager {
 
         match self.repeat_decision(&event, &config) {
             RepeatDecision::Deliver => {
-                self.send_notification_impl(&event, &config).await?;
+                self.send_notification_impl(&event, &config);
                 self.run_notification_hook_if_configured(&event).await;
             }
             RepeatDecision::Suppress => {
@@ -329,17 +328,17 @@ impl NotificationManager {
             NotificationEvent::ToolFailure { .. } => config.tool_failure_notifications,
             NotificationEvent::ToolSuccess { .. } => config.tool_success_notifications,
             NotificationEvent::Error { .. } => config.error_notifications,
-            NotificationEvent::PolicyApprovalRequest { .. } => config.policy_approval_notifications,
+            NotificationEvent::PolicyApprovalRequest { .. } | NotificationEvent::PermissionPrompt { .. } => {
+                config.policy_approval_notifications
+            }
             NotificationEvent::HumanInTheLoop { .. } => config.hitl_notifications,
-            NotificationEvent::PermissionPrompt { .. } => config.policy_approval_notifications,
-            NotificationEvent::IdlePrompt { .. } => config.request_notifications,
+            NotificationEvent::IdlePrompt { .. } | NotificationEvent::Request { .. } => config.request_notifications,
             NotificationEvent::Completion { status, .. } => match status {
                 CompletionStatus::Success => config.completion_success_notifications,
                 CompletionStatus::PartialSuccess | CompletionStatus::Failure | CompletionStatus::Cancelled => {
                     config.completion_failure_notifications
                 }
             },
-            NotificationEvent::Request { .. } => config.request_notifications,
         }
     }
 
@@ -377,14 +376,13 @@ impl NotificationManager {
     }
 
     /// Internal method to send the actual notification
-    async fn send_notification_impl(&self, event: &NotificationEvent, config: &NotificationConfig) -> Result<()> {
+    fn send_notification_impl(&self, event: &NotificationEvent, config: &NotificationConfig) {
         let frontend_owns_event =
             self.frontend_owned_notifications.load(Ordering::Relaxed) && Self::frontend_owns_notification(event);
         if !frontend_owns_event {
             let message = self.format_notification_message(event);
-            self.send_message(&message, config).await?;
+            self.send_message(&message, config);
         }
-        Ok(())
     }
 
     /// Event types the desktop frontend already projects into its own alerts.
@@ -412,39 +410,30 @@ impl NotificationManager {
             return;
         };
 
-        if let Err(error) = engine
-            .run_notification(notification_type, title.as_str(), message.as_str())
-            .await
-        {
-            tracing::warn!(
-                error = %error,
-                notification_type = notification_type.as_str(),
-                "Failed to run notification lifecycle hook"
-            );
+        for message in engine.run_notification(notification_type, &title, &message).await {
+            tracing::debug!(message = %message.text, "notification hook message");
         }
     }
 
-    async fn send_message(&self, message: &str, config: &NotificationConfig) -> Result<()> {
+    fn send_message(&self, message: &str, config: &NotificationConfig) {
         match config.delivery_mode {
             NotificationDeliveryMode::Terminal | NotificationDeliveryMode::Unknown => {
-                self.send_terminal_bell(message).await;
+                self.send_terminal_bell(message);
             }
             NotificationDeliveryMode::Hybrid => {
-                self.send_terminal_bell(message).await;
+                self.send_terminal_bell(message);
                 if config.backend != NotificationBackend::Terminal {
-                    let _ = self.send_desktop_notification(message, config).await;
+                    let _ = self.send_desktop_notification(message, config);
                 }
             }
             NotificationDeliveryMode::Desktop => {
                 if config.backend == NotificationBackend::Terminal {
-                    self.send_terminal_bell(message).await;
+                    self.send_terminal_bell(message);
                 } else {
-                    let _ = self.send_desktop_notification(message, config).await;
+                    let _ = self.send_desktop_notification(message, config);
                 }
             }
         }
-
-        Ok(())
     }
 
     fn repeat_fingerprint(&self, event: &NotificationEvent) -> Option<String> {
@@ -484,19 +473,19 @@ impl NotificationManager {
                 }
             }
             NotificationEvent::CommandFailure { command, error, exit_code } => {
-                let exit_code_str = exit_code.map(|code| format!(" (exit code: {code})")).unwrap_or_default();
+                let exit_code_str = exit_code.map_or_default(|code| format!(" (exit code: {code})"));
                 format!("Command failed: {command}{exit_code_str} - Error: {error}")
             }
             NotificationEvent::ToolFailure { tool_name, error, details } => {
-                let details_str = details.as_ref().map(|d| format!(" - Details: {d}")).unwrap_or_default();
+                let details_str = details.as_ref().map_or_default(|d| format!(" - Details: {d}"));
                 format!("Tool '{tool_name}' failed: {error}{details_str}")
             }
             NotificationEvent::ToolSuccess { tool_name, details } => {
-                let details_str = details.as_ref().map(|d| format!(" - {d}")).unwrap_or_default();
+                let details_str = details.as_ref().map_or_default(|d| format!(" - {d}"));
                 format!("Tool '{tool_name}' completed{details_str}")
             }
             NotificationEvent::Error { message, context } => {
-                let context_str = context.as_ref().map(|ctx| format!(" [{ctx}]")).unwrap_or_default();
+                let context_str = context.as_ref().map_or_default(|ctx| format!(" [{ctx}]"));
                 format!("Error occurred{context_str}: {message}")
             }
             NotificationEvent::PolicyApprovalRequest { action, details } => {
@@ -505,10 +494,8 @@ impl NotificationManager {
             NotificationEvent::HumanInTheLoop { prompt, context } => {
                 format!("Human input required: {prompt} [Context: {context}]")
             }
-            NotificationEvent::PermissionPrompt { title, message } => {
-                format!("{title}: {message}")
-            }
-            NotificationEvent::IdlePrompt { title, message } => {
+            NotificationEvent::PermissionPrompt { title, message }
+            | NotificationEvent::IdlePrompt { title, message } => {
                 format!("{title}: {message}")
             }
             NotificationEvent::Completion { task, status, details } => {
@@ -518,7 +505,7 @@ impl NotificationManager {
                     CompletionStatus::Failure => "failed",
                     CompletionStatus::Cancelled => "was cancelled",
                 };
-                let details_str = details.as_ref().map(|d| format!(" - {d}")).unwrap_or_default();
+                let details_str = details.as_ref().map_or_default(|d| format!(" - {d}"));
                 if task == "turn" {
                     format!("Agent turn ended: {status_str}{details_str}")
                 } else if task == "session" {
@@ -534,13 +521,13 @@ impl NotificationManager {
     }
 
     /// Send a terminal bell notification
-    async fn send_terminal_bell(&self, message: &str) {
+    fn send_terminal_bell(&self, message: &str) {
         use crate::utils::ansi_codes::notify_attention_with_terminal_method;
         let method = self.config.read().notification_method;
-        notify_attention_with_terminal_method(true, Some(message), method);
+        notify_attention_with_terminal_method(Some(message), method);
     }
 
-    async fn send_desktop_notification(&self, message: &str, config: &NotificationConfig) -> bool {
+    fn send_desktop_notification(&self, message: &str, config: &NotificationConfig) -> bool {
         tracing::info!("Notification: {}", message);
 
         for backend in self.desktop_notification_backends(config.backend) {
@@ -629,23 +616,13 @@ impl NotificationManager {
     }
 
     /// Synchronously update notification configuration.
-    pub fn update_config_sync(&self, new_config: NotificationConfig) {
+    pub(crate) fn update_config_sync(&self, new_config: NotificationConfig) {
         let mut config = self.config.write();
         *config = new_config;
     }
 
-    /// Get the current notification configuration
-    pub async fn get_config(&self) -> NotificationConfig {
-        self.get_config_sync()
-    }
-
-    /// Get the current notification configuration synchronously.
-    pub fn get_config_sync(&self) -> NotificationConfig {
-        self.config.read().clone()
-    }
-
     /// Update the terminal focus state - true if terminal is focused/active, false otherwise
-    pub fn set_terminal_focused(&self, focused: bool) {
+    pub(crate) fn set_terminal_focused(&self, focused: bool) {
         self.terminal_focused.store(focused, Ordering::Relaxed);
     }
 
@@ -659,6 +636,12 @@ impl NotificationManager {
             }
             _ => None,
         }
+    }
+
+    #[cfg(test)]
+    /// Get the current notification configuration synchronously.
+    pub(crate) fn get_config_sync(&self) -> NotificationConfig {
+        self.config.read().clone()
     }
 }
 

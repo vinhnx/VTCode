@@ -182,7 +182,7 @@ fn output_viewer_reads_completed_live_spool_from_zero(cx: &mut TestAppContext) {
         view.handle_backend_event(
             BackendEvent::SessionOutputResponse { request_id, result: Some(json!(page)), error: None },
             cx,
-        )
+        );
     });
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {
@@ -210,7 +210,7 @@ fn output_viewer_reads_completed_live_spool_from_zero(cx: &mut TestAppContext) {
         view.handle_backend_event(
             BackendEvent::SessionOutputResponse { request_id, result: Some(json!(page)), error: None },
             cx,
-        )
+        );
     });
     cx.run_until_parked();
     cx.update_window(window, |_, window, cx| {

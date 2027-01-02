@@ -179,10 +179,8 @@ impl SessionEventRoutes {
             InlineEvent::ToggleToolDisplayMode
             | InlineEvent::RequestInlinePromptSuggestion(_)
             | InlineEvent::CyclePrimaryAgent
-            | InlineEvent::SelectPrimaryAgent { .. } => EventDisposition::Forward,
-            // Queue bookkeeping for the next turn, a prompt that is waiting for
-            // its own answer, and events that hosts ignore.
-            InlineEvent::WebmcpSubmit(_)
+            | InlineEvent::SelectPrimaryAgent { .. }
+            | InlineEvent::WebmcpSubmit(_)
             | InlineEvent::ProcessLatestQueued
             | InlineEvent::RejectedSteerFallback { .. }
             | InlineEvent::Transient(_)
@@ -195,6 +193,8 @@ impl SessionEventRoutes {
             | InlineEvent::FileSelected(_)
             | InlineEvent::HistoryPrevious
             | InlineEvent::HistoryNext => EventDisposition::Forward,
+            // Queue bookkeeping for the next turn, a prompt that is waiting for
+            // its own answer, and events that hosts ignore.
         }
     }
 

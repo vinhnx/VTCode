@@ -52,7 +52,7 @@ impl CompactionProgressGuard {
     }
 
     /// Elapsed time since the guard started.
-    pub(crate) fn elapsed(&self) -> Duration {
+    fn elapsed(&self) -> Duration {
         self.started_at.elapsed()
     }
 

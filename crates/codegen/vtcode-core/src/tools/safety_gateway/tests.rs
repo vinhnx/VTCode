@@ -1,310 +1,22 @@
+use std::path::PathBuf;
+
+use super::file_targets::patch_file_access_targets;
 use super::*;
+use crate::config::constants::tools;
+use crate::dotfile_protection::AccessType;
 use vtcode_config::core::DotfileProtectionConfig;
 
-fn make_ctx() -> SafetyContext {
-    SafetyContext::new("test-session")
-}
-
-#[tokio::test]
-async fn test_allow_read_only_tools() {
-    let gateway = SafetyGateway::new();
-    let ctx = make_ctx();
-
-    let decision = gateway
-        .check_safety(&ctx, "read_file", &serde_json::json!({"path": "/tmp/test"}))
-        .await;
-
-    assert!(decision.is_allowed());
-}
-
-#[tokio::test]
-async fn test_destructive_tool_needs_approval() {
-    let gateway = SafetyGateway::new();
-    let ctx = make_ctx();
-
-    let decision = gateway
-        .check_safety(&ctx, "delete_file", &serde_json::json!({"path": "/tmp/test"}))
-        .await;
-
-    assert!(decision.needs_approval());
-}
-
-#[tokio::test]
-async fn test_planning_workflow_does_not_double_block_mutating() {
-    let gateway = SafetyGateway::new();
-    gateway.set_planning_workflow(true);
-    let ctx = make_ctx();
-
-    let decision = gateway
-        .check_safety(&ctx, "apply_patch", &serde_json::json!({"patch": "..."}))
-        .await;
-
-    assert!(decision.needs_approval());
-}
-
-/// The command text is extracted once per check and threaded to the
-/// policy, risk, and justification consumers. This pins the observable
-/// behavior (identical policy verdict, risk sentence, and justification
-/// command line as re-derivation would produce) after the extraction
-/// stopped being repeated at each site.
-#[tokio::test]
-async fn command_extraction_feeds_policy_risk_and_justification_identically() {
-    let policy = CommandPolicyEvaluator::from_config(&CommandsConfig {
-        allow_list: vec!["cargo".into()],
-        ..Default::default()
-    });
-    let gateway = SafetyGateway::new().with_command_policy(policy);
-
-    // Allowed by policy: command is still classified for risk (mutating
-    // verifier) and surfaces verbatim in any justification.
-    let allowed = gateway
-        .check_safety(&make_ctx(), tools::EXEC_COMMAND, &serde_json::json!({"command": "cargo test"}))
-        .await;
-    assert!(allowed.is_allowed());
-
-    // Denied by policy: the denial reports the same single command.
-    let denied = gateway
-        .check_safety(&make_ctx(), tools::EXEC_COMMAND, &serde_json::json!({"command": "rm -rf /"}))
-        .await;
-    let SafetyDecision::Deny(reason) = denied else {
-        panic!("policy denial expected");
-    };
-    assert!(reason.contains("rm -rf /"), "denial must carry the extracted command: {reason}");
-    assert!(reason.starts_with("Command 'rm -rf /' blocked by policy"), "unexpected denial shape: {reason}");
-
-    // Justification path: the risk classifier and the justification see
-    // the same extracted command (marked unsafe by the gateway config).
-    gateway.config.write().approval_risk_threshold.clone_from(&RiskLevel::Low);
-    let justified = gateway
-        .check_safety(&make_ctx(), tools::EXEC_COMMAND, &serde_json::json!({"command": "cargo publish"}))
-        .await;
-    if let SafetyDecision::NeedsApproval(justification) = justified {
-        assert!(
-            justification.contains("Command: cargo publish"),
-            "justification must carry the extracted command: {justification}"
-        );
-    }
-    gateway.config.write().approval_risk_threshold = RiskLevel::High;
-}
-
-#[test]
-fn build_risk_context_uses_caller_supplied_command() {
-    let gateway = SafetyGateway::new();
-    let args = serde_json::json!({"command": "rg --files"});
-    let intent = classify_tool_intent(tools::EXEC_COMMAND, &args);
-
-    let with_command = gateway.build_risk_context(tools::EXEC_COMMAND, &args, &intent, Some("rg --files"));
-    assert_eq!(with_command.command_args, vec!["rg".to_string(), "--files".to_string()]);
-
-    let without_command = gateway.build_risk_context(tools::EXEC_COMMAND, &args, &intent, None);
-    assert!(without_command.command_args.is_empty());
-}
-
-#[tokio::test]
-async fn test_preapproved_tools_allowed() {
-    let gateway = SafetyGateway::new();
-    gateway.preapprove("delete_file");
-    let ctx = make_ctx();
-
-    let decision = gateway
-        .check_safety(&ctx, "delete_file", &serde_json::json!({"path": "/tmp/test"}))
-        .await;
-
-    assert!(decision.is_allowed());
-}
-
-#[tokio::test]
-async fn test_trust_level_bypass() {
-    let gateway = SafetyGateway::new();
-    let mut ctx = make_ctx();
-    ctx.trust_level = SafetyTrustLevel::Full;
-
-    let decision = gateway
-        .check_safety(&ctx, "delete_file", &serde_json::json!({"path": "/tmp/test"}))
-        .await;
-
-    assert!(decision.is_allowed());
-}
-
-#[tokio::test]
-async fn test_rate_limiting() {
-    let config = SafetyGatewayConfig { rate_limit_per_second: 2, ..Default::default() };
-    let gateway = SafetyGateway::with_config(config);
-    let ctx = make_ctx();
-
-    // First two calls should succeed
-    gateway.record_execution();
-    gateway.record_execution();
-
-    // Third call should be denied
-    let decision = gateway.check_safety(&ctx, "read_file", &serde_json::json!({})).await;
-
-    assert!(decision.is_denied());
-    assert!(decision.reason().unwrap().contains("Rate limit"));
-}
-
-#[tokio::test]
-async fn test_atomic_check_and_record_rate_limited() {
-    let config = SafetyGatewayConfig { rate_limit_per_second: 2, ..Default::default() };
-    let gateway = SafetyGateway::with_config(config);
-    let ctx = make_ctx();
-
-    let first = gateway.check_and_record(&ctx, "read_file", &serde_json::json!({})).await;
-    assert!(first.decision.is_allowed());
-
-    let second = gateway.check_and_record(&ctx, "read_file", &serde_json::json!({})).await;
-    assert!(second.decision.is_allowed());
-
-    let third = gateway.check_and_record(&ctx, "read_file", &serde_json::json!({})).await;
-    assert!(third.decision.is_denied());
-    assert!(third.retry_after.is_some());
-    assert!(matches!(third.violation, Some(SafetyError::RateLimitExceeded { .. })));
-}
-
-#[tokio::test]
-async fn unpaced_local_reads_leave_burst_slots_to_other_calls() {
-    let config = SafetyGatewayConfig {
-        rate_limit_per_second: 1,
-        rate_limit_per_minute: Some(5),
-        pace_local_reads: false,
-        ..Default::default()
-    };
-    let gateway = SafetyGateway::with_config(config);
-    let ctx = make_ctx();
-    let args = serde_json::json!({});
-    let limited_window = |result: SafetyCheckResult| match result.violation {
-        Some(SafetyError::RateLimitExceeded { window, .. }) => Some(window),
-        _ => None,
-    };
-
-    for tool in [tools::READ_FILE, tools::LIST_FILES, tools::CODE_SEARCH] {
-        assert_eq!(limited_window(gateway.check_and_record(&ctx, tool, &args).await), None, "{tool}");
-    }
-    // The reads took no slot, so the first other call still gets the only one.
-    assert_eq!(limited_window(gateway.check_and_record(&ctx, tools::WEB_FETCH, &args).await), None);
-    for tool in [
-        tools::WEB_FETCH,
-        tools::EXEC_COMMAND,
-        tools::WRITE_FILE,
-        "mcp::demo::read_file",
-    ] {
-        assert_eq!(limited_window(gateway.check_and_record(&ctx, tool, &args).await), Some("1s"), "{tool}");
-    }
-    // Reads keep running past a full burst window but not past the minute quota.
-    assert!(!gateway.check_safety(&ctx, tools::READ_FILE, &args).await.is_denied());
-    assert_eq!(limited_window(gateway.check_and_record(&ctx, tools::READ_FILE, &args).await), None);
-    assert_eq!(limited_window(gateway.check_and_record(&ctx, tools::READ_FILE, &args).await), Some("60s"));
-}
-
-#[tokio::test]
-async fn test_command_policy_enforcement() {
-    let mut commands_config = CommandsConfig::default();
-    commands_config.deny_list.push("rm".to_string());
-
-    let gateway = SafetyGateway::new().with_commands_config(&commands_config);
-    let ctx = make_ctx();
-
-    let decision = gateway
-        .check_safety(&ctx, "shell", &serde_json::json!({"command": "rm -rf /"}))
-        .await;
-
-    assert!(decision.is_denied());
-}
-
-#[tokio::test]
-async fn test_command_session_command_policy_enforcement_with_indexed_args() {
-    let mut commands_config = CommandsConfig::default();
-    commands_config.deny_list.push("rm".to_string());
-
-    let gateway = SafetyGateway::new().with_commands_config(&commands_config);
-    let ctx = make_ctx();
-
-    let decision = gateway
-        .check_safety(
-            &ctx,
-            tools::UNIFIED_EXEC,
-            &serde_json::json!({
-                "command.0": "rm",
-                "command.1": "-rf",
-                "command.2": "/"
-            }),
-        )
-        .await;
-
-    assert!(decision.is_denied());
-}
-
-#[tokio::test]
-async fn test_command_session_continue_command_policy_enforcement_with_input() {
-    let mut commands_config = CommandsConfig::default();
-    commands_config.deny_list.push("rm".to_string());
-
-    let gateway = SafetyGateway::new().with_commands_config(&commands_config);
-    let ctx = make_ctx();
-
-    let decision = gateway
-        .check_safety(
-            &ctx,
-            tools::UNIFIED_EXEC,
-            &serde_json::json!({
-                "action": "continue",
-                "session_id": "run-123",
-                "input": "rm -rf /\n"
-            }),
-        )
-        .await;
-
-    assert!(decision.is_denied());
-}
-
-#[tokio::test]
-async fn test_send_pty_input_command_policy_enforcement_with_input() {
-    let mut commands_config = CommandsConfig::default();
-    commands_config.deny_list.push("rm".to_string());
-
-    let gateway = SafetyGateway::new().with_commands_config(&commands_config);
-    let ctx = make_ctx();
-
-    let decision = gateway
-        .check_safety(
-            &ctx,
-            tools::SEND_PTY_INPUT,
-            &serde_json::json!({
-                "session_id": "run-123",
-                "input": "rm -rf /\n"
-            }),
-        )
-        .await;
-
-    assert!(decision.is_denied());
-}
-
-#[tokio::test]
-async fn test_apply_patch_dotfile_input_dotfile_protection_requires_approval() {
-    let guardian = Arc::new(
-        DotfileGuardian::new(DotfileProtectionConfig {
-            audit_logging_enabled: false,
-            create_backups: false,
-            ..Default::default()
-        })
+async fn check(gateway: &SafetyGateway, tool_name: &str, args: Value) -> SafetyDecision {
+    gateway
+        .check_and_record("test-session", tool_name, &args, ToolInvocationId::new())
         .await
-        .expect("guardian should initialize"),
-    );
-    let gateway = SafetyGateway::new().with_dotfile_guardian(guardian);
-    let ctx = make_ctx();
+}
 
-    let decision = gateway
-        .check_safety(
-            &ctx,
-            tools::APPLY_PATCH,
-            &serde_json::json!({
-                "input": "*** Begin Patch\n*** Update File: .gitignore\n@@\n-old\n+new\n*** End Patch\n"
-            }),
-        )
-        .await;
-
-    assert!(decision.needs_approval());
-    assert!(decision.reason().is_some_and(|reason| reason.contains(".gitignore")));
+fn limited_window(decision: &SafetyDecision) -> Option<RateWindow> {
+    match decision {
+        SafetyDecision::Deny(SafetyDenial::RateLimited(exceeded)) => Some(exceeded.window),
+        _ => None,
+    }
 }
 
 #[test]
@@ -370,54 +82,101 @@ fn proposed_changes_preview_never_splits_utf8_boundary() {
 }
 
 #[tokio::test]
-async fn test_apply_patch_patch_field_dotfile_protection_requires_approval() {
-    let guardian = Arc::new(
-        DotfileGuardian::new(DotfileProtectionConfig {
-            audit_logging_enabled: false,
-            create_backups: false,
-            ..Default::default()
-        })
-        .await
-        .expect("guardian should initialize"),
-    );
-    let gateway = SafetyGateway::new().with_dotfile_guardian(guardian);
-    let ctx = make_ctx();
-
-    let decision = gateway
-        .check_safety(
-            &ctx,
-            tools::APPLY_PATCH,
-            &serde_json::json!({
-                "patch": "*** Begin Patch\n*** Update File: .gitignore\n@@\n-old\n+new\n*** End Patch\n"
-            }),
-        )
-        .await;
-
-    assert!(decision.needs_approval());
-    assert!(decision.reason().is_some_and(|reason| reason.contains(".gitignore")));
+async fn reads_are_allowed_and_deletes_need_approval() {
+    let gateway = SafetyGateway::default();
+    let args = serde_json::json!({"path": "/tmp/test"});
+    assert_eq!(check(&gateway, tools::READ_FILE, args.clone()).await, SafetyDecision::Allow);
+    assert!(matches!(check(&gateway, tools::DELETE_FILE, args).await, SafetyDecision::NeedsApproval(_)));
 }
 
 #[tokio::test]
-async fn gateway_admits_many_calls_without_turn_or_session_caps() {
-    // Regression: the removed per-turn/session call-count budgets must not
-    // deny ordinary or control-plane calls. Only short-window rate limits
-    // (disabled here) and policy checks can deny.
-    let config = SafetyGatewayConfig { enforce_rate_limits: false, ..Default::default() };
-    let gateway = SafetyGateway::with_config(config);
-    let ctx = make_ctx();
+async fn approval_text_carries_the_command() {
+    let gateway = SafetyGateway::default();
+    let decision = check(&gateway, tools::EXEC_COMMAND, serde_json::json!({"command": "rm -rf build"})).await;
+    let SafetyDecision::NeedsApproval(justification) = decision else {
+        panic!("approval expected, got {decision:?}");
+    };
+    assert!(justification.contains("Command: rm -rf build"), "{justification}");
+}
 
-    for _ in 0..200 {
-        let call = gateway.check_and_record(&ctx, "read_file", &serde_json::json!({})).await;
-        assert!(call.decision.is_allowed());
+#[test]
+fn command_text_covers_every_command_shape() {
+    let command = |tool, args| command_text_for_tool(tool, &args);
+    let indexed = serde_json::json!({"command.0": "rm", "command.1": "-rf", "command.2": "/"});
+    assert_eq!(command(tools::UNIFIED_EXEC, indexed).as_deref(), Some("rm -rf /"));
+    assert_eq!(command("shell", serde_json::json!({"command": "rm -rf /"})).as_deref(), Some("rm -rf /"));
+    let input = serde_json::json!({"action": "continue", "session_id": "run-123", "input": "rm -rf /\n"});
+    assert_eq!(command(tools::UNIFIED_EXEC, input.clone()).as_deref(), Some("rm -rf /\n"));
+    assert_eq!(command(tools::SEND_PTY_INPUT, input).as_deref(), Some("rm -rf /\n"));
+    assert_eq!(command(tools::READ_FILE, serde_json::json!({"command": "rm"})), None);
+}
+
+#[tokio::test]
+async fn a_full_second_window_denies_with_a_retry_delay() {
+    let gateway = SafetyGateway::default();
+    gateway.set_rate_limits(2, None);
+    for _ in 0..2 {
+        assert_eq!(check(&gateway, tools::READ_FILE, Value::Null).await, SafetyDecision::Allow);
     }
-    let wait = gateway
-        .check_and_record(&ctx, tools::UNIFIED_EXEC, &serde_json::json!({"action": "wait", "session_id": "run-1"}))
-        .await;
-    assert!(wait.decision.is_allowed());
+    let SafetyDecision::Deny(SafetyDenial::RateLimited(exceeded)) =
+        check(&gateway, tools::READ_FILE, Value::Null).await
+    else {
+        panic!("third call must be rate limited");
+    };
+    assert_eq!((exceeded.current, exceeded.max, exceeded.window), (2, 2, RateWindow::Second));
+    assert!(exceeded.pacing_delay().is_some());
+    assert_eq!(exceeded.to_string(), "Rate limit exceeded: 2 calls in 1s (max: 2)");
+}
 
+#[tokio::test]
+async fn unpaced_local_reads_leave_burst_slots_to_other_calls() {
+    let gateway = SafetyGateway::default();
+    gateway.set_rate_limits(1, Some(5));
+    gateway.set_local_read_pacing(false);
+    let window = async |tool| limited_window(&check(&gateway, tool, serde_json::json!({})).await);
+
+    for tool in [tools::READ_FILE, tools::LIST_FILES, tools::CODE_SEARCH] {
+        assert_eq!(window(tool).await, None, "{tool}");
+    }
+    // The reads took no slot, so the first other call still gets the only one.
+    assert_eq!(window(tools::WEB_FETCH).await, None);
+    for tool in [
+        tools::WEB_FETCH,
+        tools::EXEC_COMMAND,
+        tools::WRITE_FILE,
+        "mcp::demo::read_file",
+    ] {
+        assert_eq!(window(tool).await, Some(RateWindow::Second), "{tool}");
+    }
+    // Reads keep running past a full burst window but not past the minute quota.
+    assert_eq!(window(tools::READ_FILE).await, None);
+    assert_eq!(window(tools::READ_FILE).await, Some(RateWindow::Minute));
+}
+
+#[tokio::test]
+async fn patching_a_dotfile_requires_approval_for_both_patch_fields() {
+    let config = DotfileProtectionConfig { audit_logging_enabled: false, ..Default::default() };
+    let guardian = DotfileGuardian::new(config).await.expect("guardian");
+    for field in ["input", "patch"] {
+        let patch = "*** Begin Patch\n*** Update File: .gitignore\n@@\n-old\n+new\n*** End Patch\n";
+        let args = serde_json::json!({ field: patch });
+        let prompt = dotfile_approval_prompt(&guardian, "test-session", tools::APPLY_PATCH, &args)
+            .await
+            .expect("decision");
+        assert!(prompt.is_some_and(|prompt| prompt.contains(".gitignore")), "{field}");
+    }
+}
+
+#[tokio::test]
+async fn unenforced_limits_admit_any_number_of_calls() {
+    let gateway = SafetyGateway::default();
+    gateway.set_rate_limits(1, Some(1));
+    gateway.set_rate_limit_enforcement(false);
+    for _ in 0..200 {
+        assert_eq!(check(&gateway, tools::READ_FILE, Value::Null).await, SafetyDecision::Allow);
+    }
+    gateway.set_rate_limit_enforcement(true);
+    assert_eq!(limited_window(&check(&gateway, tools::READ_FILE, Value::Null).await), Some(RateWindow::Second));
     gateway.start_turn();
-    gateway.reset_for_fresh_execution();
-
-    let call = gateway.check_and_record(&ctx, "read_file", &serde_json::json!({})).await;
-    assert!(call.decision.is_allowed());
+    assert_eq!(check(&gateway, tools::READ_FILE, Value::Null).await, SafetyDecision::Allow);
 }

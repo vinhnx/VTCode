@@ -255,7 +255,7 @@ fn run_in_background_is_offered_only_while_a_command_runs(cx: &mut TestAppContex
     // The row says "in progress" from the moment the command is proposed, but
     // nothing runs until the user approves it.
     view.update(cx, |view, _| {
-        view.interaction_panel.interaction = Some(interaction_choices::question_interaction(false))
+        view.interaction_panel.interaction = Some(interaction_choices::question_interaction(false));
     });
     assert_eq!(offered(cx), [false, false]);
     view.update(cx, |view, _| view.clear_pending_interaction());

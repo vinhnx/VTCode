@@ -33,7 +33,7 @@ pub const EXIT_DIRECT_COMMANDS: &[&str] = &[
 pub const APPROVAL_WORDS: &[&str] = &["approve", "approved", "lgtm", "accepted", "accept"];
 
 /// Multi-word approval phrases.
-pub const APPROVAL_PHRASES: &[&str] = &[
+pub(crate) const APPROVAL_PHRASES: &[&str] = &[
     "approve the plan",
     "approve this plan",
     "approve the proposed plan",
@@ -44,7 +44,7 @@ pub const APPROVAL_PHRASES: &[&str] = &[
 ];
 
 /// Longer exit trigger phrases (matched as substrings).
-pub const EXIT_TRIGGER_PHRASES: &[&str] = &[
+pub(crate) const EXIT_TRIGGER_PHRASES: &[&str] = &[
     "start implement",
     "start implementation",
     "start implementing",
@@ -77,7 +77,7 @@ pub const EXIT_TRIGGER_PHRASES: &[&str] = &[
 /// prompt surfaced when `request_user_input` is unavailable — they route the
 /// user back into planning revision without requiring the longer "keep
 /// planning" phrase (checkpoint turn_725).
-pub const STAY_PHRASES: &[&str] = &[
+pub(crate) const STAY_PHRASES: &[&str] = &[
     "stay in planning workflow",
     "keep in planning workflow",
     "continue planning",
@@ -95,7 +95,7 @@ pub const STAY_PHRASES: &[&str] = &[
 
 /// Phrases that enter plan mode (does not include the `/plan` slash command,
 /// which callers check separately).
-pub const ENTER_PHRASES: &[&str] = &[
+pub(crate) const ENTER_PHRASES: &[&str] = &[
     "make a plan",
     "create a plan",
     "write a plan",
@@ -114,7 +114,7 @@ pub const ENTER_PHRASES: &[&str] = &[
 ];
 
 /// Assistant cues that indicate a recent implementation prompt.
-pub const IMPLEMENTATION_CUES: &[&str] = &[
+pub(crate) const IMPLEMENTATION_CUES: &[&str] = &[
     "implement this plan",
     "implement the plan",
     "ready to implement",
@@ -130,7 +130,7 @@ pub const IMPLEMENTATION_CUES: &[&str] = &[
 /// Used by the Codex bridge's bare-token exact matching. Includes the
 /// implementation intents that the runloop recognizes so the two paths cannot
 /// drift (previously the bridge silently missed `approve`/`lgtm`/`ship it`).
-pub const EXECUTION_MODE_ALIASES: &[&str] = &[
+pub(crate) const EXECUTION_MODE_ALIASES: &[&str] = &[
     "implement",
     "continue",
     "go",
@@ -155,7 +155,7 @@ pub const EXECUTION_MODE_ALIASES: &[&str] = &[
 /// Aliases that clear the planning-active flag but are NOT implementation
 /// intents — they pass through verbatim rather than being rewritten to the
 /// execution prompt.
-pub const FLAG_CLEARING_ONLY_ALIASES: &[&str] = &["exit planning workflow"];
+pub(crate) const FLAG_CLEARING_ONLY_ALIASES: &[&str] = &["exit planning workflow"];
 
 /// Normalize user text for plan-mode intent matching: lowercase and replace
 /// non-alphanumeric characters with spaces for flexible substring matching.

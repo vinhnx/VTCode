@@ -6,7 +6,7 @@ mod render;
 mod tests;
 
 use crate::{SessionEventLog, SessionStoreError};
-pub use render::{render_details, render_diagram, render_html, render_html_with_workspace, render_summary};
+pub use render::{render_details, render_diagram, render_html_with_workspace, render_summary};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use vtcode_exec_events::{ThreadEvent, TokenBreakdown, Usage, VersionedThreadEvent};
@@ -49,15 +49,15 @@ pub struct ExplanationEntry {
     /// Recorded root task identity, if available.
     pub task_id: Option<String>,
     /// Recorded actor identity, if available.
-    pub actor_id: Option<String>,
+    actor_id: Option<String>,
     /// Recorded parent actor identity, if available.
-    pub parent_actor_id: Option<String>,
+    parent_actor_id: Option<String>,
     /// Recorded RFC3339 time, if available.
-    pub timestamp: Option<String>,
+    timestamp: Option<String>,
     /// Captured changed path, if available.
-    pub path: Option<String>,
+    path: Option<String>,
     /// Captured new-side hunk location; deletions use the diff.
-    pub line: Option<u64>,
+    line: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -75,9 +75,9 @@ pub struct VerificationEntry {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TokenBreakdownEntry {
     /// Turn context and evidence for the recorded request prefix.
-    pub fact: ExplanationEntry,
+    fact: ExplanationEntry,
     /// Producer-recorded counts; never estimated by this projection.
-    pub breakdown: TokenBreakdown,
+    breakdown: TokenBreakdown,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -86,11 +86,11 @@ pub struct DecisionEntry {
     /// Public fact and its evidence.
     pub fact: ExplanationEntry,
     /// Agent-reported public rationale, never reconstructed from reasoning.
-    pub rationale: String,
+    rationale: String,
     /// Agent-reported rejected alternatives.
-    pub alternatives: Vec<String>,
+    alternatives: Vec<String>,
     /// Current-task item references reported by the agent.
-    pub evidence_ids: Vec<String>,
+    evidence_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -107,35 +107,35 @@ pub enum ReviewPriority {
 /// Evidence-backed ReviewSignal data for shared renderers.
 pub struct ReviewSignal {
     /// Deterministic review order, not a bug severity.
-    pub priority: ReviewPriority,
+    priority: ReviewPriority,
     /// Concrete review signal supported by the fact.
-    pub reason: String,
+    reason: String,
     /// Public fact and its evidence.
-    pub fact: ExplanationEntry,
+    fact: ExplanationEntry,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 /// Evidence-backed GraphEdge data for shared renderers.
 pub struct GraphEdge {
     /// Content-addressed source event identity with task and actor context.
-    pub from: String,
+    from: String,
     /// Content-addressed target event identity or file path.
-    pub to: String,
+    to: String,
     /// Recorded relationship label.
-    pub relation: String,
+    relation: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 /// Evidence-backed EvidenceCompleteness data for shared renderers.
 pub struct EvidenceCompleteness {
     /// Retained records that could not be decoded.
-    pub malformed_records: usize,
+    malformed_records: usize,
     /// Unsupported canonical event types.
-    pub unknown_records: usize,
+    unknown_records: usize,
     /// Events missing task context.
-    pub legacy_records: usize,
+    legacy_records: usize,
     /// Turns preceding the retained range.
-    pub evicted_turns: u64,
+    evicted_turns: u64,
     /// Explicit historical gaps and unavailable information.
     pub warnings: Vec<String>,
 }
@@ -148,37 +148,37 @@ pub struct ExplanationModel {
     /// Digest of the complete retained snapshot.
     pub revision: String,
     /// Requested task or session scope.
-    pub scope: ExplanationScope,
+    scope: ExplanationScope,
     /// Recorded root task identity, if available.
     pub task_id: Option<String>,
     /// Recorded lifecycle result; unavailable facts remain explicit.
-    pub status: String,
+    status: String,
     /// Original recorded task requests.
     pub goals: Vec<ExplanationEntry>,
     /// Lifecycle-reduced actions in recorded order.
     pub actions: Vec<ExplanationEntry>,
     /// Distinct paths with successful recorded changes.
-    pub changes: Vec<ExplanationEntry>,
+    changes: Vec<ExplanationEntry>,
     /// Number of distinct successful file-change operations.
-    pub edit_operations: usize,
+    edit_operations: usize,
     /// Explicit public decisions, labeled agent-reported.
     pub decisions: Vec<DecisionEntry>,
     /// Verification commands with honest exit status and freshness.
     pub verification: Vec<VerificationEntry>,
     /// Recorded request-prefix token attribution for each retained turn.
-    pub token_breakdowns: Vec<TokenBreakdownEntry>,
+    token_breakdowns: Vec<TokenBreakdownEntry>,
     /// Failed, denied, blocked, and unconfirmed operations.
-    pub failures: Vec<ExplanationEntry>,
+    failures: Vec<ExplanationEntry>,
     /// Sorted evidence-backed review signals.
-    pub review_priorities: Vec<ReviewSignal>,
+    review_priorities: Vec<ReviewSignal>,
     /// Recorded plans, corrections, and approvals.
-    pub plan_evolution: Vec<ExplanationEntry>,
+    plan_evolution: Vec<ExplanationEntry>,
     /// Recorded order and action-to-file edges.
-    pub graph: Vec<GraphEdge>,
+    graph: Vec<GraphEdge>,
     /// Canonical token usage, only when recorded.
-    pub usage: Option<Usage>,
+    usage: Option<Usage>,
     /// Recorded total session cost, absent for task scope.
-    pub cost_usd: Option<serde_json::Number>,
+    cost_usd: Option<serde_json::Number>,
     /// Visible uncertainty about retained evidence.
     pub completeness: EvidenceCompleteness,
 }
@@ -191,11 +191,11 @@ pub struct EvidencePage {
     /// Redacted event evidence for this page.
     pub text: String,
     /// Byte offset in the retained event file or evidence page.
-    pub offset: usize,
+    offset: usize,
     /// Next UTF-8 page boundary, or None at EOF.
     pub next_offset: Option<usize>,
     /// Total redacted evidence length.
-    pub total_bytes: usize,
+    total_bytes: usize,
 }
 
 /// Bounded page of each projected collection, with one authoritative revision.
@@ -208,7 +208,7 @@ pub struct ExplanationPage {
     /// Projected facts for this page; scalar metadata is repeated unchanged.
     pub model: ExplanationModel,
     /// Start index applied to each collection.
-    pub offset: usize,
+    offset: usize,
     /// Next index, or None when every collection is exhausted.
     pub next_offset: Option<usize>,
 }
@@ -375,7 +375,7 @@ fn evidence_error(message: &str) -> SessionStoreError {
     SessionStoreError::io("events.jsonl", std::io::Error::new(std::io::ErrorKind::InvalidData, message))
 }
 
-pub(crate) fn hex(bytes: &[u8]) -> String {
+fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

@@ -239,7 +239,7 @@ async fn test_read_file_paging_lines() {
     let test_content = "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\n";
     fs::write(&test_file, test_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     // Test basic paging functionality: offset_lines=2, page_size_lines=3
@@ -260,14 +260,14 @@ async fn test_read_file_paging_lines_clamps_page_size_to_absolute_cap() {
     let temp_dir = TempDir::new().unwrap();
     let workspace_root = temp_dir.path().to_path_buf();
     let test_file = workspace_root.join("over_cap.txt");
-    let absolute_cap = crate::tools::read_limits::absolute_line_cap();
+    let absolute_cap = crate::tools::read_limits::read_limit_lines();
     let test_content = (1..=absolute_cap + 1)
         .map(|line| format!("line{line}"))
         .collect::<Vec<_>>()
         .join("\n");
     fs::write(&test_file, test_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let result = file_ops
@@ -290,7 +290,7 @@ async fn test_read_file_paging_lines_preserves_lossy_utf8_behavior() {
     let test_file = workspace_root.join("invalid_utf8.txt");
     fs::write(&test_file, b"before\n\xffafter\n").unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let result = file_ops
@@ -314,7 +314,7 @@ async fn test_read_file_paging_bytes() {
     let test_content = "line1\nline2\nline3\nline4\nline5\n";
     fs::write(&test_file, test_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     // Test byte-based paging: skip first 6 bytes ("line1\n") and read next bytes
@@ -341,7 +341,7 @@ async fn test_read_file_offset_beyond_size() {
     let test_content = "line1\nline2\nline3\n";
     fs::write(&test_file, test_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     // Test when offset is beyond file size
@@ -364,7 +364,7 @@ async fn test_read_file_empty_file() {
 
     fs::write(&test_file, "").unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     // Test reading empty file with paging
@@ -387,7 +387,7 @@ async fn test_legacy_full_read_respects_absolute_cap() {
     let content = (1..=1000).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n");
     fs::write(&test_file, content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     // Bare legacy request (no max_* keys) would otherwise dump the whole file.
@@ -409,7 +409,7 @@ async fn test_legacy_full_read_bounds_oversized_lines() {
     let giant_line = "x".repeat(crate::tools::file_ops::MAX_LINE_READ_BYTES + 10_000);
     fs::write(&test_file, format!("{giant_line}\nlast\n")).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
     let input: Input = serde_json::from_value(json!({ "path": test_file.to_string_lossy() })).unwrap();
 
@@ -439,7 +439,7 @@ async fn test_legacy_full_read_preserves_trailing_newline() {
     let test_file = workspace_root.join("legacy_newline.txt");
     fs::write(&test_file, "hello\n").unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
     let input: Input = serde_json::from_value(json!({ "path": test_file.to_string_lossy() })).unwrap();
 
@@ -458,7 +458,7 @@ async fn test_read_file_legacy_functionality() {
     let test_content = "line1\nline2\nline3\nline4\nline5\n";
     fs::write(&test_file, test_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     // Test legacy functionality with max_bytes
@@ -481,7 +481,7 @@ async fn test_read_file_full_text_preserves_trailing_newline() {
     let test_file = workspace_root.join("note.txt");
     fs::write(&test_file, "hello\n").unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let result = file_ops.read_file(json!({ "path": "note.txt" })).await.unwrap();
@@ -499,7 +499,7 @@ async fn test_read_file_legacy_token_chunking() {
     let test_content = (1..=50).map(|i| format!("line-{i}")).collect::<Vec<_>>().join("\n") + "\n";
     fs::write(&test_file, test_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     // Token budget small enough to keep roughly first+last 5-10 lines
@@ -534,7 +534,7 @@ async fn test_read_file_legacy_token_limit_also_clamps_explicit_max_lines() {
     let test_file = workspace_root.join("explicit_line_limit.txt");
     fs::write(&test_file, (1..=5).map(|i| format!("line-{i}")).collect::<Vec<_>>().join("\n")).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let result = file_ops
@@ -558,7 +558,7 @@ async fn test_read_file_legacy_chunking_bounds_oversized_lines() {
     let giant_line = "x".repeat(crate::tools::file_ops::MAX_LINE_READ_BYTES + 10_000);
     fs::write(&test_file, format!("{giant_line}\nmiddle\nlast\n")).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let result = file_ops
@@ -580,7 +580,7 @@ async fn test_read_file_legacy_chunking_bounds_oversized_lines() {
 async fn test_read_file_patch_payload_returns_actionable_error() {
     let temp_dir = TempDir::new().unwrap();
     let workspace_root = temp_dir.path().to_path_buf();
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let args = json!({
@@ -597,7 +597,7 @@ async fn test_read_file_patch_payload_returns_actionable_error() {
 async fn test_missing_spool_file_returns_actionable_error() {
     let temp_dir = TempDir::new().unwrap();
     let workspace_root = temp_dir.path().to_path_buf();
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let args = json!({
@@ -613,7 +613,7 @@ async fn test_missing_spool_file_returns_actionable_error() {
 async fn test_missing_run_session_file_suggests_write_stdin() {
     let temp_dir = TempDir::new().unwrap();
     let workspace_root = temp_dir.path().to_path_buf();
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let args = json!({
@@ -632,7 +632,7 @@ async fn test_missing_file_suggests_similar_workspace_file() {
     let workspace_root = temp_dir.path().to_path_buf();
     fs::create_dir_all(workspace_root.join("src")).unwrap();
     fs::write(workspace_root.join("src/tool_exec.rs"), "fn main() {}\n").unwrap();
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let args = json!({
@@ -649,7 +649,7 @@ async fn test_directory_path_returns_actionable_list_guidance() {
     let temp_dir = TempDir::new().unwrap();
     let workspace_root = temp_dir.path().to_path_buf();
     fs::create_dir_all(workspace_root.join("src/agent")).unwrap();
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let args = json!({
@@ -673,7 +673,7 @@ async fn test_spool_file_reads_are_chunked_with_next_offset() {
     let spool_content = (1..=120).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n");
     fs::write(&spool_file, spool_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let args = json!({
@@ -709,7 +709,7 @@ async fn test_spool_file_last_chunk_omits_continuation_fields() {
     let spool_content = (1..=5).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n");
     fs::write(&spool_file, spool_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let args = json!({
@@ -741,7 +741,7 @@ async fn test_spool_file_exact_limit_at_eof_omits_continuation_fields() {
         .join("\n");
     fs::write(&spool_file, spool_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let result = file_ops
@@ -766,7 +766,7 @@ async fn test_read_file_absolute_cap_adds_continuation() {
     let content = (1..=1000).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n");
     fs::write(&test_file, content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     // Request far more than the cap without pagination.
@@ -801,7 +801,7 @@ async fn path_only_read_uses_configured_cap_for_continuation() {
     let content = (1..=1000).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n");
     fs::write(&test_file, content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
     let result = file_ops.read_file(json!({ "path": "configured-cap.txt" })).await;
 
@@ -824,7 +824,7 @@ async fn test_read_file_cap_continuation_chains_across_pages() {
     let content = (1..=1000).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n");
     fs::write(&test_file, content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     // Page 1: clamps the oversized request to the cap.
@@ -874,7 +874,7 @@ async fn test_read_file_accepts_compact_spool_continuation_args() {
     let spool_content = (1..=120).map(|i| format!("line{i}")).collect::<Vec<_>>().join("\n");
     fs::write(&spool_file, spool_content).unwrap();
 
-    let grep_manager = std::sync::Arc::new(GrepSearchManager::new(workspace_root.clone()));
+    let grep_manager = std::sync::Arc::new(GrepSearchManager::default());
     let file_ops = FileOpsTool::new(workspace_root, grep_manager);
 
     let result = file_ops

@@ -106,7 +106,7 @@ fn advanced_session_tools_config() -> SessionToolsConfig {
     .with_tool_profile(ToolProfile::AdvancedVtCode)
 }
 
-async fn policy_catalogue_test_hooks(registry: &ToolRegistry) -> Arc<policy::PolicyCatalogueTestHooks> {
+fn policy_catalogue_test_hooks(registry: &ToolRegistry) -> Arc<policy::PolicyCatalogueTestHooks> {
     registry.policy_gateway.full_auto_catalogue_test_hooks()
 }
 

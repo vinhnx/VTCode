@@ -131,7 +131,7 @@ fn status_bar_is_opt_in_and_keyboard_toggle_persists_without_losing_draft(cx: &m
         view.update(cx, |view, cx| {
             view.composer_panel
                 .composer
-                .update(cx, |input, cx| input.set_value("Keep this draft", window, cx))
+                .update(cx, |input, cx| input.set_value("Keep this draft", window, cx));
         });
         window.press("cmd-shift-s", cx);
         window.render_frame(cx);

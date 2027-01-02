@@ -196,11 +196,10 @@ fn is_routine_silent(code: &str) -> bool {
 pub fn diagnostic_is_user_visible(style: CommunicationStyle, code: &str) -> bool {
     match style.resolve() {
         CommunicationStyle::Verbose => true,
-        CommunicationStyle::Balanced => !is_routine_silent(code),
+        CommunicationStyle::Balanced | CommunicationStyle::Unknown => !is_routine_silent(code),
         CommunicationStyle::Quiet => code != "tool.command_failed" && !is_routine_silent(code),
         // `resolve` maps `Unknown` to `Balanced`; this arm is unreachable but
         // keeps the decision total if the mapping ever changes.
-        CommunicationStyle::Unknown => !is_routine_silent(code),
     }
 }
 

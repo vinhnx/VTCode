@@ -94,34 +94,8 @@ pub struct LifecycleHooksConfig {
 }
 
 impl LifecycleHooksConfig {
-    pub fn is_empty(&self) -> bool {
-        self.session_start.is_empty()
-            && self.session_end.is_empty()
-            && self.subagent_start.is_empty()
-            && self.subagent_stop.is_empty()
-            && self.user_prompt_submit.is_empty()
-            && self.pre_tool_use.is_empty()
-            && self.post_tool_use.is_empty()
-            && self.permission_request.is_empty()
-            && self.pre_compact.is_empty()
-            && self.stop.is_empty()
-            && self.task_completion.is_empty()
-            && self.task_completed.is_empty()
-            && self.notification.is_empty()
-    }
-
-    pub fn normalized(&self) -> Self {
-        let mut normalized = self.clone();
-        normalized.stop.extend(self.task_completion.clone());
-        normalized.stop.extend(self.task_completed.clone());
-        normalized.task_completion.clear();
-        normalized.task_completed.clear();
-        normalized
-    }
-
     /// Return the groups stored under a canonical snake_case event name
-    /// (the literal field; deprecated aliases keep their own fields here and
-    /// are folded into `stop` only by `normalized()`).
+    /// (the literal field; the engine runs the deprecated aliases as `stop`).
     pub(crate) fn groups_for_event(&self, event: &str) -> &[HookGroupConfig] {
         match event {
             "session_start" => &self.session_start,
@@ -205,15 +179,15 @@ pub struct WorkspaceHookCommand {
     /// Lifecycle event name in canonical snake_case form (e.g. `session_start`).
     /// Deprecated aliases (`task_completion`, `task_completed`) are recorded as
     /// `stop` because `LifecycleHooksConfig::normalized()` folds them there.
-    pub event: String,
+    pub(crate) event: String,
     /// Optional regex matcher of the containing group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub matcher: Option<String>,
+    pub(crate) matcher: Option<String>,
     /// The shell command string executed via `sh -c`.
-    pub command: String,
+    pub(crate) command: String,
     /// Optional execution timeout in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timeout_seconds: Option<u64>,
+    pub(crate) timeout_seconds: Option<u64>,
 }
 
 /// Snapshot of all lifecycle hook commands sourced from workspace-controlled
@@ -229,7 +203,7 @@ pub struct WorkspaceHookCommand {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkspaceLifecycleHooks {
     /// Workspace-controlled lifecycle hook commands in canonical event order.
-    pub commands: Vec<WorkspaceHookCommand>,
+    pub(crate) commands: Vec<WorkspaceHookCommand>,
 }
 
 impl WorkspaceLifecycleHooks {
@@ -324,19 +298,5 @@ mod tests {
         };
 
         config.validate().expect("hooks validate");
-    }
-
-    #[test]
-    fn task_aliases_normalize_into_stop() {
-        let config = LifecycleHooksConfig {
-            task_completion: vec![sample_group()],
-            task_completed: vec![sample_group()],
-            ..Default::default()
-        };
-
-        let normalized = config.normalized();
-        assert_eq!(normalized.stop.len(), 2);
-        assert!(normalized.task_completion.is_empty());
-        assert!(normalized.task_completed.is_empty());
     }
 }

@@ -44,8 +44,7 @@ impl DesktopView {
         let workspace = self
             .workspace
             .as_ref()
-            .map(|path| path.display().to_string())
-            .unwrap_or_else(|| rust_i18n::t!("app.side_pane.no_workspace").to_string());
+            .map_or_else(|| rust_i18n::t!("app.side_pane.no_workspace").to_string(), |path| path.display().to_string());
         let configuration = self.configuration.as_ref();
         let trust = configuration.map(|config| {
             if config.workspace_trust.is_restricted() {

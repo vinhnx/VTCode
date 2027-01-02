@@ -105,8 +105,7 @@ pub(crate) fn close_research(
         .filter(|message| message.role == uni::MessageRole::User)
         .map(|message| message.content.as_text())
         .find(|text| !crate::agent::runloop::unified::turn::is_internal_harness_follow_up(text))
-        .map(|text| redact_bounded(&text, 8192))
-        .unwrap_or_default();
+        .map_or_default(|text| redact_bounded(&text, 8192));
     retain_evidence(snapshot, history);
     let request_start = history
         .iter()
@@ -180,7 +179,7 @@ pub(crate) fn repeated_identical_failure(snapshot: &PlanningRecoverySnapshot) ->
 /// corrections. Total over [`PlanningResponseClass`] so a new class cannot
 /// silently fall back to debug formatting.
 #[must_use]
-pub(crate) fn response_class_noun(class: PlanningResponseClass) -> &'static str {
+fn response_class_noun(class: PlanningResponseClass) -> &'static str {
     match class {
         PlanningResponseClass::EmptyContent => "returned no content",
         PlanningResponseClass::ReasoningOnly => "returned private reasoning without final content",

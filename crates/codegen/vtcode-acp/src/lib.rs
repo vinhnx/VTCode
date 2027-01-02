@@ -10,14 +10,11 @@
 //! for new protocol work.
 
 pub mod capabilities;
-pub mod error;
 pub mod jsonrpc;
-pub mod permissions;
+mod permissions;
 pub mod reports;
 pub mod session;
 pub mod tooling;
-mod tooling_provider;
-pub mod transport;
 pub mod workspace;
 mod zed;
 
@@ -32,8 +29,6 @@ pub(crate) mod acp {
     pub(crate) use agent_client_protocol::v1::schema::*;
 }
 
-pub use error::{AcpError, AcpResult};
-pub use transport::{StdioTransport, StdioTransportOptions};
 pub use zed::{StandardAcpAdapter, ZedAcpAdapter, lifecycle_schema_document};
 
 use std::sync::{Arc, OnceLock};

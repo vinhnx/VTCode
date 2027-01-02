@@ -1,9 +1,7 @@
 //! Responses history, stable instructions, and explicit cache breakpoints.
 
 use super::ResponsesRequestContext;
-use super::model_policy::{
-    is_gpt5_codex_model, is_gpt6_model, is_gpt56_model, is_openai_gpt_responses_model, supports_assistant_phase_replay,
-};
+use super::model_policy::{is_gpt5_codex_model, is_gpt6_model, is_gpt56_model};
 use crate::error_display;
 use crate::provider;
 use crate::providers::openai::responses_api::build_standard_responses_payload;
@@ -183,9 +181,7 @@ pub(super) fn build_responses_item_history(
     request: &provider::LLMRequest,
     ctx: &ResponsesRequestContext<'_>,
 ) -> Result<OpenAIResponsesPayload, provider::LLMError> {
-    let preserve_structured_history = ctx.include_structured_history_in_input
-        || (ctx.preserve_structured_history_on_replay
-            && (is_openai_gpt_responses_model(&request.model) || is_gpt5_codex_model(&request.model)));
+    let preserve_structured_history = ctx.include_structured_history_in_input;
     let mut responses_payload = build_standard_responses_payload(request, preserve_structured_history)?;
     if responses_payload.instructions.is_none()
         && preserve_structured_history
@@ -208,9 +204,7 @@ pub(super) fn build_responses_item_history(
         return Err(provider::LLMError::InvalidRequest { message: formatted_error, metadata: None });
     }
 
-    if !(ctx.include_assistant_phase
-        || ctx.preserve_assistant_phase_on_replay && supports_assistant_phase_replay(&request.model))
-    {
+    if !(ctx.include_assistant_phase) {
         strip_non_native_assistant_phase(&mut responses_payload.input);
     }
 
@@ -281,14 +275,11 @@ fn separate_dynamic_instructions(
     let Some(built) = payload.instructions.take() else {
         return;
     };
-    let segments = match payload.instruction_segments.take() {
-        Some(segments) => segments,
-        None => {
-            // No provenance: static replay fallback or a caller-built string.
-            // Keep it whole — it is session-stable by construction.
-            payload.instructions = Some(augment_openai_instructions(&request.model, built));
-            return;
-        }
+    let Some(segments) = payload.instruction_segments.take() else {
+        // No provenance: static replay fallback or a caller-built string.
+        // Keep it whole — it is session-stable by construction.
+        payload.instructions = Some(augment_openai_instructions(&request.model, built));
+        return;
     };
 
     // Partition by provenance into a stable prefix and a volatile tail, then

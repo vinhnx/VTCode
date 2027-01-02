@@ -46,7 +46,7 @@ impl MemoryLock {
                             let _ = tokio::fs::remove_file(path).await;
                         }
                     }
-                    sleep(Duration::from_millis(LOCK_RETRY_DELAY_MS)).await
+                    sleep(Duration::from_millis(LOCK_RETRY_DELAY_MS)).await;
                 }
                 Err(err) => {
                     return Err(err).with_context(|| format!("Failed to acquire {}", path.display()));

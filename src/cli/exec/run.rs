@@ -104,7 +104,7 @@ async fn emit_canonical_event(canonical: &SessionStoreSink, event: &ThreadEvent,
 
 pub(super) struct TaskSpec {
     pub(super) id: &'static str,
-    pub(super) title: &'static str,
+    title: &'static str,
     pub(super) instructions: &'static str,
 }
 
@@ -299,7 +299,7 @@ pub(super) async fn handle_exec_command_impl(
     if options.dry_run {
         runner.enable_planning();
     }
-    runner.set_quiet(true);
+    runner.set_quiet();
     let events_path = effective_exec_events_path(
         options.events_path.as_deref(),
         run_vt_cfg.agent.harness.event_log_path.as_deref(),
@@ -543,15 +543,8 @@ async fn handle_codex_exec_command_impl(
         let response = LLMResponse {
             content: Some(completed.output.clone()),
             model: run_config.model.clone(),
-            tool_calls: None,
-            usage: None,
             finish_reason: FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
+            ..Default::default()
         };
         let payload = serde_json::json!({
             "response": response,

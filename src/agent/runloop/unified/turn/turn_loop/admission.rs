@@ -22,8 +22,7 @@ pub(super) enum IterationAdmission {
     reason = "admission joins loop context, history, state, and config"
 )]
 pub(super) async fn admit_turn_iteration(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
+    ctx: &mut TurnContext<'_>,
     state: &mut TurnLoopState,
     turn_config: &mut crate::agent::runloop::unified::turn::turn_loop_helpers::PrecomputedTurnConfig,
 ) -> Result<IterationAdmission> {
@@ -31,9 +30,8 @@ pub(super) async fn admit_turn_iteration(
         state.result = stop;
         return Ok(IterationAdmission::Break);
     }
-    let settings_applied =
-        apply_mid_turn_settings(ctx, working_history, turn_config, &mut state.turn_history_start_len).await?;
-    if handle_steering_messages(ctx, working_history, &mut state.result).await? {
+    let settings_applied = apply_mid_turn_settings(ctx, turn_config, &mut state.turn_history_start_len).await?;
+    if handle_steering_messages(ctx, &mut state.result).await? {
         return Ok(IterationAdmission::Break);
     }
     if ctx.session_stats.navigation_recovery.blocked() {
@@ -46,7 +44,7 @@ pub(super) async fn admit_turn_iteration(
         // Double-check the new model receives the updated prompt verbatim
         // before the next LLM request is built: fresh steered input must
         // sit at the tail after compaction plus resume, not summarized away.
-        verify_mid_turn_prompt_received(working_history, state.turn_history_start_len);
+        verify_mid_turn_prompt_received(ctx.working_history, state.turn_history_start_len);
     }
 
     // A permanent interview denial can happen after this turn's initial
@@ -60,9 +58,8 @@ pub(super) async fn admit_turn_iteration(
     }
 
     state.step_count += 1;
-    ctx.telemetry.record_turn();
 
-    if maybe_handle_planning_enter_trigger(ctx, working_history, state.step_count, &mut state.result).await? {
+    if maybe_handle_planning_enter_trigger(ctx, state.step_count, &mut state.result).await? {
         return Ok(IterationAdmission::Break);
     }
 
@@ -79,7 +76,7 @@ pub(super) async fn admit_turn_iteration(
     // the tool-loop-limit handler and request-context construction.
     let active_model = resolve_effective_request_model(&ctx.config.model, ctx.active_primary_agent.active());
     let context_budget = vtcode_core::compaction::effective_context_budget(
-        effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg),
+        ctx.vt_cfg.as_ref(),
         ctx.provider_client.as_ref(),
         &active_model,
     );

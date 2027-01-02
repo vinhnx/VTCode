@@ -108,7 +108,7 @@ pub struct SubagentSummary {
 impl SubagentSummary {
     /// Clamp every free-text field to its wire bound on a UTF-8 boundary.
     #[must_use]
-    pub fn bounded(mut self) -> Self {
+    pub(crate) fn bounded(mut self) -> Self {
         truncate_utf8(&mut self.id, MAX_SUBAGENT_LABEL_BYTES);
         if let Some(session_id) = self.session_id.as_mut() {
             truncate_utf8(session_id, MAX_SUBAGENT_LABEL_BYTES);
@@ -238,7 +238,7 @@ pub struct ExecBackgroundResult {
 }
 
 /// Truncate `text` to at most `max_bytes`, keeping its head.
-pub fn truncate_utf8(text: &mut String, max_bytes: usize) {
+fn truncate_utf8(text: &mut String, max_bytes: usize) {
     if text.len() <= max_bytes {
         return;
     }

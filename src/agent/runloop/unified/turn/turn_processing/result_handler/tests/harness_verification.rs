@@ -10,10 +10,7 @@ async fn harness_auto_verification_success_publishes_draft_once() {
     repeated_tool_attempts.consecutive_mutations =
         crate::agent::runloop::unified::turn::tool_outcomes::helpers::BLIND_EDITING_THRESHOLD;
     repeated_tool_attempts.mark_verification_pending();
-    backing
-        .turn_processing_context()
-        .tool_registry
-        .restore_completion_verification_debt();
+    backing.turn_context().tool_registry.restore_completion_verification_debt();
     let mut turn_modified_files = BTreeSet::new();
 
     // The text cap fires one harness execution before directive retries.
@@ -41,13 +38,11 @@ async fn exhausted_budget_blocks_verification_without_reminder_rounds() {
     backing.set_verification_override_for_test("rustc --version");
     let mut tracker = LoopTracker::new();
     tracker.mark_verification_pending();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state.tool_wall_clock_elapsed = std::time::Duration::from_secs(61);
     // Fresh fixture: no files were modified this turn.
     let turn_modified_files = BTreeSet::new();
-    let outcome = ctx
-        .handle_pending_verification_text_response(&mut tracker, "The change is complete.", &turn_modified_files)
-        .unwrap();
+    let outcome = ctx.handle_pending_verification_text_response(&mut tracker, &turn_modified_files);
     let super::super::PendingVerificationTextOutcome::Block { reason } = outcome else {
         panic!("exhausted execution budget must produce a verification block");
     };
@@ -72,12 +67,11 @@ async fn exhausted_budget_with_edits_reports_changes_unverified() {
     backing.set_verification_override_for_test("rustc --version");
     let mut tracker = LoopTracker::new();
     tracker.mark_verification_pending();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state.tool_wall_clock_elapsed = std::time::Duration::from_secs(61);
     let turn_modified_files = BTreeSet::from([std::path::PathBuf::from("src/lib.rs")]);
-    let super::super::PendingVerificationTextOutcome::Block { reason } = ctx
-        .handle_pending_verification_text_response(&mut tracker, "The change is complete.", &turn_modified_files)
-        .unwrap()
+    let super::super::PendingVerificationTextOutcome::Block { reason } =
+        ctx.handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
     else {
         panic!("exhausted execution budget must produce a verification block");
     };
@@ -92,14 +86,13 @@ async fn exhausted_budget_with_edits_reports_changes_unverified() {
 async fn wall_clock_exhaustion_has_priority_over_pending_verification_and_tool_calls() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let mut tracker = LoopTracker::new();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.harness_state.tool_calls = 1;
     ctx.harness_state.max_tool_wall_clock = std::time::Duration::from_secs(600);
     ctx.harness_state.tool_wall_clock_elapsed = std::time::Duration::from_secs(601);
     let turn_modified_files = BTreeSet::new();
-    let super::super::PendingVerificationTextOutcome::Block { reason } = ctx
-        .handle_pending_verification_text_response(&mut tracker, "Done", &turn_modified_files)
-        .unwrap()
+    let super::super::PendingVerificationTextOutcome::Block { reason } =
+        ctx.handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
     else {
         panic!("wall-clock exhaustion must stop completion without scheduling checks");
     };
@@ -121,7 +114,7 @@ async fn required_verifier_recovery_advances_checks_instead_of_repeating_the_def
     backing.set_vt_cfg_for_test(cfg);
     let mut tracker = LoopTracker::new();
     tracker.mark_verification_pending();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.tool_registry.allow_all_tools().await.unwrap();
     let output = ctx.tool_registry.execute_tool(tools::TASK_TRACKER, serde_json::json!({
         "action":"create", "items":[{"description":"Check README", "verify":["rustc --version", "rustc --help"]}]
@@ -135,14 +128,17 @@ async fn required_verifier_recovery_advances_checks_instead_of_repeating_the_def
         .unwrap();
     assert_eq!(first["exit_code"], 0);
     assert_eq!(
-        super::super::helpers::resolve_pending_verifier_command(ctx.vt_cfg, ctx.tool_registry, ctx.working_history)
-            .as_deref(),
+        super::super::helpers::resolve_pending_verifier_command(
+            ctx.vt_cfg.as_ref(),
+            ctx.tool_registry,
+            ctx.working_history
+        )
+        .as_deref(),
         Some("rustc --help")
     );
     let turn_modified_files = BTreeSet::new();
-    let super::super::PendingVerificationTextOutcome::AutoVerify { command } = ctx
-        .handle_pending_verification_text_response(&mut tracker, "Still checking.", &turn_modified_files)
-        .unwrap()
+    let super::super::PendingVerificationTextOutcome::AutoVerify { command } =
+        ctx.handle_pending_verification_text_response(&mut tracker, &turn_modified_files)
     else {
         panic!("completion should run the missing check");
     };
@@ -155,7 +151,7 @@ async fn harness_required_verifiers_report_progress_and_finish_without_repeating
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_verification_override_for_test("rustc --invalid-fallback");
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         ctx.tool_registry.allow_all_tools().await.unwrap();
         let output = ctx
             .tool_registry
@@ -174,7 +170,7 @@ async fn harness_required_verifiers_report_progress_and_finish_without_repeating
     tracker.mark_verification_pending();
     let mut modified = BTreeSet::new();
     for command in ["rustc --version", "rustc --help"] {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let history_start = ctx.working_history.len();
         let outcome = super::super::execute_harness_auto_verification(
             &mut ctx,
@@ -208,7 +204,7 @@ async fn harness_required_verifiers_report_progress_and_finish_without_repeating
         assert_eq!(ctx.session_stats.verification_consecutive_failures(), 0);
     }
     let outcome = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         handle_turn_processing_result(HandleTurnProcessingResultParams {
             ctx: &mut ctx,
             processing_result: TurnProcessingResult::TextResponse {
@@ -227,7 +223,7 @@ async fn harness_required_verifiers_report_progress_and_finish_without_repeating
         .unwrap()
     };
     assert!(matches!(outcome, TurnHandlerOutcome::Break(TurnLoopResult::Completed { .. })));
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     let calls = ctx
         .working_history
         .iter()
@@ -247,7 +243,7 @@ async fn required_custom_verifiers_cross_the_interactive_gate_and_preserve_repai
         for exit_code in [0, 7] {
             let mut backing = TestTurnProcessingBacking::new().await;
             let marker = {
-                let ctx = backing.turn_processing_context();
+                let ctx = backing.turn_context();
                 let script = ctx.tool_registry.workspace_root().join("verify.sh");
                 let marker = ctx.tool_registry.workspace_root().join("verifier-ran");
                 std::fs::write(&script, format!("#!/bin/sh\ntouch verifier-ran\nexit {exit_code}\n")).unwrap();
@@ -294,13 +290,7 @@ async fn required_custom_verifiers_cross_the_interactive_gate_and_preserve_repai
             }
             assert!(marker.exists(), "the required verifier must execute through the pending gate");
             assert_eq!(tracker.verification_is_pending(), exit_code != 0);
-            assert_eq!(
-                backing
-                    .turn_processing_context()
-                    .tool_registry
-                    .completion_verification_pending(),
-                exit_code != 0
-            );
+            assert_eq!(backing.turn_context().tool_registry.completion_verification_pending(), exit_code != 0);
             assert_eq!(tracker.consecutive_mutations, 0, "a declared check is not a repair edit");
         }
     }
@@ -312,7 +302,7 @@ async fn harness_waits_for_a_running_verifier_instead_of_starting_another() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_verification_override_for_test("./rustc --version");
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         let script = ctx.tool_registry.workspace_root().join("rustc");
         std::fs::write(
             &script,
@@ -338,13 +328,9 @@ async fn harness_waits_for_a_running_verifier_instead_of_starting_another() {
     )
     .await;
     assert!(tracker.verification_is_pending());
-    assert!(
-        tracker.pending_verifier_session_id.is_some(),
-        "{:?}",
-        backing.turn_processing_context().working_history
-    );
+    assert!(tracker.pending_verifier_session_id.is_some(), "{:?}", backing.turn_context().working_history);
     let harness_path = backing.enable_harness_emitter();
-    let registry = backing.turn_processing_context().tool_registry.clone();
+    let registry = backing.turn_context().tool_registry.clone();
     let release_registry = registry.clone();
     let release = tokio::spawn(async move {
         let observed = tokio::time::timeout(std::time::Duration::from_secs(4), async {
@@ -374,10 +360,10 @@ async fn harness_waits_for_a_running_verifier_instead_of_starting_another() {
     tracker = LoopTracker::new();
     tracker.mark_verification_pending();
     backing.set_verification_override_for_test("./rustc --version");
-    backing.turn_processing_context().harness_state.max_tool_wall_clock = std::time::Duration::from_secs(5);
+    backing.turn_context().harness_state.max_tool_wall_clock = std::time::Duration::from_secs(5);
     let outcome = drive_pending_texts(&mut backing, &mut tracker, &mut modified, 1).await;
     assert!(release.await.unwrap(), "the first wait must execute before releasing the checker");
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     assert!(
         matches!(outcome, TurnHandlerOutcome::Break(TurnLoopResult::Completed { .. })),
         "recent verifier history: {:?}",
@@ -449,10 +435,7 @@ async fn harness_auto_verification_failure_blocks_attempt_and_records_episode() 
     repeated_tool_attempts.consecutive_mutations =
         crate::agent::runloop::unified::turn::tool_outcomes::helpers::BLIND_EDITING_THRESHOLD;
     repeated_tool_attempts.mark_verification_pending();
-    backing
-        .turn_processing_context()
-        .tool_registry
-        .restore_completion_verification_debt();
+    backing.turn_context().tool_registry.restore_completion_verification_debt();
     let mut turn_modified_files = BTreeSet::new();
 
     let outcome = drive_pending_texts(&mut backing, &mut repeated_tool_attempts, &mut turn_modified_files, 6).await;
@@ -469,7 +452,7 @@ async fn harness_auto_verification_failure_blocks_attempt_and_records_episode() 
         backing.last_history_message_contains("Failure shape:"),
         "failure must localize the shape for the next corrective pass"
     );
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     assert_eq!(ctx.session_stats.verification_consecutive_failures(), 1);
     let summary = ctx.session_stats.last_verification_failure().expect("failure summary");
     assert_eq!(summary.fingerprint_streak, 1);

@@ -661,7 +661,8 @@ fn retention_skips_pinned_sessions_and_evicts_when_unpinned() {
     write_session(dir.path(), "sess-old", "2026-01-01T00:00:00Z", "completed");
     write_session(dir.path(), "sess-new", "2026-01-02T00:00:00Z", "completed");
     pin_session_retention(&dir.path().join(".vtcode/sessions/sess-old"), "unresolved-blocker").expect("pin");
-    let policy = RetentionPolicy { max_sessions: 1, max_age_days: 365 };
+    // Only the session cap may evict here: the fixed dates above keep getting older.
+    let policy = RetentionPolicy { max_sessions: 1, max_age_days: 36_500 };
     let removed = apply_retention(dir.path(), policy).expect("retention");
     assert_eq!(removed, 0, "pinned old session must not be evicted: {removed}");
     assert!(dir.path().join(".vtcode/sessions/sess-old").is_dir());

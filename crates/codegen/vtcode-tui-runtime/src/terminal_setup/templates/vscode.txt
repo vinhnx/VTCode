@@ -1,0 +1,62 @@
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  VS Code Terminal Manual Configuration
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+VS Code requires adding keybindings to keybindings.json
+Follow these steps:
+
+1. MULTILINE INPUT (Shift+Enter)
+
+VS Code Terminal Manual Setup:
+
+Add this to your keybindings.json (Cmd+K Cmd+S to open):
+
+{
+  "key": "shift+enter",
+  "command": "workbench.action.terminal.sendSequence",
+  "when": "terminalFocus",
+  "args": { "text": "\n" }
+}
+
+Or use the UI:
+1. Open Command Palette (Cmd+Shift+P)
+2. Search for "Preferences: Open Keyboard Shortcuts (JSON)"
+3. Add the keybinding above to the array
+
+
+2. COPY/PASTE INTEGRATION
+
+Copy/paste is built-in to VS Code terminal.
+No additional configuration needed.
+
+Default shortcuts:
+  - Copy: Cmd+C (macOS) / Ctrl+C (Windows/Linux)
+  - Paste: Cmd+V (macOS) / Ctrl+V (Windows/Linux)
+
+3. SHELL INTEGRATION
+
+VS Code has built-in shell integration.
+To enable:
+1. Open Settings (Cmd+, or Ctrl+,)
+2. Search for 'terminal.integrated.shellIntegration.enabled'
+3. Check the box to enable
+
+4. THEME SYNCHRONIZATION
+
+VS Code terminal automatically matches your editor theme.
+To customize:
+1. Open Settings (Cmd+, or Ctrl+,)
+2. Search for 'workbench.colorCustomizations'
+3. Add terminal color overrides in settings.json
+
+5. SYSTEM NOTIFICATIONS
+
+VS Code terminal supports notifications through:
+1. Settings → Terminal → Integrated → Bell Duration
+2. Enable 'Terminal > Integrated: Enable Bell'
+3. For external notifications, consider using extensions like 'Notification Test'
+4. Shell integration can trigger notifications via terminal bell '\a'
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+After configuration, reload VS Code for changes to take effect.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

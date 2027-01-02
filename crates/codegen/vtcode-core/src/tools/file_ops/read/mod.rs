@@ -2,18 +2,16 @@ use super::FileOpsTool;
 use super::is_image_path;
 use super::path_policy::PathSuggestionKind;
 use crate::tools::recovery_guidance::NEXT_ACTION_KEY;
+use vtcode_commons::serde_helpers::maybe_quoted_usize;
 mod legacy;
 mod logging;
 mod segments;
 mod video;
 
-use crate::config::constants::tools;
-use crate::telemetry::perf::PerfSpan;
 use crate::tools::builder::ToolResponseBuilder;
 use crate::tools::cache::{FILE_CACHE, file_read_cache_config};
 use crate::tools::continuation::{DEFAULT_NEXT_READ_LIMIT, ReadChunkContinuationArgs};
 use crate::tools::handlers::read_file::{ReadFileArgs, ReadFileHandler, ReadFileOutcome};
-use crate::tools::traits::FileTool;
 use crate::tools::types::{Input, PathArgs};
 use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
@@ -159,9 +157,9 @@ fn build_read_handler_args(args: &Value, canonical_path: &Path) -> Value {
         }
 
         // Map start_line/end_line to offset/limit when offset is not already set.
-        if let Some(start) = obj.get("start_line").and_then(parse_usize_value) {
+        if let Some(start) = obj.get("start_line").and_then(maybe_quoted_usize) {
             obj.entry("offset".to_string()).or_insert(json!(start));
-            if let Some(end) = obj.get("end_line").and_then(parse_usize_value)
+            if let Some(end) = obj.get("end_line").and_then(maybe_quoted_usize)
                 && end >= start
                 && !obj.contains_key("limit")
             {
@@ -171,10 +169,10 @@ fn build_read_handler_args(args: &Value, canonical_path: &Path) -> Value {
             }
         }
 
-        if obj.get("offset").and_then(parse_usize_value) == Some(0) {
+        if obj.get("offset").and_then(maybe_quoted_usize) == Some(0) {
             obj.insert("offset".to_string(), json!(1));
         }
-        if obj.get("limit").and_then(parse_usize_value) == Some(0) {
+        if obj.get("limit").and_then(maybe_quoted_usize) == Some(0) {
             obj.remove("limit");
         }
     }
@@ -216,7 +214,7 @@ pub(crate) fn bounded_line_read_path(args: &Value, max_lines: usize) -> Option<S
     if is_new_read_request(args) || !is_legacy_read_request(args, false) {
         let normalized = build_read_handler_args(args, path);
         // A missing/zero bound uses the handler default, not a targeted range.
-        normalized.get("limit").and_then(parse_usize_value)?;
+        normalized.get("limit").and_then(maybe_quoted_usize)?;
         let read: ReadFileArgs = serde_json::from_value(normalized).ok()?;
         if !(1..=max_lines).contains(&read.limit)
             || read.effective_line_limit() > max_lines
@@ -235,13 +233,6 @@ pub(crate) fn bounded_line_read_path(args: &Value, max_lines: usize) -> Option<S
         }
     }
     Some(path_args.path)
-}
-
-fn parse_usize_value(value: &Value) -> Option<usize> {
-    value
-        .as_u64()
-        .and_then(|n| usize::try_from(n).ok())
-        .or_else(|| value.as_str().and_then(|s| s.parse::<usize>().ok()))
 }
 
 fn has_explicit_limit(args: &Value) -> bool {
@@ -275,7 +266,7 @@ fn apply_spool_chunk_defaults(handler_args_json: &mut Value, raw_args: &Value) -
     let mut limit = SPOOL_CHUNK_DEFAULT_LIMIT_LINES;
 
     if let Some(obj) = handler_args_json.as_object_mut() {
-        offset = obj.get("offset").and_then(parse_usize_value).unwrap_or(1).max(1);
+        offset = obj.get("offset").and_then(maybe_quoted_usize).unwrap_or(1).max(1);
 
         let requested_limit = if has_explicit_limit(raw_args) {
             raw_args
@@ -284,7 +275,7 @@ fn apply_spool_chunk_defaults(handler_args_json: &mut Value, raw_args: &Value) -
                 .or_else(|| raw_args.get("page_size_lines"))
                 .or_else(|| raw_args.get("max_lines"))
                 .or_else(|| raw_args.get("chunk_lines"))
-                .and_then(parse_usize_value)
+                .and_then(maybe_quoted_usize)
                 .unwrap_or(SPOOL_CHUNK_DEFAULT_LIMIT_LINES)
         } else {
             SPOOL_CHUNK_DEFAULT_LIMIT_LINES
@@ -310,7 +301,7 @@ fn path_contains_components(path: &Path, needle: &[&str]) -> bool {
         return false;
     }
     use std::ffi::OsStr;
-    let components: Vec<&OsStr> = path.components().map(|c| c.as_os_str()).collect();
+    let components: Vec<&OsStr> = path.components().map(|item| item.as_os_str()).collect();
     components
         .windows(needle.len())
         .any(|window| window.iter().zip(needle.iter()).all(|(hay, ndl)| *hay == OsStr::new(ndl)))
@@ -391,19 +382,9 @@ impl FileOpsTool {
         }
     }
 
-    fn track_read_text_snapshot(&self, path: &Path, content: &str) {
-        if let Err(err) = self.edited_file_monitor.record_read_text(path, content) {
-            tracing::warn!(
-                path = %path.display(),
-                error = %err,
-                "Failed to record edited-file read snapshot"
-            );
-        }
-    }
-
     async fn track_exact_text_snapshot(&self, path: &Path, content: &str, size_bytes: u64) {
         if let Some(exact_content) = restore_exact_text_content(content, size_bytes) {
-            self.track_read_text_snapshot(path, &exact_content);
+            self.edited_file_monitor.record_read_text(path, &exact_content);
         } else {
             self.track_read_snapshot(path).await;
         }
@@ -427,8 +408,6 @@ impl FileOpsTool {
     }
 
     async fn read_file_with_cache(&self, args: Value, use_cache: bool) -> Result<Value> {
-        let mut perf = PerfSpan::new("vtcode.perf.read_file_ms");
-
         let path_args: PathArgs = PathArgs::deserialize(&args).map_err(|_e| {
             if looks_like_patch_payload(&args) {
                 return anyhow!(
@@ -465,7 +444,7 @@ impl FileOpsTool {
 
             let canonical = self.normalize_and_validate_candidate(candidate_path, path_str).await?;
 
-            if self.should_exclude(&canonical).await {
+            if self.should_exclude(&canonical) {
                 continue;
             }
 
@@ -479,7 +458,6 @@ impl FileOpsTool {
 
             let size_bytes = metadata.len();
             let history_jsonl = is_history_jsonl(&canonical);
-            perf.tag("path_class", if history_jsonl { "history_jsonl" } else { "other" });
             let is_image = is_image_path(&canonical);
             let is_video = is_video_path(&canonical);
             let is_spool_output = is_tool_output_spool_path(&canonical);
@@ -499,13 +477,11 @@ impl FileOpsTool {
             };
 
             if let Some(key) = cache_key.as_ref()
-                && let Some(cached) = FILE_CACHE.get_file(key).await
+                && let Some(cached) = FILE_CACHE.get_file(key)
             {
-                perf.tag("cache", "hit");
                 self.track_cached_read_snapshot(&canonical, &args, &cached).await;
                 return Ok(cached);
             }
-            perf.tag("cache", if cache_key.is_some() { "miss" } else { "skip" });
 
             if !is_image && !is_video && (is_new_request || !is_legacy_request) {
                 let mut handler_args_json = build_read_handler_args(&args, &canonical);
@@ -534,8 +510,7 @@ impl FileOpsTool {
                             content.clone()
                         };
 
-                        let mut builder = ToolResponseBuilder::new(tools::READ_FILE)
-                            .success()
+                        let mut builder = ToolResponseBuilder::default()
                             .message(format!("Successfully read file {requested_path}"))
                             .content(&response_content)
                             .field("path", json!(requested_path.clone()))
@@ -589,7 +564,7 @@ impl FileOpsTool {
                         // Byte-range reads set `applied_limit` to 0, so they are
                         // correctly excluded and use their own `offset_bytes`/
                         // `page_size_bytes` continuation path.
-                        else if has_more && applied_limit == crate::tools::read_limits::absolute_line_cap() {
+                        else if has_more && applied_limit == crate::tools::read_limits::read_limit_lines() {
                             let next_offset = requested_offset.saturating_add(lines_returned);
                             let next_action = if capped_by_limit {
                                 "Read clamped to max_read_lines. \
@@ -618,7 +593,7 @@ impl FileOpsTool {
                             self.track_read_snapshot(&canonical).await;
                         }
                         if let Some(key) = cache_key.as_ref() {
-                            FILE_CACHE.put_file(key.clone(), response.clone()).await;
+                            FILE_CACHE.put_file(key.clone(), response.clone());
                         }
 
                         return Ok(response);
@@ -653,8 +628,7 @@ impl FileOpsTool {
                 (content, metadata, truncated, line_truncated)
             };
 
-            let mut builder = ToolResponseBuilder::new(tools::READ_FILE)
-                .success()
+            let mut builder = ToolResponseBuilder::default()
                 .message(format!(
                     "Successfully read {} bytes from {}",
                     size_bytes,
@@ -731,7 +705,7 @@ impl FileOpsTool {
                 self.track_read_snapshot(&canonical).await;
             }
             if let Some(key) = cache_key.as_ref() {
-                FILE_CACHE.put_file(key.clone(), response.clone()).await;
+                FILE_CACHE.put_file(key.clone(), response.clone());
             }
 
             return Ok(response);
@@ -760,9 +734,8 @@ impl FileOpsTool {
 
         let parent_dir = Path::new(path_str)
             .parent()
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_else(|| ".".to_string());
-        let suggestion = self.missing_path_suggestion_suffix(path_str, PathSuggestionKind::File).await;
+            .map_or_else(|| ".".to_string(), |p| p.to_string_lossy().to_string());
+        let suggestion = self.missing_path_suggestion_suffix(path_str, PathSuggestionKind::File);
         Err(anyhow!(
             "Error: File not found: {}. Tried paths: {}.{} Use `exec_command.cmd` with `find {}` to discover available files.",
             path_str,

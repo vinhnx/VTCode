@@ -17,7 +17,7 @@ use vtcode_core::config::types::ReasoningEffortLevel;
 use vtcode_core::llm::ModelResolver;
 use vtcode_tui_runtime::ui::{InlineListSearchConfig, InlineListSelection};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
-use vtcode_ui::tui::app::{InlineHandle, InlineSession, TransientSubmission, WizardModalMode, WizardStep};
+use vtcode_ui::tui::app::{Freeform, InlineHandle, InlineSession, TransientSubmission, WizardStep};
 
 use super::DynamicModelRegistry;
 use super::options::{ModelOption, build_filtered_options, find_option_index};
@@ -79,11 +79,6 @@ pub(crate) async fn pick_subagent_model(
     current_model: &str,
     current_reasoning_effort: Option<&str>,
 ) -> Result<Option<SubagentModelSelection>> {
-    if !renderer.supports_inline_ui() {
-        renderer.line(MessageStyle::Info, "Interactive subagent model selection requires inline UI.")?;
-        return Ok(None);
-    }
-
     let options = build_filtered_options(vt_cfg);
 
     let mut dynamic_models = DynamicModelRegistry::open(&options, workspace, vt_cfg).await;
@@ -248,9 +243,8 @@ async fn select_subagent_model_target(
         items,
         selected,
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some("shortcut, provider, model id".to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
 
@@ -300,7 +294,7 @@ async fn select_subagent_reasoning(
     }
 
     let current_reasoning_level = normalized_subagent_reasoning(&target, current_reasoning_effort);
-    let current_label = current_reasoning_level.map(reasoning_level_label).unwrap_or("unset");
+    let current_label = current_reasoning_level.map_or("unset", reasoning_level_label);
     let mut items = vec![
         ui_list::current_choice(
             format!("Keep current ({current_label})"),
@@ -340,9 +334,8 @@ async fn select_subagent_reasoning(
         items,
         Some(InlineListSelection::ConfigAction(format!("{SUBAGENT_REASONING_ACTION_PREFIX}keep"))),
         Some(InlineListSearchConfig {
-            label: String::new(),
             placeholder: Some("keep, unset, high".to_string()),
-            fuzzy: false,
+            ..Default::default()
         }),
     );
 
@@ -391,7 +384,6 @@ async fn prompt_subagent_model_id(
             session,
             "Subagent model id".to_string(),
             vec![WizardStep {
-                multi_select: false,
                 title: "Model id".to_string(),
                 question: "Enter a concrete VT Code model id. Shortcut aliases such as `inherit` and `small` are available in the list view.".to_string(),
                 items: vec![ui_list::action("Enter a model id", 
@@ -402,17 +394,9 @@ async fn prompt_subagent_model_id(
                         selected: vec![],
                         other: Some(String::new()),
                     })).with_search_value("manual model id".to_string())],
-                completed: false,
-                answer: None,
-                allow_freeform: true,
-                freeform_label: Some("Model id".to_string()),
-                freeform_placeholder: Some("gpt-5.6-sol".to_string()),
-                mask_input: false,
-                freeform_default: None,
+                freeform: Some(Freeform { label: Some("Model id".to_string()), placeholder: Some("gpt-5.6-sol".to_string()), ..Freeform::default() }),
+                ..WizardStep::default()
             }],
-            0,
-            None,
-            WizardModalMode::MultiStep,
             ctrl_c_state,
             ctrl_c_notify,
         )
@@ -434,12 +418,9 @@ async fn prompt_subagent_model_id(
             continue;
         }
 
-        let model_id = match trimmed.parse::<ModelId>() {
-            Ok(model_id) => model_id,
-            Err(_) => {
-                renderer.line(MessageStyle::Error, &format!("`{trimmed}` is not a recognized VT Code model id."))?;
-                continue;
-            }
+        let Ok(model_id) = trimmed.parse::<ModelId>() else {
+            renderer.line(MessageStyle::Error, &format!("`{trimmed}` is not a recognized VT Code model id."))?;
+            continue;
         };
         let detail = parse_model_selection(options, &format!("{} {}", model_id.provider(), model_id.as_str()), None)?;
         return Ok(Some(SubagentModelTarget::Concrete(detail)));

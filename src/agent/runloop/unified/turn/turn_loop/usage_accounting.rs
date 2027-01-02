@@ -6,7 +6,7 @@ use vtcode_core::llm::usage_cost;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use super::post_tool_recovery::{PlanRecoveryEventContext, complete_turn_after_failed_tool_free_recovery_with_events};
-use crate::agent::runloop::unified::turn::context::{TurnLoopResult, TurnProcessingContext};
+use crate::agent::runloop::unified::turn::context::{TurnContext, TurnLoopResult};
 
 pub(super) fn accumulate_turn_usage(provider: &str, total: &mut HarnessUsage, usage: Option<&uni::Usage>) {
     let Some(usage) = usage else {
@@ -23,7 +23,7 @@ pub(super) fn has_turn_usage(usage: &HarnessUsage) -> bool {
         || usage.output_tokens > 0
 }
 
-pub(super) fn stop_reason_from_finish_reason(finish_reason: &uni::FinishReason) -> String {
+fn stop_reason_from_finish_reason(finish_reason: &uni::FinishReason) -> String {
     match finish_reason {
         uni::FinishReason::Stop => "end_turn".to_string(),
         uni::FinishReason::Length => "max_tokens".to_string(),
@@ -35,7 +35,7 @@ pub(super) fn stop_reason_from_finish_reason(finish_reason: &uni::FinishReason) 
     }
 }
 
-pub(super) fn estimate_session_costs(
+fn estimate_session_costs(
     provider: &str,
     model: &str,
     usage: &HarnessUsage,
@@ -47,12 +47,15 @@ pub(super) fn estimate_session_costs(
 /// and return `Some` break result when the budget is exhausted or
 /// unenforceable.
 pub(super) async fn enforce_response_budget(
-    turn_processing_ctx: &mut TurnProcessingContext<'_>,
+    turn_processing_ctx: &mut TurnContext<'_>,
     provider_name: &str,
     active_model: &str,
     response_usage: Option<&uni::Usage>,
 ) -> Option<TurnLoopResult> {
-    let max_budget_usd = turn_processing_ctx.vt_cfg.and_then(|cfg| cfg.agent.harness.max_budget_usd);
+    let max_budget_usd = turn_processing_ctx
+        .vt_cfg
+        .as_ref()
+        .and_then(|cfg| cfg.agent.harness.max_budget_usd);
     let turn_cost = response_usage.and_then(|usage| {
         let normalized = usage_cost::normalized_turn_usage(provider_name, usage);
         estimate_session_costs(provider_name, active_model, &normalized)
@@ -63,8 +66,8 @@ pub(super) async fn enforce_response_budget(
             // cache-aware effective figure is shown to users.
             let threshold = turn_processing_ctx
                 .vt_cfg
-                .map(|cfg| cfg.agent.harness.budget_warning_threshold)
-                .unwrap_or(usage_cost::DEFAULT_BUDGET_WARNING_RATIO);
+                .as_ref()
+                .map_or(usage_cost::DEFAULT_BUDGET_WARNING_RATIO, |cfg| cfg.agent.harness.budget_warning_threshold);
             match usage_cost::BudgetStatus::classify(estimate.raw_usd, max_budget_usd, threshold) {
                 usage_cost::BudgetStatus::Exceeded { max, .. } => {
                     turn_processing_ctx
@@ -103,14 +106,13 @@ pub(super) async fn enforce_response_budget(
                         "Budget exhausted during planning workflow. The plan draft is preserved for approval or revision.",
                     );
                         return Some(break_result);
-                    } else {
-                        return Some(TurnLoopResult::Blocked {
-                            reason: Some(format!(
-                                "Stopped after reaching budget limit (max: ${max:.4}, spent: ${:.4}, cache-adjusted: ${:.4}).",
-                                estimate.raw_usd, estimate.effective_usd
-                            )),
-                        });
                     }
+                    return Some(TurnLoopResult::Blocked {
+                        reason: Some(format!(
+                            "Stopped after reaching budget limit (max: ${max:.4}, spent: ${:.4}, cache-adjusted: ${:.4}).",
+                            estimate.raw_usd, estimate.effective_usd
+                        )),
+                    });
                 }
                 usage_cost::BudgetStatus::Warning { max, .. }
                     if !turn_processing_ctx.session_stats.budget_warning_emitted() =>
@@ -145,7 +147,7 @@ pub(super) async fn enforce_response_budget(
 /// Record per-response usage: turn totals, session stats, prompt pressure,
 /// cache health, and the stop reason.
 pub(super) fn record_response_usage(
-    turn_processing_ctx: &mut TurnProcessingContext<'_>,
+    turn_processing_ctx: &mut TurnContext<'_>,
     provider_name: &str,
     turn_usage: &mut HarnessUsage,
     response_usage: Option<&uni::Usage>,

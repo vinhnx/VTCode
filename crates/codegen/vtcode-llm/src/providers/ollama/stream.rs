@@ -138,8 +138,7 @@ impl OllamaProvider {
                         let has_explicit_thinking = message
                             .thinking
                             .as_ref()
-                            .map(|v| !v.is_empty())
-                            .unwrap_or(false);
+                            .is_some_and(|v| !v.is_empty());
 
                         if let Some(thinking) = message.thinking
                             && let Some(delta) = aggregator.handle_reasoning(&thinking) {

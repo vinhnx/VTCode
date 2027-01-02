@@ -1,3 +1,4 @@
+pub(crate) mod approval_prompts;
 pub(crate) mod async_mcp_manager;
 pub(crate) mod auto_permission;
 
@@ -15,7 +16,6 @@ mod incremental_system_prompt;
 mod inline_events;
 pub(crate) mod instruction_audit;
 mod task_tracker_view;
-pub(crate) use inline_events::QueuedInput;
 pub(crate) use inline_events::harness::{HarnessEventEmitter, resolve_event_log_path};
 mod intent_extractor;
 pub(crate) mod interactive_features;
@@ -74,7 +74,6 @@ mod workspace_links;
 pub(crate) mod reasoning;
 
 // Optimization and safety modules
-pub(crate) mod tool_call_safety;
 
 pub(crate) use intent_extractor::extract_action_from_messages;
 pub(crate) use session_runtime::UnifiedSessionRuntime;

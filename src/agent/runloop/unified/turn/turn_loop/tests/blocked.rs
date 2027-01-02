@@ -140,21 +140,14 @@ async fn context_capacity_blocked_recovery_publishes_one_actionable_handoff() {
                 let patch =
                     "*** Begin Patch\n*** Add File: context-capacity-sequence.txt\n+effective edit\n*** End Patch\n";
                 return Ok(uni::LLMResponse {
-                    content: None,
                     model: request.model,
                     tool_calls: Some(vec![uni::ToolCall::function(
                         "context-capacity-edit".to_string(),
                         tool_names::APPLY_PATCH.to_string(),
                         json!({"patch": patch}).to_string(),
                     )]),
-                    usage: None,
                     finish_reason: uni::FinishReason::Stop,
-                    reasoning: None,
-                    reasoning_details: None,
-                    organization_id: None,
-                    request_id: None,
-                    tool_references: Vec::new(),
-                    compaction: None,
+                    ..Default::default()
                 });
             }
 
@@ -179,7 +172,7 @@ async fn context_capacity_blocked_recovery_publishes_one_actionable_handoff() {
     backing.set_provider(Box::new(ContextCapacityProvider { requests: requests.clone() }));
 
     let mut history = vec![uni::Message::user("apply the change".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("context-capacity recovery should return a blocked outcome");
 
@@ -211,12 +204,12 @@ async fn refused_turn_renders_refusal_notice_over_stale_final_answer() {
     let history_before = history.clone();
     let blocked = TurnLoopResult::Blocked { reason: Some(notice.to_string()) };
     {
-        let mut context = backing.turn_loop_context();
+        let mut context = backing.turn_context_with(&mut history);
         context.harness_state.mark_turn_refused();
         // The stale final was already shown; the refusal must still render.
         context.harness_state.mark_final_response_rendered();
-        ensure_blocked_turn_response(&mut context, &mut history, 0, notice).expect("refusal notice");
-        finalize_turn(&mut context, &history, &blocked, &HarnessUsage::default()).await;
+        ensure_blocked_turn_response(&mut context, 0, notice).expect("refusal notice");
+        finalize_turn(&mut context, &blocked, &HarnessUsage::default()).await;
     }
 
     assert_eq!(history, history_before, "the refusal notice must not enter model-visible history");
@@ -254,11 +247,11 @@ async fn blocked_recovery_does_not_duplicate_prior_harness_agent_message() {
         reason: Some(PENDING_VERIFICATION_BLOCK_REASON.to_string()),
     };
     {
-        let mut context = backing.turn_loop_context();
+        let mut context = backing.turn_context_with(&mut history);
         context.harness_state.mark_final_response_event_emitted();
-        ensure_blocked_turn_response(&mut context, &mut history, 1, PENDING_VERIFICATION_BLOCK_REASON)
+        ensure_blocked_turn_response(&mut context, 1, PENDING_VERIFICATION_BLOCK_REASON)
             .expect("blocked recovery handoff");
-        finalize_turn(&mut context, &history, &blocked, &HarnessUsage::default()).await;
+        finalize_turn(&mut context, &blocked, &HarnessUsage::default()).await;
     }
 
     assert_eq!(
@@ -312,12 +305,12 @@ async fn finalize_turn_blocked_event_populates_fuse_telemetry() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let harness_path = backing.enable_harness_emitter();
 
-    let history = vec![uni::Message::user("resume the request".to_string())];
+    let mut history = vec![uni::Message::user("resume the request".to_string())];
     let blocked = TurnLoopResult::Blocked {
         reason: Some("blocked tool-call limit reached".to_string()),
     };
     {
-        let mut context = backing.turn_loop_context();
+        let mut context = backing.turn_context_with(&mut history);
         context.harness_state.arm_blocked_tool_recovery(
             "blocked tool-call limit reached",
             BlockedToolRecoveryTelemetry {
@@ -328,7 +321,7 @@ async fn finalize_turn_blocked_event_populates_fuse_telemetry() {
                 blocked_total: 5,
             },
         );
-        finalize_turn(&mut context, &history, &blocked, &HarnessUsage::default()).await;
+        finalize_turn(&mut context, &blocked, &HarnessUsage::default()).await;
     }
 
     let harness = fs::read_to_string(harness_path).expect("read harness events");
@@ -361,15 +354,15 @@ async fn finalize_turn_blocked_event_without_fuse_keeps_legacy_fields() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let harness_path = backing.enable_harness_emitter();
 
-    let history = vec![uni::Message::user("resume the request".to_string())];
+    let mut history = vec![uni::Message::user("resume the request".to_string())];
     let blocked = TurnLoopResult::Blocked {
         reason: Some(PENDING_VERIFICATION_BLOCK_REASON.to_string()),
     };
     {
-        let mut context = backing.turn_loop_context();
+        let mut context = backing.turn_context_with(&mut history);
         context.harness_state.consecutive_blocked_tool_calls = 2;
         context.harness_state.blocked_tool_calls = 7;
-        finalize_turn(&mut context, &history, &blocked, &HarnessUsage::default()).await;
+        finalize_turn(&mut context, &blocked, &HarnessUsage::default()).await;
     }
 
     let harness = fs::read_to_string(harness_path).expect("read harness events");
@@ -411,12 +404,12 @@ async fn finalize_turn_closes_streamed_items_that_never_reached_the_pipeline() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let harness_path = backing.enable_harness_emitter();
 
-    let history = vec![uni::Message::user("resume the request".to_string())];
+    let mut history = vec![uni::Message::user("resume the request".to_string())];
     let blocked = TurnLoopResult::Blocked {
         reason: Some("blocked tool-call limit reached".to_string()),
     };
     {
-        let mut context = backing.turn_loop_context();
+        let mut context = backing.turn_context_with(&mut history);
         context.harness_state.remember_streamed_tool_call_items([(
             "call_dangling".to_string(),
             StreamedToolCallItem {
@@ -424,7 +417,7 @@ async fn finalize_turn_closes_streamed_items_that_never_reached_the_pipeline() {
                 tool_name: "exec_command".to_string(),
             },
         )]);
-        finalize_turn(&mut context, &history, &blocked, &HarnessUsage::default()).await;
+        finalize_turn(&mut context, &blocked, &HarnessUsage::default()).await;
     }
 
     let harness = fs::read_to_string(harness_path).expect("read harness events");
@@ -470,12 +463,12 @@ async fn finalize_turn_closes_streamed_items_that_never_reached_the_pipeline() {
 async fn aborted_turn_failure_names_the_recorded_cause_without_ansi_or_secrets() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let path = backing.enable_harness_emitter();
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context();
     let key = concat!("AIza", "SyD3mo_k3y-0123456789abcdefghijklmn");
     ctx.harness_state.record_abort_reason(&format!(
         "LLM request failed: \u{1b}[36mGemini\u{1b}[0m \u{1b}[31mAuthentication failed for key {key}\u{1b}[0m"
     ));
-    finalize_turn(&mut ctx, &[], &TurnLoopResult::Aborted, &HarnessUsage::default()).await;
+    finalize_turn(&mut ctx, &TurnLoopResult::Aborted, &HarnessUsage::default()).await;
     let records = fs::read_to_string(path).unwrap();
     let message = records
         .lines()
@@ -498,7 +491,7 @@ async fn completed_and_interrupted_turns_close_unexecuted_calls_without_error_ou
     ] {
         let mut backing = TestTurnProcessingBacking::new().await;
         let path = backing.enable_harness_emitter();
-        let mut ctx = backing.turn_loop_context();
+        let mut ctx = backing.turn_context();
         ctx.harness_state.remember_streamed_tool_call_items([(
             "pending-call".into(),
             StreamedToolCallItem {
@@ -506,7 +499,7 @@ async fn completed_and_interrupted_turns_close_unexecuted_calls_without_error_ou
                 tool_name: "exec_command".into(),
             },
         )]);
-        finalize_turn(&mut ctx, &[], &result, &HarnessUsage::default()).await;
+        finalize_turn(&mut ctx, &result, &HarnessUsage::default()).await;
         assert!(ctx.harness_state.take_all_streamed_tool_call_item_ids().is_empty());
         let records = fs::read_to_string(path).unwrap();
         let events = records

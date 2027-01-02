@@ -44,10 +44,10 @@ use self::render::TranscriptRenderer;
 use self::session::{AgentSession, LaunchPlan};
 use self::turn::{TurnAbandoned, TurnObserver, run_turn, stop_reason_notice};
 use super::client::SessionRoots;
-use super::connection::RpcError;
 use super::preset::PresetSpec;
 use crate::agent::runloop::ResumeSession;
 use crate::harness_session::{HarnessArchiveOwner, should_exit_session};
+use vtcode_commons::stdio_transport::RpcError;
 
 /// Model recorded in archives when the agent picks its own.
 const AGENT_DEFAULT_MODEL_LABEL: &str = "agent-default";
@@ -128,7 +128,7 @@ pub(crate) fn unsupported_command_error(preset: ExternalAcpPresetId, command: &s
 }
 
 fn external_acp_settings(vt_cfg: Option<&vtcode_config::VTCodeConfig>) -> AgentExternalAcpConfig {
-    vt_cfg.map(|config| config.agent.external_acp.clone()).unwrap_or_default()
+    vt_cfg.map_or_default(|config| config.agent.external_acp.clone())
 }
 
 fn archive_owner<'a>(preset: &'a PresetSpec, settings: &'a AgentExternalAcpConfig) -> HarnessArchiveOwner<'a> {
@@ -345,15 +345,9 @@ async fn interactive_loop(
 
 /// "<agent> (<name> <version>) session: <id>", neutralized for display.
 fn session_banner(session: &AgentSession) -> String {
-    let agent_version = session
-        .client
-        .agent()
-        .info
-        .as_ref()
-        .map(|info| {
-            format!(" ({} {})", sanitize_terminal_text(&info.name, 80), sanitize_terminal_text(&info.version, 40))
-        })
-        .unwrap_or_default();
+    let agent_version = session.client.agent().info.as_ref().map_or_default(|info| {
+        format!(" ({} {})", sanitize_terminal_text(&info.name, 80), sanitize_terminal_text(&info.version, 40))
+    });
     format!(
         "{}{agent_version} session: {}",
         session.client.preset().display_name,
@@ -439,15 +433,8 @@ fn oneshot_json_payload(preset: &PresetSpec, turn: &OneShotTurn) -> serde_json::
     let response = LLMResponse {
         content: Some(turn.text.clone()),
         model: turn.model.clone(),
-        tool_calls: None,
-        usage: None,
         finish_reason: finish_reason(turn.stop_reason),
-        reasoning: None,
-        reasoning_details: None,
-        organization_id: None,
-        request_id: None,
-        tool_references: Vec::new(),
-        compaction: None,
+        ..Default::default()
     };
     json!({
         "response": response,

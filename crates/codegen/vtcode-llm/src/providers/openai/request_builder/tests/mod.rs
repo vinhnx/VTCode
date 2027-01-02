@@ -36,10 +36,6 @@ fn base_context<'a>(default_responses_include: Option<&'a [String]>) -> Response
         include_encrypted_reasoning: false,
         hosted_shell: None,
         include_structured_history_in_input: true,
-        preserve_structured_history_on_replay: false,
-        preserve_assistant_phase_on_replay: false,
-        reasoning_context: None,
-        safety_identifier: None,
         include_structured_output: true,
     }
 }
@@ -311,8 +307,7 @@ fn gpt63_astra_persistent_renews_only_after_deadline_passes() {
     // Future cutoff: no renewal item.
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
-        .unwrap_or(0);
+        .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX));
     request.persistent_deadline_unix_secs = Some(now + 3600);
     let payload = build_responses_request(&request, &persistent_context()).expect("persistent request builds");
     let input = payload.get("input").and_then(Value::as_array).expect("input array");
@@ -549,38 +544,30 @@ fn stable_prefix_profile_writes_only_instructions_on_supported_native_routes() {
 }
 
 fn count_explicit_breakpoints(payload: &Value) -> usize {
-    payload
-        .get("input")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.get("content").and_then(Value::as_array))
-                .flat_map(|blocks| blocks.iter())
-                .filter(|block| block.get("prompt_cache_breakpoint").is_some())
-                .count()
-        })
-        .unwrap_or(0)
+    payload.get("input").and_then(Value::as_array).map_or(0, |items| {
+        items
+            .iter()
+            .filter_map(|item| item.get("content").and_then(Value::as_array))
+            .flat_map(|blocks| blocks.iter())
+            .filter(|block| block.get("prompt_cache_breakpoint").is_some())
+            .count()
+    })
 }
 
 fn breakpoint_modes(payload: &Value) -> Vec<String> {
-    payload
-        .get("input")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|item| item.get("content").and_then(Value::as_array))
-                .flat_map(|blocks| blocks.iter())
-                .filter_map(|block| {
-                    block
-                        .pointer("/prompt_cache_breakpoint/mode")
-                        .and_then(Value::as_str)
-                        .map(ToOwned::to_owned)
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    payload.get("input").and_then(Value::as_array).map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(|item| item.get("content").and_then(Value::as_array))
+            .flat_map(|blocks| blocks.iter())
+            .filter_map(|block| {
+                block
+                    .pointer("/prompt_cache_breakpoint/mode")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned)
+            })
+            .collect()
+    })
 }
 
 #[test]

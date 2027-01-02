@@ -13,7 +13,6 @@ fn openai_api_key_selection() -> SelectionDetail {
         context_window: None,
         reasoning_supported: true,
         reasoning_effort_supported: true,
-        reasoning_optional: false,
         reasoning_off_model: None,
         service_tier_supported: true,
         requires_api_key: true,
@@ -30,7 +29,6 @@ async fn openai_login_input_points_to_codex_sidecar_and_is_never_stored_as_a_key
 
         let progress = picker
             .handle_api_key(&mut AnsiRenderer::stdout(), input)
-            .await
             .expect("login request should only print guidance");
 
         assert!(matches!(progress, ModelPickerProgress::InProgress), "{input}");
@@ -46,7 +44,6 @@ async fn openai_api_key_input_is_still_accepted() {
 
     picker
         .handle_api_key(&mut AnsiRenderer::stdout(), "sk-test-key")
-        .await
         .expect("api key input");
 
     assert_eq!(picker.pending_api_key.as_deref(), Some("sk-test-key"));

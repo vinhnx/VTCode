@@ -20,7 +20,7 @@ pub async fn handle_skills_regenerate_index(options: &SkillsCommandOptions) -> R
                         .skills
                         .iter()
                         .filter(|skill_ctx| {
-                            skill_ctx.manifest().variety == vtcode_core::skills::types::SkillVariety::BuiltIn
+                            skill_ctx.manifest.variety == vtcode_core::skills::types::SkillVariety::BuiltIn
                         })
                         .count();
                     let traditional_count = discovery_result.skills.len() - built_in_count;
@@ -38,7 +38,7 @@ pub async fn handle_skills_regenerate_index(options: &SkillsCommandOptions) -> R
                     if traditional_count > 0 {
                         println!("\nTraditional skills:");
                         for skill_ctx in &discovery_result.skills {
-                            let manifest = skill_ctx.manifest();
+                            let manifest = &skill_ctx.manifest;
                             if manifest.variety == vtcode_core::skills::types::SkillVariety::BuiltIn {
                                 continue;
                             }
@@ -49,7 +49,7 @@ pub async fn handle_skills_regenerate_index(options: &SkillsCommandOptions) -> R
                     if built_in_count > 0 {
                         println!("\nBuilt-in command skills:");
                         for skill_ctx in &discovery_result.skills {
-                            let manifest = skill_ctx.manifest();
+                            let manifest = &skill_ctx.manifest;
                             if manifest.variety != vtcode_core::skills::types::SkillVariety::BuiltIn {
                                 continue;
                             }
@@ -95,13 +95,12 @@ fn index_display_path(path: &Path, workspace: &Path, home: Option<&Path>) -> Str
 /// Generate comprehensive skills index including all types of skills
 pub async fn generate_comprehensive_skills_index(workspace: &Path) -> Result<std::path::PathBuf> {
     use std::fmt::Write;
-    use vtcode_core::exec::skill_manager::{
-        SKILLS_INDEX_LINT_DIRECTIVE, SKILLS_INDEX_READ_DIRECTIVE, SkillManager, finish_skills_index,
-        push_index_table_header,
+    use vtcode_core::exec::skills_index::{
+        SKILLS_INDEX_LINT_DIRECTIVE, SKILLS_INDEX_READ_DIRECTIVE, finish_skills_index, push_index_table_header,
+        skills_index_path,
     };
     use vtcode_core::skills::loader::EnhancedSkillLoader;
 
-    let skill_manager = SkillManager::new(workspace);
     let mut loader = EnhancedSkillLoader::new(workspace.to_path_buf());
     let discovery_result = loader.discover_all_skills().await?;
 
@@ -123,7 +122,7 @@ pub async fn generate_comprehensive_skills_index(workspace: &Path) -> Result<std
             push_index_table_header(&mut content, &["Name", "Description", "Type"]);
 
             for skill_ctx in &discovery_result.skills {
-                let manifest = skill_ctx.manifest();
+                let manifest = &skill_ctx.manifest;
                 if manifest.variety == vtcode_core::skills::types::SkillVariety::BuiltIn {
                     continue;
                 }
@@ -136,14 +135,14 @@ pub async fn generate_comprehensive_skills_index(workspace: &Path) -> Result<std
         let built_in_skills = discovery_result
             .skills
             .iter()
-            .filter(|skill_ctx| skill_ctx.manifest().variety == vtcode_core::skills::types::SkillVariety::BuiltIn)
+            .filter(|skill_ctx| skill_ctx.manifest.variety == vtcode_core::skills::types::SkillVariety::BuiltIn)
             .collect::<Vec<_>>();
         if !built_in_skills.is_empty() {
             content.push_str("### Built-In Command Skills\n\n");
             push_index_table_header(&mut content, &["Name", "Description", "Slash Alias"]);
 
             for skill_ctx in &built_in_skills {
-                let manifest = skill_ctx.manifest();
+                let manifest = &skill_ctx.manifest;
                 let desc = manifest.description.replace('|', "\\|");
                 let slash_alias = manifest
                     .metadata
@@ -170,7 +169,7 @@ pub async fn generate_comprehensive_skills_index(workspace: &Path) -> Result<std
         content.push_str("## Quick Reference\n\n");
 
         for skill_ctx in &discovery_result.skills {
-            let manifest = skill_ctx.manifest();
+            let manifest = &skill_ctx.manifest;
             let _ = writeln!(content, "### {}\n", manifest.name);
             let _ = writeln!(content, "{}\n", manifest.description);
             if manifest.variety == vtcode_core::skills::types::SkillVariety::BuiltIn {
@@ -191,7 +190,7 @@ pub async fn generate_comprehensive_skills_index(workspace: &Path) -> Result<std
                     "- **Type**: Built-in command skill\n- **Slash Alias**: `{slash_alias}`\n- **Usage**: `{usage}`\n"
                 );
             } else {
-                let skill_md = skill_ctx.path().join("SKILL.md");
+                let skill_md = skill_ctx.path.join("SKILL.md");
                 let shown = index_display_path(&skill_md, workspace, dirs::home_dir().as_deref());
                 let _ = writeln!(content, "- **Type**: Skill\n- **Path**: `{shown}`\n");
             }
@@ -206,7 +205,7 @@ pub async fn generate_comprehensive_skills_index(workspace: &Path) -> Result<std
 
     finish_skills_index(&mut content);
 
-    let index_path = skill_manager.index_path();
+    let index_path = skills_index_path(workspace);
     vtcode_core::utils::file_utils::write_file_with_context(&index_path, &content, "comprehensive skills index")
         .await
         .with_context(|| format!("Failed to write comprehensive skills index: {}", index_path.display()))?;

@@ -16,8 +16,8 @@ use crate::agent::runloop::unified::state::SessionStats;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct InterviewNeedState {
-    pub(super) response_has_plan: bool,
-    pub(super) needs_interview: bool,
+    response_has_plan: bool,
+    needs_interview: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -92,12 +92,12 @@ pub(super) fn evaluate_interview_gate(
 
 /// Whether the planning session still needs an interview cycle, and whether
 /// the response already contains a validated-shape plan candidate.
-pub(super) fn interview_need_state(
+fn interview_need_state(
     response_text: Option<&str>,
     response_has_plan: bool,
     plan_session: &PlanningWorkflowSessionState,
 ) -> InterviewNeedState {
-    let has_open_decisions = response_text.map(has_open_decision_markers).unwrap_or(false);
+    let has_open_decisions = response_text.is_some_and(has_open_decision_markers);
     let has_completed_interview = plan_session.interview_cycles_completed() > 0;
     let interview_cancelled = plan_session.last_interview_cancelled();
 

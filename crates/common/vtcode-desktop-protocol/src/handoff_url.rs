@@ -11,9 +11,9 @@
 use std::path::{Path, PathBuf};
 
 /// URL scheme claimed by the desktop bundle (`CFBundleURLTypes`).
-pub const HANDOFF_SCHEME: &str = "vtcode";
+const HANDOFF_SCHEME: &str = "vtcode";
 /// Host for links that open a settings tab instead of a thread.
-pub const SETTINGS_HOST: &str = "settings";
+const SETTINGS_HOST: &str = "settings";
 
 /// A parsed handoff link: load this thread in this workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,36 +24,42 @@ pub struct HandoffLink {
     pub workspace: PathBuf,
 }
 
+/// `<scheme>://<host>/<segment>?workspace=<workspace>`, percent-encoded.
+fn desktop_url(host: &str, segment: &str, workspace: &Path) -> String {
+    let encode = |bytes: &[u8]| -> String { url::form_urlencoded::byte_serialize(bytes).collect() };
+    let workspace = encode(workspace.as_os_str().as_encoded_bytes());
+    format!("{HANDOFF_SCHEME}://{host}/{}?workspace={workspace}", encode(segment.as_bytes()))
+}
+
+/// The path segment and workspace of a [`desktop_url`] for `host`. `None`
+/// for any other shape.
+fn parse_desktop_url(raw: &str, host: &str) -> Option<(String, PathBuf)> {
+    let url = url::Url::parse(raw).ok()?;
+    if url.scheme() != HANDOFF_SCHEME || url.host_str() != Some(host) {
+        return None;
+    }
+    let mut segments = url.path_segments()?;
+    let segment = segments.next().filter(|segment| !segment.trim().is_empty())?;
+    if segments.next().is_some() {
+        return None;
+    }
+    let (_, workspace) = url.query_pairs().find(|(key, _)| key == "workspace")?;
+    (!workspace.trim().is_empty()).then(|| (segment.to_owned(), PathBuf::from(workspace.into_owned())))
+}
+
 /// Build the canonical handoff URL for a link.
 #[must_use]
 pub fn handoff_url(link: &HandoffLink) -> String {
-    let session: String = url::form_urlencoded::byte_serialize(link.session_id.as_bytes()).collect();
-    let workspace: String =
-        url::form_urlencoded::byte_serialize(link.workspace.as_os_str().as_encoded_bytes()).collect();
-    format!("{HANDOFF_SCHEME}://session/{session}?workspace={workspace}")
+    desktop_url("session", &link.session_id, &link.workspace)
 }
 
 /// Parse a handoff URL. Returns `None` for any other shape.
 #[must_use]
 pub fn parse_handoff_url(raw: &str) -> Option<HandoffLink> {
-    let url = url::Url::parse(raw).ok()?;
-    if url.scheme() != HANDOFF_SCHEME || url.host_str() != Some("session") {
-        return None;
-    }
-    let mut segments = url.path_segments()?;
-    let session_id = segments.next().filter(|id| !id.trim().is_empty())?;
-    if segments.next().is_some() {
-        return None;
-    }
-    let workspace = url
-        .query_pairs()
-        .find_map(|(key, value)| (key == "workspace").then_some(value))?;
-    if workspace.trim().is_empty() {
-        return None;
-    }
+    let (session_id, workspace) = parse_desktop_url(raw, "session")?;
     Some(HandoffLink {
         session_id: session_id.trim().to_owned(),
-        workspace: PathBuf::from(workspace.into_owned()),
+        workspace,
     })
 }
 
@@ -73,33 +79,14 @@ pub struct DesktopSettingsLink {
 /// Build the canonical URL for opening a settings tab.
 #[must_use]
 pub fn settings_url(tab: &str, workspace: &Path) -> String {
-    let tab: String = url::form_urlencoded::byte_serialize(tab.as_bytes()).collect();
-    let workspace: String = url::form_urlencoded::byte_serialize(workspace.as_os_str().as_encoded_bytes()).collect();
-    format!("{HANDOFF_SCHEME}://{SETTINGS_HOST}/{tab}?workspace={workspace}")
+    desktop_url(SETTINGS_HOST, tab, workspace)
 }
 
 /// Parse a settings URL. Returns `None` for any other shape.
 #[must_use]
 pub fn parse_settings_url(raw: &str) -> Option<DesktopSettingsLink> {
-    let url = url::Url::parse(raw).ok()?;
-    if url.scheme() != HANDOFF_SCHEME || url.host_str() != Some(SETTINGS_HOST) {
-        return None;
-    }
-    let mut segments = url.path_segments()?;
-    let tab = segments.next().filter(|tab| !tab.trim().is_empty())?.to_owned();
-    if segments.next().is_some() {
-        return None;
-    }
-    let workspace = url
-        .query_pairs()
-        .find_map(|(key, value)| (key == "workspace").then_some(value))?;
-    if workspace.trim().is_empty() {
-        return None;
-    }
-    Some(DesktopSettingsLink {
-        tab,
-        workspace: PathBuf::from(workspace.into_owned()),
-    })
+    let (tab, workspace) = parse_desktop_url(raw, SETTINGS_HOST)?;
+    Some(DesktopSettingsLink { tab, workspace })
 }
 
 #[cfg(test)]

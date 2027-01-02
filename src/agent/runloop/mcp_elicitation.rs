@@ -1,27 +1,25 @@
 use anyhow::{Context, Result};
 use async_trait::async_trait;
 use serde_json::Value;
-use std::sync::{Arc, RwLock as StdRwLock};
+use std::sync::Arc;
 use tokio::sync::Mutex;
 
 use vtcode_core::mcp::{ElicitationAction, McpElicitationHandler, McpElicitationRequest, McpElicitationResponse};
-use vtcode_core::{NotificationEvent, exec_policy::AskForApproval, send_global_notification};
+use vtcode_core::{NotificationEvent, send_global_notification};
+
+use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
 
 /// Interactive handler that prompts the user on the terminal when an MCP provider
 /// requests additional input via the elicitation flow.
 pub(crate) struct InteractiveMcpElicitationHandler {
     prompt_lock: Mutex<()>,
-    approval_policy: Arc<StdRwLock<AskForApproval>>,
+    approval_prompts: Arc<parking_lot::RwLock<ApprovalPrompts>>,
 }
 
 impl InteractiveMcpElicitationHandler {
-    pub(crate) fn new(approval_policy: Arc<StdRwLock<AskForApproval>>) -> Self {
-        Self { prompt_lock: Mutex::new(()), approval_policy }
+    pub(crate) fn new(approval_prompts: Arc<parking_lot::RwLock<ApprovalPrompts>>) -> Self {
+        Self { prompt_lock: Mutex::new(()), approval_prompts }
     }
-}
-
-fn elicitation_is_rejected_by_policy(approval_policy: AskForApproval) -> bool {
-    approval_policy.rejects_mcp_elicitation()
 }
 
 /// Scrub server-originated elicitation text before it reaches logs: redact
@@ -40,15 +38,7 @@ impl McpElicitationHandler for InteractiveMcpElicitationHandler {
     ) -> Result<McpElicitationResponse> {
         use std::io::{self, Write};
 
-        let approval_policy = match self.approval_policy.read() {
-            Ok(policy) => *policy,
-            Err(poisoned) => {
-                tracing::warn!("MCP elicitation approval policy lock poisoned; continuing with recovered value");
-                *poisoned.into_inner()
-            }
-        };
-
-        if elicitation_is_rejected_by_policy(approval_policy) {
+        if *self.approval_prompts.read() == ApprovalPrompts::Refuse {
             tracing::info!("Auto-declining MCP elicitation from '{}' due to approval policy", provider);
             return Ok(McpElicitationResponse {
                 action: ElicitationAction::Decline,
@@ -137,31 +127,21 @@ impl McpElicitationHandler for InteractiveMcpElicitationHandler {
 
 #[cfg(test)]
 mod tests {
-    use super::{elicitation_is_rejected_by_policy, elicitation_log_text};
-    use vtcode_core::exec_policy::{AskForApproval, RejectConfig};
+    use super::*;
+    use serde_json::json;
 
-    #[test]
-    fn elicitation_reject_policy_defaults_to_prompting() {
-        assert!(!elicitation_is_rejected_by_policy(AskForApproval::OnFailure));
-        assert!(!elicitation_is_rejected_by_policy(AskForApproval::OnRequest));
-        assert!(!elicitation_is_rejected_by_policy(AskForApproval::UnlessTrusted));
-        assert!(!elicitation_is_rejected_by_policy(AskForApproval::Reject(RejectConfig {
-            sandbox_approval: false,
-            rules: false,
-            request_permissions: false,
-            mcp_elicitations: false,
-        })));
-    }
-
-    #[test]
-    fn elicitation_reject_policy_respects_never_and_reject_config() {
-        assert!(elicitation_is_rejected_by_policy(AskForApproval::Never));
-        assert!(elicitation_is_rejected_by_policy(AskForApproval::Reject(RejectConfig {
-            sandbox_approval: false,
-            rules: false,
-            request_permissions: false,
-            mcp_elicitations: true,
-        })));
+    #[tokio::test]
+    async fn refused_prompts_decline_the_elicitation() {
+        let prompts = Arc::new(parking_lot::RwLock::new(ApprovalPrompts::Refuse));
+        let request = McpElicitationRequest {
+            message: "Your name?".to_string(),
+            requested_schema: json!({"type": "object"}),
+        };
+        let response = InteractiveMcpElicitationHandler::new(prompts)
+            .handle_elicitation("notes", request)
+            .await
+            .expect("declined response");
+        assert!(matches!(response.action, ElicitationAction::Decline));
     }
 
     #[test]

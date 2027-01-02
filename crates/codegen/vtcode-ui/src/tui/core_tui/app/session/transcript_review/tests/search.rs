@@ -194,7 +194,7 @@ fn screen_reader_review_opening_and_live_enablement_preserve_search_and_export()
             .with_review(|session, viewer| {
                 assert_eq!(viewer.mode, TranscriptRenderMode::Raw);
                 assert_eq!(viewer.focus_target, None);
-                assert_eq!(viewer.scroll_top, if focus.is_some() { 0 } else { 1 });
+                assert_eq!(viewer.scroll_top, usize::from(!focus.is_some()));
                 assert!(viewer.scroll_top <= viewer.max_scroll(2));
                 assert_eq!(viewer.export_text(session), export);
                 viewer.toggle_render_mode(session);

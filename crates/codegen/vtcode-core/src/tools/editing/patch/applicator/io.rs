@@ -159,13 +159,13 @@ pub(super) async fn remove_existing_entry(path: &Path) -> Result<(), PatchError>
                     action: "delete",
                     path: path.to_path_buf(),
                     source: err,
-                })?
+                })?;
             } else {
                 fs::remove_file(path).await.map_err(|err| PatchError::Io {
                     action: "delete",
                     path: path.to_path_buf(),
                     source: err,
-                })?
+                })?;
             }
             Ok(())
         }
@@ -179,7 +179,7 @@ pub(super) async fn remove_existing_entry(path: &Path) -> Result<(), PatchError>
 }
 
 fn temporary_path(target: &Path) -> Result<PathBuf, PatchError> {
-    let parent = target.parent().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    let parent = target.parent().map_or_else(|| PathBuf::from("."), PathBuf::from);
     let file_name = target.file_name().and_then(|name| name.to_str()).unwrap_or("vtcode-patch");
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)

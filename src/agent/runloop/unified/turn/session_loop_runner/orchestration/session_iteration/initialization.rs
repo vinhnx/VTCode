@@ -133,29 +133,18 @@ pub(super) async fn complete_session_initialization(
     // aborting the session — startup keeps full budgets.
     if matches!(session_trigger, SessionStartTrigger::NewSession) {
         initialization_wait!(async {
-            match tokio::time::timeout(
-                Duration::from_secs(2),
-                run_session_start_hooks(ui_setup.lifecycle_hooks.as_ref(), &mut ui_setup.renderer, session_state),
-            )
-            .await
-            {
-                Ok(result) => {
-                    result?;
-                }
-                Err(_elapsed) => {
-                    tracing::warn!(
-                        "session-start hooks timed out on /new fast path; continuing without remaining hooks"
-                    );
-                }
+            let hooks =
+                run_session_start_hooks(ui_setup.lifecycle_hooks.as_ref(), &mut ui_setup.renderer, session_state);
+            if tokio::time::timeout(Duration::from_secs(2), hooks).await.is_err() {
+                tracing::warn!("session-start hooks timed out on /new fast path; continuing without remaining hooks");
             }
             Ok::<(), anyhow::Error>(())
         });
     } else {
-        initialization_wait!(run_session_start_hooks(
-            ui_setup.lifecycle_hooks.as_ref(),
-            &mut ui_setup.renderer,
-            session_state
-        ));
+        initialization_wait!(async {
+            run_session_start_hooks(ui_setup.lifecycle_hooks.as_ref(), &mut ui_setup.renderer, session_state).await;
+            Ok::<(), anyhow::Error>(())
+        });
     }
 
     Ok(ControlFlow::Continue(()))

@@ -210,7 +210,7 @@ jobs:
           components: clippy
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@40880b8e0c0c94957362ab1608d2c2b424e2f026 # v2
         with:
           key: clippy
           # Only main saves: the 10 GB cache limit is shared, and nothing else can read a pull request's cache.
@@ -255,7 +255,7 @@ jobs:
           toolchain: 1.100.1
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@40880b8e0c0c94957362ab1608d2c2b424e2f026 # v2
         with:
           key: tests
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -272,7 +272,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install nextest
-        uses: taiki-e/install-action@v2.90.13
+        uses: taiki-e/install-action@v2.91.8
         with:
           # Pinned to the repo requirement: unpinned `nextest` resolves via the
           # action's own (stale) manifest — 0.9.132 — below nextest.toml's floor.
@@ -281,7 +281,7 @@ jobs:
       # The ubuntu-26.04 runner image does not ship ripgrep; agent-loop tests
       # shell out to `rg` and assert on its exit codes.
       - name: Install ripgrep
-        uses: taiki-e/install-action@v2.90.13
+        uses: taiki-e/install-action@v2.91.8
         with:
           # Pinned (cargo-binstall fallback: TLS only, no checksum to verify).
           # Unpinned tools resolve to latest at CI time; bump deliberately.
@@ -358,7 +358,7 @@ jobs:
           toolchain: 1.100.1
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@40880b8e0c0c94957362ab1608d2c2b424e2f026 # v2
         with:
           key: platform-smoke-windows-latest
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -377,7 +377,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install nextest
-        uses: taiki-e/install-action@v2.90.13
+        uses: taiki-e/install-action@v2.91.8
         with:
           tool: nextest@${{ steps.nextest.outputs.version }}
 
@@ -404,10 +404,9 @@ jobs:
       # One nextest run, so the packages share a build. scripts/check.sh macos runs the same set on a Mac.
       # The target flags limit what is compiled; the filter alone would still build and link every test
       # binary in the vtcode package. Cargo builds the vtcode executable for integration tests either way.
-      - name: Smoke tests (sandbox policy, TUI baselines, tool schemas)
+      - name: Smoke tests (sandbox policy, tool schemas)
         shell: bash
         run: |
           cargo nextest run --locked --profile ci-partition -p vtcode-safety -p vtcode \
-            --lib --test tui_snapshot_tests --test ratatui_integration_tests --test improved_tui_snapshot_tests \
-            --test advanced_tui_scenario_tests --test tool_serialization_stability_test \
-            -E '(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tui_snapshot_tests/) | binary(/ratatui_integration_tests/) | binary(/improved_tui_snapshot_tests/) | binary(/advanced_tui_scenario_tests/) | binary(/tool_serialization_stability_test/)))'
+            --lib --test tool_serialization_stability_test \
+            -E '(package(vtcode-safety) & test(/sandboxing::policy/)) | (package(vtcode) & (binary(/tool_serialization_stability_test/)))'

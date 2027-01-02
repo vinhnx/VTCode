@@ -1,3 +1,4 @@
+use crate::utils::session_debug::sanitize_debug_component;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process;
@@ -44,7 +45,7 @@ fn archive_file_name_for_label(
     custom_suffix: Option<&str>,
     attempt: Option<u32>,
 ) -> String {
-    let sanitized_label = sanitize_component(workspace_label);
+    let sanitized_label = sanitize_debug_component(workspace_label, "workspace");
     let timestamp = started_at.format("%Y%m%dT%H%M%SZ").to_string();
 
     if let Some(suffix) = custom_suffix {
@@ -53,7 +54,7 @@ fn archive_file_name_for_label(
             SESSION_FILE_PREFIX,
             sanitized_label,
             timestamp,
-            sanitize_component(suffix),
+            sanitize_debug_component(suffix, "workspace"),
             SESSION_FILE_EXTENSION
         );
     }
@@ -71,17 +72,16 @@ fn archive_file_name_for_label(
 
 pub fn generate_session_archive_identifier(workspace_label: &str, custom_suffix: Option<String>) -> String {
     let file_name = archive_file_name_for_label(workspace_label, Utc::now(), custom_suffix.as_deref(), Some(0));
-    Path::new(&file_name)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .map(str::to_owned)
-        .unwrap_or_else(|| format!("session-{}-{}", sanitize_component(workspace_label), process::id()))
+    Path::new(&file_name).file_stem().and_then(|stem| stem.to_str()).map_or_else(
+        || format!("session-{}-{}", sanitize_debug_component(workspace_label, "workspace"), process::id()),
+        str::to_owned,
+    )
 }
 
 fn session_identifier_from_archive_path(path: &Path) -> Result<String> {
     path.file_stem()
         .and_then(|stem| stem.to_str())
-        .map(|value| value.to_string())
+        .map(ToString::to_string)
         .ok_or_else(|| anyhow::anyhow!("failed to derive session identifier from archive path"))
 }
 
@@ -128,30 +128,4 @@ pub async fn reserve_session_archive_identifier(
     let path =
         generate_unique_archive_path_for_label(&sessions_dir, workspace_label, started_at, custom_suffix.as_deref());
     session_identifier_from_archive_path(&path)
-}
-
-fn sanitize_component(value: &str) -> String {
-    let mut normalized = String::new();
-    let mut last_was_separator = false;
-    for ch in value.chars() {
-        if ch.is_ascii_alphanumeric() {
-            normalized.push(ch.to_ascii_lowercase());
-            last_was_separator = false;
-        } else if matches!(ch, '-' | '_') {
-            if !last_was_separator {
-                normalized.push(ch);
-                last_was_separator = true;
-            }
-        } else if !last_was_separator {
-            normalized.push('-');
-            last_was_separator = true;
-        }
-    }
-
-    let trimmed = normalized.trim_matches(|c| c == '-' || c == '_');
-    if trimmed.is_empty() {
-        "workspace".to_owned()
-    } else {
-        trimmed.to_owned()
-    }
 }

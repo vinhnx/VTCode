@@ -43,8 +43,8 @@ async fn suppresses_self_write_event() -> Result<()> {
 
     monitor.track_read(&file).await?;
     std::fs::write(&file, "after\n")?;
-    monitor.record_agent_write_text(&file, "after\n")?;
-    monitor.debug_process_path_change(&file).await?;
+    monitor.record_agent_write_text(&file, "after\n");
+    monitor.debug_process_path_change(&file)?;
 
     assert!(
         monitor
@@ -64,10 +64,10 @@ async fn expected_agent_snapshot_does_not_hide_external_follow_up_change() -> Re
 
     monitor.track_read(&file).await?;
     std::fs::write(&file, "after\n")?;
-    monitor.record_agent_write_text(&file, "after\n")?;
+    monitor.record_agent_write_text(&file, "after\n");
 
     std::fs::write(&file, "after formatted\n")?;
-    monitor.debug_process_path_change(&file).await?;
+    monitor.debug_process_path_change(&file)?;
 
     let conflict = monitor.detect_conflict(&file, Some("agent\n".to_string()), None).await?;
     assert!(conflict.is_some());
@@ -80,7 +80,7 @@ async fn later_read_invalidates_old_agent_write_marker() -> Result<()> {
     let file = temp.path().join("sample.txt");
     let monitor = EditedFileMonitor::new();
     std::fs::write(&file, "agent version\n")?;
-    monitor.record_agent_write_text(&file, "agent version\n")?;
+    monitor.record_agent_write_text(&file, "agent version\n");
     std::fs::write(&file, "read version\n")?;
     monitor.track_read(&file).await?;
     std::fs::write(&file, "agent version\n")?;
@@ -164,7 +164,7 @@ async fn detects_external_change_after_read() -> Result<()> {
 
     monitor.track_read(&file).await?;
     std::fs::write(&file, "external\n")?;
-    monitor.debug_process_path_change(&file).await?;
+    monitor.debug_process_path_change(&file)?;
 
     let conflict = monitor.detect_conflict(&file, Some("agent\n".to_string()), None).await?;
     assert!(conflict.is_some());
@@ -212,7 +212,7 @@ async fn clears_conflict_state_when_disk_returns_to_read_snapshot() -> Result<()
 
     monitor.track_read(&file).await?;
     std::fs::write(&file, "external one\n")?;
-    monitor.debug_process_path_change(&file).await?;
+    monitor.debug_process_path_change(&file)?;
 
     let first_conflict = monitor
         .detect_conflict(&file, Some("agent\n".to_string()), None)
@@ -221,7 +221,7 @@ async fn clears_conflict_state_when_disk_returns_to_read_snapshot() -> Result<()
     assert!(first_conflict.emit_hitl_notification);
 
     std::fs::write(&file, "before\n")?;
-    monitor.debug_process_path_change(&file).await?;
+    monitor.debug_process_path_change(&file)?;
     assert!(
         monitor
             .detect_conflict(&file, Some("agent\n".to_string()), None)
@@ -230,53 +230,12 @@ async fn clears_conflict_state_when_disk_returns_to_read_snapshot() -> Result<()
     );
 
     std::fs::write(&file, "external two\n")?;
-    monitor.debug_process_path_change(&file).await?;
+    monitor.debug_process_path_change(&file)?;
     let second_conflict = monitor
         .detect_conflict(&file, Some("agent\n".to_string()), None)
         .await?
         .expect("expected renewed conflict");
     assert!(second_conflict.emit_hitl_notification);
-    Ok(())
-}
-
-#[tokio::test]
-async fn stale_path_queries_expose_external_change_without_clearing_state() -> Result<()> {
-    let temp = TempDir::new()?;
-    let file = temp.path().join("sample.txt");
-    std::fs::write(&file, "before\n")?;
-    let monitor = EditedFileMonitor::new();
-
-    monitor.track_read(&file).await?;
-    let tracked_paths = monitor.tracked_paths();
-    assert_eq!(tracked_paths.len(), 1);
-    let tracked_path = tracked_paths[0].clone();
-    assert!(monitor.stale_tracked_paths().is_empty());
-
-    std::fs::write(&file, "external\n")?;
-    monitor.debug_process_path_change(&file).await?;
-
-    let freshness = monitor.tracked_path_freshness();
-    assert_eq!(freshness.len(), 1);
-    assert_eq!(freshness[0].path, tracked_path);
-    assert!(freshness[0].is_stale);
-    assert!(freshness[0].fingerprint.is_some());
-    assert_eq!(monitor.stale_tracked_paths(), vec![freshness[0].path.clone()]);
-    assert_eq!(monitor.tracked_path_fingerprint(&freshness[0].path), freshness[0].fingerprint);
-    Ok(())
-}
-
-#[tokio::test]
-async fn untracked_event_leaves_no_tracked_state() -> Result<()> {
-    let temp = TempDir::new()?;
-    let sibling = temp.path().join("untracked.log");
-    std::fs::write(&sibling, "build output\n")?;
-    let monitor = EditedFileMonitor::new();
-
-    // No `track_read` — the path was never read or written by the agent, so
-    // the event must be dropped before any file snapshot is taken.
-    monitor.debug_process_path_change(&sibling).await?;
-
-    assert!(monitor.tracked_paths().is_empty());
     Ok(())
 }
 
@@ -290,11 +249,11 @@ async fn untracked_sibling_event_does_not_block_tracked_processing() -> Result<(
     let monitor = EditedFileMonitor::new();
 
     monitor.track_read(&file).await?;
-    monitor.debug_process_path_change(&sibling).await?;
+    monitor.debug_process_path_change(&sibling)?;
     assert!(monitor.tracked_path_freshness().iter().all(|entry| !entry.is_stale));
 
     std::fs::write(&file, "external\n")?;
-    monitor.debug_process_path_change(&file).await?;
+    monitor.debug_process_path_change(&file)?;
     assert_eq!(monitor.stale_tracked_paths().len(), 1);
     Ok(())
 }
@@ -445,7 +404,7 @@ async fn synthesized_agent_write_is_adopted_after_a_command_rewrite() -> Result<
     // File tools record synthesized snapshots without disk metadata; the
     // command that formats the file afterwards must still be attributed to
     // the agent.
-    monitor.record_agent_write_text(&file, "patched\n")?;
+    monitor.record_agent_write_text(&file, "patched\n");
 
     let baseline = monitor.capture_command_write_baseline().await;
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -470,7 +429,7 @@ async fn stale_file_is_not_adopted_by_a_later_command() -> Result<()> {
     monitor.track_read(&file).await?;
 
     std::fs::write(&file, "external edit\n")?;
-    monitor.debug_process_path_change(&file).await?;
+    monitor.debug_process_path_change(&file)?;
 
     let baseline = monitor.capture_command_write_baseline().await;
     std::fs::write(&file, "command output\n")?;

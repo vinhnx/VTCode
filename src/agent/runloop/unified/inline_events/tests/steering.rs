@@ -1,395 +1,221 @@
-use super::*;
+//! Steers that reach the idle loop: delivered ones stay out of the queue, the
+//! others join it exactly once, and an edited row never runs.
+
 use vtcode_core::core::agent::steering::{FollowUpSteer, SteerOutcome, SteerRejection};
+use vtcode_ui::tui::app::{ContentPart, SubmittedInput};
 
-use crate::agent::runloop::unified::state::CtrlCState;
+use super::*;
+use crate::agent::runloop::unified::state::{CtrlCState, steer_entry_id};
 
-/// Register an already-accepted live steer the way the UI callback would.
-fn accept_steer(state: &Arc<CtrlCState>, text: &str) {
+/// Register a live steer as the UI callback does.
+fn register(state: &CtrlCState, text: &str) -> (u64, FollowUpSteer) {
     let (steer, receipt) = FollowUpSteer::channel(text.to_string());
-    state.register_pending_steer(receipt, text.to_string().into());
-    steer.resolve(SteerOutcome::Accepted { intent_id: format!("intent-{text}") });
+    (state.register_pending_steer(receipt, text.into()), steer)
+}
+
+fn accept(steer: FollowUpSteer) {
+    steer.resolve(SteerOutcome::Accepted { intent_id: "intent".to_string() });
+}
+
+fn steer(text: &str) -> InlineEvent {
+    InlineEvent::Steer(text.into())
+}
+
+fn edit(entry_id: Option<&str>, text: &str, target_is_steer: bool) -> InlineEvent {
+    InlineEvent::EditQueue {
+        entry_id: entry_id.map(str::to_owned),
+        text: text.into(),
+        target_is_steer,
+    }
+}
+
+fn rows(state: &CtrlCState) -> Vec<String> {
+    state
+        .pending_steer_snapshots()
+        .into_iter()
+        .map(|(_, entry)| entry.label)
+        .collect()
+}
+
+/// Give the task that waits for the receipt time to run.
+async fn settle() {
+    tokio::time::sleep(Duration::from_millis(20)).await;
 }
 
 #[tokio::test]
-async fn steering_events_are_passive_in_idle_loop() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        for event in [
-            InlineEvent::Pause,
-            InlineEvent::Resume,
-            InlineEvent::Steer("keep going".into()),
-            InlineEvent::GoalCommand("/goal status".into()),
-        ] {
-            let action = context.process_event(event, &mut queue).await.expect("process steering event");
-            assert!(matches!(action, InlineLoopAction::Continue));
-        }
+async fn a_steer_without_a_turn_is_queued() {
+    let mut idle = Idle::new().await;
+    for event in [
+        InlineEvent::Pause,
+        InlineEvent::Resume,
+        steer("keep going"),
+        InlineEvent::GoalCommand("/goal status".into()),
+    ] {
+        idle.absorb(event).await;
     }
-
-    // Undelivered steers fall through to the durable queue so the message is
-    // processed once the agent is ready instead of vanishing.
-    assert_eq!(queued_inputs.len(), 1);
-    assert_eq!(queued_inputs.front().map(|q| q.input.text.as_str()), Some("keep going"));
+    assert_eq!(idle.queued(), ["keep going"]);
 }
+
+/// A burst is delivered before the run loop drains the first event.
 #[tokio::test]
-async fn steered_input_already_delivered_is_not_queued_twice() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        // Simulate the UI callback handing this steer to the live channel and
-        // the runtime admitting it.
-        accept_steer(&ctrl_c_state, "already steered");
-        let action = context
-            .process_event(InlineEvent::Steer("already steered".into()), &mut queue)
-            .await
-            .expect("process delivered steer");
-        assert!(matches!(action, InlineLoopAction::Continue));
-
-        // A subsequent undelivered steer must still queue.
-        let action = context
-            .process_event(InlineEvent::Steer("needs queue".into()), &mut queue)
-            .await
-            .expect("process undelivered steer");
-        assert!(matches!(action, InlineLoopAction::Continue));
+async fn delivered_steers_are_not_queued_again() {
+    let mut idle = Idle::new().await;
+    let delivered = ["steer one", "steer two"];
+    for text in delivered {
+        accept(register(&idle.ctrl_c_state, text).1);
     }
-    // Only the undelivered steer landed in the queue.
-    assert_eq!(queued_inputs.len(), 1);
-    assert_eq!(queued_inputs.front().map(|q| q.input.text.as_str()), Some("needs queue"));
+    for text in delivered {
+        idle.absorb(steer(text)).await;
+    }
+    assert!(idle.queued().is_empty());
+
+    idle.absorb(steer("needs queue")).await;
+    assert_eq!(idle.queued(), ["needs queue"]);
 }
-#[tokio::test]
-async fn rapid_delivered_steers_are_not_double_queued() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
 
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        // Both steers are delivered to the live channel before the runloop
-        // drains either event — the common rapid-influx ordering.
-        accept_steer(&ctrl_c_state, "steer one");
-        accept_steer(&ctrl_c_state, "steer two");
-        for text in ["steer one", "steer two"] {
-            let action = context
-                .process_event(InlineEvent::Steer(text.into()), &mut queue)
-                .await
-                .expect("process delivered steer");
-            assert!(matches!(action, InlineLoopAction::Continue));
-        }
-    }
+#[tokio::test]
+async fn a_rejected_steer_falls_back_to_the_queue_once() {
+    let mut idle = Idle::new().await;
+    let (_, live) = register(&idle.ctrl_c_state, "needs fallback");
+    live.reject(SteerRejection::QueueFull);
+    idle.absorb(steer("needs fallback")).await;
+    assert!(idle.queued().is_empty(), "the receipt decides, not the event");
+
+    settle().await;
+    assert!(rows(&idle.ctrl_c_state).is_empty(), "the pending row goes before the queue row comes");
+    assert!(matches!(idle.poll().await, InlineLoopAction::Continue));
+    assert_eq!(idle.queued(), ["needs fallback"]);
+    assert_eq!(submitted(idle.poll().await), "needs fallback");
+    assert!(idle.queued().is_empty() && !idle.handle.has_deferred_event());
+}
+
+#[tokio::test]
+async fn a_steer_with_attachments_returns_to_the_composer() {
+    let mut idle = Idle::new().await;
+    let images = ["first-image", "second-image"].map(|data| ContentPart::image(data, "image/png"));
+    let input = SubmittedInput::new("keep going", images.to_vec());
+    idle.absorb(InlineEvent::Steer(input.clone())).await;
+
+    let commands: Vec<_> = std::iter::from_fn(|| idle.backing.command_receiver.try_recv().ok()).collect();
+    let warning = "Live steering supports text only. Remove image attachments before steering.";
     assert!(
-        queued_inputs.is_empty(),
-        "burst of delivered steers must not fall through to the queue, got {queued_inputs:?}"
+        commands
+            .iter()
+            .any(|command| matches!(command, InlineCommand::Diagnostic(shown) if shown.summary.contains(warning)))
     );
-}
-#[tokio::test]
-async fn rejected_steer_falls_back_to_the_inline_queue_exactly_once() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        let (steer, receipt) = FollowUpSteer::channel("needs fallback".to_string());
-        ctrl_c_state.register_pending_steer(receipt, "needs fallback".to_string().into());
-        // The runtime rejected the live handoff.
-        steer.reject(SteerRejection::QueueFull);
-        let action = context
-            .process_event(InlineEvent::Steer("needs fallback".into()), &mut queue)
-            .await
-            .expect("process rejected steer");
-        assert!(matches!(action, InlineLoopAction::Continue));
-        // Not queued inline; the receipt resolution defers a QueueSubmit.
-        assert!(queued_inputs.is_empty());
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
     assert!(
-        ctrl_c_state.pending_steer_snapshots().is_empty(),
-        "a rejected steer must retire its pending row before falling back to the queue"
+        commands
+            .iter()
+            .any(|command| matches!(command, InlineCommand::RestoreInputDraft(draft) if *draft == input))
     );
-    assert!(handle.has_deferred_event(), "a rejected live steer must fall through to the queue once");
+    assert!(idle.queued().is_empty());
+}
+
+/// Acceptance does not retire the row: it stays visible while the steer waits to
+/// apply after the current tool call.
+#[tokio::test]
+async fn an_accepted_steer_stays_visible_until_it_applies() {
+    let mut idle = Idle::new().await;
+    let (seq, live) = register(&idle.ctrl_c_state, "keep going");
+    accept(live);
+    idle.absorb(steer("keep going")).await;
+    settle().await;
+    assert!(idle.queued().is_empty());
+    assert_eq!(rows(&idle.ctrl_c_state), ["keep going"]);
+
+    // The event was handled, so that retirement leaves no record to pair.
+    assert!(idle.ctrl_c_state.retire_pending_steer_row(seq));
+    assert!(rows(&idle.ctrl_c_state).is_empty());
+    assert!(idle.ctrl_c_state.take_pending_steer(&"keep going".into()).is_none());
+}
+
+/// Events do not drain during a turn, so a steer can apply before its event.
+#[tokio::test]
+async fn the_event_of_an_applied_steer_ends_silently() {
+    let mut idle = Idle::new().await;
+    let (seq, live) = register(&idle.ctrl_c_state, "already applied");
+    accept(live);
+    assert!(idle.ctrl_c_state.retire_pending_steer_row(seq));
+
+    idle.absorb(steer("already applied")).await;
+    settle().await;
+    assert!(idle.queued().is_empty());
+    assert!(!idle.handle.has_deferred_event());
+    assert!(idle.ctrl_c_state.take_pending_steer(&"already applied".into()).is_none());
 }
 
 #[tokio::test]
-async fn steer_with_attachments_restores_full_draft_and_continues() {
-    let (handle, mut commands, mut renderer) = renderer_with_handle_and_commands();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
+async fn a_steer_taken_back_before_its_rejection_does_not_run() {
+    let mut idle = Idle::new().await;
+    let (seq, live) = register(&idle.ctrl_c_state, "changed mind");
+    idle.absorb(steer("changed mind")).await;
+    assert!(idle.ctrl_c_state.cancel_pending_steer(seq, "changed mind"));
+    assert!(rows(&idle.ctrl_c_state).is_empty());
 
-    let first_attachment = ContentPart::image("first-image", "image/png");
-    let second_attachment = ContentPart::image("second-image", "image/png");
-    let input = SubmittedInput::new("keep going", vec![first_attachment.clone(), second_attachment.clone()]);
-    let action = context
-        .process_event(InlineEvent::Steer(input.clone()), &mut queue)
-        .await
-        .expect("process steer with attachment");
-
-    assert!(matches!(action, InlineLoopAction::Continue));
-    let mut restored_draft = false;
-    let mut warning_rendered = false;
-    while let Ok(command) = commands.try_recv() {
-        if let InlineCommand::Diagnostic(diagnostic) = &command
-            && diagnostic
-                .summary
-                .contains("Live steering supports text only. Remove image attachments before steering.")
-        {
-            warning_rendered = true;
-        }
-        if let InlineCommand::RestoreInputDraft(restored_input) = command {
-            assert_eq!(restored_input.text, "keep going");
-            assert_eq!(restored_input.attachments, vec![first_attachment.clone(), second_attachment.clone()]);
-            assert_eq!(restored_input, input);
-            restored_draft = true;
-        }
-    }
-    assert!(warning_rendered);
-    assert!(restored_draft);
+    live.reject(SteerRejection::TurnClosing);
+    settle().await;
+    assert!(idle.queued().is_empty());
+    assert!(!idle.handle.has_deferred_event());
 }
+
+/// The watcher may have deferred the fallback before the edit that takes the
+/// message back.
 #[tokio::test]
-async fn process_latest_queued_event_primes_newest_queue_priority() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::from([
-        QueuedInput::new("first".into(), Some("duck".to_string())),
-        QueuedInput::new("latest".into(), Some("builder".to_string())),
-    ]);
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let mut queue =
-        InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
+async fn a_deferred_fallback_runs_unless_the_steer_was_taken_back() {
+    let mut idle = Idle::new().await;
+    let (dropped, _dropped) = register(&idle.ctrl_c_state, "dropped");
+    idle.ctrl_c_state.cancel_pending_steer(dropped, "dropped");
+    idle.absorb(InlineEvent::RejectedSteerFallback { seq: dropped, input: "dropped".into() })
+        .await;
+    assert!(idle.queued().is_empty());
 
-    let action = context
-        .process_event(InlineEvent::ProcessLatestQueued, &mut queue)
-        .await
-        .expect("process latest queued");
+    let (kept, _kept) = register(&idle.ctrl_c_state, "kept");
+    idle.absorb(InlineEvent::RejectedSteerFallback { seq: kept, input: "kept".into() })
+        .await;
+    assert_eq!(idle.queued(), ["kept"]);
+}
 
-    assert!(matches!(action, InlineLoopAction::Continue));
-    assert!(prefer_latest_once);
+#[tokio::test]
+async fn an_edit_takes_back_exactly_its_row() {
+    let mut idle = Idle::new().await;
+    idle.queue_all(&["queued older"]);
+    let (seq, _live) = register(&idle.ctrl_c_state, "steered newer");
+
+    idle.absorb(edit(Some(&steer_entry_id(seq)), "steered newer", true)).await;
+    assert!(idle.ctrl_c_state.is_steer_cancelled(seq));
+    assert!(rows(&idle.ctrl_c_state).is_empty());
+    assert_eq!(idle.queued(), ["queued older"]);
+
+    idle.absorb(edit(None, "queued older", false)).await;
+    assert!(idle.queued().is_empty());
+}
+
+/// The row with this id ran before the edit arrived. A search by text would take
+/// back another message.
+#[tokio::test]
+async fn an_edit_of_a_row_that_already_ran_changes_nothing() {
+    let mut idle = Idle::new().await;
+    idle.queue_all(&["same text"]);
+    let (seq, _live) = register(&idle.ctrl_c_state, "same text");
+
+    idle.absorb(edit(Some("qe-already-dispatched"), "same text", false)).await;
+    assert!(!idle.ctrl_c_state.is_steer_cancelled(seq));
+    assert_eq!(rows(&idle.ctrl_c_state).len(), 1);
+    assert_eq!(idle.queued(), ["same text"]);
+}
+
+/// The steer row is the last one on screen, and only the time at which its event
+/// was handled puts it after the queued row with the same text.
+#[tokio::test]
+async fn an_edit_by_text_takes_the_newest_row() {
+    let mut idle = Idle::new().await;
+    let (seq, _live) = register(&idle.ctrl_c_state, "same text");
+    idle.queue_all(&["same text"]);
+    assert!(idle.ctrl_c_state.take_pending_steer(&"same text".into()).is_some());
+
+    idle.absorb(edit(Some("local-qe-optimistic"), "same text", true)).await;
+    assert!(idle.ctrl_c_state.is_steer_cancelled(seq));
+    assert_eq!(idle.queued(), ["same text"]);
 }
 
 #[test]
@@ -434,78 +260,6 @@ fn same_text_pending_steers_pair_by_full_input_not_text() {
     // plain registration is older and carries the same text.
     assert_eq!(state.take_pending_steer(&batchable_input).map(|taken| taken.seq), Some(seq_batchable));
     assert_eq!(state.take_pending_steer(&"same".into()).map(|taken| taken.seq), Some(seq_plain));
-}
-
-#[tokio::test]
-async fn accepted_steer_row_stays_visible_until_application_retires_it() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    let seq: u64;
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        let (steer, receipt) = FollowUpSteer::channel("keep going".to_string());
-        seq = ctrl_c_state.register_pending_steer(receipt, "keep going".into());
-        steer.resolve(SteerOutcome::Accepted { intent_id: "intent-keep-going".to_string() });
-        let action = context
-            .process_event(InlineEvent::Steer("keep going".into()), &mut queue)
-            .await
-            .expect("process accepted steer");
-        assert!(matches!(action, InlineLoopAction::Continue));
-        assert!(queued_inputs.is_empty(), "an accepted steer must not also enter the queue");
-    }
-    // Acceptance alone does not retire the row: it stays visible while the
-    // steer waits to apply after the current tool call.
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    let texts: Vec<String> = ctrl_c_state
-        .pending_steer_snapshots()
-        .into_iter()
-        .map(|(_, entry)| entry.label)
-        .collect();
-    assert_eq!(texts, vec!["keep going".to_string()]);
-
-    // Application at the steering boundary retires the row by identity.
-    // The event was already processed here, so retirement removes outright.
-    assert!(ctrl_c_state.retire_pending_steer_row(seq));
-    assert!(ctrl_c_state.pending_steer_snapshots().is_empty());
-    assert!(ctrl_c_state.take_pending_steer(&"keep going".into()).is_none());
 }
 
 #[test]
@@ -586,158 +340,6 @@ fn turn_prep_abandon_keeps_admitted_taken_and_retired_rows() {
     assert!(state.take_pending_steer(&"watcher owned".into()).is_none());
 }
 
-#[tokio::test]
-async fn edit_queue_retires_the_newest_visible_row() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        queue.push("queued older".into(), None);
-        let (_steer, receipt) = FollowUpSteer::channel("steered newer".to_string());
-        let seq = ctrl_c_state.register_pending_steer(receipt, "steered newer".into());
-
-        let action = context
-            .process_event(
-                InlineEvent::EditQueue {
-                    entry_id: Some(crate::agent::runloop::unified::state::steer_entry_id(seq)),
-                    text: "steered newer".into(),
-                    target_is_steer: true,
-                },
-                &mut queue,
-            )
-            .await
-            .expect("edit steer row");
-        assert!(matches!(action, InlineLoopAction::Continue));
-        assert!(ctrl_c_state.is_steer_cancelled(seq), "editing a steer row must tombstone its intent");
-        assert!(ctrl_c_state.pending_steer_snapshots().is_empty());
-    }
-    assert_eq!(queued_inputs.len(), 1, "editing the steer row must not pop a queued message");
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        let action = context
-            .process_event(
-                InlineEvent::EditQueue {
-                    entry_id: None,
-                    text: "queued older".into(),
-                    target_is_steer: false,
-                },
-                &mut queue,
-            )
-            .await
-            .expect("edit queued row");
-        assert!(matches!(action, InlineLoopAction::Continue));
-    }
-    assert!(queued_inputs.is_empty(), "editing the queued row removes exactly that row");
-}
-
-#[tokio::test]
-async fn edit_queue_acknowledged_id_miss_never_falls_back_to_text() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        queue.push("same text".into(), None);
-        let (_steer, receipt) = FollowUpSteer::channel("same text".to_string());
-        let seq = ctrl_c_state.register_pending_steer(receipt, "same text".into());
-
-        // The popped row carried an acknowledged id whose entry already
-        // dispatched before this gesture drained. Text fallback would
-        // happily remove the queued duplicate or cancel this steer.
-        let action = context
-            .process_event(
-                InlineEvent::EditQueue {
-                    entry_id: Some("qe-already-dispatched".into()),
-                    text: "same text".into(),
-                    target_is_steer: false,
-                },
-                &mut queue,
-            )
-            .await
-            .expect("edit with stale acknowledged id");
-        assert!(matches!(action, InlineLoopAction::Continue));
-        assert!(!ctrl_c_state.is_steer_cancelled(seq), "a stale ack id must not tombstone the live steer");
-        assert_eq!(ctrl_c_state.pending_steer_snapshots().len(), 1, "the live steer row must survive");
-    }
-    assert_eq!(queued_inputs.len(), 1, "a stale ack id must not delete the same-text queued row");
-}
-
 #[test]
 fn pending_steer_registry_rejects_registration_past_its_bound() {
     let state = CtrlCState::new();
@@ -753,135 +355,23 @@ fn pending_steer_registry_rejects_registration_past_its_bound() {
     );
 }
 
-#[tokio::test]
-async fn stale_steer_event_after_delivery_completes_silently() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
+#[test]
+fn drop_cancelled_pending_intents_removes_tombstoned_steer_before_boundary_pop() {
+    let state = CtrlCState::new();
+    let mut steering = vtcode_core::core::agent::runtime::RuntimeSteering::default();
+    let mut cancelled_steer = FollowUpSteer::new("edited back".to_string());
+    cancelled_steer.client_id = Some(41);
+    steering
+        .admit_follow_up_steer(cancelled_steer)
+        .expect("steer should be admitted");
+    let mut live_steer = FollowUpSteer::new("still live".to_string());
+    live_steer.client_id = Some(42);
+    steering.admit_follow_up_steer(live_steer).expect("steer should be admitted");
 
-    // The intent entered history while its Steer event was still buffered
-    // (events never drain mid-turn): the row retires but the pairing
-    // record stays.
-    let (steer, receipt) = FollowUpSteer::channel("already applied".to_string());
-    let seq = ctrl_c_state.register_pending_steer(receipt, "already applied".into());
-    steer.resolve(SteerOutcome::Accepted { intent_id: "intent-applied".to_string() });
-    assert!(ctrl_c_state.retire_pending_steer_row(seq));
-    assert!(ctrl_c_state.pending_steer_snapshots().is_empty());
+    state.cancel_pending_steer(41, "edited back");
+    state.drop_cancelled_pending_intents(&mut steering);
 
-    // The stale event pairs with the retired record and completes
-    // silently: no queue fallback, no deferred event, no double delivery.
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        let action = context
-            .process_event(InlineEvent::Steer("already applied".into()), &mut queue)
-            .await
-            .expect("process stale steer");
-        assert!(matches!(action, InlineLoopAction::Continue));
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    assert!(queued_inputs.is_empty(), "a delivered steer must not fall through to the queue");
-    assert!(!handle.has_deferred_event(), "a delivered steer must not defer a queue fallback");
-    assert!(ctrl_c_state.take_pending_steer(&"already applied".into()).is_none());
-}
-
-#[tokio::test]
-async fn cancelled_steer_rejection_stays_silent() {
-    let (handle, mut renderer) = renderer_with_handle();
-    let (ctrl_c_state, _ctrl_c_notify) = ctrl_c_handles();
-    let interrupts = InlineInterruptCoordinator::new(ctrl_c_state.as_ref());
-    let mut ctrl_c_notice_displayed = false;
-    let mut model_picker_state: Option<ModelPickerState> = None;
-    let mut palette_state: Option<ActivePalette> = None;
-    let mut config = runtime_config();
-    let mut vt_cfg = None;
-    let mut provider_client: Box<dyn uni::LLMProvider> = Box::new(DummyProvider);
-    let session_bootstrap = SessionBootstrap::default();
-    let mut header_context = vtcode_ui::tui::app::InlineHeaderContext::default();
-    let mut history = Vec::<uni::Message>::new();
-    let mut session_stats = SessionStats::default();
-    let mut context_manager = ContextManager::default_for_test();
-    let mut context = InlineEventContext::new(
-        &mut renderer,
-        &handle,
-        interrupts,
-        &mut ctrl_c_notice_displayed,
-        &mut header_context,
-        &mut model_picker_state,
-        &mut palette_state,
-        &mut config,
-        &mut vt_cfg,
-        &mut provider_client,
-        &ctrl_c_state,
-        &session_bootstrap,
-        false,
-        &mut history,
-        &mut session_stats,
-        &mut context_manager,
-        "test-session",
-        "test-thread",
-        None,
-        None,
-    );
-    let mut queued_inputs = VecDeque::new();
-    let mut prefer_latest_once = false;
-    let mut queue_paused = false;
-
-    // The event drains first (watcher pends on the unresolved receipt),
-    // then the user edits the row back into the composer.
-    let (steer, receipt) = FollowUpSteer::channel("changed mind".to_string());
-    let seq = ctrl_c_state.register_pending_steer(receipt, "changed mind".into());
-    {
-        let mut queue =
-            InlineQueueState::new(&handle, &mut queued_inputs, &mut prefer_latest_once, &mut queue_paused, None);
-        let action = context
-            .process_event(InlineEvent::Steer("changed mind".into()), &mut queue)
-            .await
-            .expect("process steer");
-        assert!(matches!(action, InlineLoopAction::Continue));
-    }
-    assert!(ctrl_c_state.cancel_pending_steer(seq, "changed mind"));
-    assert!(ctrl_c_state.pending_steer_snapshots().is_empty());
-
-    // A later rejection must not re-queue the cancelled message.
-    steer.reject(SteerRejection::TurnClosing);
-    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    assert!(queued_inputs.is_empty(), "a cancelled steer must not enter the queue");
-    assert!(!handle.has_deferred_event(), "a cancelled steer must not defer a queue fallback");
+    let pending = steering.pending_follow_up_intents_snapshot();
+    assert_eq!(pending.len(), 1, "only the tombstoned intent is dropped");
+    assert_eq!(pending[0].client_id(), Some(42));
 }

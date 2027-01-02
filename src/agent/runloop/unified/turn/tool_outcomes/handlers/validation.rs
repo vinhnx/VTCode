@@ -5,7 +5,7 @@ use vtcode_core::tools::recovery_guidance::NEXT_ACTION_KEY;
 /// Returns Some(TurnHandlerOutcome) if the turn loop should break/exit/cancel.
 /// Returns None if execution should proceed (or if a local error was already handled/pushed).
 pub(crate) async fn validate_tool_call<'a>(
-    ctx: &mut TurnProcessingContext<'a>,
+    ctx: &mut TurnContext<'a>,
     tool_call_id: &str,
     tool_name: &str,
     args_val: &serde_json::Value,
@@ -61,8 +61,7 @@ pub(crate) async fn validate_tool_call<'a>(
                 let fallback = preflight_validation_fallback(tool_name, args_val, &err);
                 let (fallback_tool, fallback_tool_args) = fallback
                     .as_ref()
-                    .map(|(tool, args)| (Some(tool.clone()), Some(args.clone())))
-                    .unwrap_or((None, None));
+                    .map_or((None, None), |(tool, args)| (Some(tool.clone()), Some(args.clone())));
                 let error_text = format!("{err:#}");
                 if check_is_argument_error(&error_text)
                     || error_text.to_ascii_lowercase().contains("tool preflight validation failed")
@@ -133,12 +132,12 @@ pub(crate) async fn validate_tool_call<'a>(
     // downstream check sees (read-after-write, repeated-read-only, mutation
     // bookkeeping, parallel grouping). Mirrors the pipeline path.
     let hook_phase = {
-        let hook_future = crate::agent::runloop::unified::tool_routing::pipeline_pre_tool_hooks(
+        let hook_future = run_pre_tool_hooks(
             ctx.lifecycle_hooks,
             ctx.renderer,
             &canonical_tool_name,
             effective_args,
-            tool_call_id,
+            Some(tool_call_id),
         );
         tokio::pin!(hook_future);
         loop {
@@ -149,8 +148,8 @@ pub(crate) async fn validate_tool_call<'a>(
             }
         }
     };
-    let hook_phase = match hook_phase {
-        Ok(Some(PreToolHookPhaseResult::Deny)) => {
+    let hook_requires_prompt = match hook_phase {
+        PreToolHookPhaseResult::Deny => {
             ctx.harness_state.record_denied_tool_call();
             // Surface the denial to the model so it does not silently retry
             // the same call; the reason is also rendered for the user.
@@ -165,7 +164,7 @@ pub(crate) async fn validate_tool_call<'a>(
             );
             return Ok(ValidationResult::Blocked);
         }
-        Ok(Some(PreToolHookPhaseResult::Proceed { rewritten_args: Some(rewritten), requires_prompt })) => {
+        PreToolHookPhaseResult::Proceed { rewritten_args: Some(rewritten), requires_prompt } => {
             // Re-validate the rewritten arguments: preflight ran on the
             // original payload, so a rewrite could otherwise bypass schema
             // checks. A hook-produced invalid payload is a hook error — block
@@ -195,20 +194,9 @@ pub(crate) async fn validate_tool_call<'a>(
                     .mutating;
             prepared.parallel_safe_after_preflight =
                 vtcode_core::tools::tool_intent::is_parallel_safe_call(&canonical_tool_name, &prepared.effective_args);
-            Some(PreToolHookPhaseResult::Proceed { rewritten_args: None, requires_prompt })
+            requires_prompt
         }
-        Ok(phase) => phase,
-        Err(err) => {
-            ctx.harness_state.record_denied_tool_call();
-            ctx.push_system_message(format!("Pre-tool hook phase failed: {err}"));
-            ctx.push_rejected_tool_response(
-                tool_call_id,
-                Some(&canonical_tool_name),
-                Some(effective_args),
-                build_failure_error_content(format!("Pre-tool hook phase failed: {err}"), "policy"),
-            );
-            return Ok(ValidationResult::Blocked);
-        }
+        PreToolHookPhaseResult::Proceed { rewritten_args: None, requires_prompt } => requires_prompt,
     };
 
     // Only after the hook phase (and possible rewrite) do the argument- and
@@ -268,14 +256,12 @@ pub(crate) async fn validate_tool_call<'a>(
     }
 
     // Phase 4 Check: Per-tool Circuit Breaker
-    let circuit_breaker_blocked = !ctx.circuit_breaker.allow_request_for_tool(&canonical_tool_name);
-    if circuit_breaker_blocked {
+    if ctx.circuit_breaker.admit(&canonical_tool_name).is_err() {
         let display_tool = tool_action_label(&canonical_tool_name, args_val);
         let (fallback_tool, fallback_tool_args) = prepared
             .fallback_recommendation
             .as_ref()
-            .map(|fallback| (Some(fallback.tool_name.clone()), Some(fallback.args.clone())))
-            .unwrap_or((None, None));
+            .map_or((None, None), |fallback| (Some(fallback.tool_name.clone()), Some(fallback.args.clone())));
         let block_reason = format!(
             "Circuit breaker blocked '{display_tool}' due to high failure rate. Switching to autonomous fallback strategy."
         );
@@ -349,7 +335,7 @@ pub(crate) async fn validate_tool_call<'a>(
         &canonical_tool_name,
         Some(effective_args),
         Some(tool_call_id),
-        hook_phase,
+        hook_requires_prompt,
     )
     .await;
 
@@ -403,7 +389,7 @@ pub(crate) async fn validate_tool_call<'a>(
             ctx.harness_state.record_denied_tool_call();
             ctx.harness_state.record_safety_block();
             // A permanent `request_user_input` denial (non-interactive runtime,
-            // inline UI unavailable, etc.) must be recorded so the planning
+            // user declined, etc.) must be recorded so the planning
             // workflow stops re-forcing the interview AND the tool is suppressed
             // from subsequent catalogs. Without this, the model sees a generic
             // "execution denied by policy" and retries across turns —

@@ -1,4 +1,5 @@
 use super::*;
+use crate::loader::merge::merge_toml_values_with_origins;
 
 #[test]
 fn test_insert_dotted_key() {
@@ -121,13 +122,6 @@ fn custom_providers_fields_round_trip_through_toml() {
         base_url: "https://llm.corp.example/v1".to_string(),
         api_format: CustomProviderApiFormat::OpenAIChat,
         context_window: Some(256_000),
-        temperature: None,
-        top_p: None,
-        top_k: None,
-        presence_penalty: None,
-        frequency_penalty: None,
-        max_tokens: None,
-        reasoning_effort: None,
         supports_tools: Some(true),
         supports_reasoning: Some(false),
         supports_reasoning_effort: Some(true),
@@ -136,17 +130,14 @@ fn custom_providers_fields_round_trip_through_toml() {
         supports_parallel_tool_calls: Some(false),
         supports_context_caching: Some(true),
         supports_responses_compaction: Some(false),
-        supports_prompt_cache_options: None,
         supports_context_edits: Some(true),
         api_key_env: "MYCORP_API_KEY".to_string(),
-        auth: None,
         model: "gpt-5-mini".to_string(),
         models: vec!["gpt-5-mini".to_string(), "gpt-5-large".to_string()],
         profiles: std::collections::BTreeMap::from([(
             "gpt-5-mini".to_string(),
             CustomProviderProfileConfig {
                 api_format: CustomProviderApiFormat::OpenAIResponses,
-                context_window: None,
                 temperature: Some(0.2),
                 top_p: Some(0.9),
                 top_k: Some(40),
@@ -155,17 +146,10 @@ fn custom_providers_fields_round_trip_through_toml() {
                 max_tokens: Some(4_096),
                 reasoning_effort: Some(ReasoningEffortLevel::Low),
                 supports_tools: Some(false),
-                supports_reasoning: None,
-                supports_reasoning_effort: None,
-                supports_vision: None,
-                supports_structured_output: None,
-                supports_parallel_tool_calls: None,
-                supports_context_caching: None,
-                supports_responses_compaction: None,
-                supports_prompt_cache_options: None,
-                supports_context_edits: None,
+                ..Default::default()
             },
         )]),
+        ..Default::default()
     });
 
     let serialized = toml::to_string(&config).expect("serialize config");
@@ -196,7 +180,6 @@ fn custom_providers_fields_round_trip_through_toml() {
         provider.profiles["gpt-5-mini"],
         CustomProviderProfileConfig {
             api_format: CustomProviderApiFormat::OpenAIResponses,
-            context_window: None,
             temperature: Some(0.2),
             top_p: Some(0.9),
             top_k: Some(40),
@@ -205,15 +188,7 @@ fn custom_providers_fields_round_trip_through_toml() {
             max_tokens: Some(4_096),
             reasoning_effort: Some(ReasoningEffortLevel::Low),
             supports_tools: Some(false),
-            supports_reasoning: None,
-            supports_reasoning_effort: None,
-            supports_vision: None,
-            supports_structured_output: None,
-            supports_parallel_tool_calls: None,
-            supports_context_caching: None,
-            supports_responses_compaction: None,
-            supports_prompt_cache_options: None,
-            supports_context_edits: None,
+            ..Default::default()
         }
     );
     let profile = &provider.profiles["gpt-5-mini"];
@@ -254,23 +229,9 @@ supports_parallel_tool_calls = true
         crate::core::ResolvedCustomProviderProfile {
             api_format: Some(CustomProviderApiFormat::OpenAIChat),
             context_window: Some(256_000),
-            temperature: None,
-            top_p: None,
-            top_k: None,
-            presence_penalty: None,
-            frequency_penalty: None,
-            max_tokens: None,
-            reasoning_effort: None,
             supports_tools: Some(false),
-            supports_reasoning: None,
-            supports_reasoning_effort: None,
-            supports_vision: None,
-            supports_structured_output: None,
             supports_parallel_tool_calls: Some(true),
-            supports_context_caching: None,
-            supports_responses_compaction: None,
-            supports_prompt_cache_options: None,
-            supports_context_edits: None,
+            ..Default::default()
         }
     );
 }

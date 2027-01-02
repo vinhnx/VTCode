@@ -84,14 +84,14 @@ pub(super) fn item_for_value(label: &str, path: &str, value: &TomlValue, draft_r
             Some(InlineListSelection::ConfigAction(format!("{ACTION_PREFIX_OPEN}{path}"))),
             search_value,
         ),
-        _ => setting_row(title, summary, description, InlineTone::Neutral, None, search_value),
+        TomlValue::Datetime(_) => setting_row(title, summary, description, InlineTone::Neutral, None, search_value),
     }
 }
 
 pub(super) fn item_for_missing_doc_value(label: &str, path: &str) -> InlineListItem {
     let doc = FIELD_DOCS.lookup(path);
     let description = doc.and_then(|entry| (!entry.description.is_empty()).then(|| entry.description.clone()));
-    let has_options = doc.map(|entry| !entry.options.is_empty()).unwrap_or(false);
+    let has_options = doc.is_some_and(|entry| !entry.options.is_empty());
     let action = if has_options {
         format!("{ACTION_PREFIX_SET}{path}:cycle")
     } else {

@@ -60,7 +60,7 @@ impl RuntimeSteering {
     }
 
     /// Reopen admission for a new turn. Called once at turn setup.
-    pub fn open_admission(&mut self) {
+    pub(crate) fn open_admission(&mut self) {
         self.admission_closed = false;
         self.cancellation_precedence = false;
         // Deferred controls belong to the turn that observed them. A turn that
@@ -76,15 +76,15 @@ impl RuntimeSteering {
     }
 
     /// Declare that cancellation outranks any pending steer until the next
-    /// [`Self::open_admission`].
-    pub fn set_cancellation_precedence(&mut self, value: bool) {
-        self.cancellation_precedence = value;
+    /// `Self::open_admission`.
+    pub fn set_cancellation_precedence(&mut self) {
+        self.cancellation_precedence = true;
     }
 
     /// Reject steers that arrived after admission closed but before the next
     /// turn reopens it. Without this drain a late arrival would be admitted
     /// into the following turn instead of being rejected as intended.
-    pub fn drain_rejected_steers(&mut self) {
+    pub(crate) fn drain_rejected_steers(&mut self) {
         self.deferred_control_messages.clear();
         let Some(mut receiver) = self.steering_receiver.take() else {
             return;
@@ -224,17 +224,12 @@ impl RuntimeSteering {
             || self.recovered_follow_up.is_some()
     }
 
-    /// Dequeue the next follow-up user input, if any are pending.
-    pub fn pop_follow_up_input(&mut self) -> Option<String> {
-        self.pop_follow_up_intent().map(|intent| intent.into_parts().1)
-    }
-
     /// Dequeue the next identified follow-up intent.
     ///
     /// Refills the primary FIFO from overflow first so an empty primary with
     /// parked overflow still yields (`has_pending_follow_up_inputs` staying
     /// true must not race a `None` pop).
-    pub fn pop_follow_up_intent(&mut self) -> Option<QueuedFollowUpIntent> {
+    pub(crate) fn pop_follow_up_intent(&mut self) -> Option<QueuedFollowUpIntent> {
         self.drain_overflow_into_primary();
         self.queued_follow_up_inputs
             .pop_front()
@@ -283,7 +278,7 @@ impl RuntimeSteering {
     /// Primary FIFO first; when it is full the intent parks in a bounded
     /// overflow buffer so rapid influx is preserved rather than dropped.
     /// Only when both buffers are full does the call fail.
-    pub fn try_queue_follow_up_intent(&mut self, intent: QueuedFollowUpIntent) -> Result<(), FollowUpQueueFull> {
+    pub(crate) fn try_queue_follow_up_intent(&mut self, intent: QueuedFollowUpIntent) -> Result<(), FollowUpQueueFull> {
         while self.queued_follow_up_inputs.len() + self.in_flight_follow_up_intents.len() < MAX_QUEUED_FOLLOW_UP_INTENTS
             && let Some(older) = self.overflow_follow_up_inputs.pop_front()
         {
@@ -323,17 +318,16 @@ impl RuntimeSteering {
         if self.recovered_follow_up.is_some() {
             return Err(FollowUpQueueFull { capacity: MAX_PENDING_FOLLOW_UP_INTENTS });
         }
-        match self.try_queue_follow_up_intent(intent.clone()) {
-            Ok(()) => Ok(()),
-            Err(_) => {
-                self.recovered_follow_up = Some(intent);
-                Ok(())
-            }
+        if let Ok(()) = self.try_queue_follow_up_intent(intent.clone()) {
+            Ok(())
+        } else {
+            self.recovered_follow_up = Some(intent);
+            Ok(())
         }
     }
 
     /// Mark an intent as applied after its tagged user message is stored.
-    pub fn acknowledge_follow_up_intent(&mut self, intent_id: impl Into<String>) {
+    pub(crate) fn acknowledge_follow_up_intent(&mut self, intent_id: impl Into<String>) {
         if self.applied_follow_up_intent_ids.len() >= MAX_APPLIED_FOLLOW_UP_INTENT_IDS {
             self.applied_follow_up_intent_ids.pop_front();
         }
@@ -343,14 +337,6 @@ impl RuntimeSteering {
     #[must_use]
     pub fn applied_follow_up_intent_ids(&self) -> &VecDeque<String> {
         &self.applied_follow_up_intent_ids
-    }
-
-    /// Primary-FIFO view of pending follow-ups (excludes overflow park and
-    /// in-flight). Prefer [`Self::pending_follow_up_intents_snapshot`] when
-    /// the complete unwritten set matters.
-    #[must_use]
-    pub fn pending_follow_up_intents(&self) -> &VecDeque<QueuedFollowUpIntent> {
-        &self.queued_follow_up_inputs
     }
 
     /// Return all accepted intents that are not yet represented by durable
@@ -410,7 +396,7 @@ impl RuntimeSteering {
     /// model-facing history yet (primary FIFO, overflow park, recovered slot),
     /// oldest first. In-flight intents are already in history and stay put.
     /// Used when a run ends so an embedding owner can redeliver the inputs.
-    pub fn take_unapplied_follow_up_texts(&mut self) -> Vec<String> {
+    pub(crate) fn take_unapplied_follow_up_texts(&mut self) -> Vec<String> {
         self.queued_follow_up_inputs
             .drain(..)
             .chain(self.overflow_follow_up_inputs.drain(..))
@@ -419,7 +405,7 @@ impl RuntimeSteering {
             .collect()
     }
 
-    pub fn clear_pending_follow_up_inputs(&mut self) {
+    pub(crate) fn clear_pending_follow_up_inputs(&mut self) {
         self.queued_follow_up_inputs.clear();
         self.overflow_follow_up_inputs.clear();
         self.recovered_follow_up = None;
@@ -428,7 +414,7 @@ impl RuntimeSteering {
     }
 
     /// Poll the steering channel for control signals during the current turn.
-    pub async fn poll_turn_control(&mut self) -> RuntimeControl {
+    pub(crate) async fn poll_turn_control(&mut self) -> RuntimeControl {
         self.poll_control().await
     }
 
@@ -466,12 +452,11 @@ impl RuntimeSteering {
             let Some(receiver) = self.steering_receiver.as_mut() else {
                 return std::future::pending::<RuntimeControl>().await;
             };
-            match receiver.recv().await {
-                Some(message) => message,
-                None => {
-                    self.steering_receiver = None;
-                    return std::future::pending::<RuntimeControl>().await;
-                }
+            if let Some(message) = receiver.recv().await {
+                message
+            } else {
+                self.steering_receiver = None;
+                return std::future::pending::<RuntimeControl>().await;
             }
         };
         let mut pending = vec![first];
@@ -591,14 +576,27 @@ impl RuntimeSteering {
                 receiver.recv().await
             };
             match message {
-                Some(SteeringMessage::Resume) => return RuntimeControl::Continue,
                 Some(SteeringMessage::SteerStop) => return RuntimeControl::StopRequested,
                 Some(SteeringMessage::FollowUpInput(steer)) => {
                     let _ = self.admit_follow_up_steer(steer);
                 }
                 Some(SteeringMessage::Pause) => {}
-                None => return RuntimeControl::Continue,
+                Some(SteeringMessage::Resume) | None => return RuntimeControl::Continue,
             }
         }
+    }
+
+    /// Dequeue the next follow-up user input, if any are pending.
+    pub fn pop_follow_up_input(&mut self) -> Option<String> {
+        self.pop_follow_up_intent().map(|intent| intent.into_parts().1)
+    }
+
+    #[cfg(test)]
+    /// Primary-FIFO view of pending follow-ups (excludes overflow park and
+    /// in-flight). Prefer [`Self::pending_follow_up_intents_snapshot`] when
+    /// the complete unwritten set matters.
+    #[must_use]
+    pub(crate) fn pending_follow_up_intents(&self) -> &VecDeque<QueuedFollowUpIntent> {
+        &self.queued_follow_up_inputs
     }
 }

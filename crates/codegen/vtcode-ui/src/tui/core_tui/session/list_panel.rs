@@ -85,7 +85,7 @@ pub(crate) fn fixed_section_rows_with_divider(
     rows_to_u16(header_rows)
         .saturating_add(rows_to_u16(info_rows))
         .saturating_add(search_rows)
-        .saturating_add(if has_divider { 1 } else { 0 })
+        .saturating_add(u16::from(has_divider))
 }
 
 /// Rows reserved by the search field: 0 when absent, 1 when the label is empty
@@ -174,17 +174,17 @@ pub(crate) struct SharedListPanelStyles {
 
 /// Build `InputStyles` from the app's `InlineTheme`.
 pub(crate) fn input_styles_from_theme(theme: &InlineTheme) -> InputStyles {
-    let muted = muted_color(theme).map(ratatui_color_from_ansi).unwrap_or(Color::Gray);
-    let surface = theme.background.map(ratatui_color_from_ansi).unwrap_or(Color::Reset);
+    let muted = muted_color(theme).map_or(Color::Gray, ratatui_color_from_ansi);
+    let surface = theme.background.map_or(Color::Reset, ratatui_color_from_ansi);
     let palette = Palette {
-        foreground: theme.foreground.map(ratatui_color_from_ansi).unwrap_or(Color::White),
+        foreground: theme.foreground.map_or(Color::White, ratatui_color_from_ansi),
         muted,
         faint: muted,
-        primary: theme.primary.map(ratatui_color_from_ansi).unwrap_or(Color::Cyan),
-        secondary: theme.secondary.map(ratatui_color_from_ansi).unwrap_or(Color::Gray),
+        primary: theme.primary.map_or(Color::Cyan, ratatui_color_from_ansi),
+        secondary: theme.secondary.map_or(Color::Gray, ratatui_color_from_ansi),
         surface,
         border: muted,
-        highlight: theme.primary.map(ratatui_color_from_ansi).unwrap_or(Color::Cyan),
+        highlight: theme.primary.map_or(Color::Cyan, ratatui_color_from_ansi),
         on_highlight: Color::Black,
         error: Color::Red,
         success: Color::Green,
@@ -192,25 +192,25 @@ pub(crate) fn input_styles_from_theme(theme: &InlineTheme) -> InputStyles {
     InputStyles::from_palette(&palette)
 }
 
-fn render_shared_search_field(
+/// Draw a filter field with the cursor after the query.
+pub(crate) fn render_search_field(
     frame: &mut Frame<'_>,
     area: Rect,
-    search: &SharedSearchField,
+    (label, placeholder, query): (&str, Option<&str>, &str),
     input_styles: &InputStyles,
 ) {
-    if area.width == 0 || area.height == 0 {
+    if area.is_empty() {
         return;
     }
-
-    let input_widget = Input::new(search.label.as_str())
+    let input_widget = Input::new(label)
         .prompt(">")
-        .placeholder(search.placeholder.as_deref().unwrap_or("Type to filter..."))
+        .placeholder(placeholder.unwrap_or("Type to filter..."))
         .styles(input_styles.clone());
 
     let mut input_state = InputState::new();
-    input_state.set_value(search.query.clone());
+    input_state.set_value(query.to_owned());
     input_state.set_focused(true);
-    for _ in 0..search.query.chars().count() {
+    for _ in query.chars() {
         input_state.move_right();
     }
 
@@ -287,7 +287,12 @@ pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
     if let Some(search) = sections.search.as_ref()
         && idx < chunks.len()
     {
-        render_shared_search_field(frame, chunks[idx], search, &styles.input_styles);
+        render_search_field(
+            frame,
+            chunks[idx],
+            (&search.label, search.placeholder.as_deref(), &search.query),
+            &styles.input_styles,
+        );
         idx += 1;
     }
 
@@ -331,7 +336,6 @@ pub(crate) fn render_shared_list_panel<M: SharedListWidgetModel>(
             InlineListRenderOptions {
                 base_style: styles.base_style,
                 scroll_padding: if peek_fits { peek_rows } else { 0 },
-                infinite_scrolling: false,
             },
         );
         model.set_selected(widget_state.selected);

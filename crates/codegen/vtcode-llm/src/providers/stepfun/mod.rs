@@ -168,15 +168,18 @@ pub struct StepFunProvider {
 }
 
 impl StepFunProvider {
-    pub fn new(api_key: String) -> Self {
+    #[cfg(test)]
+    fn new(api_key: String) -> Self {
         Self::with_model(api_key, models::stepfun::DEFAULT_MODEL.to_string())
     }
 
-    pub fn with_model(api_key: String, model: String) -> Self {
+    #[cfg(test)]
+    fn with_model(api_key: String, model: String) -> Self {
         Self::with_model_internal(api_key, model, None, TimeoutsConfig::default(), None)
     }
 
-    pub fn new_with_client(
+    #[cfg(test)]
+    fn new_with_client(
         api_key: String,
         model: String,
         http_client: HttpClient,
@@ -252,7 +255,7 @@ impl StepFunProvider {
             .await
             .map_err(|error| format_network_error(PROVIDER_NAME, &error))?;
 
-        let response = handle_openai_http_error(response, PROVIDER_NAME, LEGACY_API_KEY_ENV).await?;
+        let response = handle_openai_http_error(response, PROVIDER_NAME).await?;
 
         let json = parse_json_response(response, PROVIDER_NAME).await?;
         Self::parse_response(json, model)
@@ -272,7 +275,7 @@ impl StepFunProvider {
             .await
             .map_err(|error| format_network_error(PROVIDER_NAME, &error))?;
 
-        let response = handle_openai_http_error(response, PROVIDER_NAME, LEGACY_API_KEY_ENV).await?;
+        let response = handle_openai_http_error(response, PROVIDER_NAME).await?;
 
         let stream = try_stream! {
             let mut body_stream = response.bytes_stream();
@@ -500,7 +503,7 @@ impl LLMProvider for StepFunProvider {
             .await
             .map_err(|error| format_network_error(PROVIDER_NAME, &error))?;
 
-        let response = handle_openai_http_error(response, PROVIDER_NAME, LEGACY_API_KEY_ENV).await?;
+        let response = handle_openai_http_error(response, PROVIDER_NAME).await?;
 
         let emit_reasoning = self.supports_reasoning(&model);
         Ok(create_responses_normalized_stream(

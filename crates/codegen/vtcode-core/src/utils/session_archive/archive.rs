@@ -19,7 +19,6 @@ use super::snapshot::{
 use super::transcript::{clean_transcript_lines, progress_transcript_from_recent_messages};
 use crate::config::constants::defaults;
 use crate::core::agent::snapshots::SnapshotTurnDiagnostics;
-use crate::telemetry::perf::PerfSpan;
 use crate::utils::session_transcript_norm::normalize_distinct_tools_for_summary;
 use vtcode_commons::fs::write_private_json_file;
 
@@ -201,9 +200,6 @@ impl SessionArchive {
     }
 
     pub fn persist_progress(&self, args: SessionProgressArgs) -> Result<PathBuf> {
-        let mut perf = PerfSpan::new("vtcode.perf.session_progress_write_ms");
-        perf.tag("mode", "sync");
-
         let snapshot = self.build_progress_snapshot(args);
 
         self.write_snapshot(snapshot)
@@ -227,9 +223,6 @@ impl SessionArchive {
         args: SessionProgressArgs,
         bypass_throttle: bool,
     ) -> Result<SessionProgressPersistenceStatus> {
-        let mut perf = PerfSpan::new("vtcode.perf.session_progress_write_ms");
-        perf.tag("mode", if bypass_throttle { "async_forced" } else { "async" });
-
         if !history_persistence_enabled() {
             return Ok(SessionProgressPersistenceStatus::Disabled(self.path.clone()));
         }

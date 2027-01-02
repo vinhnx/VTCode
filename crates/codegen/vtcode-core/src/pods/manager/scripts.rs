@@ -80,16 +80,14 @@ fn render_template(template: &str, port: u16, vllm_args: &str) -> String {
     while let Some(start) = rest.find("{{") {
         rendered.push_str(&rest[..start]);
         let after = &rest[start..];
-        match substitutions.iter().find(|(placeholder, _)| after.starts_with(placeholder)) {
-            Some((placeholder, value)) => {
-                rendered.push_str(value);
-                rest = &after[placeholder.len()..];
-            }
-            None => {
-                // Advance one `{` so `{{{NAME}}}` still finds the placeholder.
-                rendered.push('{');
-                rest = &after[1..];
-            }
+        if let Some((placeholder, value)) = substitutions.iter().find(|(placeholder, _)| after.starts_with(placeholder))
+        {
+            rendered.push_str(value);
+            rest = &after[placeholder.len()..];
+        } else {
+            // Advance one `{` so `{{{NAME}}}` still finds the placeholder.
+            rendered.push('{');
+            rest = &after[1..];
         }
     }
     rendered.push_str(rest);
