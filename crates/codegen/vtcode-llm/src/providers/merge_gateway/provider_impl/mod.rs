@@ -6,13 +6,15 @@ mod parsing;
 mod streaming;
 
 impl MergeGatewayProvider {
-    pub fn with_model(api_key: String, model: String) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with_model(api_key: String, model: String) -> Self {
         let timeouts = TimeoutsConfig::default();
         let http_client = HttpClientFactory::for_llm(&timeouts);
         Self::from_runtime_parts(api_key, model, http_client, urls::MERGE_GATEWAY_NATIVE_API_BASE.to_string())
     }
 
-    pub fn new_with_client(
+    #[cfg(test)]
+    pub(crate) fn new_with_client(
         api_key: String,
         model: String,
         http_client: HttpClient,
@@ -64,6 +66,7 @@ impl MergeGatewayProvider {
         }
     }
 
+    #[cfg(test)]
     fn from_runtime_parts(api_key: String, model: String, http_client: HttpClient, base_url: String) -> Self {
         let legacy_core = if is_legacy_openai_base_url(&base_url) {
             Some(OpenAiCompatCore::from_parts(api_key.clone(), model.clone(), http_client.clone(), base_url.clone()))
@@ -91,10 +94,7 @@ impl MergeGatewayProvider {
     }
 
     fn tool_vendor_known_missing(&self, model: &str) -> bool {
-        self.no_tool_vendor_cache
-            .lock()
-            .map(|guard| guard.contains(model))
-            .unwrap_or(false)
+        self.no_tool_vendor_cache.lock().is_ok_and(|guard| guard.contains(model))
     }
 
     pub(crate) fn mark_tool_vendor_missing(&self, model: &str) {
@@ -515,15 +515,12 @@ impl MergeGatewayProvider {
                     .map_err(|error| format_parse_error("Merge Gateway", &error))?
                 {
 
-                    let payload_text = match extract_data_payload(raw_event) {
-                        Some(payload) => payload.into_owned(),
-                        None => {
-                            let trimmed = raw_event.trim();
-                            if trimmed.starts_with('{') || trimmed.starts_with('[') {
-                                trimmed.to_string()
-                            } else {
-                                continue;
-                            }
+                    let payload_text = if let Some(payload) = extract_data_payload(raw_event) { payload.into_owned() } else {
+                        let trimmed = raw_event.trim();
+                        if trimmed.starts_with('{') || trimmed.starts_with('[') {
+                            trimmed.to_string()
+                        } else {
+                            continue;
                         }
                     };
 
@@ -558,12 +555,12 @@ impl MergeGatewayProvider {
             }
 
             if let Some(response) = state.native_snapshot.take() {
-                for event in state.apply_native_snapshot(response)? {
+                for event in state.apply_native_snapshot(response) {
                     yield event;
                 }
             }
 
-            let response = state.finish()?;
+            let response = state.finish();
             if let Some(usage) = response.usage.clone() {
                 yield NormalizedStreamEvent::Usage { usage };
             }

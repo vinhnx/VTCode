@@ -74,18 +74,14 @@ impl Utf8StreamDecoder {
                         // `valid_bytes` is guaranteed valid UTF-8 by `valid_up_to`.
                         out.extend_from_slice(valid_bytes);
                     }
-                    match err.error_len() {
-                        // Genuinely invalid sequence: emit replacement and skip it.
-                        Some(invalid_len) => {
-                            out.extend_from_slice("\u{FFFD}".as_bytes());
-                            offset += valid + invalid_len;
-                        }
+                    let Some(invalid_len) = err.error_len() else {
                         // Incomplete trailing sequence: keep it for the next push.
-                        None => {
-                            let _ = self.pending.drain(..offset + valid);
-                            break;
-                        }
-                    }
+                        let _ = self.pending.drain(..offset + valid);
+                        break;
+                    };
+                    // Genuinely invalid sequence: emit replacement and skip it.
+                    out.extend_from_slice("\u{FFFD}".as_bytes());
+                    offset += valid + invalid_len;
                 }
             }
         }
@@ -165,7 +161,7 @@ mod tests {
         let chunk = vec![b'x'; 8192];
         match dec.push_cow(&chunk) {
             Cow::Borrowed(text) => {
-                assert_eq!(text.as_bytes(), chunk.as_slice(), "borrowed text must be the chunk itself")
+                assert_eq!(text.as_bytes(), chunk.as_slice(), "borrowed text must be the chunk itself");
             }
             Cow::Owned(_) => panic!("pure-ASCII chunk must borrow, not copy"),
         }

@@ -136,11 +136,8 @@ impl ZedAgent {
             return Ok(Self::render_context_block(&link.name, &link.uri, None));
         }
 
-        let path = match self.parse_resource_path(&link.uri) {
-            Ok(path) => path,
-            Err(_) => {
-                return Ok(Self::render_context_block(&link.name, &link.uri, None));
-            }
+        let Ok(path) = self.parse_resource_path(&link.uri) else {
+            return Ok(Self::render_context_block(&link.name, &link.uri, None));
         };
 
         let request = acp::ReadTextFileRequest::new(session_id.clone(), path);

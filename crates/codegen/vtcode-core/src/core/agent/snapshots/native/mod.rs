@@ -417,7 +417,7 @@ impl SnapshotManager {
 
     /// Bound a finished session's navigation record so it cannot pin every turn
     /// snapshot for the full retention window. Keeps the newest
-    /// [`REWIND_ACTIVE_KEEP`] active turns for a possible resume, drops the
+    /// `REWIND_ACTIVE_KEEP` active turns for a possible resume, drops the
     /// rest (those `turn_*.json` files become prune-eligible), clears the redo
     /// stack, and reclaims this session's lock file.
     pub async fn complete_session_navigation(&self, session: &str) -> Result<()> {

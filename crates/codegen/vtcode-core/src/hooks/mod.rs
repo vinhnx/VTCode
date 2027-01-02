@@ -1,8 +1,10 @@
 pub mod lifecycle;
 
+pub(crate) use lifecycle::NotificationHookType;
+pub(crate) use lifecycle::SubagentHookContext;
 pub use lifecycle::{
-    HookMessage, HookMessageLevel, LifecycleHookCommandPreview, LifecycleHookEngine, NotificationHookType,
-    PermissionDecisionBehavior, PermissionDecisionScope, PermissionRequestHookDecision, PermissionRequestHookOutcome,
-    PermissionUpdateDestination, PermissionUpdateKind, PermissionUpdateRequest, PreToolHookDecision, SessionEndReason,
-    SessionStartTrigger, StopHookOutcome, carry_or_restore_workspace_hook_approval, restore_workspace_hook_approval,
+    HookMessage, HookMessageLevel, LifecycleHookCommandPreview, LifecycleHookEngine, PermissionDecisionBehavior,
+    PermissionDecisionScope, PermissionRequestHookDecision, PermissionRequestHookOutcome, PermissionUpdateDestination,
+    PermissionUpdateKind, PermissionUpdateRequest, PreToolHookDecision, SessionEndReason, SessionStartTrigger,
+    StopHookOutcome, carry_or_restore_workspace_hook_approval,
 };

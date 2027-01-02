@@ -1,7 +1,8 @@
 //! Delegated children: every tool a child is offered must also be callable.
 
 use super::*;
-use crate::subagents::{build_child_config, filter_child_tools};
+use crate::subagents::build_child_config;
+use crate::subagents::filter_child_tools;
 use crate::tools::registry::ToolRegistration;
 
 /// Build a runner the way the child loop does, up to the toolset override.
@@ -22,14 +23,14 @@ async fn child_runner(workspace: &TempDir, agent: &str, profile: ToolProfile) ->
         "test-key".to_string(),
         workspace.path().to_path_buf(),
         format!("thread-child-{agent}"),
-        RunnerSettings { reasoning_effort: None, verbosity: None },
+        RunnerSettings::default(),
         None,
         ThreadBootstrap::new(None),
         Some(config),
     ))
     .await
     .expect("runner");
-    runner.set_quiet(true);
+    runner.set_quiet();
     runner.set_subagent_mode(true);
     if spec.is_read_only() {
         runner.set_read_only_child();
@@ -75,7 +76,7 @@ async fn explorer_reads_a_line_range_and_cannot_write() {
         names.sort();
         assert_eq!(names, [tools::CODE_SEARCH, tools::LIST_FILES, tools::READ_FILE], "{profile:?}");
 
-        let mut state = AgentSessionState::new("thread-child-read".to_string(), 1, 8_000);
+        let mut state = AgentSessionState::new(1, 8_000);
         // Models quote numbers; the published schema must not start rejecting them.
         for offset in [json!(2), json!("2")] {
             let prepared = runner
@@ -117,7 +118,7 @@ async fn read_deny_rule_blocks_a_namespaced_read_call() {
     // The deny must be judged against the canonical name, not the spelling.
     let workspace = TempDir::new().expect("workspace");
     let (mut runner, _) = child_runner(&workspace, "explorer", ToolProfile::VtCode).await;
-    let mut state = AgentSessionState::new("thread-child-deny".to_string(), 1, 8_000);
+    let mut state = AgentSessionState::new(1, 8_000);
     let call = json!({"path": "notes.txt"});
     assert!(runner.admit_tool_call("functions.read_file", call.clone(), &mut state).is_ok());
 
@@ -149,7 +150,7 @@ async fn explorer_file_tools_stay_inside_the_workspace() {
     }
 
     let (runner, _) = child_runner(&workspace, "explorer", ToolProfile::VtCode).await;
-    let mut state = AgentSessionState::new("thread-child-escape".to_string(), 1, 8_000);
+    let mut state = AgentSessionState::new(1, 8_000);
     let inside = runner
         .admit_tool_call(tools::READ_FILE, json!({"path": "inside.txt"}), &mut state)
         .expect("inside read is admitted");
@@ -296,8 +297,7 @@ async fn halting_failure_keeps_results_of_calls_that_ran_beside_it() {
         messages
             .iter()
             .find(|message| message.tool_call_id.as_deref() == Some(id))
-            .map(|message| message.content.as_text().into_owned())
-            .unwrap_or_default()
+            .map_or_default(|message| message.content.as_text().into_owned())
     };
     assert!(output("limited").to_lowercase().contains("rate limit"), "{}", output("limited"));
     assert!(output("read").contains("completed-read-body"), "completed sibling was dropped: {}", output("read"));

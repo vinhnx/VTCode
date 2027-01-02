@@ -4,12 +4,12 @@ use unicode_width::UnicodeWidthStr;
 
 const AREA: Rect = Rect::new(4, 2, 48, 8);
 
-fn push(session: &mut Session, kind: InlineMessageKind, text: &str) {
+fn push(session: &mut AppSession, kind: InlineMessageKind, text: &str) {
     session.push_line(kind, vec![make_segment(text)]);
 }
 
-fn history() -> Session {
-    let mut session = Session::new(InlineTheme::default(), None, 16);
+fn history() -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, 16);
     push(&mut session, InlineMessageKind::Info, "session start");
     push(&mut session, InlineMessageKind::User, "same prompt");
     push(&mut session, InlineMessageKind::User, "second line");
@@ -23,19 +23,18 @@ fn history() -> Session {
     session
 }
 
-fn render(session: &mut Session, area: Rect) -> Buffer {
+fn render(session: &mut AppSession, area: Rect) -> Buffer {
     let mut buffer = Buffer::empty(area);
     TranscriptWidget::new(session).render(area, &mut buffer);
     buffer
 }
 
-fn browse_to(session: &mut Session, index: usize, row_in_message: usize) -> usize {
+fn browse_to(session: &mut AppSession, index: usize, row_in_message: usize) -> usize {
     render(session, AREA);
     let row = session.transcript_message_row_range(AREA.width, index).unwrap().0 + row_in_message;
     session.ensure_scroll_metrics();
-    session
-        .scroll_manager
-        .set_offset(session.scroll_manager.max_offset().saturating_sub(row));
+    let offset = session.scroll_manager.max_offset().saturating_sub(row);
+    session.scroll_manager.set_offset(offset);
     session.user_scrolled = true;
     session.invalidate_transcript_viewport();
     row
@@ -84,7 +83,7 @@ fn sticky_prompt_owns_multiline_partial_prompt_and_tool_output_by_index() {
 }
 
 #[test]
-fn sticky_prompt_click_is_consumed_by_both_mouse_event_paths() {
+fn sticky_prompt_click_is_consumed() {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mut session = history();
     browse_to(&mut session, 7, 0);
@@ -107,28 +106,6 @@ fn sticky_prompt_click_is_consumed_by_both_mouse_event_paths() {
     assert_eq!(session.mouse_drag_target, MouseDragTarget::None);
     assert!(session.pending_link_open.is_none());
     assert!(rx.try_recv().is_err(), "header must not dispatch a link");
-
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    let mut app = AppSession::new(InlineTheme::default(), None, 16);
-    app.core = history();
-    app.core.fullscreen.interaction.mouse_capture = true;
-    browse_to(&mut app.core, 24, 0);
-    render(&mut app.core, AREA);
-    app.handle_event(CrosstermEvent::Mouse(click()), &tx, None);
-    app.handle_event(
-        CrosstermEvent::Mouse(MouseEvent {
-            kind: MouseEventKind::Up(MouseButton::Left),
-            ..click()
-        }),
-        &tx,
-        None,
-    );
-    render(&mut app.core, AREA);
-    let expected_row = app.core.transcript_message_row_range(AREA.width, 19).unwrap().0;
-    assert_eq!(app.core.transcript_view_top, expected_row);
-    assert!(!app.core.mouse_selection.is_selecting && !app.core.mouse_selection.has_selection);
-    assert_eq!(app.core.mouse_drag_target, MouseDragTarget::None);
-    assert!(rx.try_recv().is_err());
 }
 
 #[test]
@@ -145,7 +122,7 @@ fn sticky_prompt_hidden_for_original_row_no_owner_and_tiny_viewports() {
         render(&mut session, Rect::new(AREA.x, AREA.y, AREA.width, height));
         assert!(session.sticky_prompt_target.is_none(), "height {height}");
     }
-    let mut orphan = Session::new(InlineTheme::default(), None, 16);
+    let mut orphan = AppSession::new(InlineTheme::default(), None, 16);
     for _ in 0..20 {
         push(&mut orphan, InlineMessageKind::Agent, "orphan answer");
     }
@@ -155,7 +132,7 @@ fn sticky_prompt_hidden_for_original_row_no_owner_and_tiny_viewports() {
 
 #[test]
 fn sticky_prompt_unicode_preview_collapses_whitespace_and_uses_user_prefix() {
-    let mut session = Session::new(InlineTheme::default(), None, 16);
+    let mut session = AppSession::new(InlineTheme::default(), None, 16);
     session.labels.user = Some("you: ".into());
     push(&mut session, InlineMessageKind::User, "  你好\t世界\n  keep going with more words");
     for _ in 0..20 {
@@ -323,7 +300,7 @@ fn sticky_prompt_composer_remains_pinned_when_header_appears() {
 
 #[test]
 fn sticky_prompt_grapheme_preview_does_not_split_joined_emoji() {
-    let mut session = Session::new(InlineTheme::default(), None, 16);
+    let mut session = AppSession::new(InlineTheme::default(), None, 16);
     // Unicode scalars here form one joined, two-column grapheme.
     push(&mut session, InlineMessageKind::User, "\u{1f469}\u{200d}\u{1f4bb} long prompt");
     for _ in 0..16 {
@@ -352,15 +329,14 @@ fn sticky_prompt_selection_excludes_header() {
 }
 
 #[test]
-fn sticky_prompt_preserves_active_and_completed_modal_selection_in_both_render_paths() {
-    for app_path in [false, true] {
+fn sticky_prompt_preserves_active_and_completed_modal_selection() {
+    {
         for completed in [false, true] {
-            let mut session = AppSession::new(InlineTheme::default(), None, 40);
-            session.core = history();
+            let mut session = history();
             session.core.fullscreen.interaction.mouse_capture = true;
             session.core.fullscreen.interaction.copy_on_select = false;
-            session.handle_command(app_types::InlineCommand::ShowTransient {
-                request: Box::new(app_types::TransientRequest::Modal(app_types::ModalOverlayRequest {
+            session.handle_command(InlineCommand::ShowTransient {
+                request: Box::new(TransientRequest::Modal(app_types::ModalOverlayRequest {
                     title: "selection owner".into(),
                     lines: vec!["selected overlay text".into()],
                     secure_prompt: None,
@@ -371,11 +347,7 @@ fn sticky_prompt_preserves_active_and_completed_modal_selection_in_both_render_p
             let draw = |session: &mut AppSession, terminal: &mut Terminal<TestBackend>| {
                 terminal
                     .draw(|frame| {
-                        if app_path {
-                            session.render(frame);
-                        } else {
-                            session.core.render(frame);
-                        }
+                        session.render(frame);
                     })
                     .unwrap();
             };
@@ -388,7 +360,6 @@ fn sticky_prompt_preserves_active_and_completed_modal_selection_in_both_render_p
                     text.find("selected overlay text").map(|column| (column as u16, row))
                 })
                 .expect("rendered modal text");
-            let (core_tx, _) = mpsc::unbounded_channel();
             let (app_tx, _) = mpsc::unbounded_channel();
             for kind in [
                 MouseEventKind::Down(MouseButton::Left),
@@ -404,11 +375,7 @@ fn sticky_prompt_preserves_active_and_completed_modal_selection_in_both_render_p
                     row,
                     modifiers: KeyModifiers::NONE,
                 });
-                if app_path {
-                    session.handle_event(event, &app_tx, None);
-                } else {
-                    session.core.handle_event(event, &core_tx, None);
-                }
+                session.handle_event(event, &app_tx, None);
             }
             assert_eq!(session.core.mouse_drag_target, MouseDragTarget::ModalText);
             if completed {
@@ -418,11 +385,7 @@ fn sticky_prompt_preserves_active_and_completed_modal_selection_in_both_render_p
                     row,
                     modifiers: KeyModifiers::NONE,
                 });
-                if app_path {
-                    session.handle_event(event, &app_tx, None);
-                } else {
-                    session.core.handle_event(event, &core_tx, None);
-                }
+                session.handle_event(event, &app_tx, None);
                 assert_eq!(session.core.mouse_drag_target, MouseDragTarget::None);
             }
             let selection_text = |session: &AppSession, terminal: &Terminal<TestBackend>| {
@@ -443,11 +406,7 @@ fn sticky_prompt_preserves_active_and_completed_modal_selection_in_both_render_p
                 row: session.core.transcript_area().unwrap().y + 2,
                 modifiers: KeyModifiers::NONE,
             });
-            if app_path {
-                session.handle_event(wheel, &app_tx, None);
-            } else {
-                session.core.handle_event(wheel, &core_tx, None);
-            }
+            session.handle_event(wheel, &app_tx, None);
             assert!(session.core.scroll_manager.offset() > offset_before, "background transcript scrolls");
             draw(&mut session, &mut terminal);
             assert_eq!(selection_text(&session, &terminal), "selected", "background wheel preserves overlay selection");
@@ -460,22 +419,14 @@ fn sticky_prompt_preserves_active_and_completed_modal_selection_in_both_render_p
             );
             draw(&mut session, &mut terminal);
             assert!(session.core.sticky_prompt_target.is_none(), "header disappeared");
-            assert_eq!(
-                selection_text(&session, &terminal),
-                "selected",
-                "app={app_path}, completed={completed}, disappearing header"
-            );
+            assert_eq!(selection_text(&session, &terminal), "selected", "completed={completed}, disappearing header");
             assert_eq!(terminal.backend().buffer()[(column, row)], highlighted_before, "highlight stays on modal text");
             for _ in 0..24 {
-                push(&mut session.core, InlineMessageKind::Agent, "background output");
+                push(&mut session, InlineMessageKind::Agent, "background output");
             }
             draw(&mut session, &mut terminal);
             assert!(session.core.sticky_prompt_target.is_some(), "header appeared");
-            assert_eq!(
-                selection_text(&session, &terminal),
-                "selected",
-                "app={app_path}, completed={completed}, appearing header"
-            );
+            assert_eq!(selection_text(&session, &terminal), "selected", "completed={completed}, appearing header");
             assert_eq!(terminal.backend().buffer()[(column, row)], highlighted_before, "highlight stays on modal text");
         }
     }

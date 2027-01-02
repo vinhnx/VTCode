@@ -105,11 +105,3 @@ fn editor_command_requires_terminal_detects_known_terminal_editors() {
     // An empty command falls back to $VISUAL/$EDITOR and PATH detection, so
     // its result is environment-dependent and cannot be asserted here.
 }
-
-#[test]
-fn custom_editor_command_step_uses_placeholder_as_default() {
-    let step = build_custom_editor_command_step("code --wait".to_string());
-
-    assert_eq!(step.freeform_placeholder.as_deref(), Some("code --wait"));
-    assert_eq!(step.freeform_default.as_deref(), Some("code --wait"));
-}

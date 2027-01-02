@@ -78,7 +78,7 @@ pub(in crate::command_safety) fn builtin_scripts(command: &[String]) -> Vec<Stri
 /// before analyzing its contents. Delegates to the one canonical recognizer
 /// so the approval layer and the sandbox preflight cannot disagree about which
 /// flags carry a script (`-lic`, `-icl`, `-x -c`, `env bash -c`, …).
-pub(super) fn nested_shell_script(command: &[String]) -> Option<&str> {
+fn nested_shell_script(command: &[String]) -> Option<&str> {
     crate::command_safety::shell_parser::shell_inline_script(command)
 }
 

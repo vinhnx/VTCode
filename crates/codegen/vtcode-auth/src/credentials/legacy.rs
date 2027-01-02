@@ -59,7 +59,7 @@ pub(crate) fn clear_for_provider(provider: &str) -> Result<()> {
 }
 
 /// Remove the legacy auth.json file if it exists (ignoring absent).
-pub(crate) fn delete_file(path: &std::path::Path) -> Result<()> {
+fn delete_file(path: &std::path::Path) -> Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),

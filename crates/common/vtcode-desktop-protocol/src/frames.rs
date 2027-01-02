@@ -31,17 +31,6 @@ where
     }
 }
 
-/// Read one bounded JSON-RPC line. A final unterminated line is accepted at EOF.
-///
-/// Dropping the future loses the part of the line already read. Use
-/// [`FrameReader`] when the read can be cancelled.
-pub async fn read_frame<R>(reader: &mut R) -> io::Result<Option<Vec<u8>>>
-where
-    R: AsyncBufRead + Unpin,
-{
-    read_frame_into(reader, &mut Vec::new()).await
-}
-
 /// Accumulate one line in `frame`, which survives cancellation because no
 /// await separates consuming bytes from storing them.
 async fn read_frame_into<R>(reader: &mut R, frame: &mut Vec<u8>) -> io::Result<Option<Vec<u8>>>

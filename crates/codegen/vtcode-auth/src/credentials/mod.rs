@@ -84,10 +84,10 @@ pub struct CustomApiKeyStorage {
 impl CustomApiKeyStorage {
     /// Create a provider-only legacy storage handle.
     ///
-    /// New callers should use [`Self::for_provider_key`]. This constructor is
+    /// New callers should use [`Self::for_identity`]. This constructor is
     /// retained so older integrations can still read and clear the legacy
     /// `api_key_<provider>` entry.
-    pub fn new(provider: &str) -> Self {
+    fn new(provider: &str) -> Self {
         let normalized_provider = provider.trim().to_lowercase();
         Self {
             provider: normalized_provider.clone(),
@@ -97,7 +97,8 @@ impl CustomApiKeyStorage {
     }
 
     /// Create storage scoped to a provider and credential key name.
-    pub fn for_provider_key(provider: &str, key_name: &str) -> Result<Self> {
+    #[cfg(test)]
+    fn for_provider_key(provider: &str, key_name: &str) -> Result<Self> {
         Self::for_identity(CredentialIdentity::new(provider, key_name)?)
     }
 
@@ -125,7 +126,7 @@ impl CustomApiKeyStorage {
     }
 
     /// Retrieve a stored API key.
-    pub fn load(&self, mode: AuthCredentialsStoreMode) -> Result<Option<String>> {
+    fn load(&self, mode: AuthCredentialsStoreMode) -> Result<Option<String>> {
         if let Some(key) = self.storage.load_with_mode(mode)? {
             let key = key.trim();
             return Ok((!key.is_empty()).then(|| key.to_owned()));
@@ -170,7 +171,7 @@ impl CustomApiKeyStorage {
     }
 
     /// Clear (delete) a stored API key.
-    pub fn clear(&self, mode: AuthCredentialsStoreMode) -> Result<()> {
+    fn clear(&self, mode: AuthCredentialsStoreMode) -> Result<()> {
         let secure = self.storage.clear_with_mode(mode);
         let legacy = if self.identity.is_none() {
             legacy::clear_for_provider(&self.provider).context("failed to remove legacy plaintext credential")

@@ -7,7 +7,7 @@ use crate::agent::runloop::text_tools::parse_args::normalize_command_string;
 ///
 /// Kept separate from the parser so parsers do not need to know which
 /// parameters are required for which tool.
-pub(crate) struct TextualToolSchema {
+struct TextualToolSchema {
     /// The named parameter to which the first positional argument should be
     /// mapped, if any.
     pub positional_param: Option<&'static str>,
@@ -16,7 +16,7 @@ pub(crate) struct TextualToolSchema {
 }
 
 /// Returns the schema for a canonical textual tool name.
-pub(crate) fn textual_tool_schema(name: &str) -> Option<TextualToolSchema> {
+fn textual_tool_schema(name: &str) -> Option<TextualToolSchema> {
     match name {
         tools::EXEC_COMMAND | tools::RUN_PTY_CMD => Some(TextualToolSchema {
             positional_param: Some("command"),

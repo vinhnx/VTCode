@@ -87,7 +87,6 @@ async fn collect_tools_schema(
             )
             .with_tool_profile(config.tools.profile),
         )
-        .await
         .into_iter()
         .map(|entry| ToolSchemaEntry {
             name: entry.name,

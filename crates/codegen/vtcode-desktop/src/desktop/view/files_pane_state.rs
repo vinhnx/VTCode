@@ -196,7 +196,7 @@ impl FilesPaneState {
         let query = self.filter.read(cx).value().trim().to_string();
         let items = if query.is_empty() {
             self.hits = None;
-            file_tree_items(&self.entries, None, &self.expanded)
+            file_tree_items(&self.entries, &self.expanded)
         } else {
             let hits = files::fuzzy_search(&self.entries, &query, files::SEARCH_MAX_HITS);
             self.hits = Some(hits.len());

@@ -61,10 +61,11 @@ fn sanitize_attention_title(title: &str) -> String {
 
 /// Notify for a blocking overlay without including its body, choices, or
 /// user-entered content in the external notification.
-pub(crate) async fn notify_overlay_attention(attention: OverlayAttention, request: &TransientRequest) {
-    send_attention_notification(attention.event(request)).await;
+pub(crate) async fn notify_overlay_attention(request: &TransientRequest) {
+    send_attention_notification(OverlayAttention::Permission.event(request)).await;
 }
 
+#[cfg_attr(test, expect(clippy::unused_async, reason = "only the real delivery awaits"))]
 async fn send_attention_notification(event: NotificationEvent) {
     #[cfg(test)]
     {

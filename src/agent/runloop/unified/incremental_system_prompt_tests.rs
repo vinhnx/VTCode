@@ -98,7 +98,7 @@ async fn interactive_planning_contract_survives_tool_density_replacements() {
                             &provider,
                             models::openai::DEFAULT_MODEL,
                             Some(&config),
-                        )
+                        );
                     };
                     replace(&mut prompt);
                     let once = prompt.clone();

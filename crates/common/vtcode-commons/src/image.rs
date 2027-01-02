@@ -31,10 +31,10 @@ pub struct ImageData {
 /// base64 image inputs. Formats outside it (BMP, TIFF, SVG, ...) are rejected
 /// by providers with `400 invalid_value`, so they must never be serialized as
 /// `input_image` parts. SVG is XML text and is better read as text.
-pub const SUPPORTED_IMAGE_MIME_TYPES: &[&str] = &["image/jpeg", "image/png", "image/gif", "image/webp"];
+const SUPPORTED_IMAGE_MIME_TYPES: &[&str] = &["image/jpeg", "image/png", "image/gif", "image/webp"];
 
 /// File extensions that map to [`SUPPORTED_IMAGE_MIME_TYPES`].
-pub const SUPPORTED_IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
+const SUPPORTED_IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp"];
 
 /// Binary raster extensions no LLM vision API accepts.
 ///
@@ -142,7 +142,7 @@ pub fn encode_to_base64(data: &[u8]) -> String {
 }
 
 /// Maximum accepted image file size (20 MB).
-pub const MAX_IMAGE_FILE_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_IMAGE_FILE_BYTES: u64 = 20 * 1024 * 1024;
 
 fn image_too_large_error(len: u64) -> anyhow::Error {
     anyhow::anyhow!("Image file too large: {len} bytes (max {}MB)", MAX_IMAGE_FILE_BYTES / (1024 * 1024))

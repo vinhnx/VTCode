@@ -256,7 +256,7 @@ fn handle_pin_version(version_str: String) -> Result<()> {
     let current_version = env!("CARGO_PKG_VERSION");
     let mut updater = Updater::new(current_version)?;
 
-    updater.pin_version(version.clone(), None, false)?;
+    updater.pin_version(version.clone())?;
 
     println!("{} Pinned to v{}", "✓".green(), version);
     println!("{} Auto-updates disabled until unpinned", "→".cyan());
@@ -322,7 +322,7 @@ fn run_update_command(command: &str, strategy: UpdateExecutionStrategy) -> Resul
     cmd.status().with_context(|| format!("failed to run update command: {command}"))
 }
 
-async fn print_installed_release_notes(version: &Version, release_notes: &str) {
+fn print_installed_release_notes(version: &Version, release_notes: &str) {
     let parsed = parse_highlights(version, release_notes);
     println!("\n{}", format!("What's new in v{version}:").bold());
     if parsed.items.is_empty() {
@@ -374,12 +374,12 @@ async fn install_update(
             // shows release notes on its second start (N+1).
             if let Some(info) = update_info {
                 crate::updater::seed_release_notes_for_installed_version(&info.version, &info.release_notes);
-                print_installed_release_notes(&info.version, &info.release_notes).await;
+                print_installed_release_notes(&info.version, &info.release_notes);
             }
             print_restart_next_steps();
             maybe_offer_desktop_install(updater, update_info.map(|info| info.version.clone()), desktop).await?;
         } else {
-            let code = status.code().map(|c| c.to_string()).unwrap_or_else(|| "signal".to_string());
+            let code = status.code().map_or_else(|| "signal".to_string(), |c| c.to_string());
             println!("{} Update command exited with status: {}", "!".yellow(), code);
             println!("{} You may need to run the command manually.", "→".cyan());
         }
@@ -398,7 +398,7 @@ async fn install_update(
             // Echo the highlights here as well so they are visible right after
             // `vtcode update` succeeds, without waiting for a restart.
             if let Some(info) = update_info {
-                print_installed_release_notes(&info.version, &info.release_notes).await;
+                print_installed_release_notes(&info.version, &info.release_notes);
             }
             print_restart_next_steps();
             target
@@ -590,7 +590,7 @@ mod tests {
         let version = Version::parse(env!("CARGO_PKG_VERSION")).expect("current version");
         let body = "### Highlights\n- Fresh feature (abc1234)\n";
         crate::updater::seed_release_notes_for_installed_version(&version, body);
-        print_installed_release_notes(&version, body).await;
+        print_installed_release_notes(&version, body);
 
         assert!(
             crate::updater::should_show_release_notes_for_current_version(),

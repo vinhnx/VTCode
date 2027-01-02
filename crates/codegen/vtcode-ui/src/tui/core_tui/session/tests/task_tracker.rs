@@ -9,7 +9,7 @@ use crate::tui::core_tui::types::TaskTrackerTone;
 #[test]
 fn task_tracker_row_renders_above_input() {
     let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
-    session.handle_command(app_types::InlineCommand::SetTaskTracker(Some(TaskTrackerRow {
+    session.handle_command(InlineCommand::SetTaskTracker(Some(TaskTrackerRow {
         tone: TaskTrackerTone::Active,
         status: "2/5 done".into(),
         progress: vec!["3 in progress".into()],

@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
-use super::SkillLoaderConfig;
 use super::discovery::{find_git_root, skill_roots_with_home_dir};
+use super::{SkillLoaderConfig, SkillRootKind};
 use crate::skills::cli_bridge::{CliToolBridge, CliToolConfig};
 use crate::skills::command_skills::{
     BuiltInCommandSkill, CommandSkillBackend, built_in_command_skill, find_command_skill_by_skill_name,
@@ -18,7 +18,8 @@ use crate::skills::system::{install_system_skills, system_cache_root_dir};
 use crate::skills::types::{Skill, SkillContext};
 use crate::tools::error_messages::skill_ops;
 
-/// Enhanced skill variant for unified handling
+/// A loadable skill, by how it runs.
+#[derive(Debug)]
 pub enum EnhancedSkill {
     /// Traditional instruction-based skill
     Traditional(Box<Skill>),
@@ -26,19 +27,6 @@ pub enum EnhancedSkill {
     CliTool(Box<CliToolBridge>),
     /// Built-in VT Code command skill
     BuiltInCommand(Box<BuiltInCommandSkill>),
-    /// Native code plugin skill reserved for explicitly gated integrations
-    NativePlugin(Box<dyn crate::skills::native_plugin::NativePluginTrait>),
-}
-
-impl std::fmt::Debug for EnhancedSkill {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Traditional(skill) => f.debug_tuple("Traditional").field(skill).finish(),
-            Self::CliTool(tool) => f.debug_tuple("CliTool").field(tool).finish(),
-            Self::BuiltInCommand(skill) => f.debug_tuple("BuiltInCommand").field(skill).finish(),
-            Self::NativePlugin(plugin) => f.debug_tuple("NativePlugin").field(plugin).finish(),
-        }
-    }
 }
 
 /// A listed skill paired with the outcome of loading it.
@@ -90,12 +78,12 @@ pub(crate) fn discovery_config_for_codex_home(
     DiscoveryConfig {
         skill_paths: roots
             .iter()
-            .filter(|root| !root.is_tool_root && !root.is_plugin_root)
+            .filter(|root| root.kind == SkillRootKind::Skills)
             .map(|root| root.path.clone())
             .collect(),
         tool_paths: roots
             .iter()
-            .filter(|root| root.is_tool_root)
+            .filter(|root| root.kind == SkillRootKind::Tools)
             .map(|root| root.path.clone())
             .collect(),
         ..Default::default()
@@ -108,27 +96,14 @@ impl EnhancedSkillLoader {
     /// Bundled system skills resolve to the unified VT Code home and are
     /// installed/discovered only when ask-first consent permits.
     pub fn new(workspace_root: PathBuf) -> Self {
-        let permitted = crate::skills::bundled_skills_install_permitted_for_workspace(&workspace_root);
-        let codex_home = default_codex_home();
-        let include_bundled_system_skills = permitted && home_is_usable(&codex_home);
-        let discovery = SkillDiscovery::with_config(discovery_config_for_codex_home(
-            &workspace_root,
-            &codex_home,
-            include_bundled_system_skills,
-        ));
-        Self {
-            workspace_root,
-            codex_home,
-            discovery,
-            include_bundled_system_skills,
-        }
+        Self::with_codex_home(workspace_root, default_codex_home())
     }
 
     /// Create a loader pinned to a specific home directory.
     ///
     /// The override changes the install/discovery location (hermetic tests,
     /// benchmarks) but never the permission: consent is still consulted.
-    pub fn with_codex_home(workspace_root: PathBuf, codex_home: PathBuf) -> Self {
+    pub(crate) fn with_codex_home(workspace_root: PathBuf, codex_home: PathBuf) -> Self {
         let permitted = crate::skills::bundled_skills_install_permitted_for_workspace(&workspace_root);
         let include_bundled_system_skills = permitted && home_is_usable(&codex_home);
         let discovery = SkillDiscovery::with_config(discovery_config_for_codex_home(
@@ -174,7 +149,7 @@ impl EnhancedSkillLoader {
         let skills = contexts
             .into_iter()
             .map(|context| {
-                let skill = self.resolve_skill(&discovered, &context.manifest().name);
+                let skill = self.resolve_skill(&discovered, &context.manifest.name);
                 ResolvedSkill { context, skill }
             })
             .collect();
@@ -193,7 +168,7 @@ impl EnhancedSkillLoader {
         // `.system` contract) prefer the System copy so a stale workspace
         // shadow cannot break `/review` free-form + fix-mode behavior.
         if let Some(skill_ctx) = select_traditional_skill_ctx(&result.skills, name, &self.workspace_root) {
-            let path = skill_ctx.path();
+            let path = &skill_ctx.path;
             let (manifest, instructions) = crate::skills::manifest::parse_skill_file(path)?;
             let skill = Skill::with_scope(
                 manifest,
@@ -240,8 +215,8 @@ impl EnhancedSkillLoader {
                 }
                 Err(e) => {
                     report.add_incompatible_skill(
-                        skill_ctx.manifest().name.clone(),
-                        skill_ctx.manifest().description.clone(),
+                        skill_ctx.manifest.name.clone(),
+                        skill_ctx.manifest.description.clone(),
                         format!("Load error: {e}"),
                     );
                 }
@@ -259,7 +234,7 @@ impl EnhancedSkillLoader {
     }
 
     fn load_full_skill_from_ctx(&self, ctx: &SkillContext) -> Result<Skill> {
-        let path = ctx.path();
+        let path = &ctx.path;
         let (manifest, instructions) = crate::skills::manifest::parse_skill_file(path)?;
         Skill::with_scope(manifest, path.clone(), infer_scope_from_skill_path(path, &self.workspace_root), instructions)
     }
@@ -329,7 +304,7 @@ pub(crate) fn select_traditional_skill_ctx<'a>(
     let mut first_match: Option<&'a SkillContext> = None;
     let mut system_match: Option<&'a SkillContext> = None;
     for skill_ctx in skills {
-        if skill_ctx.manifest().name != name {
+        if skill_ctx.manifest.name != name {
             continue;
         }
         if first_match.is_none() {
@@ -338,9 +313,9 @@ pub(crate) fn select_traditional_skill_ctx<'a>(
         // Shape-based system detection covers custom `CODEX_HOME` values where
         // `infer_scope_from_skill_path` falls back to `User`. Exclude `Repo`
         // scope so a workspace-nested `skills/.system` path cannot spoof it.
-        let scope = infer_scope_from_skill_path(skill_ctx.path(), workspace_root);
+        let scope = infer_scope_from_skill_path(&skill_ctx.path, workspace_root);
         if system_match.is_none()
-            && (scope == SkillScope::System || (scope != SkillScope::Repo && is_system_skill_path(skill_ctx.path())))
+            && (scope == SkillScope::System || (scope != SkillScope::Repo && is_system_skill_path(&skill_ctx.path)))
         {
             system_match = Some(skill_ctx);
         }

@@ -23,15 +23,12 @@ VT Code implements a comprehensive, defense-in-depth command security system tha
 commands by default while protecting against dangerous operations. This system helps the agent use system and build
 tools properly via environment PATH configuration.
 
-### Native plugin boundary
+### Skill loading boundary
 
-Opening a dynamic library can execute native initialization code before the library's metadata or ABI is validated.
-Repository-controlled `.agents/plugins/` and `.vtcode/plugins/` directories therefore remain metadata-only; the
-high-level skill loader does not add them to the native loader's trusted roots. The `load_skill` tool is
-approval-required because executable-backed skill implementations must never inherit the read-only policy used for
-ordinary skill instructions. That approval is skill-scoped (`load_skill:<name>`): the HITL dialog names the requested
-skill, and a permanent approval for one skill never authorizes another. Low-level native loading is reserved for
-callers that have already established plugin provenance and explicit user consent.
+The `load_skill` tool is approval-required because executable-backed skills must never inherit the read-only policy used
+for ordinary skill instructions. That approval is skill-scoped (`load_skill:<name>`): the HITL dialog names the requested
+skill, and a permanent approval for one skill never authorizes another. VT Code does not load dynamic libraries from
+skills or plugins.
 
 ## Design Philosophy
 
@@ -209,7 +206,7 @@ VT Code supports automation through internal scheduling primitives instead:
 ### Mode-Sensitive Git Operations
 
 Preflight hard-denies only the destructive modes of guarded git subcommands; recoverable invocations pass preflight and
-proceed through normal policy/approval routing (consistent with `exec_policy`'s `validate_git_reset`):
+proceed through normal policy/approval routing:
 
 - **Blocked**: `git reset --hard/--merge/--keep`, working-tree `git rm` (any form without `--cached`), forced branch
   deletion (`git branch -D`, `--delete --force`, stacked `-dD`/`-df`), plus the pre-existing `git push --force` and
@@ -406,28 +403,6 @@ wraps commands as `vtcode sandbox-exec --mxc-launch <json> -- <command>`. The la
 
 User setup, telemetry, and limits are in [Windows sandbox (MXC)](../guides/security.md#windows-sandbox-mxc).
 `tests/mxc_sandbox_integration.rs` runs the real binary. It is skipped when `MXC_BIN_DIR` is not set or Windows is too old.
-
-### Rule-file layers
-
-Rule files (`.rules`, TOML/JSON/simple formats — see `exec_policy::PolicyParser`) can declare prefix rules with
-`allow`/`prompt`/`forbidden` decisions. VT Code discovers them in three layers, highest precedence first:
-
-1. `<workspace>/.vtcode/rules/*.rules` — project rules
-2. the canonical config directory's `rules/*.rules` (native/XDG location) — user rules
-3. `~/.vtcode/rules/*.rules` — legacy user rules, kept for installations that have not migrated
-
-`exec_policy::rules_layers` enumerates the layers (sorted within each directory) and
-`ExecPolicyManager::load_policy_layers` merges them so a pattern defined in a higher-precedence layer wins.
-`exec_policy::shared_exec_policy_manager_with_rules` builds a manager with both layers auto-loaded.
-
-Prefix patterns must contain at least one token. Zero-token insertion and rule-file loading now fail with an error;
-directly constructed or deserialized empty rules and trusted amendments never match. This intentionally removes the
-previous match-all behavior of empty patterns. Nonempty patterns still compare exact, ordered tokens, including
-empty-string arguments supplied through the library API. Empty simple/comment-only files and structured files with
-`rules = []` (TOML) or `{"rules": []}` (JSON) remain valid. Failed single-file or layered reloads retain the active policy.
-
-Layer deduplication uses token-pattern membership while retaining vector evaluation order and first-match decisions.
-See [policy matching analysis](execution-policy-matching.md) for equivalence coverage and benchmark methodology.
 
 ### Provider diagnostics
 

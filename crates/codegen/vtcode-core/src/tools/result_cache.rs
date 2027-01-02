@@ -4,8 +4,8 @@
 //! to avoid re-running identical queries.
 //!
 //! Uses exact-match caching for identical queries.
-/// Deduplication to prevent redundant tool calls
-use crate::cache::{CacheKey as UnifiedCacheKey, DEFAULT_CACHE_TTL, EvictionPolicy, UnifiedCache};
+
+use crate::cache::{DEFAULT_CACHE_TTL, UnifiedCache};
 use serde_json::Value;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -16,17 +16,11 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct ToolCacheKey {
     /// Tool name (for example, tools::CODE_SEARCH or tools::GREP_FILE)
-    pub tool: String,
+    pub(crate) tool: String,
     /// Normalized parameters (serialized, hashed for speed)
-    pub params_hash: u64,
+    pub(crate) params_hash: u64,
     /// File/path being analyzed
     pub target_path: String,
-}
-
-impl UnifiedCacheKey for ToolCacheKey {
-    fn to_cache_key(&self) -> String {
-        format!("{}:{}:{}", self.tool, self.params_hash, self.target_path)
-    }
 }
 
 impl ToolCacheKey {
@@ -74,25 +68,21 @@ impl ToolResultCache {
     /// Create a new cache with specified capacity.
     pub fn new(capacity: usize) -> Self {
         Self {
-            inner: UnifiedCache::new(capacity, DEFAULT_CACHE_TTL, EvictionPolicy::Lru),
+            inner: UnifiedCache::new(capacity, DEFAULT_CACHE_TTL),
         }
     }
 
-    fn insert_owned(&mut self, key: ToolCacheKey, output: String) {
-        let size_bytes = output.len() as u64;
-        self.inner.insert(key, output, size_bytes);
-    }
-
     /// Insert a result into the cache
-    pub fn insert(&mut self, key: ToolCacheKey, output: String) {
-        self.insert_owned(key, output);
+    #[cfg(test)]
+    pub(crate) fn insert(&mut self, key: ToolCacheKey, output: String) {
+        self.insert_arc(key, Arc::new(output));
     }
 
     /// Insert an `Arc<String>`-wrapped result into the cache to avoid cloning when the caller
     /// already has an `Arc<String>` available.
     pub fn insert_arc(&mut self, key: ToolCacheKey, output: Arc<String>) {
         let size_bytes = output.len() as u64;
-        self.inner.insert_arc(key, output, size_bytes);
+        self.inner.insert(key, output, size_bytes);
     }
 
     /// Retrieve a result if cached and fresh - now returns zero-copy Arc by default
@@ -101,8 +91,9 @@ impl ToolResultCache {
     }
 
     /// Get owned value (explicitly clones when needed)
-    pub fn get_owned(&self, key: &ToolCacheKey) -> Option<String> {
-        self.inner.get_owned(key)
+    #[cfg(test)]
+    pub(crate) fn get_owned(&self, key: &ToolCacheKey) -> Option<String> {
+        self.inner.get(key).map(|value| (*value).clone())
     }
 
     /// Clear cache entries for a specific file (selective eviction, not full clear)
@@ -113,7 +104,8 @@ impl ToolResultCache {
     /// # Impact
     /// - Before: Full cache clear on any file change → 90% hit rate drop
     /// - After: Selective removal → 10-15% hit rate impact only
-    pub fn invalidate_for_path(&mut self, path: &str) {
+    #[cfg(test)]
+    pub(crate) fn invalidate_for_path(&mut self, path: &str) {
         let changed_path = path.trim();
         if changed_path.is_empty() {
             return;
@@ -163,8 +155,9 @@ impl ToolResultCache {
     }
 
     /// Clear entire cache
-    pub fn clear(&mut self) {
-        self.inner.clear();
+    #[cfg(test)]
+    pub(crate) fn clear(&mut self) {
+        self.inner.remove_where(|_| true);
     }
 
     /// Check memory pressure and evict entries if necessary
@@ -433,7 +426,6 @@ mod tests {
 
         let stats = cache.stats();
         assert_eq!(stats.current_size, 2);
-        assert_eq!(stats.max_size, 10);
         assert_eq!(stats.hits, 3);
         assert_eq!(stats.misses, 0); // all lookups above are hits
     }
@@ -485,7 +477,7 @@ mod tests {
 
     #[test]
     fn test_invalidate_prefix_removes_only_matched() {
-        // Test prefix-based invalidation at UnifiedCache level
+        // Test prefix-based invalidation by directory
         let mut cache = ToolResultCache::new(100);
 
         let key1 = ToolCacheKey::new("grep", "p1", "/workspace/a");

@@ -23,7 +23,7 @@ use crate::core::agent::harness_artifacts::{COMPACTION_SUMMARY_PATH, PROGRESS_SU
 /// across sessions. It writes to:
 /// - [`PROGRESS_SUMMARY_PATH`] - human-readable progress summary
 /// - [`COMPACTION_SUMMARY_PATH`] - detailed compaction summary
-pub fn write_compaction_checkpoint(workspace_root: &Path, envelope: &SessionMemoryEnvelope) {
+pub(crate) fn write_compaction_checkpoint(workspace_root: &Path, envelope: &SessionMemoryEnvelope) {
     let progress_path = workspace_root.join(PROGRESS_SUMMARY_PATH);
     let summary_path = workspace_root.join(COMPACTION_SUMMARY_PATH);
     for dir in [&progress_path, &summary_path].into_iter().filter_map(|path| path.parent()) {
@@ -120,7 +120,7 @@ pub fn write_compaction_checkpoint(workspace_root: &Path, envelope: &SessionMemo
 }
 
 /// Async adapter for compaction callers running on Tokio workers.
-pub async fn write_compaction_checkpoint_async(workspace_root: &Path, envelope: &SessionMemoryEnvelope) {
+pub(crate) async fn write_compaction_checkpoint_async(workspace_root: &Path, envelope: &SessionMemoryEnvelope) {
     let workspace_root = workspace_root.to_path_buf();
     let envelope = envelope.clone();
     if let Err(error) = tokio::task::spawn_blocking(move || write_compaction_checkpoint(&workspace_root, &envelope))

@@ -5,7 +5,7 @@ use crate::prompts::context::PromptContext;
 use crate::prompts::temporal::generate_temporal_date_context;
 
 /// Assemble the environment addenda section for the system prompt.
-pub fn render_environment_addenda(
+pub(crate) fn render_environment_addenda(
     vtcode_config: Option<&VTCodeConfig>,
     prompt_context: Option<&PromptContext>,
 ) -> Option<String> {

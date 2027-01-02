@@ -162,29 +162,6 @@ pub fn sandbox_capabilities_summary() -> String {
     summary
 }
 
-/// Debug subcommand types for CLI integration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DebugSubcommand {
-    /// Test macOS Seatbelt sandbox.
-    Seatbelt,
-    /// Test Linux Landlock sandbox.
-    Landlock,
-    /// Show sandbox capabilities.
-    Capabilities,
-}
-
-impl DebugSubcommand {
-    /// Get the sandbox type for this debug subcommand.
-    #[cfg(test)]
-    fn sandbox_type(&self) -> SandboxType {
-        match self {
-            Self::Seatbelt => SandboxType::MacosSeatbelt,
-            Self::Landlock => SandboxType::LinuxLandlock,
-            Self::Capabilities => SandboxType::platform_default(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,12 +173,6 @@ mod tests {
         assert!(summary.contains("Platform default"));
         assert!(summary.contains("ReadOnly"));
         assert!(summary.contains("WorkspaceWrite"));
-    }
-
-    #[test]
-    fn test_debug_subcommand() {
-        assert_eq!(DebugSubcommand::Seatbelt.sandbox_type(), SandboxType::MacosSeatbelt);
-        assert_eq!(DebugSubcommand::Landlock.sandbox_type(), SandboxType::LinuxLandlock);
     }
 
     #[tokio::test]

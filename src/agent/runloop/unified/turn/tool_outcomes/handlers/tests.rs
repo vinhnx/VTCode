@@ -40,11 +40,9 @@ use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::run_loop_context::{HarnessTurnState, TurnId, TurnRunId};
 use crate::agent::runloop::unified::state::{CtrlCState, SessionStats};
 use crate::agent::runloop::unified::status_line::InputStatusState;
-use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
 use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;
-use crate::agent::runloop::unified::turn::context::{
-    PreparedAssistantToolCall, TurnHandlerOutcome, TurnProcessingContext, TurnProcessingContextParts,
-};
+use crate::agent::runloop::unified::tool_pipeline::validation::unpaced;
+use crate::agent::runloop::unified::turn::context::{PreparedAssistantToolCall, TurnContext, TurnHandlerOutcome};
 use crate::agent::runloop::unified::turn::tool_outcomes::handle_tool_calls;
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::LoopTracker;
 use anyhow::{Result, anyhow};
@@ -52,7 +50,6 @@ use hashbrown::HashMap;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Instant;
 use tokio::sync::{Notify, RwLock};
 use vtcode_config::core::PromptCachingConfig;
 use vtcode_config::core::permissions::{AgentPermissionsConfig, PermissionDefault};
@@ -61,14 +58,14 @@ use vtcode_core::acp::{PermissionGrant, ToolPermissionCache};
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::config::types::{AgentConfig, ModelSelectionSource, ReasoningEffortLevel, UiSurfacePreference};
 use vtcode_core::core::agent::runtime::RuntimeSteering;
-use vtcode_core::core::decision_tracker::DecisionTracker;
 use vtcode_core::core::trajectory::TrajectoryLogger;
 use vtcode_core::llm::provider as uni;
 use vtcode_core::primary_agent::ActivePrimaryAgentState;
 use vtcode_core::tool_policy::ToolPolicy;
-use vtcode_core::tools::adaptive_rate_limiter::AdaptiveRateLimiter;
+use vtcode_core::tools::SafetyGateway;
 use vtcode_core::tools::circuit_breaker::CircuitBreaker;
 use vtcode_core::tools::health::ToolHealthTracker;
+use vtcode_core::tools::rate_limiter::RateLimiter;
 use vtcode_core::tools::{ApprovalRecorder, ToolResultCache};
 use vtcode_ui::tui::app::{InlineHandle, InlineSession};
 
@@ -89,15 +86,8 @@ impl uni::LLMProvider for NoopProvider {
         Ok(uni::LLMResponse {
             content: Some(String::new()),
             model: "noop-model".to_string(),
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
+            ..Default::default()
         })
     }
 
@@ -128,25 +118,21 @@ pub(super) struct TestContextBacking {
     tool_result_cache: Arc<RwLock<ToolResultCache>>,
     tool_permission_cache: Arc<RwLock<ToolPermissionCache>>,
     permissions_state: Arc<RwLock<vtcode_core::config::PermissionsConfig>>,
-    decision_ledger: Arc<RwLock<DecisionTracker>>,
     approval_recorder: Arc<ApprovalRecorder>,
     session_stats: SessionStats,
     plan_session: crate::agent::runloop::unified::planning_workflow_state::PlanningWorkflowSessionState,
     mcp_panel_state: McpPanelState,
     context_manager: ContextManager,
-    last_forced_redraw: Instant,
     input_status_state: InputStatusState,
     session: InlineSession,
     handle: InlineHandle,
     renderer: vtcode_tui_runtime::utils::ansi::AnsiRenderer,
     ctrl_c_state: Arc<CtrlCState>,
     ctrl_c_notify: Arc<Notify>,
-    safety_validator: Arc<ToolCallSafetyValidator>,
+    safety_validator: Arc<SafetyGateway>,
     circuit_breaker: Arc<CircuitBreaker>,
     tool_health_tracker: Arc<ToolHealthTracker>,
-    rate_limiter: Arc<AdaptiveRateLimiter>,
-    telemetry: Arc<vtcode_core::core::telemetry::TelemetryManager>,
-    autonomous_executor: Arc<vtcode_core::tools::autonomous_executor::AutonomousExecutor>,
+    rate_limiter: Arc<RateLimiter>,
     error_recovery: Arc<RwLock<vtcode_core::core::agent::error_recovery::ErrorRecoveryState>>,
     harness_state: HarnessTurnState,
     auto_finish_planning_attempted: bool,
@@ -160,6 +146,7 @@ pub(super) struct TestContextBacking {
     provider_client: Box<dyn uni::LLMProvider>,
     traj: TrajectoryLogger,
     turn_metadata_cache: Option<Option<serde_json::Value>>,
+    vt_cfg: Option<vtcode_core::config::loader::VTCodeConfig>,
 }
 
 impl TestContextBacking {
@@ -174,7 +161,6 @@ impl TestContextBacking {
         let tool_result_cache = Arc::new(RwLock::new(ToolResultCache::new(8)));
         let tool_permission_cache = Arc::new(RwLock::new(ToolPermissionCache::new()));
         let permissions_state = Arc::new(RwLock::new(vtcode_core::config::PermissionsConfig::default()));
-        let decision_ledger = Arc::new(RwLock::new(DecisionTracker::new()));
         let approval_recorder = Arc::new(ApprovalRecorder::new(workspace.clone()));
         let session_stats = SessionStats::default();
         let plan_session =
@@ -182,7 +168,6 @@ impl TestContextBacking {
         let mcp_panel_state = McpPanelState::default();
         let loaded_skills = Arc::new(RwLock::new(HashMap::new()));
         let context_manager = ContextManager::new(String::new(), (), loaded_skills, None);
-        let last_forced_redraw = Instant::now();
         let input_status_state = InputStatusState::default();
         let mut session = create_headless_session();
         session.set_skip_confirmations(true);
@@ -191,13 +176,11 @@ impl TestContextBacking {
             vtcode_tui_runtime::utils::ansi::AnsiRenderer::with_inline_ui(handle.clone(), Default::default());
         let ctrl_c_state = Arc::new(CtrlCState::new());
         let ctrl_c_notify = Arc::new(Notify::new());
-        let safety_validator = Arc::new(ToolCallSafetyValidator::new());
+        let safety_validator = unpaced(Arc::default());
         safety_validator.start_turn();
         let circuit_breaker = Arc::new(CircuitBreaker::default());
         let tool_health_tracker = Arc::new(ToolHealthTracker::new(3));
-        let rate_limiter = Arc::new(AdaptiveRateLimiter::default());
-        let telemetry = Arc::new(vtcode_core::core::telemetry::TelemetryManager::new());
-        let autonomous_executor = Arc::new(vtcode_core::tools::autonomous_executor::AutonomousExecutor::new());
+        let rate_limiter = Arc::new(RateLimiter::default());
         let error_recovery =
             Arc::new(RwLock::new(vtcode_core::core::agent::error_recovery::ErrorRecoveryState::default()));
         let harness_state =
@@ -242,13 +225,11 @@ impl TestContextBacking {
             tool_result_cache,
             tool_permission_cache,
             permissions_state,
-            decision_ledger,
             approval_recorder,
             session_stats,
             plan_session,
             mcp_panel_state,
             context_manager,
-            last_forced_redraw,
             input_status_state,
             session,
             handle,
@@ -259,8 +240,6 @@ impl TestContextBacking {
             circuit_breaker,
             tool_health_tracker,
             rate_limiter,
-            telemetry,
-            autonomous_executor,
             error_recovery,
             harness_state,
             auto_finish_planning_attempted,
@@ -274,63 +253,53 @@ impl TestContextBacking {
             provider_client,
             traj,
             turn_metadata_cache,
+            vt_cfg: None,
         }
     }
 
-    pub(super) fn turn_processing_context(&mut self) -> TurnProcessingContext<'_> {
-        let tool = crate::agent::runloop::unified::turn::context::ToolContext {
-            tool_result_cache: &self.tool_result_cache,
-            approval_recorder: &self.approval_recorder,
-            tool_registry: &mut self.tool_registry,
-            tools: &self.tools,
-            tool_catalog: &self.tool_catalog,
-            tool_permission_cache: &self.tool_permission_cache,
-            permissions_state: &self.permissions_state,
-            safety_validator: &self.safety_validator,
-            circuit_breaker: &self.circuit_breaker,
-            tool_health_tracker: &self.tool_health_tracker,
-            rate_limiter: &self.rate_limiter,
-            telemetry: &self.telemetry,
-            autonomous_executor: &self.autonomous_executor,
-            error_recovery: &self.error_recovery,
-        };
-        let llm = crate::agent::runloop::unified::turn::context::LLMContext {
-            provider_client: &mut self.provider_client,
-            config: &mut self.config,
-            vt_cfg: None,
-            context_manager: &mut self.context_manager,
-            active_primary_agent: &self.active_primary_agent,
-            decision_ledger: &self.decision_ledger,
-            traj: &self.traj,
-        };
-        let ui = crate::agent::runloop::unified::turn::context::UIContext {
+    pub(super) fn turn_context(&mut self) -> TurnContext<'_> {
+        TurnContext {
             renderer: &mut self.renderer,
             handle: &self.handle,
-            session: &mut self.session,
-            active_thread_label: "main",
-            ctrl_c_state: &self.ctrl_c_state,
-            ctrl_c_notify: &self.ctrl_c_notify,
-            lifecycle_hooks: None,
-            default_placeholder: &self.default_placeholder,
-            last_forced_redraw: &mut self.last_forced_redraw,
-            input_status_state: &mut self.input_status_state,
-        };
-        let state = crate::agent::runloop::unified::turn::context::TurnProcessingState {
             session_stats: &mut self.session_stats,
             plan_session: &mut self.plan_session,
             auto_finish_planning_attempted: &mut self.auto_finish_planning_attempted,
             mcp_panel_state: &mut self.mcp_panel_state,
+            tool_result_cache: &self.tool_result_cache,
+            approval_recorder: &self.approval_recorder,
             working_history: &mut self.working_history,
             turn_metadata_cache: &mut self.turn_metadata_cache,
+            tool_registry: &mut self.tool_registry,
+            tools: &self.tools,
+            tool_catalog: &self.tool_catalog,
+            ctrl_c_state: &self.ctrl_c_state,
+            ctrl_c_notify: &self.ctrl_c_notify,
+            active_thread_label: "main",
+            vt_cfg: &mut self.vt_cfg,
+            settings: None,
+            context_manager: &mut self.context_manager,
+            input_status_state: &mut self.input_status_state,
+            session: &mut self.session,
+            lifecycle_hooks: None,
+            default_placeholder: &self.default_placeholder,
+            tool_permission_cache: &self.tool_permission_cache,
+            permissions_state: &self.permissions_state,
+            safety_validator: &self.safety_validator,
+            provider_client: &mut self.provider_client,
+            config: &mut self.config,
+            traj: &self.traj,
+            active_primary_agent: &self.active_primary_agent,
             skip_confirmations: true,
             full_auto: false,
+            circuit_breaker: &self.circuit_breaker,
+            tool_health_tracker: &self.tool_health_tracker,
+            rate_limiter: &self.rate_limiter,
+            error_recovery: &self.error_recovery,
             harness_state: &mut self.harness_state,
             harness_emitter: None,
             runtime_steering: &mut self.runtime_steering,
             goal_tracker: self.goal_tracker.clone(),
-        };
-
-        TurnProcessingContext::from_parts(TurnProcessingContextParts { tool, llm, ui, state })
+        }
     }
 
     fn select_primary_agent_from_specs(&mut self, specs: &[SubagentSpec], requested: &str) {
@@ -352,26 +321,10 @@ fn test_primary_agent_spec(name: &str) -> SubagentSpec {
         description: format!("{name} description"),
         prompt: format!("{name} instructions"),
         tools: Some(vec![tool_names::READ_FILE.to_string()]),
-        disallowed_tools: Vec::new(),
-        model: None,
-        color: None,
-        reasoning_effort: None,
         permissions: AgentPermissionsConfig::new(PermissionDefault::Deny),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: vtcode_config::AgentMode::Primary,
-        max_turns: None,
-        nickname_candidates: Vec::new(),
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
-        aliases: Vec::new(),
         source: SubagentSource::ProjectVtcode,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: BTreeMap::new(),
+        ..Default::default()
     }
 }
 

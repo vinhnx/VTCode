@@ -11,10 +11,10 @@ use super::FILE_CONFLICT_OVERRIDE_ARG;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileSnapshot {
-    pub exists: bool,
-    pub size_bytes: u64,
-    pub modified_millis: Option<u128>,
-    pub sha256: String,
+    pub(crate) exists: bool,
+    pub(crate) size_bytes: u64,
+    pub(crate) modified_millis: Option<u128>,
+    pub(crate) sha256: String,
     pub text_content: Option<String>,
 }
 
@@ -22,8 +22,7 @@ impl FileSnapshot {
     pub(super) fn fingerprint(&self) -> String {
         let modified = self
             .modified_millis
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| "none".to_string());
+            .map_or_else(|| "none".to_string(), |value| value.to_string());
         format!("exists={};size={};modified={};sha256={}", self.exists, self.size_bytes, modified, self.sha256)
     }
 

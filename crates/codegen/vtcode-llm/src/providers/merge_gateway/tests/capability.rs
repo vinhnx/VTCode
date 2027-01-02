@@ -477,9 +477,8 @@ async fn native_stream_does_not_downgrade_streaming_only_routes() {
             ..Default::default()
         })
         .await;
-    let err = match result {
-        Ok(_) => panic!("streaming-only capability failure must not downgrade"),
-        Err(err) => err,
+    let Err(err) = result else {
+        panic!("streaming-only capability failure must not downgrade")
     };
     assert!(err.to_string().contains("capability"), "got: {err}");
 }

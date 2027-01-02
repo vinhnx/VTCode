@@ -204,7 +204,7 @@ fn unknown_provider_routes_to_model_picker() {
         .expect("unknown provider must offer the picker");
     match &picker.kind {
         SetupRepairKind::OpenModelPicker => {
-            assert!(picker.subtitle.contains("unknown"), "subtitle: {}", picker.subtitle)
+            assert!(picker.subtitle.contains("unknown"), "subtitle: {}", picker.subtitle);
         }
         kind => panic!("expected picker routing, got: {kind:?}"),
     }
@@ -226,7 +226,7 @@ fn invalid_model_routes_to_model_picker() {
         .expect("invalid model must offer the picker");
     match &picker.kind {
         SetupRepairKind::OpenModelPicker => {
-            assert!(picker.subtitle.contains("nope-not-a-model"), "subtitle: {}", picker.subtitle)
+            assert!(picker.subtitle.contains("nope-not-a-model"), "subtitle: {}", picker.subtitle);
         }
         kind => panic!("expected picker routing, got: {kind:?}"),
     }

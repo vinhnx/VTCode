@@ -4,7 +4,6 @@ use std::time::{Duration, SystemTime};
 
 use tokio::task::spawn_blocking;
 use vtcode_config::loader::VTCodeConfig;
-use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::exec::events::{ThreadEvent, ThreadStartedEvent};
 use vtcode_memory::RetentionPolicy;
 
@@ -22,7 +21,7 @@ pub(super) async fn initialize_harness(
     turn_run_id: &TurnRunId,
     live_event_sender: Option<vtcode_desktop_protocol::LiveEventSender>,
 ) -> Result<Option<HarnessEventEmitter>> {
-    let harness_config = vt_cfg.map(|cfg| cfg.agent.harness.clone()).unwrap_or_default();
+    let harness_config = vt_cfg.map_or_default(|cfg| cfg.agent.harness.clone());
     let persistence_enabled = vtcode_core::utils::session_archive::history_persistence_enabled();
     let legacy_path = persistence_enabled
         .then(|| {
@@ -39,7 +38,7 @@ pub(super) async fn initialize_harness(
     let emitter = if persistence_enabled {
         HarnessEventEmitter::new_async(workspace, &turn_run_id.0, legacy_path).await?
     } else {
-        HarnessEventEmitter::new_async_ephemeral(workspace, &turn_run_id.0).await?
+        HarnessEventEmitter::new_async_ephemeral(workspace, &turn_run_id.0)
     };
     if let Some(sender) = live_event_sender {
         emitter.attach_live_event_stream(sender)?;
@@ -47,12 +46,11 @@ pub(super) async fn initialize_harness(
 
     if persistence_enabled {
         let session_derived = vtcode_memory::session_directory(workspace, &turn_run_id.0).join("derived");
-        let features = FeatureSet::from_config(vt_cfg);
-        if features.open_responses.emit_events {
-            let open_responses_config = vt_cfg.map(|cfg| cfg.agent.open_responses.clone()).unwrap_or_default();
+        let open_responses = vt_cfg.map(|cfg| &cfg.agent.open_responses);
+        if let Some(open_responses) = open_responses.filter(|cfg| cfg.enabled && cfg.emit_events) {
             let output_path = session_derived.join("open-responses.jsonl");
             if let Err(error) = emitter
-                .enable_open_responses_async(open_responses_config, model, Some(output_path.clone()))
+                .enable_open_responses_async(open_responses.clone(), model, Some(output_path.clone()))
                 .await
             {
                 tracing::warn!(target: "vtcode.harness", phase = "open_responses_setup", path = %output_path.display(), error = %error, "Open Responses setup failed");
@@ -85,7 +83,7 @@ pub(super) async fn run_harness_retention(workspace: &Path, vt_cfg: Option<&VTCo
     if !vtcode_core::utils::session_archive::history_persistence_enabled() {
         return;
     }
-    let harness_config = vt_cfg.map(|cfg| cfg.agent.harness.clone()).unwrap_or_default();
+    let harness_config = vt_cfg.map_or_default(|cfg| cfg.agent.harness.clone());
     if let Some(log_path) = harness_config
         .event_log_path
         .as_deref()
@@ -132,10 +130,10 @@ pub(super) async fn run_harness_retention(workspace: &Path, vt_cfg: Option<&VTCo
         }
         Ok(Ok(_)) => {}
         Ok(Err(error)) => {
-            tracing::warn!(target: "vtcode.harness", phase = "canonical_retention", error = %error, "canonical session retention failed")
+            tracing::warn!(target: "vtcode.harness", phase = "canonical_retention", error = %error, "canonical session retention failed");
         }
         Err(error) => {
-            tracing::warn!(target: "vtcode.harness", phase = "canonical_retention", error = %error, "canonical session retention task failed")
+            tracing::warn!(target: "vtcode.harness", phase = "canonical_retention", error = %error, "canonical session retention task failed");
         }
     }
 
@@ -145,15 +143,12 @@ pub(super) async fn run_harness_retention(workspace: &Path, vt_cfg: Option<&VTCo
     match spawn_blocking(move || prune_history_envelopes(&history_workspace, &history_preserve, history_max_age_days))
         .await
     {
-        Ok(Ok(removed)) if removed > 0 => {
+        Ok(removed) if removed > 0 => {
             tracing::debug!(target: "vtcode.harness", removed, "pruned legacy history memory envelopes");
         }
-        Ok(Ok(_)) => {}
-        Ok(Err(error)) => {
-            tracing::warn!(target: "vtcode.harness", phase = "history_envelope_retention", error = %error, "history envelope pruning failed")
-        }
+        Ok(_) => {}
         Err(error) => {
-            tracing::warn!(target: "vtcode.harness", phase = "history_envelope_retention", error = %error, "history envelope pruning task failed")
+            tracing::warn!(target: "vtcode.harness", phase = "history_envelope_retention", error = %error, "history envelope pruning task failed");
         }
     }
 }
@@ -167,12 +162,12 @@ pub(super) async fn run_harness_retention(workspace: &Path, vt_cfg: Option<&VTCo
 /// reuses `vtcode_memory::retention_pinned_session_ids`: a blocked session is
 /// pinned so ordinary retention cannot erase its evidence, and this prune is
 /// ordinary retention.
-fn prune_history_envelopes(workspace: &Path, preserve_session_id: &str, max_age_days: u64) -> Result<usize> {
+fn prune_history_envelopes(workspace: &Path, preserve_session_id: &str, max_age_days: u64) -> usize {
     const HISTORY_ENVELOPE_KEEP: usize = 50;
 
     let history_dir = workspace.join(".vtcode").join("history");
     let Ok(entries) = std::fs::read_dir(&history_dir) else {
-        return Ok(0);
+        return 0;
     };
     let pinned_session_ids = vtcode_memory::retention_pinned_session_ids(workspace);
     let mut envelopes: Vec<(PathBuf, SystemTime)> = Vec::new();
@@ -218,7 +213,7 @@ fn prune_history_envelopes(workspace: &Path, preserve_session_id: &str, max_age_
             }
         }
     }
-    Ok(removed)
+    removed
 }
 
 #[cfg(test)]
@@ -307,7 +302,7 @@ mod tests {
         }
         std::fs::write(history.join("session-keep.memory.json"), b"{}").expect("write preserved");
 
-        let removed = prune_history_envelopes(temp.path(), "session-keep", 30).expect("prune");
+        let removed = prune_history_envelopes(temp.path(), "session-keep", 30);
         assert!(removed >= 10, "count cap should drop the oldest extras: {removed}");
         assert!(history.join("session-keep.memory.json").exists(), "preserved session stays");
         let remaining: Vec<_> = std::fs::read_dir(&history)
@@ -331,7 +326,7 @@ mod tests {
             std::fs::write(history.join(format!("other-{i:03}.memory.json")), b"{}").expect("write other");
         }
 
-        prune_history_envelopes(temp.path(), session_id, 30).expect("prune");
+        prune_history_envelopes(temp.path(), session_id, 30);
         assert!(
             history.join(envelope_name).exists(),
             "finalizing session envelope must match on the 32-char sanitized prefix"
@@ -352,7 +347,7 @@ mod tests {
 
         // max_age_days = 0 ages out every non-preserved envelope so the
         // assertion is about matching, not the count cap.
-        prune_history_envelopes(temp.path(), "session-keep", 0).expect("prune");
+        prune_history_envelopes(temp.path(), "session-keep", 0);
         assert!(history.join("session-keep.memory.json").exists(), "exact session stays");
         assert!(
             !history.join("session-keeper.memory.json").exists(),
@@ -376,7 +371,7 @@ mod tests {
         std::fs::write(history.join("session-unpinned.memory.json"), b"{}").expect("write unpinned envelope");
 
         // max_age_days = 0 ages out everything that is not protected.
-        prune_history_envelopes(temp.path(), "session-finalizing", 0).expect("prune");
+        prune_history_envelopes(temp.path(), "session-finalizing", 0);
         assert!(
             history.join("session-pinned.memory.json").exists(),
             "a retention-pinned session's envelope must survive the prune"

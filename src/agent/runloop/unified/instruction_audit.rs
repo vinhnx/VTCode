@@ -79,7 +79,7 @@ pub(crate) async fn run_instruction_audit(
     loaded_skills: &Arc<RwLock<HashMap<String, Skill>>>,
 ) -> Result<()> {
     let default_agent_cfg = AgentConfig::default();
-    let agent_cfg = vt_cfg.map(|cfg| &cfg.agent).unwrap_or(&default_agent_cfg);
+    let agent_cfg = vt_cfg.map_or(&default_agent_cfg, |cfg| &cfg.agent);
     let budget = agent_cfg.instruction_max_bytes;
 
     renderer.line(MessageStyle::Info, "")?;

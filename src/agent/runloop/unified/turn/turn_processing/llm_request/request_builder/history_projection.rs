@@ -235,11 +235,7 @@ pub(super) fn needs_execution_handoff_end_notice(
 /// Full projection of canonical history with nothing sealed: used when no
 /// earlier request can be reused (first request, compaction, rewind).
 #[cfg(test)]
-pub(super) fn project_runtime_history(
-    messages: &mut Vec<uni::Message>,
-    planning_active: bool,
-    approved_execution: bool,
-) {
+fn project_runtime_history(messages: &mut Vec<uni::Message>, planning_active: bool, approved_execution: bool) {
     project_unsealed_tail(messages, &[], planning_active, approved_execution);
     retire_expired_controls(messages, planning_active, true);
 }

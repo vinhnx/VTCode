@@ -33,26 +33,6 @@ pub(super) struct MemoryNoteSummary {
 // Query normalization and matching
 // ---------------------------------------------------------------------------
 
-pub(super) fn normalize_memory_query(query: &str) -> Option<String> {
-    let normalized = normalize_whitespace(query).to_ascii_lowercase();
-    (!normalized.is_empty()).then_some(normalized)
-}
-
-pub(super) async fn collect_memory_matches(
-    files: &PersistentMemoryFiles,
-    normalized_query: &str,
-) -> Result<Vec<PersistentMemoryMatch>> {
-    Ok(collect_all_memory_matches(files)
-        .await?
-        .into_iter()
-        .filter(|r| {
-            let nf = normalize_whitespace(&r.fact).to_ascii_lowercase();
-            let ns = normalize_whitespace(&r.source).to_ascii_lowercase();
-            nf.contains(normalized_query) || ns.contains(normalized_query)
-        })
-        .collect())
-}
-
 pub(super) async fn collect_all_memory_matches(files: &PersistentMemoryFiles) -> Result<Vec<PersistentMemoryMatch>> {
     let (prefs, repo, rollout, notes) = tokio::try_join!(
         read_topic_records(&files.preferences_file, MemoryTopic::Preferences),

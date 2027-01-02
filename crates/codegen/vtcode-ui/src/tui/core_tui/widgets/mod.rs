@@ -32,7 +32,8 @@ pub mod transcript;
 #[cfg(test)]
 mod theme_snapshot;
 
-pub use footer::{FooterWidget, hints as footer_hints};
+pub(crate) use footer::FooterWidget;
+pub use footer::hints as footer_hints;
 pub(crate) use header::HeaderWidget;
 pub(crate) use layout_mode::LayoutMode;
 pub(crate) use session::SessionWidget;

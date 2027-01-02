@@ -82,8 +82,7 @@ pub(super) fn call_key(name: &str, args: &Value) -> String {
         crate::tools::apply_patch::decode_apply_patch_input(args)
             .ok()
             .flatten()
-            .map(|input| json!({"input": input.text}))
-            .unwrap_or_else(|| args.clone())
+            .map_or_else(|| args.clone(), |input| json!({"input": input.text}))
     } else if crate::tools::tool_intent::is_command_run_tool_call(name, args) {
         name = tools::EXEC_COMMAND;
         crate::tools::command_args::normalize_shell_args(args).unwrap_or_else(|_| args.clone())
@@ -106,11 +105,11 @@ pub(super) fn call_key(name: &str, args: &Value) -> String {
 }
 
 impl SourceInspection {
-    pub fn set_mode(&self, mode: InspectionMode) {
+    pub(crate) fn set_mode(&self, mode: InspectionMode) {
         self.0.lock().mode = mode;
     }
 
-    pub fn mode(&self) -> InspectionMode {
+    pub(crate) fn mode(&self) -> InspectionMode {
         self.0.lock().mode
     }
 

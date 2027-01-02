@@ -21,12 +21,3 @@ pub struct FileIndex {
     /// Simple tags.
     pub(crate) tags: Vec<String>,
 }
-
-/// Simple search result.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SearchResult {
-    pub(crate) file_path: String,
-    pub(crate) line_number: usize,
-    pub(crate) line_content: String,
-    pub(crate) matches: Vec<String>,
-}

@@ -6,7 +6,7 @@ use super::*;
 
 #[test]
 fn streaming_new_lines_preserves_scrolled_view() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     for index in 1..=LINE_COUNT {
         let label = format!("{LABEL_PREFIX}-{index}");
@@ -25,7 +25,7 @@ fn streaming_new_lines_preserves_scrolled_view() {
 }
 #[test]
 fn streaming_segments_render_incrementally() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.push_line(InlineMessageKind::Agent, vec![make_segment("")]);
 
@@ -39,7 +39,7 @@ fn streaming_segments_render_incrementally() {
 }
 #[test]
 fn appended_info_lines_refresh_the_cached_info_block() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.push_line(InlineMessageKind::Info, vec![make_segment("Active WebMCP bridge started.")]);
     let _ = rendered_transcript_widget_lines(&mut session, VIEW_WIDTH, VIEW_ROWS);
@@ -61,7 +61,7 @@ fn appended_info_lines_refresh_the_cached_info_block() {
 }
 #[test]
 fn info_box_after_tool_summary_invalidates_its_own_cached_head() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     session.push_line(InlineMessageKind::Info, vec![make_segment("• Ran cargo check")]);
     session.push_line(InlineMessageKind::Info, vec![make_segment("First info line")]);
@@ -77,7 +77,7 @@ fn info_box_after_tool_summary_invalidates_its_own_cached_head() {
 }
 #[test]
 fn page_up_reveals_prior_lines_until_buffer_start() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     for index in 1..=LINE_COUNT {
         let label = format!("{LABEL_PREFIX}-{index}");
@@ -99,7 +99,7 @@ fn page_up_reveals_prior_lines_until_buffer_start() {
 }
 #[test]
 fn resizing_viewport_clamps_scroll_offset() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     for index in 1..=(LINE_COUNT * 5) {
         let label = format!("{LABEL_PREFIX}-{index}");
@@ -125,7 +125,7 @@ fn resizing_viewport_clamps_scroll_offset() {
 }
 #[test]
 fn scroll_end_displays_full_final_paragraph() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     let total = LINE_COUNT * 5;
 
     for index in 1..=total {
@@ -163,7 +163,7 @@ fn scroll_end_displays_full_final_paragraph() {
 }
 #[test]
 fn user_messages_render_with_dividers() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.push_line(InlineMessageKind::User, vec![make_segment("Hi")]);
 
     let width = 10;
@@ -175,7 +175,7 @@ fn user_messages_render_with_dividers() {
 }
 #[test]
 fn bottom_follow_leaves_three_blank_rows_below_last_transcript_line() {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
 
     for index in 1..=30 {
         let label = format!("tail-{index:02}");

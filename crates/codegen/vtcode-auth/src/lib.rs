@@ -44,7 +44,7 @@ pub use pkce::{PkceChallenge, generate_pkce_challenge};
 /// endpoints are not idempotent — a code consumed by a 5xx must fail fast —
 /// so callers pair this with `send_with_retry_transport_only`, never the
 /// status-retrying variant.
-pub(crate) fn oauth_token_retry_policy() -> vtcode_commons::retry::RetryPolicy {
+fn oauth_token_retry_policy() -> vtcode_commons::retry::RetryPolicy {
     vtcode_commons::retry::RetryPolicy::from_retries(
         1,
         std::time::Duration::from_secs(1),

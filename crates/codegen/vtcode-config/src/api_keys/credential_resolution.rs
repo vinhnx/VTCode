@@ -11,7 +11,7 @@ use std::str::FromStr;
 use crate::auth::{CredentialIdentity, CustomApiKeyStorage};
 use crate::models::Provider;
 
-use super::{ApiKeySources, alternate_env_var, api_key_env_var, credential_identity, read_env_var};
+use super::{alternate_env_var, api_key_env_var, credential_identity, read_env_var};
 
 /// A resolved credential and the source that supplied it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,8 +69,9 @@ impl CredentialSource {
 }
 
 /// Get an API key for a provider using the platform-default storage backend.
-pub fn get_api_key(provider: &str, sources: &ApiKeySources) -> Result<String> {
-    get_api_key_with_mode(provider, sources, crate::auth::AuthCredentialsStoreMode::default())
+#[cfg(test)]
+pub fn get_api_key(provider: &str) -> Result<String> {
+    get_api_key_with_mode(provider, crate::auth::AuthCredentialsStoreMode::default())
 }
 
 /// Get an API key using the configured secure-storage backend.
@@ -78,11 +79,7 @@ pub fn get_api_key(provider: &str, sources: &ApiKeySources) -> Result<String> {
 /// Environment variables remain the highest-priority source. Secure storage
 /// is read with `storage_mode` so a key written to an explicitly configured
 /// backend is resolved from that same backend on every startup.
-pub fn get_api_key_with_mode(
-    provider: &str,
-    _sources: &ApiKeySources,
-    storage_mode: crate::auth::AuthCredentialsStoreMode,
-) -> Result<String> {
+pub fn get_api_key_with_mode(provider: &str, storage_mode: crate::auth::AuthCredentialsStoreMode) -> Result<String> {
     get_api_key_in_workspace_with_mode(provider, None, storage_mode)
 }
 

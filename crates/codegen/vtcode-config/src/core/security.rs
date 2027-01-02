@@ -39,7 +39,7 @@ pub struct SecurityConfig {
 
     /// Accepted for compatibility but has no effect: no such checks exist.
     #[serde(default = "default_true")]
-    pub zero_trust_mode: bool,
+    pub(crate) zero_trust_mode: bool,
 
     /// Accepted for compatibility but has no effect: payloads are not encrypted.
     #[serde(default = "default_true")]
@@ -47,7 +47,7 @@ pub struct SecurityConfig {
 
     /// Accepted for compatibility but has no effect: no integrity tags are made.
     #[serde(default = "default_true")]
-    pub integrity_checks: bool,
+    integrity_checks: bool,
 
     /// TLS key-exchange policy for Rustls clients. Options: "prefer" (hybrid
     /// key exchange with classical fallback) or "require" (hybrid key exchange

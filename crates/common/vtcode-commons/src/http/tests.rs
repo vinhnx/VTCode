@@ -70,7 +70,7 @@ fn require_policy_builds_reqwest_clients() {
     let client = try_build_client(|builder| builder).expect("reqwest client builds under Require");
     drop(client);
     drop(create_default_client());
-    drop(create_origin_bound_streaming_client_with_timeouts(Duration::from_secs(5), Duration::from_secs(30)));
+    drop(create_origin_bound_client_with_timeouts(Duration::from_secs(5), Duration::from_secs(30)));
 }
 
 #[test]
@@ -123,10 +123,8 @@ fn clients_build_for_every_timeout_shape() {
         install_http_timeouts(timeouts);
         drop(create_default_client());
         drop(create_client_with_timeout(Duration::from_secs(3)));
-        drop(create_streaming_client());
-        drop(create_origin_bound_streaming_client_with_timeouts(Duration::from_secs(5), Duration::from_secs(30)));
-        drop(create_client_with_user_agent("vtcode-test"));
-        drop(create_download_client("vtcode-test"));
+        drop(create_origin_bound_streaming_client());
+        drop(create_origin_bound_client_with_timeouts(Duration::from_secs(5), Duration::from_secs(30)));
         let origin_bound = create_default_client_without_redirects().expect("client without redirects should build");
         drop(origin_bound);
     }
@@ -316,7 +314,7 @@ fn retry_test_policy() -> RetryPolicy {
 }
 
 fn retry_test_client() -> Client {
-    create_client_with_timeouts(Duration::from_secs(5), Duration::from_secs(5))
+    create_origin_bound_client_with_timeouts(Duration::from_secs(5), Duration::from_secs(5))
 }
 
 #[tokio::test]

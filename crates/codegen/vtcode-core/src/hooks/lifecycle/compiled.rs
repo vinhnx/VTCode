@@ -1,131 +1,136 @@
 use anyhow::{Context, Result};
 use regex::Regex;
 
-use crate::config::{HookCommandConfig, HookGroupConfig, LifecycleHooksConfig};
+use super::engine::LifecycleHookCommandPreview;
+use crate::config::{HookGroupConfig, LifecycleHooksConfig};
 
-#[derive(Default)]
-pub(super) struct CompiledLifecycleHooks {
-    pub(super) quiet_success_output: bool,
-    pub(super) session_start: Vec<CompiledHookGroup>,
-    pub(super) session_end: Vec<CompiledHookGroup>,
-    pub(super) subagent_start: Vec<CompiledHookGroup>,
-    pub(super) subagent_stop: Vec<CompiledHookGroup>,
-    pub(super) user_prompt_submit: Vec<CompiledHookGroup>,
-    pub(super) pre_tool_use: Vec<CompiledHookGroup>,
-    pub(super) post_tool_use: Vec<CompiledHookGroup>,
-    pub(super) permission_request: Vec<CompiledHookGroup>,
-    pub(super) pre_compact: Vec<CompiledHookGroup>,
-    pub(super) stop: Vec<CompiledHookGroup>,
-    pub(super) notification: Vec<CompiledHookGroup>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum HookEvent {
+    SessionStart,
+    SessionEnd,
+    SubagentStart,
+    SubagentStop,
+    UserPromptSubmit,
+    PreToolUse,
+    PostToolUse,
+    PermissionRequest,
+    PreCompact,
+    Stop,
+    Notification,
 }
 
-impl CompiledLifecycleHooks {
-    pub(super) fn from_config(config: &LifecycleHooksConfig) -> Result<Self> {
-        let normalized = config.normalized();
-        Ok(Self {
-            quiet_success_output: normalized.quiet_success_output,
-            session_start: compile_groups(&normalized.session_start)?,
-            session_end: compile_groups(&normalized.session_end)?,
-            subagent_start: compile_groups(&normalized.subagent_start)?,
-            subagent_stop: compile_groups(&normalized.subagent_stop)?,
-            user_prompt_submit: compile_groups(&normalized.user_prompt_submit)?,
-            pre_tool_use: compile_groups(&normalized.pre_tool_use)?,
-            post_tool_use: compile_groups(&normalized.post_tool_use)?,
-            permission_request: compile_groups(&normalized.permission_request)?,
-            pre_compact: compile_groups(&normalized.pre_compact)?,
-            stop: compile_groups(&normalized.stop)?,
-            notification: compile_groups(&normalized.notification)?,
-        })
-    }
-
-    pub(super) fn is_empty(&self) -> bool {
-        self.session_start.is_empty()
-            && self.session_end.is_empty()
-            && self.subagent_start.is_empty()
-            && self.subagent_stop.is_empty()
-            && self.user_prompt_submit.is_empty()
-            && self.pre_tool_use.is_empty()
-            && self.post_tool_use.is_empty()
-            && self.permission_request.is_empty()
-            && self.pre_compact.is_empty()
-            && self.stop.is_empty()
-            && self.notification.is_empty()
-    }
-
-    /// Visit every compiled command with its canonical snake_case event key and
-    /// the containing group's matcher pattern (if any).
-    pub(super) fn for_each_command(&self, mut visit: impl FnMut(&'static str, Option<&str>, &HookCommandConfig)) {
-        visit_groups("session_start", &self.session_start, &mut visit);
-        visit_groups("session_end", &self.session_end, &mut visit);
-        visit_groups("subagent_start", &self.subagent_start, &mut visit);
-        visit_groups("subagent_stop", &self.subagent_stop, &mut visit);
-        visit_groups("user_prompt_submit", &self.user_prompt_submit, &mut visit);
-        visit_groups("pre_tool_use", &self.pre_tool_use, &mut visit);
-        visit_groups("post_tool_use", &self.post_tool_use, &mut visit);
-        visit_groups("permission_request", &self.permission_request, &mut visit);
-        visit_groups("pre_compact", &self.pre_compact, &mut visit);
-        visit_groups("stop", &self.stop, &mut visit);
-        visit_groups("notification", &self.notification, &mut visit);
-    }
-}
-
-fn visit_groups(
-    event: &'static str,
-    groups: &[CompiledHookGroup],
-    visit: &mut impl FnMut(&'static str, Option<&str>, &HookCommandConfig),
-) {
-    for group in groups {
-        let matcher = group.matcher_pattern.as_deref();
-        for command in &group.commands {
-            visit(event, matcher, command);
-        }
-    }
-}
-
-pub(super) struct CompiledHookGroup {
-    pub(super) matcher: HookMatcher,
-    /// Raw configured matcher pattern (for display); `None` when unset.
-    matcher_pattern: Option<String>,
-    pub(super) commands: Vec<HookCommandConfig>,
-}
-
-#[derive(Clone)]
-pub(super) enum HookMatcher {
-    Any,
-    Pattern(Regex),
-}
-
-impl HookMatcher {
-    pub(super) fn matches(&self, value: &str) -> bool {
+impl HookEvent {
+    /// Name used in hook payloads, the hook environment and messages.
+    pub(super) fn name(self) -> &'static str {
         match self {
-            Self::Any => true,
-            Self::Pattern(regex) => regex.is_match(value),
+            Self::SessionStart => "SessionStart",
+            Self::SessionEnd => "SessionEnd",
+            Self::SubagentStart => "SubagentStart",
+            Self::SubagentStop => "SubagentStop",
+            Self::UserPromptSubmit => "UserPromptSubmit",
+            Self::PreToolUse => "PreToolUse",
+            Self::PostToolUse => "PostToolUse",
+            Self::PermissionRequest => "PermissionRequest",
+            Self::PreCompact => "PreCompact",
+            Self::Stop => "Stop",
+            Self::Notification => "Notification",
         }
+    }
+
+    /// Exit code 2 refuses the prompt, tool call or stop, with stderr as the reason.
+    pub(super) fn exit_two_refuses(self) -> bool {
+        matches!(self, Self::UserPromptSubmit | Self::PreToolUse | Self::PostToolUse | Self::Stop)
+    }
+
+    /// Plain stdout is context for the model instead of a message for the user.
+    pub(super) fn stdout_is_context(self) -> bool {
+        matches!(self, Self::SessionStart | Self::UserPromptSubmit)
     }
 }
 
-fn compile_groups(groups: &[HookGroupConfig]) -> Result<Vec<CompiledHookGroup>> {
-    let mut compiled = Vec::new();
-    for group in groups {
-        let matcher = if let Some(pattern) = group.matcher.as_ref() {
-            let trimmed = pattern.trim();
-            if trimmed.is_empty() || trimmed == "*" {
-                HookMatcher::Any
-            } else {
-                let regex = Regex::new(&format!("^(?:{trimmed})$"))
-                    .with_context(|| format!("invalid lifecycle hook matcher: {pattern}"))?;
-                HookMatcher::Pattern(regex)
-            }
-        } else {
-            HookMatcher::Any
-        };
+/// One configured command, in the order the engine runs it.
+pub(super) struct CompiledHook {
+    pub(super) event: HookEvent,
+    /// `None` matches every subject.
+    matcher: Option<Regex>,
+    pub(super) preview: LifecycleHookCommandPreview,
+}
 
-        compiled.push(CompiledHookGroup {
-            matcher,
-            matcher_pattern: group.matcher.clone(),
-            commands: group.hooks.clone(),
-        });
+impl CompiledHook {
+    pub(super) fn matches(&self, event: HookEvent, subject: &str) -> bool {
+        self.event == event && self.matcher.as_ref().is_none_or(|regex| regex.is_match(subject))
+    }
+}
+
+pub(super) fn compile_hooks(config: &LifecycleHooksConfig) -> Result<Vec<CompiledHook>> {
+    let events: [(HookEvent, &'static str, &[HookGroupConfig]); 13] = [
+        (HookEvent::SessionStart, "session_start", &config.session_start),
+        (HookEvent::SessionEnd, "session_end", &config.session_end),
+        (HookEvent::SubagentStart, "subagent_start", &config.subagent_start),
+        (HookEvent::SubagentStop, "subagent_stop", &config.subagent_stop),
+        (HookEvent::UserPromptSubmit, "user_prompt_submit", &config.user_prompt_submit),
+        (HookEvent::PreToolUse, "pre_tool_use", &config.pre_tool_use),
+        (HookEvent::PostToolUse, "post_tool_use", &config.post_tool_use),
+        (HookEvent::PermissionRequest, "permission_request", &config.permission_request),
+        (HookEvent::PreCompact, "pre_compact", &config.pre_compact),
+        (HookEvent::Stop, "stop", &config.stop),
+        // Deprecated aliases of `stop`.
+        (HookEvent::Stop, "stop", &config.task_completion),
+        (HookEvent::Stop, "stop", &config.task_completed),
+        (HookEvent::Notification, "notification", &config.notification),
+    ];
+
+    let mut compiled = Vec::new();
+    for (event, key, groups) in events {
+        for group in groups {
+            let matcher = compile_matcher(group.matcher.as_deref())?;
+            compiled.extend(group.hooks.iter().map(|hook| CompiledHook {
+                event,
+                matcher: matcher.clone(),
+                preview: LifecycleHookCommandPreview {
+                    event: key,
+                    matcher: group.matcher.clone(),
+                    command: hook.command.clone(),
+                    timeout_seconds: hook.timeout_seconds,
+                },
+            }));
+        }
+    }
+    Ok(compiled)
+}
+
+fn compile_matcher(pattern: Option<&str>) -> Result<Option<Regex>> {
+    match pattern.map(str::trim) {
+        None | Some("" | "*") => Ok(None),
+        Some(trimmed) => Regex::new(&format!("^(?:{trimmed})$"))
+            .map(Some)
+            .with_context(|| format!("invalid lifecycle hook matcher: {trimmed}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::HookCommandConfig;
+
+    fn group(command: &str) -> Vec<HookGroupConfig> {
+        vec![HookGroupConfig {
+            matcher: None,
+            hooks: vec![HookCommandConfig { command: command.into(), ..Default::default() }],
+        }]
     }
 
-    Ok(compiled)
+    #[test]
+    fn deprecated_task_events_run_as_stop_hooks() {
+        let hooks = compile_hooks(&LifecycleHooksConfig {
+            stop: group("first"),
+            task_completion: group("second"),
+            task_completed: group("third"),
+            ..Default::default()
+        })
+        .unwrap();
+        assert!(hooks.iter().all(|hook| hook.event == HookEvent::Stop));
+        let commands: Vec<_> = hooks.iter().map(|hook| hook.preview.command.as_str()).collect();
+        assert_eq!(commands, ["first", "second", "third"]);
+    }
 }

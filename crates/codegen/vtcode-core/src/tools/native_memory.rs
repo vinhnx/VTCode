@@ -24,23 +24,23 @@ pub enum NativeMemoryCommand {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct NativeMemoryRequest {
-    pub command: NativeMemoryCommand,
+    pub(crate) command: NativeMemoryCommand,
     #[serde(default)]
-    pub path: Option<String>,
+    pub(crate) path: Option<String>,
     #[serde(default)]
-    pub old_path: Option<String>,
+    pub(crate) old_path: Option<String>,
     #[serde(default)]
-    pub new_path: Option<String>,
+    pub(crate) new_path: Option<String>,
     #[serde(default)]
-    pub file_text: Option<String>,
+    pub(crate) file_text: Option<String>,
     #[serde(default)]
-    pub old_str: Option<String>,
+    pub(crate) old_str: Option<String>,
     #[serde(default)]
-    pub new_str: Option<String>,
+    pub(crate) new_str: Option<String>,
     #[serde(default)]
-    pub insert_line: Option<usize>,
+    pub(crate) insert_line: Option<usize>,
     #[serde(default)]
-    pub insert_text: Option<String>,
+    pub(crate) insert_text: Option<String>,
 }
 
 /// LLM-visible description for the `memory` tool, shared by the builtin
@@ -49,7 +49,7 @@ pub struct NativeMemoryRequest {
 /// unknown properties.
 pub(crate) const MEMORY_TOOL_DESCRIPTION: &str = "Access VT Code persistent memory files under /memories. Use command=view (path defaults to /memories) to list available notes before reading or updating; writes are limited to preferences.md, repository-facts.md, and notes/**. Returns file listing or file content.";
 
-pub fn parameter_schema() -> Value {
+pub(crate) fn parameter_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
@@ -97,7 +97,7 @@ pub fn parameter_schema() -> Value {
     })
 }
 
-pub async fn execute(workspace_root: &Path, config: &PersistentMemoryConfig, args: Value) -> Result<Value> {
+pub(crate) async fn execute(workspace_root: &Path, config: &PersistentMemoryConfig, args: Value) -> Result<Value> {
     let request: NativeMemoryRequest = deserialize_tool_args(&args, "memory")?;
     let root = prepare_root(workspace_root, config).await?;
     let output = execute_request(&root, workspace_root, config, request).await?;
@@ -262,7 +262,7 @@ async fn view(root: &Path, path: &str) -> Result<String> {
         let mut names = Vec::new();
         while let Some(entry) = entries.next_entry().await? {
             let file_name = entry.file_name().to_string_lossy().to_string();
-            let suffix = if entry.file_type().await.map(|file_type| file_type.is_dir()).unwrap_or(false) {
+            let suffix = if entry.file_type().await.is_ok_and(|file_type| file_type.is_dir()) {
                 "/"
             } else {
                 ""

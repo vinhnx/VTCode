@@ -18,15 +18,15 @@ use serde_json::Value;
 use super::spool_reference::{SPOOL_PATH_KEY, result_has_spool_reference};
 
 /// Content was cut short (previews, paged reads).
-pub const TRUNCATED_KEY: &str = "truncated";
+pub(crate) const TRUNCATED_KEY: &str = "truncated";
 /// Command-session output was cut short.
-pub const OUTPUT_TRUNCATED_KEY: &str = "output_truncated";
+pub(crate) const OUTPUT_TRUNCATED_KEY: &str = "output_truncated";
 /// File-read content was capped (`read_file` metadata).
-pub const IS_TRUNCATED_KEY: &str = "is_truncated";
+pub(crate) const IS_TRUNCATED_KEY: &str = "is_truncated";
 /// Exit status of a finished command.
-pub const EXIT_CODE_KEY: &str = "exit_code";
+pub(crate) const EXIT_CODE_KEY: &str = "exit_code";
 /// Identifier of a command that is still running.
-pub const PROCESS_ID_KEY: &str = "process_id";
+pub(crate) const PROCESS_ID_KEY: &str = "process_id";
 /// Kind of payload a command result carries, set by specialized executors.
 pub const CONTENT_TYPE_KEY: &str = "content_type";
 /// [`CONTENT_TYPE_KEY`] value of a `git diff` result rendered as a diff.
@@ -84,7 +84,8 @@ impl<'a> ToolResultFacts<'a> {
 
     /// Whether the result describes a command that has not exited yet.
     #[must_use]
-    pub const fn process_running(&self) -> bool {
+    #[cfg(test)]
+    pub(crate) const fn process_running(&self) -> bool {
         self.process_running
     }
 
@@ -111,13 +112,6 @@ impl<'a> ToolResultFacts<'a> {
     #[must_use]
     pub const fn content_truncated(&self) -> bool {
         self.content_truncated
-    }
-
-    /// Payload kind set by a specialized executor, such as
-    /// [`GIT_DIFF_CONTENT_TYPE`] or [`EXEC_INSPECT_CONTENT_TYPE`].
-    #[must_use]
-    pub const fn content_type(&self) -> Option<&'a str> {
-        self.content_type
     }
 
     /// Whether the result is a rendered `git diff`.
@@ -163,9 +157,7 @@ mod tests {
         assert!(!ToolResultFacts::from_value(&diff).is_exec_inspect());
         assert!(ToolResultFacts::from_value(&inspect).is_exec_inspect());
         assert!(!ToolResultFacts::from_value(&inspect).is_git_diff());
-        assert_eq!(ToolResultFacts::from_value(&other).content_type(), Some("web_page"));
         assert!(!ToolResultFacts::from_value(&other).is_git_diff());
-        assert_eq!(ToolResultFacts::from_value(&json!({})).content_type(), None);
     }
 
     #[test]

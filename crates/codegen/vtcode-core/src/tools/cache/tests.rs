@@ -18,12 +18,12 @@ async fn replacing_a_key_subtracts_the_old_entry_exactly_once() {
     let large_size = FileCache::estimate_value_size(&large);
     assert!(large_size > small_size && keeper_size > small_size, "asymmetric fixture sizes");
 
-    cache.put_file_arc("keeper".to_owned(), keeper).await;
-    cache.put_file_arc("key".to_owned(), small).await;
-    cache.put_file_arc("key".to_owned(), large).await;
+    cache.put_file_arc("keeper".to_owned(), keeper);
+    cache.put_file_arc("key".to_owned(), small);
+    cache.put_file_arc("key".to_owned(), large);
 
     let expected = keeper_size + large_size;
-    let stats = cache.stats().await;
+    let stats = cache.stats();
     assert_eq!(stats.file_entries, 2);
     assert_eq!(stats.file_size_bytes, expected);
     assert_eq!(stats.total_size_bytes, expected);
@@ -35,12 +35,12 @@ async fn capacity_evictions_keep_the_ledger_in_sync() {
     let cache = FileCache::new(2);
     for i in 0..6 {
         let value = Arc::new(json!({ "i": i, "pad": "padpadpadpadpadpadpadpad" }));
-        cache.put_file_arc(format!("file-{i}"), value).await;
+        cache.put_file_arc(format!("file-{i}"), value);
     }
 
     // Independently derive the expected total from what the cache actually holds.
     let actual: usize = cache.file_cache.iter().map(|(_, entry)| entry.size_bytes).sum();
-    let stats = cache.stats().await;
+    let stats = cache.stats();
     assert_eq!(stats.file_entries, cache.file_cache.len());
     assert_eq!(stats.file_size_bytes, actual);
     assert_eq!(stats.total_size_bytes, actual);
@@ -50,12 +50,12 @@ async fn capacity_evictions_keep_the_ledger_in_sync() {
 async fn expired_entry_removes_its_bytes_from_the_ledger() {
     let cache = FileCache::new(4);
     let value = Arc::new(json!({ "data": "yyyyyyyyyyyyyyyyyyyyyyyyyyyy" }));
-    cache.put_file_arc("key".to_owned(), value).await;
+    cache.put_file_arc("key".to_owned(), value);
     cache.ttl_millis.store(0, Ordering::Relaxed);
 
-    assert!(cache.get_file_arc("key").await.is_none());
+    assert!(cache.get_file_arc("key").is_none());
 
-    let stats = cache.stats().await;
+    let stats = cache.stats();
     assert_eq!(stats.file_entries, 0);
     assert_eq!(stats.file_size_bytes, 0);
     assert_eq!(stats.total_size_bytes, 0);
@@ -70,16 +70,16 @@ async fn accurate_ledger_drives_tiered_eviction() {
     let dir_value = Arc::new(json!({
         "dir": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
     }));
-    cache.put_file_arc("f".to_owned(), file_value).await;
-    cache.put_directory_arc("d".to_owned(), dir_value).await;
+    cache.put_file_arc("f".to_owned(), file_value);
+    cache.put_directory_arc("d".to_owned(), dir_value);
 
-    let before = cache.stats().await;
+    let before = cache.stats();
     assert!(before.total_size_bytes > 100, "fixture must exceed the byte limit");
     assert!(before.file_size_bytes < 100, "file entries must fit under the limit");
 
-    cache.check_pressure_and_evict().await;
+    cache.check_pressure_and_evict();
 
-    let after = cache.stats().await;
+    let after = cache.stats();
     assert_eq!(after.directory_entries, 0);
     assert_eq!(after.directory_size_bytes, 0);
     assert_eq!(after.file_entries, 1);
@@ -95,10 +95,10 @@ async fn file_and_directory_buckets_are_accounted_independently() {
     let dir_size = FileCache::estimate_value_size(&dir_value);
     assert_ne!(file_size, dir_size, "asymmetric bucket fixtures");
 
-    cache.put_file_arc("f".to_owned(), file_value).await;
-    cache.put_directory_arc("d".to_owned(), dir_value).await;
+    cache.put_file_arc("f".to_owned(), file_value);
+    cache.put_directory_arc("d".to_owned(), dir_value);
 
-    let stats = cache.stats().await;
+    let stats = cache.stats();
     assert_eq!(stats.file_size_bytes, file_size);
     assert_eq!(stats.directory_size_bytes, dir_size);
     assert_eq!(stats.total_size_bytes, file_size + dir_size);

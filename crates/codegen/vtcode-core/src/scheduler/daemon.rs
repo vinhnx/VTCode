@@ -174,8 +174,7 @@ fn scheduled_workspace_label(definition: &ScheduledTaskDefinition) -> String {
     definition
         .workspace
         .as_ref()
-        .map(|path| path.display().to_string())
-        .unwrap_or_else(|| "<none>".to_string())
+        .map_or_else(|| "<none>".to_string(), |path| path.display().to_string())
 }
 
 fn resolve_scheduled_task_workspace(definition: &ScheduledTaskDefinition) -> Result<Option<PathBuf>> {

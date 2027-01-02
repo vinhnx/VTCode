@@ -113,8 +113,7 @@ async fn collect_streamed_response(stream: provider::LLMStream) -> Result<provid
         match event? {
             provider::LLMStreamEvent::Token { delta } => streamed_content.push_str(&delta),
             provider::LLMStreamEvent::Reasoning { delta } => streamed_reasoning.push_str(&delta),
-            provider::LLMStreamEvent::ReasoningSignature { .. } => {}
-            provider::LLMStreamEvent::ReasoningStage { .. } => {}
+            provider::LLMStreamEvent::ReasoningSignature { .. } | provider::LLMStreamEvent::ReasoningStage { .. } => {}
             provider::LLMStreamEvent::Completed { response } => {
                 completed = Some(*response);
                 break;
@@ -401,116 +400,112 @@ impl OpenAIProvider {
                 })
                 .await?;
 
-            if !response.status().is_success() {
-                let mut status = response.status();
-                let mut headers = response.headers().clone();
-                let mut error_text = crate::providers::common::read_provider_error_body(response).await;
-                let mut effective_client_request_id = client_request_id.clone();
-
-                if payload_uses_flex_service_tier(&openai_request)
-                    && is_flex_service_tier_unsupported(status, &error_text)
-                {
-                    // Cache this so future requests skip flex tier entirely
-                    self.mark_flex_unsupported_for_model(&request.model);
-                    let rejected_tier = payload_service_tier(&openai_request).unwrap_or("flex");
-                    log_service_tier_rejection("Responses", &request.model, &client_request_id, rejected_tier);
-
-                    let (retry_response, retry_client_request_id) = self
-                        .retry_without_service_tier(url, request.metadata.as_ref(), &openai_request, true)
-                        .await?;
-                    effective_client_request_id = retry_client_request_id;
-
-                    if retry_response.status().is_success() {
-                        let openai_response: Value =
-                            crate::providers::common::parse_json_response_typed(retry_response, "OpenAI").await?;
-
-                        let response = self.parse_openai_responses_response(openai_response, model.clone())?;
-                        return Ok(response);
-                    }
-
-                    status = retry_response.status();
-                    headers = retry_response.headers().clone();
-                    error_text = crate::providers::common::read_provider_error_body(retry_response).await;
-                }
-                if status == reqwest::StatusCode::BAD_REQUEST && is_invalid_input_payload_error(&error_text) {
-                    tracing::error!(
-                        client_request_id = %client_request_id,
-                        status = %status,
-                        input_items = openai_request["input"].as_array().map_or(0, Vec::len),
-                        tool_count = openai_request["tools"].as_array().map_or(0, Vec::len),
-                        openai_error_body = %sanitize_provider_diagnostic(error_text.as_bytes()),
-                        "OpenAI Responses request rejected with invalid input payload"
-                    );
-                }
-
-                if is_model_not_found(status, &error_text) {
-                    if let Some(fallback_model) = fallback_model_if_not_found(&request.model) {
-                        if fallback_model != request.model {
-                            let mut retry_request = request.clone();
-                            retry_request.model = fallback_model;
-                            let retry_openai = self.convert_to_openai_responses_format(&retry_request)?;
-                            let retry_client_request_id = Self::new_client_request_id();
-                            let retry_response = self
-                                .send_authorized(|auth| {
-                                    headers::apply_turn_metadata(
-                                        headers::apply_client_request_id(
-                                            headers::apply_responses_beta(
-                                                self.authorize_with_api_key(self.http_client.post(url), auth),
-                                            ),
-                                            &retry_client_request_id,
-                                        ),
-                                        request.metadata.as_ref(),
-                                    )
-                                    .json(&retry_openai)
-                                })
-                                .await?;
-                            if retry_response.status().is_success() {
-                                let openai_response: Value =
-                                    crate::providers::common::parse_json_response_typed(retry_response, "OpenAI")
-                                        .await?;
-                                let response = self.parse_openai_responses_response(openai_response, model.clone())?;
-                                return Ok(response);
-                            }
-                        }
-                    }
-                    let formatted_error = error_display::format_llm_error(
-                        "OpenAI",
-                        &format_openai_error(
-                            status,
-                            &error_text,
-                            &headers,
-                            "Model not available",
-                            Some(&effective_client_request_id),
-                        ),
-                    );
-                    return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
-                } else if matches!(responses_state, ResponsesApiState::Allowed)
-                    && is_responses_api_unsupported(status, &error_text)
-                {
-                    self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
-                    return self.generate_chat_completions(&request).await;
-                } else if is_rate_limit_error(status.as_u16(), &error_text) {
-                    return Err(parse_api_error("OpenAI", status, &headers, &error_text));
-                } else {
-                    let formatted_error = error_display::format_llm_error(
-                        "OpenAI",
-                        &format_openai_error(
-                            status,
-                            &error_text,
-                            &headers,
-                            "Responses API error",
-                            Some(&effective_client_request_id),
-                        ),
-                    );
-                    return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
-                }
-            } else {
+            if response.status().is_success() {
                 let openai_response: Value =
                     crate::providers::common::parse_json_response_typed(response, "OpenAI").await?;
 
                 let response = self.parse_openai_responses_response(openai_response, model.clone())?;
                 return Ok(response);
             }
+            let mut status = response.status();
+            let mut headers = response.headers().clone();
+            let mut error_text = crate::providers::common::read_provider_error_body(response).await;
+            let mut effective_client_request_id = client_request_id.clone();
+
+            if payload_uses_flex_service_tier(&openai_request) && is_flex_service_tier_unsupported(status, &error_text)
+            {
+                // Cache this so future requests skip flex tier entirely
+                self.mark_flex_unsupported_for_model(&request.model);
+                let rejected_tier = payload_service_tier(&openai_request).unwrap_or("flex");
+                log_service_tier_rejection("Responses", &request.model, &client_request_id, rejected_tier);
+
+                let (retry_response, retry_client_request_id) = self
+                    .retry_without_service_tier(url, request.metadata.as_ref(), &openai_request, true)
+                    .await?;
+                effective_client_request_id = retry_client_request_id;
+
+                if retry_response.status().is_success() {
+                    let openai_response: Value =
+                        crate::providers::common::parse_json_response_typed(retry_response, "OpenAI").await?;
+
+                    let response = self.parse_openai_responses_response(openai_response, model.clone())?;
+                    return Ok(response);
+                }
+
+                status = retry_response.status();
+                headers = retry_response.headers().clone();
+                error_text = crate::providers::common::read_provider_error_body(retry_response).await;
+            }
+            if status == reqwest::StatusCode::BAD_REQUEST && is_invalid_input_payload_error(&error_text) {
+                tracing::error!(
+                    client_request_id = %client_request_id,
+                    status = %status,
+                    input_items = openai_request["input"].as_array().map_or(0, Vec::len),
+                    tool_count = openai_request["tools"].as_array().map_or(0, Vec::len),
+                    openai_error_body = %sanitize_provider_diagnostic(error_text.as_bytes()),
+                    "OpenAI Responses request rejected with invalid input payload"
+                );
+            }
+
+            if is_model_not_found(status, &error_text) {
+                if let Some(fallback_model) = fallback_model_if_not_found(&request.model) {
+                    if fallback_model != request.model {
+                        let mut retry_request = request.clone();
+                        retry_request.model = fallback_model;
+                        let retry_openai = self.convert_to_openai_responses_format(&retry_request)?;
+                        let retry_client_request_id = Self::new_client_request_id();
+                        let retry_response = self
+                            .send_authorized(|auth| {
+                                headers::apply_turn_metadata(
+                                    headers::apply_client_request_id(
+                                        headers::apply_responses_beta(
+                                            self.authorize_with_api_key(self.http_client.post(url), auth),
+                                        ),
+                                        &retry_client_request_id,
+                                    ),
+                                    request.metadata.as_ref(),
+                                )
+                                .json(&retry_openai)
+                            })
+                            .await?;
+                        if retry_response.status().is_success() {
+                            let openai_response: Value =
+                                crate::providers::common::parse_json_response_typed(retry_response, "OpenAI").await?;
+                            let response = self.parse_openai_responses_response(openai_response, model.clone())?;
+                            return Ok(response);
+                        }
+                    }
+                }
+                let formatted_error = error_display::format_llm_error(
+                    "OpenAI",
+                    &format_openai_error(
+                        status,
+                        &error_text,
+                        &headers,
+                        "Model not available",
+                        Some(&effective_client_request_id),
+                    ),
+                );
+                return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
+            } else if matches!(responses_state, ResponsesApiState::Allowed)
+                && is_responses_api_unsupported(status, &error_text)
+            {
+                self.set_responses_api_state(&request.model, ResponsesApiState::Disabled);
+                return self.generate_chat_completions(&request).await;
+            } else if is_rate_limit_error(status.as_u16(), &error_text) {
+                return Err(parse_api_error("OpenAI", status, &headers, &error_text));
+            }
+            let formatted_error = error_display::format_llm_error(
+                "OpenAI",
+                &format_openai_error(
+                    status,
+                    &error_text,
+                    &headers,
+                    "Responses API error",
+                    Some(&effective_client_request_id),
+                ),
+            );
+            return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
         }
 
         self.generate_chat_completions(&request).await

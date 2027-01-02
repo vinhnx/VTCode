@@ -24,7 +24,7 @@ async fn discover(workspace: PathBuf) -> Result<Vec<ComposerResource>> {
             .skills
             .into_iter()
             .filter_map(|skill| {
-                let manifest = skill.manifest();
+                let manifest = &skill.manifest;
                 ComposerResource::is_valid_name(&manifest.name).then(|| ComposerResource {
                     name: manifest.name.clone(),
                     description: manifest.description.chars().take(400).collect(),

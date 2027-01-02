@@ -3,6 +3,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::llm::provider::{AssistantPhase, Message, MessageClearAt, MessageContent, MessageRole, ToolCall};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[expect(
+    clippy::box_collection,
+    reason = "rare fields stay one pointer wide in long histories"
+)]
 pub struct SessionMessage {
     pub role: MessageRole,
     pub content: MessageContent,
@@ -12,13 +16,13 @@ pub struct SessionMessage {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "deserialize_boxed_non_empty_string_opt"
     )]
-    pub reasoning: Option<Box<String>>,
+    pub(crate) reasoning: Option<Box<String>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "deserialize_boxed_non_empty_vec_opt"
     )]
-    pub reasoning_details: Option<Box<Vec<serde_json::Value>>>,
+    pub(crate) reasoning_details: Option<Box<Vec<serde_json::Value>>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -34,7 +38,7 @@ pub struct SessionMessage {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "deserialize_boxed_non_empty_string_opt"
     )]
-    pub origin_tool: Option<Box<String>>,
+    pub(crate) origin_tool: Option<Box<String>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

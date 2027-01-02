@@ -21,7 +21,7 @@ async fn resolved_listing_matches_individual_lookups() {
     }
 
     let names = |skills: &[crate::skills::types::SkillContext]| {
-        skills.iter().map(|ctx| ctx.manifest().name.clone()).collect::<Vec<_>>()
+        skills.iter().map(|ctx| ctx.manifest.name.clone()).collect::<Vec<_>>()
     };
     let plain = loader.discover_all_skills().await.expect("discover skills");
     let listing = loader.discover_all_resolved().await.expect("resolve skills");
@@ -30,7 +30,7 @@ async fn resolved_listing_matches_individual_lookups() {
 
     let mut kinds = std::collections::BTreeMap::new();
     for entry in &listing.skills {
-        let name = entry.context.manifest().name.clone();
+        let name = entry.context.manifest.name.clone();
         let individual = loader.get_skill(&name).await;
         assert_eq!(describe(&entry.skill), describe(&individual), "{name}");
         kinds.insert(name, describe(&entry.skill));

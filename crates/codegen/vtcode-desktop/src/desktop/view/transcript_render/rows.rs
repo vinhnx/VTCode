@@ -175,7 +175,7 @@ impl DesktopView {
                                 .child(Self::transcript_tool_title(
                                     &item.id,
                                     title.strip_suffix(suffix.as_str()).unwrap_or(&title),
-                                    Self::tool_row_title_color(state, colors),
+                                    Self::tool_row_title_color(colors),
                                     cx.theme().mono_font_family.clone(),
                                 )),
                         )
@@ -239,7 +239,7 @@ impl DesktopView {
                         .child(Self::transcript_tool_title(
                             &item.id,
                             &title,
-                            Self::tool_row_title_color(state, colors),
+                            Self::tool_row_title_color(colors),
                             cx.theme().mono_font_family.clone(),
                         ))
                         .children(status_label)
@@ -282,7 +282,7 @@ impl DesktopView {
             .gap(themes::layout::gap::COMPACT)
             .child(header);
         // Grouped rows nest under their shared header; single tool rows stay flush.
-        panel = panel.when(item.activity_grouped, |panel| panel.pl_6());
+        panel = panel.when(item.activity_grouped, Styled::pl_6);
         // Standalone tracker rows show the current snapshot inline. Grouped
         // tracker calls stay as compact chronology rows; the Tasks panel owns
         // the full snapshot for that activity group.
@@ -434,7 +434,7 @@ impl DesktopView {
                             })
                             // Inside the card, match the command's inset so
                             // prompt, disclosure, and output share one spine.
-                            .when(has_command, |tail| tail.pl_1())
+                            .when(has_command, Styled::pl_1)
                             .mt_1()
                             .when(item.output_expanded, |tail| {
                                 // Wrapped code view with the shared height cap

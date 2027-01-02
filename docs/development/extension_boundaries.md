@@ -43,7 +43,7 @@ If either is true, prefer a protocol or data boundary first.
 These are valid internal trait seams:
 
 - `LLMProvider` for VT Code's built-in provider implementations
-- `Tool`, `ModeTool`, and CGP provider traits for runtime composition
+- `Tool` and `ModeTool` for runtime composition
 - `McpToolExecutor` and related adapters between VT Code subsystems
 
 These traits are useful because VT Code owns both sides of the boundary inside the workspace.

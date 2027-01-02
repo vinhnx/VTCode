@@ -40,16 +40,13 @@ pub fn render_wizard_tabs(
     }
 
     if steps.len() <= 1 {
-        let label = steps
-            .first()
-            .map(|step| {
-                if step.completed {
-                    format!("✔ {}", step.title)
-                } else {
-                    step.title.clone()
-                }
-            })
-            .unwrap_or_default();
+        let label = steps.first().map_or_default(|step| {
+            if step.completed {
+                format!("✔ {}", step.title)
+            } else {
+                step.title.clone()
+            }
+        });
         frame.render_widget(
             Paragraph::new(Line::from(Span::styled(label, styles.highlight))).wrap(Wrap { trim: true }),
             area,
@@ -93,9 +90,9 @@ pub(crate) fn inline_editor_for_step(step: &WizardStepState) -> Option<ModalInli
         {
             Some(ModalInlineEditor {
                 item_index,
-                label: step.freeform_label.clone().unwrap_or_else(|| "Custom note".to_string()),
+                label: step.freeform_label().to_string(),
                 text: step.display_notes().into_owned(),
-                placeholder: step.freeform_placeholder.clone(),
+                placeholder: step.freeform_placeholder().map(str::to_string),
                 active: step.notes_active,
             })
         }
@@ -142,8 +139,7 @@ pub(crate) fn render_wizard_modal_body(
     let question_lines = wizard
         .steps
         .get(wizard.current_step)
-        .map(|step| markdown_lines_for_modal(step.question.as_str(), styles.header))
-        .unwrap_or_else(|| vec![Line::default()]);
+        .map_or_else(|| vec![Line::default()], |step| markdown_lines_for_modal(step.question.as_str(), styles.header));
 
     let hint_lines = instruction_lines
         .into_iter()
@@ -228,12 +224,12 @@ pub(crate) fn render_wizard_modal_body(
         && let Some(step) = wizard.steps.get(wizard.current_step)
         && idx < chunks.len()
     {
-        let label_text = step.freeform_label.as_deref().unwrap_or("Custom note");
+        let label_text = step.freeform_label();
         let input_widget = Input::new("")
             .prompt(label_text)
-            .password_mode(step.mask_input)
+            .password_mode(step.is_masked())
             .password_char('•')
-            .placeholder(step.freeform_placeholder.as_deref().unwrap_or("Type here..."))
+            .placeholder(step.freeform_placeholder().unwrap_or("Type here..."))
             .styles(input_styles.clone());
         let mut input_state = InputState::new();
         input_state.set_value(step.notes.clone());

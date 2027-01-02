@@ -5,7 +5,7 @@ use super::*;
 #[derive(Clone)]
 pub(super) struct ConnectionsSettingsProps {
     pub(super) terminal_command: String,
-    pub(super) cli_terminal_select: Entity<preferences::CliTerminalSelectState>,
+    pub(super) cli_terminal_select: Entity<ChoiceSelectState<preferences::CliTerminal>>,
     pub(super) service_info: Option<protocol::InitializeResult>,
 }
 

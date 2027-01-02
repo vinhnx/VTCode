@@ -117,7 +117,7 @@ async fn command_session_inspect_rejects_missing_session_without_waiting() -> Re
     .await
     .expect("missing session must fail before the five-second yield");
     let source = result.expect_err("missing session must not look like successful empty output");
-    let error = ToolExecutionError::from_anyhow(tools::UNIFIED_EXEC, &source, 0, false, false, None);
+    let error = ToolExecutionError::from_anyhow(tools::UNIFIED_EXEC, &source, 0, false, None);
     assert!(error.is_exec_session_not_found());
     Ok(())
 }
@@ -144,7 +144,7 @@ async fn command_session_inspect_distinguishes_empty_and_closed_sessions() -> Re
         .execute_harness_command_session(args)
         .await
         .expect_err("closed session is unavailable");
-    let error = ToolExecutionError::from_anyhow(tools::UNIFIED_EXEC, &source, 0, false, false, None);
+    let error = ToolExecutionError::from_anyhow(tools::UNIFIED_EXEC, &source, 0, false, None);
     assert!(error.is_exec_session_not_found());
     Ok(())
 }

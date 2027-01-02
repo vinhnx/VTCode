@@ -1,1 +1,1 @@
-pub use vtcode_commons::llm::{BackendKind, LLMError, LLMErrorMetadata, LLMResponse, Usage};
+pub use vtcode_commons::llm::{LLMError, LLMErrorMetadata, LLMResponse, Usage};

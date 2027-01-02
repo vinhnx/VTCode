@@ -31,13 +31,13 @@ mod usage;
 pub use bridge::ResponseBuilder;
 pub use content::{ContentPart, ImageDetail, InputFileContent, InputImageContent};
 pub use error::{OpenResponseError, OpenResponseErrorCode, OpenResponseErrorType};
-pub use events::{ResponseStreamEvent, SequencedEvent, StreamEventEmitter, VecStreamEmitter};
-pub use integration::{OpenResponsesCallback, OpenResponsesIntegration, OpenResponsesProvider, ToOpenResponse};
+pub use events::{ResponseStreamEvent, SequencedEvent, VecStreamEmitter};
+pub use integration::OpenResponsesIntegration;
 pub use items::{
     CustomItem, FunctionCallItem, FunctionCallOutputItem, MessageItem, MessageRole, OutputItem, OutputItemId,
     ReasoningItem,
 };
-pub use request::{Request, SpecificToolChoice, ToolChoice, ToolChoiceMode};
+pub(crate) use request::Request;
 pub use response::{
     IncompleteDetails, IncompleteReason, Response, ResponseId, ResponseStatus, generate_item_id, generate_response_id,
 };

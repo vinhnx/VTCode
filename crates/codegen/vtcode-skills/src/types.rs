@@ -406,32 +406,6 @@ pub(crate) fn resolve_skill_dir(skill_path: &std::path::Path) -> &std::path::Pat
     }
 }
 
-/// Resource types bundled with a skill
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ResourceType {
-    /// Markdown documentation or additional instructions
-    Markdown,
-    /// Executable script (Python, Shell, etc.)
-    Script,
-    /// Reference data (JSON, schemas, templates, etc.)
-    Reference,
-    /// Static assets (images, data files, templates)
-    Asset,
-    /// Other resource types
-    Other(String),
-}
-
-/// A skill resource (Level 3: on-demand loading)
-#[derive(Debug, Clone)]
-pub struct SkillResource {
-    /// Relative path within skill directory
-    pub path: String,
-    /// Content type
-    pub resource_type: ResourceType,
-    /// Cached content (None until loaded)
-    pub content: Option<Vec<u8>>,
-}
-
 /// Complete skill definition with progressive disclosure levels
 #[derive(Debug, Clone)]
 pub struct Skill {
@@ -449,9 +423,6 @@ pub struct Skill {
 
     /// Skill variety
     pub variety: SkillVariety,
-
-    /// Level 3: Bundled resources (lazy-loaded on demand)
-    resources: HashMap<String, SkillResource>,
 }
 
 impl Skill {
@@ -477,7 +448,6 @@ impl Skill {
             path,
             scope,
             instructions,
-            resources: HashMap::new(),
         })
     }
 
@@ -495,7 +465,6 @@ impl Skill {
             path,
             scope,
             instructions,
-            resources: HashMap::new(),
         })
     }
 
@@ -508,59 +477,13 @@ impl Skill {
     pub fn description(&self) -> &str {
         &self.manifest.description
     }
-
-    /// Estimate token count for instructions (approximate)
-    #[cfg(test)]
-    fn instruction_tokens(&self) -> usize {
-        // Rough estimate: ~1 token per 4 characters
-        self.instructions.len() / 4
-    }
-
-    /// List all available resources
-    pub fn list_resources(&self) -> Vec<&str> {
-        self.resources.keys().map(|s| s.as_str()).collect()
-    }
 }
 
-/// Progressive disclosure context for skill loading
+/// A discovered skill before its instructions are loaded.
 #[derive(Debug, Clone)]
-pub enum SkillContext {
-    /// Level 1: Only metadata (~100 tokens)
-    MetadataOnly(SkillManifest, PathBuf),
-    /// Level 2: Metadata + instructions (<5K tokens)
-    WithInstructions(Skill),
-    /// Level 3: Full skill with resources loaded
-    Full(Skill),
-}
-
-impl SkillContext {
-    /// Get manifest from any context level
-    pub fn manifest(&self) -> &SkillManifest {
-        match self {
-            SkillContext::MetadataOnly(m, _) => m,
-            SkillContext::WithInstructions(s) => &s.manifest,
-            SkillContext::Full(s) => &s.manifest,
-        }
-    }
-
-    /// Get path from any context level
-    pub fn path(&self) -> &PathBuf {
-        match self {
-            SkillContext::MetadataOnly(_, p) => p,
-            SkillContext::WithInstructions(s) => &s.path,
-            SkillContext::Full(s) => &s.path,
-        }
-    }
-
-    /// Estimated tokens consumed in system prompt
-    #[cfg(test)]
-    fn tokens(&self) -> usize {
-        match self {
-            SkillContext::MetadataOnly(_, _) => 100,
-            SkillContext::WithInstructions(s) => 100 + s.instruction_tokens(),
-            SkillContext::Full(s) => 100 + s.instruction_tokens() + (s.resources.len() * 50),
-        }
-    }
+pub struct SkillContext {
+    pub manifest: SkillManifest,
+    pub path: PathBuf,
 }
 
 #[cfg(test)]
@@ -595,18 +518,6 @@ mod tests {
             ..Default::default()
         };
         assert!(m.validate().is_err());
-    }
-
-    #[test]
-    fn test_skill_context_tokens() {
-        let manifest = SkillManifest {
-            name: "test".to_string(),
-            description: "Test".to_string(),
-            ..Default::default()
-        };
-
-        let meta_ctx = SkillContext::MetadataOnly(manifest.clone(), PathBuf::from("/test"));
-        assert_eq!(meta_ctx.tokens(), 100);
     }
 
     #[test]

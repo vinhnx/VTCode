@@ -140,16 +140,17 @@ pub enum SessionProgressPersistenceStatus {
 impl SessionProgressPersistenceStatus {
     /// Return the archive path associated with this checkpoint attempt.
     #[must_use]
-    pub fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         match self {
             Self::Persisted(path) | Self::Throttled(path) | Self::Disabled(path) => path,
         }
     }
 
+    #[cfg(test)]
     /// Return whether this outcome guarantees that the current snapshot was
     /// written to the archive.
     #[must_use]
-    pub fn is_persisted(&self) -> bool {
+    pub(crate) fn is_persisted(&self) -> bool {
         matches!(self, Self::Persisted(_))
     }
 }
@@ -159,8 +160,7 @@ impl SessionListing {
         self.path
             .file_stem()
             .and_then(|value| value.to_str())
-            .map(|value| value.to_string())
-            .unwrap_or_else(|| self.path.display().to_string())
+            .map_or_else(|| self.path.display().to_string(), ToString::to_string)
     }
 
     /// Return an identifier that is safe to advertise as an archive resume target.
@@ -184,7 +184,7 @@ impl SessionListing {
 
     /// Archive file size in bytes, zero when the file cannot be inspected.
     pub fn size_bytes(&self) -> u64 {
-        std::fs::metadata(&self.path).map(|metadata| metadata.len()).unwrap_or(0)
+        std::fs::metadata(&self.path).map_or(0, |metadata| metadata.len())
     }
 
     /// Snapshot end time as unix seconds, zero when out of range.

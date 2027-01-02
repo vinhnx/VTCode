@@ -60,7 +60,7 @@ pub(crate) fn clear_submitted_input(session: &mut Session) {
     session.core.input_manager.clear();
     session.clear_suggested_prompt_state();
     session.clear_inline_prompt_suggestion();
-    session.core.set_input_compact_mode(false);
+    session.core.set_input_compact_mode();
     session.core.scroll_manager.set_offset(0);
     session.update_input_triggers();
 }
@@ -111,7 +111,7 @@ pub(crate) fn handle_running_slash_command_block_for_input(session: &mut Session
     // Mode switches (agent selection, planning workflow) are locked while a turn
     // is processing; surface the dedicated notice for those commands.
     let message = if is_mode_switch {
-        mode_switch_guard::MODE_SWITCH_BUSY_NOTICE.to_string()
+        modal_keys::MODE_SWITCH_BUSY_NOTICE.to_string()
     } else {
         format!(
             "'/{command_name}' is disabled while a task is in progress. Please wait for the current task to complete before using this command."
@@ -130,7 +130,7 @@ pub(crate) fn handle_running_slash_command_block_for_input(session: &mut Session
 }
 
 pub(crate) fn maybe_handle_busy_steering_command(session: &mut Session) -> Option<InlineEvent> {
-    if !TuiSessionDriver::is_running_activity(session) {
+    if !session.is_running_activity() {
         return None;
     }
 

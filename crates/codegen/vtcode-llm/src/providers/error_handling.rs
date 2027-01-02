@@ -60,7 +60,6 @@ pub(crate) async fn handle_anthropic_http_error(response: Response) -> Result<Re
 pub(crate) async fn handle_openai_http_error(
     response: Response,
     provider_name: &'static str,
-    _api_key_env_var: &str,
 ) -> Result<Response, LLMError> {
     if response.status().is_success() {
         return Ok(response);

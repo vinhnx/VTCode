@@ -1,23 +1,9 @@
-//! Comprehensive dotfile protection system.
-//!
-//! This module implements protection for hidden configuration files (dotfiles)
-//! to prevent automatic or implicit modifications by AI agents or automated tools.
-//!
-//! Features:
-//! - Explicit user confirmation with clear disclosure
-//! - Immutable audit logging of all access attempts
-//! - Whitelist mechanism with secondary authentication
-//! - Cascade prevention (blocking chain reactions)
-//! - Backup and restore functionality
-//! - Permission preservation
+//! Protection for hidden configuration files: changing one needs the user's
+//! approval, and every request is written to a hash-chained audit log.
 
 mod audit;
-mod backup;
 mod guardian;
 
-pub use audit::{AccessType, AuditEntry, AuditLog, AuditOutcome};
-pub use backup::{BackupManager, DotfileBackup};
-pub use guardian::{
-    AccessContext, ConfirmationRequest, DotfileGuardian, ProtectionDecision, ProtectionViolation, get_global_guardian,
-    init_global_guardian,
-};
+pub(crate) use audit::AccessType;
+pub use guardian::init_global_guardian;
+pub(crate) use guardian::{AccessRequest, DotfileGuardian, get_global_guardian};

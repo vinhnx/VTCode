@@ -15,8 +15,7 @@ pub async fn handle_snapshots_command(config: &CoreAgentConfig) -> Result<()> {
         for (i, s) in snaps.iter().enumerate() {
             let created = DateTime::<Utc>::from_timestamp(s.created_at as i64, 0)
                 .map(|dt| dt.with_timezone(&Local))
-                .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
-                .unwrap_or_else(|| s.created_at.to_string());
+                .map_or_else(|| s.created_at.to_string(), |dt| dt.format("%Y-%m-%d %H:%M:%S").to_string());
             println!(
                 "  {:>2}. turn {:>3}  messages={:<4} files={:<3} session={:<12} created={}",
                 i + 1,

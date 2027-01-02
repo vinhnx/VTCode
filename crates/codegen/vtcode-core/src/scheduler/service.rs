@@ -13,7 +13,7 @@ pub enum ServiceManager {
 
 impl ServiceManager {
     #[must_use]
-    pub fn current() -> Option<Self> {
+    pub(crate) fn current() -> Option<Self> {
         #[cfg(target_os = "macos")]
         {
             return Some(Self::Launchd);
@@ -37,7 +37,7 @@ impl ServiceManager {
 pub struct ServiceInstallPlan {
     pub manager: ServiceManager,
     pub path: PathBuf,
-    pub contents: String,
+    pub(crate) contents: String,
 }
 
 pub fn render_service_install_plan(executable_path: &Path) -> Result<ServiceInstallPlan> {

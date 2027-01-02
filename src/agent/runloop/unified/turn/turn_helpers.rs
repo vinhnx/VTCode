@@ -45,8 +45,7 @@ fn local_readiness_code(error: &LLMError) -> Option<&str> {
 pub(crate) fn error_message_for_user(error: &anyhow::Error) -> String {
     let message = error
         .downcast_ref::<LLMError>()
-        .map(llm_error_human_message)
-        .unwrap_or_else(|| error.to_string());
+        .map_or_else(|| error.to_string(), llm_error_human_message);
     sanitize_error_for_display(&message)
 }
 
@@ -61,9 +60,10 @@ fn llm_error_human_message(error: &LLMError) -> String {
     let message = match error {
         // RateLimit keeps no formatted `message` field, so it always uses the
         // metadata body (parsed) or the Display fallback.
-        LLMError::RateLimit { .. } => raw
-            .map(vtcode_core::llm::providers::error_handling::extract_human_error_message)
-            .unwrap_or_else(|| error.to_string()),
+        LLMError::RateLimit { .. } => raw.map_or_else(
+            || error.to_string(),
+            vtcode_core::llm::providers::error_handling::extract_human_error_message,
+        ),
         // Other variants keep a formatted `message`; prefer the parsed body
         // only when it differs from the raw text.
         LLMError::Authentication { message, .. }
@@ -72,7 +72,7 @@ fn llm_error_human_message(error: &LLMError) -> String {
         | LLMError::Provider { message, .. } => match raw {
             Some(raw) => {
                 let human = vtcode_core::llm::providers::error_handling::extract_human_error_message(raw);
-                if human != raw { human } else { message.clone() }
+                if human == raw { message.clone() } else { human }
             }
             None => message.clone(),
         },

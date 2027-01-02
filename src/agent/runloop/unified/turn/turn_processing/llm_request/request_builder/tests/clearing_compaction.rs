@@ -59,7 +59,7 @@ async fn interactive_cli_reuses_overlapping_inspections_then_applies_authorized_
     backing.set_provider(Box::new(ScriptedProvider(calls.clone())));
     let mut history = vec![uni::Message::user("Update the document".into())];
     let outcome =
-        crate::agent::runloop::unified::turn::turn_loop::run_turn_loop(&mut history, backing.turn_loop_context())
+        crate::agent::runloop::unified::turn::turn_loop::run_turn_loop(backing.turn_context_with(&mut history))
             .await
             .unwrap();
     assert!(matches!(
@@ -124,7 +124,7 @@ async fn session_232419_read_evidence_survives_request_clearing() {
         cfg.agent.harness.tool_result_clearing.trigger_tokens = Some(40_000);
         backing.set_vt_cfg_for_test(cfg);
         let mut history = {
-            let mut ctx = backing.turn_processing_context();
+            let mut ctx = backing.turn_context();
             ctx.working_history.push(uni::Message::user("Earlier inspection".into()));
             let mut old = uni::Message::assistant(String::new());
             old.tool_calls = Some(vec![uni::ToolCall::function(
@@ -207,7 +207,7 @@ async fn session_232419_read_evidence_survives_request_clearing() {
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         backing.set_provider(Box::new(EvidencePatchProvider(calls.clone())));
         let outcome =
-            crate::agent::runloop::unified::turn::turn_loop::run_turn_loop(&mut history, backing.turn_loop_context())
+            crate::agent::runloop::unified::turn::turn_loop::run_turn_loop(backing.turn_context_with(&mut history))
                 .await
                 .unwrap();
         assert!(matches!(
@@ -241,7 +241,7 @@ async fn local_clearing_uses_session_budget_and_preserves_recent_batch() {
         cfg.agent.harness.tool_result_clearing.enabled = enabled;
         cfg.agent.harness.tool_result_clearing.keep_recent_tool_batches = recent_batches;
         backing.set_vt_cfg_for_test(cfg);
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("Inspect evidence".into()));
         for (batch, count) in [1, 4, 3].into_iter().enumerate() {
             let mut assistant = uni::Message::assistant("Inspect batch".into());
@@ -304,7 +304,7 @@ async fn native_clearing_trigger_scales_with_the_session_budget() {
         cfg.agent.harness.auto_compaction_enabled = false;
         cfg.agent.harness.tool_result_clearing.trigger_tokens = configured;
         backing.set_vt_cfg_for_test(cfg);
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut snapshot = capture_turn_request_snapshot(&mut ctx, "claude-sonnet-5", false);
         snapshot.provider_name = "anthropic".to_string();
         snapshot.capabilities.context_edits = true;
@@ -331,10 +331,9 @@ async fn anthropic_request_build_combines_clearing_and_compaction_when_enabled()
     cfg.agent.harness.tool_result_clearing.keep_tool_uses = 5;
     cfg.agent.harness.tool_result_clearing.clear_at_least_tokens = 40_000;
     cfg.provider.anthropic.memory.enabled = true;
-    let cfg = Box::leak(Box::new(cfg));
 
-    let mut ctx = backing.turn_processing_context();
-    ctx.vt_cfg = Some(cfg);
+    let mut ctx = backing.turn_context();
+    *ctx.vt_cfg = Some(cfg.clone());
     let mut snapshot = capture_turn_request_snapshot(&mut ctx, "claude-sonnet-5", false);
     snapshot.provider_name = "anthropic".to_string();
     snapshot.capabilities.context_edits = true;
@@ -367,7 +366,7 @@ async fn anthropic_request_build_combines_clearing_and_compaction_when_enabled()
     // `tool_result_clearing` defaults to enabled; disable it here so this
     // scenario exercises the "compaction only" path (clearing off).
     compaction_only_cfg.agent.harness.tool_result_clearing.enabled = false;
-    ctx.vt_cfg = Some(Box::leak(Box::new(compaction_only_cfg)));
+    *ctx.vt_cfg = Some(compaction_only_cfg);
     let built = build_turn_request(&mut ctx, 1, "claude-sonnet-5", &snapshot, Some(320), None, false)
         .await
         .expect("compaction-only anthropic request should build");
@@ -388,7 +387,7 @@ async fn anthropic_request_build_combines_clearing_and_compaction_when_enabled()
     // `tool_result_clearing` defaults to enabled; disable it here so the
     // "no context management payload" (fully disabled) path is exercised.
     disabled_cfg.agent.harness.tool_result_clearing.enabled = false;
-    ctx.vt_cfg = Some(Box::leak(Box::new(disabled_cfg)));
+    *ctx.vt_cfg = Some(disabled_cfg);
     let built = build_turn_request(&mut ctx, 1, "claude-sonnet-5", &snapshot, Some(320), None, false)
         .await
         .expect("disabled anthropic request should build");
@@ -400,10 +399,9 @@ async fn openai_request_build_keeps_existing_compaction_payload() {
     let mut cfg = VTCodeConfig::default();
     cfg.agent.harness.auto_compaction_enabled = true;
     cfg.agent.harness.auto_compaction_threshold_tokens = Some(512);
-    let cfg = Box::leak(Box::new(cfg));
 
-    let mut ctx = backing.turn_processing_context();
-    ctx.vt_cfg = Some(cfg);
+    let mut ctx = backing.turn_context();
+    *ctx.vt_cfg = Some(cfg.clone());
     let mut snapshot = capture_turn_request_snapshot(&mut ctx, "gpt-5", false);
     snapshot.capabilities.responses_compaction = true;
 

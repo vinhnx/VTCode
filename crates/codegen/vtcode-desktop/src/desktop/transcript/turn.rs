@@ -442,21 +442,23 @@ impl Transcript {
             .items
             .iter()
             .find(|item| item.turn_group_head && item.turn_id.as_deref() == Some(turn_id))
-            .map(|item| item.turn_group_expanded)
-            .unwrap_or_else(|| {
-                // Interleaved assistant prose stays visible: a turn that
-                // narrates between tool groups does not collapse its work.
-                self.items.iter().any(|item| {
-                    item.turn_id.as_deref() == Some(turn_id)
-                        && ((expand_for_prose && item.is_assistant() && item.id != final_id)
-                            || (item.is_tool()
-                                && if item.activity_grouped {
-                                    item.activity_expanded
-                                } else {
-                                    item.expanded
-                                }))
-                })
-            });
+            .map_or_else(
+                || {
+                    // Interleaved assistant prose stays visible: a turn that
+                    // narrates between tool groups does not collapse its work.
+                    self.items.iter().any(|item| {
+                        item.turn_id.as_deref() == Some(turn_id)
+                            && ((expand_for_prose && item.is_assistant() && item.id != final_id)
+                                || (item.is_tool()
+                                    && if item.activity_grouped {
+                                        item.activity_expanded
+                                    } else {
+                                        item.expanded
+                                    }))
+                    })
+                },
+                |item| item.turn_group_expanded,
+            );
         let mut first = None;
         let mut end = final_index + 1;
         for (index, item) in self.items.iter_mut().enumerate() {

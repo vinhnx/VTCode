@@ -29,7 +29,7 @@ pub(super) fn spawn_late_stop_signal(
     });
 }
 
-pub(super) fn cancel_is_current(state: &ServerState, session_id: &str, turn_id: &str) -> bool {
+fn cancel_is_current(state: &ServerState, session_id: &str, turn_id: &str) -> bool {
     state.session_id.as_deref() == Some(session_id)
         && state.active_turn_id.as_deref() == Some(turn_id)
         && state.cancel_requested_turn.as_deref() == Some(turn_id)
@@ -137,12 +137,12 @@ pub(super) const CANCEL_ESCALATION: EscalationWaits = EscalationWaits {
 pub(super) const ESCALATION_KILL_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[cfg(test)]
-pub(super) fn escalation_waits_for(state: &ServerState) -> EscalationWaits {
+fn escalation_waits_for(state: &ServerState) -> EscalationWaits {
     state.escalation_waits.unwrap_or(CANCEL_ESCALATION)
 }
 
 #[cfg(not(test))]
-pub(super) fn escalation_waits_for(_state: &ServerState) -> EscalationWaits {
+fn escalation_waits_for(_state: &ServerState) -> EscalationWaits {
     CANCEL_ESCALATION
 }
 

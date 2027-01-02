@@ -7,8 +7,6 @@ use vtcode_exec_events::{
     ToolCallStatus, ToolInvocationItem, ToolOutputItem, TurnCompletedEvent, Usage,
 };
 
-mod normalized;
-
 #[test]
 fn test_response_builder_thread_lifecycle() {
     let mut builder = ResponseBuilder::new("gpt-5");

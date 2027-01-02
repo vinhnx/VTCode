@@ -196,7 +196,11 @@ fn direct_action_dispatch_bypasses_key_context_suppression(cx: &mut TestAppConte
                 .is_some_and(|message| message.contains("already assigned")),
             "cmd-b reaches the capture validator and is rejected as a duplicate"
         );
-        assert_eq!(view.read(cx).pane_layout.sidebar_open, sidebar_open, "suppressed chord stays inert while capturing")
+        assert_eq!(
+            view.read(cx).pane_layout.sidebar_open,
+            sidebar_open,
+            "suppressed chord stays inert while capturing"
+        );
     });
 
     cx.update_window(window, |_, window, cx| window.dispatch_action(Box::new(super::super::ToggleSidebar), cx))
@@ -208,7 +212,7 @@ fn direct_action_dispatch_bypasses_key_context_suppression(cx: &mut TestAppConte
             view.read(cx).pane_layout.sidebar_open,
             sidebar_open,
             "direct dispatch reaches the root handler with DESKTOP/SETTINGS contexts removed"
-        )
+        );
     });
 }
 

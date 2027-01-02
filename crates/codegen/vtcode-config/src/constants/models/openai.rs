@@ -110,28 +110,28 @@ pub const GPT_5: &str = "gpt-5";
 pub const GPT_5_MINI: &str = "gpt-5-mini";
 pub const GPT_5_NANO: &str = "gpt-5-nano";
 pub const GPT_5_CODEX: &str = "gpt-5-codex";
-pub(crate) const GPT_5_1_CODEX: &str = "gpt-5.1-codex";
-pub(crate) const GPT_5_1_CODEX_MAX: &str = "gpt-5.1-codex-max";
-pub(crate) const GPT_5_1_CODEX_MINI: &str = "gpt-5.1-codex-mini";
-pub const GPT_5_2_CODEX: &str = "gpt-5.2-codex";
+const GPT_5_1_CODEX: &str = "gpt-5.1-codex";
+const GPT_5_1_CODEX_MAX: &str = "gpt-5.1-codex-max";
+const GPT_5_1_CODEX_MINI: &str = "gpt-5.1-codex-mini";
+const GPT_5_2_CODEX: &str = "gpt-5.2-codex";
 const CODEX_MINI_LATEST: &str = "codex-mini-latest";
 pub const O3: &str = "o3";
 pub const O4_MINI: &str = "o4-mini";
 
 // Oct 2026 deprecation batch (announced 2026-10-01 / 2026-10-14).
-pub(crate) const GPT_5_3_CODEX: &str = "gpt-5.3-codex";
-pub(crate) const GPT_5_4_NANO: &str = "gpt-5.4-nano";
-pub(crate) const GPT_4O: &str = "gpt-4o";
-pub(crate) const GPT_4O_MINI: &str = "gpt-4o-mini";
-pub(crate) const GPT_4_1: &str = "gpt-4.1";
-pub(crate) const GPT_4_1_MINI: &str = "gpt-4.1-mini";
+const GPT_5_3_CODEX: &str = "gpt-5.3-codex";
+const GPT_5_4_NANO: &str = "gpt-5.4-nano";
+const GPT_4O: &str = "gpt-4o";
+const GPT_4O_MINI: &str = "gpt-4o-mini";
+const GPT_4_1: &str = "gpt-4.1";
+const GPT_4_1_MINI: &str = "gpt-4.1-mini";
 
 /// Mapping of deprecated OpenAI model IDs to their recommended replacements.
 ///
 /// Mappings follow the official OpenAI deprecation table:
 /// <https://developers.openai.com/api/docs/deprecations>.
 /// Replacements are chosen from models currently in `SUPPORTED_MODELS`.
-pub const DEPRECATED_MODEL_REPLACEMENTS: &[(&str, &str, &str)] = &[
+const DEPRECATED_MODEL_REPLACEMENTS: &[(&str, &str, &str)] = &[
     // (deprecated_id, replacement_id, human-readable reason)
     // GPT-5 / o3 family — shut down Dec 11, 2026
     (GPT_5, "gpt-5.6-sol", "GPT-5 is deprecated; use GPT-5.6 Sol for frontier work"),

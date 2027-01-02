@@ -19,7 +19,7 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 use vtcode_core::exec::events::goal::GoalSnapshot;
 use vtcode_memory::{GoalStatus, GoalTracker};
-use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
+use vtcode_tui_runtime::utils::ansi::MessageStyle;
 use vtcode_ui::tui::app::{GoalTrackerRow, GoalTrackerTone, InlineHandle};
 
 /// How often the row is re-sampled; the elapsed label has 1s granularity.
@@ -37,18 +37,16 @@ pub(crate) fn spawn_goal_tracker_view(
     tokio::spawn(run_goal_tracker_view(tracker, token_total, handle, GOAL_TRACKER_TICK));
 }
 
-/// Show the outcome of a `/goal` command in the TUI, where the row and the
-/// goal panel already carry the status, and return the lines left to print.
-/// Other renderers get the status lines after the outcome.
+/// Show the outcome of a `/goal` command and return the lines left to print.
+/// The tracker row and the goal panel carry the status while there is a goal.
 pub(crate) fn present_goal_status(
     tracker: &GoalTracker,
     toggles_panel: bool,
     mut lines: Vec<(MessageStyle, String)>,
     status: Vec<(MessageStyle, String)>,
-    renderer: &AnsiRenderer,
     handle: &InlineHandle,
 ) -> Vec<(MessageStyle, String)> {
-    let row = goal_tracker_row(tracker).filter(|_| renderer.supports_inline_ui());
+    let row = goal_tracker_row(tracker);
     if row.is_none() {
         lines.extend(status);
         return lines;
@@ -96,7 +94,7 @@ async fn run_goal_tracker_view(
 /// objective, or once the goal is achieved. An achieved goal leaves the composer
 /// by itself; the tracker, the event log, and the transcript keep it.
 #[must_use]
-pub(crate) fn goal_tracker_row(tracker: &GoalTracker) -> Option<GoalTrackerRow> {
+fn goal_tracker_row(tracker: &GoalTracker) -> Option<GoalTrackerRow> {
     let status = tracker.status()?;
     let snapshot = tracker
         .goal_snapshot()

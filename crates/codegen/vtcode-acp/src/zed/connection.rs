@@ -50,11 +50,6 @@ impl ConnectionHandle {
         Arc::new(Self { cx })
     }
 
-    /// Borrow the underlying SACP `cx` (escape hatch for advanced uses).
-    pub fn cx(&self) -> &AgentCx {
-        &self.cx
-    }
-
     /// Send a `session/update` notification.
     ///
     /// Notifications do not block the dispatch loop, so this is safe in

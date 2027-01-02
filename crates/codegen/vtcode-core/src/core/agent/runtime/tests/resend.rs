@@ -50,12 +50,12 @@ impl LLMProvider for DropsOnceProvider {
 /// Every text event of a cut-off attempt and its resend: item id, text, and
 /// whether the event completed the item.
 async fn events_of_a_resent_request(answer: &'static str) -> (Vec<TextEvent>, Vec<TextEvent>) {
-    let state = AgentSessionState::new("session".to_string(), 16, 128_000);
+    let state = AgentSessionState::new(16, 128_000);
     let mut runtime = AgentRuntime::new(state, None, None);
-    let mut provider: Box<dyn LLMProvider> = Box::new(DropsOnceProvider { dropped: false.into(), answer });
+    let provider: Box<dyn LLMProvider> = Box::new(DropsOnceProvider { dropped: false.into(), answer });
 
     let error = runtime
-        .run_turn_once(&mut provider, LLMRequest::default(), None)
+        .run_turn_once(provider.as_ref(), LLMRequest::default(), None)
         .await
         .err()
         .expect("the first attempt is cut off");
@@ -64,7 +64,7 @@ async fn events_of_a_resent_request(answer: &'static str) -> (Vec<TextEvent>, Ve
         "a cut-off stream is a transient failure: {error:#}"
     );
     runtime
-        .run_turn_once(&mut provider, LLMRequest::default(), None)
+        .run_turn_once(provider.as_ref(), LLMRequest::default(), None)
         .await
         .expect("the second attempt completes");
 

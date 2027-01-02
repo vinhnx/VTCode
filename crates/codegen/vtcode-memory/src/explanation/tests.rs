@@ -1,6 +1,10 @@
 use super::*;
 use vtcode_exec_events::*;
 
+fn render_html(model: &ExplanationModel, evidence: &[EvidencePage]) -> String {
+    render_html_with_workspace(model, evidence, None)
+}
+
 /// A settled-or-running tool output with no spool, previews, or child links.
 pub(super) fn tool_output(
     call_id: &str,

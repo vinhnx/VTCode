@@ -137,18 +137,7 @@ fn exec_command_without_read_target_breaks_navigation_streak() {
     let warning = detector.record_call(tools::READ_FILE, &read_args);
     assert!(warning.is_none(), "read after mutating exec_command must not hit navigation stop: {warning:?}");
 }
-#[test]
-fn reset_clears_window_and_cache_order_state() {
-    let mut detector = LoopDetector::with_max_repeated_calls(2);
-    let read = json!({"path": "src/main.rs"});
-    for _ in 0..4 {
-        let _ = detector.record_call(tools::READ_FILE, &read);
-    }
-    detector.reset();
-    assert_eq!(detector.norm_cache_order.len(), 0);
-    assert_eq!(detector.action_hash_window.len(), 0);
-    assert_eq!(detector.tool_counts.len(), 0);
-}
+
 #[test]
 fn test_checkpoint_324_pattern_detected() {
     // Simulates the exact failure from turn_324 checkpoint:

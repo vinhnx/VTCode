@@ -13,10 +13,9 @@ use vtcode_config::core::AnthropicConfig;
 use vtcode_config::types::ReasoningEffortLevel;
 
 use super::capabilities::{
-    adaptive_thinking_always_on, allowed_efforts_for_model, claude_thinking_profile, default_max_tokens_for_model,
-    effort_allowed_for_model, effort_is_at_most_high, matches_model, resolve_model_name, structured_output_models,
-    supports_effort, supports_manual_interleaved_beta, supports_manual_thinking_budget, supports_structured_output,
-    supports_task_budget,
+    adaptive_thinking_always_on, allowed_efforts_for_model, claude_thinking_profile, effort_allowed_for_model,
+    effort_is_at_most_high, matches_model, resolve_model_name, structured_output_models, supports_effort,
+    supports_structured_output, supports_task_budget,
 };
 
 pub fn validate_request(
@@ -49,7 +48,7 @@ pub fn validate_request(
     if let Some(ref schema) = request.output_format
         && supports_structured_output(&request.model, default_model)
     {
-        validate_anthropic_schema(schema, provider_name)?;
+        validate_anthropic_schema(schema)?;
     }
 
     if let Some(ref effort) = request.effort {
@@ -105,9 +104,7 @@ pub fn validate_request(
         return Err(LLMError::InvalidRequest { message: formatted_error, metadata: None });
     }
 
-    if matches!(effective_thinking_mode, EffectiveThinkingMode::ManualBudget(_))
-        && !supports_manual_thinking_budget(resolved_model, default_model)
-    {
+    if matches!(effective_thinking_mode, EffectiveThinkingMode::ManualBudget(_)) {
         let formatted_error = error_display::format_llm_error(
             provider_name,
             &format!(
@@ -117,9 +114,7 @@ pub fn validate_request(
         return Err(LLMError::InvalidRequest { message: formatted_error, metadata: None });
     }
 
-    if request.thinking_budget.is_some()
-        && claude_thinking_profile(resolved_model, default_model).is_some_and(|profile| !profile.supports_manual_budget)
-    {
+    if request.thinking_budget.is_some() && claude_thinking_profile(resolved_model, default_model).is_some() {
         let formatted_error = error_display::format_llm_error(
             provider_name,
             &format!(
@@ -204,7 +199,7 @@ fn resolve_effective_thinking_mode(
         }
     }
 
-    let Some(profile) = claude_thinking_profile(resolved_model, default_model) else {
+    if claude_thinking_profile(resolved_model, default_model).is_none() {
         if let Some(budget) = request.thinking_budget {
             return EffectiveThinkingMode::ManualBudget(budget);
         }
@@ -215,19 +210,13 @@ fn resolve_effective_thinking_mode(
             return EffectiveThinkingMode::Adaptive;
         }
         return EffectiveThinkingMode::Disabled;
-    };
+    }
 
     if !anthropic_config.extended_thinking_enabled {
         return EffectiveThinkingMode::Disabled;
     }
 
-    if profile.supports_manual_budget
-        && let Some(budget) = request.thinking_budget
-    {
-        EffectiveThinkingMode::ManualBudget(budget)
-    } else {
-        EffectiveThinkingMode::Adaptive
-    }
+    EffectiveThinkingMode::Adaptive
 }
 
 fn effective_manual_thinking_budget_override(request: &LLMRequest) -> Option<u32> {
@@ -370,26 +359,10 @@ fn validate_reasoning_constraints(
         return Err(LLMError::InvalidRequest { message: formatted_error, metadata: None });
     }
 
-    if let EffectiveThinkingMode::ManualBudget(budget) =
-        resolve_effective_thinking_mode(request, default_model, anthropic_config)
-    {
-        // Manual budgets imply thinking, so this matches what the builder sends.
-        let max_tokens = request
-            .max_tokens
-            .unwrap_or_else(|| default_max_tokens_for_model(&request.model, default_model, true));
-        if supports_manual_thinking_budget(&request.model, default_model)
-            && budget >= max_tokens
-            && !supports_manual_interleaved_beta(&request.model, default_model)
-        {
-            let formatted_error = error_display::format_llm_error(
-                "Anthropic",
-                &format!(
-                    "The value of max_tokens ({max_tokens}) must be strictly greater than budget_tokens ({budget}) when extended thinking is enabled without interleaved-thinking support."
-                ),
-            );
-            return Err(LLMError::InvalidRequest { message: formatted_error, metadata: None });
-        }
-
+    if matches!(
+        resolve_effective_thinking_mode(request, default_model, anthropic_config),
+        EffectiveThinkingMode::ManualBudget(_)
+    ) {
         if request.temperature.is_some() || request.top_k.is_some() {
             let formatted_error = error_display::format_llm_error(
                 "Anthropic",
@@ -422,7 +395,7 @@ fn validate_reasoning_constraints(
     Ok(())
 }
 
-pub fn validate_anthropic_schema(schema: &serde_json::Value, _provider_name: &str) -> Result<(), LLMError> {
+pub fn validate_anthropic_schema(schema: &serde_json::Value) -> Result<(), LLMError> {
     use serde_json::Value;
 
     match schema {

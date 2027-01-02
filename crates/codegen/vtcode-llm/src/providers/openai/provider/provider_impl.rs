@@ -12,6 +12,30 @@ use serde_json::Value;
 use vtcode_commons::provider::Provider;
 use vtcode_config::constants::models;
 
+impl OpenAIProvider {
+    /// Records what a finished stream says about the prompt cache and about
+    /// how long its persisted reasoning stays valid.
+    fn completion_recorder(
+        &self,
+        request: &provider::LLMRequest,
+    ) -> impl Fn(&provider::LLMResponse) + Send + Sync + 'static + use<> {
+        let tracker = self.cache_comparison_tracker(request);
+        let deadline_slot = self.persistent_deadline.clone();
+        move |response| {
+            let deadline = response
+                .reasoning_details
+                .as_deref()
+                .and_then(provider::PersistentDeadline::from_reasoning_details);
+            if deadline.is_some() {
+                *deadline_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = deadline;
+            }
+            if let Some(tracker) = &tracker {
+                tracker.record_completion(response);
+            }
+        }
+    }
+}
+
 #[async_trait]
 impl provider::LLMProvider for OpenAIProvider {
     fn supports_decisions(&self) -> bool {
@@ -171,23 +195,13 @@ impl provider::LLMProvider for OpenAIProvider {
     }
 
     async fn stream(&self, request: provider::LLMRequest) -> Result<provider::LLMStream, provider::LLMError> {
-        let tracker = self.cache_comparison_tracker(&request);
-        let deadline_slot = self.persistent_deadline.clone();
+        let record = self.completion_recorder(&request);
         let stream = self.stream_request(request).await?;
         // Pass-through tap: recording must not alter the stream's item or
         // error sequence for callers.
         Ok(Box::pin(stream.inspect(move |item| {
             if let Ok(provider::LLMStreamEvent::Completed { response }) = item {
-                if let Some(deadline) = response
-                    .reasoning_details
-                    .as_deref()
-                    .and_then(provider::PersistentDeadline::from_reasoning_details)
-                {
-                    *deadline_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(deadline);
-                }
-                if let Some(tracker) = &tracker {
-                    tracker.record_completion(response);
-                }
+                record(response);
             }
         })))
     }
@@ -196,21 +210,11 @@ impl provider::LLMProvider for OpenAIProvider {
         &self,
         request: provider::LLMRequest,
     ) -> Result<LLMNormalizedStream, provider::LLMError> {
-        let tracker = self.cache_comparison_tracker(&request);
-        let deadline_slot = self.persistent_deadline.clone();
+        let record = self.completion_recorder(&request);
         let stream = self.stream_normalized_request(request).await?;
         Ok(Box::pin(stream.inspect(move |item| {
             if let Ok(provider::NormalizedStreamEvent::Done { response }) = item {
-                if let Some(deadline) = response
-                    .reasoning_details
-                    .as_deref()
-                    .and_then(provider::PersistentDeadline::from_reasoning_details)
-                {
-                    *deadline_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(deadline);
-                }
-                if let Some(tracker) = &tracker {
-                    tracker.record_completion(response);
-                }
+                record(response);
             }
         })))
     }
@@ -278,53 +282,6 @@ impl provider::LLMProvider for OpenAIProvider {
         }
         let openai_response: Value = crate::providers::common::parse_json_response_typed(response, "OpenAI").await?;
         super::super::native::parse_response_native(openai_response, model)
-    }
-
-    async fn stream_native(&self, request: provider::LLMRequest) -> Result<provider::NativeStream, provider::LLMError> {
-        // Same discipline as `generate_native`: no WebSocket, harmony, chat
-        // fallback, flex retry, or model fallback. Native turns run
-        // Responses SSE on any model that declares this route, and any failure surfaces
-        // for the run loop to decide on.
-        let mut request = request;
-        crate::providers::common::ensure_model(&mut request, &self.model);
-        let model = request.model.clone();
-        if !vtcode_computer_use::gate::native_route_supported(Provider::OpenAI, super::super::computer_use::PROTOCOL) {
-            return Err(provider::LLMError::Provider {
-                message: "Computer use is unavailable on this provider route".to_string(),
-                metadata: None,
-            });
-        }
-        let mut openai_request = self.convert_to_openai_responses_format(&request)?;
-        super::super::native::declare(&mut openai_request);
-        openai_request["stream"] = Value::Bool(true);
-        let url = &self.responses_url[..];
-        let client_request_id = Self::new_client_request_id();
-        let response = self
-            .send_authorized(|auth| {
-                headers::apply_turn_metadata(
-                    headers::apply_client_request_id(
-                        headers::apply_responses_beta(self.authorize_with_api_key(self.http_client.post(url), auth)),
-                        &client_request_id,
-                    ),
-                    request.metadata.as_ref(),
-                )
-                .json(&openai_request)
-            })
-            .await?;
-        if !response.status().is_success() {
-            let status = response.status();
-            let headers = response.headers().clone();
-            let error_text = crate::providers::common::read_provider_error_body(response).await;
-            if is_rate_limit_error(status.as_u16(), &error_text) {
-                return Err(parse_api_error("OpenAI", status, &headers, &error_text));
-            }
-            let formatted_error = error_display::format_llm_error(
-                "OpenAI",
-                &format_openai_error(status, &error_text, &headers, "Responses API error", Some(&client_request_id)),
-            );
-            return Err(provider::LLMError::Provider { message: formatted_error, metadata: None });
-        }
-        Ok(super::super::native_stream::create_native_stream(response, model))
     }
 
     async fn generate_auxiliary(
@@ -405,7 +362,7 @@ impl provider::LLMProvider for OpenAIProvider {
         if self.provider_key_override.is_some() {
             return vec![self.model.to_string()];
         }
-        models::openai::SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect()
+        models::openai::SUPPORTED_MODELS.iter().map(|item| item.to_string()).collect()
     }
 
     fn validate_request(&self, request: &provider::LLMRequest) -> Result<(), provider::LLMError> {

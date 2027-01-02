@@ -91,12 +91,11 @@ impl<W: Write> FrameWriter<W> {
 impl<W: Write> Write for FrameWriter<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let mut output = self.output();
-        match output.frame.as_mut() {
-            Some(frame) => frame.write(bytes),
-            None => {
-                output.last.clear();
-                output.inner.write(bytes)
-            }
+        if let Some(frame) = output.frame.as_mut() {
+            frame.write(bytes)
+        } else {
+            output.last.clear();
+            output.inner.write(bytes)
         }
     }
 

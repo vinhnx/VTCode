@@ -135,7 +135,7 @@ pub(crate) async fn compact_history_native_inline(
             // generic local bound here could turn it into an ordinary text/system
             // message and invalidate the provider's continuation contract.
             return Ok((
-                build_provider_compacted_history(history, detail, &effective_config, true, tail_target),
+                build_provider_compacted_history(history, detail, &effective_config, tail_target),
                 CompactionMode::Provider,
             ));
         }
@@ -145,7 +145,7 @@ pub(crate) async fn compact_history_native_inline(
         // so it receives the local context bound and is not mislabeled as a
         // provider-native replay window.
         let compacted = bound_compacted_history_to_context(
-            build_summary_compacted_history(history, summary, &effective_config, true, tail_target),
+            build_summary_compacted_history(history, summary, &effective_config, tail_target),
             provider,
             model,
             context_budget,

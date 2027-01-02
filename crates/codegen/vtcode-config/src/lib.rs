@@ -84,7 +84,6 @@ pub use acp::{
     AcpAuthMethod, AgentClientProtocolConfig, AgentClientProtocolTransport, AgentClientProtocolZedConfig,
     AgentClientProtocolZedToolsConfig, AgentClientProtocolZedWorkspaceTrustMode, WorkspaceTrustLevel,
 };
-pub use api_keys::ApiKeySources;
 pub use computer_use::ComputerUseConfig;
 pub use consent::{
     BUNDLED_SKILLS_SETTING_PATH, CONSENT_ALLOW_DESCRIPTION, CONSENT_ALLOW_LABEL, CONSENT_BODY_REVERSIBLE,
@@ -112,8 +111,7 @@ pub use core::{
 pub use debug::{DebugConfig, TraceLevel};
 pub use defaults::{
     ConfigDefaultsProvider, SyntaxHighlightingDefaults, WorkspacePathsDefaults, current_config_defaults,
-    get_config_dir, get_data_dir, install_config_defaults_provider, reset_to_default_config_defaults,
-    with_config_defaults,
+    get_config_dir, install_config_defaults_provider, with_config_defaults,
 };
 pub use hooks::{
     HookCommandConfig, HookCommandKind, HookGroupConfig, HooksConfig, LifecycleHooksConfig, WorkspaceHookCommand,
@@ -125,18 +123,14 @@ pub use loader::layers::{
 };
 pub use loader::{
     ConfigBuilder, ConfigManager, FeaturesConfig, SimpleConfigWatcher, SyntaxHighlightingConfig, VTCodeConfig,
-    WorkspaceConfig, explicit_config_path, fingerprint_str, fingerprint_toml_value, merge_toml_values,
-    merge_toml_values_with_origins, set_explicit_config_path,
+    WorkspaceConfig, explicit_config_path, fingerprint_str, merge_toml_values, set_explicit_config_path,
 };
 pub use mcp::{
     McpAllowListConfig, McpAllowListRules, McpClientConfig, McpHttpServerConfig, McpLifecycleConfig, McpProviderConfig,
     McpStdioServerConfig, McpTransportConfig, McpUiConfig, McpUiMode,
 };
-pub use models::{MiMoAuthMethod, ModelId, OpenRouterMetadata};
-pub use optimization::{
-    AgentExecutionConfig, AsyncPipelineConfig, CommandCacheConfig, FileReadCacheConfig, LLMClientConfig,
-    MemoryPoolConfig, OptimizationConfig, ProfilingConfig, ToolRegistryConfig,
-};
+pub use models::{MiMoAuthMethod, ModelId};
+pub use optimization::{AgentExecutionConfig, FileReadCacheConfig, OptimizationConfig};
 pub use output_styles::{OutputStyle, OutputStyleConfig, OutputStyleManager};
 pub use root::{
     AskQuestionsConfig, ChatConfig, LayoutModeOverride, NotificationBackend, NotificationDeliveryMode, PtyConfig,
@@ -155,17 +149,15 @@ pub use subagents::{
 pub use telemetry::TelemetryConfig;
 pub use terminal_title::effective_title_items;
 pub use terminal_title::{DEFAULT_TERMINAL_TITLE_ITEMS, TerminalTitleConfig};
-pub use timeouts::{TimeoutsConfig, resolve_timeout};
+pub use timeouts::TimeoutsConfig;
 pub use types::{
-    ReasoningEffortLevel, ResolvedShellPromptProfile, ShellProfilePlatform, ShellPromptProfile, SystemPromptMode,
-    ToolDocumentationMode, UiSurfacePreference, VerbosityLevel,
+    ReasoningEffortLevel, ResolvedShellPromptProfile, ShellPromptProfile, SystemPromptMode, ToolDocumentationMode,
+    UiSurfacePreference, VerbosityLevel,
 };
 pub use vtcode_commons::http::PostQuantumTlsPolicy;
 pub use vtcode_commons::ui_protocol::{CommunicationStyle, DiffPreviewMode, ThinkingBlockState};
 pub use webmcp::{RemoteMcpConfig, WebmcpConfig};
-pub use workspace_env::{
-    read_workspace_env_value, remove_workspace_env_value, workspace_env_path, write_workspace_env_value,
-};
+pub use workspace_env::{read_workspace_env_value, remove_workspace_env_value, workspace_env_path};
 
 // Re-export auth module types
 pub use auth::{

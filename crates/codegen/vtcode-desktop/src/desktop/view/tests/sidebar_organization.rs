@@ -263,7 +263,7 @@ fn a_scope_chip_can_be_cleared_after_the_workspace_closes(cx: &mut TestAppContex
         view.preferences.sidebar_organization.current_workspace_only = true;
     });
     cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(super::super::SidebarFilterCurrentWorkspace), cx)
+        window.dispatch_action(Box::new(super::super::SidebarFilterCurrentWorkspace), cx);
     })
     .unwrap();
     cx.run_until_parked();
@@ -275,7 +275,7 @@ fn a_scope_chip_can_be_cleared_after_the_workspace_closes(cx: &mut TestAppContex
     });
     let before = cx.update(|cx| view.read(cx).preferences.sidebar_organization.current_workspace_only);
     cx.update_window(window, |_, window, cx| {
-        window.dispatch_action(Box::new(super::super::SidebarFilterCurrentWorkspace), cx)
+        window.dispatch_action(Box::new(super::super::SidebarFilterCurrentWorkspace), cx);
     })
     .unwrap();
     cx.run_until_parked();

@@ -1,11 +1,12 @@
 pub(super) use super::{
     AutoPermissionRuntimeContext, HitlDecision, PreToolHookPhaseResult, SessionStats, ToolPermissionFlow,
     ToolPermissionsContext, approval_learning_target,
-    approval_persistence::shell_command_has_persisted_approval_prefix, approval_policy_rejects_prompt,
-    ensure_tool_permission_with_call_id, exact_shell_approval_target, finalize_permission_decision,
-    persist_segment_approval_cache_keys, persist_shell_approval_prefix_rule, persisted_approval_hit_key,
-    persisted_segment_approval_hit_key, persistent_approval_target, tool_display_labels,
+    approval_persistence::shell_command_has_persisted_approval_prefix, ensure_tool_permission_with_call_id,
+    exact_shell_approval_target, finalize_permission_decision, persist_segment_approval_cache_keys,
+    persist_shell_approval_prefix_rule, persisted_approval_hit_key, persisted_segment_approval_hit_key,
+    persistent_approval_target, run_pre_tool_hooks, tool_display_labels,
 };
+pub(super) use crate::agent::runloop::unified::approval_prompts::ApprovalPrompts;
 pub(super) use anyhow::Result;
 pub(super) use async_trait::async_trait;
 pub(super) use serde_json::{Value, json};
@@ -25,8 +26,6 @@ pub(super) use vtcode_core::config::types::{ModelSelectionSource, ReasoningEffor
 pub(super) use vtcode_core::core::agent::snapshots::{
     DEFAULT_CHECKPOINTS_ENABLED, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_SNAPSHOTS,
 };
-pub(super) use vtcode_core::exec_policy::{AskForApproval, RejectConfig};
-pub(super) use vtcode_core::hooks::LifecycleHookEngine;
 pub(super) use vtcode_core::llm::provider as uni;
 pub(super) use vtcode_core::tool_policy::ToolPolicy;
 pub(super) use vtcode_core::tools::registry::ToolRegistry;
@@ -36,24 +35,12 @@ pub(super) use vtcode_ui::tui::app::{InlineHandle, InlineSession};
 
 pub(super) use crate::agent::runloop::unified::state::CtrlCState;
 
-pub(super) fn ensure_tool_permission<'a, S: UiSession + ?Sized>(
+fn ensure_tool_permission<'a, S: UiSession + ?Sized>(
     ctx: ToolPermissionsContext<'a, S>,
     tool_name: &'a str,
     tool_args: Option<&'a Value>,
 ) -> impl Future<Output = Result<ToolPermissionFlow>> + 'a {
-    ensure_tool_permission_with_call_id(ctx, tool_name, tool_args, None, None)
-}
-
-/// Entry that forwards a precomputed PreToolUse hook phase into the
-/// permission flow, mirroring the pipeline/validate/copilot callers.
-pub(super) fn ensure_tool_permission_forwarded<'a, S: UiSession + ?Sized>(
-    ctx: ToolPermissionsContext<'a, S>,
-    tool_name: &'a str,
-    tool_args: Option<&'a Value>,
-    tool_call_id: Option<&'a str>,
-    hook_phase: Option<PreToolHookPhaseResult>,
-) -> impl Future<Output = Result<ToolPermissionFlow>> + 'a {
-    ensure_tool_permission_with_call_id(ctx, tool_name, tool_args, tool_call_id, hook_phase)
+    ensure_tool_permission_with_call_id(ctx, tool_name, tool_args, None, false)
 }
 
 fn create_headless_session() -> InlineSession {
@@ -89,13 +76,12 @@ struct PermissionsContextBuilder<'a, S: UiSession + ?Sized> {
     session: &'a mut S,
     ctrl_c_state: &'a Arc<CtrlCState>,
     ctrl_c_notify: &'a Arc<Notify>,
-    hooks: Option<&'a LifecycleHookEngine>,
     tool_permission_cache: Option<&'a Arc<RwLock<ToolPermissionCache>>>,
     permissions_config: Option<&'a PermissionsConfig>,
     active_agent_permissions: Option<&'a AgentPermissionsConfig>,
     auto_permission_runtime: Option<AutoPermissionRuntimeContext<'a>>,
     session_stats: Option<&'a mut SessionStats>,
-    approval_policy: AskForApproval,
+    approval_prompts: ApprovalPrompts,
     skip_confirmations: bool,
     safety_approval_justification: Option<String>,
 }
@@ -116,21 +102,15 @@ impl<'a, S: UiSession + ?Sized> PermissionsContextBuilder<'a, S> {
             session,
             ctrl_c_state,
             ctrl_c_notify,
-            hooks: None,
             tool_permission_cache: None,
             permissions_config: None,
             active_agent_permissions: None,
             auto_permission_runtime: None,
             session_stats: None,
-            approval_policy: AskForApproval::OnRequest,
+            approval_prompts: ApprovalPrompts::Ask,
             skip_confirmations: false,
             safety_approval_justification: None,
         }
-    }
-
-    fn with_hooks(mut self, hooks: &'a LifecycleHookEngine) -> Self {
-        self.hooks = Some(hooks);
-        self
     }
 
     fn with_tool_permission_cache(mut self, cache: &'a Arc<RwLock<ToolPermissionCache>>) -> Self {
@@ -158,8 +138,8 @@ impl<'a, S: UiSession + ?Sized> PermissionsContextBuilder<'a, S> {
         self
     }
 
-    fn with_approval_policy(mut self, policy: AskForApproval) -> Self {
-        self.approval_policy = policy;
+    fn with_approval_prompts(mut self, policy: ApprovalPrompts) -> Self {
+        self.approval_prompts = policy;
         self
     }
 
@@ -183,14 +163,12 @@ impl<'a, S: UiSession + ?Sized> PermissionsContextBuilder<'a, S> {
             default_placeholder: None,
             ctrl_c_state: self.ctrl_c_state,
             ctrl_c_notify: self.ctrl_c_notify,
-            hooks: self.hooks,
-            justification: None,
+            hooks: None,
             approval_recorder: None,
-            decision_ledger: None,
             tool_permission_cache: self.tool_permission_cache,
             permissions_state: None,
             active_agent_permissions: self.active_agent_permissions,
-            approval_policy: self.approval_policy,
+            approval_prompts: self.approval_prompts,
             skip_confirmations: self.skip_confirmations,
             permissions_config: self.permissions_config,
             auto_permission_runtime: self.auto_permission_runtime,
@@ -239,15 +217,6 @@ fn drain_appended_lines(
     lines
 }
 
-fn reject_all_approvals() -> AskForApproval {
-    AskForApproval::Reject(RejectConfig {
-        sandbox_approval: true,
-        rules: true,
-        request_permissions: true,
-        mcp_elicitations: true,
-    })
-}
-
 fn runtime_config() -> CoreAgentConfig {
     CoreAgentConfig {
         model: vtcode_core::config::constants::models::google::GEMINI_3_FLASH_PREVIEW.to_string(),
@@ -287,15 +256,8 @@ impl uni::LLMProvider for StaticProvider {
         Ok(uni::LLMResponse {
             content: Some(response),
             model: "test-model".to_string(),
-            tool_calls: None,
-            usage: None,
             finish_reason: uni::FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: Vec::new(),
-            compaction: None,
+            ..Default::default()
         })
     }
 

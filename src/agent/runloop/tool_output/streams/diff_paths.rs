@@ -56,7 +56,7 @@ pub(crate) fn parse_omitted_line_count(text: &str) -> Option<u64> {
         .trim_start_matches('.')
         .trim_start_matches(' ')
         .trim_start_matches('+');
-    let digits: String = before.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let digits: String = before.chars().take_while(char::is_ascii_digit).collect();
     digits.parse().ok()
 }
 

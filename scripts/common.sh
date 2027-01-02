@@ -242,7 +242,7 @@ run_markdown_lint_gate() {
 run_bash_runner_feature_matrix() {
 	local features
 	local failed=0
-	for features in "" std-process pure-rust portable-pty std-process,dry-run,serde-errors,exec-events; do
+	for features in "" portable-pty; do
 		print_status "Clippy vtcode-bash-runner --no-default-features --features '${features}'..."
 		if ! cargo clippy --locked -p vtcode-bash-runner --all-targets --no-default-features \
 			--features "${features}" -- -D warnings; then

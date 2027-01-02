@@ -110,17 +110,7 @@ fn test_convert_to_anthropic_format_includes_native_memory_tool() {
         messages: vec![Message::user("remember my preferred test runner".to_string())].into(),
         tools: Some(Arc::new(vec![ToolDefinition {
             tool_type: "memory_20250818".to_string(),
-            function: None,
-            allowed_callers: None,
-            input_examples: None,
-            web_search: None,
-            hosted_tool_config: None,
-            shell: None,
-            grammar: None,
-            strict: None,
-            defer_loading: None,
-            namespace: None,
-            advisor: None,
+            ..Default::default()
         }])),
         ..Default::default()
     };

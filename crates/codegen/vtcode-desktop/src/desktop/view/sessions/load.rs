@@ -49,13 +49,12 @@ impl DesktopView {
                 }
                 detach_task_slot(&mut view.session_load.session_load_task);
                 view.session_load.session_request = None;
-                match loaded {
-                    Ok((loaded, history)) => view.accept_loaded_session(loaded, history, cx),
-                    Err(_) => {
-                        view.fail_pending_navigation();
-                        view.status = rust_i18n::t!("app.session.load_failed").to_string();
-                        view.error = Some(rust_i18n::t!("app.session.invalid_load_result").to_string());
-                    }
+                if let Ok((loaded, history)) = loaded {
+                    view.accept_loaded_session(loaded, history, cx);
+                } else {
+                    view.fail_pending_navigation();
+                    view.status = rust_i18n::t!("app.session.load_failed").to_string();
+                    view.error = Some(rust_i18n::t!("app.session.invalid_load_result").to_string());
                 }
                 // An accepted load has cleared this.
                 view.abandon_opening(cx);
@@ -133,11 +132,7 @@ impl DesktopView {
                             view.session_load.history_page_error = None;
                         }
                     }
-                    Ok(_) => {
-                        view.session_load.history_page_error =
-                            Some(rust_i18n::t!("app.session.invalid_history_page").to_string());
-                    }
-                    Err(_) => {
+                    Ok(_) | Err(_) => {
                         view.session_load.history_page_error =
                             Some(rust_i18n::t!("app.session.invalid_history_page").to_string());
                     }

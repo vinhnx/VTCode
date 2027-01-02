@@ -23,19 +23,17 @@ pub(crate) fn parent_view_path(path: &str) -> Option<String> {
 
     if let Some(group_view) = path.strip_prefix(super::SETTINGS_GROUP_PREFIX) {
         let (group_id, nested_path) = group_view.split_once(':')?;
-        return Some(
-            parent_view_path(nested_path)
-                .map(|parent| format!("{}{group_id}:{parent}", super::SETTINGS_GROUP_PREFIX))
-                .unwrap_or_else(|| format!("{}{group_id}", super::SETTINGS_GROUP_PREFIX)),
-        );
+        return Some(parent_view_path(nested_path).map_or_else(
+            || format!("{}{group_id}", super::SETTINGS_GROUP_PREFIX),
+            |parent| format!("{}{group_id}:{parent}", super::SETTINGS_GROUP_PREFIX),
+        ));
     }
 
     if let Some(nested_path) = path.strip_prefix(super::SETTINGS_ADVANCED_NESTED_PREFIX) {
-        return Some(
-            parent_view_path(nested_path)
-                .map(|parent| format!("{}{parent}", super::SETTINGS_ADVANCED_NESTED_PREFIX))
-                .unwrap_or_else(|| super::SETTINGS_ADVANCED_VIEW_PATH.to_string()),
-        );
+        return Some(parent_view_path(nested_path).map_or_else(
+            || super::SETTINGS_ADVANCED_VIEW_PATH.to_string(),
+            |parent| format!("{}{parent}", super::SETTINGS_ADVANCED_NESTED_PREFIX),
+        ));
     }
 
     if path.starts_with("advanced.") {
@@ -187,51 +185,23 @@ fn format_path_tokens(tokens: &[PathToken]) -> String {
 }
 
 pub(super) fn get_node<'a>(root: &'a TomlValue, path: &str) -> Option<&'a TomlValue> {
-    let tokens = parse_path_tokens(path).ok()?;
-    let mut current = root;
-
-    for token in tokens {
-        match token {
-            PathToken::Key(key) => {
-                let TomlValue::Table(table) = current else {
-                    return None;
-                };
-                current = table.get(&key)?;
-            }
-            PathToken::Index(index) => {
-                let TomlValue::Array(entries) = current else {
-                    return None;
-                };
-                current = entries.get(index)?;
-            }
-        }
-    }
-
-    Some(current)
+    parse_path_tokens(path)
+        .ok()?
+        .into_iter()
+        .try_fold(root, |node, token| match token {
+            PathToken::Key(key) => node.as_table()?.get(&key),
+            PathToken::Index(index) => node.as_array()?.get(index),
+        })
 }
 
 pub(super) fn get_node_mut<'a>(root: &'a mut TomlValue, path: &str) -> Option<&'a mut TomlValue> {
-    let tokens = parse_path_tokens(path).ok()?;
-    let mut current = root;
-
-    for token in tokens {
-        match token {
-            PathToken::Key(key) => {
-                let TomlValue::Table(table) = current else {
-                    return None;
-                };
-                current = table.get_mut(&key)?;
-            }
-            PathToken::Index(index) => {
-                let TomlValue::Array(entries) = current else {
-                    return None;
-                };
-                current = entries.get_mut(index)?;
-            }
-        }
-    }
-
-    Some(current)
+    parse_path_tokens(path)
+        .ok()?
+        .into_iter()
+        .try_fold(root, |node, token| match token {
+            PathToken::Key(key) => node.as_table_mut()?.get_mut(&key),
+            PathToken::Index(index) => node.as_array_mut()?.get_mut(index),
+        })
 }
 
 pub(super) fn set_node(root: &mut TomlValue, path: &str, value: TomlValue) -> Result<()> {

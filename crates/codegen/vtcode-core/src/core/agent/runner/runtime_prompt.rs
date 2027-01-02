@@ -24,7 +24,7 @@ pub(super) struct RuntimePromptBundle {
     /// Byte offset where the runtime-owned tool sections begin. Fresh
     /// assembly only appends after this offset, so the alignment guard parses
     /// catalog metadata solely from the runtime-owned suffix.
-    pub(super) runtime_sections_boundary: usize,
+    runtime_sections_boundary: usize,
     /// Estimated token overhead of `request_tools`, computed once per
     /// snapshot (see [`crate::llm::usage_cost::estimate_tool_definition_tokens`]).
     pub(super) tool_def_tokens: u64,
@@ -112,7 +112,6 @@ impl AgentRunner {
         self.append_active_primary_agent_context(&mut system_prompt);
 
         let planning_active = self.tool_registry.is_planning_active();
-        let request_user_input_enabled = self.features().request_user_input_enabled(planning_active, false);
         let full_auto_active = self.tool_registry.current_full_auto_allowlist().await.is_some();
 
         append_runtime_mode_sections(
@@ -120,7 +119,7 @@ impl AgentRunner {
             RuntimePromptContract {
                 full_auto: full_auto_active,
                 planning_active,
-                request_user_input_enabled,
+                request_user_input_enabled: false,
             },
         );
         append_fresh_harness_limits_section(
@@ -153,12 +152,8 @@ impl AgentRunner {
 
         let tool_def_tokens = request_tools
             .as_deref()
-            .map(|tools| crate::llm::usage_cost::estimate_tool_definition_tokens(tools))
-            .unwrap_or(0);
+            .map_or(0, |tools| crate::llm::usage_cost::estimate_tool_definition_tokens(tools));
         let tool_count = request_tools.as_deref().map_or(0, Vec::len);
-        self.tool_registry
-            .metrics_collector()
-            .record_sdk_tool_definition_tokens(tool_def_tokens);
         debug!(tool_def_tokens, tool_count, "tool definition overhead");
 
         let instruction_digest = stable_system_prefix_hash(&system_prompt);
@@ -177,7 +172,7 @@ impl AgentRunner {
         let request_envelope = crate::core::agent::request_envelope::SessionRequestEnvelope::with_prefix_hash(
             format!("{}-catalog-{}-{}", self.session_id, tool_snapshot.version, tool_snapshot.epoch),
             system_prompt,
-            request_tools.as_deref().map_or_else(Vec::new, |tools| tools.clone()),
+            request_tools.as_deref().map_or_else(Vec::new, Clone::clone),
             instruction_digest,
             system_instruction_prefix_hash,
         );
@@ -234,12 +229,11 @@ impl AgentRunner {
             |runner| Box::pin((*runner).build_runtime_prompt_bundle(is_simple_task)),
             |runner, bundle| {
                 let planning_active = runner.tool_registry.is_planning_active();
-                let request_user_input_enabled = runner.features().request_user_input_enabled(planning_active, false);
                 prompt_alignment::validate_prompt_catalog_alignment(
                     bundle.request_envelope.system_prompt().as_ref(),
                     &bundle.tool_snapshot,
                     planning_active,
-                    request_user_input_enabled,
+                    false,
                     bundle.runtime_sections_boundary,
                 )
             },

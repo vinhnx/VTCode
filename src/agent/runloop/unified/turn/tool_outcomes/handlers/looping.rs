@@ -67,12 +67,7 @@ fn read_file_has_offset_arg(args: &Value) -> bool {
 }
 
 fn read_file_offset_value(args: &Value) -> Option<usize> {
-    first_arg_value_by_keys(args, OFFSET_KEYS).and_then(|value| {
-        value
-            .as_u64()
-            .and_then(|n| usize::try_from(n).ok())
-            .or_else(|| value.as_str().and_then(|s| s.parse::<usize>().ok()))
-    })
+    first_arg_value_by_keys(args, OFFSET_KEYS).and_then(vtcode_commons::serde_helpers::maybe_quoted_usize)
 }
 
 fn read_file_has_limit_arg(args: &Value) -> bool {
@@ -80,12 +75,7 @@ fn read_file_has_limit_arg(args: &Value) -> bool {
 }
 
 fn read_file_limit_value(args: &Value) -> Option<usize> {
-    first_arg_value_by_keys(args, LIMIT_KEYS).and_then(|value| {
-        value
-            .as_u64()
-            .and_then(|n| usize::try_from(n).ok())
-            .or_else(|| value.as_str().and_then(|s| s.parse::<usize>().ok()))
-    })
+    first_arg_value_by_keys(args, LIMIT_KEYS).and_then(vtcode_commons::serde_helpers::maybe_quoted_usize)
 }
 
 /// Read-only flag. `unified_file`/`read_file` honor `raw` (bypass LLM
@@ -316,8 +306,7 @@ pub(crate) fn low_signal_family_key(canonical_tool_name: &str, args: &Value) -> 
             let path = args
                 .get("path")
                 .and_then(Value::as_str)
-                .map(|value| compact_loop_key_part(value, 120))
-                .unwrap_or_else(|| ".".to_string());
+                .map_or_else(|| ".".to_string(), |value| compact_loop_key_part(value, 120));
             key.push_str("::");
             key.push_str(&path);
             Some(key)

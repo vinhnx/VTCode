@@ -172,26 +172,3 @@ fn head_tail_truncate_respects_budget_and_passthrough() {
         }
     });
 }
-
-#[test]
-fn wrap_text_words_lines_fit_and_preserve_content() {
-    let mut rng = SwarmRng::new(6);
-    let mut alphabet = Vec::with_capacity(ALPHABET.len());
-    let mut text = String::with_capacity(64);
-    for _ in 0..4096 {
-        rng.swarm_alphabet(&mut alphabet);
-        rng.gen_text(&alphabet, 24, &mut text);
-        let first = rng.range(0, 9);
-        let continuation = rng.range(0, 9);
-        let lines = wrap_text_words(&text, first, continuation);
-
-        for (index, line) in lines.iter().enumerate() {
-            let budget = if index == 0 { first } else { continuation }.max(1);
-            assert!(chars(line) <= budget, "text={text:?} widths={first}/{continuation} lines={lines:?}");
-            assert!(!line.trim().is_empty(), "blank line: text={text:?} lines={lines:?}");
-        }
-        // Wrapping only moves whitespace: the non-whitespace stream is intact.
-        let strip = |value: &str| value.chars().filter(|c| !c.is_whitespace()).collect::<String>();
-        assert_eq!(strip(&lines.concat()), strip(&text), "text={text:?} widths={first}/{continuation}");
-    }
-}

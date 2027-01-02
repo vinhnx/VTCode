@@ -630,13 +630,10 @@ fn failed_working_tree_refresh_keeps_the_last_successful_snapshot(cx: &mut TestA
         view.update(cx, |view, cx| {
             view.accept_workspace_review(
                 vtcode_desktop_protocol::WorkspaceReviewResult {
-                    include_untracked: false,
-                    scope: String::new(),
                     request_id: params["requestId"].as_str().unwrap().to_owned(),
                     workspace: "/workspace".into(),
                     captured_at: "first capture".into(),
                     patch: Some(patch.into()),
-                    truncated: false,
                     note: "Tracked changes against HEAD".into(),
                     ..Default::default()
                 },
@@ -756,7 +753,7 @@ fn effort_commit_dismisses_the_model_options_panel(cx: &mut TestAppContext) {
         });
         window.render_frame(cx);
         view.update(cx, |view, _| {
-            view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS)
+            view.session_load.session_request = Some(vtcode_desktop_protocol::method::CONFIG_OPTIONS);
         });
         window.render_frame(cx);
         view.update(cx, |view, cx| view.appearance_controls.effort_focus.focus(window, cx));

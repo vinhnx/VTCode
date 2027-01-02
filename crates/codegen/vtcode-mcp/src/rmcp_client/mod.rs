@@ -12,8 +12,8 @@ use rmcp::handler::client::ClientHandler;
 use rmcp::model::{
     CallToolRequestParams, CallToolResult, CancelledNotificationParam, ClientResult, CustomResult, ElicitRequestParams,
     ElicitationAction, InitializeRequestParams, ListRootsResult, LoggingLevel, LoggingMessageNotificationParam,
-    MetaObject, ProgressNotificationParam, ReadResourceRequestParams, ReadResourceResult, RequestMetaObject, Resource,
-    ResourceTemplate, ResourceUpdatedNotificationParam, Root, ServerNotification, ServerPeerInfo, ServerRequest, Tool,
+    ProgressNotificationParam, ReadResourceRequestParams, ReadResourceResult, Resource,
+    ResourceUpdatedNotificationParam, Root, ServerNotification, ServerPeerInfo, ServerRequest, Tool,
 };
 use rmcp::service::{
     self, ClientCacheConfig, ClientLifecycleMode, NotificationContext, RequestContext, RoleClient, RunningService,
@@ -50,7 +50,7 @@ use vtcode_commons::sanitizer::sanitize_provider_diagnostic;
 /// of resurrecting pruned tool catalogs (fail-closed: our registry already
 /// prunes proxies on disconnect), and partitions by provider so credential
 /// changes cannot cross-contaminate cached private responses.
-pub(crate) fn peer_cache_config(provider_name: &str) -> ClientCacheConfig {
+fn peer_cache_config(provider_name: &str) -> ClientCacheConfig {
     ClientCacheConfig::default()
         .with_max_entries(128)
         .with_serve_stale_on_error(false)
@@ -107,7 +107,6 @@ fn clamp_initialize_protocol_version(version: rmcp::model::ProtocolVersion) -> r
     }
 }
 
-const MCP_PROGRESS_TOKEN_META_KEY: &str = "progressToken";
 const MCP_STDERR_MAX_BYTES: usize = 8 * 1024;
 const LIST_CHANGED_BUCKET_CAPACITY: u8 = 4;
 const LIST_CHANGED_REFILL_INTERVAL: Duration = Duration::from_secs(1);
@@ -435,7 +434,7 @@ impl RmcpClient {
         })
     }
 
-    pub(super) async fn new_streamable_http_client(
+    pub(super) fn new_streamable_http_client(
         provider_name: String,
         url: &str,
         bearer_token: Option<String>,
@@ -574,17 +573,6 @@ impl RmcpClient {
         let rmcp_future = service.peer().list_all_resources();
         let resources = self.run_with_timeout(rmcp_future, timeout, "resources/list").await?;
         Ok(resources)
-    }
-
-    #[expect(
-        dead_code,
-        reason = "Intentional compatibility, platform, test, or API-shape suppression."
-    )]
-    async fn list_all_resource_templates(&self, timeout: Option<Duration>) -> Result<Vec<ResourceTemplate>> {
-        let service = self.service().await?;
-        let rmcp_future = service.peer().list_all_resource_templates();
-        let templates = self.run_with_timeout(rmcp_future, timeout, "resources/templates/list").await?;
-        Ok(templates)
     }
 
     pub(super) async fn call_tool(

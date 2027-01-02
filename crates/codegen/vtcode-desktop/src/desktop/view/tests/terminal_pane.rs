@@ -245,7 +245,7 @@ fn after_the_startup_wait(cx: &mut TestAppContext) {
 }
 
 fn is_busy(view: &DesktopView) -> bool {
-    view.terminal_pane.tab.as_ref().is_some_and(|tab| tab.is_busy())
+    view.terminal_pane.tab.as_ref().is_some_and(|item| item.is_busy())
 }
 
 /// The marker appears once: the prompt shows it and nothing ran it.

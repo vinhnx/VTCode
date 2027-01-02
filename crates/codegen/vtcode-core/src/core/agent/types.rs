@@ -1,16 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Message type classification for intelligent routing
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
-pub enum MessageType {
-    UserMessage,
-    AssistantResponse,
-    ToolCall,
-    ToolResponse,
-    SystemMessage,
-}
-
 /// Priority levels for messages and tasks
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Priority {

@@ -199,28 +199,15 @@ fn is_native_vtcode_spec_filters_to_vtcode_markdown_agents() {
     let base_spec = SubagentSpec {
         name: "reviewer".to_string(),
         description: "desc".to_string(),
-        prompt: String::new(),
         tools: Some(default_agent_tools()),
-        disallowed_tools: Vec::new(),
         model: Some("inherit".to_string()),
         color: Some("blue".to_string()),
         reasoning_effort: Some(vtcode_config::ReasoningEffortLevel::Medium),
         permissions: AgentPermissionsConfig::new(PermissionDefault::Ask),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: vtcode_config::AgentMode::Subagent,
-        max_turns: None,
-        nickname_candidates: Vec::new(),
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
-        aliases: Vec::new(),
         source: SubagentSource::ProjectVtcode,
         file_path: Some(PathBuf::from(".vtcode/agents/reviewer.md")),
-        warnings: Vec::new(),
-        tool_policy_overrides: std::collections::BTreeMap::new(),
+        ..Default::default()
     };
     assert!(is_native_vtcode_spec(&base_spec));
 

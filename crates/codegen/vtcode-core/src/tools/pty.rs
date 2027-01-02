@@ -4,7 +4,6 @@
 //! identically in TUI and headless builds with no feature gating.
 
 mod command_utils;
-mod formatting;
 mod manager;
 mod manager_utils;
 mod preview;
@@ -13,11 +12,10 @@ mod scrollback;
 mod session;
 mod types;
 
-pub use command_utils::{is_cargo_command, is_cargo_command_string, is_development_toolchain_command};
 pub use manager::PtyManager;
 pub use portable_pty::PtySize;
 pub use preview::PtyPreviewRenderer;
-pub use types::{PtyCommandRequest, PtyCommandResult, PtyOutputCallback};
+pub use types::{PtyCommandRequest, PtyCommandResult};
 
 /// Bounded-memory metadata for a PTY session's complete output spool.
 #[derive(Debug, Clone, PartialEq, Eq)]

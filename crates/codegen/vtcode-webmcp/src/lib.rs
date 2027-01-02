@@ -27,13 +27,10 @@ pub mod runtime;
 pub mod server;
 
 pub use error::{Result, WebmcpError};
-pub use event_hub::{EventHubConfig, EventHubSubscription, SequencedThreadEvent, WebmcpEventHub};
+pub use event_hub::{EventHubConfig, WebmcpEventHub};
 pub use filesystem::{FilesystemLimits, FilesystemWorkspace};
-pub use pairing::{PairingDisplay, PairingManager, PairingSession};
-pub use protocol::{BridgeRequest, BridgeResponse, BridgeSettings, FileChange, PROTOCOL_VERSION};
-pub use remote_mcp::{
-    FetchInput, FetchOutput, RemoteMcpEndpoint, RemoteMcpHandler, RemoteMcpServerConfig, SearchInput, SearchOutput,
-    SearchResult,
-};
+pub use pairing::{PairingDisplay, PairingManager};
+pub use protocol::{BridgeRequest, BridgeSettings, FileChange};
+pub use remote_mcp::{RemoteMcpEndpoint, RemoteMcpHandler, RemoteMcpServerConfig};
 pub use runtime::{RuntimeAdapter, RuntimeStatus};
 pub use server::{WebmcpServer, WebmcpServerConfig};

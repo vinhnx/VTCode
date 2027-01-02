@@ -8,17 +8,16 @@ use crate::agent::runloop::unified::inline_events::interjected_event;
 use crate::agent::runloop::unified::planning_workflow::detect_enter_planning_intent;
 use crate::agent::runloop::unified::state::CtrlCState;
 use crate::agent::runloop::unified::stop_requests::await_with_stop;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::context::{TurnLoopResult, last_user_message};
 use crate::agent::runloop::unified::turn::session::selected_model_supports_image_input;
 use crate::agent::runloop::unified::turn::session::slash_commands::{
     SharedGoalTracker, goal_activation_is_current, goal_prompt_activation,
 };
 use crate::agent::runloop::unified::turn::turn_helpers::{display_error, display_status};
-use crate::agent::runloop::unified::turn::turn_loop::TurnLoopContext;
 use vtcode_core::config::constants::defaults::DEFAULT_MAX_REPEATED_TOOL_CALLS;
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::core::agent::features::FeatureSet;
 use vtcode_core::core::agent::steering::{FollowUpProvenance, FollowUpSteer, SteerRejection, SteeringMessage};
 use vtcode_core::exec::events::InterjectionSource;
 use vtcode_core::llm::provider as uni;
@@ -31,25 +30,14 @@ pub(super) struct PrecomputedTurnConfig {
 }
 
 #[inline]
-pub(super) fn extract_turn_config(
-    vt_cfg: Option<&VTCodeConfig>,
-    planning_active: bool,
-    interactive_session: bool,
-) -> PrecomputedTurnConfig {
-    let features = FeatureSet::from_config(vt_cfg);
-    vt_cfg
-        .map(|cfg| PrecomputedTurnConfig {
-            tool_repeat_limit: if cfg.tools.max_repeated_tool_calls > 0 {
-                cfg.tools.max_repeated_tool_calls
-            } else {
-                DEFAULT_MAX_REPEATED_TOOL_CALLS
-            },
-            request_user_input_enabled: features.request_user_input_enabled(planning_active, interactive_session),
-        })
-        .unwrap_or(PrecomputedTurnConfig {
-            tool_repeat_limit: DEFAULT_MAX_REPEATED_TOOL_CALLS,
-            request_user_input_enabled: features.request_user_input_enabled(planning_active, interactive_session),
-        })
+pub(super) fn extract_turn_config(vt_cfg: Option<&VTCodeConfig>) -> PrecomputedTurnConfig {
+    PrecomputedTurnConfig {
+        tool_repeat_limit: vt_cfg
+            .map(|cfg| cfg.tools.max_repeated_tool_calls)
+            .filter(|limit| *limit > 0)
+            .unwrap_or(DEFAULT_MAX_REPEATED_TOOL_CALLS),
+        request_user_input_enabled: vt_cfg.is_none_or(|cfg| cfg.chat.ask_questions.enabled),
+    }
 }
 
 /// Detects a stale recovery status response that incorrectly carries the
@@ -119,11 +107,7 @@ pub(super) fn declares_imminent_edit(text: &str) -> Option<String> {
 const PLANNING_WORKFLOW_ENTER_TRIGGER_STATUS: &str =
     "Planning workflow: explicit planning request detected. Entering read-only planning before continuing this turn.";
 
-pub(super) async fn handle_steering_messages(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
-    result: &mut TurnLoopResult,
-) -> Result<bool> {
+pub(super) async fn handle_steering_messages(ctx: &mut TurnContext<'_>, result: &mut TurnLoopResult) -> Result<bool> {
     let mut receiver = ctx.runtime_steering.take_receiver();
     // Inputs accepted during this call are acknowledged once their outcome is
     // known: delivered mid-turn ("Steered into active turn") or deferred to
@@ -143,7 +127,7 @@ pub(super) async fn handle_steering_messages(
         let applied = apply_pending_follow_ups_mid_turn(
             ctx.renderer,
             ctx.runtime_steering,
-            working_history,
+            ctx.working_history,
             &ctx.goal_tracker,
             ctx.ctrl_c_state,
             ctx.handle,
@@ -163,11 +147,11 @@ pub(super) async fn handle_steering_messages(
             applied_intent_ids: ctx.runtime_steering.applied_follow_up_intent_ids().iter().cloned().collect(),
             ..Default::default()
         };
-        if let Err(error) = crate::agent::runloop::unified::turn::compaction::refresh_session_memory_envelope_async(
+        if let Err(error) = crate::agent::runloop::unified::turn::compaction::refresh_session_memory_envelope(
             ctx.config.workspace.as_path(),
             &session_id,
-            super::turn_loop::effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg),
-            working_history,
+            ctx.vt_cfg.as_ref(),
+            ctx.working_history,
             ctx.session_stats,
             Some(&steering_update),
         )
@@ -189,7 +173,7 @@ pub(super) async fn handle_steering_messages(
 /// Admit everything waiting in the channel. Returns `true` when a stop or
 /// cancellation interrupts the turn.
 async fn drain_steering_channel(
-    ctx: &mut TurnLoopContext<'_>,
+    ctx: &mut TurnContext<'_>,
     receiver: &mut Option<tokio::sync::mpsc::UnboundedReceiver<SteeringMessage>>,
     accepted: &mut Vec<String>,
     result: &mut TurnLoopResult,
@@ -216,7 +200,7 @@ async fn drain_steering_channel(
         if pending.iter().any(|message| matches!(message, SteeringMessage::SteerStop)) {
             // Cancellation outranks steering: reject every steer in this batch
             // with an explicit reason so senders fall back exactly once.
-            ctx.runtime_steering.set_cancellation_precedence(true);
+            ctx.runtime_steering.set_cancellation_precedence();
             for message in pending {
                 if let SteeringMessage::FollowUpInput(steer) = message {
                     steer.reject(SteerRejection::CancellationPrecedence);
@@ -230,7 +214,7 @@ async fn drain_steering_channel(
         if let Some(pause_index) = pending.iter().position(|message| matches!(message, SteeringMessage::Pause)) {
             for message in pending.drain(..pause_index) {
                 if let SteeringMessage::FollowUpInput(steer) = message {
-                    queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted)?;
+                    queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted);
                 }
             }
             pending.remove(0);
@@ -255,7 +239,7 @@ async fn drain_steering_channel(
                 // already ran, so retain any follow-ups and drop only controls.
                 for message in pending {
                     if let SteeringMessage::FollowUpInput(steer) = message {
-                        queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted)?;
+                        queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted);
                     }
                 }
             }
@@ -264,7 +248,7 @@ async fn drain_steering_channel(
 
         for message in pending {
             if let SteeringMessage::FollowUpInput(steer) = message {
-                queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted)?;
+                queue_follow_up_input(renderer, ctx.runtime_steering, steer, accepted);
             }
         }
     }
@@ -275,12 +259,11 @@ fn queue_follow_up_input(
     runtime_steering: &mut vtcode_core::core::agent::runtime::RuntimeSteering,
     steer: FollowUpSteer,
     accepted: &mut Vec<String>,
-) -> Result<()> {
+) {
     let text = steer.text.clone();
     if runtime_steering.admit_follow_up_steer(steer).is_some() {
         accepted.push(text);
     }
-    Ok(())
 }
 
 /// What a steered message needs to attach the images it names, as an ordinary
@@ -477,7 +460,7 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
             applied_client_seqs.push(seq);
         }
         if let Some(emitter) = harness_emitter
-            && let Err(error) = emitter.emit(interjected_event(InterjectionSource::Steer, image_count, Some(&input)))
+            && let Err(error) = emitter.emit(interjected_event(InterjectionSource::Steer, image_count, &input))
         {
             tracing::warn!(%error, "Failed to record the applied steer");
         }
@@ -508,7 +491,7 @@ pub(crate) async fn apply_pending_follow_ups_mid_turn(
     Ok(applied)
 }
 
-async fn record_planning_steering_revision(ctx: &mut TurnLoopContext<'_>, user_input: bool) -> Result<()> {
+async fn record_planning_steering_revision(ctx: &mut TurnContext<'_>, user_input: bool) -> Result<()> {
     if user_input
         && ctx.is_planning_active()
         && crate::agent::runloop::unified::planning_workflow::recovery_state::begin_user_revision(
@@ -624,7 +607,7 @@ pub(super) fn restore_fresh_turn_tool_guidance(history: &mut Vec<uni::Message>, 
 /// Append a steered user message tagged with its intent id and provenance so
 /// restart recovery can dedupe it (mirrors the corresponding
 /// `AgentSessionState` insertion method).
-pub(crate) fn push_steered_user_message(
+fn push_steered_user_message(
     working_history: &mut Vec<uni::Message>,
     intent_id: &str,
     input: &str,
@@ -672,7 +655,7 @@ async fn handle_pause_signal(
                 return Ok(true);
             }
             SteeringMessage::FollowUpInput(steer) => {
-                queue_follow_up_input(renderer, runtime_steering, steer, accepted)?;
+                queue_follow_up_input(renderer, runtime_steering, steer, accepted);
             }
             SteeringMessage::Pause => {
                 paused = true;
@@ -698,7 +681,7 @@ async fn handle_pause_signal(
                         return Ok(true);
                     }
                     Some(SteeringMessage::FollowUpInput(steer)) => {
-                        queue_follow_up_input(renderer, runtime_steering, steer, accepted)?;
+                        queue_follow_up_input(renderer, runtime_steering, steer, accepted);
                     }
                     Some(SteeringMessage::Pause) => {}
                     None => return Ok(false),
@@ -719,12 +702,11 @@ async fn handle_pause_signal(
 }
 
 pub(super) async fn maybe_handle_planning_enter_trigger(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut [uni::Message],
+    ctx: &mut TurnContext<'_>,
     step_count: usize,
     result: &mut TurnLoopResult,
 ) -> Result<bool> {
-    let Some(last_user_msg) = last_user_message(working_history) else {
+    let Some(last_user_msg) = last_user_message(ctx.working_history) else {
         return Ok(false);
     };
 
@@ -756,8 +738,8 @@ pub(super) async fn maybe_handle_planning_enter_trigger(
     let ctrl_c_notify = ctx.ctrl_c_notify;
     let default_placeholder = ctx.default_placeholder.clone();
     let lifecycle_hooks = ctx.lifecycle_hooks;
-    let effective_cfg = super::turn_loop::effective_vt_cfg(ctx.vt_cfg, &ctx.live_vt_cfg).cloned();
     let mut run_ctx = ctx.as_run_loop_context();
+    let vt_cfg = run_ctx.auto_permission.as_ref().and_then(|auto| auto.vt_cfg);
 
     match run_tool_call(
         &mut run_ctx,
@@ -767,7 +749,7 @@ pub(super) async fn maybe_handle_planning_enter_trigger(
         default_placeholder,
         lifecycle_hooks,
         true,
-        effective_cfg.as_ref(),
+        vt_cfg,
         step_count,
         false,
     )

@@ -54,29 +54,8 @@ pub fn resolve_tool_result_clearing_trigger(
     clearing.trigger_tokens.map_or(cap, |configured| configured.min(cap))
 }
 
-/// Request-only local stand-in for Anthropic `clear_tool_uses_20250919`.
-///
-/// Providers without `context_management.edits` never get native tool-result
-/// clearing, so long histories keep paying full price for every old tool body
-/// on each request. Once estimated history tokens exceed `trigger_tokens`, this
-/// rewrites old tool-result *request* messages outside a bounded recent
-/// evidence window and the newest `keep_tool_uses` originating batches to a
-/// bounded stub. Small results stay intact when a stub would not save tokens.
-/// `clear_at_least_tokens` is a floor on reclaimed tokens (not a ceiling):
-/// clearing must stub all eligible non-retained results so
-/// re-running on full durable history cannot leave a permanently growing tail.
-///
-/// Contract (same as [`normalize_history_for_request`](super::normalize_history_for_request)):
-/// - never mutates durable session history or `ThreadEvent`s;
-/// - preserves `role`, `tool_call_id`, `origin_tool`, and message order so
-///   provider tool-pairing validation still passes;
-/// - idempotent: re-running on already-stubbed output is a no-op below the
-///   trigger and cannot re-clear stubs usefully.
-///
-/// When `clear_tool_inputs` is set, assistant `tool_calls[].function.arguments`
-/// and freeform `text` larger than 1 KiB for cleared results are replaced with
-/// a JSON placeholder. Small arguments retain usable command/path identity.
-pub fn clear_old_tool_results(
+#[cfg(test)]
+pub(crate) fn clear_old_tool_results(
     messages: &[Message],
     trigger_tokens: u64,
     keep_tool_uses: u32,
@@ -278,7 +257,8 @@ pub(crate) const CLEARED_TOOL_INPUT_PLACEHOLDER: &str = "{\"cleared\":\"tool_inp
 // to emit synthetic arguments that cannot pass the tool's declared schema.
 const RETAINED_TOOL_INPUT_BYTES: usize = 1024;
 
-/// Whether request assembly should apply local [`clear_old_tool_results`].
+/// Whether request assembly should apply local
+/// [`clear_old_tool_results_with_recent_batches`].
 ///
 /// Local clearing and Anthropic `clear_tool_uses` are mutually exclusive:
 /// native edits already reclaim tool bodies on the wire, so applying both

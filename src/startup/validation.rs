@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow, bail};
 use vtcode_core::config::loader::VTCodeConfig;
-use vtcode_core::config::validator::ConfigValidator;
+use vtcode_core::config::validator::config_report;
 use vtcode_core::llm::factory::get_factory;
 use vtcode_core::prompts::system::measure_system_prompt_size;
 use vtcode_core::utils::path::canonicalize_workspace;
@@ -186,34 +186,18 @@ pub(super) async fn validate_startup_configuration(
     // here would fork a subprocess (`rg --version`) on every startup for
     // purely informational logging — not worth the 50-200ms cost.
 
-    let validator = ConfigValidator::generated();
-    match validator.report(config) {
-        Ok(report) => {
-            if !quiet {
-                // Startup is about to fail on a missing key with better
-                // guidance, so a warning here would only say it twice.
-                let missing_key = report.missing_api_key.filter(|_| !missing_auth_is_fatal);
-                // Tracing is not yet initialized at this point in startup, so
-                // use eprintln to ensure the user sees deprecation advice.
-                // Wording is "warning" (not "error") because startup remains
-                // non-fatal — the runtime provider validator catches truly
-                // invalid models when a request is actually made.
-                for error in report.result.errors.iter().chain(&missing_key) {
-                    vtcode_commons::diagnostics::stderr(format_args!("Configuration warning: {error}"));
-                }
-            }
-            // Non-fatal: log but don't abort startup for config validation errors.
-            // The model-exists check is advisory — the user may have a custom
-            // setup. The runtime validation in the LLM provider will catch
-            // truly invalid models when a request is made.
-        }
-        Err(e) if !quiet => {
-            vtcode_commons::diagnostics::stderr(format_args!("could not validate configured model catalog: {e}"));
-        }
-        Err(_) => {}
-    }
-
     if !quiet {
+        // The model check is advisory, because the user may have a custom
+        // setup: the provider rejects an invalid model when a request is made.
+        let report = config_report(config);
+        // Startup is about to fail on a missing key with better guidance, so a
+        // warning here would only say it twice.
+        let missing_key = report.missing_api_key.filter(|_| !missing_auth_is_fatal);
+        // Tracing is not initialized yet, so write to stderr directly.
+        for error in report.errors.iter().chain(&missing_key) {
+            vtcode_commons::diagnostics::stderr(format_args!("Configuration warning: {error}"));
+        }
+
         for warning in collect_token_overhead_warnings(config) {
             tracing::warn!("{warning}");
         }

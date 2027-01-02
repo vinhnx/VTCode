@@ -2,7 +2,6 @@ use super::walk_entry::{walk_entries, walk_first_matching};
 use super::{FileOpsTool, ListNameMatcher, compile_list_glob, list_entry_matches};
 use crate::tools::file_ops::path_policy::PathSuggestionKind;
 use crate::tools::grep_file::GrepSearchInput;
-use crate::tools::traits::FileTool;
 use crate::tools::types::ListInput;
 use crate::types::CompactStr;
 use anyhow::{Context, Result, anyhow};
@@ -18,7 +17,7 @@ impl FileOpsTool {
 
         // Check if path exists before walking
         if !tokio::fs::try_exists(&search_path).await.unwrap_or(false) {
-            let suggestion = self.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any).await;
+            let suggestion = self.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any);
             return Err(anyhow!(
                 "Path '{}' does not exist. Workspace root: {}{}",
                 input.path,
@@ -41,7 +40,7 @@ impl FileOpsTool {
             let path = entry.path;
             let depth = entry.depth;
             let is_dir = entry.is_dir;
-            if self.should_exclude(&path).await {
+            if self.should_exclude(&path) {
                 continue;
             }
 
@@ -109,7 +108,7 @@ impl FileOpsTool {
         // independent per-entry predicate, so evaluating it inside the walk
         // cannot change which entry wins; the ignore snapshot is taken once and
         // moved in so no lock is held across the traversal.
-        let gitignore = crate::utils::vtcodegitignore::snapshot_global_vtcode_gitignore().await;
+        let gitignore = crate::utils::vtcodegitignore::snapshot_global_vtcode_gitignore();
         let wanted = file_name.clone();
         let found = walk_first_matching(search_path.clone(), move |entry| {
             let name = entry.file_name();
@@ -150,7 +149,7 @@ impl FileOpsTool {
             .ok_or_else(|| anyhow!("Error: Invalid 'list_files' arguments. When mode='find_content', must provide content_pattern (string). Example: {{\"path\": \"src\", \"mode\": \"find_content\", \"content_pattern\": \"fn main\"}}"))?;
 
         let search_root = self.normalize_list_path(input).await?;
-        if self.should_exclude(&search_root).await {
+        if self.should_exclude(&search_root) {
             return Err(anyhow!("Path '{}' is excluded by .vtcodegitignore", input.path));
         }
 
@@ -186,10 +185,7 @@ impl FileOpsTool {
                 .and_then(|p| p.get("text"))
                 .and_then(|t| t.as_str());
 
-            let file_text = match file_text {
-                Some(value) => value,
-                None => continue,
-            };
+            let Some(file_text) = file_text else { continue };
 
             if !seen_paths.insert(file_text.to_string()) {
                 continue;
@@ -202,7 +198,7 @@ impl FileOpsTool {
                 self.workspace_root.join(&file_path)
             };
 
-            if self.should_exclude(&absolute_path).await {
+            if self.should_exclude(&absolute_path) {
                 continue;
             }
 

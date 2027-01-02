@@ -104,7 +104,7 @@ pub fn provider_api_key(
     workspace: &Path,
 ) -> Result<Option<String>> {
     let custom = config.custom_provider(provider);
-    if custom.is_some_and(|custom| custom.uses_command_auth()) {
+    if custom.is_some_and(vtcode_config::CustomProviderConfig::uses_command_auth) {
         // A key would take precedence over the configured command.
         return Ok(None);
     }
@@ -179,7 +179,7 @@ pub fn build_runtime_agent_config(
 
 /// Resolve the checkpointing storage directory, joining relative paths against
 /// the workspace root. Returns `None` if no storage directory is configured.
-pub fn resolve_checkpointing_storage_dir(workspace: &Path, storage_dir: Option<&str>) -> Option<PathBuf> {
+pub(crate) fn resolve_checkpointing_storage_dir(workspace: &Path, storage_dir: Option<&str>) -> Option<PathBuf> {
     storage_dir.map(PathBuf::from).map(|candidate| {
         if candidate.is_absolute() {
             candidate
@@ -200,9 +200,7 @@ pub fn provider_label(provider: &str, vt_cfg: Option<&VTCodeConfig>) -> String {
         return "Codex".to_string();
     }
 
-    Provider::from_str(provider)
-        .map(|resolved| resolved.label().to_string())
-        .unwrap_or_else(|_| provider.to_string())
+    Provider::from_str(provider).map_or_else(|_| provider.to_string(), |resolved| resolved.label().to_string())
 }
 
 fn resolve_provider(
@@ -226,9 +224,7 @@ fn resolve_provider(
         return configured_provider.to_owned();
     }
 
-    infer_provider(None, model)
-        .map(|provider| provider.to_string())
-        .unwrap_or_else(|| defaults::DEFAULT_PROVIDER.to_owned())
+    infer_provider(None, model).map_or_else(|| defaults::DEFAULT_PROVIDER.to_owned(), |provider| provider.to_string())
 }
 
 fn provider_env_override() -> Option<String> {
@@ -383,9 +379,8 @@ mod tests {
         config.provider_overrides.insert(
             "openai".to_owned(),
             vtcode_config::core::ProviderOverrideConfig {
-                models: Vec::new(),
-                base_url: None,
                 api_key_env: Some("CORP_OPENAI_SECRET".to_owned()),
+                ..Default::default()
             },
         );
 

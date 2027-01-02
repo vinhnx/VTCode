@@ -40,6 +40,7 @@ pub const APPLIED_INTENT_WINDOW: usize = MAX_APPLIED_FOLLOW_UP_INTENT_IDS;
 pub const DEDUPED_FILE_READ_NOTE: &str = "Older duplicate file read omitted during local compaction; a newer read of the same target slice is retained later in history.";
 
 mod persistence;
+pub(crate) use persistence::filename_safe_id;
 #[cfg(test)]
 use persistence::{
     collect_structured_verify_commands, extract_compaction_summary, extract_verification_summary,
@@ -50,9 +51,8 @@ pub use persistence::{
     inject_latest_memory_envelope, insert_memory_envelope_message, latest_memory_envelope_path_for_session,
     latest_memory_envelope_path_for_session_async, load_latest_memory_envelope, load_latest_memory_envelope_async,
     local_compaction_config, memory_envelope_file_matches_session, persist_memory_envelope_async,
-    persist_memory_envelope_async_with_update, read_task_tracker_snapshot, read_task_tracker_snapshot_async,
-    sanitize_session_id, should_persist_memory_envelope, strip_existing_memory_envelope, write_memory_envelope_to_path,
-    write_memory_envelope_to_path_async,
+    persist_memory_envelope_async_with_update, read_task_tracker_snapshot_async, sanitize_session_id,
+    should_persist_memory_envelope, strip_existing_memory_envelope, write_memory_envelope_to_path_async,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,8 +168,8 @@ where
 }
 
 fn merge_touched_files(prior_envelope: Option<&SessionMemoryEnvelope>, touched_files: &[String]) -> Vec<String> {
-    let prior = prior_envelope.map(|e| e.touched_files.as_slice()).unwrap_or(&[]);
-    merge_dedup_push(prior, touched_files.iter().cloned(), usize::MAX, |s| s.clone())
+    let prior = prior_envelope.map_or_default(|e| e.touched_files.as_slice());
+    merge_dedup_push(prior, touched_files.iter().cloned(), usize::MAX, Clone::clone)
 }
 
 fn merge_recent_strings(prior: &[String], updates: &[String], limit: usize) -> Vec<String> {
@@ -187,7 +187,7 @@ fn merge_recent_strings(prior: &[String], updates: &[String], limit: usize) -> V
 }
 
 fn merge_applied_intent_ids(prior: &[String], updates: &[String]) -> Vec<String> {
-    merge_dedup_push(prior, updates.iter().cloned(), APPLIED_INTENT_WINDOW, |id| id.clone())
+    merge_dedup_push(prior, updates.iter().cloned(), APPLIED_INTENT_WINDOW, Clone::clone)
 }
 
 fn extract_constraints_from_summary(text: Option<&str>) -> Vec<String> {
@@ -242,8 +242,7 @@ pub fn derive_continuity_summary(
             format!("Latest {role} action: {text}.")
         }
         (None, None) => prior_envelope
-            .map(|envelope| envelope.summary.clone())
-            .unwrap_or_else(|| "Session continuity facts preserved.".to_string()),
+            .map_or_else(|| "Session continuity facts preserved.".to_string(), |envelope| envelope.summary.clone()),
     }
 }
 
@@ -252,9 +251,7 @@ fn merge_grounded_facts(
     original_history: &[Message],
     updates: &[GroundedFactRecord],
 ) -> Vec<GroundedFactRecord> {
-    let mut merged = prior_envelope
-        .map(|envelope| envelope.grounded_facts.clone())
-        .unwrap_or_default();
+    let mut merged = prior_envelope.map_or_default(|envelope| envelope.grounded_facts.clone());
 
     for fact in dedup_latest_facts(original_history, 5) {
         let normalized = normalize_whitespace(&fact.fact).to_ascii_lowercase();
@@ -328,7 +325,7 @@ pub fn build_session_memory_envelope(
     let prior_constraints: &[String] = if artifact_channel_reset {
         &[]
     } else {
-        pe.map(|e| e.constraints.as_slice()).unwrap_or(&[])
+        pe.map_or_default(|e| e.constraints.as_slice())
     };
     let constraints = merge(prior_constraints, &extract_constraints_from_summary(spec_summary.as_deref()));
     let constraints = merge(&constraints, &extract_constraints_from_summary(evaluation_summary.as_deref()));
@@ -353,7 +350,7 @@ pub fn build_session_memory_envelope(
         .or_else(|| pe.map(|envelope| envelope.pending_intents.clone()))
         .unwrap_or_default();
     let applied_intent_ids = merge_applied_intent_ids(
-        pe.map(|envelope| envelope.applied_intent_ids.as_slice()).unwrap_or(&[]),
+        pe.map_or_default(|envelope| envelope.applied_intent_ids.as_slice()),
         &update.applied_intent_ids,
     );
 
@@ -365,8 +362,7 @@ pub fn build_session_memory_envelope(
     let objective_changed = match (live_objective, prior_objective) {
         (Some(live), Some(prior)) => live != prior,
         (Some(_), None) => true,
-        (None, Some(_)) => false,
-        (None, None) => false,
+        (None, Some(_)) | (None, None) => false,
     };
 
     let objective = update
@@ -393,7 +389,7 @@ pub fn build_session_memory_envelope(
             .collect()
     } else {
         merge(
-            pe.map(|e| e.verification_todo.as_slice()).unwrap_or(&[]),
+            pe.map_or_default(|e| e.verification_todo.as_slice()),
             &task_snapshot
                 .verification_todo
                 .iter()
@@ -421,9 +417,9 @@ pub fn build_session_memory_envelope(
             pe,
             &touched_files.iter().cloned().chain(update.touched_files).collect::<Vec<_>>(),
         ),
-        open_questions: merge(pe.map(|e| e.open_questions.as_slice()).unwrap_or(&[]), &update.open_questions),
+        open_questions: merge(pe.map_or_default(|e| e.open_questions.as_slice()), &update.open_questions),
         verification_todo,
-        delegation_notes: merge(pe.map(|e| e.delegation_notes.as_slice()).unwrap_or(&[]), &update.delegation_notes),
+        delegation_notes: merge(pe.map_or_default(|e| e.delegation_notes.as_slice()), &update.delegation_notes),
         pending_intents,
         applied_intent_ids,
         history_artifact_path: history_artifact_path

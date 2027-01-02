@@ -1,3 +1,5 @@
+use crate::tui::core_tui::app::AppSession;
+use crate::tui::core_tui::types::{InlineCommand, InlineEvent, InlineEventCallback};
 use std::io;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -17,10 +19,9 @@ use super::events::{EventChannels, EventListener, ScrollAccumulator, TerminalEve
 use super::frame_writer::FrameWriter;
 use super::handover::{lend_terminal, reclaim_terminal};
 use super::terminal_io::{MousePointerShape, set_mouse_pointer_shape};
-use super::{TuiCommand, TuiSessionDriver};
 
 /// Check if session has any modal or palette active that uses keyboard navigation
-fn has_active_navigation_ui<S: TuiSessionDriver>(session: &S) -> bool {
+fn has_active_navigation_ui(session: &AppSession) -> bool {
     session.has_active_navigation_ui()
 }
 
@@ -47,37 +48,37 @@ enum EventStreamAction {
     Start,
 }
 
-fn handle_inline_command<S: TuiSessionDriver>(
+fn handle_inline_command(
     _terminal: &mut Terminal<impl Backend>,
-    session: &mut S,
+    session: &mut AppSession,
     inputs: &mut EventListener,
     event_channels: &EventChannels,
-    command: S::Command,
-) -> Result<EventStreamAction> {
-    if command.is_suspend_event_loop() {
+    command: InlineCommand,
+) -> EventStreamAction {
+    if matches!(command, InlineCommand::SuspendEventLoop) {
         event_channels.pause();
-        return Ok(EventStreamAction::Lend);
+        return EventStreamAction::Lend;
     }
-    if command.is_resume_event_loop() {
+    if matches!(command, InlineCommand::ResumeEventLoop) {
         event_channels.resume();
         session.forget_terminal_title();
         flush_program_reports(session);
         session.mark_dirty();
-        return Ok(EventStreamAction::Reclaim);
+        return EventStreamAction::Reclaim;
     }
-    if command.is_clear_input_queue() {
+    if matches!(command, InlineCommand::ClearInputQueue) {
         inputs.clear_queue();
-        return Ok(EventStreamAction::None);
+        return EventStreamAction::None;
     }
-    if command.is_stop_event_stream() {
-        return Ok(EventStreamAction::Stop);
+    if matches!(command, InlineCommand::StopEventStream) {
+        return EventStreamAction::Stop;
     }
-    if command.is_start_event_stream() {
-        return Ok(EventStreamAction::Start);
+    if matches!(command, InlineCommand::StartEventStream) {
+        return EventStreamAction::Start;
     }
-    if command.is_force_redraw() {
+    if matches!(command, InlineCommand::ForceRedraw) {
         session.handle_command(command);
-        return Ok(EventStreamAction::None);
+        return EventStreamAction::None;
     }
 
     session.handle_command(command);
@@ -85,19 +86,19 @@ fn handle_inline_command<S: TuiSessionDriver>(
         flush_program_reports(session);
     }
 
-    Ok(EventStreamAction::None)
+    EventStreamAction::None
 }
 
 /// Send program status and resume reports. They go to the terminal, so they wait
 /// while an external editor owns it, and `resume` sends what changed meanwhile.
-fn flush_program_reports<S: TuiSessionDriver>(session: &mut S) {
-    session.flush_program_status();
-    session.flush_program_resume();
+fn flush_program_reports(session: &mut AppSession) {
+    session.program_status.flush();
+    session.program_resume.flush();
 }
 
 /// Write the title unless another program, such as an external editor, owns the
 /// terminal. This is the same gate that `render_if_dirty` applies to frames.
-fn sync_terminal_title<S: TuiSessionDriver>(session: &mut S, event_channels: &EventChannels) {
+fn sync_terminal_title(session: &mut AppSession, event_channels: &EventChannels) {
     if !event_channels.rx_paused.load(Ordering::Acquire) {
         session.update_terminal_title();
     }
@@ -158,10 +159,10 @@ const DRAW_WARN_MS: u128 = 8;
 /// Placing this call right after input processing (same wakeup) eliminates an
 /// extra loop iteration between keypress and screen update — the single highest-
 /// leverage latency improvement per Dan Luu's terminal latency research.
-fn render_if_dirty<B: Backend, S: TuiSessionDriver>(
+fn render_if_dirty<B: Backend>(
     terminal: &mut Terminal<B>,
     output: &FrameWriter<impl io::Write>,
-    session: &mut S,
+    session: &mut AppSession,
     event_channels: &EventChannels,
     cursor_steady: &mut bool,
     mouse_pointer: &mut MousePointerShape,
@@ -241,8 +242,8 @@ fn render_if_dirty<B: Backend, S: TuiSessionDriver>(
     Ok(())
 }
 
-pub(super) struct DriveRuntimeOptions<E> {
-    pub(super) event_callback: Option<super::EventCallback<E>>,
+pub(super) struct DriveRuntimeOptions {
+    pub(super) event_callback: Option<InlineEventCallback>,
     pub(super) focus_callback: Option<FocusChangeCallback>,
     pub(super) input_activity_counter: Option<std::sync::Arc<std::sync::atomic::AtomicU64>>,
     pub(super) fullscreen: FullscreenInteractionSettings,
@@ -263,22 +264,22 @@ fn should_count_as_user_activity(event: &crossterm::event::Event) -> bool {
 /// run (or the accumulator is empty). Non-append commands never merge, so runs
 /// stay separated and order is preserved. [`Self::flush`] drains the tail after
 /// the slice ends.
-pub(super) struct CommandCoalescer<C: TuiCommand> {
-    pending: Option<C>,
+struct CommandCoalescer {
+    pending: Option<InlineCommand>,
 }
 
-impl<C: TuiCommand> CommandCoalescer<C> {
-    pub(super) fn new() -> Self {
+impl CommandCoalescer {
+    fn new() -> Self {
         Self { pending: None }
     }
 
     /// Offer a drained command; returns the command to handle, if any.
-    pub(super) fn push(&mut self, command: C) -> Option<C> {
+    fn push(&mut self, command: InlineCommand) -> Option<InlineCommand> {
         let mut incoming = Some(command);
         if let Some(current) = self.pending.as_mut()
             && let Some(next) = incoming.take()
         {
-            incoming = current.absorb_transcript_append(next).err();
+            incoming = current.absorb_append(next).err();
         }
         match incoming {
             Some(command) => self.pending.replace(command),
@@ -287,7 +288,7 @@ impl<C: TuiCommand> CommandCoalescer<C> {
     }
 
     /// Return the last accumulated command when the drain slice ends.
-    pub(super) fn flush(&mut self) -> Option<C> {
+    fn flush(&mut self) -> Option<InlineCommand> {
         self.pending.take()
     }
 }
@@ -296,12 +297,12 @@ impl<C: TuiCommand> CommandCoalescer<C> {
 /// batches. Stops after `max_runs` handled commands or `max_drained` raw
 /// commands (whichever comes first) so a flood cannot starve input. Returns the
 /// ordered commands to handle and whether the channel disconnected.
-fn drain_coalesced<C: TuiCommand>(
-    commands: &mut UnboundedReceiver<C>,
+fn drain_coalesced(
+    commands: &mut UnboundedReceiver<InlineCommand>,
     max_runs: usize,
     max_drained: usize,
-) -> (Vec<C>, bool) {
-    let mut coalescer = CommandCoalescer::<C>::new();
+) -> (Vec<InlineCommand>, bool) {
+    let mut coalescer = CommandCoalescer::new();
     let mut ready = Vec::new();
     let mut runs = 0usize;
     let mut received = 0usize;
@@ -327,15 +328,15 @@ fn drain_coalesced<C: TuiCommand>(
     (ready, disconnected)
 }
 
-pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
+pub(super) async fn drive_terminal<B: Backend>(
     terminal: &mut Terminal<B>,
     output: &FrameWriter<impl io::Write>,
-    session: &mut S,
-    commands: &mut UnboundedReceiver<S::Command>,
-    events: &UnboundedSender<S::Event>,
+    session: &mut AppSession,
+    commands: &mut UnboundedReceiver<InlineCommand>,
+    events: &UnboundedSender<InlineEvent>,
     inputs: &mut EventListener,
     event_channels: EventChannels,
-    runtime_options: DriveRuntimeOptions<S::Event>,
+    runtime_options: DriveRuntimeOptions,
     event_stream: &mut super::EventStreamController,
 ) -> Result<()> {
     let mouse_capture = runtime_options.fullscreen.mouse_capture;
@@ -360,7 +361,7 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
             session.request_exit();
         }
         for command in ready {
-            let action = handle_inline_command(terminal, session, inputs, &event_channels, command)?;
+            let action = handle_inline_command(terminal, session, inputs, &event_channels, command);
             process_event_stream_action(action, terminal, output, mouse_capture, &event_channels, inputs, event_stream)
                 .await;
         }
@@ -518,7 +519,7 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
                     Some(command) => {
                         let action = handle_inline_command(
                             terminal, session, inputs, &event_channels, command,
-                        )?;
+                        );
                         process_event_stream_action(
                             action,
                             terminal,
@@ -549,16 +550,16 @@ pub(super) async fn drive_terminal<B: Backend, S: TuiSessionDriver>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::core_tui::session::Session;
-    use crate::tui::core_tui::types::InlineCommand as CoreCommand;
+
+    use crate::tui::core_tui::types::InlineCommand;
     use crate::tui::core_tui::types::InlineTheme;
     use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
     use ratatui::backend::TestBackend;
     use std::sync::Arc;
     use vtcode_commons::ui_protocol::{InlineMessageKind, InlineSegment, InlineTextStyle};
 
-    fn agent_line(text: &str) -> CoreCommand {
-        CoreCommand::AppendLine {
+    fn agent_line(text: &str) -> InlineCommand {
+        InlineCommand::AppendLine {
             kind: InlineMessageKind::Agent,
             segments: vec![InlineSegment {
                 text: text.into(),
@@ -582,7 +583,7 @@ mod tests {
         assert!(coalescer.push(agent_line("three")).is_none());
 
         match coalescer.flush().expect("a burst flushes one command") {
-            CoreCommand::AppendLines { lines } => assert_eq!(batch_texts(&lines), ["one", "two", "three"]),
+            InlineCommand::AppendLines { lines } => assert_eq!(batch_texts(&lines), ["one", "two", "three"]),
             _ => panic!("expected a single AppendLines batch"),
         }
         assert!(coalescer.flush().is_none(), "a flush is not repeatable");
@@ -595,21 +596,21 @@ mod tests {
         assert!(coalescer.push(agent_line("two")).is_none());
 
         let ready = coalescer
-            .push(CoreCommand::SetInput("draft".to_owned()))
+            .push(InlineCommand::SetInput("draft".to_owned()))
             .expect("the batch releases before the non-append command");
         match ready {
-            CoreCommand::AppendLines { lines } => assert_eq!(batch_texts(&lines), ["one", "two"]),
+            InlineCommand::AppendLines { lines } => assert_eq!(batch_texts(&lines), ["one", "two"]),
             _ => panic!("expected the batched appends to release first"),
         }
         assert!(
-            matches!(coalescer.flush(), Some(CoreCommand::SetInput(value)) if value == "draft"),
+            matches!(coalescer.flush(), Some(InlineCommand::SetInput(value)) if value == "draft"),
             "the non-append becomes the next pending command"
         );
     }
 
     #[test]
     fn drain_coalesced_collapses_a_burst_into_one_run() {
-        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<CoreCommand>();
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<InlineCommand>();
         for index in 0..100 {
             sender.send(agent_line(&format!("line-{index}"))).unwrap();
         }
@@ -620,7 +621,7 @@ mod tests {
         assert!(!disconnected);
         assert_eq!(ready.len(), 1, "a burst within the raw cap collapses into one run");
         match &ready[0] {
-            CoreCommand::AppendLines { lines } => {
+            InlineCommand::AppendLines { lines } => {
                 assert_eq!(lines.len(), 100);
                 assert_eq!(batch_texts(lines)[0], "line-0");
                 assert_eq!(batch_texts(lines)[99], "line-99");
@@ -631,22 +632,22 @@ mod tests {
 
     #[test]
     fn drain_coalesced_keeps_non_append_runs_in_order() {
-        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<CoreCommand>();
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<InlineCommand>();
         sender.send(agent_line("a")).unwrap();
-        sender.send(CoreCommand::SetInput("draft".to_owned())).unwrap();
+        sender.send(InlineCommand::SetInput("draft".to_owned())).unwrap();
         sender.send(agent_line("b")).unwrap();
 
         let (ready, _) = drain_coalesced(&mut receiver, MAX_COMMANDS_PER_TURN, MAX_DRAINED_COMMANDS_PER_TURN);
 
         assert_eq!(ready.len(), 3, "a non-append separates the append runs");
-        assert!(matches!(&ready[0], CoreCommand::AppendLine { segments, .. } if segments[0].text == "a"));
-        assert!(matches!(&ready[1], CoreCommand::SetInput(value) if value == "draft"));
-        assert!(matches!(&ready[2], CoreCommand::AppendLine { segments, .. } if segments[0].text == "b"));
+        assert!(matches!(&ready[0], InlineCommand::AppendLine { segments, .. } if segments[0].text == "a"));
+        assert!(matches!(&ready[1], InlineCommand::SetInput(value) if value == "draft"));
+        assert!(matches!(&ready[2], InlineCommand::AppendLine { segments, .. } if segments[0].text == "b"));
     }
 
     #[test]
     fn drain_coalesced_yields_after_the_raw_cap() {
-        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<CoreCommand>();
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<InlineCommand>();
         let overflow = 10;
         for index in 0..(MAX_DRAINED_COMMANDS_PER_TURN + overflow) {
             sender.send(agent_line(&format!("line-{index}"))).unwrap();
@@ -654,21 +655,21 @@ mod tests {
 
         let (ready, _) = drain_coalesced(&mut receiver, MAX_COMMANDS_PER_TURN, MAX_DRAINED_COMMANDS_PER_TURN);
         match &ready[0] {
-            CoreCommand::AppendLines { lines } => assert_eq!(lines.len(), MAX_DRAINED_COMMANDS_PER_TURN),
+            InlineCommand::AppendLines { lines } => assert_eq!(lines.len(), MAX_DRAINED_COMMANDS_PER_TURN),
             _ => panic!("expected one bounded AppendLines batch"),
         }
 
         // The remainder stays queued and drains on the next frame.
         let (rest, _) = drain_coalesced(&mut receiver, MAX_COMMANDS_PER_TURN, MAX_DRAINED_COMMANDS_PER_TURN);
         match &rest[0] {
-            CoreCommand::AppendLines { lines } => assert_eq!(lines.len(), overflow),
+            InlineCommand::AppendLines { lines } => assert_eq!(lines.len(), overflow),
             _ => panic!("expected the overflow batch"),
         }
     }
 
     #[test]
     fn drain_coalesced_reports_disconnect() {
-        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<CoreCommand>();
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<InlineCommand>();
         sender.send(agent_line("only")).unwrap();
         drop(sender);
 
@@ -676,13 +677,13 @@ mod tests {
             drain_coalesced(&mut receiver, MAX_COMMANDS_PER_TURN, MAX_DRAINED_COMMANDS_PER_TURN);
 
         assert!(disconnected);
-        assert!(matches!(&ready[0], CoreCommand::AppendLine { segments, .. } if segments[0].text == "only"));
+        assert!(matches!(&ready[0], InlineCommand::AppendLine { segments, .. } if segments[0].text == "only"));
     }
 
     #[test]
     fn paused_redraw_preserves_dirty_state() {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        let mut session = Session::new(InlineTheme::default(), None, 24);
+        let mut session = AppSession::new(InlineTheme::default(), None, 24);
         let (_listener, channels) = EventListener::new();
         channels.pause();
         session.mark_dirty();
@@ -702,38 +703,42 @@ mod tests {
     #[test]
     fn a_suspended_terminal_keeps_its_title_and_resume_writes_ours_again() {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        let mut session = Session::new(InlineTheme::default(), None, 24);
+        let mut session = AppSession::new(InlineTheme::default(), None, 24);
         let (mut listener, channels) = EventListener::new();
-        let mut run = |session: &mut Session, command| {
-            let _ = handle_inline_command(&mut terminal, session, &mut listener, &channels, command).unwrap();
+        let mut run = |session: &mut AppSession, command| {
+            let _ = handle_inline_command(&mut terminal, session, &mut listener, &channels, command);
             sync_terminal_title(session, &channels);
         };
-        let items = |id: &str| CoreCommand::SetTerminalTitleItems { items: Some(vec![id.to_owned()]) };
+        let items = |id: &str| InlineCommand::SetTerminalTitleItems { items: Some(vec![id.to_owned()]) };
 
         run(&mut session, items("status"));
         assert_eq!(session.last_terminal_title(), Some("Ready"));
 
-        run(&mut session, CoreCommand::SuspendEventLoop);
-        run(&mut session, CoreCommand::SetTerminalTitleThreadLabel { label: Some("draft".to_owned()) });
+        run(&mut session, InlineCommand::SuspendEventLoop);
+        run(&mut session, InlineCommand::SetTerminalTitleThreadLabel { label: Some("draft".to_owned()) });
         run(&mut session, items("thread"));
         assert_eq!(session.last_terminal_title(), Some("Ready"), "no title is written while suspended");
 
-        run(&mut session, CoreCommand::ResumeEventLoop);
+        run(&mut session, InlineCommand::ResumeEventLoop);
         assert_eq!(session.last_terminal_title(), Some("draft"));
 
         // An unchanged title must still be rewritten: the other program may
         // have replaced it.
         channels.pause();
-        let _ =
-            handle_inline_command(&mut terminal, &mut session, &mut listener, &channels, CoreCommand::ResumeEventLoop)
-                .unwrap();
+        let _ = handle_inline_command(
+            &mut terminal,
+            &mut session,
+            &mut listener,
+            &channels,
+            InlineCommand::ResumeEventLoop,
+        );
         assert_eq!(session.last_terminal_title(), None, "resume forgets the cached title");
     }
 
     #[test]
     fn hidden_redraw_preserves_dirty_state() {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        let mut session = Session::new(InlineTheme::default(), None, 24);
+        let mut session = AppSession::new(InlineTheme::default(), None, 24);
         let (_listener, channels) = EventListener::new();
         session.apply_terminal_visibility_report(false);
         session.mark_dirty();
@@ -753,7 +758,7 @@ mod tests {
     #[test]
     fn visible_transition_repaints_after_hidden_turns() {
         let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
-        let mut session = Session::new(InlineTheme::default(), None, 24);
+        let mut session = AppSession::new(InlineTheme::default(), None, 24);
         let (_listener, channels) = EventListener::new();
         let _ = session.take_redraw();
 

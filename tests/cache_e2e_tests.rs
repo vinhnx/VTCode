@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::fs;
 use vtcode_commons::canonicalize;
 use vtcode_core::tools::cache::FileCache;
-use vtcode_core::tools::registry::{ExecSettlementMode, ToolRegistry};
+use vtcode_core::tools::registry::ToolRegistry;
 
 #[cfg(test)]
 mod e2e_tests {
@@ -20,9 +20,13 @@ mod e2e_tests {
     async fn execute_harness_tool(registry: &ToolRegistry, name: &str, args: &Value) -> anyhow::Result<Value> {
         let prepared = registry.admit_public_tool_call(name, args)?;
         registry.mark_tool_preapproved(name).await;
-        registry
-            .execute_prepared_public_tool_ref_with_mode(&prepared, ExecSettlementMode::Manual)
-            .await
+        let outcome = registry
+            .execute_prepared_public_tool_request(&prepared, Default::default())
+            .await;
+        match outcome.error {
+            Some(error) => Ok(error.to_json_value()),
+            None => Ok(outcome.output.unwrap_or_default()),
+        }
     }
 
     /// Test end-to-end file operations with caching
@@ -96,27 +100,27 @@ mod e2e_tests {
         let cache = FileCache::new(100);
 
         // Initially should have no hits/misses
-        let initial_stats = cache.stats().await;
+        let initial_stats = cache.stats();
         assert_eq!(initial_stats.hits, 0);
         assert_eq!(initial_stats.misses, 0);
 
         // Cache miss
-        let miss_result = cache.get_file("nonexistent").await;
+        let miss_result = cache.get_file("nonexistent");
         assert!(miss_result.is_none());
 
-        let after_miss_stats = cache.stats().await;
+        let after_miss_stats = cache.stats();
         assert_eq!(after_miss_stats.hits, 0);
         assert_eq!(after_miss_stats.misses, 1);
 
         // Cache hit
         let test_data = Value::String("cached content".to_string());
-        cache.put_file("test_key".to_string(), test_data.clone()).await;
+        cache.put_file("test_key".to_string(), test_data.clone());
 
-        let hit_result = cache.get_file("test_key").await;
+        let hit_result = cache.get_file("test_key");
         assert!(hit_result.is_some());
         assert_eq!(hit_result.unwrap(), test_data);
 
-        let after_hit_stats = cache.stats().await;
+        let after_hit_stats = cache.stats();
         assert_eq!(after_hit_stats.hits, 1);
         assert_eq!(after_hit_stats.misses, 1);
     }
@@ -127,9 +131,9 @@ mod e2e_tests {
         let cache = FileCache::new(2); // Very small capacity for testing
 
         // Fill cache
-        cache.put_file("key1".to_string(), Value::String("data1".to_string())).await;
-        cache.put_file("key2".to_string(), Value::String("data2".to_string())).await;
-        cache.put_file("key3".to_string(), Value::String("data3".to_string())).await; // Should evict
+        cache.put_file("key1".to_string(), Value::String("data1".to_string()));
+        cache.put_file("key2".to_string(), Value::String("data2".to_string()));
+        cache.put_file("key3".to_string(), Value::String("data3".to_string())); // Should evict
 
         // Check capacity
         let (file_capacity, _dir_capacity) = cache.capacity();

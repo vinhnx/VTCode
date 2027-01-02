@@ -17,10 +17,10 @@ use crate::config::constants::output_limits::ERROR_LOG_BUFFER_SIZE_LIMIT_BYTES;
 /// A single captured error log entry persisted to the session archive.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ErrorLogEntry {
-    pub timestamp: String,
-    pub level: String,
-    pub target: String,
-    pub message: String,
+    pub(crate) timestamp: String,
+    pub(crate) level: String,
+    pub(crate) target: String,
+    pub(crate) message: String,
 }
 
 #[derive(Default)]
@@ -78,7 +78,7 @@ fn take_buffer_entries(buffer: &mut ErrorLogBuffer) -> Vec<ErrorLogEntry> {
 }
 
 /// Drain all collected error log entries, clearing the buffer.
-pub fn drain_error_logs() -> Vec<ErrorLogEntry> {
+pub(crate) fn drain_error_logs() -> Vec<ErrorLogEntry> {
     with_error_log_buffer(take_buffer_entries)
 }
 

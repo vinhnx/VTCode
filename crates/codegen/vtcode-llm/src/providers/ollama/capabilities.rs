@@ -40,8 +40,7 @@ impl OllamaModelCapabilities {
     fn from_response(response: ShowResponse) -> Self {
         let (thinking_values, thinking_default) = response
             .thinking
-            .map(|thinking| (Some(thinking.values), thinking.default))
-            .unwrap_or((None, None));
+            .map_or((None, None), |thinking| (Some(thinking.values), thinking.default));
         Self { thinking_values, thinking_default }
     }
 }
@@ -49,7 +48,7 @@ impl OllamaModelCapabilities {
 pub(super) async fn prefetch(base_url: &str, api_key: Option<&str>, model: &str) {
     let key = (base_url.trim_end_matches('/').to_string(), model.to_string());
     {
-        let cache = CAPABILITY_CACHE.lock().unwrap_or_else(|error| error.into_inner());
+        let cache = CAPABILITY_CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if cache
             .get(&key)
             .is_some_and(|(cached_at, _)| cached_at.elapsed() < CAPABILITY_CACHE_TTL)
@@ -102,7 +101,7 @@ pub(super) fn cached(base_url: &str, model: &str) -> Option<OllamaModelCapabilit
     let key = (base_url.trim_end_matches('/').to_string(), model.to_string());
     CAPABILITY_CACHE
         .lock()
-        .unwrap_or_else(|error| error.into_inner())
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
         .get(&key)
         .filter(|(cached_at, _)| cached_at.elapsed() < CAPABILITY_CACHE_TTL)
         .map(|(_, capabilities)| capabilities.clone())

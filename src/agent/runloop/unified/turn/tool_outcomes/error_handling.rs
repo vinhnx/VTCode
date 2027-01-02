@@ -253,7 +253,7 @@ pub(super) fn format_structured_tool_error_for_user(
             error
                 .recovery_suggestions
                 .iter()
-                .map(|suggestion| suggestion.as_ref())
+                .map(|item| item.as_ref())
                 .collect::<Vec<_>>()
                 .join("; ")
         ))
@@ -319,8 +319,7 @@ pub(super) fn build_structured_error_content(
     let next_action = error
         .recovery_suggestions
         .first()
-        .map(|suggestion| suggestion.as_ref())
-        .unwrap_or(default_next_action);
+        .map_or(default_next_action, |suggestion| suggestion.as_ref());
     let mut payload = error.to_json_value();
 
     if let Some(obj) = payload.as_object_mut() {
@@ -339,13 +338,7 @@ pub(super) fn build_structured_error_content(
         if !error.recovery_suggestions.is_empty() {
             obj.insert(
                 "recovery_suggestions".to_string(),
-                serde_json::json!(
-                    error
-                        .recovery_suggestions
-                        .iter()
-                        .map(|suggestion| suggestion.as_ref())
-                        .collect::<Vec<_>>()
-                ),
+                serde_json::json!(error.recovery_suggestions.iter().map(|item| item.as_ref()).collect::<Vec<_>>()),
             );
         }
         if let Some(summary) = retry_summary {
@@ -533,7 +526,7 @@ mod tests {
             path: "notes.md".to_string(),
             snippet: "X   Y".to_string(),
         });
-        let error = ToolExecutionError::from_anyhow("apply_patch", &source, 0, false, false, None);
+        let error = ToolExecutionError::from_anyhow("apply_patch", &source, 0, false, None);
         let payload = build_structured_error_content(&error, None, None, "execution");
         assert!(payload["error"]["message"].as_str().unwrap().contains("notes.md"));
         assert_eq!(payload["error"]["patch_failure"]["ContextMismatch"]["evidence"], "X   Y");
@@ -646,7 +639,7 @@ mod tests {
 
         // A non-denied execution failure gets no diagnostic noise.
         let runtime_error =
-            ToolExecutionError::from_anyhow("exec_command", &anyhow::anyhow!("process failed"), 0, false, false, None);
+            ToolExecutionError::from_anyhow("exec_command", &anyhow::anyhow!("process failed"), 0, false, None);
         let payload = build_structured_error_content(&runtime_error, None, None, "execution");
         assert!(payload.get("diagnostic").is_none(), "non-denial failures must not carry a denial diagnostic");
     }

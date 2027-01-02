@@ -33,22 +33,22 @@ const AUDIT_PACK_FILE_NAME: &str = "audit-pack.json";
 pub struct AuditPackEntry {
     /// Slash-separated path relative to the session directory (never
     /// absolute, never containing `..`).
-    pub path: String,
+    path: String,
     /// File size in bytes.
-    pub bytes: u64,
+    bytes: u64,
     /// SHA-256 hex digest of the file contents.
-    pub sha256: String,
+    sha256: String,
 }
 
 /// Point-in-time digest manifest of a session's store.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionAuditPack {
     /// Pack schema version (see [`AUDIT_PACK_SCHEMA_VERSION`]).
-    pub schema_version: u32,
+    schema_version: u32,
     /// Session the pack describes.
-    pub session_id: String,
+    session_id: String,
     /// RFC3339 creation time; pins the snapshot point.
-    pub generated_at: String,
+    generated_at: String,
     /// Manifest status snapshot (`active` / `completed`).
     pub status: String,
     /// Manifest turn-count snapshot.

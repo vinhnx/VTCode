@@ -4,7 +4,7 @@
 //! pointer, not the sockaddr contents), so exact domain rules are enforced by
 //! a loopback proxy: the sandbox permits connections only to the proxy, and
 //! the proxy resolves DNS **after** deciding that a hostname is allowed.
-//! Deny rules take precedence over allow rules; anything unmatched is denied.
+//! Anything not on the allowlist is denied.
 
 #![expect(
     unused_results,
@@ -30,102 +30,29 @@ mod tests;
 const IO_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_HTTP_HEADER: usize = 8 * 1024;
 
-/// Effect of a domain rule.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DomainRuleAction {
-    Allow,
-    Deny,
-}
-
-/// One hostname rule. Domains are case-insensitive; `*.example.com` also
-/// matches the bare `example.com`, matching the existing allowlist semantics.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DomainRule {
-    pub domain: String,
-    pub port: u16,
-    pub action: DomainRuleAction,
-}
-
-impl DomainRule {
-    #[must_use]
-    pub fn allow(domain: impl Into<String>, port: u16) -> Self {
-        Self {
-            domain: domain.into(),
-            port,
-            action: DomainRuleAction::Allow,
-        }
-    }
-
-    #[must_use]
-    pub fn deny(domain: impl Into<String>, port: u16) -> Self {
-        Self {
-            domain: domain.into(),
-            port,
-            action: DomainRuleAction::Deny,
-        }
-    }
-
-    fn matches(&self, host: &str, port: u16) -> bool {
-        if self.port != port {
-            return false;
-        }
-        let host = host.trim_end_matches('.').to_ascii_lowercase();
-        let pattern = self.domain.trim_end_matches('.').to_ascii_lowercase();
-        if let Some(suffix) = pattern.strip_prefix("*.") {
-            host == suffix || host.ends_with(&format!(".{suffix}"))
-        } else {
-            host == pattern
-        }
-    }
-}
-
-/// Decision for a proxy request. Unknown destinations are denied.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProxyDecision {
-    Allow,
-    Deny,
-}
-
-/// Ordered domain rules; deny wins, then allow, then default deny.
+/// Hosts and ports a child may reach; everything else is denied. Domains are
+/// case-insensitive, and `*.example.com` also matches the bare `example.com`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DomainPolicy {
-    rules: Vec<DomainRule>,
+    allowed: Vec<NetworkAllowlistEntry>,
 }
 
 impl DomainPolicy {
     #[must_use]
-    pub fn new(rules: Vec<DomainRule>) -> Self {
-        Self { rules }
-    }
-
-    /// Build an allow-only policy from the sandbox config's allowlist.
-    #[must_use]
     pub fn from_allowlist(entries: &[NetworkAllowlistEntry]) -> Self {
-        Self::new(
-            entries
-                .iter()
-                .map(|entry| DomainRule::allow(entry.domain.clone(), entry.port))
-                .collect(),
-        )
+        Self { allowed: entries.to_vec() }
     }
 
-    #[must_use]
-    pub fn decide(&self, host: &str, port: u16) -> ProxyDecision {
-        if self
-            .rules
-            .iter()
-            .any(|rule| rule.action == DomainRuleAction::Deny && rule.matches(host, port))
-        {
-            return ProxyDecision::Deny;
-        }
-        if self
-            .rules
-            .iter()
-            .any(|rule| rule.action == DomainRuleAction::Allow && rule.matches(host, port))
-        {
-            return ProxyDecision::Allow;
-        }
-        ProxyDecision::Deny
+    fn allows(&self, host: &str, port: u16) -> bool {
+        let normalize = |domain: &str| domain.trim_end_matches('.').to_ascii_lowercase();
+        let host = normalize(host);
+        self.allowed.iter().filter(|entry| entry.port == port).any(|entry| {
+            let pattern = normalize(&entry.domain);
+            match pattern.strip_prefix("*.") {
+                Some(suffix) => host == suffix || host.ends_with(&format!(".{suffix}")),
+                None => host == pattern,
+            }
+        })
     }
 }
 
@@ -144,7 +71,7 @@ pub const fn proxy_enforcement_available() -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProxyEndpoints {
     pub http: SocketAddr,
-    pub socks5: SocketAddr,
+    pub(crate) socks5: SocketAddr,
 }
 
 impl ProxyEndpoints {
@@ -152,7 +79,7 @@ impl ProxyEndpoints {
     /// The sandbox's environment allowlist drops unknown variables, so these
     /// are injected after sanitization.
     #[must_use]
-    pub fn env_vars(&self) -> Vec<(&'static str, String)> {
+    pub(crate) fn env_vars(&self) -> Vec<(&'static str, String)> {
         // Use `localhost`, which is also the host the Seatbelt profile permits.
         let http = format!("http://localhost:{}", self.http.port());
         let socks = format!("socks5://localhost:{}", self.socks5.port());
@@ -207,44 +134,29 @@ pub async fn start_proxy(policy: DomainPolicy) -> Result<NetworkProxy> {
         socks5: socks_listener.local_addr().context("SOCKS5 proxy local address")?,
     };
     let policy = Arc::new(policy);
-    let http_policy = Arc::clone(&policy);
-    let http_task = tokio::spawn(async move { serve_http(http_listener, http_policy).await });
-    let socks_task = tokio::spawn(async move { serve_socks(socks_listener, policy).await });
+    let http_task = tokio::spawn(serve("HTTP", http_listener, Arc::clone(&policy), handle_http));
+    let socks_task = tokio::spawn(serve("SOCKS5", socks_listener, policy, handle_socks));
     Ok(NetworkProxy { endpoints, http_task, socks_task })
 }
 
-async fn serve_http(listener: TcpListener, policy: Arc<DomainPolicy>) {
+/// Accept connections until the listener fails, each on its own task.
+async fn serve<H, F>(protocol: &'static str, listener: TcpListener, policy: Arc<DomainPolicy>, handle: H)
+where
+    H: Fn(TcpStream, Arc<DomainPolicy>) -> F,
+    F: Future<Output = Result<()>> + Send + 'static,
+{
     loop {
         match listener.accept().await {
             Ok((stream, _)) => {
-                let policy = Arc::clone(&policy);
+                let request = handle(stream, Arc::clone(&policy));
                 tokio::spawn(async move {
-                    if let Err(error) = handle_http(stream, policy).await {
-                        warn!(%error, "HTTP proxy request failed");
+                    if let Err(error) = request.await {
+                        warn!(%error, protocol, "proxy request failed");
                     }
                 });
             }
             Err(error) => {
-                warn!(%error, "HTTP proxy accept failed");
-                return;
-            }
-        }
-    }
-}
-
-async fn serve_socks(listener: TcpListener, policy: Arc<DomainPolicy>) {
-    loop {
-        match listener.accept().await {
-            Ok((stream, _)) => {
-                let policy = Arc::clone(&policy);
-                tokio::spawn(async move {
-                    if let Err(error) = handle_socks(stream, policy).await {
-                        warn!(%error, "SOCKS5 proxy request failed");
-                    }
-                });
-            }
-            Err(error) => {
-                warn!(%error, "SOCKS5 proxy accept failed");
+                warn!(%error, protocol, "proxy accept failed");
                 return;
             }
         }
@@ -298,7 +210,7 @@ async fn handle_http(mut client: TcpStream, policy: Arc<DomainPolicy>) -> Result
         bail!("HTTP proxy requires CONNECT or an absolute-form URL");
     };
 
-    if policy.decide(&host, port) == ProxyDecision::Deny {
+    if !policy.allows(&host, port) {
         client
             .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             .await
@@ -384,7 +296,7 @@ async fn handle_socks(mut client: TcpStream, policy: Arc<DomainPolicy>) -> Resul
     client.read_exact(&mut port_bytes).await.context("SOCKS5 port")?;
     let port = u16::from_be_bytes(port_bytes);
 
-    if policy.decide(&host, port) == ProxyDecision::Deny {
+    if !policy.allows(&host, port) {
         client
             .write_all(&[5, 2, 0, 1, 0, 0, 0, 0, 0, 0])
             .await

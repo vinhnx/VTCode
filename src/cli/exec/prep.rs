@@ -130,8 +130,7 @@ pub(super) async fn prepare_exec_run(
     run_config.workspace = run_workspace.clone();
 
     let loaded_vt_cfg =
-        load_exec_vt_config(vt_cfg, &run_workspace, &config.workspace, options.primary_agent_explicitly_configured)
-            .await?;
+        load_exec_vt_config(vt_cfg, &run_workspace, &config.workspace, options.primary_agent_explicitly_configured)?;
     let mut run_vt_cfg = loaded_vt_cfg.config;
     if let Some(listing) = &resume_listing {
         restore_cli_resume_route(&mut run_config, Some(&run_vt_cfg), &listing.snapshot.metadata).await?;
@@ -172,15 +171,10 @@ pub(super) async fn prepare_exec_run(
 
     let (session_id, mut archive, thread_bootstrap) = if let Some(listing) = resume_listing {
         if history_enabled {
-            let prepared = prepare_archived_session(
-                listing,
-                run_workspace.clone(),
-                metadata.clone(),
-                ArchivedSessionIntent::ResumeInPlace,
-                None,
-            )
-            .await
-            .context("Failed to prepare archived exec session")?;
+            let prepared =
+                prepare_archived_session(listing, metadata.clone(), ArchivedSessionIntent::ResumeInPlace, None)
+                    .await
+                    .context("Failed to prepare archived exec session")?;
             (prepared.thread_id, Some(prepared.archive), prepared.bootstrap)
         } else {
             let session_id = listing.identifier();
@@ -311,8 +305,7 @@ fn exec_workspace_label(workspace: &Path) -> String {
     workspace
         .file_name()
         .and_then(|component| component.to_str())
-        .map(|value| value.to_string())
-        .unwrap_or_else(|| "workspace".to_string())
+        .map_or_else(|| "workspace".to_string(), |value| value.to_string())
 }
 
 fn resolve_resume_workspace(listing: &SessionListing) -> Result<PathBuf> {
@@ -364,7 +357,7 @@ async fn next_exec_session_id(
     }
 }
 
-async fn load_exec_vt_config(
+fn load_exec_vt_config(
     base: &VTCodeConfig,
     workspace: &Path,
     original_workspace: &Path,
@@ -534,7 +527,6 @@ use_root_config = true
         .expect("resumed config");
 
         let loaded = load_exec_vt_config(&VTCodeConfig::default(), resumed_dir.path(), launch_dir.path(), false)
-            .await
             .expect("resumed config should load");
 
         assert_eq!(loaded.config.default_primary_agent, "duck");
@@ -549,7 +541,6 @@ use_root_config = true
         launch_config.automation.full_auto.allowed_tools = vec!["read_file".into()];
 
         let loaded = load_exec_vt_config(&launch_config, workspace.path(), workspace.path(), true)
-            .await
             .expect("same-workspace config should load");
 
         assert!(loaded.primary_agent_explicitly_configured);

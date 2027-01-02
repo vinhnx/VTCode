@@ -9,7 +9,6 @@ impl DesktopView {
         confirm_groups: &PaletteGroups,
         palette_query: gpui_kit::SharedString,
         colors: gpui_kit::component::theme::ThemeColor,
-        cx: &mut Context<Self>,
     ) -> Command {
         for (label, entries) in confirm_groups {
             let mut group = CommandGroup::new().label(label.clone());
@@ -18,7 +17,7 @@ impl DesktopView {
                 let description = entry.description.clone();
                 let query = palette_query.clone();
                 let selected = self.is_current_palette_action(&entry.action);
-                let enabled = self.palette_action_available(&entry.action, cx);
+                let enabled = self.palette_action_available(&entry.action);
                 let id = palette_entry_element_id(&entry.action);
                 let shortcut = self.palette_action_keystroke(&entry.action);
                 // Derived once at ingestion; clone the shared handle instead of
@@ -48,7 +47,7 @@ impl DesktopView {
                                 .test_support()
                                 .flex_1()
                                 .min_w_0()
-                                .when(enabled, |row| row.cursor_pointer())
+                                .when(enabled, Styled::cursor_pointer)
                                 .flex()
                                 .items_center()
                                 .gap_3()

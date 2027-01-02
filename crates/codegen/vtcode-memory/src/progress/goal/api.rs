@@ -149,35 +149,22 @@ impl GoalTracker {
         if over { self.budget_limit() } else { false }
     }
 
-    /// Replace the objective in place, preserving elapsed time and history.
-    /// Returns `false` when no goal exists.
-    pub fn set_objective(&mut self, objective: &str) -> bool {
-        if let Some(o) = self.orchestration.as_mut() {
-            o.objective = objective.trim().to_string();
-            return true;
-        }
-        false
-    }
-
     /// Persist the snapshot to `<session_dir>/goal/goal.json`, creating the
     /// directory if needed. With no goal, removes a stale snapshot instead so
     /// a cleared goal never resurrects on restart.
     pub fn persist(&self) -> Result<(), SessionStoreError> {
         let path = goal_snapshot_path(&self.session_dir)?;
-        match &self.orchestration {
-            Some(o) => {
-                let bytes = serde_json::to_vec(o)?;
-                VtCodePaths::write_private_file_atomic(&path, &bytes)
-                    .map_err(|err| SessionStoreError::io(path, io::Error::other(err)))
-            }
-            None => {
-                vtcode_commons::paths::validate_no_escaping_symlink_ancestors(&path, true)
-                    .map_err(|err| SessionStoreError::io(&path, err))?;
-                match fs::remove_file(&path) {
-                    Ok(()) => Ok(()),
-                    Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-                    Err(err) => Err(SessionStoreError::io(path, err)),
-                }
+        if let Some(o) = &self.orchestration {
+            let bytes = serde_json::to_vec(o)?;
+            VtCodePaths::write_private_file_atomic(&path, &bytes)
+                .map_err(|err| SessionStoreError::io(path, io::Error::other(err)))
+        } else {
+            vtcode_commons::paths::validate_no_escaping_symlink_ancestors(&path, true)
+                .map_err(|err| SessionStoreError::io(&path, err))?;
+            match fs::remove_file(&path) {
+                Ok(()) => Ok(()),
+                Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+                Err(err) => Err(SessionStoreError::io(path, err)),
             }
         }
     }
@@ -221,6 +208,17 @@ impl GoalTracker {
         use vtcode_exec_events::goal::GoalUpdatedEvent;
         let goal = self.goal_snapshot();
         vtcode_exec_events::ThreadEvent::GoalUpdated(Box::new(GoalUpdatedEvent { goal }))
+    }
+
+    #[cfg(test)]
+    /// Replace the objective in place, preserving elapsed time and history.
+    /// Returns `false` when no goal exists.
+    pub(crate) fn set_objective(&mut self, objective: &str) -> bool {
+        if let Some(o) = self.orchestration.as_mut() {
+            o.objective = objective.trim().to_string();
+            return true;
+        }
+        false
     }
 }
 

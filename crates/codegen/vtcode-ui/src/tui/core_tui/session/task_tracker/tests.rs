@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::core_tui::app::session::AppSession;
 
 fn row(detail: &str) -> TaskTrackerRow {
     TaskTrackerRow {
@@ -9,7 +10,7 @@ fn row(detail: &str) -> TaskTrackerRow {
     }
 }
 
-fn rendered_rows(session: &mut Session, width: u16, height: u16) -> Vec<String> {
+fn rendered_rows(session: &mut AppSession, width: u16, height: u16) -> Vec<String> {
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| session.render(frame)).unwrap();
     let buffer = terminal.backend().buffer().clone();
@@ -26,7 +27,7 @@ fn rendered_rows(session: &mut Session, width: u16, height: u16) -> Vec<String> 
 
 #[test]
 fn row_renders_directly_above_the_input_and_hides_when_cleared() {
-    let mut session = Session::new(InlineTheme::default(), None, 20);
+    let mut session = AppSession::new(InlineTheme::default(), None, 20);
     let input_height_without = {
         let _ = rendered_rows(&mut session, 100, 20);
         session.input_area().map(|area| area.height)

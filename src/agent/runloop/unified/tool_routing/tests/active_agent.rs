@@ -37,7 +37,7 @@ async fn active_agent_auto_rule_enters_classifier_review() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -91,7 +91,7 @@ async fn active_agent_auto_broad_allow_rule_enters_classifier_review() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::EXEC_COMMAND,
@@ -142,7 +142,7 @@ async fn active_agent_auto_broad_allow_rule_respects_drop_toggle_off() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::EXEC_COMMAND,
@@ -178,7 +178,7 @@ async fn active_agent_permissions_restrict_global_direct_allow() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_FILE,
@@ -208,7 +208,7 @@ async fn subagent_local_permissions_restrict_global_direct_allow() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&subagent_permissions)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_FILE,
@@ -239,7 +239,7 @@ async fn active_agent_ask_allows_skip_confirmations_auto_approval() {
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
             .with_active_agent_permissions(&agent_permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(true)
             .build(),
         tools::UNIFIED_FILE,
@@ -267,7 +267,7 @@ async fn skip_confirmations_auto_approves_without_active_agent_policy() {
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(true)
             .build(),
         tools::UNIFIED_FILE,

@@ -4,7 +4,7 @@
 
 use super::*;
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     /// Run the post-recording retry gates in order. `Some(outcome)` is
     /// terminal for this turn; `None` falls through to the terminal stage.
     #[allow(

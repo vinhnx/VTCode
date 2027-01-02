@@ -114,8 +114,7 @@ impl DesktopView {
                     output
                         .text
                         .strip_suffix(protocol::RESTORED_OUTPUT_TRUNCATION_SUFFIX)
-                        .map(gpui_kit::SharedString::from)
-                        .unwrap_or_else(|| output.text.clone())
+                        .map_or_else(|| output.text.clone(), gpui_kit::SharedString::from)
                 } else {
                     output.text.clone()
                 };
@@ -709,6 +708,5 @@ fn output_view(item: &TranscriptItem) -> Option<OutputView> {
 fn output_title(item: &TranscriptItem) -> gpui_kit::SharedString {
     item.command
         .as_ref()
-        .map(|command| format!("$ {command}").into())
-        .unwrap_or_else(|| item.title.clone())
+        .map_or_else(|| item.title.clone(), |command| format!("$ {command}").into())
 }

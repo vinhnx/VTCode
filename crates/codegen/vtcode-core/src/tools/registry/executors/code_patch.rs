@@ -41,7 +41,7 @@ impl ToolRegistry {
             return Err(anyhow!("code execution via '{interpreter}' is not permitted by the execution policy"));
         }
 
-        let track_files = args.get("track_files").and_then(|v| v.as_bool()).unwrap_or(false);
+        let track_files = args.get("track_files").and_then(Value::as_bool).unwrap_or(false);
 
         let mcp_client = self.mcp_client().ok_or_else(|| anyhow!("MCP client not available"))?;
 
@@ -67,10 +67,8 @@ impl ToolRegistry {
         // secrets and creates an owner-only file; generated code never reaches
         // disk merely because Code Mode itself was enabled.
         if self.is_code_mode_audit_enabled() {
-            let inner_calls: Vec<crate::exec::code_mode::CodeInnerCall> = response
-                .get("inner_calls")
-                .and_then(|v| v.as_array())
-                .map(|calls| {
+            let inner_calls: Vec<crate::exec::code_mode::CodeInnerCall> =
+                response.get("inner_calls").and_then(|v| v.as_array()).map_or_default(|calls| {
                     calls
                         .iter()
                         .filter_map(|c| {
@@ -79,13 +77,12 @@ impl ToolRegistry {
                                 .map(|tool| crate::exec::code_mode::CodeInnerCall {
                                     tool_name: tool.to_string(),
                                     args: c.get("args").cloned().unwrap_or(Value::Null),
-                                    success: c.get("ok").and_then(|v| v.as_bool()).unwrap_or(false),
-                                    duration_ms: c.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(0) as u128,
+                                    success: c.get("ok").and_then(Value::as_bool).unwrap_or(false),
+                                    duration_ms: c.get("duration_ms").and_then(Value::as_u64).unwrap_or(0) as u128,
                                 })
                         })
                         .collect()
-                })
-                .unwrap_or_default();
+                });
             let audit_record = crate::exec::code_mode::CodeAuditRecord {
                 language: language.as_str().to_string(),
                 code: code.to_string(),
@@ -131,8 +128,7 @@ impl ToolRegistry {
             patch_decoded_bytes = patch_args
                 .get("input")
                 .and_then(|v| v.as_str())
-                .map(|s| s.len())
-                .unwrap_or(0),
+                .map_or(0, str::len),
             session_id = %context.session_id,
             task_id = %context.task_id.as_deref().unwrap_or(""),
             "Prepared apply_patch payload"
@@ -141,7 +137,7 @@ impl ToolRegistry {
         self.execute_apply_patch_internal(patch_args).await
     }
 
-    pub(super) fn prepare_apply_patch_args(&self, args: Value) -> Result<(Value, usize, bool)> {
+    fn prepare_apply_patch_args(&self, args: Value) -> Result<(Value, usize, bool)> {
         let patch_input = crate::tools::apply_patch::decode_apply_patch_input(&args)?
             .ok_or_else(|| anyhow!("Missing patch input {}", crate::tools::error_helpers::PATCH_PARAMETER_HINT))?;
         let patch_input_bytes = patch_input.source_bytes;

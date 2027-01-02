@@ -1,4 +1,5 @@
 use super::*;
+use crate::desktop::preferences::SavedChoice;
 
 #[gpui_kit::test]
 fn desktop_view_uses_the_supplied_startup_preferences(cx: &mut TestAppContext) {
@@ -27,13 +28,7 @@ fn disconnected_config_catalog_cannot_be_edited(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         view.workspace = Some("/workspace".into());
         view.config_page.cli_config_settings =
-            Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
-                settings: Vec::new(),
-                target_versions: Vec::new(),
-                omitted_sensitive: 0,
-                omitted_large: 0,
-                omitted_limit: 0,
-            }));
+            Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot::default()));
         assert!(!view.can_edit_cli_settings());
         view.backend = Some(BackendHandle { commands });
         assert!(view.can_edit_cli_settings());
@@ -114,7 +109,7 @@ fn language_selection_updates_settings_and_persists(cx: &mut TestAppContext) {
             window.render_frame(cx);
             assert_eq!(view.read(cx).preferences.ui_language(), language);
             assert_eq!(window.find("settings-panel").label(), Some(title));
-            assert_eq!(window.find("ui-language-select").value(), Some(language.label()));
+            assert_eq!(window.find("ui-language-select").value(), Some(language.label().as_str()));
         })
         .unwrap();
         if let Some(new_session) = new_session {
@@ -311,7 +306,7 @@ fn palette_copy_latest_message_copies_newest_raw_text(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| {
         view.update(cx, |view, cx| {
             assert!(view.latest_copyable_message().is_none(), "empty transcript has nothing to copy");
-            assert!(!view.palette_action_available(&super::super::PaletteAction::CopyLatestMessage, cx));
+            assert!(!view.palette_action_available(&super::super::PaletteAction::CopyLatestMessage));
             view.run_palette_action(super::super::PaletteAction::CopyLatestMessage, window, cx);
         });
         window.render_frame(cx);
@@ -328,7 +323,7 @@ fn palette_copy_latest_message_copies_newest_raw_text(cx: &mut TestAppContext) {
                 view.transcript
                     .push(TranscriptItem::new(id.into(), role.into(), "Title".into(), text.into()));
             }
-            assert!(view.palette_action_available(&super::super::PaletteAction::CopyLatestMessage, cx));
+            assert!(view.palette_action_available(&super::super::PaletteAction::CopyLatestMessage));
             view.run_palette_action(super::super::PaletteAction::CopyLatestMessage, window, cx);
         });
         window.render_frame(cx);

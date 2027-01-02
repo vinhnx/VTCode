@@ -8,7 +8,7 @@ use super::*;
 #[derive(Clone)]
 pub(super) struct NotificationSettingsProps {
     pub(super) notifications: preferences::NotificationPreferences,
-    pub(super) turn_completion_select: Entity<preferences::TurnCompletionModeSelectState>,
+    pub(super) turn_completion_select: Entity<ChoiceSelectState<preferences::TurnCompletionMode>>,
 }
 
 impl NotificationSettingsProps {

@@ -34,8 +34,8 @@ async fn computer_use_turn_executes_over_real_container() {
     if !require_container_test().await {
         return;
     }
-    fn shot_and_click() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn shot_and_click() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![
             NativeCall {
                 id: "shot".to_string(),
@@ -48,7 +48,7 @@ async fn computer_use_turn_executes_over_real_container() {
             },
             anthropic_click(3, "poke", 40, 40),
         ];
-        Ok(response)
+        response
     }
 
     let temp = tempfile::tempdir().unwrap();
@@ -245,8 +245,8 @@ async fn computer_use_turn_redacts_sentinels_from_durable_outputs() {
     if !require_container_test().await {
         return;
     }
-    fn type_and_shot() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn type_and_shot() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![
             NativeCall {
                 id: "typer".to_string(),
@@ -267,7 +267,7 @@ async fn computer_use_turn_redacts_sentinels_from_durable_outputs() {
                 },
             },
         ];
-        Ok(response)
+        response
     }
 
     let temp = tempfile::tempdir().unwrap();
@@ -309,8 +309,8 @@ async fn computer_use_turn_cancel_tears_down_launched_target() {
     if !require_container_test().await {
         return;
     }
-    fn one_shot() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn one_shot() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![NativeCall {
             id: "shot".to_string(),
             provider: NativeProvider::Anthropic,
@@ -320,7 +320,7 @@ async fn computer_use_turn_cancel_tears_down_launched_target() {
                 action: Ok(Action::Screenshot),
             },
         }];
-        Ok(response)
+        response
     }
 
     let temp = tempfile::tempdir().unwrap();

@@ -21,7 +21,7 @@ pub struct Task {
 
 impl Task {
     /// Construct a task with the provided metadata.
-    pub fn new(id: String, title: String, description: String) -> Self {
+    pub(crate) fn new(id: String, title: String, description: String) -> Self {
         Self { id, title, description, instructions: None }
     }
 }
@@ -91,7 +91,7 @@ impl TaskOutcome {
         matches!(self, Self::Success | Self::StoppedNoAction)
     }
 
-    pub fn is_hard_block(&self) -> bool {
+    pub(crate) fn is_hard_block(&self) -> bool {
         matches!(self, Self::ToolLoopLimitReached { .. } | Self::LoopDetected)
     }
 
@@ -135,7 +135,7 @@ impl TaskOutcome {
         }
     }
 
-    pub fn code(&self) -> &'static str {
+    pub(crate) fn code(&self) -> &'static str {
         match self {
             Self::Success => "success",
             Self::StoppedNoAction => "stopped_no_action",
@@ -152,7 +152,7 @@ impl TaskOutcome {
         }
     }
 
-    pub fn thread_completion_subtype(&self) -> ThreadCompletionSubtype {
+    pub(crate) fn thread_completion_subtype(&self) -> ThreadCompletionSubtype {
         match self {
             Self::Success | Self::StoppedNoAction => ThreadCompletionSubtype::Success,
             Self::TurnLimitReached { .. } => ThreadCompletionSubtype::ErrorMaxTurns,
@@ -168,22 +168,22 @@ impl TaskOutcome {
         }
     }
 
-    pub fn turn_limit_reached(max_turns: usize, actual_turns: usize) -> Self {
+    pub(crate) fn turn_limit_reached(max_turns: usize, actual_turns: usize) -> Self {
         Self::TurnLimitReached { max_turns, actual_turns }
     }
 
-    pub fn budget_limit_reached(max_budget_usd: f64, actual_cost_usd: f64) -> Self {
+    pub(crate) fn budget_limit_reached(max_budget_usd: f64, actual_cost_usd: f64) -> Self {
         Self::BudgetLimitReached { max_budget_usd, actual_cost_usd }
     }
 
     /// Safeguard halt from a rate-limited tool (not the removed configured
     /// budget): reuses the legacy loop-limit outcome with `max_tool_loops: 0`
     /// so existing consumers keep one "tool safeguard stopped the run" shape.
-    pub fn tool_safeguard_halt(actual_tool_loops: usize) -> Self {
+    pub(crate) fn tool_safeguard_halt(actual_tool_loops: usize) -> Self {
         Self::ToolLoopLimitReached { max_tool_loops: 0, actual_tool_loops }
     }
 
-    pub fn failed(
+    pub(crate) fn failed(
         reason: String,
         accomplished: Vec<String>,
         recovery_suggestion: Option<String>,
@@ -197,11 +197,11 @@ impl TaskOutcome {
         }
     }
 
-    pub fn escalated(reason: String, tool_name: String) -> Self {
+    pub(crate) fn escalated(reason: String, tool_name: String) -> Self {
         Self::Escalated { reason, tool_name }
     }
 
-    pub fn refused(reason: String) -> Self {
+    pub(crate) fn refused(reason: String) -> Self {
         Self::Refused { reason }
     }
 }

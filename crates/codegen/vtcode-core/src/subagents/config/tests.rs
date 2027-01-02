@@ -1,5 +1,6 @@
 use super::*;
 use crate::config::constants::models;
+use crate::subagents::config::build_child_config;
 use vtcode_config::core::permissions::PermissionDefault;
 use vtcode_config::{AgentMode, IsolationMode, McpProviderConfig, SubagentMcpServer, SubagentSource, SubagentSpec};
 
@@ -8,27 +9,10 @@ fn test_subagent_spec() -> SubagentSpec {
         name: "test-agent".to_string(),
         description: "Test agent".to_string(),
         prompt: "Do the thing".to_string(),
-        tools: None,
-        disallowed_tools: Vec::new(),
-        model: None,
-        color: None,
-        reasoning_effort: None,
         permissions: AgentPermissionsConfig::new(PermissionDefault::Ask),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: AgentMode::default(),
-        max_turns: None,
-        nickname_candidates: Vec::new(),
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
-        aliases: Vec::new(),
         source: SubagentSource::Builtin,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: BTreeMap::new(),
+        ..Default::default()
     }
 }
 
@@ -157,7 +141,6 @@ fn child_mcp_inline_definition_replaces_named_parent_and_skips_malformed_entries
 async fn default_subagent_bootstrap_tokens_are_materially_below_parent() {
     use crate::config::constants::tools;
     use crate::prompts::context::PromptContext;
-    use crate::prompts::system::compose_system_instruction_with_report;
     use crate::skills::model::{SkillMetadata, SkillScope};
     use std::path::PathBuf;
 
@@ -187,7 +170,8 @@ async fn default_subagent_bootstrap_tokens_are_materially_below_parent() {
     ctx.set_current_directory(PathBuf::from("/workspace"));
 
     let (_parent_text, parent_report) =
-        compose_system_instruction_with_report(workspace.path(), Some(&parent), Some(&ctx)).await;
+        crate::prompts::system::compose_system_instruction_with_report(workspace.path(), Some(&parent), Some(&ctx))
+            .await;
 
     let spec = test_subagent_spec();
     let child = build_child_config(&parent, &spec, models::openai::GPT_5_6_SOL, None, false);
@@ -201,7 +185,8 @@ async fn default_subagent_bootstrap_tokens_are_materially_below_parent() {
     assert_eq!(child.agent.instruction_max_bytes, 0);
 
     let (_child_text, child_report) =
-        compose_system_instruction_with_report(workspace.path(), Some(&child), Some(&ctx)).await;
+        crate::prompts::system::compose_system_instruction_with_report(workspace.path(), Some(&child), Some(&ctx))
+            .await;
 
     let parent_tokens = parent_report.token_estimate;
     let child_tokens = child_report.token_estimate;

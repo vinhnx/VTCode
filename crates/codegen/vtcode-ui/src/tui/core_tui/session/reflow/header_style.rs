@@ -23,7 +23,7 @@ impl Session {
 
     /// Tool verbs lead by weight, not color: accents are reserved for the
     /// brand, the prompt and the selection, and red for failures.
-    pub(super) fn tool_header_action_style(&self) -> Style {
+    fn tool_header_action_style(&self) -> Style {
         self.tool_header_body_style().add_modifier(Modifier::BOLD)
     }
 

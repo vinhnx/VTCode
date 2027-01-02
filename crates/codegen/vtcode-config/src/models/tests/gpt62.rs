@@ -38,8 +38,6 @@ fn gpt_62_openai_and_merge_gateway() {
         assert_eq!(ModelId::from_str(route).unwrap(), variant);
         assert_eq!(variant.as_str(), route);
         assert!(models::merge_gateway::SUPPORTED_MODELS.contains(&route));
-        assert!(models::merge_gateway::REASONING_MODELS.contains(&route));
-        assert!(models::merge_gateway::REASONING_EFFORT_ROUTES.contains(&route));
         assert_eq!(variant.generation(), "6.2");
         assert!(variant.is_top_tier());
 

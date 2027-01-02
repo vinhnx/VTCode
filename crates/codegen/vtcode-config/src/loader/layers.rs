@@ -1,4 +1,4 @@
-use crate::loader::merge::{merge_toml_values, merge_toml_values_with_origins};
+use crate::loader::merge::merge_toml_values_with_origins;
 use hashbrown::HashMap;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -137,7 +137,8 @@ pub struct ConfigLayerStack {
 
 impl ConfigLayerStack {
     /// Create a new configuration layer stack.
-    pub fn new(layers: Vec<ConfigLayerEntry>) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(layers: Vec<ConfigLayerEntry>) -> Self {
         Self { layers }
     }
 
@@ -174,15 +175,6 @@ impl ConfigLayerStack {
             }
         }
         None
-    }
-
-    /// Merge all enabled layers without origin tracking.
-    pub fn effective_config_without_origins(&self) -> TomlValue {
-        let mut merged = TomlValue::Table(toml::Table::new());
-        for layer in self.ordered_enabled_layers() {
-            merge_toml_values(&mut merged, &layer.config);
-        }
-        merged
     }
 
     fn ordered_layers(&self) -> Vec<&ConfigLayerEntry> {

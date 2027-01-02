@@ -57,7 +57,7 @@ pub(super) fn web_fetch_error_response(url: &str, max_bytes: usize, timeout_secs
 /// Map a `web_fetch` error string into a stable (category, status,
 /// next_action) tuple. The agent loop reads `next_action` to decide whether
 /// to retry, fall back to a different tool, or give up.
-pub(super) fn classify_web_fetch_error(message: &str) -> (&'static str, Option<u16>, &'static str) {
+fn classify_web_fetch_error(message: &str) -> (&'static str, Option<u16>, &'static str) {
     // The reqwest error string is "<METHOD> <URL> error: <chain>". We only
     // look at the error portion because the URL is already in the response.
     let lower = message.to_lowercase();
@@ -128,7 +128,7 @@ pub(super) fn classify_web_fetch_error(message: &str) -> (&'static str, Option<u
 
 /// Map an HTTP status code into a stable (category, status, next_action)
 /// tuple with a per-class recovery hint for the agent loop.
-pub(super) fn http_status_to_category(status: u16) -> (&'static str, Option<u16>, &'static str) {
+fn http_status_to_category(status: u16) -> (&'static str, Option<u16>, &'static str) {
     match status {
         401 | 407 => (
             "http_error",

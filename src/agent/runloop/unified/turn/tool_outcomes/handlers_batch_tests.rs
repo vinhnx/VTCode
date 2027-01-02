@@ -38,7 +38,7 @@ async fn retained_navigation_notice_follows_tool_result_and_leaves_tools_availab
     use crate::agent::runloop::unified::turn::tool_outcomes::helpers::{LoopTracker, update_repetition_tracker};
 
     let mut backing = super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut tracker = LoopTracker::new();
     let args = serde_json::json!({"cmd":"sed -n '2,3p' README.md"});
     let result = ToolPipelineOutcome::from_status(ToolExecutionStatus::Success {
@@ -88,7 +88,6 @@ fn validated_call<'a>(
             parallel_safe_after_preflight,
             effective_args: effective_args.clone(),
             fallback_recommendation: None,
-            already_preflighted: true,
         },
     }
 }
@@ -102,7 +101,7 @@ async fn steer_receipt_resolves_while_sequential_tool_is_blocked() {
     use vtcode_core::tools::registry::ToolRegistration;
 
     let mut backing = super::super::tests::TestContextBacking::new().await;
-    let registry = backing.turn_processing_context().tool_registry.clone();
+    let registry = backing.turn_context().tool_registry.clone();
     let (started_tx, mut started_rx) = tokio::sync::mpsc::unbounded_channel();
     let release = Arc::new(Notify::new());
     registry
@@ -116,7 +115,7 @@ async fn steer_receipt_resolves_while_sequential_tool_is_blocked() {
     registry.allow_all_tools().await.expect("allow test tool");
 
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.runtime_steering.set_receiver(Some(receiver));
     let call = ToolCall::function("blocked-call".to_string(), "steer_block".to_string(), "{}".to_string());
     ctx.working_history
@@ -131,7 +130,6 @@ async fn steer_receipt_resolves_while_sequential_tool_is_blocked() {
             call.id.clone(),
             "steer_block",
             serde_json::json!({}),
-            None,
             None,
         )
         .await;
@@ -186,7 +184,7 @@ async fn steer_receipt_resolves_while_parallel_tools_are_blocked() {
     use vtcode_core::tools::registry::ToolRegistration;
 
     let mut backing = super::super::tests::TestContextBacking::new().await;
-    let registry = backing.turn_processing_context().tool_registry.clone();
+    let registry = backing.turn_context().tool_registry.clone();
     let (started_tx, mut started_rx) = tokio::sync::mpsc::unbounded_channel();
     let release = Arc::new(Notify::new());
     registry
@@ -200,7 +198,7 @@ async fn steer_receipt_resolves_while_parallel_tools_are_blocked() {
     registry.allow_all_tools().await.expect("allow test tool");
 
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.runtime_steering.set_receiver(Some(receiver));
     let calls = vec![
         validated_call("blocked-read-1", tools::READ_FILE, true, true, serde_json::json!({"path": "a.txt"})),
@@ -266,7 +264,7 @@ fn build_execution_groups_batches_contiguous_parallel_safe_reads() {
 #[tokio::test]
 async fn prevalidated_call_is_rejected_when_prior_group_exhausted_wall_clock() {
     let mut backing = super::super::tests::TestContextBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let call = validated_call("later-call", tools::READ_FILE, true, true, serde_json::json!({"path":"sample.txt"}));
     ctx.harness_state.tool_wall_clock_elapsed = std::time::Duration::from_secs(59);
     assert!(!super::reject_expired_wall_clock(&mut ctx, &call));
@@ -351,7 +349,6 @@ fn build_execution_groups_respects_post_preflight_parallel_safety() {
             parallel_safe_after_preflight: false,
             effective_args: serde_json::json!({"action":"run","command":"git status"}),
             fallback_recommendation: None,
-            already_preflighted: true,
         },
     };
 

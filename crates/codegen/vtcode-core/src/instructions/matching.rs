@@ -20,12 +20,12 @@ pub(super) fn parse_rule_frontmatter(contents: &str, path: &Path) -> Result<Rule
 }
 
 pub(super) fn strip_rule_frontmatter(contents: &str) -> String {
-    split_frontmatter(contents)
-        .map(|(_, body)| body.to_string())
-        .unwrap_or_else(|| contents.to_string())
+    split_frontmatter(contents).map_or_else(|| contents.to_string(), |(_, body)| body.to_string())
 }
 
-fn split_frontmatter(contents: &str) -> Option<(&str, &str)> {
+/// The YAML block between `---` fences at the start of `contents`, and the
+/// text after it.
+pub fn split_frontmatter(contents: &str) -> Option<(&str, &str)> {
     // A leading BOM would otherwise break the opening-fence match and leak
     // the frontmatter block into the prompt as visible text.
     let contents = contents.strip_prefix('\u{FEFF}').unwrap_or(contents);

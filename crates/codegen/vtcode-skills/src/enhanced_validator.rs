@@ -43,7 +43,7 @@ impl ComprehensiveSkillValidator {
         self.validate_optional_fields(manifest, &mut report);
 
         // Validate instructions length
-        self.validate_instructions_length(manifest, &mut report);
+        self.validate_instructions_length(&mut report);
 
         report.finalize();
         report
@@ -270,19 +270,13 @@ impl ComprehensiveSkillValidator {
     }
 
     /// Validate instructions length (suggest keeping under 500 lines)
-    fn validate_instructions_length(&self, _manifest: &SkillManifest, report: &mut SkillValidationReport) {
+    fn validate_instructions_length(&self, report: &mut SkillValidationReport) {
         // This is a suggestion based on the spec recommendation
         report.add_suggestion(None, "Keep SKILL.md under 500 lines for optimal context usage".to_string());
     }
 
     /// Validate file references in instructions
-    pub fn validate_file_references(
-        &self,
-        _manifest: &SkillManifest,
-        skill_path: &Path,
-        instructions: &str,
-        report: &mut SkillValidationReport,
-    ) {
+    pub fn validate_file_references(&self, skill_path: &Path, instructions: &str, report: &mut SkillValidationReport) {
         let skill_root = resolve_skill_dir(skill_path);
         let validator = FileReferenceValidator::new(skill_root.to_path_buf());
         let reference_errors = validator.validate_references(instructions);
@@ -453,7 +447,7 @@ mod tests {
 
         let validator = ComprehensiveSkillValidator::new();
         let mut report = validator.validate_manifest(&manifest, &skill_dir);
-        validator.validate_file_references(&manifest, &skill_dir, instructions, &mut report);
+        validator.validate_file_references(&skill_dir, instructions, &mut report);
         report.finalize();
 
         assert!(
@@ -480,7 +474,7 @@ mod tests {
 
         let validator = ComprehensiveSkillValidator::new();
         let mut report = validator.validate_manifest(&manifest, &skill_dir);
-        validator.validate_file_references(&manifest, &skill_dir, instructions, &mut report);
+        validator.validate_file_references(&skill_dir, instructions, &mut report);
         report.finalize();
 
         assert!(

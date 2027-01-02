@@ -85,9 +85,7 @@ impl OpenResponsesExporter {
             // newline in the payload so each SSE event is separated by the
             // required blank line.
             let line = format!("event: {}\ndata: {json}\n", stream_event.event_type());
-            if let Err(error) = writer.write_line(line) {
-                tracing::warn!(target: "vtcode.harness", phase = "open_responses_write", path = %output_path, error = %error, "Open Responses event write failed");
-            }
+            writer.write_line(line);
         }
     }
 
@@ -101,9 +99,7 @@ impl OpenResponsesExporter {
         }
         self.write_events(fallback_path);
         if let Some(writer) = self.writer.take() {
-            if let Err(error) = writer.write_line("data: [DONE]".to_string()) {
-                tracing::warn!(target: "vtcode.harness", phase = "open_responses_finish", path = %output_path, error = %error, "Open Responses terminal marker write failed");
-            }
+            writer.write_line("data: [DONE]".to_string());
             if let Err(error) = writer.flush().await {
                 tracing::warn!(target: "vtcode.harness", phase = "open_responses_flush", path = %output_path, error = %error, "Open Responses terminal marker flush failed");
             }
@@ -122,9 +118,7 @@ impl OpenResponsesExporter {
         }
         self.write_events(fallback_path);
         if let Some(writer) = self.writer.take() {
-            if let Err(error) = writer.write_line("data: [DONE]".to_string()) {
-                tracing::warn!(target: "vtcode.harness", phase = "open_responses_finish", path = %output_path, error = %error, "Open Responses terminal marker write failed");
-            }
+            writer.write_line("data: [DONE]".to_string());
             if let Err(error) = writer.flush_sync() {
                 tracing::warn!(target: "vtcode.harness", phase = "open_responses_flush", path = %output_path, error = %error, "Open Responses terminal marker flush failed");
             }

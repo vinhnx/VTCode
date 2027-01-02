@@ -4,7 +4,7 @@ use super::*;
 async fn many_productive_planning_previews_do_not_force_recovery() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     for index in 0..24 {
         ctx.push_tool_response(
             format!("call-{index}"),
@@ -32,7 +32,7 @@ async fn many_productive_planning_previews_do_not_force_recovery() {
 async fn planning_one_repeated_successful_inspection_remains_productive() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut tracker = LoopTracker::new();
     let success = ToolPipelineOutcome::from_status(ToolExecutionStatus::Success {
         output: json!({"stdout":"useful source"}),
@@ -78,7 +78,7 @@ async fn planning_one_repeated_successful_inspection_remains_productive() {
 async fn planning_diverse_inspection_remains_productive() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut tracker = LoopTracker::new();
     let success = ToolPipelineOutcome::from_status(ToolExecutionStatus::Success {
         output: json!({"stdout":"useful source"}),
@@ -123,7 +123,7 @@ async fn planning_diverse_inspection_remains_productive() {
 async fn planning_genuine_repeated_navigation_still_recovers() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut tracker = LoopTracker::new();
     let success = ToolPipelineOutcome::from_status(ToolExecutionStatus::Success {
         output: json!({"stdout":"useful source"}),

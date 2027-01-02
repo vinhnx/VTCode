@@ -10,9 +10,7 @@ use crate::exec::events::AppSandboxDeniedEvent;
 use crate::exec::events::ThreadEvent;
 use crate::exec::events::ThreadItemDetails;
 use crate::exec::events::ToolCallStatus;
-use crate::exec::events::ToolOutcome;
 use crate::exec::events::tool_outcome_from_status;
-use std::sync::Arc;
 use tracing::info;
 use vtcode_commons::ErrorCategory;
 
@@ -29,33 +27,6 @@ pub(super) fn record_tool_execution_observation(
             duration_ms: execution.total_duration.as_millis().min(u128::from(u64::MAX)) as u64,
             error_category: execution.last_error_category,
         });
-}
-
-pub(super) fn snapshot_circuit_diagnostics(
-    runner: &AgentRunner,
-    tool_name: &str,
-) -> Option<crate::tools::circuit_breaker::ToolCircuitDiagnostics> {
-    runner
-        .tool_registry
-        .shared_circuit_breaker()
-        .map(|breaker| breaker.get_diagnostics(tool_name))
-}
-
-pub(super) fn record_circuit_transition(
-    runner: &AgentRunner,
-    error_recovery: &Arc<parking_lot::Mutex<crate::core::agent::error_recovery::ErrorRecoveryState>>,
-    tool_name: &str,
-    before: Option<crate::tools::circuit_breaker::ToolCircuitDiagnostics>,
-) {
-    let Some(before) = before else {
-        return;
-    };
-    let Some(breaker) = runner.tool_registry.shared_circuit_breaker() else {
-        return;
-    };
-    error_recovery
-        .lock()
-        .record_circuit_transition_from_snapshot(&breaker, tool_name, &before);
 }
 
 pub(super) fn resolve_tool_call_item(
@@ -84,10 +55,9 @@ pub(super) fn complete_tool_invocation(
     args: &serde_json::Value,
     tool_call_item: &ToolCallItemRef,
     status: ToolCallStatus,
-    outcome: Option<ToolOutcome>,
 ) {
     if tool_call_item.synthetic_invocation {
-        let resolved_outcome = outcome.unwrap_or_else(|| tool_outcome_from_status(&status));
+        let resolved_outcome = tool_outcome_from_status(&status);
         event_recorder.record_thread_event(tool_invocation_completed_event(
             tool_call_item.call_item_id.clone(),
             tool_name,
@@ -99,7 +69,7 @@ pub(super) fn complete_tool_invocation(
         return;
     }
 
-    runtime.complete_tool_call(tool_call_id, status, outcome);
+    runtime.complete_tool_call(tool_call_id, status, None);
     super::super::tool_dispatch_common::drain_and_record_runtime_events(runtime, event_recorder);
 }
 
@@ -186,16 +156,7 @@ pub(super) fn apply_tool_success(
     runtime
         .state
         .push_tool_result(call_id.to_string(), name, &llm_result, is_gemini);
-    complete_tool_invocation(
-        runtime,
-        event_recorder,
-        call_id,
-        name,
-        args,
-        tool_call_item,
-        ToolCallStatus::Completed,
-        None,
-    );
+    complete_tool_invocation(runtime, event_recorder, call_id, name, args, tool_call_item, ToolCallStatus::Completed);
     let changed_paths = record_successful_tool_result(
         event_recorder,
         &tool_call_item.call_item_id,

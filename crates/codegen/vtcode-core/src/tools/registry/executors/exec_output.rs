@@ -178,14 +178,11 @@ pub(super) fn build_exec_passthrough_response(
 }
 
 pub(super) fn clamp_inspect_lines(value: Option<u64>, default: usize) -> usize {
-    value.map(|v| v as usize).unwrap_or(default).min(5_000)
+    value.map_or(default, |v| v as usize).min(5_000)
 }
 
 pub(super) fn clamp_max_matches(value: Option<u64>) -> usize {
-    value
-        .map(|v| v as usize)
-        .unwrap_or(DEFAULT_INSPECT_MAX_MATCHES)
-        .clamp(1, 10_000)
+    value.map_or(DEFAULT_INSPECT_MAX_MATCHES, |v| v as usize).clamp(1, 10_000)
 }
 
 pub(super) fn build_head_tail_preview(content: &str, head_lines: usize, tail_lines: usize) -> (String, bool) {
@@ -248,7 +245,7 @@ pub(super) fn filter_lines(
         let is_match = if literal {
             line.contains(query)
         } else {
-            matcher.as_ref().map(|regex| regex.is_match(line)).unwrap_or(false)
+            matcher.as_ref().is_some_and(|regex| regex.is_match(line))
         };
         if !is_match {
             continue;

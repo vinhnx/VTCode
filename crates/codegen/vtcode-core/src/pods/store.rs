@@ -13,28 +13,28 @@ pub struct PodsStore {
 
 impl PodsStore {
     /// Create a store rooted at the given directory.
-    pub fn new(base_dir: impl Into<PathBuf>) -> Self {
+    pub(crate) fn new(base_dir: impl Into<PathBuf>) -> Self {
         Self { base_dir: base_dir.into() }
     }
 
     /// Create a store using the default user-state `pods` directory.
-    pub fn default_store() -> Result<Self> {
+    pub(crate) fn default_store() -> Result<Self> {
         let paths = VtCodePaths::resolve().context("failed to resolve VT Code paths")?;
         Ok(Self::new(paths.state_path("pods")?))
     }
 
     /// Return the path to the `state.json` file.
-    pub fn state_path(&self) -> PathBuf {
+    pub(crate) fn state_path(&self) -> PathBuf {
         self.base_dir.join("state.json")
     }
 
     /// Return the path to the `catalog.json` file.
-    pub fn catalog_path(&self) -> PathBuf {
+    pub(crate) fn catalog_path(&self) -> PathBuf {
         self.base_dir.join("catalog.json")
     }
 
     /// Create the base directory and seed default files if they do not exist.
-    pub async fn ensure_initialized(&self) -> Result<()> {
+    pub(crate) async fn ensure_initialized(&self) -> Result<()> {
         ensure_user_dir(&self.base_dir)?;
 
         if !tokio::fs::try_exists(&self.catalog_path()).await.unwrap_or(false) {
@@ -49,7 +49,7 @@ impl PodsStore {
     }
 
     /// Load the persisted pod state from disk.
-    pub async fn load_state(&self) -> Result<PodsState> {
+    pub(crate) async fn load_state(&self) -> Result<PodsState> {
         self.ensure_initialized().await?;
         read_private_json_file(&self.state_path())
             .await
@@ -57,7 +57,7 @@ impl PodsStore {
     }
 
     /// Persist the pod state to disk.
-    pub async fn save_state(&self, state: &PodsState) -> Result<()> {
+    pub(crate) async fn save_state(&self, state: &PodsState) -> Result<()> {
         ensure_user_dir(&self.base_dir)?;
         write_private_json_file(&self.state_path(), state)
             .await
@@ -65,14 +65,14 @@ impl PodsStore {
     }
 
     /// Load the deployment catalog from disk.
-    pub async fn load_catalog(&self) -> Result<PodCatalog> {
+    pub(crate) async fn load_catalog(&self) -> Result<PodCatalog> {
         self.ensure_initialized().await?;
         read_private_json_file(&self.catalog_path())
             .await
             .with_context(|| format!("failed to read pod catalog at {}", self.catalog_path().display()))
     }
 
-    pub async fn save_catalog(&self, catalog: &PodCatalog) -> Result<()> {
+    pub(crate) async fn save_catalog(&self, catalog: &PodCatalog) -> Result<()> {
         ensure_user_dir(&self.base_dir)?;
         write_private_json_file(&self.catalog_path(), catalog)
             .await

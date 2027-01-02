@@ -14,11 +14,11 @@ use std::process::Command;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GitInfo {
     /// Remote URLs keyed by remote name (e.g., "origin")
-    pub remotes: BTreeMap<String, String>,
+    pub(crate) remotes: BTreeMap<String, String>,
     /// HEAD commit hash (short form)
-    pub head_commit: Option<String>,
+    pub(crate) head_commit: Option<String>,
     /// Repository root path
-    pub repo_root: Option<String>,
+    pub(crate) repo_root: Option<String>,
 }
 
 /// Get git remote URLs for fetch remotes in the repository at the given path.
@@ -30,7 +30,7 @@ pub struct GitInfo {
 /// # Returns
 /// A BTreeMap where keys are remote names (e.g., "origin") and values are fetch URLs.
 /// Returns an empty map if not in a git repository or if no remotes are configured.
-pub fn get_git_remote_urls(cwd: &Path) -> Result<BTreeMap<String, String>> {
+pub(crate) fn get_git_remote_urls(cwd: &Path) -> Result<BTreeMap<String, String>> {
     let output = Command::new("git")
         .args(["remote", "-v"])
         .current_dir(cwd)
@@ -72,20 +72,21 @@ pub fn get_git_remote_urls(cwd: &Path) -> Result<BTreeMap<String, String>> {
 ///
 /// # Returns
 /// The short commit hash (7 characters) of HEAD, or None if not in a git repository.
-pub fn get_head_commit_hash(cwd: &Path) -> Result<Option<String>> {
+pub(crate) fn get_head_commit_hash(cwd: &Path) -> Result<Option<String>> {
+    git_rev_parse(cwd, &["--short", "HEAD"])
+}
+
+/// The trimmed output of `git rev-parse`, or `None` when git fails or prints
+/// nothing, as it does outside a repository.
+fn git_rev_parse(cwd: &Path, args: &[&str]) -> Result<Option<String>> {
     let output = Command::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
+        .arg("rev-parse")
+        .args(args)
         .current_dir(cwd)
         .output()
-        .with_context(|| format!("Failed to run git rev-parse in {}", cwd.display()))?;
-
-    if !output.status.success() {
-        return Ok(None);
-    }
-
-    let hash = String::from_utf8_lossy(&output.stdout).trim().to_string();
-
-    if hash.is_empty() { Ok(None) } else { Ok(Some(hash)) }
+        .with_context(|| format!("Failed to run git rev-parse {} in {}", args.join(" "), cwd.display()))?;
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok((output.status.success() && !text.is_empty()).then_some(text))
 }
 
 /// Get the repository root path for the given working directory.
@@ -95,20 +96,8 @@ pub fn get_head_commit_hash(cwd: &Path) -> Result<Option<String>> {
 ///
 /// # Returns
 /// The absolute path to the repository root, or None if not in a git repository.
-pub fn get_git_repo_root(cwd: &Path) -> Result<Option<String>> {
-    let output = Command::new("git")
-        .args(["rev-parse", "--show-toplevel"])
-        .current_dir(cwd)
-        .output()
-        .with_context(|| format!("Failed to run git rev-parse --show-toplevel in {}", cwd.display()))?;
-
-    if !output.status.success() {
-        return Ok(None);
-    }
-
-    let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
-
-    if root.is_empty() { Ok(None) } else { Ok(Some(root)) }
+pub(crate) fn get_git_repo_root(cwd: &Path) -> Result<Option<String>> {
+    git_rev_parse(cwd, &["--show-toplevel"])
 }
 
 /// Collect all git information for a workspace.
@@ -119,7 +108,7 @@ pub fn get_git_repo_root(cwd: &Path) -> Result<Option<String>> {
 /// # Returns
 /// A GitInfo struct containing remote URLs, HEAD commit hash, and repo root.
 /// Returns default GitInfo if not in a git repository.
-pub fn collect_git_info(cwd: &Path) -> Result<GitInfo> {
+pub(crate) fn collect_git_info(cwd: &Path) -> Result<GitInfo> {
     let remotes = get_git_remote_urls(cwd)?;
     let head_commit = get_head_commit_hash(cwd)?;
     let repo_root = get_git_repo_root(cwd)?;
@@ -135,18 +124,17 @@ pub fn collect_git_info(cwd: &Path) -> Result<GitInfo> {
 /// # Returns
 /// true if inside a git repository, false otherwise.
 #[must_use]
-pub fn is_git_repo(cwd: &Path) -> bool {
+pub(crate) fn is_git_repo(cwd: &Path) -> bool {
     Command::new("git")
         .args(["rev-parse", "--git-dir"])
         .current_dir(cwd)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
-        .map(|status| status.success())
-        .unwrap_or(false)
+        .is_ok_and(|status| status.success())
 }
 
-/// Async variant of [`get_git_remote_urls`]. Runs the git subprocess on the
+/// Async variant of `get_git_remote_urls`. Runs the git subprocess on the
 /// blocking thread pool.
 pub async fn get_git_remote_urls_async(cwd: std::path::PathBuf) -> Result<BTreeMap<String, String>> {
     tokio::task::spawn_blocking(move || get_git_remote_urls(&cwd))
@@ -154,7 +142,7 @@ pub async fn get_git_remote_urls_async(cwd: std::path::PathBuf) -> Result<BTreeM
         .context("Git remote URLs task panicked")?
 }
 
-/// Async variant of [`get_head_commit_hash`]. Runs the git subprocess on the
+/// Async variant of `get_head_commit_hash`. Runs the git subprocess on the
 /// blocking thread pool.
 pub async fn get_head_commit_hash_async(cwd: std::path::PathBuf) -> Result<Option<String>> {
     tokio::task::spawn_blocking(move || get_head_commit_hash(&cwd))

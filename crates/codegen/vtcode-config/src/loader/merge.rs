@@ -105,42 +105,31 @@ fn assign_origins(
 /// explicit `[agent] provider` in the same file wins over its own top-level
 /// alias, and higher-precedence layers win over lower ones.
 pub(crate) fn normalize_legacy_top_level_provider_aliases(value: &mut toml::Value) {
+    promote_legacy_provider_aliases(value, "agent", "provider");
+}
+
+/// Copy bare root `default_provider` / `default_model` keys into `[section]`
+/// as `provider_key` / `default_model`. Keys the section already has win.
+pub fn promote_legacy_provider_aliases(value: &mut toml::Value, section: &str, provider_key: &str) {
     let Some(table) = value.as_table_mut() else {
         return;
     };
-
-    let legacy_provider = table
-        .get("default_provider")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned);
-    let legacy_model = table
-        .get("default_model")
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned);
-
-    if legacy_provider.is_none() && legacy_model.is_none() {
+    let aliases: Vec<(&str, String)> = [("default_provider", provider_key), ("default_model", "default_model")]
+        .into_iter()
+        .filter_map(|(alias, key)| {
+            let text = table.get(alias)?.as_str()?.trim();
+            (!text.is_empty()).then(|| (key, text.to_owned()))
+        })
+        .collect();
+    if aliases.is_empty() {
         return;
     }
-
-    let agent_entry = table
-        .entry("agent".to_string())
-        .or_insert(toml::Value::Table(toml::Table::new()));
-    let Some(agent_table) = agent_entry.as_table_mut() else {
-        return;
-    };
-
-    if let Some(provider) = legacy_provider
-        && !agent_table.contains_key("provider")
-    {
-        agent_table.insert("provider".to_string(), toml::Value::String(provider));
-    }
-    if let Some(model) = legacy_model
-        && !agent_table.contains_key("default_model")
-    {
-        agent_table.insert("default_model".to_string(), toml::Value::String(model));
+    let entry = table
+        .entry(section.to_string())
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if let Some(section) = entry.as_table_mut() {
+        for (key, text) in aliases {
+            section.entry(key.to_string()).or_insert(toml::Value::String(text));
+        }
     }
 }

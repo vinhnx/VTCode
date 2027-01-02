@@ -16,8 +16,6 @@
 
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -156,7 +154,7 @@ fn literal_candidate(line_match: &LineMatch) -> LiteralSearchCandidate {
 /// Every option here is read by the engine. Options the engine cannot honour
 /// are deliberately absent rather than accepted and ignored, so a caller
 /// cannot be misled into believing an unsupported filter was applied.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub struct GrepSearchInput {
     /// The pattern to search for.
     pub pattern: String,
@@ -187,29 +185,10 @@ pub struct GrepSearchInput {
 }
 
 impl GrepSearchInput {
-    /// Create a new search input with pattern and path, using sensible defaults
-    #[inline]
-    pub fn new(pattern: String, path: String) -> Self {
-        Self {
-            pattern,
-            path,
-            case_sensitive: None,
-            literal: None,
-            glob_pattern: None,
-            include_hidden: None,
-            max_results: None,
-            respect_ignore_files: None,
-            max_file_size: None,
-            files_with_matches: None,
-            max_result_bytes: None,
-            timeout: None,
-            extra_ignore_globs: None,
-        }
-    }
-
+    #[cfg(test)]
     /// Create a search input with common defaults for internal grep searches
     #[inline]
-    pub fn with_defaults(pattern: String, path: String) -> Self {
+    pub(crate) fn with_defaults(pattern: String, path: String) -> Self {
         Self {
             pattern,
             path,
@@ -246,10 +225,7 @@ pub struct GrepSearchResult {
 ///
 /// The event stream keeps the `begin` / `match` / `end` shape the transcript
 /// renderer and the file-palette path already read.
-pub(crate) async fn run_search_backend(
-    input: &GrepSearchInput,
-    cancel_flag: Option<&Arc<AtomicBool>>,
-) -> Result<Vec<Value>> {
+pub(crate) async fn run_search_backend(input: &GrepSearchInput) -> Result<Vec<Value>> {
     let search_path = PathBuf::from(&input.path);
     if !search_path.exists() {
         anyhow::bail!("failed to search for pattern '{}': path does not exist", input.pattern);
@@ -293,13 +269,7 @@ pub(crate) async fn run_search_backend(
         request = request.without_ignore_files();
     }
 
-    // The flag is cloned so the blocking closure owns it: the scan runs on a
-    // blocking thread, and the caller's reference does not outlive the await.
-    let cancel_flag = cancel_flag.cloned();
     let matches = tokio::task::spawn_blocking(move || {
-        if cancel_flag.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Relaxed)) {
-            anyhow::bail!("content search cancelled");
-        }
         vtcode_commons::content_search::search(&request).context("failed to search for pattern")
     })
     .await

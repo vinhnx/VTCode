@@ -9,11 +9,10 @@ use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 use vtcode_ui::tui::app::{InlineHandle, InlineSession};
 
 use crate::agent::runloop::unified::planning_workflow::{
-    PlanApprovalRequestContext, PlanApprovalRoute, PlanApprovalTelemetryContext, PlanArtifactError,
-    PlanExecutionContext, PlanExecutionTarget, PlanningFinishReason, PlanningIntent,
-    assistant_recently_prompted_implementation, complete_approved_plan_handoff, detect_planning_intent,
-    execute_plan_approval, finish_planning_workflow, load_plan_text_for_approval, plan_approval_route,
-    plan_repair_directive_for_error, resolve_plan_execution_target,
+    PlanApprovalRequestContext, PlanApprovalTelemetryContext, PlanArtifactError, PlanExecutionContext,
+    PlanExecutionTarget, PlanningFinishReason, PlanningIntent, assistant_recently_prompted_implementation,
+    complete_approved_plan_handoff, detect_planning_intent, execute_plan_approval, finish_planning_workflow,
+    load_plan_text_for_approval, plan_repair_directive_for_error, resolve_plan_execution_target,
 };
 use crate::agent::runloop::unified::planning_workflow_state::{
     PLANNING_WORKFLOW_NO_APPROVAL_READY_PLAN_HINT, PlanningWorkflowSessionState, short_confirmation_hint,
@@ -24,7 +23,7 @@ use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnLoop
 use crate::agent::runloop::unified::turn::tool_outcomes::helpers::PLAN_MODE_AUTO_CONTINUE_MARKER;
 
 const PLANNING_WORKFLOW_EXIT_TRIGGER_STATUS: &str = "Planning workflow: implementation intent detected from your message. Exiting planning mode and proceeding with execution.";
-pub(crate) const PLANNING_WORKFLOW_MISSING_PLAN_SYNTHESIS_DIRECTIVE: &str = "Planning recovery: implementation was requested, but no completed plan draft exists yet, and implementation starts only after a plan is approved. Synthesize one compact `<proposed_plan>` from the repository evidence already gathered, with Summary, numbered steps in the form `Action -> files: [path] -> verify: [command]`, Validation, and short Assumptions. The approval prompt appears once the plan is emitted, so there is no need to ask for approval. Valid `verify:` examples include `cargo nextest run -p vtcode`, `cargo check --locked`, `rg -n 'symbol' src/file.rs`, `sed -n '1,40p' docs/file.md`, and `grep -n 'symbol' src/file.rs`; `run checks` and `git diff --check` are invalid. Every `verify:` command must exit 0 when the step succeeds; absence checks that expect `grep`/`rg` exit 1 (no matches) never satisfy completion and must instead use a linter/verifier that exits 0 (e.g. `bunx markdownlint-cli2 README.md`). This pass only synthesizes from gathered evidence, so reply with the plan and no tool calls.";
+const PLANNING_WORKFLOW_MISSING_PLAN_SYNTHESIS_DIRECTIVE: &str = "Planning recovery: implementation was requested, but no completed plan draft exists yet, and implementation starts only after a plan is approved. Synthesize one compact `<proposed_plan>` from the repository evidence already gathered, with Summary, numbered steps in the form `Action -> files: [path] -> verify: [command]`, Validation, and short Assumptions. The approval prompt appears once the plan is emitted, so there is no need to ask for approval. Valid `verify:` examples include `cargo nextest run -p vtcode`, `cargo check --locked`, `rg -n 'symbol' src/file.rs`, `sed -n '1,40p' docs/file.md`, and `grep -n 'symbol' src/file.rs`; `run checks` and `git diff --check` are invalid. Every `verify:` command must exit 0 when the step succeeds; absence checks that expect `grep`/`rg` exit 1 (no matches) never satisfy completion and must instead use a linter/verifier that exits 0 (e.g. `bunx markdownlint-cli2 README.md`). This pass only synthesizes from gathered evidence, so reply with the plan and no tool calls.";
 
 /// Whether the last user message is a harness-generated plan-mode auto-continue
 /// directive rather than a genuine user submission.
@@ -76,10 +75,7 @@ impl PlanningTransition {
             PlanningTransition::ExitAndImplement { target } => {
                 (TurnLoopResult::Completed { plan_approved_execution_pending: true }, Some(target))
             }
-            PlanningTransition::StayInPlanning => {
-                (TurnLoopResult::Completed { plan_approved_execution_pending: false }, None)
-            }
-            PlanningTransition::CancelPlanning => {
+            PlanningTransition::StayInPlanning | PlanningTransition::CancelPlanning => {
                 (TurnLoopResult::Completed { plan_approved_execution_pending: false }, None)
             }
         }
@@ -165,26 +161,18 @@ pub(crate) async fn maybe_handle_planning_exit_trigger(
 
             *auto_finish_planning_attempted = true;
 
-            let require_confirmation = exit_context
-                .vt_cfg
-                .map(|cfg| cfg.agent.require_plan_confirmation)
-                .unwrap_or(true);
-            let approval_route = plan_approval_route(
-                require_confirmation,
-                renderer.supports_inline_ui(),
-                exit_context.skip_confirmations,
-                exit_context.full_auto,
-            );
+            let require_confirmation = exit_context.vt_cfg.is_none_or(|cfg| cfg.agent.require_plan_confirmation);
+            let ask_user = require_confirmation && !exit_context.skip_confirmations && !exit_context.full_auto;
             tracing::info!(
                 target: "vtcode.planning_workflow",
-                ?approval_route,
+                ask_user,
                 "textual plan approval requested"
             );
 
-            if approval_route == PlanApprovalRoute::Inline {
+            if ask_user {
                 // Resolve owned copies before the mutable `tool_registry`
                 // borrow for the approval call begins.
-                let approval_editor = exit_context.vt_cfg.map(|cfg| cfg.tools.editor.clone()).unwrap_or_default();
+                let approval_editor = exit_context.vt_cfg.map_or_default(|cfg| cfg.tools.editor.clone());
                 let approval_workspace_root = tool_registry.workspace_root().clone();
                 let outcome = execute_plan_approval(
                     tool_registry,
@@ -228,24 +216,16 @@ pub(crate) async fn maybe_handle_planning_exit_trigger(
                         result: TurnLoopResult::Completed { plan_approved_execution_pending: true },
                         target,
                     } => PlanningTransition::ExitAndImplement { target },
-                    TurnHandlerOutcome::Break(_) | TurnHandlerOutcome::Continue => PlanningTransition::StayInPlanning,
-                    TurnHandlerOutcome::BreakWithPolicy { .. } => PlanningTransition::StayInPlanning,
+                    TurnHandlerOutcome::Break(_)
+                    | TurnHandlerOutcome::Continue
+                    | TurnHandlerOutcome::BreakWithPolicy { .. } => PlanningTransition::StayInPlanning,
                 });
             }
 
             display_status(renderer, PLANNING_WORKFLOW_EXIT_TRIGGER_STATUS)?;
-            let decision = if approval_route == PlanApprovalRoute::Automatic {
-                PlanApprovalDecision::AutoAccept
-            } else {
-                PlanApprovalDecision::Execute
-            };
-            let skip_confirmations = approval_route == PlanApprovalRoute::Automatic;
-            let target = resolve_plan_execution_target(
-                decision,
-                PlanExecutionContext::Current,
-                skip_confirmations,
-                exit_context.full_auto,
-            );
+            let decision = PlanApprovalDecision::AutoAccept;
+            let target =
+                resolve_plan_execution_target(decision, PlanExecutionContext::Current, true, exit_context.full_auto);
             let handoff = complete_approved_plan_handoff(tool_registry, plan_session, handle, plan, target).await;
             let handoff = match handoff {
                 Ok(handoff) => handoff,
@@ -261,7 +241,7 @@ pub(crate) async fn maybe_handle_planning_exit_trigger(
                 exit_context.telemetry.thread_id,
                 exit_context.telemetry.turn_id,
                 decision,
-                approval_route == PlanApprovalRoute::Automatic,
+                true,
             );
             PlanningTransition::ExitAndImplement { target: handoff.target }
         }

@@ -91,7 +91,7 @@ impl DesktopView {
             } else {
                 // Stale-empty model (the filter went 0→N): the new rows
                 // install at render, so resolve the highlight after that.
-                cx.on_next_frame(window, |view, window, cx| view.select_first_history_match(window, cx));
+                cx.on_next_frame(window, DesktopView::select_first_history_match);
             }
         }
         cx.notify();
@@ -111,7 +111,7 @@ impl DesktopView {
             let highlighted = state.read(cx).selected_index().is_some();
             if !highlighted {
                 state.update(cx, |state, cx| {
-                    state.set_selected_index(Some(gpui_kit::component::IndexPath::new(0)), window, cx)
+                    state.set_selected_index(Some(gpui_kit::component::IndexPath::new(0)), window, cx);
                 });
             }
         }

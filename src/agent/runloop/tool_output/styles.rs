@@ -9,7 +9,6 @@ use vtcode_core::utils::diff_styles::{
     DiffColorLevel, DiffTheme, diff_add_bg, diff_add_word_bg, diff_del_bg, diff_del_word_bg,
 };
 use vtcode_core::utils::style_helpers::bold_color;
-use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 use vtcode_ui::theme::active_styles;
 use vtcode_ui::tui::utils::diff_styles::active_diff_theme;
 use vtcode_ui::tui::utils::diff_syntax::readable_diff_fg;
@@ -31,29 +30,12 @@ pub(crate) struct GitStyles {
     pub(crate) deletion_fg: Color,
     /// Accessible gutter foreground for the active terminal level.
     pub(crate) gutter_fg: Color,
-    /// Whether syntax colors suit the background behind unchanged rows.
-    pub(crate) context_syntax: bool,
 }
 
 impl GitStyles {
-    #[cfg(test)]
+    /// Styles for the active UI theme.
     pub(crate) fn new() -> Self {
-        Self::new_for(DiffTheme::detect(), DiffColorLevel::detect())
-    }
-
-    /// Styles for the background `renderer` draws on: the TUI paints the active
-    /// theme, plain output lands on the terminal's own background.
-    pub(crate) fn for_renderer(renderer: &AnsiRenderer) -> Self {
-        let theme = if renderer.supports_inline_ui() {
-            active_diff_theme()
-        } else {
-            DiffTheme::detect()
-        };
-        Self {
-            // Syntax colors follow the UI theme, plain output the terminal.
-            context_syntax: theme == active_diff_theme(),
-            ..Self::new_for(theme, DiffColorLevel::detect())
-        }
+        Self::new_for(active_diff_theme(), DiffColorLevel::detect())
     }
 
     pub(crate) fn new_for(theme: DiffTheme, level: DiffColorLevel) -> Self {
@@ -97,7 +79,6 @@ impl GitStyles {
             addition_fg,
             deletion_fg,
             gutter_fg,
-            context_syntax: true,
         }
     }
 }
@@ -123,7 +104,7 @@ impl LsStyles {
         LsStyles { classes, suffixes }
     }
 
-    pub(crate) fn style_for_line(&self, line: &str) -> Option<AnsiStyle> {
+    fn style_for_line(&self, line: &str) -> Option<AnsiStyle> {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             return None;
@@ -366,30 +347,24 @@ mod tests {
 
     #[test]
     #[serial_test::serial(theme_runtime)]
-    fn palette_follows_the_theme_in_the_tui_and_the_terminal_in_plain_output() {
+    fn palette_follows_the_ui_theme_not_the_terminal() {
         use vtcode_commons::ansi_capabilities::{ColorScheme, set_color_scheme_override};
-        use vtcode_tui_runtime::ui::InlineHandle;
         use vtcode_ui::theme::{active_theme_id, set_active_theme};
 
-        let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
-        let inline = AnsiRenderer::with_inline_ui(InlineHandle::new_for_tests(sender), Default::default());
-        let plain = AnsiRenderer::stdout();
         let level = DiffColorLevel::detect();
         let original = active_theme_id();
 
-        for (theme_id, theme, scheme, terminal) in [
-            ("noir", DiffTheme::Dark, ColorScheme::Light, DiffTheme::Light),
-            ("vitesse-light", DiffTheme::Light, ColorScheme::Dark, DiffTheme::Dark),
+        for (theme_id, theme, scheme) in [
+            ("noir", DiffTheme::Dark, ColorScheme::Light),
+            ("vitesse-light", DiffTheme::Light, ColorScheme::Dark),
         ] {
             set_active_theme(theme_id).expect("built-in theme");
             set_color_scheme_override(Some(scheme));
-            let inline_fg = GitStyles::for_renderer(&inline).addition_fg;
-            let plain_fg = GitStyles::for_renderer(&plain).addition_fg;
+            let addition_fg = GitStyles::new().addition_fg;
             set_color_scheme_override(None);
             set_active_theme(&original).expect("restore the previously active theme");
 
-            assert_eq!(inline_fg, diff_add_fg(theme, level), "{theme_id} in the TUI");
-            assert_eq!(plain_fg, diff_add_fg(terminal, level), "{theme_id} in plain output");
+            assert_eq!(addition_fg, diff_add_fg(theme, level), "{theme_id}");
         }
     }
 }

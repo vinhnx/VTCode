@@ -24,8 +24,7 @@ pub(super) fn strip_embedded_tracker(plan_content: &str) -> String {
     };
     let end = plan_content[start..]
         .find(PLAN_TRACKER_END)
-        .map(|offset| start + offset + PLAN_TRACKER_END.len())
-        .unwrap_or(plan_content.len());
+        .map_or(plan_content.len(), |offset| start + offset + PLAN_TRACKER_END.len());
     let mut merged = String::new();
     merged.push_str(plan_content[..start].trim_end());
     if !merged.is_empty() && !plan_content[end..].trim().is_empty() {
@@ -108,7 +107,7 @@ pub fn generate_tracker_markdown_from_plan(plan_markdown: &str) -> Option<String
         // Share marker boundaries with validation so prose arrows remain
         // part of the action and verification text in the tracker.
         let segments = step_action_segments(description);
-        let main = segments.first().map(String::as_str).unwrap_or_default();
+        let main = segments.first().map_or_default(String::as_str);
         if main.is_empty() {
             continue;
         }

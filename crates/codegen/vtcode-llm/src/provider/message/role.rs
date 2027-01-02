@@ -31,9 +31,9 @@ impl MessageRole {
     pub(crate) fn as_gemini_str(&self) -> &'static str {
         match self {
             MessageRole::System => "system", // Handled as systemInstruction, not in contents
-            MessageRole::User => "user",
+            MessageRole::User | MessageRole::Tool => "user",
             MessageRole::Assistant => "model", // Gemini uses "model" instead of "assistant"
-            MessageRole::Tool => "user",       // Tool responses are sent as user messages with functionResponse
+                                               // Tool responses are sent as user messages with functionResponse
         }
     }
 
@@ -58,9 +58,9 @@ impl MessageRole {
     pub(crate) fn as_anthropic_str(&self) -> &'static str {
         match self {
             MessageRole::System => "system", // Can be hoisted to system parameter
-            MessageRole::User => "user",
+            MessageRole::User | MessageRole::Tool => "user",
             MessageRole::Assistant => "assistant",
-            MessageRole::Tool => "user", // Anthropic treats tool responses as user messages
+            // Anthropic treats tool responses as user messages
         }
     }
 
@@ -82,7 +82,7 @@ impl MessageRole {
     }
 
     /// Check if this role represents a tool response
-    pub fn is_tool_response(&self) -> bool {
+    pub(crate) fn is_tool_response(&self) -> bool {
         matches!(self, MessageRole::Tool)
     }
 

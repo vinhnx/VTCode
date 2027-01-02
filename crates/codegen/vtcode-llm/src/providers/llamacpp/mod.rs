@@ -107,7 +107,7 @@ impl LlamaCppProvider {
         }
 
         if discovered_models.len() == 1 {
-            let configured = self.configured_model.as_deref().map(str::trim).unwrap_or_default();
+            let configured = self.configured_model.as_deref().map_or_default(str::trim);
             if trimmed == models::llamacpp::DEFAULT_MODEL || trimmed == configured {
                 return true;
             }
@@ -249,10 +249,7 @@ impl LLMProvider for LlamaCppProvider {
     }
 
     fn supported_models(&self) -> Vec<String> {
-        models::llamacpp::SUPPORTED_MODELS
-            .iter()
-            .map(|model| model.to_string())
-            .collect()
+        models::llamacpp::SUPPORTED_MODELS.iter().map(|item| item.to_string()).collect()
     }
 
     fn validate_request(&self, request: &LLMRequest) -> Result<(), LLMError> {
@@ -298,7 +295,7 @@ impl LLMClient for LlamaCppProvider {
 // can call it as `super::looks_like_local_model_path` without going through
 // the provider type. This keeps the policy decision owned by the provider
 // module while letting the startup seam stay stateless.
-pub(super) fn looks_like_local_model_path(value: &str) -> bool {
+fn looks_like_local_model_path(value: &str) -> bool {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return false;

@@ -12,7 +12,7 @@ use vtcode_core::apply_primary_agent_prompt_context;
 use vtcode_core::llm::provider as uni;
 use vtcode_core::prompts::{DEFAULT_FEW_SHOT_BUDGET_TOKENS, FewShotStore, PromptContext, render_few_shot_section};
 
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 /// Build the few-shot section for the current turn.
 ///
@@ -20,7 +20,7 @@ use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
 /// query available, empty store). The selection uses keyword-tag overlap with
 /// the most recent user message and is bounded by
 /// [`DEFAULT_FEW_SHOT_BUDGET_TOKENS`].
-pub(super) async fn build_few_shot_section(ctx: &TurnProcessingContext<'_>) -> Option<String> {
+pub(super) async fn build_few_shot_section(ctx: &TurnContext<'_>) -> Option<String> {
     let query = latest_user_query(ctx.working_history.as_slice())?;
     if crate::agent::runloop::unified::turn::is_internal_harness_follow_up(&query) {
         return None;
@@ -51,10 +51,7 @@ pub(super) fn append_copilot_runtime_guidance(system_prompt: &mut String) {
     );
 }
 
-pub(super) fn active_primary_agent_prompt_context(
-    ctx: &TurnProcessingContext<'_>,
-    agent: &ActivePrimaryAgent,
-) -> PromptContext {
+pub(super) fn active_primary_agent_prompt_context(ctx: &TurnContext<'_>, agent: &ActivePrimaryAgent) -> PromptContext {
     let mut prompt_context =
         PromptContext::from_workspace_tools(ctx.config.workspace.as_path(), std::iter::empty::<String>());
     apply_primary_agent_prompt_context(&mut prompt_context, agent);

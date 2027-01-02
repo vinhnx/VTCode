@@ -121,7 +121,7 @@ impl WorkspaceFingerprint {
                 })
     }
 
-    pub(super) fn capture_blocking(root: &Path) -> Option<Self> {
+    fn capture_blocking(root: &Path) -> Option<Self> {
         let mut builder = vtcode_commons::walk::build_default_walker(root);
         builder.filter_entry(|entry| !vtcode_commons::walk::is_excluded_dir(entry) && !is_tool_cache_dir(entry));
         let mut files = BTreeMap::new();

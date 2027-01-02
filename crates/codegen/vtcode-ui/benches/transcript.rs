@@ -114,7 +114,7 @@ fn open_review(session: &mut AppSession, tx: &mpsc::UnboundedSender<InlineEvent>
 fn assert_review_visible(terminal: &Terminal<TestBackend>) {
     let title = (0..APP_WIDTH)
         .filter_map(|column| terminal.backend().buffer().cell((column, 0)))
-        .map(|cell| cell.symbol())
+        .map(|item| item.symbol())
         .collect::<String>();
     assert!(title.contains("Transcript Review"), "review must be open: {title:?}");
 }

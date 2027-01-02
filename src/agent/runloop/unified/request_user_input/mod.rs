@@ -11,22 +11,22 @@ mod tests {
     use super::modal::build_question_items;
     use super::options::{resolve_question_options, sanitize_provided_options};
     use super::schema::{
-        RequestUserInputOption, RequestUserInputQuestion, normalize_request_user_input_args,
-        normalize_request_user_input_fallback_args,
+        RequestUserInputOption, RequestUserInputQuestion, normalize_request_user_input_fallback_args,
+        parse_request_user_input_args,
     };
     use super::suggestions::generate_suggested_options;
     use serde_json::json;
-    use vtcode_ui::tui::app::{InlineListSelection, WizardModalMode};
+    use vtcode_ui::tui::app::InlineListSelection;
 
     #[test]
     fn multi_select_defaults_false_and_survives_fallback_normalization() {
         let args = serde_json::json!({"questions": [{"id":"features", "header":"Features", "question":"Choose features?", "multi_select":true}]});
-        let parsed = normalize_request_user_input_args(&args).unwrap();
-        assert!(parsed.args.questions[0].multi_select);
+        let parsed = parse_request_user_input_args(&args).unwrap();
+        assert!(parsed.questions[0].multi_select);
         let normalized = normalize_request_user_input_fallback_args(&args).unwrap();
         assert_eq!(normalized["questions"][0]["multi_select"], true);
         let single = serde_json::json!({"questions": [{"id":"one", "header":"One", "question":"Choose one?"}]});
-        assert!(!normalize_request_user_input_args(&single).unwrap().args.questions[0].multi_select);
+        assert!(!parse_request_user_input_args(&single).unwrap().questions[0].multi_select);
     }
 
     #[test]
@@ -369,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn structured_payload_normalizes_to_multi_step_mode() {
+    fn structured_payload_keeps_its_question() {
         let args = json!({
             "questions": [
                 {
@@ -384,13 +384,8 @@ mod tests {
             ]
         });
 
-        let normalized = normalize_request_user_input_args(&args).expect("normalize structured");
-        assert_eq!(normalized.args.questions.len(), 1);
-        assert_eq!(normalized.wizard_mode, WizardModalMode::MultiStep);
-        assert_eq!(normalized.current_step, 0);
-        assert_eq!(normalized.title_override, None);
-        assert_eq!(normalized.freeform_label.as_deref(), Some("Custom note"));
-        assert_eq!(normalized.freeform_placeholder.as_deref(), Some("Type your response..."));
+        let normalized = parse_request_user_input_args(&args).expect("normalize structured");
+        assert_eq!(normalized.questions.len(), 1);
     }
 
     #[test]
@@ -408,7 +403,7 @@ mod tests {
                 }
             ]
         });
-        let result = normalize_request_user_input_args(&legacy_args);
+        let result = parse_request_user_input_args(&legacy_args);
         assert!(result.is_err());
     }
 
@@ -433,7 +428,7 @@ mod tests {
         assert_eq!(normalized["questions"][0]["id"], "scope");
         assert_eq!(normalized["questions"][0]["header"], "Scope");
         assert_eq!(normalized["questions"][0]["question"], "Choose one");
-        assert_eq!(normalized["questions"][0]["options"].as_array().map(|options| options.len()), Some(2));
+        assert_eq!(normalized["questions"][0]["options"].as_array().map(Vec::len), Some(2));
     }
 
     #[test]
@@ -449,7 +444,7 @@ mod tests {
         assert_eq!(normalized["questions"][0]["id"], "question_1");
         assert_eq!(normalized["questions"][0]["header"], "Scope");
         assert_eq!(normalized["questions"][0]["question"], "Which direction should we take?");
-        assert_eq!(normalized["questions"][0]["options"].as_array().map(|options| options.len()), Some(2));
+        assert_eq!(normalized["questions"][0]["options"].as_array().map(Vec::len), Some(2));
     }
 
     #[test]
@@ -464,7 +459,7 @@ mod tests {
             ]
         });
 
-        let result = normalize_request_user_input_args(&args);
+        let result = parse_request_user_input_args(&args);
         assert!(result.is_err());
     }
 
@@ -480,7 +475,7 @@ mod tests {
             ]
         });
 
-        let result = normalize_request_user_input_args(&args);
+        let result = parse_request_user_input_args(&args);
         assert!(result.is_err());
     }
 

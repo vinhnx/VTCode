@@ -22,11 +22,7 @@ pub(crate) fn wait_timeout_warning_message(subject: &str, timeout: Duration, rem
     )
 }
 
-pub(crate) fn resolve_warning_delay(
-    total_timeout: Duration,
-    desired_delay: Duration,
-    min_headroom: Duration,
-) -> Option<Duration> {
+fn resolve_warning_delay(total_timeout: Duration, desired_delay: Duration, min_headroom: Duration) -> Option<Duration> {
     if total_timeout.is_zero() {
         return None;
     }

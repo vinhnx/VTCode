@@ -255,9 +255,22 @@ pub(super) fn harness_status_label(event: &HarnessEventKind) -> &'static str {
         | HarnessEventKind::VerificationPassed
         | HarnessEventKind::BlockedHandoffWritten
         | HarnessEventKind::BlockedHandoffResolved
-        | HarnessEventKind::BlockedRecoveryFinished => "completed",
-        HarnessEventKind::EvaluationFailed | HarnessEventKind::VerificationFailed => "failed",
-        HarnessEventKind::TurnBlocked => "failed",
+        | HarnessEventKind::BlockedRecoveryFinished
+        | HarnessEventKind::EscalationBypassed
+        | HarnessEventKind::ErrorRecovered
+        | HarnessEventKind::ToolLatencyRecorded
+        | HarnessEventKind::SnapshotCreated
+        | HarnessEventKind::SnapshotRestored
+        | HarnessEventKind::SessionToolLimitIncreased
+        | HarnessEventKind::ToolLoopLimitIncreased
+        | HarnessEventKind::BackgroundSubprocessCompleted
+        | HarnessEventKind::SessionMessageSent
+        | HarnessEventKind::SessionMessageReceived
+        | HarnessEventKind::SessionMessageExpired
+        | HarnessEventKind::SkillCommandCompleted => "completed",
+        HarnessEventKind::EvaluationFailed | HarnessEventKind::VerificationFailed | HarnessEventKind::TurnBlocked => {
+            "failed"
+        }
         HarnessEventKind::PlanningStarted
         | HarnessEventKind::ContinuationStarted
         | HarnessEventKind::ContinuationSkipped
@@ -267,17 +280,6 @@ pub(super) fn harness_status_label(event: &HarnessEventKind) -> &'static str {
         | HarnessEventKind::EscalationTriggered
         | HarnessEventKind::BlockedRecoveryStarted
         | HarnessEventKind::ToolRetryAttempted => "in_progress",
-        HarnessEventKind::EscalationBypassed | HarnessEventKind::ErrorRecovered => "completed",
-        HarnessEventKind::ToolLatencyRecorded => "completed",
-        HarnessEventKind::SnapshotCreated
-        | HarnessEventKind::SnapshotRestored
-        | HarnessEventKind::SessionToolLimitIncreased
-        | HarnessEventKind::ToolLoopLimitIncreased
-        | HarnessEventKind::BackgroundSubprocessCompleted
-        | HarnessEventKind::SessionMessageSent
-        | HarnessEventKind::SessionMessageReceived
-        | HarnessEventKind::SessionMessageExpired
-        | HarnessEventKind::SkillCommandCompleted => "completed",
     }
 }
 

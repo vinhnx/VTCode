@@ -5,35 +5,17 @@ fn find_recent_successful_by_read_target_matches_same_path_different_offset() {
     let history = ToolExecutionHistory::new(10);
 
     // Record 1: read src/lib.rs with offset=0
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::UNIFIED_FILE.to_string(),
-        tools::UNIFIED_FILE.to_string(),
-        false,
-        None,
         json!({"action":"read","path":"src/lib.rs","offset":0,"limit":100}),
-        json!({"content":"file content"}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"content":"file content"})),
     ));
 
     // Record 2: read src/main.rs (different file)
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::UNIFIED_FILE.to_string(),
-        tools::UNIFIED_FILE.to_string(),
-        false,
-        None,
         json!({"action":"read","path":"src/main.rs","offset":0,"limit":100}),
-        json!({"content":"main content"}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"content":"main content"})),
     ));
 
     // Query: same path, different offset — should NOT match (issue #680:
@@ -76,19 +58,10 @@ fn find_recent_successful_by_read_target_extent_matters() {
     let history = ToolExecutionHistory::new(10);
 
     // Record: read AGENTS.md, offset=0, limit=200
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::UNIFIED_FILE.to_string(),
-        tools::UNIFIED_FILE.to_string(),
-        false,
-        None,
         json!({"action":"read","path":"AGENTS.md","offset":0,"limit":200}),
-        json!({"output":"full file content line 1\nline2\n..."}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"output":"full file content line 1\nline2\n..."})),
     ));
 
     // Query: same path, same offset, larger limit → should NOT match
@@ -121,19 +94,10 @@ fn find_recent_successful_by_read_target_no_limit_uses_default() {
     let history = ToolExecutionHistory::new(10);
 
     // Record: read AGENTS.md with no explicit limit or offset (defaults)
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::UNIFIED_FILE.to_string(),
-        tools::UNIFIED_FILE.to_string(),
-        false,
-        None,
         json!({"action":"read","path":"AGENTS.md"}),
-        json!({"output":"default content"}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"output":"default content"})),
     ));
 
     // Query: same path, also no explicit limit/offset → should match (both use defaults)
@@ -159,19 +123,10 @@ fn find_recent_successful_by_read_target_raw_shape_matters() {
 
     // Record: non-raw read can be summarized for the model, so it must not
     // satisfy a later raw=true query that asks for exact content.
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::UNIFIED_FILE.to_string(),
-        tools::UNIFIED_FILE.to_string(),
-        false,
-        None,
         json!({"action":"read","path":"AGENTS.md","offset":0,"limit":200}),
-        json!({"summary":"summarized guidance","summarized_for_model":true}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"summary":"summarized guidance","summarized_for_model":true})),
     ));
 
     let result = history.find_recent_successful_by_read_target(
@@ -182,19 +137,10 @@ fn find_recent_successful_by_read_target_raw_shape_matters() {
     assert!(result.is_none(), "non-raw summarized read should not satisfy raw=true query");
 
     // Record: raw=true read can satisfy the same raw=true shape.
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::UNIFIED_FILE.to_string(),
-        tools::UNIFIED_FILE.to_string(),
-        false,
-        None,
         json!({"action":"read","path":"AGENTS.md","offset":0,"limit":200,"raw":true}),
-        json!({"output":"exact file content"}),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(json!({"output":"exact file content"})),
     ));
 
     let result = history.find_recent_successful_by_read_target(
@@ -217,19 +163,10 @@ fn find_recent_successful_by_read_target_validates_aliases_pagination_and_encodi
         "encoding": "utf8"
     });
     let cached_result = json!({"content": "cached"});
-    history.add_record(ToolExecutionRecord::success(
+    history.add_record(ToolExecutionRecord::new(
         tools::UNIFIED_FILE.to_string(),
-        tools::UNIFIED_FILE.to_string(),
-        false,
-        None,
         cached_args,
-        cached_result.clone(),
-        make_snapshot(),
-        None,
-        None,
-        None,
-        None,
-        false,
+        Ok(cached_result.clone()),
     ));
 
     assert_eq!(

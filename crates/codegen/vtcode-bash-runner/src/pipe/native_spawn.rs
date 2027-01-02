@@ -91,7 +91,7 @@ pub(super) struct NativeStdio {
 /// `ENOEXEC` (`execvp` runs shebang-less scripts with `/bin/sh`), or a libc
 /// that rejects `POSIX_SPAWN_SETSID` (glibc before 2.26).
 pub(super) fn spawn(program: &Path, launch: &PreparedLaunch) -> io::Result<Option<(NativeChild, NativeStdio)>> {
-    let image = CommandImage::new(program, &launch.argv0, &launch.args, &launch.env, &launch.cwd)?;
+    let image = CommandImage::new(program, &launch.program, &launch.args, &launch.env, &launch.cwd)?;
 
     // Subscribe before spawning so a child that exits immediately is not missed.
     let Ok(sigchld) = signal(SignalKind::child()) else {
@@ -227,7 +227,7 @@ impl OwnedChild {
 
     /// The process ID, or `None` once reaped.
     #[must_use]
-    pub fn id(&self) -> Option<u32> {
+    pub(crate) fn id(&self) -> Option<u32> {
         self.pid.and_then(|pid| u32::try_from(pid).ok())
     }
 
@@ -236,41 +236,8 @@ impl OwnedChild {
     ///
     /// # Errors
     /// Returns the `waitpid` error.
-    pub fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+    pub(crate) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
         self.wait_with(libc::WNOHANG)
-    }
-
-    /// Block until the child exits.
-    ///
-    /// # Errors
-    /// Returns the `waitpid` error.
-    pub fn wait_blocking(&mut self) -> io::Result<ExitStatus> {
-        loop {
-            match self.wait_with(0) {
-                Ok(Some(status)) => return Ok(status),
-                Ok(None) => {}
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error) => return Err(error),
-            }
-        }
-    }
-
-    /// Send `signal` to the child; a no-op once it has been reaped.
-    ///
-    /// # Errors
-    /// Returns the `kill` error, except `ESRCH` (already exited).
-    pub fn signal(&self, signal: libc::c_int) -> io::Result<()> {
-        let Some(pid) = self.pid else {
-            return Ok(());
-        };
-        // SAFETY: an unreaped child keeps its PID, so it cannot have been reused.
-        if unsafe { libc::kill(pid, signal) } == -1 {
-            let error = io::Error::last_os_error();
-            if error.raw_os_error() != Some(libc::ESRCH) {
-                return Err(error);
-            }
-        }
-        Ok(())
     }
 
     fn wait_with(&mut self, options: libc::c_int) -> io::Result<Option<ExitStatus>> {
@@ -296,6 +263,43 @@ impl OwnedChild {
                 Ok(Some(status))
             }
         }
+    }
+}
+
+/// PTY sessions wait and signal synchronously; only the glibc launcher starts them.
+#[cfg(all(target_os = "linux", target_env = "gnu", feature = "portable-pty"))]
+impl OwnedChild {
+    /// Block until the child exits.
+    ///
+    /// # Errors
+    /// Returns the `waitpid` error.
+    pub(crate) fn wait_blocking(&mut self) -> io::Result<ExitStatus> {
+        loop {
+            match self.wait_with(0) {
+                Ok(Some(status)) => return Ok(status),
+                Ok(None) => {}
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    /// Send `signal` to the child; a no-op once it has been reaped.
+    ///
+    /// # Errors
+    /// Returns the `kill` error, except `ESRCH` (already exited).
+    pub(crate) fn signal(&self, signal: libc::c_int) -> io::Result<()> {
+        let Some(pid) = self.pid else {
+            return Ok(());
+        };
+        // SAFETY: an unreaped child keeps its PID, so it cannot have been reused.
+        if unsafe { libc::kill(pid, signal) } == -1 {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() != Some(libc::ESRCH) {
+                return Err(error);
+            }
+        }
+        Ok(())
     }
 }
 

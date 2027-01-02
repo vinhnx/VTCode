@@ -65,13 +65,7 @@ impl FileEntry {
     /// metadata, so entries built here are classified without the POSIX exec
     /// bit. Only the `Executable`-by-bit distinction is lost; extension-based
     /// kinds (code/image/executable-by-extension) stay accurate.
-    pub(crate) fn new(
-        path: String,
-        display_name: String,
-        relative_path: String,
-        is_dir: bool,
-        is_parent: bool,
-    ) -> Self {
+    fn new(path: String, display_name: String, relative_path: String, is_dir: bool, is_parent: bool) -> Self {
         let kind = FileKind::classify(Path::new(&path), is_dir, false);
         Self {
             path,

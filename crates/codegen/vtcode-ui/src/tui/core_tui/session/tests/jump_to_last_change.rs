@@ -6,14 +6,14 @@ use super::super::*;
 use super::helpers::*;
 use std::time::{Duration, Instant};
 
-fn push_agent_lines(session: &mut Session, count: usize) {
+fn push_agent_lines(session: &mut AppSession, count: usize) {
     for index in 0..count {
         session.push_line(InlineMessageKind::Agent, vec![make_segment(&format!("line {index}"))]);
     }
 }
 
-fn prepare_sized_session(line_count: usize) -> Session {
-    let mut session = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+fn prepare_sized_session(line_count: usize) -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     session.apply_transcript_width(VIEW_WIDTH);
     session.apply_transcript_rows(6);
     push_agent_lines(&mut session, line_count);
@@ -114,10 +114,10 @@ fn eviction_shifts_tracked_index_and_drops_prefix() {
 
 #[test]
 fn jump_returns_false_without_target_or_width() {
-    let mut empty = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut empty = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(!empty.jump_to_last_change());
 
-    let mut no_width = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut no_width = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     no_width.push_line(InlineMessageKind::Agent, vec![make_segment("x")]);
     no_width.push_line(InlineMessageKind::Agent, vec![make_segment("y")]);
     // Width 0 blocks row mapping.
@@ -329,7 +329,7 @@ fn jump_arms_flash_and_resolves_its_live_row_range() {
 
 #[test]
 fn flash_expires_on_tick_and_rests_idle_afterwards() {
-    let mut idle = Session::new(InlineTheme::default(), None, VIEW_ROWS);
+    let mut idle = AppSession::new(InlineTheme::default(), None, VIEW_ROWS);
     assert!(!idle.needs_animation_tick());
     idle.arm_transcript_flash(0);
     assert!(idle.needs_animation_tick(), "live flash needs ticks");

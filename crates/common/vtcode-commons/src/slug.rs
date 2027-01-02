@@ -60,24 +60,9 @@ pub fn create() -> String {
 pub fn create_timestamped() -> String {
     let timestamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_millis());
 
     format!("{}-{}", timestamp, create())
-}
-
-/// Create a slug with a custom prefix.
-///
-/// # Examples
-///
-/// ```
-/// use vtcode_commons::slug;
-///
-/// let slug = slug::create_with_prefix("plan");
-/// // Returns something like "plan-gentle-harbor"
-/// ```
-pub fn create_with_prefix(prefix: &str) -> String {
-    format!("{}-{}", prefix, create())
 }
 
 /// Whether a display title looks like a humanized generated codename
@@ -87,7 +72,7 @@ pub fn create_with_prefix(prefix: &str) -> String {
 /// above, so the humanized form is exactly two Title-Case words drawn from
 /// those tables. User titles (`"Release"`, `"Release Notes"`) do not match
 /// both tables and pass through as descriptive.
-pub fn is_humanized_codename(title: &str) -> bool {
+pub(crate) fn is_humanized_codename(title: &str) -> bool {
     let words: Vec<&str> = title.split_whitespace().collect();
     if words.len() != 2 {
         return false;
@@ -117,15 +102,6 @@ mod tests {
         let parts: Vec<&str> = slug.split('-').collect();
         assert_eq!(parts.len(), 3);
         assert!(parts[0].parse::<u128>().is_ok());
-    }
-
-    #[test]
-    fn test_create_with_prefix() {
-        let slug = create_with_prefix("plan");
-        assert!(slug.starts_with("plan-"));
-        let parts: Vec<&str> = slug.split('-').collect();
-        assert_eq!(parts.len(), 3);
-        assert_eq!(parts[0], "plan");
     }
 
     #[test]

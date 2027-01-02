@@ -17,7 +17,7 @@ mod interview_forcing;
 #[path = "planning_workflow/interview_payload.rs"]
 mod interview_payload;
 
-use crate::agent::runloop::unified::turn::context::{TurnProcessingContext, TurnProcessingResult};
+use crate::agent::runloop::unified::turn::context::{TurnContext, TurnProcessingResult};
 use crate::agent::runloop::unified::turn::turn_processing::response_processing::extract_interview_questions;
 pub(crate) use gating::planning_workflow_interview_ready;
 use gating::{InterviewGate, blocked_answer_skips_interview, evaluate_interview_gate};
@@ -38,7 +38,7 @@ const PLANNING_WORKFLOW_REMINDER: &str = vtcode_core::prompts::system::PLANNING_
 /// Turn-loop entry: forces the interview only while planning is active and
 /// the answer is not a plan-less refusal after a safety block.
 pub(crate) fn force_planning_interview_for_turn(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     processing_result: TurnProcessingResult,
     response_text: Option<&str>,
 ) -> TurnProcessingResult {
@@ -133,9 +133,7 @@ fn handle_non_plan_response(
         );
     }
 
-    let explicit_questions = response_text
-        .map(|text| !extract_interview_questions(text).is_empty())
-        .unwrap_or(false);
+    let explicit_questions = response_text.is_some_and(|text| !extract_interview_questions(text).is_empty());
     if explicit_questions {
         if gate.allow_interview {
             plan_session.mark_interview_shown();

@@ -23,7 +23,7 @@ pub(super) enum TextPreparationOutcome {
     Prepared(PreparedTextResponse),
 }
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     /// Strip provider noise and plan-mode markup, run the tool-free
     /// planning salvage block, and compute the denied-interview flags.
     pub(super) async fn prepare_text_response(

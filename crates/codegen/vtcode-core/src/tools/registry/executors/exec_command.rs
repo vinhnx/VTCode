@@ -57,7 +57,7 @@ pub(super) fn parse_command_parts(
                 .map(|value| {
                     value
                         .as_str()
-                        .map(|part| part.to_string())
+                        .map(ToString::to_string)
                         .ok_or_else(|| anyhow!("command array must contain only strings"))
                 })
                 .collect::<Result<Vec<_>>>()?;
@@ -209,7 +209,7 @@ fn command_display_for_shell(parts: &[String], shell_program: &str) -> String {
     if should_use_windows_command_tokenizer(Some(shell_program)) {
         join_windows_command(parts)
     } else {
-        shell_words::join(parts.iter().map(|part| part.as_str()))
+        shell_words::join(parts.iter().map(String::as_str))
     }
 }
 

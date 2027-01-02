@@ -158,7 +158,7 @@ impl Reducer {
                 let fact = self.fact(
                     &format!(
                         "Active-task correction: {}",
-                        e.text.as_deref().map(String::as_str).unwrap_or("text unavailable")
+                        e.text.as_deref().map_or("text unavailable", String::as_str)
                     ),
                     "recorded",
                     reference,
@@ -514,11 +514,8 @@ impl Reducer {
                             to: f.label.clone(),
                             relation: "changed file".into(),
                         });
-                        for (priority, reason) in state
-                            .file_signals
-                            .get(&file.path)
-                            .map(|s| s.reasons.clone())
-                            .unwrap_or_default()
+                        for (priority, reason) in
+                            state.file_signals.get(&file.path).map_or_default(|s| s.reasons.clone())
                         {
                             self.model.review_priorities.push(ReviewSignal {
                                 priority,
@@ -652,7 +649,7 @@ pub(super) fn graph_node_id(fact: &ExplanationEntry) -> String {
 fn item_is_terminal(details: &ThreadItemDetails) -> bool {
     match details {
         ThreadItemDetails::ToolInvocation(tool) => {
-            tool.status != ToolCallStatus::InProgress && tool.outcome.is_none_or(|outcome| outcome.is_terminal())
+            tool.status != ToolCallStatus::InProgress && tool.outcome.is_none_or(ToolOutcome::is_terminal)
         }
         ThreadItemDetails::ToolOutput(output) => output.status != ToolCallStatus::InProgress,
         ThreadItemDetails::CommandExecution(command) => command.status != CommandExecutionStatus::InProgress,

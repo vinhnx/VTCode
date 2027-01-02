@@ -63,7 +63,7 @@ impl BuiltinToolExecutor for MockBuiltinExecutor {
 #[tokio::test]
 async fn generate_sdk_includes_builtin_wrappers() {
     let executor = test_executor(Language::Python3).with_builtin_executor(Some(Arc::new(MockBuiltinExecutor)));
-    let sdk = executor.generate_python_sdk().await.unwrap();
+    let sdk = executor.generate_sdk().await.unwrap();
     // Builtin wrappers are typed from the real input schema, like MCP
     // wrappers, instead of falling back to **kwargs.
     assert!(sdk.contains("def unified_file(path, output_fields=None)"), "{sdk}");
@@ -76,7 +76,7 @@ async fn generate_sdk_includes_builtin_wrappers() {
 async fn python_sdk_uses_typed_wrappers_and_discovery() {
     // Mock schema has no properties: wrapper keeps a kwargs fallback.
     let executor = test_executor(Language::Python3);
-    let sdk = executor.generate_python_sdk().await.unwrap();
+    let sdk = executor.generate_sdk().await.unwrap();
     assert!(sdk.contains("def read_file("));
     assert!(sdk.contains("mcp._call_tool('read_file'"));
     // Progressive discovery helpers are part of the SDK surface.
@@ -89,7 +89,7 @@ async fn python_sdk_uses_typed_wrappers_and_discovery() {
 #[tokio::test]
 async fn javascript_sdk_uses_typed_wrappers_and_discovery() {
     let executor = test_executor(Language::JavaScript);
-    let sdk = executor.generate_javascript_sdk().await.unwrap();
+    let sdk = executor.generate_sdk().await.unwrap();
     assert!(sdk.contains("read_file"));
     assert!(sdk.contains("mcp.callTool('read_file'"));
     assert!(sdk.contains("async search(query"));

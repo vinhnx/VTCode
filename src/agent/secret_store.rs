@@ -203,14 +203,13 @@ pub(crate) fn migrate_workspace_key(
     mode: AuthCredentialsStoreMode,
 ) -> Option<KeyMigration> {
     let mut migration = KeyMigration::default();
-    let value = match vtcode_config::read_workspace_env_value(workspace, env_key) {
-        Ok(value) => value?,
-        Err(_) => {
-            migration
-                .warnings
-                .push(format!("Could not read {env_key} from workspace .env."));
-            return Some(migration);
-        }
+    let value = if let Ok(value) = vtcode_config::read_workspace_env_value(workspace, env_key) {
+        value?
+    } else {
+        migration
+            .warnings
+            .push(format!("Could not read {env_key} from workspace .env."));
+        return Some(migration);
     };
     let expected = targets.len();
     for target in targets {

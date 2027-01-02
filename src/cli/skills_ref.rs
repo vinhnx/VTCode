@@ -15,7 +15,7 @@ use vtcode_core::skills::prompt_integration::generate_skills_prompt_xml;
 /// Validate a skill directory (skills-ref compatible)
 ///
 /// Usage: vtcode skills-ref validate <path>
-pub async fn handle_skills_ref_validate(path: &Path) -> Result<()> {
+pub fn handle_skills_ref_validate(path: &Path) -> Result<()> {
     println!("Validating skill at: {}\n", path.display());
 
     // Parse and validate the skill
@@ -45,7 +45,7 @@ pub async fn handle_skills_ref_validate(path: &Path) -> Result<()> {
 /// Generate <available_skills> XML for agent prompts (skills-ref compatible)
 ///
 /// Usage: vtcode skills-ref to-prompt <path>...
-pub async fn handle_skills_ref_to_prompt(paths: &[PathBuf]) -> Result<()> {
+pub fn handle_skills_ref_to_prompt(paths: &[PathBuf]) {
     use vtcode_core::skills::model::SkillMetadata;
 
     let mut skills = Vec::new();
@@ -73,23 +73,20 @@ pub async fn handle_skills_ref_to_prompt(paths: &[PathBuf]) -> Result<()> {
 
     if skills.is_empty() {
         println!("<!-- No valid skills found -->");
-        return Ok(());
+        return;
     }
 
     // Generate XML output
     let xml = generate_skills_prompt_xml(&skills);
     println!("{xml}");
-
-    Ok(())
 }
 
 /// List all discovered skills (skills-ref compatible)
 ///
 /// Usage: vtcode skills-ref list [path]
 pub async fn handle_skills_ref_list(path: Option<&Path>) -> Result<()> {
-    let workspace_root = path
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let workspace_root =
+        path.map_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")), PathBuf::from);
 
     let mut discovery = SkillDiscovery::new();
     let mut result = discovery
@@ -104,7 +101,7 @@ pub async fn handle_skills_ref_list(path: Option<&Path>) -> Result<()> {
         && let Ok(home) = vtcode_core::skills::system::bundled_skills_home()
     {
         let system_root = vtcode_core::skills::system::system_cache_root_dir(&home);
-        result.skills.retain(|skill| !skill.path().starts_with(&system_root));
+        result.skills.retain(|skill| !skill.path.starts_with(&system_root));
     }
 
     println!("Discovered {} skills:\n", result.skills.len() + result.tools.len());
@@ -113,7 +110,7 @@ pub async fn handle_skills_ref_list(path: Option<&Path>) -> Result<()> {
     if !result.skills.is_empty() {
         println!("Traditional Skills:");
         for skill_ctx in &result.skills {
-            let manifest = skill_ctx.manifest();
+            let manifest = &skill_ctx.manifest;
             println!("  {} - {}", manifest.name, manifest.description);
         }
         println!();

@@ -61,7 +61,7 @@ impl AnsiRenderer {
                 sink.table_max_width = Some(w as usize);
             }
             let last_empty =
-                sink.write_markdown(text, indent, base_style, Self::message_kind(style), preserve_code_indentation)?;
+                sink.write_markdown(text, indent, base_style, Self::message_kind(style), preserve_code_indentation);
             self.last_line_was_empty = last_empty;
             if matches!(style, MessageStyle::Response)
                 && self.show_message_timestamps
@@ -76,7 +76,7 @@ impl AnsiRenderer {
                 } else {
                     // Out-of-turn output (session-exit reprint, pre-turn prompt
                     // replies) owns no boundary to flush at, so it stamps now.
-                    sink.append_response_timestamp_footer(styles.status, indent, None)?;
+                    sink.append_response_timestamp_footer(styles.status, indent, None);
                     self.last_line_was_empty = false;
                 }
             }
@@ -159,12 +159,7 @@ impl AnsiRenderer {
         Ok(())
     }
 
-    pub(super) fn write_markdown_line(
-        &mut self,
-        style: MessageStyle,
-        indent: &str,
-        mut line: MarkdownLine,
-    ) -> Result<()> {
+    fn write_markdown_line(&mut self, style: MessageStyle, indent: &str, mut line: MarkdownLine) -> Result<()> {
         if self.silent {
             return Ok(());
         }
@@ -180,7 +175,7 @@ impl AnsiRenderer {
         }
 
         if let Some(sink) = &mut self.sink {
-            sink.write_segments(&line.segments, Self::message_kind(style))?;
+            sink.write_segments(&line.segments, Self::message_kind(style));
             self.last_line_was_empty = line.is_empty();
             return Ok(());
         }

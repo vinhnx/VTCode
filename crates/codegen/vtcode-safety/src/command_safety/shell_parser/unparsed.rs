@@ -18,8 +18,9 @@ pub(super) fn commands_between_operators(script: &str) -> Vec<Vec<String>> {
         let mut cuts = Vec::new();
         let end = scan(script, reading, |event| {
             match event {
-                LiveText::Operator(at) => cuts.push(at..at + 1),
-                LiveText::Plain(at, b' ' | b'\t' | b'\r' | b'(' | b')') => cuts.push(at..at + 1),
+                LiveText::Operator(at) | LiveText::Plain(at, b' ' | b'\t' | b'\r' | b'(' | b')') => {
+                    cuts.push(at..at + 1);
+                }
                 LiveText::HeredocBodies { newline, end, .. } => cuts.push(newline..end),
                 _ => {}
             }
@@ -55,10 +56,9 @@ fn push_commands(script: &str, cuts: &[Range<usize>], commands: &mut Vec<Vec<Str
     for Range { start: cut, end: resume } in cuts.iter().cloned().chain([last]) {
         let before = cut.checked_sub(1).map(|at| bytes[at]);
         let ends_command = match bytes.get(cut) {
-            None | Some(b';' | b'\n') => true,
             // `2>&1` and `>|file` hold no operator.
             Some(b'&' | b'|') if matches!(before, Some(b'<' | b'>')) => continue,
-            Some(b'&' | b'|') => true,
+            None | Some(b';' | b'\n') | Some(b'&' | b'|') => true,
             Some(b'(') => {
                 let group = matches!(before, Some(b'<' | b'>'))
                     || bytes.get(cut + 1) == Some(&b')')

@@ -95,7 +95,8 @@ mod native {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    use crate::{OwnedChild, TerminalLaunch, spawn_in_terminal};
+    use crate::pipe::native_spawn::OwnedChild;
+    use crate::{TerminalLaunch, spawn_in_terminal};
     use hashbrown::HashSet;
     use portable_pty::{Child, ChildKiller, CommandBuilder, ExitStatus, PtyPair};
     use vtcode_commons::spawn_program::{ChildPath, resolve_spawn_program};

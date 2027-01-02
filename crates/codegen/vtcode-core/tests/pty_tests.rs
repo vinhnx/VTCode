@@ -35,16 +35,12 @@ async fn sleep_ms(ms: u64) {
 }
 
 fn session_screen_contains(manager: &PtyManager, session_id: &str, needle: &str) -> bool {
-    manager
-        .snapshot_session(session_id)
-        .map(|snapshot| {
-            snapshot
-                .screen_contents
-                .as_deref()
-                .map(|contents| contents.contains(needle))
-                .unwrap_or(false)
-        })
-        .unwrap_or(false)
+    manager.snapshot_session(session_id).is_ok_and(|snapshot| {
+        snapshot
+            .screen_contents
+            .as_deref()
+            .is_some_and(|contents| contents.contains(needle))
+    })
 }
 
 async fn wait_for_session_screen(manager: &PtyManager, session_id: &str, needle: &str, timeout_ms: u64) -> bool {
@@ -119,7 +115,6 @@ async fn run_pty_command_captures_output() -> Result<()> {
             pixel_height: 0,
         },
         max_tokens: None,
-        output_callback: None,
     };
 
     let result = manager.run_command(request).await?;
@@ -167,8 +162,7 @@ async fn create_list_and_close_session_preserves_screen_contents() -> Result<()>
         snapshot
             .screen_contents
             .as_deref()
-            .map(|contents| contents.contains("ready"))
-            .unwrap_or(false)
+            .is_some_and(|contents| contents.contains("ready"))
     );
 
     let closed = manager.close_session(&session_id)?;
@@ -176,8 +170,7 @@ async fn create_list_and_close_session_preserves_screen_contents() -> Result<()>
         closed
             .screen_contents
             .as_deref()
-            .map(|contents| contents.contains("ready"))
-            .unwrap_or(false)
+            .is_some_and(|contents| contents.contains("ready"))
     );
 
     Ok(())
@@ -237,18 +230,6 @@ async fn session_input_roundtrip_and_resize() -> Result<()> {
     let drained_again_text = drained_again.as_deref().expect("expected drained output after peek");
     assert!(drained_again_text.contains("got:world"));
 
-    let updated = manager.resize_session(
-        &session_id,
-        PtySize {
-            rows: 48,
-            cols: 120,
-            pixel_width: 0,
-            pixel_height: 0,
-        },
-    )?;
-    assert_eq!(updated.rows, 48);
-    assert_eq!(updated.cols, 120);
-
     let snapshot = manager.snapshot_session(&session_id)?;
     // With the GhosttyCore terminal, scrollback only contains lines that scrolled off
     // the visible screen. In a 3-row terminal with 2-3 lines of output, nothing
@@ -286,7 +267,6 @@ async fn run_pty_command_applies_max_tokens_truncation() -> Result<()> {
             pixel_height: 0,
         },
         max_tokens: Some(8),
-        output_callback: None,
     };
 
     let result = manager.run_command(request).await?;
@@ -318,12 +298,10 @@ async fn run_pty_command_returns_timeout_error() -> Result<()> {
             pixel_height: 0,
         },
         max_tokens: None,
-        output_callback: None,
     };
 
-    let error = match manager.run_command(request).await {
-        Ok(_) => anyhow::bail!("expected timeout error"),
-        Err(error) => error,
+    let Err(error) = manager.run_command(request).await else {
+        anyhow::bail!("expected timeout error")
     };
     let message = error.to_string();
     assert!(message.contains("timed out"), "unexpected timeout error: {message}");
@@ -417,14 +395,12 @@ async fn run_pty_command_timeout_kills_background_children() -> Result<()> {
             pixel_height: 0,
         },
         max_tokens: None,
-        output_callback: None,
     };
 
     // run_command should timeout and kill the process group
     let result = manager.run_command(request).await;
-    let err = match result {
-        Ok(_) => anyhow::bail!("Expected timeout error"),
-        Err(e) => e,
+    let Err(err) = result else {
+        anyhow::bail!("Expected timeout error")
     };
     assert!(err.to_string().contains("timed out"));
 

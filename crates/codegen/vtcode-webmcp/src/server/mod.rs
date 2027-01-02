@@ -243,7 +243,7 @@ impl WebmcpServer {
     }
 
     /// Build the WebSocket router. No listener is opened by this method.
-    pub fn router(&self) -> Router {
+    pub(crate) fn router(&self) -> Router {
         let mut router = Router::new().route("/webmcp", axum::routing::get(websocket_handler));
         if let Some(remote_mcp) = self.state.remote_mcp.as_ref() {
             let remote_routes = remote_mcp
@@ -312,9 +312,8 @@ async fn run_socket(
         if remaining.is_zero() {
             return;
         }
-        let message = match tokio::time::timeout(remaining, socket.next()).await {
-            Ok(Some(message)) => message,
-            Ok(None) | Err(_) => return,
+        let Ok(Some(message)) = tokio::time::timeout(remaining, socket.next()).await else {
+            return;
         };
         let Ok(message) = message else { return };
         match message {
@@ -893,8 +892,7 @@ fn validate_config(config: &WebmcpServerConfig) -> Result<()> {
                 "remote WebMCP mode requires a valid wss:// public URL".to_string(),
             ));
         }
-        (false, None) => {}
-        (true, Some(_)) => {}
+        (false, None) | (true, Some(_)) => {}
     }
     if config.request_timeout.is_zero() {
         return Err(WebmcpError::InvalidRequest("WebMCP request timeout must be positive".to_string()));
@@ -906,17 +904,8 @@ fn validate_config(config: &WebmcpServerConfig) -> Result<()> {
 }
 
 fn is_valid_public_url(url: &str) -> bool {
-    let Ok(parsed) = url::Url::parse(url) else {
-        return false;
-    };
-    url == url.trim()
-        && !url.chars().any(char::is_whitespace)
-        && parsed.scheme() == "wss"
-        && parsed.host_str().is_some_and(|host| !host.is_empty())
-        && parsed.username().is_empty()
-        && parsed.password().is_none()
-        && parsed.query().is_none()
-        && parsed.fragment().is_none()
+    !url.contains(char::is_whitespace)
+        && url::Url::parse(url).is_ok_and(|url| crate::remote_mcp::is_plain_url(&url, &["wss"]))
 }
 
 #[cfg(test)]

@@ -42,7 +42,6 @@ impl CopilotRuntimeRequestHandler for CopilotRuntimeHost<'_> {
             CopilotRuntimeRequest::TerminalOutput(request_event) => {
                 let response = self
                     .handle_terminal_output(&request_event.request.terminal_id)
-                    .await
                     .map_err(map_runtime_error)?;
                 request_event.respond(response).map_err(map_runtime_error)?;
             }

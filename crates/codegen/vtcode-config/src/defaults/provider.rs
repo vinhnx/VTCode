@@ -32,16 +32,6 @@ pub trait ConfigDefaultsProvider: Send + Sync {
     /// workspace.
     fn home_config_paths(&self, config_file_name: &str) -> Vec<PathBuf>;
 
-    /// Returns the canonical user configuration directory.
-    ///
-    /// The default preserves custom providers by deriving it from their
-    /// highest-precedence home configuration path.
-    fn canonical_user_config_dir(&self) -> anyhow::Result<Option<PathBuf>> {
-        Ok(self
-            .canonical_user_config_path(self.config_file_name())?
-            .and_then(|path| path.parent().map(Path::to_path_buf)))
-    }
-
     /// Returns the canonical user configuration file for `config_file_name`.
     ///
     /// Existing providers remain compatible: their last home path has always
@@ -74,10 +64,6 @@ impl ConfigDefaultsProvider for DefaultConfigDefaults {
         default_home_paths(config_file_name)
     }
 
-    fn canonical_user_config_dir(&self) -> anyhow::Result<Option<PathBuf>> {
-        Ok(Some(VtCodePaths::resolve()?.config_dir().to_path_buf()))
-    }
-
     fn canonical_user_config_path(&self, config_file_name: &str) -> anyhow::Result<Option<PathBuf>> {
         Ok(Some(VtCodePaths::resolve()?.config_path(config_file_name)?))
     }
@@ -102,11 +88,6 @@ pub fn install_config_defaults_provider(provider: Arc<dyn ConfigDefaultsProvider
         poisoned.into_inner()
     });
     std::mem::replace(&mut *guard, provider)
-}
-
-/// Restores the built-in defaults provider.
-pub fn reset_to_default_config_defaults() {
-    let _ = install_config_defaults_provider(Arc::new(DefaultConfigDefaults));
 }
 
 /// Executes the provided function with the currently installed provider.
@@ -153,14 +134,6 @@ where
 /// Returns `None` if no suitable directory can be determined.
 pub fn get_config_dir() -> Option<PathBuf> {
     resolve_vtcode_paths().ok().map(|paths| paths.config_dir().to_path_buf())
-}
-
-/// Returns the canonical VT Code data directory. The legacy root is only a
-/// migration/read-compatibility source.
-///
-/// Returns `None` if no suitable directory can be determined.
-pub fn get_data_dir() -> Option<PathBuf> {
-    resolve_vtcode_paths().ok().map(|paths| paths.data_dir().to_path_buf())
 }
 
 fn resolve_vtcode_paths() -> anyhow::Result<VtCodePaths> {
@@ -288,10 +261,9 @@ where
         }
     }
 
-    /// Overrides the configuration file name returned by the provider.
-    pub fn with_config_file_name(mut self, file_name: impl Into<String>) -> Self {
-        self.config_file_name = file_name.into();
-        self
+    /// Consumes the builder, returning a boxed provider implementation.
+    pub fn build(self) -> Box<dyn ConfigDefaultsProvider> {
+        Box::new(self)
     }
 
     /// Overrides the fallback configuration search paths returned by the provider.
@@ -300,27 +272,17 @@ where
         self
     }
 
+    #[cfg(test)]
+    /// Overrides the configuration file name returned by the provider.
+    pub(crate) fn with_config_file_name(mut self, file_name: impl Into<String>) -> Self {
+        self.config_file_name = file_name.into();
+        self
+    }
+
     /// Overrides the system configuration search paths returned by the provider.
     pub fn with_system_config_paths(mut self, system_paths: Vec<PathBuf>) -> Self {
         self.system_paths = Some(system_paths);
         self
-    }
-
-    /// Overrides the default syntax theme returned by the provider.
-    pub fn with_syntax_theme(mut self, theme: impl Into<String>) -> Self {
-        self.syntax_theme = theme.into();
-        self
-    }
-
-    /// Overrides the default syntax languages returned by the provider.
-    pub fn with_syntax_languages(mut self, languages: Vec<String>) -> Self {
-        self.syntax_languages = languages;
-        self
-    }
-
-    /// Consumes the builder, returning a boxed provider implementation.
-    pub fn build(self) -> Box<dyn ConfigDefaultsProvider> {
-        Box::new(self)
     }
 }
 
@@ -385,7 +347,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{get_config_dir, get_data_dir};
+    use super::get_config_dir;
     use serial_test::serial;
     use std::path::PathBuf;
 
@@ -411,28 +373,9 @@ mod tests {
 
     #[test]
     #[serial]
-    fn get_data_dir_uses_env_override() {
-        with_env_var("VTCODE_DATA", Some("/tmp/vtcode-data-test"), || {
-            assert_eq!(get_data_dir(), Some(PathBuf::from("/tmp/vtcode-data-test")));
-        });
-    }
-
-    #[test]
-    #[serial]
     fn get_config_dir_ignores_blank_env_override() {
         with_env_var("VTCODE_CONFIG", Some("   "), || {
             let resolved = get_config_dir();
-            assert!(resolved.is_some());
-            assert_ne!(resolved, Some(PathBuf::from("   ")));
-            assert_ne!(resolved, Some(PathBuf::new()));
-        });
-    }
-
-    #[test]
-    #[serial]
-    fn get_data_dir_ignores_blank_env_override() {
-        with_env_var("VTCODE_DATA", Some("   "), || {
-            let resolved = get_data_dir();
             assert!(resolved.is_some());
             assert_ne!(resolved, Some(PathBuf::from("   ")));
             assert_ne!(resolved, Some(PathBuf::new()));

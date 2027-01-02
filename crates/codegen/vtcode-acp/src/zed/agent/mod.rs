@@ -1,5 +1,4 @@
 use crate::acp;
-use crate::permissions::{AcpPermissionPrompter, DefaultPermissionPrompter};
 use crate::tooling::AcpToolRegistry;
 use crate::zed::connection::ConnectionHandle;
 use hashbrown::HashMap;
@@ -43,7 +42,6 @@ pub(crate) struct ZedAgent {
     sessions: Arc<Mutex<HashMap<acp::SessionId, SessionHandle>>>,
     next_session_id: AtomicU64,
     acp_tool_registry: Arc<AcpToolRegistry>,
-    permission_prompter: Arc<dyn AcpPermissionPrompter + Send + Sync>,
     local_tool_registry: CoreToolRegistry,
     file_ops_tool: Option<FileOpsTool>,
     thread_manager: ThreadManager,
@@ -68,8 +66,7 @@ impl ZedAgent {
         let workspace_root = config.workspace.clone();
         let tool_call_delay = tools_config.tool_call_delay();
         let file_ops_tool = if zed_config.tools.list_files {
-            let search_root = workspace_root.clone();
-            Some(FileOpsTool::new(workspace_root.clone(), Arc::new(GrepSearchManager::new(search_root))))
+            Some(FileOpsTool::new(workspace_root.clone(), Arc::new(GrepSearchManager::default())))
         } else {
             None
         };
@@ -84,25 +81,21 @@ impl ZedAgent {
         // Approved local commands must run under the operator's sandbox;
         // without this the registry launches processes unsandboxed.
         core_tool_registry.apply_sandbox_config(&settings.sandbox);
-        let local_definitions = core_tool_registry
-            .model_tools(
-                SessionToolsConfig::full_public(
-                    SessionSurface::Acp,
-                    CapabilityLevel::CodeSearch,
-                    ToolDocumentationMode::default(),
-                    ToolModelCapabilities::default(),
-                )
-                .with_tool_profile(tools_config.profile),
+        let local_definitions = core_tool_registry.model_tools(
+            SessionToolsConfig::full_public(
+                SessionSurface::Acp,
+                CapabilityLevel::CodeSearch,
+                ToolDocumentationMode::default(),
+                ToolModelCapabilities::default(),
             )
-            .await;
+            .with_tool_profile(tools_config.profile),
+        );
         let acp_tool_registry = Arc::new(AcpToolRegistry::new(
             workspace_root.as_path(),
             read_file_enabled,
             list_files_enabled,
             local_definitions,
         ));
-        let permission_prompter: Arc<dyn AcpPermissionPrompter + Send + Sync> =
-            Arc::new(DefaultPermissionPrompter::new(Arc::clone(&acp_tool_registry) as Arc<_>));
 
         Self {
             config,
@@ -111,7 +104,6 @@ impl ZedAgent {
             sessions: Arc::new(Mutex::new(HashMap::with_capacity(10))),
             next_session_id: AtomicU64::new(0),
             acp_tool_registry,
-            permission_prompter,
             local_tool_registry: core_tool_registry,
             file_ops_tool,
             thread_manager: ThreadManager::new(),
@@ -133,7 +125,11 @@ impl ZedAgent {
 
     /// Borrow the SACP `cx` handle, if one is attached.
     fn client(&self) -> Option<Arc<ConnectionHandle>> {
-        self.client.lock().unwrap_or_else(|e| e.into_inner()).as_ref().cloned()
+        self.client
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .as_ref()
+            .cloned()
     }
 
     /// Optional human-readable title used during `initialize`.

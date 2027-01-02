@@ -5,14 +5,6 @@ use super::scheme::is_light_theme;
 ///
 /// A UI theme without a code theme of its own gets the neutral Base16 Ocean
 /// theme of its lightness.
-///
-/// ```rust
-/// use vtcode_ui::theme::{active_theme_id, get_syntax_theme_for_ui_theme};
-///
-/// let ui_theme = active_theme_id();
-/// let syntax_theme = get_syntax_theme_for_ui_theme(&ui_theme);
-/// assert!(!syntax_theme.is_empty());
-/// ```
 pub fn get_syntax_theme_for_ui_theme(ui_theme: &str) -> &'static str {
     let ui_theme = ui_theme.to_lowercase();
     match ui_theme.as_str() {

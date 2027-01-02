@@ -101,7 +101,17 @@ impl StreamSanitizer {
     /// non-MiniMax providers at zero overhead beyond a substring check.
     pub(crate) fn process_delta(&mut self, delta: &str) -> SanitizedDelta {
         // --- Phase 1: Flat noise stripping (MiniMax `]<]minimax[>[`) ---
-        let (after_noise, noise_aggregated) = if !self.noise_mode {
+        let (after_noise, noise_aggregated) = if self.noise_mode {
+            // Noise mode active: accumulate and strip the full buffer.
+            // This is only reached for MiniMax (or after a partial token
+            // detection), so the O(n) cost is acceptable.
+            self.noise_raw.push_str(delta);
+            let cleaned = strip_provider_noise(&self.noise_raw);
+            let prefix_len = common_prefix_len(&self.noise_visible, &cleaned);
+            self.noise_visible = cleaned.clone();
+            let visible = cleaned.get(prefix_len..).unwrap_or_default().to_string();
+            (visible, Some(cleaned))
+        } else {
             // Fast path: check if this delta contains a complete noise token.
             if contains_provider_noise(delta) {
                 // Complete token found — activate noise mode and strip this delta.
@@ -124,16 +134,6 @@ impl StreamSanitizer {
                 // No noise at all — fast pass-through, zero accumulation.
                 (delta.to_string(), None)
             }
-        } else {
-            // Noise mode active: accumulate and strip the full buffer.
-            // This is only reached for MiniMax (or after a partial token
-            // detection), so the O(n) cost is acceptable.
-            self.noise_raw.push_str(delta);
-            let cleaned = strip_provider_noise(&self.noise_raw);
-            let prefix_len = common_prefix_len(&self.noise_visible, &cleaned);
-            self.noise_visible = cleaned.clone();
-            let visible = cleaned.get(prefix_len..).unwrap_or_default().to_string();
-            (visible, Some(cleaned))
         };
 
         // --- Phase 2: Harmony block parsing ---
@@ -171,7 +171,7 @@ impl StreamSanitizer {
 
     /// Whether any sanitization mode is currently active.
     #[cfg(test)]
-    pub(crate) fn mode_active(&self) -> bool {
+    fn mode_active(&self) -> bool {
         self.harmony_mode || self.noise_mode
     }
 }

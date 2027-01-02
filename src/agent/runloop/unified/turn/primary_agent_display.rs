@@ -9,52 +9,8 @@
 //! dispatch. Every agent switch publishes through this module so the header
 //! copy, the badge, and (for harness switches) pending queue tags agree.
 
-use std::collections::VecDeque;
-use std::sync::Arc;
-
 use vtcode_core::primary_agent::ActivePrimaryAgent;
 use vtcode_ui::tui::app::{InlineHandle, InlineHeaderContext};
-
-use crate::agent::runloop::unified::inline_events::{QueuedInput, retag_pending_primary_agent};
-use crate::agent::runloop::unified::state::CtrlCState;
-
-/// Mutable runloop surfaces a harness-driven agent switch must update.
-pub(crate) struct PrimaryAgentDisplay<'a> {
-    pub(crate) header_context: &'a mut InlineHeaderContext,
-    pub(crate) queued_inputs: &'a mut VecDeque<QueuedInput>,
-    /// Shared pending-steer registry: retag republication merges
-    /// pending-steer rows instead of clobbering them.
-    steer_state: Arc<CtrlCState>,
-}
-
-impl<'a> PrimaryAgentDisplay<'a> {
-    pub(crate) fn new(
-        header_context: &'a mut InlineHeaderContext,
-        queued_inputs: &'a mut VecDeque<QueuedInput>,
-        steer_state: &Arc<CtrlCState>,
-    ) -> Self {
-        Self {
-            header_context,
-            queued_inputs,
-            steer_state: steer_state.clone(),
-        }
-    }
-
-    /// Publish a harness-driven switch (plan approval, plan entry, approved
-    /// plan boundary repair). The switch supersedes the agent captured on
-    /// inputs queued before it, so pending entries are retagged to the new
-    /// agent and dispatching them cannot revert the switch. Only entries
-    /// captured under the replaced agent move; the header copy is read before
-    /// it is overwritten because queued tags are taken from it.
-    pub(crate) fn publish_harness_switch(&mut self, handle: &InlineHandle, active: &ActivePrimaryAgent) {
-        let previous = self.header_context.primary_agent.clone().unwrap_or_default();
-        publish_primary_agent_header(self.header_context, handle, active);
-        if retag_pending_primary_agent(self.queued_inputs, &previous, &active.display_name) {
-            self.steer_state
-                .publish_merged_with_queue(handle, vtcode_ui::tui::queue::queue_snapshot(self.queued_inputs));
-        }
-    }
-}
 
 /// Update the runloop header copy and the TUI badge from the active agent.
 ///
@@ -112,43 +68,41 @@ pub(crate) fn queued_agent_differs(active: &ActivePrimaryAgent, tag: Option<&str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::runloop::unified::turn::turn_processing::test_support::TestTurnProcessingBacking;
     use vtcode_config::{builtin_plan_agent, builtin_primary_build_agent};
-    use vtcode_ui::tui::app::SubmittedInput;
 
     fn handle() -> InlineHandle {
         let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
         InlineHandle::new_for_tests(tx)
     }
 
-    #[test]
-    fn harness_switch_syncs_header_copy_and_retags_queued_inputs() {
+    #[tokio::test]
+    async fn harness_switch_syncs_header_copy_and_retags_queued_inputs() {
+        let mut backing = TestTurnProcessingBacking::new().await;
+        let s = &mut *backing.session;
         let plan = ActivePrimaryAgent::from_spec(&builtin_plan_agent());
-        let mut build = ActivePrimaryAgent::from_spec(&builtin_primary_build_agent());
+        let mut build = builtin_primary_build_agent();
         build.color = Some("  ".to_string());
-        let mut header = InlineHeaderContext {
-            primary_agent: Some(plan.display_name.clone()),
-            primary_agent_color: Some("magenta".to_string()),
-            ..InlineHeaderContext::default()
-        };
-        let mut queued = VecDeque::from([
-            QueuedInput::new(SubmittedInput::from("commit"), Some(plan.display_name.clone())),
-            QueuedInput::new(SubmittedInput::from("review"), Some("duck".to_string())),
-            QueuedInput::new(SubmittedInput::from("untagged"), None),
-        ]);
+        s.active_primary_agent.reset_to_default_from_specs(&[build]);
+        let build = s.active_primary_agent.active().clone();
+        s.header_context.primary_agent = Some(plan.display_name.clone());
+        s.header_context.primary_agent_color = Some("magenta".to_string());
+        s.queue.push("commit".into(), Some(plan.display_name.clone()));
+        s.queue.push("review".into(), Some("duck".to_string()));
+        s.queue.push("untagged".into(), None);
 
-        let steer_state = Arc::new(CtrlCState::new());
-        PrimaryAgentDisplay::new(&mut header, &mut queued, &steer_state).publish_harness_switch(&handle(), &build);
+        s.publish_harness_switch();
 
-        assert_eq!(header.primary_agent.as_deref(), Some(build.display_name.as_str()));
-        assert_eq!(header.primary_agent_color, None, "blank colors must not leak into the header");
-        let tags: Vec<_> = queued.iter().map(|entry| entry.primary_agent.as_deref()).collect();
+        assert_eq!(s.header_context.primary_agent.as_deref(), Some(build.display_name.as_str()));
+        assert_eq!(s.header_context.primary_agent_color, None, "blank colors must not leak into the header");
+        let tags: Vec<_> = s.queue.entries.iter().map(|entry| entry.primary_agent.as_deref()).collect();
         assert_eq!(
             tags,
             vec![Some(build.display_name.as_str()), Some("duck"), None],
             "only tags captured under the replaced agent follow the harness switch"
         );
         // The formerly "Plan"-tagged input must no longer ask to switch away.
-        assert!(!queued_agent_differs(&build, queued[0].primary_agent.as_deref()));
+        assert!(!queued_agent_differs(&build, tags[0]));
     }
 
     #[test]

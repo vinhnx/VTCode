@@ -83,11 +83,10 @@ async fn shutdown_session(context: &ServiceContext, cancel_active: bool, preserv
 
     if let Some(mut runtime) = runtime.take() {
         match timeout(RUNLOOP_EXIT_TIMEOUT, &mut runtime.exit).await {
-            Ok(Ok(Ok(()))) => {}
             Ok(Ok(Err(error))) => {
-                tracing::debug!(target: "vtcode.desktop", session_id = %runtime.session_id, error, "desktop runloop exited with an error")
+                tracing::debug!(target: "vtcode.desktop", session_id = %runtime.session_id, error, "desktop runloop exited with an error");
             }
-            Ok(Err(_)) => {}
+            Ok(Ok(Ok(()))) | Ok(Err(_)) => {}
             Err(_) => {
                 runtime.abort.abort();
                 tracing::warn!(target: "vtcode.desktop", session_id = %runtime.session_id, "desktop runloop did not stop before timeout");

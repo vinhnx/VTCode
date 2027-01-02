@@ -48,7 +48,7 @@ pub(super) fn path_matches_language_globs(relative_path: &Path, globs: &[String]
 ///
 /// The result keeps the directory separators so it can be re-parsed as a
 /// path, and it is empty only when the relative path itself is empty.
-pub(super) fn lowercase_relative_path(relative_path: &Path) -> Option<String> {
+fn lowercase_relative_path(relative_path: &Path) -> Option<String> {
     let mut lowered = String::new();
     for component in relative_path.components() {
         let std::path::Component::Normal(name) = component else {
@@ -97,7 +97,7 @@ pub(super) fn glob_matches_path(relative_path: &Path, glob: &str) -> bool {
 }
 
 /// Matches `pattern` against `path` component by component.
-pub(super) fn match_components(pattern: &[&str], path: &[&str]) -> bool {
+fn match_components(pattern: &[&str], path: &[&str]) -> bool {
     match pattern.split_first() {
         None => path.is_empty(),
         Some((&"**", rest)) => {
@@ -112,14 +112,14 @@ pub(super) fn match_components(pattern: &[&str], path: &[&str]) -> bool {
 }
 
 /// Whether one path component matches one pattern component.
-pub(super) fn component_matches(pattern: &str, component: &str) -> bool {
+fn component_matches(pattern: &str, component: &str) -> bool {
     let pattern: Vec<char> = pattern.chars().collect();
     let component: Vec<char> = component.chars().collect();
     component_glob_matches(&pattern, &component)
 }
 
 /// Matches a single-component glob against a single-component name.
-pub(super) fn component_glob_matches(pattern: &[char], component: &[char]) -> bool {
+fn component_glob_matches(pattern: &[char], component: &[char]) -> bool {
     match pattern.split_first() {
         None => component.is_empty(),
         Some((&'*', rest)) => {

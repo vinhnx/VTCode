@@ -144,7 +144,7 @@ pub(super) async fn handle_turns_method(context: &ServiceContext, request: &Requ
                     Some(status)
                 } else if should_send && !state.queue.is_empty() {
                     // Keep the queue but hold it, like the TUI interrupt
-                    // (`InlineQueueState::preserve_on_interrupt`): stopping
+                    // (`InputQueue::pause`): stopping
                     // must not start the next queued prompt by itself.
                     state.queue_paused = true;
                     Some(state.queue_status(&params.session_id))

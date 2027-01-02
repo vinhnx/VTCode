@@ -28,8 +28,6 @@ pub struct LanguageSyntax {
     /// Longer delimiters are matched first, so a language can list `"""`
     /// alongside `"` to support multi-line strings.
     pub string_delimiters: &'static [&'static str],
-    /// Whether a backslash escapes the next character inside a string.
-    pub backslash_escapes: bool,
 }
 
 impl LanguageSyntax {
@@ -53,7 +51,6 @@ impl Default for LanguageSyntax {
             line_comments: &[],
             block_comments: &[],
             string_delimiters: &["\""],
-            backslash_escapes: true,
         }
     }
 }
@@ -155,7 +152,7 @@ fn match_string(bytes: &[u8], index: usize, syntax: &LanguageSyntax) -> Option<u
     let mut cursor = body_start;
 
     while let Some(byte) = bytes.get(cursor) {
-        if syntax.backslash_escapes && *byte == b'\\' {
+        if *byte == b'\\' {
             cursor = (cursor + 2).min(bytes.len());
             continue;
         }
@@ -181,7 +178,6 @@ mod tests {
         line_comments: &["//"],
         block_comments: &[("/*", "*/")],
         string_delimiters: &["\""],
-        backslash_escapes: true,
     };
 
     fn code_at(source: &str, needle: &str) -> bool {
@@ -236,7 +232,6 @@ mod tests {
             line_comments: &["#"],
             block_comments: &[],
             string_delimiters: &["\"", "'"],
-            backslash_escapes: true,
         };
         let source = "# Widget\nx = 'Widget'\ny = Widget";
         let mask = code_mask(source, &syntax);

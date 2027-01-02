@@ -64,14 +64,7 @@ impl AgentRunner {
     fn request_retry_delay(&self, error: &anyhow::Error, attempt: u32) -> Option<Duration> {
         let policy = task_retry_policy(self.request_retries);
         let decision = policy.decision_for_anyhow(error, attempt, None);
-        let metrics = self.tool_registry.metrics_collector();
-        let Some(delay) = decision.delay.filter(|_| decision.retryable) else {
-            if decision.category.is_retryable() && attempt > 0 {
-                metrics.record_retry_exhausted();
-            }
-            return None;
-        };
-        metrics.record_retry_attempt();
+        let delay = decision.delay.filter(|_| decision.retryable)?;
         warn!(attempt = attempt + 1, category = ?decision.category, delay_ms = delay.as_millis() as u64, error = %error, "model request failed; retrying");
         self.emit_diagnostic(&self.retry_diagnostic(
             RetryDiagnosticStatus::Retrying,
@@ -89,7 +82,6 @@ impl AgentRunner {
         if attempt == 0 {
             return;
         }
-        self.tool_registry.metrics_collector().record_retry_success();
         info!(attempt = attempt + 1, "model request succeeded after retry");
         self.emit_diagnostic(
             &self.retry_diagnostic(RetryDiagnosticStatus::Recovered, serde_json::json!({ "attempt": attempt + 1 })),
@@ -111,7 +103,7 @@ impl AgentRunner {
         let mut attempt = 0;
         loop {
             let error = match runtime
-                .run_turn_once(&mut self.provider_client, request.clone(), streaming_timeout)
+                .run_turn_once(self.provider_client.as_ref(), request.clone(), streaming_timeout)
                 .await
             {
                 Ok(output) => {

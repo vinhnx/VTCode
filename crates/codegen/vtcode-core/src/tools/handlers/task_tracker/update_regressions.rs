@@ -2,7 +2,7 @@ use super::*;
 use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 
-async fn setup_tracker(planning: bool) -> (TempDir, PlanningWorkflowState, TaskTrackerTool) {
+fn setup_tracker(planning: bool) -> (TempDir, PlanningWorkflowState, TaskTrackerTool) {
     let temp = TempDir::new().unwrap();
     let state = PlanningWorkflowState::new(temp.path().to_path_buf());
     let plan = temp.path().join(".vtcode/plans/metadata.md");
@@ -27,7 +27,7 @@ fn initial_items() -> Value {
 #[tokio::test]
 async fn bulk_status_updates_preserve_metadata_across_reorder_and_reload() {
     for planning in [false, true] {
-        let (temp, state, tool) = setup_tracker(planning).await;
+        let (temp, state, tool) = setup_tracker(planning);
         tool.execute(json!({"action":"create", "title":"Metadata", "items":initial_items()}))
             .await
             .unwrap();
@@ -62,7 +62,7 @@ async fn bulk_status_updates_preserve_metadata_across_reorder_and_reload() {
 #[tokio::test]
 async fn bulk_updates_honor_explicit_metadata_replacements_and_clears() {
     for planning in [false, true] {
-        let (_temp, _state, tool) = setup_tracker(planning).await;
+        let (_temp, _state, tool) = setup_tracker(planning);
         tool.execute(json!({"action":"create", "items":initial_items()})).await.unwrap();
         let updated = tool
             .execute(json!({"action":"update", "items":[
@@ -84,7 +84,7 @@ async fn bulk_updates_honor_explicit_metadata_replacements_and_clears() {
 #[tokio::test]
 async fn metadata_is_not_guessed_for_duplicate_or_renamed_steps() {
     for planning in [false, true] {
-        let (_temp, _state, tool) = setup_tracker(planning).await;
+        let (_temp, _state, tool) = setup_tracker(planning);
         tool.execute(json!({"action":"create", "items":[
             {"description":"Duplicate", "verify":["first verifier"]},
             {"description":"Duplicate", "verify":["second verifier"]},
@@ -118,7 +118,7 @@ async fn metadata_is_not_guessed_for_duplicate_or_renamed_steps() {
 #[tokio::test]
 async fn identical_updates_and_lists_do_not_rewrite_tracker_artifacts() {
     for planning in [false, true] {
-        let (temp, state, tool) = setup_tracker(planning).await;
+        let (temp, state, tool) = setup_tracker(planning);
         tool.execute(json!({"action":"create", "items":[{
             "description":"Verify README", "verify":["cargo check"]
         }]}))
@@ -158,7 +158,7 @@ async fn identical_updates_and_lists_do_not_rewrite_tracker_artifacts() {
 #[tokio::test]
 async fn invalid_bulk_status_does_not_publish_partial_updates() {
     for planning in [false, true] {
-        let (_temp, _state, tool) = setup_tracker(planning).await;
+        let (_temp, _state, tool) = setup_tracker(planning);
         let created = tool.execute(json!({"action":"create", "items":initial_items()})).await.unwrap();
         assert!(
             tool.execute(json!({"action":"update", "items":[
@@ -174,7 +174,7 @@ async fn invalid_bulk_status_does_not_publish_partial_updates() {
 
 #[tokio::test]
 async fn hierarchical_bulk_updates_preserve_child_metadata() {
-    let (temp, state, tool) = setup_tracker(true).await;
+    let (temp, state, tool) = setup_tracker(true);
     tool.execute(json!({"action":"create", "items":[
         "Inspect", {"description":"  Read README", "files":["README.md"], "verify":["cargo check"]}, "Review"
     ]}))
@@ -198,7 +198,7 @@ async fn hierarchical_bulk_updates_preserve_child_metadata() {
 
 #[tokio::test]
 async fn bulk_sync_after_leaving_planning_preserves_indented_step_metadata() {
-    let (_temp, state, tool) = setup_tracker(true).await;
+    let (_temp, state, tool) = setup_tracker(true);
     tool.execute(json!({"action":"create", "items":[
         "Inspect", {"description":"  Read README", "files":["README.md"],
         "outcome":"Checked documentation", "verify":["cargo check"]}, "Review"
@@ -220,7 +220,7 @@ async fn bulk_sync_after_leaving_planning_preserves_indented_step_metadata() {
 
 #[tokio::test]
 async fn indented_duplicate_descriptions_require_explicit_metadata_after_planning() {
-    let (_temp, state, tool) = setup_tracker(true).await;
+    let (_temp, state, tool) = setup_tracker(true);
     tool.execute(json!({"action":"create", "items":[
         {"description":"Review", "verify":["parent verifier"]},
         {"description":"  Review", "verify":["child verifier"]}
@@ -240,7 +240,7 @@ async fn indented_duplicate_descriptions_require_explicit_metadata_after_plannin
 
 #[tokio::test]
 async fn unchanged_planning_update_repairs_missing_and_stale_mirrors() {
-    let (temp, state, tool) = setup_tracker(true).await;
+    let (temp, state, tool) = setup_tracker(true);
     tool.execute(json!({"action":"create", "items":[{
         "description":"Verify README", "verify":["cargo check"]
     }]}))
@@ -272,7 +272,7 @@ async fn tracker_updates_keep_private_artifacts_private() {
     use std::os::unix::fs::PermissionsExt;
 
     for planning in [false, true] {
-        let (temp, state, tool) = setup_tracker(planning).await;
+        let (temp, state, tool) = setup_tracker(planning);
         tool.execute(json!({"action":"create", "items":["Private task details"]}))
             .await
             .unwrap();
@@ -314,7 +314,7 @@ async fn failed_standard_create_does_not_publish_a_partial_global_tracker() {
 
 #[tokio::test]
 async fn failed_planning_mirror_write_keeps_sidecar_and_plan_unchanged() {
-    let (temp, state, tool) = setup_tracker(true).await;
+    let (temp, state, tool) = setup_tracker(true);
     tool.execute(json!({"action":"create", "items":[{
         "description":"Check README", "verify":["cargo check"]
     }]}))
@@ -355,7 +355,7 @@ fn touch_newer(path: &Path) {
 /// session adopt (and mirror into its own sidecar) the other session's plan.
 #[tokio::test]
 async fn executing_plan_never_adopts_another_sessions_global_tracker() {
-    let (temp, state, tool) = setup_tracker(true).await;
+    let (temp, state, tool) = setup_tracker(true);
     tool.execute(json!({"action":"create", "title":"Improve README", "items":["Own step"]}))
         .await
         .unwrap();
@@ -414,7 +414,7 @@ async fn metadata_only_update_keeps_the_current_status() {
     // The verification gate asks for corrected `verify` metadata "while
     // preserving status"; the update must not need the status repeated.
     for planning in [false, true] {
-        let (_temp, _state, tool) = setup_tracker(planning).await;
+        let (_temp, _state, tool) = setup_tracker(planning);
         tool.execute(json!({"action":"create", "items":initial_items()})).await.unwrap();
         let index = |value: u8| {
             if planning {
@@ -447,7 +447,7 @@ async fn metadata_only_update_keeps_the_current_status() {
 
 #[tokio::test]
 async fn checklist_level_update_without_a_status_names_the_status_it_needs() {
-    let (_temp, _state, tool) = setup_tracker(false).await;
+    let (_temp, _state, tool) = setup_tracker(false);
     tool.execute(json!({"action":"create", "items":initial_items()})).await.unwrap();
 
     let error = tool

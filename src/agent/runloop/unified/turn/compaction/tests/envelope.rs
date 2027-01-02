@@ -27,8 +27,8 @@ fn legacy_memory_envelope_deserializes_with_new_fields_defaulted() {
     assert!(envelope.delegation_notes.is_empty());
 }
 
-#[test]
-fn refresh_session_memory_envelope_merges_existing_continuity_fields() {
+#[tokio::test]
+async fn refresh_session_memory_envelope_merges_existing_continuity_fields() {
     let temp = tempdir().expect("tempdir");
     let history_dir = temp.path().join(".vtcode").join("history");
     fs::create_dir_all(&history_dir).expect("history dir");
@@ -55,8 +55,6 @@ fn refresh_session_memory_envelope_merges_existing_continuity_fields() {
         summary: "Prior summary".to_string(),
         objective: Some("Keep continuity".to_string()),
         task_summary: Some("Older task summary".to_string()),
-        spec_summary: None,
-        evaluation_summary: None,
         verification_summary: Some("- [x] Prior verification passed".to_string()),
         constraints: vec!["Do not redesign the harness".to_string()],
         grounded_facts: vec![GroundedFactRecord {
@@ -67,10 +65,9 @@ fn refresh_session_memory_envelope_merges_existing_continuity_fields() {
         open_questions: vec!["What should summarized forks retain?".to_string()],
         verification_todo: vec!["Confirm refresh runs at turn boundaries.".to_string()],
         delegation_notes: vec!["explorer: looked at compaction flow".to_string()],
-        pending_intents: Vec::new(),
-        applied_intent_ids: Vec::new(),
         history_artifact_path: Some(".vtcode/history/session-alpha_0001.jsonl".to_string()),
         generated_at: "2026-03-14T00:00:00Z".to_string(),
+        ..Default::default()
     };
     fs::write(
         history_dir.join("session-alpha.memory.json"),
@@ -106,6 +103,7 @@ fn refresh_session_memory_envelope_merges_existing_continuity_fields() {
         &session_stats,
         Some(&update),
     )
+    .await
     .expect("refresh succeeds")
     .expect("envelope should be refreshed");
 
@@ -153,8 +151,8 @@ fn refresh_session_memory_envelope_merges_existing_continuity_fields() {
     assert_eq!(persisted, envelope);
 }
 
-#[test]
-fn refresh_session_memory_envelope_prefers_structured_verify_metadata() {
+#[tokio::test]
+async fn refresh_session_memory_envelope_prefers_structured_verify_metadata() {
     let temp = tempdir().expect("tempdir");
     let history_dir = temp.path().join(".vtcode").join("history");
     fs::create_dir_all(&history_dir).expect("history dir");
@@ -180,6 +178,7 @@ fn refresh_session_memory_envelope_prefers_structured_verify_metadata() {
         &session_stats,
         None,
     )
+    .await
     .expect("refresh succeeds")
     .expect("envelope should be refreshed");
 
@@ -211,8 +210,8 @@ fn refresh_session_memory_envelope_prefers_structured_verify_metadata() {
     );
 }
 
-#[test]
-fn refresh_session_memory_envelope_is_throttled_when_nothing_changes() {
+#[tokio::test]
+async fn refresh_session_memory_envelope_is_throttled_when_nothing_changes() {
     let temp = tempdir().expect("tempdir");
     let history_dir = temp.path().join(".vtcode").join("history");
     fs::create_dir_all(&history_dir).expect("history dir");
@@ -229,19 +228,8 @@ fn refresh_session_memory_envelope_is_throttled_when_nothing_changes() {
         summary: "Prior summary".to_string(),
         objective: Some("Keep continuity".to_string()),
         task_summary: Some("Ship compaction cleanup: - [ ] Run cargo nextest".to_string()),
-        spec_summary: None,
-        evaluation_summary: None,
-        verification_summary: None,
-        constraints: vec![],
-        grounded_facts: vec![],
-        touched_files: vec![],
-        open_questions: vec![],
-        verification_todo: vec![],
-        delegation_notes: vec![],
-        pending_intents: Vec::new(),
-        applied_intent_ids: Vec::new(),
-        history_artifact_path: None,
         generated_at: "2026-03-14T00:00:00Z".to_string(),
+        ..Default::default()
     };
     fs::write(
         history_dir.join("session-alpha.memory.json"),
@@ -264,6 +252,7 @@ fn refresh_session_memory_envelope_is_throttled_when_nothing_changes() {
         &session_stats,
         None,
     )
+    .await
     .expect("refresh succeeds");
     assert!(first.is_some(), "first refresh should produce an envelope");
     assert_eq!(history, original_history, "ordinary refresh should not mutate live history");
@@ -277,14 +266,15 @@ fn refresh_session_memory_envelope_is_throttled_when_nothing_changes() {
         &session_stats,
         None,
     )
+    .await
     .expect("refresh succeeds");
     assert!(second.is_none(), "second identical refresh should be throttled");
     assert_eq!(history.len(), history_len_after_first, "history should not grow when refresh is throttled");
     assert_eq!(history, original_history, "throttled refresh should leave live history unchanged");
 }
 
-#[test]
-fn refresh_session_memory_envelope_summary_is_concise() {
+#[tokio::test]
+async fn refresh_session_memory_envelope_summary_is_concise() {
     let temp = tempdir().expect("tempdir");
     let history_dir = temp.path().join(".vtcode").join("history");
     fs::create_dir_all(&history_dir).expect("history dir");
@@ -311,6 +301,7 @@ fn refresh_session_memory_envelope_summary_is_concise() {
         &session_stats,
         None,
     )
+    .await
     .expect("refresh succeeds")
     .expect("envelope should be refreshed");
 

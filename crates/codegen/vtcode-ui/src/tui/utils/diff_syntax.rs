@@ -55,7 +55,7 @@ pub struct DiffTextRun {
     pub range: Range<usize>,
     pub style: AnsiStyle,
     /// Inside a changed-word range.
-    pub changed: bool,
+    pub(crate) changed: bool,
 }
 
 /// `foreground`, shaded only as far as readability on `background` requires.
@@ -195,7 +195,7 @@ fn highlight_new_side(
         .collect::<Vec<_>>()
         .join("\n");
     let theme = syntax_highlight::get_active_syntax_theme();
-    let highlighted = syntax_highlight::highlight_code_to_anstyle_line_segments(&source, language, theme, true);
+    let highlighted = syntax_highlight::highlight_code_to_anstyle_line_segments(&source, language, theme);
     syntax_lines.extend(included.into_iter().zip(highlighted));
     true
 }

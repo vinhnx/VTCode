@@ -1,4 +1,5 @@
 use super::*;
+use crate::prompts::static_prompts::specialized_instruction_text;
 
 #[test]
 fn test_default_prompt_token_count() {

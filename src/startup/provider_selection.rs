@@ -28,7 +28,7 @@ pub(super) async fn maybe_apply_codex_sidecar_fallback(
         Ok(fallback) => fallback,
         Err(err) => return Err(anyhow!("{unavailable} {err}")),
     };
-    persist_runtime_selection(config, workspace, &fallback).await?;
+    persist_runtime_selection(config, workspace, &fallback)?;
 
     let notice = format!(
         "{} Falling back to {} ({}) and updating the saved VT Code selection.",
@@ -40,7 +40,7 @@ pub(super) async fn maybe_apply_codex_sidecar_fallback(
     Ok(Some(notice))
 }
 
-pub(super) async fn resolve_codex_fallback_selection(
+async fn resolve_codex_fallback_selection(
     config: &VTCodeConfig,
     workspace: &Path,
     selection: &RuntimeModelSelection,
@@ -76,7 +76,7 @@ pub(super) async fn resolve_codex_fallback_selection(
     );
 }
 
-pub(super) fn openai_fallback_model(model: &str) -> String {
+fn openai_fallback_model(model: &str) -> String {
     if model_catalog_entry("openai", model).is_some() {
         return model.to_string();
     }
@@ -84,7 +84,7 @@ pub(super) fn openai_fallback_model(model: &str) -> String {
     vtcode_core::config::constants::models::openai::DEFAULT_MODEL.to_string()
 }
 
-pub(super) async fn persist_runtime_selection(
+fn persist_runtime_selection(
     config: &mut VTCodeConfig,
     workspace: &Path,
     selection: &RuntimeModelSelection,
@@ -92,14 +92,10 @@ pub(super) async fn persist_runtime_selection(
     config.agent.provider = selection.provider.clone();
     config.agent.default_model = selection.model.clone();
     config.agent.api_key_env = selection.api_key_env.clone();
-    let tier_supported = selection
-        .provider
-        .parse::<Provider>()
-        .map(|provider| {
-            use vtcode_core::config::models::ProviderModelSupport;
-            provider.supports_service_tier(&selection.model)
-        })
-        .unwrap_or(false);
+    let tier_supported = selection.provider.parse::<Provider>().is_ok_and(|provider| {
+        use vtcode_core::config::models::ProviderModelSupport;
+        provider.supports_service_tier(&selection.model)
+    });
     if !tier_supported {
         config.provider.openai.service_tier = None;
     }
@@ -191,13 +187,13 @@ pub(crate) async fn resolve_runtime_provider_auth(
 /// Migration guidance shown when OpenAI has no API key but a session from the
 /// removed in-process ChatGPT login is still stored. The stored session is
 /// never used; it only explains why a previously working setup stopped.
-pub(crate) const OPENAI_CHATGPT_SESSION_RETIRED: &str = "VT Code no longer uses its built-in ChatGPT \
+const OPENAI_CHATGPT_SESSION_RETIRED: &str = "VT Code no longer uses its built-in ChatGPT \
 subscription login, and the stored ChatGPT session will not be used. To keep using your ChatGPT plan, \
 install Codex and run `vtcode login openai` (switches to the official Codex sidecar). To use the OpenAI \
 API instead, set OPENAI_API_KEY or run `vtcode secret add openai`. Run `vtcode logout openai` to delete \
 the old session.";
 
-pub(super) fn is_local_model_without_remote_auth(selection: &RuntimeModelSelection) -> bool {
+fn is_local_model_without_remote_auth(selection: &RuntimeModelSelection) -> bool {
     let provider = selection.provider.trim().to_ascii_lowercase();
     matches!(
         provider.as_str(),
@@ -229,7 +225,7 @@ pub(super) fn missing_api_key_message(
     }
 }
 
-pub(super) fn missing_api_key_message_body(
+fn missing_api_key_message_body(
     config: &VTCodeConfig,
     selection: &RuntimeModelSelection,
     first_run_occurred: bool,
@@ -249,9 +245,7 @@ pub(super) fn missing_api_key_message_body(
 
     let config_hint = "configure it in vtcode.toml";
 
-    let in_env = read_workspace_env_value(workspace, &env_var)
-        .map(|v| v.is_some())
-        .unwrap_or(false);
+    let in_env = read_workspace_env_value(workspace, &env_var).is_ok_and(|v| v.is_some());
     let migrate_hint = if in_env {
         if command_launches_tui(command) {
             "Or run `/secret migrate` to move keys from workspace `.env` to secure storage."
@@ -301,9 +295,8 @@ pub(super) fn missing_api_key_message_body(
         );
         if migrate_hint.is_empty() {
             return base;
-        } else {
-            return format!("{} {}", base, migrate_hint);
         }
+        return format!("{} {}", base, migrate_hint);
     }
 
     if first_run_occurred {

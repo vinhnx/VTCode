@@ -262,10 +262,7 @@ pub(crate) use exit_trigger::{PlanningExitContext, maybe_handle_planning_exit_tr
 pub(crate) use intent::{
     PlanningIntent, assistant_recently_prompted_implementation, detect_enter_planning_intent, detect_planning_intent,
 };
-pub(crate) use plan_approval::{
-    PlanApprovalRequestContext, PlanApprovalRoute, PlanApprovalTelemetryContext, load_plan_text_for_approval,
-    plan_approval_route,
-};
+pub(crate) use plan_approval::{PlanApprovalRequestContext, PlanApprovalTelemetryContext, load_plan_text_for_approval};
 pub(crate) use recovery::maybe_condense_truncated_plan;
 pub(crate) use task_tracker::{TaskTrackerHandoff, create_task_tracker_from_active_plan};
 
@@ -374,9 +371,9 @@ pub(crate) fn plan_rejection_history_feedback(error: &PlanArtifactError) -> Stri
 
 #[derive(Debug, Clone)]
 pub(crate) struct ValidatedPlanArtifact {
-    pub(crate) plan_file: PathBuf,
+    plan_file: PathBuf,
     pub(crate) text: String,
-    pub(crate) validation: PlanValidationReport,
+    validation: PlanValidationReport,
 }
 
 #[derive(Debug, Error)]
@@ -398,7 +395,7 @@ pub(crate) enum PlanArtifactError {
 }
 
 impl ValidatedPlanArtifact {
-    pub(crate) fn from_text(plan_file: PathBuf, text: String) -> Result<Self, PlanArtifactError> {
+    fn from_text(plan_file: PathBuf, text: String) -> Result<Self, PlanArtifactError> {
         let validation = validate_plan_content(&text);
         if !validation.is_ready() {
             return Err(PlanArtifactError::Invalid {
@@ -421,8 +418,8 @@ impl ValidatedPlanArtifact {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ApprovedPlanHandoff {
-    pub(crate) plan: ValidatedPlanArtifact,
-    pub(crate) tracker: TaskTrackerHandoff,
+    plan: ValidatedPlanArtifact,
+    tracker: TaskTrackerHandoff,
     pub(crate) target: PlanExecutionTarget,
 }
 

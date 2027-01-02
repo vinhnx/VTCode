@@ -1,222 +1,80 @@
-use anyhow::Result;
+use std::path::PathBuf;
 
 use super::plugin_commands::PluginCommandAction;
 
-pub(super) fn parse_plugin_command(input: &str) -> Result<Option<PluginCommandAction>> {
-    let trimmed = input.trim();
+/// Parse the arguments of `/plugin`. A verb may carry leading dashes.
+pub(crate) fn parse_plugin_command(args: &str) -> Result<PluginCommandAction, String> {
+    use PluginCommandAction as Action;
 
-    if !trimmed.starts_with("/plugin") {
-        return Ok(None);
-    }
-
-    let rest = trimmed[7..].trim();
-
-    if rest.is_empty() {
-        return Ok(Some(PluginCommandAction::Interactive));
-    }
-
-    if matches!(rest, "manager" | "--manager" | "interactive" | "--interactive") {
-        return Ok(Some(PluginCommandAction::Interactive));
-    }
-
-    if matches!(rest, "list" | "--list" | "-l") {
-        return Ok(Some(PluginCommandAction::List));
-    }
-
-    if matches!(rest, "help" | "--help" | "-h") {
-        return Ok(Some(PluginCommandAction::Help));
-    }
-
-    if matches!(rest, "refresh" | "--refresh") {
-        return Ok(Some(PluginCommandAction::Refresh));
-    }
-
-    let parts: Vec<&str> = rest.splitn(2, ' ').collect();
-    match parts[0] {
-        "info" | "show" | "--info" | "--show" => {
-            if let Some(name) = parts.get(1) {
-                Ok(Some(PluginCommandAction::Info { name: name.to_string() }))
-            } else {
-                Err(anyhow::anyhow!("info: plugin name required"))
-            }
+    let words: Vec<&str> = args.split_whitespace().collect();
+    let (verb, rest) = words.split_first().unwrap_or((&"", &[]));
+    let verb = verb.trim_start_matches('-');
+    Ok(match (verb, rest) {
+        ("" | "manager" | "interactive", []) => Action::Interactive,
+        ("list" | "l", []) => Action::List,
+        ("help" | "h", []) => Action::Help,
+        ("refresh", []) => Action::Refresh,
+        ("info" | "show", [name]) => Action::Info { name: name.to_string() },
+        ("remove" | "rm", [name]) => Action::Remove { name: name.to_string() },
+        // A path may contain spaces.
+        ("validate", [_, ..]) => Action::Validate { path: PathBuf::from(rest.join(" ")) },
+        ("add", [source]) => Action::Add { source: source.to_string(), name: None },
+        ("add", [source, "--name" | "-n", name]) => Action::Add {
+            source: source.to_string(),
+            name: Some(name.to_string()),
+        },
+        ("add", _) => return Err("add: expected <git URL or local path> [--name <id>]".to_string()),
+        ("info" | "show" | "remove" | "rm" | "validate", _) => {
+            return Err(format!("{verb}: one plugin name or path required"));
         }
-        "add" | "--add" => {
-            if let Some(rest_str) = parts.get(1) {
-                let tokens: Vec<&str> = rest_str.split_whitespace().collect();
-                if tokens.is_empty() {
-                    return Err(anyhow::anyhow!("add: source (git URL or local path) required"));
-                }
-                let source = tokens[0].to_string();
-                let mut name = None;
-                let mut index = 1;
-                while index < tokens.len() {
-                    match tokens[index] {
-                        "--name" | "-n" => match tokens.get(index + 1) {
-                            Some(value) => {
-                                name = Some(value.to_string());
-                                index += 2;
-                            }
-                            None => return Err(anyhow::anyhow!("add: --name requires a value")),
-                        },
-                        other => return Err(anyhow::anyhow!("add: unexpected argument '{other}'")),
-                    }
-                }
-                Ok(Some(PluginCommandAction::Add { source, name }))
-            } else {
-                Err(anyhow::anyhow!("add: source (git URL or local path) required"))
-            }
-        }
-        "remove" | "rm" | "--remove" => {
-            if let Some(name) = parts.get(1) {
-                Ok(Some(PluginCommandAction::Remove { name: name.to_string() }))
-            } else {
-                Err(anyhow::anyhow!("remove: plugin name required"))
-            }
-        }
-        "validate" | "--validate" => {
-            if let Some(path) = parts.get(1) {
-                Ok(Some(PluginCommandAction::Validate { path: std::path::PathBuf::from(path) }))
-            } else {
-                Err(anyhow::anyhow!("validate: plugin path required"))
-            }
-        }
-        cmd => Err(anyhow::anyhow!("unknown plugin subcommand: {cmd}")),
-    }
+        _ => return Err(format!("unknown plugin subcommand: {args}")),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn parse(input: &str) -> Result<Option<PluginCommandAction>> {
-        parse_plugin_command(input)
-    }
-
     #[test]
-    fn bare_command_opens_interactive_manager() {
-        assert_eq!(parse("/plugin").unwrap(), Some(PluginCommandAction::Interactive));
-    }
-
-    #[test]
-    fn manager_aliases_open_interactive_manager() {
-        for input in [
-            "/plugin manager",
-            "/plugin --manager",
-            "/plugin interactive",
-            "/plugin --interactive",
+    fn every_verb_maps_to_its_action() {
+        use PluginCommandAction as Action;
+        let name = || "my-plugin".to_string();
+        let source = || "https://github.com/example/my-plugin.git".to_string();
+        for (args, expected) in [
+            ("", Action::Interactive),
+            ("manager", Action::Interactive),
+            ("--interactive", Action::Interactive),
+            ("list", Action::List),
+            ("-l", Action::List),
+            ("--help", Action::Help),
+            ("refresh", Action::Refresh),
+            ("info my-plugin", Action::Info { name: name() }),
+            ("--show my-plugin", Action::Info { name: name() }),
+            ("rm my-plugin", Action::Remove { name: name() }),
+            ("validate ./my-plugin", Action::Validate { path: PathBuf::from("./my-plugin") }),
+            ("validate ./my plugin", Action::Validate { path: PathBuf::from("./my plugin") }),
+            ("add https://github.com/example/my-plugin.git", Action::Add { source: source(), name: None }),
+            (
+                "add https://github.com/example/my-plugin.git --name my-plugin",
+                Action::Add { source: source(), name: Some(name()) },
+            ),
         ] {
-            assert_eq!(parse(input).unwrap(), Some(PluginCommandAction::Interactive), "input: {input}");
+            assert_eq!(parse_plugin_command(args), Ok(expected), "{args}");
         }
     }
 
     #[test]
-    fn list_parses() {
-        for input in ["/plugin list", "/plugin --list", "/plugin -l"] {
-            assert_eq!(parse(input).unwrap(), Some(PluginCommandAction::List), "input: {input}");
-        }
-    }
-
-    #[test]
-    fn help_parses() {
-        for input in ["/plugin help", "/plugin --help", "/plugin -h"] {
-            assert_eq!(parse(input).unwrap(), Some(PluginCommandAction::Help), "input: {input}");
-        }
-    }
-
-    #[test]
-    fn refresh_parses() {
-        assert_eq!(parse("/plugin refresh").unwrap(), Some(PluginCommandAction::Refresh));
-        assert_eq!(parse("/plugin --refresh").unwrap(), Some(PluginCommandAction::Refresh));
-    }
-
-    #[test]
-    fn info_parses() {
-        for input in [
-            "/plugin info my-plugin",
-            "/plugin show my-plugin",
-            "/plugin --info my-plugin",
+    fn incomplete_and_unknown_commands_are_errors() {
+        for args in [
+            "info",
+            "add",
+            "add src --name",
+            "add src extra",
+            "remove",
+            "validate",
+            "frobnicate",
         ] {
-            assert_eq!(
-                parse(input).unwrap(),
-                Some(PluginCommandAction::Info { name: "my-plugin".to_string() }),
-                "input: {input}"
-            );
+            assert!(parse_plugin_command(args).is_err(), "{args}");
         }
-    }
-
-    #[test]
-    fn info_requires_name() {
-        assert!(parse("/plugin info").is_err());
-    }
-
-    #[test]
-    fn add_parses_source_only() {
-        assert_eq!(
-            parse("/plugin add https://github.com/example/my-plugin.git").unwrap(),
-            Some(PluginCommandAction::Add {
-                source: "https://github.com/example/my-plugin.git".to_string(),
-                name: None
-            })
-        );
-    }
-
-    #[test]
-    fn add_parses_source_with_name() {
-        assert_eq!(
-            parse("/plugin add https://github.com/example/my-plugin.git --name my-plugin").unwrap(),
-            Some(PluginCommandAction::Add {
-                source: "https://github.com/example/my-plugin.git".to_string(),
-                name: Some("my-plugin".to_string()),
-            })
-        );
-    }
-
-    #[test]
-    fn add_requires_source() {
-        assert!(parse("/plugin add").is_err());
-    }
-
-    #[test]
-    fn remove_parses() {
-        for input in [
-            "/plugin remove my-plugin",
-            "/plugin rm my-plugin",
-            "/plugin --remove my-plugin",
-        ] {
-            assert_eq!(
-                parse(input).unwrap(),
-                Some(PluginCommandAction::Remove { name: "my-plugin".to_string() }),
-                "input: {input}"
-            );
-        }
-    }
-
-    #[test]
-    fn remove_requires_name() {
-        assert!(parse("/plugin remove").is_err());
-    }
-
-    #[test]
-    fn validate_parses() {
-        assert_eq!(
-            parse("/plugin validate ./my-plugin").unwrap(),
-            Some(PluginCommandAction::Validate { path: std::path::PathBuf::from("./my-plugin") })
-        );
-    }
-
-    #[test]
-    fn validate_requires_path() {
-        assert!(parse("/plugin validate").is_err());
-    }
-
-    #[test]
-    fn unknown_subcommand_is_error() {
-        assert!(parse("/plugin frobnicate").is_err());
-    }
-
-    #[test]
-    fn non_plugin_command_returns_none() {
-        assert_eq!(parse("/help").unwrap(), None);
-        assert_eq!(parse("just a prompt").unwrap(), None);
     }
 }

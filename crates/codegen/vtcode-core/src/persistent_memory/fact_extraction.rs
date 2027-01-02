@@ -80,9 +80,8 @@ pub fn maybe_extract_user_fact(message: &Message) -> Option<GroundedFactRecord> 
         return None;
     }
     let candidate_text = strip_user_memory_candidate_prefixes(&text);
-    let (candidate_text, looks_authored_note) = strip_user_memory_note_marker(candidate_text)
-        .map(|fact| (fact, true))
-        .unwrap_or((candidate_text, false));
+    let (candidate_text, looks_authored_note) =
+        strip_user_memory_note_marker(candidate_text).map_or((candidate_text, false), |fact| (fact, true));
     let looks_durable_self_fact = SELF_FACT_PREFIXES
         .iter()
         .any(|p| candidate_text.to_ascii_lowercase().starts_with(*p));

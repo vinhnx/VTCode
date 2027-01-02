@@ -50,9 +50,8 @@ fn truncate_chars_appends_ellipsis() {
 #[test]
 fn challenge_response_is_rejected_before_empty_results_are_cached() {
     let challenge = r#"<html><body>Anomaly detected.</body></html>"#;
-    let error = match parse_duckduckgo_response(challenge, 10) {
-        Ok(_) => panic!("challenge pages must be rejected"),
-        Err(error) => error,
+    let Err(error) = parse_duckduckgo_response(challenge, 10) else {
+        panic!("challenge pages must be rejected")
     };
     assert!(error.to_string().contains("anti-bot challenge"));
 
@@ -221,9 +220,9 @@ fn classify_search_error_flags_antiban_statuses() {
 
 #[test]
 fn challenge_html_is_antiban_and_non_retryable() {
-    let error = match parse_duckduckgo_response("<html><body><div class=\"captcha\">verify</div></body></html>", 10) {
-        Ok(_) => panic!("challenge HTML must not become an empty success"),
-        Err(error) => error,
+    let Err(error) = parse_duckduckgo_response("<html><body><div class=\"captcha\">verify</div></body></html>", 10)
+    else {
+        panic!("challenge HTML must not become an empty success")
     };
     let classification = classify_search_error(&error.to_string());
     assert_eq!(classification.error_type, "antiban_blocked");

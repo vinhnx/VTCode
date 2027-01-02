@@ -40,7 +40,7 @@ fn canonical_tool(tool: &str) -> Option<&'static str> {
 /// Return human-readable violations of `task`'s process/efficiency
 /// expectations for one attempt. An empty result means every declared
 /// expectation held (or the task declares none).
-pub fn grade_attempt(task: &EvalTask, result: &EvalRunResult) -> Vec<String> {
+pub(crate) fn grade_attempt(task: &EvalTask, result: &EvalRunResult) -> Vec<String> {
     let mut violations = Vec::new();
     let trace = result.trace_summary.as_ref();
     // Skipped malformed lines (unparseable or over the analyzer's line cap)
@@ -118,14 +118,14 @@ pub fn grade_attempt(task: &EvalTask, result: &EvalRunResult) -> Vec<String> {
         }
     }
     if let Some(max_cost_usd) = task.max_cost_usd {
-        if !max_cost_usd.is_finite() {
-            violations.push(format!("max_cost_usd {max_cost_usd} is not finite"));
-        } else {
+        if max_cost_usd.is_finite() {
             match priced_cost(result.cost_usd) {
                 Some(cost) if cost <= max_cost_usd => {}
                 Some(cost) => violations.push(format!("cost ${cost:.6} exceeded max_cost_usd ${max_cost_usd:.6}")),
                 None => violations.push(format!("max_cost_usd ${max_cost_usd:.6} has no priced cost evidence")),
             }
+        } else {
+            violations.push(format!("max_cost_usd {max_cost_usd} is not finite"));
         }
     }
 

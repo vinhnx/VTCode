@@ -37,8 +37,11 @@ pub(super) fn benchmarks(c: &mut Criterion) {
             for index in 1..history_length {
                 let _ = client
                     .send_message(
-                        MessageSendParams::new(Message::user_text(format!("message-{index}: {}", "x".repeat(8_192))))
-                            .with_task_id(&first.id),
+                        serde_json::from_value(serde_json::json!({
+                            "message": Message::user_text(format!("message-{index}: {}", "x".repeat(8_192))),
+                            "taskId": first.id,
+                        }))
+                        .expect("send params"),
                     )
                     .await
                     .expect("history message");
@@ -60,7 +63,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     assert_eq!(history.len(), 1);
                     black_box(result)
                 })
-            })
+            });
         });
         let _ = group.bench_function(BenchmarkId::new("get_default_history", history_length), |b| {
             b.iter(|| {
@@ -70,10 +73,10 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     assert!(task.history.is_empty());
                     black_box(task)
                 })
-            })
+            });
         });
         let _ = group.bench_function(BenchmarkId::new("discovery", history_length), |b| {
-            b.iter(|| black_box(runtime.block_on(client.agent_card()).expect("agent card")))
+            b.iter(|| black_box(runtime.block_on(client.agent_card()).expect("agent card")));
         });
     }
     group.finish();
@@ -100,7 +103,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
         .block_on(client.send_message(MessageSendParams::new(Message::user_text("slow fixture"))))
         .expect("slow fixture task");
     let _ = c.bench_function("a2a_boundaries/slow_request", |b| {
-        b.iter(|| black_box(runtime.block_on(client.get_task(task.id.clone())).expect("slow task")))
+        b.iter(|| black_box(runtime.block_on(client.get_task(task.id.clone())).expect("slow task")));
     });
     let _ = c.bench_function("a2a_boundaries/cancel_and_recover", |b| {
         b.iter(|| {
@@ -112,7 +115,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 );
                 black_box(client.agent_card().await.expect("healthy request after cancellation"))
             })
-        })
+        });
     });
 
     let peer_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("benches/runtime_paths/mcp_peer.py");
@@ -130,7 +133,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
         assert_eq!(tools.len(), tool_count);
         let discovery = ToolDiscovery::new(client.clone());
         let _ = group.bench_function(BenchmarkId::new("cached_list", tool_count), |b| {
-            b.iter(|| black_box(runtime.block_on(client.list_mcp_tools()).expect("cached discovery")))
+            b.iter(|| black_box(runtime.block_on(client.list_mcp_tools()).expect("cached discovery")));
         });
         let _ = group.bench_function(BenchmarkId::new("search", tool_count), |b| {
             b.iter(|| {
@@ -139,7 +142,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     .expect("search");
                 assert_eq!(results.len(), 5);
                 black_box(results)
-            })
+            });
         });
         let args = serde_json::json!({"text": "asymmetric fixture"});
         let _ = group.bench_function(BenchmarkId::new("request", tool_count), |b| {
@@ -149,7 +152,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                         .block_on(client.execute_mcp_tool("widget_0000", &args))
                         .expect("MCP request"),
                 )
-            })
+            });
         });
         runtime.block_on(client.shutdown()).expect("stop MCP fixture peer");
     }
@@ -169,7 +172,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     .block_on(client.execute_mcp_tool("widget_0000", &args))
                     .expect("slow echo"),
             )
-        })
+        });
     });
     let _ = c.bench_function("mcp_boundaries/32_in_flight", |b| {
         b.iter(|| {
@@ -197,7 +200,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 assert_eq!(results.len(), 32);
                 black_box(results)
             })
-        })
+        });
     });
     let _ = c.bench_function("mcp_boundaries/cancel_and_recover", |b| {
         b.iter(|| {
@@ -214,7 +217,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                         .expect("healthy MCP request after cancellation"),
                 )
             })
-        })
+        });
     });
     runtime.block_on(client.shutdown()).expect("stop slow peer");
     // A disconnected peer must return an error rather than leave the caller waiting.
@@ -235,9 +238,9 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     .expect("disconnect notification deadline");
                     assert!(result.is_err());
                     client.shutdown().await.expect("stop disconnected peer");
-                })
+                });
             },
             criterion::BatchSize::PerIteration,
-        )
+        );
     });
 }

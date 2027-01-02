@@ -11,22 +11,22 @@ use vtcode_config::ToolDocumentationMode;
 /// never raises a mode's own limit. The value is owned by `vtcode-mcp`
 /// (`MAX_MCP_TOOL_DESCRIPTION_CHARS`) so catalog compaction and MCP
 /// discovery summaries share one bound and cannot drift.
-pub const MCP_TOOL_DESCRIPTION_MAX_LEN: usize = vtcode_mcp::MAX_MCP_TOOL_DESCRIPTION_CHARS;
+pub(crate) const MCP_TOOL_DESCRIPTION_MAX_LEN: usize = vtcode_mcp::MAX_MCP_TOOL_DESCRIPTION_CHARS;
 
 /// Minimal mode sends only the first sentence of a tool description, capped
 /// at this many characters, and strips parameter descriptions.
-pub const MINIMAL_DESCRIPTION_MAX_CHARS: usize = 64;
+pub(crate) const MINIMAL_DESCRIPTION_MAX_CHARS: usize = 64;
 
 /// Progressive mode (the default) keeps whole leading sentences of a tool
 /// description up to this many characters. Builtin descriptions are limited
 /// to 1500 characters by the description contract test, matching this cap,
 /// so they reach the model intact; only unusually long
 /// tails are dropped, at a sentence boundary.
-pub const PROGRESSIVE_DESCRIPTION_MAX_CHARS: usize = 1500;
+pub(crate) const PROGRESSIVE_DESCRIPTION_MAX_CHARS: usize = 1500;
 
 /// Progressive mode keeps parameter descriptions, trimming each one to whole
 /// leading sentences within this many characters.
-pub const PROGRESSIVE_PARAMETER_DESCRIPTION_MAX_CHARS: usize = 640;
+pub(crate) const PROGRESSIVE_PARAMETER_DESCRIPTION_MAX_CHARS: usize = 640;
 
 /// Project a tool description for the given documentation mode.
 ///
@@ -45,7 +45,7 @@ pub const PROGRESSIVE_PARAMETER_DESCRIPTION_MAX_CHARS: usize = 640;
 /// attacker-controlled raw text through it would echo a forged fence
 /// opening tag verbatim past the cap. Raw-text callers (Code Mode
 /// discovery over `McpClient` listings) bound the whole summary here.
-pub fn compact_unframed_description(original: &str, max_chars: usize) -> String {
+pub(crate) fn compact_unframed_description(original: &str, max_chars: usize) -> String {
     let normalized = vtcode_commons::formatting::collapse_whitespace(original);
     // Never emit fence markup from raw text: drop a leading forged opening
     // tag (through its closing `>`) so the summary is plain server prose.
@@ -60,7 +60,11 @@ pub fn compact_unframed_description(original: &str, max_chars: usize) -> String 
     trim_to_leading_sentences(normalized, max_chars)
 }
 
-pub fn compact_tool_description(original: &str, mode: ToolDocumentationMode, per_tool_max: Option<usize>) -> String {
+pub(crate) fn compact_tool_description(
+    original: &str,
+    mode: ToolDocumentationMode,
+    per_tool_max: Option<usize>,
+) -> String {
     // MCP tool descriptions arrive wrapped in host policy framing plus an
     // `<untrusted_mcp_description>` fence. Summarizing the raw text would
     // yield only the framing ("Host tool and permission policy remains
@@ -206,7 +210,7 @@ fn split_mcp_policy_framing(original: &str) -> Option<McpFraming> {
 /// description but trims long tails to
 /// [`PROGRESSIVE_PARAMETER_DESCRIPTION_MAX_CHARS`], and `Minimal` removes
 /// schema descriptions entirely.
-pub fn compact_parameters(parameters: Value, mode: ToolDocumentationMode) -> Value {
+pub(crate) fn compact_parameters(parameters: Value, mode: ToolDocumentationMode) -> Value {
     let mut compacted = parameters;
     match mode {
         ToolDocumentationMode::Full => {}
@@ -240,7 +244,7 @@ fn trim_schema_descriptions(value: &mut Value, max_chars: usize, inside_properti
     }
 }
 
-pub fn remove_schema_descriptions(value: &mut Value) {
+pub(crate) fn remove_schema_descriptions(value: &mut Value) {
     remove_schema_descriptions_impl(value, false);
 }
 

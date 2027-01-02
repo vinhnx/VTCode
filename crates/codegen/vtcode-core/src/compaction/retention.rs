@@ -298,8 +298,7 @@ fn contains_correction_signal(content: &str) -> bool {
 /// Whether a message is worth retaining during compaction.
 fn is_retainable_message(message: &Message) -> bool {
     match message.role {
-        MessageRole::User => !message.content.trim().is_empty(),
-        MessageRole::Tool => !message.content.trim().is_empty(),
+        MessageRole::User | MessageRole::Tool => !message.content.trim().is_empty(),
         MessageRole::Assistant => {
             // Retain assistant messages that contain tool calls (action history).
             message.tool_calls.is_some()

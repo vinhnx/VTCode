@@ -32,10 +32,7 @@ pub use background::BackgroundSubagentArgs;
 pub use bench::BenchAllocatorArgs;
 pub use cli::Cli;
 pub use companion::{CompanionCommand, CompanionSetupArgs};
-pub use config::{
-    ConfigCommand, ConfigFile, ConfigResetArgs, ContextConfig, LoggingConfig, PerformanceConfig, SecurityConfig,
-    ToolConfig,
-};
+pub use config::{ConfigCommand, ConfigResetArgs};
 pub use debug::DebugCommand;
 pub use exec::{EvalOutputFormat, ExecEvalArgs, ExecResumeArgs, ExecSubcommand};
 pub use models::ModelCommands;
@@ -44,7 +41,7 @@ pub use pods::PodsCommands;
 pub use review::ReviewArgs;
 pub use schedule::{ScheduleCreateArgs, ScheduleSubcommand};
 pub use schema::{SchemaCommands, SchemaMode, SchemaOutputFormat};
-pub use secret::{MigrateArgs, SecretArgs, SecretProvider, SecretSubcommand};
+pub use secret::{MigrateArgs, SecretArgs, SecretSubcommand};
 pub use session_store::SessionStoreCommand;
 pub use skills::{SkillsRefSubcommand, SkillsSubcommand};
 pub use webmcp::{WebmcpCommand, WebmcpPairArgs, WebmcpServeArgs};

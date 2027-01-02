@@ -1,164 +1,96 @@
+use std::borrow::Cow;
 use std::path::Path;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use vtcode_core::prompts::{expand_prompt_template, find_prompt_template};
-use vtcode_core::skills::{CommandSkillBackend, CommandSkillSpec, find_command_skill_by_slash_name};
+use vtcode_core::skills::{CommandSkillSpec, find_command_skill_by_slash_name};
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
 
-use super::builtins::execute_built_in_command_skill;
 use super::models::SlashCommandOutcome;
-use super::parsing::{parse_prompt_template_args, parse_review_input, split_command_and_args};
+use super::parse::{parse_command, split_verb};
 
+/// What a parser says instead of an outcome. The dispatcher prints it, so no
+/// parser writes to the terminal.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Reply {
+    /// The arguments do not fit: show the usage line from the command catalog.
+    Usage,
+    /// The arguments are wrong for this reason: show it above the usage line.
+    Error(String),
+    /// The command only asked for this text.
+    Info(Cow<'static, str>),
+}
+
+impl From<String> for Reply {
+    fn from(reason: String) -> Self {
+        Self::Error(reason)
+    }
+}
+
+impl Reply {
+    fn print(&self, usage: &str, renderer: &mut AnsiRenderer) -> Result<()> {
+        match self {
+            Self::Usage => renderer.line(MessageStyle::Error, &format!("Usage: {usage}")),
+            Self::Error(reason) => {
+                renderer.line(MessageStyle::Error, reason)?;
+                renderer.line(MessageStyle::Info, &format!("Usage: {usage}"))
+            }
+            Self::Info(text) => print_info(text, renderer),
+        }
+    }
+}
+
+pub(super) fn print_info(text: &str, renderer: &mut AnsiRenderer) -> Result<()> {
+    for line in text.lines() {
+        renderer.line(MessageStyle::Info, line)?;
+    }
+    Ok(())
+}
+
+/// Parse the text after the `/` of a slash command.
 pub(crate) async fn handle_slash_command(
     input: &str,
     renderer: &mut AnsiRenderer,
     workspace: &Path,
 ) -> Result<SlashCommandOutcome> {
-    let trimmed = input.trim();
-    if trimmed.is_empty() {
+    let input = input.trim();
+    if input.is_empty() {
         return Ok(SlashCommandOutcome::Handled);
     }
+    let (name, args) = split_verb(input);
 
-    let (command, rest) = split_command_and_args(trimmed);
-    let command_key = command.to_ascii_lowercase();
-    let args = rest.trim();
-
-    if let Some(section) = config_consolidated_section(&command_key) {
-        let section_args = if args.is_empty() {
-            section.to_string()
-        } else {
-            format!("{section} {args}")
-        };
-        if let Some(spec) = find_command_skill_by_slash_name("config") {
-            return execute_command_skill_spec(spec, &section_args, trimmed, renderer, workspace).await;
-        }
+    if let Some(spec) = find_command_skill_by_slash_name(&name) {
+        return run_parser(spec, &name, args, renderer);
     }
-
-    if let Some(spec) = find_command_skill_by_slash_name(&command_key) {
-        return execute_command_skill_spec(spec, args, trimmed, renderer, workspace).await;
-    }
-
-    if let Some(template) = find_prompt_template(workspace, &command_key).await {
-        let template_args = match parse_prompt_template_args(args) {
-            Ok(parsed) => parsed,
-            Err(message) => {
-                renderer.line(MessageStyle::Error, &message)?;
-                return Ok(SlashCommandOutcome::Handled);
-            }
-        };
-        let expanded = expand_prompt_template(&template.body, &template_args);
-        return Ok(SlashCommandOutcome::ReplaceInput { content: expanded });
-    }
-
-    Ok(SlashCommandOutcome::SubmitPrompt { prompt: format!("/{}", input.trim()) })
-}
-
-pub(crate) async fn execute_command_skill_by_name(
-    slash_name: &str,
-    input: &str,
-    renderer: &mut AnsiRenderer,
-    workspace: &Path,
-) -> Result<SlashCommandOutcome> {
-    let command_key = slash_name.trim();
-    if let Some(section) = config_consolidated_section(command_key) {
-        let Some(spec) = find_command_skill_by_slash_name("config") else {
-            anyhow::bail!("unknown command skill '{slash_name}'");
-        };
-        let section_args = if input.trim().is_empty() {
-            section.to_string()
-        } else {
-            format!("{section} {}", input.trim())
-        };
-        return execute_command_skill_spec(spec, &section_args, input.trim(), renderer, workspace).await;
-    }
-    let Some(spec) = find_command_skill_by_slash_name(command_key) else {
-        anyhow::bail!("unknown command skill '{slash_name}'");
+    let Some(template) = find_prompt_template(workspace, &name).await else {
+        return Ok(SlashCommandOutcome::SubmitPrompt { prompt: format!("/{input}") });
     };
-
-    execute_command_skill_spec(spec, input.trim(), input.trim(), renderer, workspace).await
-}
-
-async fn execute_command_skill_spec(
-    spec: &'static CommandSkillSpec,
-    args: &str,
-    input: &str,
-    renderer: &mut AnsiRenderer,
-    workspace: &Path,
-) -> Result<SlashCommandOutcome> {
-    match spec.backend {
-        CommandSkillBackend::TraditionalSkill { skill_name, .. } => {
-            dispatch_traditional_command_skill(spec, skill_name, args, renderer)
-        }
-        CommandSkillBackend::BuiltInCommand { .. } => {
-            execute_built_in_command_skill(spec, args, input, renderer, workspace).await
+    match shell_words::split(args) {
+        Ok(args) => Ok(SlashCommandOutcome::ReplaceInput {
+            content: expand_prompt_template(&template.body, &args),
+        }),
+        Err(error) => {
+            renderer.line(MessageStyle::Error, &format!("Failed to parse template arguments: {error}"))?;
+            Ok(SlashCommandOutcome::Handled)
         }
     }
 }
 
-fn dispatch_traditional_command_skill(
+/// Parse a built-in command that a command skill names.
+pub(crate) fn parse_command_skill(name: &str, args: &str, renderer: &mut AnsiRenderer) -> Result<SlashCommandOutcome> {
+    let name = name.trim();
+    let spec = find_command_skill_by_slash_name(name).with_context(|| format!("unknown command skill '{name}'"))?;
+    run_parser(spec, name, args.trim(), renderer)
+}
+
+fn run_parser(
     spec: &CommandSkillSpec,
-    skill_name: &str,
+    name: &str,
     args: &str,
     renderer: &mut AnsiRenderer,
 ) -> Result<SlashCommandOutcome> {
-    let input = match spec.slash_name {
-        "review" => {
-            if matches!(args.trim(), "--help" | "help") {
-                renderer.line(
-                    MessageStyle::Info,
-                    "Usage: /review [instructions | --last-diff | --target <expr> | --file <path> | files...] [--style <style>]",
-                )?;
-                return Ok(SlashCommandOutcome::Handled);
-            }
-            // NL-first: free-form prose becomes review instructions; only
-            // malformed CLI-looking input errors here.
-            match parse_review_input(args) {
-                // Run the review as an ordinary turn, exactly like
-                // `vtcode review`: the session's tools, events, and queue
-                // handling apply. The skill side loop had no tools, wrote no
-                // `ThreadEvent`s, and silently dropped queued `/review`
-                // prompts (session 20261127T101930Z).
-                Ok(spec) => {
-                    return Ok(SlashCommandOutcome::SubmitPrompt {
-                        prompt: vtcode_core::review::build_review_prompt(&spec),
-                    });
-                }
-                Err(err) => {
-                    renderer.line(MessageStyle::Error, &err)?;
-                    renderer.line(
-                        MessageStyle::Info,
-                        "Usage: /review [instructions | --last-diff | --target <expr> | --file <path> | files...] [--style <style>]",
-                    )?;
-                    return Ok(SlashCommandOutcome::Handled);
-                }
-            }
-        }
-        _ => args.trim().to_string(),
-    };
-
-    Ok(SlashCommandOutcome::ManageSkills {
-        action: crate::agent::runloop::SkillCommandAction::Use { name: skill_name.to_string(), input },
+    parse_command(spec.slash_name, name, args).or_else(|reply| {
+        reply.print(spec.usage, renderer)?;
+        Ok(SlashCommandOutcome::Handled)
     })
-}
-
-/// Hidden backward-compat aliases consolidated under `/config`.
-///
-/// These names are no longer commands of their own; typing them still works by
-/// routing through `/config <section>`. The catalog lists them as aliases of
-/// `/config`, so the palette runs them as typed. `/doctor` is a
-/// first-class command (see `COMMAND_SKILL_SPECS`) and deliberately stays out
-/// of this map so `prompt-audit` and its own usage text reach its handler.
-pub(in crate::agent::runloop::slash_commands) fn config_consolidated_section(
-    command_key: &str,
-) -> Option<&'static str> {
-    match command_key {
-        "permissions" => Some("permissions"),
-        "tasks" => Some("tasks"),
-        "jobs" => Some("jobs"),
-        "log" => Some("log"),
-        "subprocess" | "subprocesses" => Some("subprocess"),
-        "notify" => Some("notify"),
-        "checkup" => Some("checkup"),
-        _ => None,
-    }
 }

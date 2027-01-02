@@ -335,7 +335,7 @@ impl StreamingSecretRedactor {
         let mut run_end = end;
         while run_end > 0
             && end - run_end <= MAX_HELD_RUN_BYTES
-            && bytes.get(run_end - 1).is_some_and(|byte| byte.is_ascii_whitespace())
+            && bytes.get(run_end - 1).is_some_and(u8::is_ascii_whitespace)
         {
             run_end -= 1;
         }

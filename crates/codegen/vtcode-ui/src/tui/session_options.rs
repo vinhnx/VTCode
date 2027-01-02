@@ -8,7 +8,7 @@ use hashbrown::HashMap;
 
 use crate::tui::core_tui::app::session::AppSession;
 use crate::tui::core_tui::app::types::{
-    FocusChangeCallback, InlineCommand, InlineCommandSender, InlineEvent, InlineEventCallback, InlineHandle,
+    FocusChangeCallback, Freeform, InlineCommand, InlineCommandSender, InlineEvent, InlineEventCallback, InlineHandle,
     InlineListSelection, InlineSession, InlineTheme, PreviewCallback, SlashCommandItem, TransientActivitySignal,
     TransientEvent, TransientHotkeyAction, TransientRequest, TransientSubmission,
 };
@@ -103,7 +103,7 @@ pub struct HostInteractionChoice {
     /// Supporting details.
     pub description: Option<String>,
     /// Original typed selection. Hosts must return `id`, not a reconstructed label.
-    pub selection: InlineListSelection,
+    selection: InlineListSelection,
 }
 
 /// One step in an existing runtime wizard.
@@ -115,11 +115,7 @@ pub struct HostInteractionStep {
     pub question: String,
     pub choices: Vec<HostInteractionChoice>,
     pub selected_choice_id: Option<String>,
-    pub allow_freeform: bool,
-    pub freeform_label: Option<String>,
-    pub freeform_placeholder: Option<String>,
-    pub freeform_default: Option<String>,
-    pub mask_input: bool,
+    pub freeform: Option<Freeform>,
 }
 
 /// Renderer-neutral view of an existing runtime interaction.
@@ -164,11 +160,7 @@ pub fn host_interaction_from_command(command: &InlineCommand) -> Option<HostInte
                     question: request.lines.first().cloned().unwrap_or_default(),
                     choices,
                     selected_choice_id,
-                    allow_freeform: false,
-                    freeform_label: None,
-                    freeform_placeholder: None,
-                    freeform_default: None,
-                    mask_input: false,
+                    freeform: None,
                 }],
                 selected_choice_ids,
                 plan_markdown: request.plan_markdown.clone(),
@@ -203,11 +195,7 @@ pub fn host_interaction_from_command(command: &InlineCommand) -> Option<HostInte
                         question: step.question.clone(),
                         choices,
                         selected_choice_id,
-                        allow_freeform: step.allow_freeform,
-                        freeform_label: step.freeform_label.clone(),
-                        freeform_placeholder: step.freeform_placeholder.clone(),
-                        freeform_default: step.freeform_default.clone(),
-                        mask_input: step.mask_input,
+                        freeform: step.freeform.clone(),
                     }
                 })
                 .collect::<Vec<_>>();
@@ -492,16 +480,12 @@ mod tests {
             request: Box::new(TransientRequest::List(crate::tui::core_tui::app::types::ListOverlayRequest {
                 title: "Approve command".to_string(),
                 lines: vec!["Run the requested command?".to_string()],
-                footer_hint: None,
                 items: vec![crate::tui::core_tui::app::types::InlineListItem::new(
                     "Do not run (Recommended)",
                     Some(InlineListSelection::ToolApproval(false)),
                 )],
                 selected: Some(InlineListSelection::ToolApproval(false)),
-                search: None,
-                hotkeys: Vec::new(),
-                status: None,
-                plan_markdown: None,
+                ..Default::default()
             })),
         };
         let interaction = host_interaction_from_command(&command).expect("interaction view");
@@ -525,13 +509,8 @@ mod tests {
             request: Box::new(TransientRequest::List(crate::tui::core_tui::app::types::ListOverlayRequest {
                 title: "Ready to code?".to_string(),
                 lines: vec!["A plan is ready to execute.".to_string()],
-                footer_hint: None,
-                items: Vec::new(),
-                selected: None,
-                search: None,
-                hotkeys: Vec::new(),
-                status: None,
                 plan_markdown: Some("# Plan\n\nDo the thing.".to_string()),
+                ..Default::default()
             })),
         };
         let interaction = host_interaction_from_command(&command).expect("interaction view");
@@ -550,16 +529,13 @@ mod tests {
                 request: Box::new(TransientRequest::List(crate::tui::core_tui::app::types::ListOverlayRequest {
                     title: title.to_string(),
                     lines: vec!["A plan is ready to execute.".to_string()],
-                    footer_hint: None,
                     items: vec![crate::tui::core_tui::app::types::InlineListItem::new(
                         item,
                         Some(selection.clone()),
                     )],
                     selected: Some(selection),
-                    search: None,
-                    hotkeys: Vec::new(),
-                    status: None,
                     plan_markdown,
+                    ..Default::default()
                 })),
             }
         }
@@ -611,20 +587,20 @@ mod tests {
             request: Box::new(TransientRequest::Wizard(crate::tui::core_tui::app::types::WizardOverlayRequest {
                 title: "Project goal".to_string(),
                 steps: vec![crate::tui::core_tui::app::types::WizardStep {
-                    multi_select: false,
                     title: "Goal".to_string(),
                     question: "What should this change deliver?".to_string(),
                     items: vec![crate::tui::core_tui::app::types::InlineListItem::new(
                         "Custom answer",
                         Some(question),
                     )],
-                    completed: false,
-                    answer: None,
-                    allow_freeform: true,
-                    freeform_label: Some("Custom answer".to_string()),
-                    freeform_placeholder: Some("Type the goal".to_string()),
-                    mask_input: true,
-                    freeform_default: Some("10m".to_string()),
+
+                    freeform: Some(Freeform {
+                        label: Some("Custom answer".to_string()),
+                        placeholder: Some("Type the goal".to_string()),
+                        default: Some("10m".to_string()),
+                        mask: true,
+                    }),
+                    ..crate::tui::core_tui::app::types::WizardStep::default()
                 }],
                 current_step: 0,
                 search: None,
@@ -640,10 +616,15 @@ mod tests {
         // Free-form presentation rides the host bridge instead of being
         // dropped at conversion (asymmetric values pin each field's origin).
         let step = &interaction.steps[0];
-        assert_eq!(step.freeform_label.as_deref(), Some("Custom answer"));
-        assert_eq!(step.freeform_placeholder.as_deref(), Some("Type the goal"));
-        assert_eq!(step.freeform_default.as_deref(), Some("10m"));
-        assert!(step.mask_input);
+        assert_eq!(
+            step.freeform,
+            Some(Freeform {
+                label: Some("Custom answer".to_string()),
+                placeholder: Some("Type the goal".to_string()),
+                default: Some("10m".to_string()),
+                mask: true,
+            })
+        );
         assert!(matches!(
             event,
             InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(selections)))
@@ -683,11 +664,7 @@ mod tests {
                 question: "Choose?".into(),
                 choices,
                 selected_choice_id: None,
-                allow_freeform: true,
-                freeform_label: None,
-                freeform_placeholder: None,
-                freeform_default: None,
-                mask_input: false,
+                freeform: Some(Freeform::default()),
             }],
             selected_choice_ids: vec![],
             plan_markdown: None,

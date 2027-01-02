@@ -38,7 +38,7 @@ pub(crate) async fn run_login(login_args: LoginArgs) -> Result<()> {
     .await?;
 
     println!("Starting MCP OAuth login for '{}'...", provider.name);
-    open_browser_or_print_url(&prepared.auth_url)?;
+    open_browser_or_print_url(&prepared.auth_url);
     println!("Waiting for the OAuth callback on localhost:{}...", prepared.callback_port);
 
     let completion = match callback_server.wait().await? {
@@ -55,7 +55,7 @@ pub(crate) async fn run_login(login_args: LoginArgs) -> Result<()> {
     Ok(())
 }
 
-pub(crate) async fn run_logout(logout_args: LogoutArgs) -> Result<()> {
+pub(crate) fn run_logout(logout_args: LogoutArgs) -> Result<()> {
     validate_provider_name(&logout_args.name)?;
 
     let (config, _) = load_global_config()?;
@@ -85,10 +85,9 @@ fn provider_http_oauth_config(provider: &McpProviderConfig) -> Result<&McpOAuthC
     }
 }
 
-fn open_browser_or_print_url(url: &str) -> Result<()> {
+fn open_browser_or_print_url(url: &str) {
     println!("Open this URL to continue OAuth:\n{url}");
     if let Err(error) = webbrowser::open(url) {
         vtcode_commons::diagnostics::stderr(format_args!("Automatic browser open failed: {error}"));
     }
-    Ok(())
 }

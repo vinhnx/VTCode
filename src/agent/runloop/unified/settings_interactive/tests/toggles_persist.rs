@@ -5,15 +5,9 @@ fn tool_display_mode_is_exposed_as_a_cycle_setting() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("ui".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(state.draft.clone()).expect("default config should serialize");
 
@@ -42,15 +36,9 @@ fn tool_display_mode_cycle_persists_to_disk() {
     let mut state = SettingsPaletteState {
         workspace: temp.path().to_path_buf(),
         source_path: source_path.clone(),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("ui".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
 
     let outcome =
@@ -69,15 +57,9 @@ fn decisions_probe_toggle_persists_reloads_and_survives_provider_changes() {
     let mut state = SettingsPaletteState {
         workspace: temp.path().to_path_buf(),
         source_path: source_path.clone(),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("group:approvals_security".into()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(state.draft.clone()).expect("serialize config");
     let items = build_settings_items(&state, &draft).expect("settings items");
@@ -114,15 +96,9 @@ fn interface_terminal_group_exposes_copy_on_select_toggle() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(format!("{SETTINGS_GROUP_PREFIX}interface_terminal")),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(state.draft.clone()).expect("default config should serialize");
 
@@ -144,15 +120,9 @@ fn interface_terminal_group_exposes_message_timestamps_toggle() {
     let state = SettingsPaletteState {
         workspace: PathBuf::from("."),
         source_path: PathBuf::from("vtcode.toml"),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(format!("{SETTINGS_GROUP_PREFIX}interface_terminal")),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     let draft = TomlValue::try_from(state.draft.clone()).expect("default config should serialize");
 
@@ -176,15 +146,9 @@ fn copy_on_select_toggle_persists_manual_mode_to_disk() {
     let mut state = SettingsPaletteState {
         workspace: temp.path().to_path_buf(),
         source_path: source_path.clone(),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some(format!("{SETTINGS_GROUP_PREFIX}interface_terminal")),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
     assert!(state.draft.ui.fullscreen.copy_on_select);
 
@@ -210,15 +174,9 @@ fn settings_toggle_preserves_existing_comments_and_key_order() {
     let mut state = SettingsPaletteState {
         workspace: temp.path().to_path_buf(),
         source_path: source_path.clone(),
-        source_label: None,
         draft: VTCodeConfig::default(),
         view_path: Some("ui".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
 
     assert!(
@@ -253,15 +211,9 @@ fn choosing_a_default_code_theme_retires_the_older_setting() {
     let mut state = SettingsPaletteState {
         workspace: temp.path().to_path_buf(),
         source_path: source_path.clone(),
-        source_label: None,
         draft: toml::from_str(saved).expect("draft"),
         view_path: Some("ui".to_string()),
-        last_selection: None,
-        selection_by_view: BTreeMap::new(),
-        pending_edit_path: None,
-        pending_secret: None,
-        secret_config: None,
-        status: None,
+        ..Default::default()
     };
 
     // The options are in alphabetical order.

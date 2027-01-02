@@ -9,7 +9,7 @@ use super::{ConfigManager, VTCodeConfig};
 pub struct SimpleConfigWatcher {
     workspace_path: PathBuf,
     additional_paths: Vec<PathBuf>,
-    last_load_time: Instant,
+
     last_check_time: Instant,
     check_interval: Duration,
     /// Content fingerprint of each watched file; `None` when it does not exist.
@@ -26,7 +26,6 @@ impl SimpleConfigWatcher {
         Self {
             workspace_path,
             additional_paths: Vec::new(),
-            last_load_time: Instant::now(),
             last_check_time: Instant::now(),
             check_interval: Duration::from_secs(10),
             fingerprints: HashMap::new(),
@@ -66,7 +65,7 @@ impl SimpleConfigWatcher {
 
     /// Watch an additional config file (for example the user-level `vtcode.toml`)
     /// in addition to the workspace-local files.
-    pub fn add_watch_path(&mut self, path: PathBuf) {
+    fn add_watch_path(&mut self, path: PathBuf) {
         if !self.additional_paths.contains(&path) {
             self.additional_paths.push(path);
         }
@@ -152,7 +151,7 @@ impl SimpleConfigWatcher {
                 let message = format!("{error:#}");
                 self.last_reload_error = Some(message.clone());
                 tracing::warn!(
-                    path = %override_path.as_deref().map(|p| p.display().to_string()).unwrap_or_default(),
+                    path = %override_path.as_deref().map_or_default(|p| p.display().to_string()),
                     "Failed to reload config; keeping the last known configuration: {message}"
                 );
             }
@@ -164,8 +163,6 @@ impl SimpleConfigWatcher {
         if let Ok(config) = reloaded {
             self.last_known_config = Some(config.clone());
         }
-
-        self.last_load_time = Instant::now();
 
         self.last_known_config.clone()
     }

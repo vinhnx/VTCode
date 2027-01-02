@@ -13,8 +13,10 @@ use serde_json::{Value, json};
 use vtcode_computer_use::Action;
 
 use super::build_tool_permissions_context_with_safety;
-use crate::agent::runloop::unified::tool_routing::{ToolPermissionFlow, ensure_tool_permission_with_call_id};
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::tool_routing::{
+    PreToolHookPhaseResult, ToolPermissionFlow, ensure_tool_permission_with_call_id, run_pre_tool_hooks,
+};
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 /// Tool identity shared by permission prompts and pack registration.
 /// Registered with an explicit Prompt policy; the allow-list validation and
@@ -43,14 +45,14 @@ pub(crate) enum ComputerUseTarget {
 }
 
 impl ComputerUseTarget {
-    pub(crate) fn kind(&self) -> &'static str {
+    fn kind(&self) -> &'static str {
         match self {
             Self::Browser { .. } => "browser",
             Self::Page { .. } => "website",
         }
     }
 
-    pub(crate) fn display(&self) -> String {
+    fn display(&self) -> String {
         match self {
             Self::Browser { build_dir } => build_dir.display().to_string(),
             Self::Page { origin, .. } => origin.clone(),
@@ -125,7 +127,7 @@ fn display_text(raw: &str) -> String {
 
 /// Human justification naming the target, the screenshot recipient, and the
 /// proposed action count.
-pub(crate) fn approval_justification(request: &ApprovalRequest) -> String {
+fn approval_justification(request: &ApprovalRequest) -> String {
     if let ComputerUseTarget::Page { origin, .. } = &request.target {
         return format!(
             "The agent wants to see and control {} in the Browser tab until this turn ends. If you are signed in there, it acts as you. Screenshots go to {}.",
@@ -144,7 +146,7 @@ pub(crate) fn approval_justification(request: &ApprovalRequest) -> String {
 
 /// Whether a permission flow granted the request. Only an explicit approval
 /// counts; denials, blocks, exits, and interruptions all refuse control.
-pub(crate) fn approval_granted(flow: &ToolPermissionFlow) -> bool {
+fn approval_granted(flow: &ToolPermissionFlow) -> bool {
     matches!(flow, ToolPermissionFlow::Approved { .. })
 }
 
@@ -189,18 +191,20 @@ pub(crate) fn computer_use_approval_lines(tool_name: &str, tool_args: Option<&Va
 ///
 /// Returns an error if the permission flow itself fails. Denials resolve to
 /// `Ok(false)`, never to an error.
-pub(crate) async fn request_target_approval(
-    ctx: &mut TurnProcessingContext<'_>,
-    request: &ApprovalRequest,
-) -> Result<bool> {
+pub(crate) async fn request_target_approval(ctx: &mut TurnContext<'_>, request: &ApprovalRequest) -> Result<bool> {
     let args = approval_args(request);
     let justification = approval_justification(request);
+    let call_id = request.call_ids.first().map(String::as_str);
+    let hooks = run_pre_tool_hooks(ctx.lifecycle_hooks, ctx.renderer, TOOL_NAME, &args, call_id).await;
+    let PreToolHookPhaseResult::Proceed { rewritten_args, requires_prompt } = hooks else {
+        return Ok(false);
+    };
     let flow = ensure_tool_permission_with_call_id(
         build_tool_permissions_context_with_safety(ctx, Some(&justification)),
         TOOL_NAME,
-        Some(&args),
-        request.call_ids.first().map(String::as_str),
-        None,
+        Some(rewritten_args.as_ref().unwrap_or(&args)),
+        call_id,
+        requires_prompt,
     )
     .await?;
     Ok(approval_granted(&flow))

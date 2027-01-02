@@ -4,8 +4,7 @@ use std::str::FromStr;
 use vtcode_config::api_keys::api_key_env_var;
 use vtcode_config::auth::AuthCredentialsStoreMode;
 use vtcode_config::models::{
-    ModelCatalogEntry, ModelId, ModelPricing, Provider, ProviderModelSupport, catalog_provider_keys,
-    model_catalog_entry,
+    ModelCatalogEntry, ModelId, ModelPricing, Provider, ProviderModelSupport, model_catalog_entry,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,8 +52,7 @@ impl ResolvedModel {
 
     pub fn reasoning_supported(&self) -> bool {
         self.catalog
-            .map(|entry| entry.reasoning)
-            .unwrap_or_else(|| self.provider.supports_reasoning(&self.model_id))
+            .map_or_else(|| self.provider.supports_reasoning(&self.model_id), |entry| entry.reasoning)
     }
 
     /// Whether this route accepts a configurable reasoning effort.
@@ -64,19 +62,19 @@ impl ResolvedModel {
     /// Provider trait metadata remains the fallback for explicitly configured
     /// custom routes.
     pub fn reasoning_effort_supported(&self) -> bool {
-        self.catalog
-            .map(|entry| !entry.reasoning_efforts.is_empty())
-            .unwrap_or_else(|| {
+        self.catalog.map_or_else(
+            || {
                 self.provider.supports_reasoning_effort(&self.model_id)
                     && !self.provider.supported_reasoning_efforts(&self.model_id).is_empty()
-            })
+            },
+            |entry| !entry.reasoning_efforts.is_empty(),
+        )
     }
 
     /// Exact effort levels accepted by this resolved route.
     pub fn supported_reasoning_efforts(&self) -> &'static [&'static str] {
         self.catalog
-            .map(|entry| entry.reasoning_efforts)
-            .unwrap_or_else(|| self.provider.supported_reasoning_efforts(&self.model_id))
+            .map_or_else(|| self.provider.supported_reasoning_efforts(&self.model_id), |entry| entry.reasoning_efforts)
     }
 
     pub fn service_tier_supported(&self) -> bool {
@@ -84,7 +82,7 @@ impl ResolvedModel {
     }
 
     pub fn supports_tool_calls(&self) -> bool {
-        self.catalog.map(|entry| entry.tool_call).unwrap_or(true)
+        self.catalog.is_none_or(|entry| entry.tool_call)
     }
 
     pub fn context_window(&self) -> Option<usize> {
@@ -95,7 +93,7 @@ impl ResolvedModel {
     }
 
     pub fn input_modalities(&self) -> &'static [&'static str] {
-        self.catalog.map(|entry| entry.input_modalities).unwrap_or(&[])
+        self.catalog.map_or_default(|entry| entry.input_modalities)
     }
 
     pub fn display_name(&self) -> Cow<'_, str> {
@@ -108,17 +106,13 @@ impl ResolvedModel {
         Cow::Borrowed(self.model_id.as_str())
     }
 
-    pub fn pricing(&self) -> Option<ModelPricing> {
+    pub(crate) fn pricing(&self) -> Option<ModelPricing> {
         self.catalog.map(|entry| entry.pricing).filter(|pricing| {
             pricing.input.is_some()
                 || pricing.output.is_some()
                 || pricing.cache_read.is_some()
                 || pricing.cache_write.is_some()
         })
-    }
-
-    pub fn env_key(&self) -> String {
-        self.api_key_env.clone()
     }
 }
 
@@ -181,6 +175,7 @@ impl ModelResolver {
             return Some(Self::resolve_for_provider(
                 provider,
                 model,
+                model,
                 dynamic_models,
                 dynamic_meta,
                 api_key_env,
@@ -202,9 +197,10 @@ impl ModelResolver {
         }
 
         if let Ok(model_id) = ModelId::from_str(model) {
-            return Some(Self::resolve_for_model_id(
+            return Some(Self::resolve_for_provider(
+                model_id.provider(),
                 model,
-                model_id,
+                &model_id.as_str(),
                 dynamic_models,
                 dynamic_meta,
                 api_key_env,
@@ -227,6 +223,7 @@ impl ModelResolver {
             return Some(Self::resolve_for_provider(
                 provider,
                 model,
+                model,
                 dynamic_models,
                 dynamic_meta,
                 api_key_env,
@@ -235,7 +232,15 @@ impl ModelResolver {
         }
 
         let provider = heuristic_provider_from_model(model)?;
-        Some(Self::resolve_for_provider(provider, model, dynamic_models, dynamic_meta, api_key_env, storage_mode))
+        Some(Self::resolve_for_provider(
+            provider,
+            model,
+            model,
+            dynamic_models,
+            dynamic_meta,
+            api_key_env,
+            storage_mode,
+        ))
     }
 
     pub fn resolve_provider(
@@ -251,7 +256,7 @@ impl ModelResolver {
     }
 
     /// Determine model availability using an explicit credential backend.
-    pub fn availability_with_mode(
+    fn availability_with_mode(
         provider: Provider,
         model: &str,
         storage_mode: AuthCredentialsStoreMode,
@@ -260,7 +265,7 @@ impl ModelResolver {
     }
 
     /// Determine availability using a provider-specific credential key name.
-    pub fn availability_with_key(
+    fn availability_with_key(
         provider: Provider,
         model: &str,
         api_key_env: Option<&str>,
@@ -303,12 +308,13 @@ impl ModelResolver {
     fn resolve_for_provider(
         provider: Provider,
         model: &str,
+        catalog_id: &str,
         dynamic_models: &[DynamicModelRef<'_>],
         dynamic_meta: Option<DynamicModelMeta>,
         api_key_env: Option<&str>,
         storage_mode: AuthCredentialsStoreMode,
     ) -> ResolvedModel {
-        let catalog = model_catalog_entry(provider.as_ref(), model);
+        let catalog = model_catalog_entry(provider.as_ref(), catalog_id);
         let dynamic = if catalog.is_some() {
             None
         } else if dynamic_meta.is_some() {
@@ -332,40 +338,6 @@ impl ModelResolver {
             availability: Self::availability_with_key(provider, model, api_key_env, storage_mode),
         }
     }
-
-    fn resolve_for_model_id(
-        requested_model: &str,
-        model_id: ModelId,
-        dynamic_models: &[DynamicModelRef<'_>],
-        dynamic_meta: Option<DynamicModelMeta>,
-        api_key_env: Option<&str>,
-        storage_mode: AuthCredentialsStoreMode,
-    ) -> ResolvedModel {
-        let provider = model_id.provider();
-        let catalog = model_catalog_entry(provider.as_ref(), &model_id.as_str());
-        let dynamic = if catalog.is_some() {
-            None
-        } else if dynamic_meta.is_some() {
-            dynamic_meta
-        } else if has_dynamic_model(provider, requested_model, dynamic_models) {
-            Some(DynamicModelMeta {
-                display_name: requested_model.to_string(),
-                description: None,
-                context_window: None,
-            })
-        } else {
-            None
-        };
-
-        ResolvedModel {
-            provider,
-            model_id: requested_model.to_string(),
-            api_key_env: resolved_api_key_env(provider, api_key_env),
-            catalog,
-            dynamic,
-            availability: Self::availability_with_key(provider, requested_model, api_key_env, storage_mode),
-        }
-    }
 }
 
 fn parse_provider_override(value: &str) -> Option<Provider> {
@@ -378,15 +350,9 @@ fn parse_provider_override(value: &str) -> Option<Provider> {
 }
 
 fn find_catalog_provider(model: &str) -> Option<(Provider, ModelCatalogEntry)> {
-    let mut matches: Vec<(Provider, ModelCatalogEntry)> = catalog_provider_keys()
-        .iter()
-        .filter_map(|provider_key| {
-            let provider = Provider::from_str(provider_key).ok()?;
-            model_catalog_entry(provider_key, model).map(|entry| (provider, entry))
-        })
-        .collect();
-    matches.sort_by_key(|(provider, _)| provider_precedence(*provider));
-    matches.into_iter().next()
+    PROVIDER_PRECEDENCE
+        .into_iter()
+        .find_map(|provider| Some((provider, model_catalog_entry(provider.name(), model)?)))
 }
 
 fn find_dynamic_provider(model: &str, dynamic_models: &[DynamicModelRef<'_>]) -> Option<Provider> {
@@ -408,33 +374,32 @@ fn has_dynamic_model(provider: Provider, model: &str, dynamic_models: &[DynamicM
         .any(|candidate| candidate.provider == provider && candidate.model_id.eq_ignore_ascii_case(model))
 }
 
-fn provider_precedence(provider: Provider) -> usize {
-    match provider {
-        Provider::OpenAI => 0,
-        Provider::Anthropic => 1,
-        Provider::Gemini => 2,
-        Provider::DeepSeek => 3,
-        Provider::ZAI => 4,
-        Provider::Minimax => 5,
-        Provider::Mistral => 6,
-        Provider::Moonshot => 7,
-        Provider::Meta => 8,
-        Provider::OpenRouter => 9,
-        Provider::HuggingFace => 10,
-        Provider::Copilot => 11,
-        Provider::Ollama => 12,
-        Provider::OllamaCloud => 13,
-        Provider::LmStudio => 14,
-        Provider::LlamaCpp => 15,
-        Provider::MiMo => 18,
-        Provider::Qwen => 19,
-        Provider::StepFun => 20,
-        Provider::XAI => 23,
-        Provider::NVIDIA => 24,
-        Provider::MergeGateway => 25,
-        Provider::Vercel => 26,
-    }
-}
+/// Who wins when several providers list the same model id.
+const PROVIDER_PRECEDENCE: [Provider; 23] = [
+    Provider::OpenAI,
+    Provider::Anthropic,
+    Provider::Gemini,
+    Provider::DeepSeek,
+    Provider::ZAI,
+    Provider::Minimax,
+    Provider::Mistral,
+    Provider::Moonshot,
+    Provider::Meta,
+    Provider::OpenRouter,
+    Provider::HuggingFace,
+    Provider::Copilot,
+    Provider::Ollama,
+    Provider::OllamaCloud,
+    Provider::LmStudio,
+    Provider::LlamaCpp,
+    Provider::MiMo,
+    Provider::Qwen,
+    Provider::StepFun,
+    Provider::XAI,
+    Provider::NVIDIA,
+    Provider::MergeGateway,
+    Provider::Vercel,
+];
 
 fn local_model_requires_remote_auth(provider: Provider, model: &str) -> bool {
     provider == Provider::OllamaCloud
@@ -445,11 +410,10 @@ fn resolved_api_key_env(provider: Provider, api_key_env: Option<&str>) -> String
     api_key_env
         .map(str::trim)
         .filter(|env_key| !env_key.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| api_key_env_var(provider.as_ref()))
+        .map_or_else(|| api_key_env_var(provider.as_ref()), ToOwned::to_owned)
 }
 
-pub fn heuristic_provider_from_model(model: &str) -> Option<Provider> {
+fn heuristic_provider_from_model(model: &str) -> Option<Provider> {
     let trimmed = model.trim();
     if trimmed.is_empty() {
         return None;
@@ -654,6 +618,5 @@ mod tests {
         .expect("model");
 
         assert_eq!(resolved.api_key_env, "CORPORATE_OPENAI_KEY");
-        assert_eq!(resolved.env_key(), "CORPORATE_OPENAI_KEY");
     }
 }

@@ -124,7 +124,7 @@ pub(crate) struct WebSocketLease {
 }
 
 impl WebSocketLease {
-    pub(crate) fn session(&mut self) -> Result<&mut OpenAIResponsesWebSocketSession, LLMError> {
+    fn session(&mut self) -> Result<&mut OpenAIResponsesWebSocketSession, LLMError> {
         self.session
             .as_mut()
             .ok_or_else(|| format_provider_error("OpenAI WebSocket session missing".to_string()))

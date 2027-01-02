@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::config::constants::{defaults, tools};
 use crate::tools::tool_intent;
@@ -17,9 +17,7 @@ use crate::tools::tool_intent;
 use super::execution_kernel::PATH_ALIAS_KEYS;
 mod loop_detection;
 mod replay;
-mod telemetry;
 use loop_detection::DEFAULT_LOOP_DETECT_WINDOW;
-pub use telemetry::ToolTaskTelemetrySnapshot;
 
 /// Result of loop detection analysis.
 #[derive(Debug, Clone)]
@@ -28,20 +26,18 @@ pub struct LoopDetectionResult {
     pub detected: bool,
     /// Number of identical consecutive calls found.
     pub repeat_count: usize,
-    /// Name of the tool being checked.
-    pub tool_name: String,
 }
 
 /// Snapshot of harness context for execution records.
 #[derive(Debug, Clone)]
 pub struct HarnessContextSnapshot {
     pub session_id: String,
-    pub task_id: Option<String>,
+    pub(crate) task_id: Option<String>,
 }
 
 impl HarnessContextSnapshot {
     /// Create a new harness context snapshot.
-    pub fn new(session_id: String, task_id: Option<String>) -> Self {
+    pub(crate) fn new(session_id: String, task_id: Option<String>) -> Self {
         Self { session_id, task_id }
     }
 }
@@ -49,150 +45,24 @@ impl HarnessContextSnapshot {
 /// Record of a single tool execution for diagnostics.
 #[derive(Debug, Clone)]
 pub struct ToolExecutionRecord {
-    pub tool_name: String,
-    pub requested_name: String,
-    pub is_mcp: bool,
-    pub mcp_provider: Option<String>,
-    pub args: Value,
-    pub result: Result<Value, String>,
-    pub timestamp: SystemTime,
-    pub success: bool,
-    pub context: HarnessContextSnapshot,
-    pub timeout_category: Option<String>,
-    pub base_timeout_ms: Option<u64>,
-    pub adaptive_timeout_ms: Option<u64>,
-    pub effective_timeout_ms: Option<u64>,
-    pub circuit_breaker: bool,
-    pub attempt: u32,
-    pub retry_after_ms: Option<u64>,
-    pub circuit_breaker_state: Option<String>,
+    pub(crate) tool_name: String,
+    pub(crate) args: Value,
+    pub(crate) result: Result<Value, String>,
+    pub(crate) timestamp: SystemTime,
 }
 
 impl ToolExecutionRecord {
-    /// Create a new failed execution record.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Intentional compatibility, platform, test, or API-shape suppression."
-    )]
-    #[cold]
-    pub fn failure(
-        tool_name: String,
-        requested_name: String,
-        is_mcp: bool,
-        mcp_provider: Option<String>,
-        args: Value,
-        error_msg: String,
-        context: HarnessContextSnapshot,
-        timeout_category: Option<String>,
-        base_timeout_ms: Option<u64>,
-        adaptive_timeout_ms: Option<u64>,
-        effective_timeout_ms: Option<u64>,
-        circuit_breaker: bool,
-    ) -> Self {
-        Self::new_execution_record(
-            tool_name,
-            requested_name,
-            is_mcp,
-            mcp_provider,
-            args,
-            Err(error_msg),
-            context,
-            timeout_category,
-            base_timeout_ms,
-            adaptive_timeout_ms,
-            effective_timeout_ms,
-            circuit_breaker,
-        )
-    }
-
-    /// Create a new successful execution record.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Intentional compatibility, platform, test, or API-shape suppression."
-    )]
-    #[inline]
-    pub fn success(
-        tool_name: String,
-        requested_name: String,
-        is_mcp: bool,
-        mcp_provider: Option<String>,
-        args: Value,
-        result: Value,
-        context: HarnessContextSnapshot,
-        timeout_category: Option<String>,
-        base_timeout_ms: Option<u64>,
-        adaptive_timeout_ms: Option<u64>,
-        effective_timeout_ms: Option<u64>,
-        circuit_breaker: bool,
-    ) -> Self {
-        Self::new_execution_record(
-            tool_name,
-            requested_name,
-            is_mcp,
-            mcp_provider,
-            args,
-            Ok(result),
-            context,
-            timeout_category,
-            base_timeout_ms,
-            adaptive_timeout_ms,
-            effective_timeout_ms,
-            circuit_breaker,
-        )
-    }
-
-    /// Shared initializer: both constructors differ only in the `result`
-    /// outcome, so this pins the single field list.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "Intentional compatibility, platform, test, or API-shape suppression."
-    )]
-    fn new_execution_record(
-        tool_name: String,
-        requested_name: String,
-        is_mcp: bool,
-        mcp_provider: Option<String>,
-        args: Value,
-        result: Result<Value, String>,
-        context: HarnessContextSnapshot,
-        timeout_category: Option<String>,
-        base_timeout_ms: Option<u64>,
-        adaptive_timeout_ms: Option<u64>,
-        effective_timeout_ms: Option<u64>,
-        circuit_breaker: bool,
-    ) -> Self {
-        let success = result.is_ok();
+    pub(crate) fn new(tool_name: String, args: Value, result: Result<Value, String>) -> Self {
         Self {
             tool_name,
-            requested_name,
-            is_mcp,
-            mcp_provider,
             args,
             result,
             timestamp: SystemTime::now(),
-            success,
-            context,
-            timeout_category,
-            base_timeout_ms,
-            adaptive_timeout_ms,
-            effective_timeout_ms,
-            circuit_breaker,
-            attempt: 1,
-            retry_after_ms: None,
-            circuit_breaker_state: None,
         }
     }
 
-    #[inline]
-    pub fn with_retry_after(mut self, retry_after: Option<Duration>) -> Self {
-        self.retry_after_ms = retry_after.map(|duration| duration.as_millis().min(u128::from(u64::MAX)) as u64);
-        self
-    }
-
-    #[inline]
-    pub fn with_circuit_breaker_state(mut self, state: impl Into<String>) -> Self {
-        self.circuit_breaker_state = Some(state.into());
-        self
+    pub(crate) fn is_success(&self) -> bool {
+        self.result.is_ok()
     }
 }
 
@@ -270,7 +140,7 @@ pub struct ToolExecutionHistory {
 
 impl ToolExecutionHistory {
     /// Create a new execution history with a maximum record count.
-    pub fn new(max_records: usize) -> Self {
+    pub(crate) fn new(max_records: usize) -> Self {
         Self::with_workspace_root(max_records, env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
     }
 
@@ -290,7 +160,7 @@ impl ToolExecutionHistory {
     }
 
     /// Add a record to the history.
-    pub fn add_record(&self, record: ToolExecutionRecord) {
+    pub(crate) fn add_record(&self, record: ToolExecutionRecord) {
         let Ok(mut records) = self.records.write() else {
             return;
         };
@@ -313,7 +183,7 @@ impl ToolExecutionHistory {
         if !tool_intent::is_command_tool(tool_name) || tool_intent::classify_tool_intent(tool_name, args).mutating {
             return None;
         }
-        *self.files_changed_at.read().unwrap_or_else(|e| e.into_inner())
+        *self.files_changed_at.read().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub(super) fn begin_tracker_request(&self) {
@@ -323,7 +193,7 @@ impl ToolExecutionHistory {
     }
 
     /// Set loop detection parameters.
-    pub fn set_loop_detection_limits(&self, detect_window: usize, identical_limit: usize) {
+    pub(crate) fn set_loop_detection_limits(&self, detect_window: usize, identical_limit: usize) {
         self.detect_window
             .store(detect_window.max(1), std::sync::atomic::Ordering::Relaxed);
         self.identical_limit
@@ -331,13 +201,33 @@ impl ToolExecutionHistory {
     }
 
     /// Set the rate limit for tool executions per minute.
-    pub fn set_rate_limit_per_minute(&self, limit: Option<usize>) {
+    pub(crate) fn set_rate_limit_per_minute(&self, limit: Option<usize>) {
         self.rate_limit_per_minute
             .store(limit.filter(|v| *v > 0).unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
     }
 
+    /// Clear all records.
+    #[cfg(test)]
+    pub(crate) fn clear(&self) {
+        if let Ok(mut records) = self.records.write() {
+            records.clear();
+        }
+    }
+
+    /// Total number of execution records currently stored.
+    pub(crate) fn len(&self) -> usize {
+        self.records.read().unwrap_or_else(|poisoned| poisoned.into_inner()).len()
+    }
+
+    /// Whether no execution records are currently stored.
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    #[cfg(test)]
     /// Get the most recent records.
-    pub fn get_recent_records(&self, count: usize) -> Vec<ToolExecutionRecord> {
+    pub(crate) fn get_recent_records(&self, count: usize) -> Vec<ToolExecutionRecord> {
         self.with_records(|records| {
             let records_len = records.len();
             let start = records_len.saturating_sub(count);
@@ -345,38 +235,23 @@ impl ToolExecutionHistory {
         })
     }
 
+    #[cfg(test)]
     /// Get recent failures in chronological order.
-    pub fn get_recent_failures(&self, count: usize) -> Vec<ToolExecutionRecord> {
+    pub(crate) fn get_recent_failures(&self, count: usize) -> Vec<ToolExecutionRecord> {
         self.with_records(|records| {
             let mut failures: Vec<ToolExecutionRecord> =
-                records.iter().rev().filter(|r| !r.success).take(count).cloned().collect();
+                records.iter().rev().filter(|r| !r.is_success()).take(count).cloned().collect();
             failures.reverse();
             failures
         })
     }
 
+    #[cfg(test)]
     /// Run `f` against a shared read of the records; poisoned locks recover
     /// via `into_inner` without losing the history.
     fn with_records<T>(&self, f: impl FnOnce(&VecDeque<ToolExecutionRecord>) -> T) -> T {
-        let guard = self.records.read().unwrap_or_else(|e| e.into_inner());
+        let guard = self.records.read().unwrap_or_else(|poisoned| poisoned.into_inner());
         f(&guard)
-    }
-
-    /// Clear all records.
-    pub fn clear(&self) {
-        if let Ok(mut records) = self.records.write() {
-            records.clear();
-        }
-    }
-
-    /// Total number of execution records currently stored.
-    pub fn len(&self) -> usize {
-        self.records.read().unwrap_or_else(|e| e.into_inner()).len()
-    }
-
-    /// Whether no execution records are currently stored.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
     }
 }
 

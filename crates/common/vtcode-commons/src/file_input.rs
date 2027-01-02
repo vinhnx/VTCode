@@ -54,8 +54,7 @@ fn read_input_file_blocking(path: &Path) -> Result<FileInputData> {
         .file_name()
         .and_then(|name| name.to_str())
         .filter(|name| !name.is_empty())
-        .map(ToOwned::to_owned)
-        .unwrap_or_else(|| path.display().to_string());
+        .map_or_else(|| path.display().to_string(), ToOwned::to_owned);
 
     Ok(FileInputData {
         base64_data: base64::engine::general_purpose::STANDARD.encode(&file_contents),

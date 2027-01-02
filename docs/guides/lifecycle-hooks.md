@@ -278,6 +278,11 @@ If stdout parses as JSON, VT Code interprets fields compatible with Claude Code 
 `Stop` hooks support either `{"decision":"block","reason":"..."}` or `{"continue":false,"stopReason":"..."}`. User
 prompt hooks can block prompt processing and include a custom reason.
 
+VT Code ignores decisions and input rewrites from a `PreToolUse` or `PermissionRequest` hook that exits with a non-zero
+status or is killed by a signal. A `PreToolUse` hook that times out, or whose output cannot be read, blocks the tool
+call, even when an earlier hook answered `ask`. An `updatedPermissions` entry that VT Code does not support never makes
+an approval last longer.
+
 Exit code `2` is the check-failed signal for `PreToolUse`, `PostToolUse`, `UserPromptSubmit`, and `Stop` hooks:
 stderr becomes a fallback block reason shown to the model, and the turn continues instead of finishing. For
 `PostToolUse`, `UserPromptSubmit`, and `Stop`, JSON on stdout is still interpreted; a JSON block reason, when

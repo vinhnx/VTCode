@@ -61,8 +61,8 @@ impl DesktopView {
                             .aria_label(rust_i18n::t!("app.secrets.provider_aria").to_string())
                             .small()
                             .disabled(pending)
-                            .when(pending, |input| input.cursor_default())
-                            .when(!pending, |input| input.cursor_text())
+                            .when(pending, Styled::cursor_default)
+                            .when(!pending, Styled::cursor_text)
                             .w_full(),
                     ),
             )
@@ -134,13 +134,10 @@ impl DesktopView {
 
     pub(super) fn handle_secret_store_response(&mut self, result: Value, cx: &mut Context<Self>) {
         self.config_page.secret_save_pending = false;
-        let stored = match serde_json::from_value::<protocol::SecretStoreResult>(result) {
-            Ok(stored) => stored,
-            Err(_) => {
-                self.config_page.secret_editor_error = Some(rust_i18n::t!("app.secrets.invalid_response").to_string());
-                cx.notify();
-                return;
-            }
+        let Ok(stored) = serde_json::from_value::<protocol::SecretStoreResult>(result) else {
+            self.config_page.secret_editor_error = Some(rust_i18n::t!("app.secrets.invalid_response").to_string());
+            cx.notify();
+            return;
         };
         if stored.session_reset {
             self.clear_session_after_service_reset(cx);

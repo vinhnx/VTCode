@@ -14,7 +14,7 @@ use crate::agent::runloop::unified::run_loop_context::RecoveryMode;
 use crate::agent::runloop::unified::state::missing_executable_hint;
 use crate::agent::runloop::unified::stop_requests::{await_with_stop, stop_outcome};
 use crate::agent::runloop::unified::turn::context::{
-    PreparedAssistantToolCall, TurnHandlerOutcome, TurnLoopResult, TurnProcessingContext, TurnProcessingResult,
+    PreparedAssistantToolCall, TurnContext, TurnHandlerOutcome, TurnLoopResult, TurnProcessingResult,
 };
 use crate::agent::runloop::unified::turn::guards::handle_turn_balancer;
 use crate::agent::runloop::unified::turn::tool_outcomes::{ToolOutcomeContext, handle_tool_calls, helpers};
@@ -34,8 +34,8 @@ use text_response::handle_text_response_result;
 use tool_calls::handle_tool_calls_result;
 
 /// Result of processing a single turn.
-pub(crate) struct HandleTurnProcessingResultParams<'a> {
-    pub ctx: &'a mut TurnProcessingContext<'a>,
+pub(crate) struct HandleTurnProcessingResultParams<'a, 'b> {
+    pub ctx: &'a mut TurnContext<'b>,
     pub processing_result: TurnProcessingResult,
     pub response_streamed: bool,
     pub step_count: usize,
@@ -56,7 +56,7 @@ struct CompletionDraft {
 }
 
 impl CompletionDraft {
-    fn is_current(&self, ctx: &TurnProcessingContext<'_>) -> bool {
+    fn is_current(&self, ctx: &TurnContext<'_>) -> bool {
         !ctx.runtime_steering.has_pending_follow_up_inputs()
             && self.mutation_generation == ctx.tool_registry.completion_mutation_generation()
             && self.user_messages == user_message_count(ctx.working_history)
@@ -133,7 +133,7 @@ use verifier::{last_tool_response_text, verifier_response_has_nonzero_exit, veri
 ///   denial surfaces through the established recovery paths instead of
 ///   polluting the escalation counter.
 pub(crate) async fn execute_harness_auto_verification(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     repeated_tool_attempts: &mut helpers::LoopTracker,
     turn_modified_files: &mut BTreeSet<PathBuf>,
     step_count: usize,
@@ -317,7 +317,7 @@ pub(crate) async fn execute_harness_auto_verification(
 /// Match the headless verifier's per-command ceiling and owned-session cleanup.
 /// Explicit waits do not spend the turn budgets, so they cannot supply this bound.
 async fn block_verification_execution_limit(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tracker: &mut helpers::LoopTracker,
     command: &str,
 ) -> TurnHandlerOutcome {
@@ -343,8 +343,8 @@ async fn block_verification_execution_limit(
 }
 
 /// Dispatch the appropriate response handler based on the processing result.
-pub(crate) async fn handle_turn_processing_result<'a>(
-    params: HandleTurnProcessingResultParams<'a>,
+pub(crate) async fn handle_turn_processing_result(
+    params: HandleTurnProcessingResultParams<'_, '_>,
 ) -> Result<TurnHandlerOutcome> {
     // Declared-edit enforcement (approved execution only): an explicit
     // "now applying" claim arms a bounded inspection grace, enforced in

@@ -44,7 +44,7 @@ async fn start_loading_status_uses_current_input_status_for_restore() {
     let mut last_status: Option<(Option<String>, Option<String>)> = None;
     while let Ok(command) = rx.try_recv() {
         if let InlineCommand::SetInputStatus { left, right } = command {
-            if left.as_deref().map(|text| text.contains("Saving memory note")).unwrap_or(false) {
+            if left.as_deref().is_some_and(|text| text.contains("Saving memory note")) {
                 saw_loading = true;
             }
             last_status = Some((left, right));
@@ -67,7 +67,7 @@ async fn placeholder_spinner_applies_message_updates_before_next_tick() {
         loop {
             match rx.recv().await {
                 Some(InlineCommand::SetInputStatus { left, .. })
-                    if left.as_deref().map(|text| text.contains("Still working")).unwrap_or(false) =>
+                    if left.as_deref().is_some_and(|text| text.contains("Still working")) =>
                 {
                     return left;
                 }
@@ -81,12 +81,7 @@ async fn placeholder_spinner_applies_message_updates_before_next_tick() {
 
     spinner.finish();
 
-    assert!(
-        updated_status
-            .as_deref()
-            .map(|text| text.contains("Still working"))
-            .unwrap_or(false)
-    );
+    assert!(updated_status.as_deref().is_some_and(|text| text.contains("Still working")));
 }
 #[tokio::test]
 async fn placeholder_spinner_uses_latest_message_update() {
@@ -102,7 +97,7 @@ async fn placeholder_spinner_uses_latest_message_update() {
         loop {
             match rx.recv().await {
                 Some(InlineCommand::SetInputStatus { left, .. })
-                    if left.as_deref().map(|text| text.contains("Final update")).unwrap_or(false) =>
+                    if left.as_deref().is_some_and(|text| text.contains("Final update")) =>
                 {
                     return left;
                 }
@@ -116,12 +111,7 @@ async fn placeholder_spinner_uses_latest_message_update() {
 
     spinner.finish();
 
-    assert!(
-        updated_status
-            .as_deref()
-            .map(|text| text.contains("Final update"))
-            .unwrap_or(false)
-    );
+    assert!(updated_status.as_deref().is_some_and(|text| text.contains("Final update")));
 }
 
 /// The task can hold a finished display when the owner restores the status. A

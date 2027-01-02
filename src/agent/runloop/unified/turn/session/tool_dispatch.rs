@@ -9,12 +9,12 @@ use crate::agent::runloop::unified::inline_events::harness::{
 };
 use crate::agent::runloop::unified::run_loop_context::{HarnessTurnState, TurnId, TurnRunId};
 use crate::agent::runloop::unified::shell::shell_quote_if_needed;
-use crate::agent::runloop::unified::status_line::InputStatusState;
+use crate::agent::runloop::unified::turn::Session;
 use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnLoopResult};
 use crate::agent::runloop::unified::turn::session::direct_tool_completion::{
-    ReplyKind, generate_completion_reply_with_suggestions, latest_direct_background_completion_identity,
+    direct_tool_completion_reply, latest_direct_background_completion_identity,
 };
-use crate::agent::runloop::unified::turn::session::interaction_loop::{InteractionLoopContext, InteractionOutcome};
+use crate::agent::runloop::unified::turn::session::interaction_loop::InteractionOutcome;
 use crate::agent::runloop::unified::turn::tool_outcomes::handlers::{ToolOutcomeContext, handle_single_tool_call};
 use vtcode_commons::formatting::{strip_optional_word_prefix, trim_wrapping_quotes_and_punctuation};
 use vtcode_config::SubagentSpec;
@@ -28,11 +28,6 @@ use vtcode_core::tools::recovery_guidance::RecoveryGuidance;
 struct DirectSubagentInvocation {
     tool_name: &'static str,
     args: serde_json::Value,
-}
-
-pub(crate) struct DirectToolContext<'a, 'b> {
-    pub interaction_ctx: &'b mut InteractionLoopContext<'a>,
-    pub input_status_state: &'b mut InputStatusState,
 }
 
 enum DirectToolInput {
@@ -62,11 +57,11 @@ fn begin_direct_tool_turn(
 
 pub(crate) async fn handle_direct_tool_execution(
     input: &str,
-    ctx: &mut DirectToolContext<'_, '_>,
+    s: &mut Session<'_>,
 ) -> Result<Option<InteractionOutcome>> {
-    let normalized_input = normalize_direct_tool_mentions(input, &ctx.interaction_ctx.config.workspace);
-    if let Some(invocation) = detect_direct_subagent_spawn_input(&normalized_input, ctx).await? {
-        return execute_direct_tool_call(input, invocation.tool_name, invocation.args, false, ctx).await;
+    let normalized_input = normalize_direct_tool_mentions(input, &s.config.workspace);
+    if let Some(invocation) = detect_direct_subagent_spawn_input(&normalized_input, s).await? {
+        return execute_direct_tool_call(input, invocation.tool_name, invocation.args, false, s).await;
     }
     let Some(parsed) = parse_direct_tool_input(&normalized_input) else {
         return Ok(None);
@@ -83,11 +78,11 @@ pub(crate) async fn handle_direct_tool_execution(
             } else {
                 diagnosis.clone()
             };
-            ctx.interaction_ctx.renderer.line(
+            s.renderer.line(
                 vtcode_tui_runtime::utils::ansi::MessageStyle::Info,
                 "Shell mode (!): command rejected (invalid shell syntax).",
             )?;
-            ctx.interaction_ctx.renderer.line(
+            s.renderer.line(
                 vtcode_tui_runtime::utils::ansi::MessageStyle::Info,
                 &format!("Fix syntax and retry as `!{command}`, or ask without `!`. ({detail})"),
             )?;
@@ -95,7 +90,7 @@ pub(crate) async fn handle_direct_tool_execution(
         }
     };
 
-    execute_direct_tool_call(input, &tool_name_str, args, is_bang_prefix, ctx).await
+    execute_direct_tool_call(input, &tool_name_str, args, is_bang_prefix, s).await
 }
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
@@ -104,12 +99,12 @@ pub(crate) async fn execute_direct_tool_call(
     tool_name: &str,
     args: serde_json::Value,
     is_bang_prefix: bool,
-    ctx: &mut DirectToolContext<'_, '_>,
+    s: &mut Session<'_>,
 ) -> Result<Option<InteractionOutcome>> {
     // The interaction loop waits for the tool, so clicks take the live lane.
-    let _parked = ctx.interaction_ctx.ctrl_c_state.begin_turn();
+    let _parked = s.ctrl_c_state.begin_turn();
     // Construct HarnessTurnState (simplified for direct execution)
-    let mut harness_state = begin_direct_tool_turn(&ctx.interaction_ctx.harness_config, ctx.interaction_ctx.thread_id);
+    let mut harness_state = begin_direct_tool_turn(&s.harness_config, &s.turn_run_id.0);
     let direct_turn_id = harness_state.turn_id.0.clone();
 
     // A directly executed tool is still a turn. Publish the canonical
@@ -117,24 +112,24 @@ pub(crate) async fn execute_direct_tool_call(
     // clears `running` only on a terminal turn event) see it start and finish.
     // Also register the fresh id so tool events are not mis-attributed to the
     // previously completed turn.
-    if let Some(emitter) = ctx.interaction_ctx.harness_emitter {
+    if let Some(emitter) = s.harness_emitter.as_ref() {
         let _ = emitter.begin_task_turn(&direct_turn_id, input, vtcode_core::exec::events::InputOrigin::User);
         let _ = emitter.emit(turn_started_event());
         // The terminal event below ends this submission.
-        ctx.input_status_state.submission_open = false;
-        ctx.interaction_ctx
-            .handle
-            .set_submission_phase(vtcode_ui::tui::app::SubmissionPhase::TurnStarted);
+        s.input_status_state.submission_open = false;
+        s.handle.set_submission_phase(vtcode_ui::tui::app::SubmissionPhase::TurnStarted);
     }
 
     let mut auto_finish_planning_attempted = false;
+    let mut turn_metadata_cache = None;
+    let skip_confirmations = *s.session_skip_confirmations || direct_tool_skips_confirmations(tool_name);
 
-    // Construct TurnProcessingContext to leverage unified execution handlers
-    let mut tp_ctx = ctx.interaction_ctx.as_turn_processing_context(
+    // Construct TurnContext to leverage unified execution handlers
+    let mut tp_ctx = s.turn_context(
         &mut harness_state,
         &mut auto_finish_planning_attempted,
-        ctx.input_status_state,
-        direct_tool_skips_confirmations(tool_name),
+        &mut turn_metadata_cache,
+        skip_confirmations,
     );
 
     let turn_modified_files = {
@@ -218,14 +213,7 @@ pub(crate) async fn execute_direct_tool_call(
         let restore_right = t_ctx.ctx.input_status_state.right.clone();
         t_ctx.ctx.restore_input_status(restore_left, restore_right);
 
-        if let Some(reply) = generate_completion_reply_with_suggestions(
-            t_ctx.ctx.working_history,
-            ReplyKind::Immediate,
-            t_ctx.ctx.provider_client.as_ref(),
-            &t_ctx.ctx.config.model,
-        )
-        .await
-        {
+        if let Some(reply) = direct_tool_completion_reply(t_ctx.ctx.working_history) {
             t_ctx
                 .ctx
                 .renderer
@@ -243,17 +231,16 @@ pub(crate) async fn execute_direct_tool_call(
         turn_modified_files
     };
 
-    ctx.interaction_ctx.agent_touched_paths.extend(
+    s.agent_touched_paths.extend(
         turn_modified_files
             .iter()
-            .map(|path| normalize_workspace_path(ctx.interaction_ctx.config.workspace.as_path(), path)),
+            .map(|path| normalize_workspace_path(s.config.workspace.as_path(), path)),
     );
 
     // Close the direct turn's lifecycle now that its output is complete,
     // recording any still-running exec sessions just like normal turn teardown.
-    if let Some(emitter) = ctx.interaction_ctx.harness_emitter {
-        let in_progress_ids: Vec<String> = ctx
-            .interaction_ctx
+    if let Some(emitter) = s.harness_emitter.as_ref() {
+        let in_progress_ids: Vec<String> = s
             .tool_registry
             .in_progress_exec_sessions(vtcode_core::exec::events::MAX_IN_PROGRESS_EXEC_SESSIONS)
             .await
@@ -273,7 +260,7 @@ pub(crate) async fn execute_direct_tool_call(
     // launched background work, retain its stable completion identity so only
     // that user-directed completion stays non-autonomous.
     Ok(Some(
-        latest_direct_background_completion_identity(ctx.interaction_ctx.conversation_history)
+        latest_direct_background_completion_identity(&s.runtime.state.messages)
             .map_or(InteractionOutcome::DirectToolHandled, |completion_identity| {
                 InteractionOutcome::DirectBackgroundToolHandled { completion_identity }
             }),
@@ -284,11 +271,8 @@ fn direct_tool_skips_confirmations(tool_name: &str) -> bool {
     matches!(tool_name, tools::EXEC_COMMAND | tools::UNIFIED_EXEC)
 }
 
-async fn detect_direct_subagent_spawn_input(
-    input: &str,
-    ctx: &DirectToolContext<'_, '_>,
-) -> Result<Option<DirectSubagentInvocation>> {
-    let Some(controller) = ctx.interaction_ctx.tool_registry.subagent_controller() else {
+async fn detect_direct_subagent_spawn_input(input: &str, s: &Session<'_>) -> Result<Option<DirectSubagentInvocation>> {
+    let Some(controller) = s.tool_registry.subagent_controller() else {
         return Ok(None);
     };
     let specs = controller.effective_specs().await;

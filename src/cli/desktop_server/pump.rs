@@ -33,7 +33,7 @@ pub(super) fn spawn_session_pump(
                         let changed = match &command {
                             InlineCommand::UpdateProgress(update) => progress.apply(*update),
                             InlineCommand::SetLocalAgents { entries } => {
-                                let active = entries.iter().any(|entry| entry.is_loading());
+                                let active = entries.iter().any(|item| item.is_loading());
                                 let changed = background_active != active;
                                 background_active = active;
                                 changed
@@ -55,7 +55,7 @@ pub(super) fn spawn_session_pump(
                                 "active": vtcode_commons::ui_protocol::LoadingActivity {
                                     blocked: activity_blocked,
                                     turn: activity_active,
-                                    progress: phase.is_some_and(|phase| phase.is_animated()),
+                                    progress: phase.is_some_and(|item| item.is_animated()),
                                     background: background_active,
                                     // Thinking is derived client-side from the awaiting-content
                                     // window; the pump owns turn/activity/progress/background only.
@@ -604,14 +604,14 @@ async fn publish_interaction_for_runtime(
                 })
                 .collect(),
             selected_choice_id: step.selected_choice_id.clone(),
-            allow_freeform: step.allow_freeform,
-            freeform_label: step.freeform_label.clone(),
-            freeform_placeholder: step.freeform_placeholder.clone(),
-            freeform_default: step.freeform_default.clone(),
-            mask_input: step.mask_input,
+            allow_freeform: step.freeform.is_some(),
+            freeform_label: step.freeform.as_ref().and_then(|freeform| freeform.label.clone()),
+            freeform_placeholder: step.freeform.as_ref().and_then(|freeform| freeform.placeholder.clone()),
+            freeform_default: step.freeform.as_ref().and_then(|freeform| freeform.default.clone()),
+            mask_input: step.freeform.as_ref().is_some_and(|freeform| freeform.mask),
         })
         .collect::<Vec<_>>();
-    let choices = steps.first().map(|step| step.choices.clone()).unwrap_or_default();
+    let choices = steps.first().map_or_default(|step| step.choices.clone());
     let request = InteractionRequest {
         session_id: session_id.to_string(),
         turn_id: turn_id.clone(),

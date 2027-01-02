@@ -1,7 +1,7 @@
 use super::*;
 use tempfile::TempDir;
 
-async fn setup_planning_workflow() -> (TempDir, PlanningWorkflowState, PlanningTaskTrackerTool) {
+fn setup_planning_workflow() -> (TempDir, PlanningWorkflowState, PlanningTaskTrackerTool) {
     let temp_dir = TempDir::new().expect("temp dir");
     let state = PlanningWorkflowState::new(temp_dir.path().to_path_buf());
     let plans_dir = state.plans_dir();
@@ -17,7 +17,7 @@ async fn setup_planning_workflow() -> (TempDir, PlanningWorkflowState, PlanningT
 
 #[tokio::test]
 async fn create_and_list_tracker_with_hierarchy() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
 
     let created = tool
         .execute(json!({
@@ -46,7 +46,7 @@ async fn create_and_list_tracker_with_hierarchy() {
 
 #[tokio::test]
 async fn create_accepts_metadata_and_verify_string_forms() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
 
     let created = tool
         .execute(json!({
@@ -79,7 +79,7 @@ async fn create_accepts_metadata_and_verify_string_forms() {
 
 #[tokio::test]
 async fn scope_review_survives_resume_bulk_sync_and_global_mirror() {
-    let (temp, state, tool) = setup_planning_workflow().await;
+    let (temp, state, tool) = setup_planning_workflow();
     tool.execute(json!({
         "action": "create", "items": [{
             "description": "Review final scope", "files": ["README.md"],
@@ -110,7 +110,7 @@ async fn scope_review_survives_resume_bulk_sync_and_global_mirror() {
 
 #[tokio::test]
 async fn add_and_update_nested_item() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
 
     tool.execute(json!({
         "action": "create",
@@ -142,7 +142,7 @@ async fn add_and_update_nested_item() {
 
 #[tokio::test]
 async fn persistence_across_instances() {
-    let (_temp_dir, state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, state, tool) = setup_planning_workflow();
 
     tool.execute(json!({
         "action": "create",
@@ -168,7 +168,7 @@ async fn persistence_across_instances() {
 
 #[tokio::test]
 async fn update_supports_bulk_item_sync_and_global_mirror() {
-    let (temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (temp_dir, _state, tool) = setup_planning_workflow();
 
     tool.execute(json!({
         "action": "create",
@@ -197,7 +197,7 @@ async fn update_supports_bulk_item_sync_and_global_mirror() {
 
 #[tokio::test]
 async fn update_accepts_flat_index_fallback() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
 
     tool.execute(json!({
         "action": "create",
@@ -221,7 +221,7 @@ async fn update_accepts_flat_index_fallback() {
 
 #[tokio::test]
 async fn update_rejects_zero_flat_index_even_for_checklist_completion() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
 
     tool.execute(json!({
         "action": "create",
@@ -244,7 +244,7 @@ async fn update_rejects_zero_flat_index_even_for_checklist_completion() {
 
 #[tokio::test]
 async fn planning_task_tracker_schema_requires_positive_indices() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
     let schema = tool.parameter_schema().expect("planning task tracker schema");
 
     assert_eq!(schema["properties"]["index"]["minimum"], 1);
@@ -263,7 +263,7 @@ async fn planning_task_tracker_schema_requires_positive_indices() {
 
 #[tokio::test]
 async fn planning_task_tracker_schema_rejects_mixed_bulk_and_single_updates() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
     let schema = tool.parameter_schema().expect("planning task tracker schema");
     let invalid_cases = [
         json!({"action": "list", "index": 1}),
@@ -283,7 +283,7 @@ async fn planning_task_tracker_schema_rejects_mixed_bulk_and_single_updates() {
 
 #[tokio::test]
 async fn bulk_update_rejects_encoded_commands_without_resetting_completed_steps() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
     tool.execute(json!({
         "action": "create",
         "title": "Preserve progress",
@@ -330,7 +330,7 @@ async fn bulk_update_rejects_encoded_commands_without_resetting_completed_steps(
 
 #[tokio::test]
 async fn planning_update_rejects_mixed_bulk_and_single_fields_before_mutation() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
 
     tool.execute(json!({
         "action": "create",
@@ -357,7 +357,7 @@ async fn planning_update_rejects_mixed_bulk_and_single_fields_before_mutation() 
 
 #[tokio::test]
 async fn planning_update_rejects_both_index_forms_before_mutation() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
 
     tool.execute(json!({
         "action": "create",
@@ -384,7 +384,7 @@ async fn planning_update_rejects_both_index_forms_before_mutation() {
 
 #[tokio::test]
 async fn execute_rejects_indices_for_non_update_actions() {
-    let (_temp_dir, _state, tool) = setup_planning_workflow().await;
+    let (_temp_dir, _state, tool) = setup_planning_workflow();
 
     let invalid_inputs = [
         json!({"action": "list", "index": 1}),
@@ -415,7 +415,7 @@ async fn rejects_when_planning_workflow_is_inactive() {
 
 #[tokio::test]
 async fn create_with_same_shape_preserves_progress_without_rewriting() {
-    let (temp, _state, tool) = setup_planning_workflow().await;
+    let (temp, _state, tool) = setup_planning_workflow();
     let create = json!({"action": "create", "title": "Ship", "items": ["Parent", "  Child", "Sibling"]});
     tool.execute(create.clone()).await.expect("create tracker");
     tool.execute(json!({"action": "update", "index_path": "1.1", "status": "completed"}))
@@ -435,7 +435,7 @@ async fn create_with_same_shape_preserves_progress_without_rewriting() {
 
 #[tokio::test]
 async fn create_matching_requested_progress_exactly_is_unchanged() {
-    let (_temp, _state, tool) = setup_planning_workflow().await;
+    let (_temp, _state, tool) = setup_planning_workflow();
     let create = json!({"action": "create", "title": "Ship", "items": ["[x] Done", "[~] Doing"]});
     tool.execute(create.clone()).await.expect("create tracker");
 
@@ -447,7 +447,7 @@ async fn create_matching_requested_progress_exactly_is_unchanged() {
 
 #[tokio::test]
 async fn create_with_different_shape_reports_replaced() {
-    let (_temp, _state, tool) = setup_planning_workflow().await;
+    let (_temp, _state, tool) = setup_planning_workflow();
     tool.execute(json!({"action": "create", "title": "Ship", "items": ["Parent", "  Child", "Sibling"]}))
         .await
         .expect("create tracker");
@@ -471,7 +471,7 @@ async fn create_with_different_shape_reports_replaced() {
 
 #[tokio::test]
 async fn bulk_update_without_tracker_starts_one_like_flat_mode() {
-    let (temp, state, tool) = setup_planning_workflow().await;
+    let (temp, state, tool) = setup_planning_workflow();
 
     let synced = tool
         .execute(json!({"action": "update", "items": ["[x] Parent", "  Child", "Sibling"]}))
@@ -493,7 +493,7 @@ async fn bulk_update_without_tracker_starts_one_like_flat_mode() {
 
 #[tokio::test]
 async fn single_update_without_tracker_still_requires_create() {
-    let (_temp, _state, tool) = setup_planning_workflow().await;
+    let (_temp, _state, tool) = setup_planning_workflow();
     let error = tool
         .execute(json!({"action": "update", "index_path": "1", "status": "completed"}))
         .await
@@ -503,7 +503,7 @@ async fn single_update_without_tracker_still_requires_create() {
 
 #[tokio::test]
 async fn repeat_create_with_new_notes_keeps_progress_and_writes_notes() {
-    let (temp, _state, tool) = setup_planning_workflow().await;
+    let (temp, _state, tool) = setup_planning_workflow();
     let create = json!({"action": "create", "title": "Ship", "items": ["Parent", "Sibling"]});
     tool.execute(create.clone()).await.expect("create tracker");
     tool.execute(json!({"action": "update", "index_path": "1", "status": "completed"}))

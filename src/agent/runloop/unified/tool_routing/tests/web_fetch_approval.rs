@@ -17,7 +17,7 @@ async fn check_web_fetch_permission(
     let mut builder =
         PermissionsContextBuilder::new(registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_safety_approval_justification(Some("Tool: web_fetch\nRisk level: Medium".to_string()));
     if let Some(cache) = cache {
         builder = builder.with_tool_permission_cache(cache);

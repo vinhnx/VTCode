@@ -1,4 +1,6 @@
 use super::*;
+use crate::scheduler::service::render_launchd_plist;
+use crate::scheduler::service::render_systemd_unit;
 use chrono::{Duration as ChronoDuration, Local, TimeZone, Timelike};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -138,8 +140,7 @@ fn durable_store_creates_and_lists_tasks() {
         None,
         utc(2026, 3, 28, 0, 0, 0),
         None,
-    )
-    .expect("definition");
+    );
     store.create(definition).expect("create");
     let tasks = store.list().expect("list");
     assert_eq!(tasks.len(), 1);
@@ -215,8 +216,7 @@ async fn scheduler_daemon_executes_due_prompt_task() {
         Some(workspace),
         now - ChronoDuration::minutes(2),
         None,
-    )
-    .expect("definition");
+    );
     let summary = store.create(definition).expect("create");
     let executable = ["/usr/bin/true", "/bin/true"]
         .into_iter()
@@ -252,8 +252,7 @@ async fn scheduler_daemon_records_prompt_spawn_failures() {
         Some(missing_workspace),
         now - ChronoDuration::minutes(2),
         None,
-    )
-    .expect("definition");
+    );
     let summary = store.create(definition).expect("create");
     let executable = ["/usr/bin/true", "/bin/true"]
         .into_iter()
@@ -293,17 +292,6 @@ fn service_rendering_mentions_schedule_serve() {
     assert!(launchd.contains("serve"));
     let systemd = render_systemd_unit(Path::new("/usr/local/bin/vtcode"));
     assert!(systemd.contains("schedule serve"));
-}
-
-#[test]
-fn schedule_create_arg_parser_supports_workspace() {
-    let parsed =
-        parse_schedule_create_args(r#"--prompt "check build" --every 15m --workspace /tmp/demo --name "Build watch""#)
-            .expect("parse");
-    assert_eq!(parsed.name.as_deref(), Some("Build watch"));
-    assert_eq!(parsed.prompt.as_deref(), Some("check build"));
-    assert_eq!(parsed.every.as_deref(), Some("15m"));
-    assert_eq!(parsed.workspace, Some(PathBuf::from("/tmp/demo")));
 }
 
 #[test]
@@ -418,8 +406,7 @@ fn durable_store_skips_corrupt_definitions() {
         None,
         utc(2026, 3, 28, 0, 0, 0),
         None,
-    )
-    .expect("definition");
+    );
     store.create(definition).expect("create");
     let corrupt = store.paths().tasks_dir().join("corrupt.toml");
     fs::write(&corrupt, "not = [valid toml").expect("write corrupt");

@@ -39,26 +39,22 @@ async fn interactive_catalogue_uses_configured_tool_profile() {
     let mut advanced = VTCodeConfig::default();
     advanced.tools.profile = ToolProfile::AdvancedVtCode;
 
-    let advanced_tools = registry
-        .model_tools(interactive_session_tools_config(
-            "gpt-5",
-            Some(&advanced),
-            vtcode_core::config::ToolDocumentationMode::default(),
-            DeferredToolPolicy::default(),
-            false,
-            registry.is_planning_active(),
-        ))
-        .await;
-    let default_tools = registry
-        .model_tools(interactive_session_tools_config(
-            "gpt-5",
-            None,
-            vtcode_core::config::ToolDocumentationMode::default(),
-            DeferredToolPolicy::default(),
-            false,
-            registry.is_planning_active(),
-        ))
-        .await;
+    let advanced_tools = registry.model_tools(interactive_session_tools_config(
+        "gpt-5",
+        Some(&advanced),
+        vtcode_core::config::ToolDocumentationMode::default(),
+        DeferredToolPolicy::default(),
+        false,
+        registry.is_planning_active(),
+    ));
+    let default_tools = registry.model_tools(interactive_session_tools_config(
+        "gpt-5",
+        None,
+        vtcode_core::config::ToolDocumentationMode::default(),
+        DeferredToolPolicy::default(),
+        false,
+        registry.is_planning_active(),
+    ));
 
     assert!(advanced_tools.iter().any(|tool| tool.function_name() == tools::CODE_SEARCH));
     assert!(default_tools.iter().all(|tool| tool.function_name() != tools::CODE_SEARCH));
@@ -73,8 +69,7 @@ async fn the_computer_use_switch_offers_its_tool_in_the_default_profile() {
     let mut config = VTCodeConfig::default();
     for enabled in [false, true, false] {
         config.computer_use.enabled = enabled;
-        crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(&registry, &config)
-            .expect("apply config");
+        crate::agent::runloop::unified::turn::workspace::apply_workspace_config_to_registry(&registry, &config);
         let offered = interactive_session_base_tools(
             &registry,
             "gpt-5",
@@ -82,10 +77,9 @@ async fn the_computer_use_switch_offers_its_tool_in_the_default_profile() {
             vtcode_core::config::ToolDocumentationMode::default(),
             DeferredToolPolicy::default(),
             false,
-        )
-        .await;
+        );
         assert_eq!(offered.iter().any(|tool| tool.function_name() == tools::COMPUTER_USE), enabled);
-        let callable = registry.available_tools().await;
+        let callable = registry.available_tools();
         assert_eq!(callable.iter().any(|tool| tool == tools::COMPUTER_USE), enabled);
     }
 }
@@ -94,17 +88,14 @@ async fn the_computer_use_switch_offers_its_tool_in_the_default_profile() {
 async fn planning_transition_exposes_planning_tools_from_attached_base() {
     let temp = TempDir::new().expect("temp dir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
-    let base_tools = Arc::new(RwLock::new(
-        interactive_session_base_tools(
-            &registry,
-            "gpt-5",
-            None,
-            vtcode_core::config::ToolDocumentationMode::default(),
-            DeferredToolPolicy::default(),
-            false,
-        )
-        .await,
-    ));
+    let base_tools = Arc::new(RwLock::new(interactive_session_base_tools(
+        &registry,
+        "gpt-5",
+        None,
+        vtcode_core::config::ToolDocumentationMode::default(),
+        DeferredToolPolicy::default(),
+        false,
+    )));
     let tool_catalog = registry.tool_catalog_state();
 
     let inactive = tool_catalog
@@ -116,7 +107,7 @@ async fn planning_transition_exposes_planning_tools_from_attached_base() {
     // absent until planning enables it. `code_search` is a read-only tool and
     // is intentionally exposed in both modes (planning-inactive exposes every
     // non-gated tool; planning keeps read-only tools) — see
-    // `FeatureSet::tool_enabled_for_mode`.
+    // `tool_enabled_for_mode`.
     assert!(inactive_names.iter().any(|name| name == tools::CODE_SEARCH));
     assert!(!inactive_names.iter().any(|name| name == tools::REQUEST_USER_INPUT));
     assert!(inactive_names.iter().any(|name| name == tools::APPLY_PATCH));
@@ -204,10 +195,9 @@ async fn critical_path_defers_mcp_init_until_hydrate() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical =
-        initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-mcp-defer", None)
-            .await
-            .expect("critical session");
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
+        .await
+        .expect("critical session");
     let manager = critical.async_mcp_manager.clone().expect("MCP manager when enabled");
     assert!(
         !manager.has_initialization_task(),
@@ -290,10 +280,9 @@ async fn hydrate_replaces_critical_seed_prompt_and_fills_tools() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical =
-        initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-hydrate", None)
-            .await
-            .expect("critical session");
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
+        .await
+        .expect("critical session");
     assert!(
         critical.tools.read().await.is_empty(),
         "critical path must leave model tools empty for first-frame deferral"
@@ -353,7 +342,7 @@ async fn hydrate_reuses_critical_discovery_for_controller() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-reuse", None)
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
         .await
         .expect("critical session");
     complete_session_registry(&mut critical, &runtime_config, Some(&cfg), false, false, None, "test-reuse", None)
@@ -426,7 +415,7 @@ async fn hydrated_interactive_tool_names(cfg: &VTCodeConfig, session_id: &str) -
         "test-key".to_string(),
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
-    let mut critical = initialize_session_critical(&runtime_config, Some(cfg), false, false, None, session_id, None)
+    let mut critical = initialize_session_critical(&runtime_config, Some(cfg), None)
         .await
         .expect("critical session");
     complete_session_registry(&mut critical, &runtime_config, Some(cfg), false, false, None, session_id, None)
@@ -487,7 +476,7 @@ async fn hydrated_interactive_catalog_offers_execution_tools_outside_planning() 
     // alone, so the default profile lost every execution-only tool and the
     // terminal app could not edit files with any provider.
     use vtcode_core::config::constants::tools;
-    use vtcode_core::core::agent::features::FeatureSet;
+    use vtcode_core::core::agent::harness_kernel::tool_enabled_for_mode;
 
     for profile in [ToolProfile::VtCode, ToolProfile::AdvancedVtCode] {
         let mut cfg = VTCodeConfig::default();
@@ -506,11 +495,8 @@ async fn hydrated_interactive_catalog_offers_execution_tools_outside_planning() 
             );
         }
         for mutating in [tools::APPLY_PATCH, tools::WRITE_STDIN] {
-            assert!(FeatureSet::tool_enabled_for_mode(mutating, false, true));
-            assert!(
-                !FeatureSet::tool_enabled_for_mode(mutating, true, true),
-                "{mutating} must stay hidden in planning"
-            );
+            assert!(tool_enabled_for_mode(mutating, false, true));
+            assert!(!tool_enabled_for_mode(mutating, true, true), "{mutating} must stay hidden in planning");
         }
     }
 }
@@ -534,10 +520,9 @@ async fn critical_path_defers_policy_manager_to_hydrate() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical =
-        initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-defer-policy", None)
-            .await
-            .expect("critical session");
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
+        .await
+        .expect("critical session");
     assert!(critical.tool_registry.is_none(), "critical path must not build a tool registry before first paint");
 
     let mut context_manager = ContextManager::new(
@@ -593,10 +578,9 @@ async fn critical_path_defers_update_and_release_notes_to_hydrate() {
         vtcode_tui_runtime::ui::theme::DEFAULT_THEME_ID.to_string(),
     );
 
-    let mut critical =
-        initialize_session_critical(&runtime_config, Some(&cfg), false, false, None, "test-defer-update", None)
-            .await
-            .expect("critical session");
+    let mut critical = initialize_session_critical(&runtime_config, Some(&cfg), None)
+        .await
+        .expect("critical session");
     // First-paint path must not pay update-cache / release-notes file I/O.
     // Only an in-memory preflight notice (if present) may appear here.
     let preflight = crate::updater::get_preflight_notice();
@@ -879,26 +863,9 @@ fn test_primary_agent_spec(name: &str) -> SubagentSpec {
         name: name.to_string(),
         description: format!("{name} description"),
         prompt: format!("{name} instructions"),
-        tools: None,
-        disallowed_tools: Vec::new(),
-        model: None,
-        color: None,
-        reasoning_effort: None,
         permissions: AgentPermissionsConfig::new(PermissionDefault::Deny),
-        skills: Vec::new(),
-        mcp_servers: Vec::new(),
-        hooks: None,
-        background: false,
         mode: AgentMode::Primary,
-        max_turns: None,
-        nickname_candidates: Vec::new(),
-        initial_prompt: None,
-        memory: None,
-        isolation: None,
-        aliases: Vec::new(),
         source: SubagentSource::ProjectVtcode,
-        file_path: None,
-        warnings: Vec::new(),
-        tool_policy_overrides: BTreeMap::new(),
+        ..Default::default()
     }
 }

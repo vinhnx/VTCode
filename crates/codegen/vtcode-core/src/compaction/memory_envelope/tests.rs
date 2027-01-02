@@ -168,7 +168,6 @@ fn envelope_objective_change_drops_prior_task_summary_when_live_empty() {
     };
     let live = TaskTrackerSnapshot {
         objective: Some("task-b".to_string()),
-        summary: None,
         ..Default::default()
     };
 

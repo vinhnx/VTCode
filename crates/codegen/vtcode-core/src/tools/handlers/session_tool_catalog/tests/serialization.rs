@@ -41,34 +41,6 @@ fn model_tool_serialization_keeps_output_cap_separate_from_approval_policy() {
     }
 }
 #[test]
-fn configured_spec_preserves_json_schema_field_names() {
-    let registration = registration("schema_contract_tool")
-        .with_description("schema contract")
-        .with_parameter_schema(json!({
-            "type": "object",
-            "properties": {
-                "input": {"type": "string"}
-            },
-            "additionalProperties": false,
-            "anyOf": [
-                {"required": ["input"]},
-                {"required": ["patch"]}
-            ]
-        }));
-
-    let catalog = SessionToolCatalog::rebuild_from_registrations(vec![registration]);
-    let entry = &catalog.entries()[0];
-    let ToolSpec::Function(tool) = &entry.configured_spec.spec else {
-        panic!("expected function tool spec");
-    };
-
-    let serialized = serde_json::to_value(&tool.parameters).expect("serialize parameters");
-    assert_eq!(serialized["additionalProperties"], Value::Bool(false));
-    assert!(serialized["anyOf"].is_array());
-    assert!(serialized.get("additional_properties").is_none());
-    assert!(serialized.get("any_of").is_none());
-}
-#[test]
 fn compact_parameters_preserves_property_named_description() {
     let schema = RequestUserInputTool.parameter_schema().expect("request_user_input schema");
 
@@ -95,7 +67,7 @@ fn cached_projections_preserve_schema_and_deferral_across_documentation_modes() 
         }));
     let mcp_tool = registration("mcp::context7::search")
         .with_catalog_source(ToolCatalogSource::Mcp)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description(
             "Search the documentation server. This description is intentionally longer than minimal mode.",
         )
@@ -187,7 +159,7 @@ fn cached_projections_preserve_schema_and_deferral_across_documentation_modes() 
 fn hosted_deferral_skips_schema_estimation_without_changing_tool_output() {
     let registrations = (0..(DIRECT_TOOL_EXPOSURE_THRESHOLD + 4))
         .map(|index| {
-            ToolRegistration::new(format!("hosted_catalog_tool_{index}"), CapabilityLevel::CodeSearch, false, |_, _| {
+            ToolRegistration::new(format!("hosted_catalog_tool_{index}"), CapabilityLevel::CodeSearch, |_, _| {
                 Box::pin(async { Ok(Value::Null) })
             })
             .with_description(format!("Search the hosted catalog for item {index}."))
@@ -243,12 +215,9 @@ fn eager_and_client_local_policies_still_estimate_schema_tokens_when_needed() {
     ] {
         let registrations = (0..(DIRECT_TOOL_EXPOSURE_THRESHOLD + 1))
             .map(|index| {
-                ToolRegistration::new(
-                    format!("estimated_catalog_tool_{index}"),
-                    CapabilityLevel::CodeSearch,
-                    false,
-                    |_, _| Box::pin(async { Ok(Value::Null) }),
-                )
+                ToolRegistration::new(format!("estimated_catalog_tool_{index}"), CapabilityLevel::CodeSearch, |_, _| {
+                    Box::pin(async { Ok(Value::Null) })
+                })
                 .with_description(format!("Estimate this catalog entry {index}."))
                 .with_parameter_schema(json!({
                     "type": "object",
@@ -282,13 +251,13 @@ fn anthropic_policy_injects_tool_search_and_defers_non_core_tools() {
         .with_description("Run command")
         .with_parameter_schema(empty_object_schema());
     let apply_patch = registration(tools::APPLY_PATCH)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("Apply patch")
         .with_parameter_schema(apply_patch_parameters())
         .with_behavior(ToolBehavior::apply_patch(ToolMutationModel::Mutating, false, true));
     let mcp_tool = registration("mcp::context7::search")
         .with_catalog_source(ToolCatalogSource::Mcp)
-        .with_llm_visibility(false)
+        .hidden_from_llm()
         .with_description("search docs")
         .with_parameter_schema(empty_object_schema())
         .with_aliases(["mcp__context7__search"]);
@@ -300,7 +269,7 @@ fn anthropic_policy_injects_tool_search_and_defers_non_core_tools() {
         registrations.push(
             registration(name)
                 .with_catalog_source(ToolCatalogSource::Mcp)
-                .with_llm_visibility(false)
+                .hidden_from_llm()
                 .with_description(format!("resolve docs {index}"))
                 .with_parameter_schema(empty_object_schema())
                 .with_aliases([alias]),

@@ -34,8 +34,7 @@ fn test_provider_environment_variables() {
         name: "test_provider".to_string(),
         transport: McpTransportConfig::Stdio(McpStdioServerConfig {
             command: "test_command".to_string(),
-            args: vec![],
-            working_directory: None,
+            ..Default::default()
         }),
         env: env_vars,
         enabled: true,

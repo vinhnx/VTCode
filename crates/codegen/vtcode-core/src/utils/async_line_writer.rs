@@ -62,7 +62,7 @@ impl AsyncLineWriter {
     /// Spawns a background actor task that owns the file handle and performs
     /// all I/O via `spawn_blocking`. The file is created eagerly if it does
     /// not exist.
-    pub fn new(path: PathBuf) -> Result<Self> {
+    pub(crate) fn new(path: PathBuf) -> Result<Self> {
         Self::new_with_limits(
             path,
             defaults::DEFAULT_TRAJECTORY_LOG_CHANNEL_CAPACITY,
@@ -169,15 +169,9 @@ impl AsyncLineWriter {
         }
     }
 
-    /// Flush pending writes and wait for completion.
-    pub async fn flush(&self) {
-        let _ = self.flush_result().await;
-    }
-
     /// Flush pending writes and report whether the batch reached the file.
     ///
-    /// [`Self::flush`] remains the compatibility API for best-effort callers;
-    /// this companion method lets lifecycle code and diagnostics distinguish a
+    /// The result lets lifecycle code and diagnostics distinguish a
     /// successful drain from a closed actor or failed file write.
     pub async fn flush_result(&self) -> std::io::Result<()> {
         let (tx, rx) = oneshot::channel();
@@ -303,9 +297,8 @@ async fn flush_lines(path: &Path, lines: Vec<(String, usize)>) -> bool {
         if parent_gone {
             return false;
         }
-        let file = match vtcode_commons::VtCodePaths::open_private_append_file(&path) {
-            Ok(file) => file,
-            Err(_) => return false,
+        let Ok(file) = vtcode_commons::VtCodePaths::open_private_append_file(&path) else {
+            return false;
         };
         let mut writer = BufWriter::new(file);
         for (line, _) in &lines {
@@ -359,7 +352,7 @@ mod tests {
 
         assert!(path.exists());
         writer.write_line("async setup".to_owned());
-        writer.flush().await;
+        writer.flush_result().await.expect("flush");
         assert_eq!(fs::read_to_string(path).expect("read log"), "async setup\n");
     }
 

@@ -145,7 +145,7 @@ async fn safe_mode_prompt_uses_behavior_metadata() -> Result<()> {
     let temp_dir = TempDir::new()?;
     let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
     registry.allow_all_tools().await?;
-    registry.set_enforce_safe_mode_prompts(true).await;
+    registry.set_enforce_safe_mode_prompts(true);
 
     assert_eq!(registry.evaluate_tool_policy(tools::CODE_SEARCH).await?, ToolPermissionDecision::Allow);
     assert_eq!(registry.evaluate_tool_policy(tools::EXEC_COMMAND).await?, ToolPermissionDecision::Prompt);
@@ -167,12 +167,12 @@ async fn mcp_policy_paths_resolve_model_visible_aliases() -> Result<()> {
     let public_name = crate::tools::mcp::model_visible_mcp_tool_name("context7", "search");
     registry
         .register_tool(
-            ToolRegistration::new("mcp::context7::search", CapabilityLevel::Basic, false, noop_executor)
+            ToolRegistration::new("mcp::context7::search", CapabilityLevel::Basic, noop_executor)
                 .with_description("Fake MCP search tool")
                 .with_parameter_schema(json!({"type": "object"}))
                 .with_permission(ToolPolicy::Prompt)
                 .with_aliases([public_name.clone()])
-                .with_llm_visibility(false),
+                .hidden_from_llm(),
         )
         .await?;
 

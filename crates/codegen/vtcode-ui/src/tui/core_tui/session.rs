@@ -2,9 +2,7 @@ use std::{collections::VecDeque, sync::Arc, time::Instant};
 
 #[cfg(test)]
 use anstyle::Color as AnsiColorEnum;
-use ratatui::crossterm::event::{
-    Event as CrosstermEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind,
-};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use ratatui::{
     Frame,
@@ -12,14 +10,14 @@ use ratatui::{
     text::{Line, Span, Text},
     widgets::{Clear, Widget},
 };
-use tokio::sync::mpsc::{Receiver, UnboundedSender};
+use tokio::sync::mpsc::Receiver;
 use vtcode_commons::diff_theme::DiffPalette;
 
 use super::{
     style::{measure_text_width, ratatui_color_from_ansi, ratatui_style_from_inline},
     types::{
-        ActivityState, InlineCommand, InlineEvent, InlineHeaderContext, InlineListSelection, InlineMessageKind,
-        InlineTextStyle, InlineTheme, OverlayRequest,
+        ActivityState, InlineCommand, InlineEvent, InlineHeaderContext, InlineMessageKind, InlineTextStyle,
+        InlineTheme, OverlayRequest,
     },
 };
 use crate::tui::config::constants::ui;
@@ -70,12 +68,9 @@ mod editing;
 
 pub mod action;
 pub mod config;
-mod driver;
-mod events;
 mod input_render;
 pub(crate) mod message_renderer;
 mod messages;
-pub(crate) mod mode_switch_guard;
 mod overlay_state;
 mod reflow;
 pub(crate) use reflow::blank_status_marker;
@@ -212,8 +207,8 @@ pub(crate) struct FullscreenSessionState {
 /// and clears drop it rather than shifting a 1.5s cosmetic.
 #[derive(Clone, Debug)]
 pub(crate) struct TranscriptFlash {
-    pub(crate) line_idx: usize,
-    pub(crate) expires_at: Instant,
+    line_idx: usize,
+    expires_at: Instant,
 }
 
 pub struct Session {
@@ -236,7 +231,7 @@ pub struct Session {
     pub(crate) appearance: AppearanceConfig,
     /// Follow live terminal light/dark reports (Contour `CSI ? 997` DSR) and
     /// switch themes automatically. Opt-in via `SetColorSchemeAuto`.
-    pub(crate) auto_color_scheme: bool,
+    auto_color_scheme: bool,
     /// Diff palette that the printed diffs in `lines` are painted in.
     painted_diff_palette: DiffPalette,
     header_context: InlineHeaderContext,
@@ -264,7 +259,7 @@ pub struct Session {
     pub(crate) program_status: super::program_status::ProgramStatus,
     pub(crate) program_resume: super::program_resume::ProgramResume,
     pub(crate) activity_state: ActivityState,
-    image_input_enabled: bool,
+
     cursor_visible: bool,
     /// Whether the terminal view may currently be observable.
     ///
@@ -281,12 +276,12 @@ pub struct Session {
     pub(crate) evicted_message_count: usize,
     /// Number of new transcript lines that arrived while the user was scrolled
     /// away from the live bottom edge.
-    pub(crate) pending_new_messages: usize,
+    pending_new_messages: usize,
     /// Most recent transcript line index that was created or revised.
     /// Backs the minimal Jump-to-last-change navigation (`Ctrl+End`).
-    pub(crate) last_change_line_idx: Option<usize>,
+    last_change_line_idx: Option<usize>,
     /// Transient tint on the jump-landing message; expires via `handle_tick`.
-    pub(crate) transcript_flash: Option<TranscriptFlash>,
+    transcript_flash: Option<TranscriptFlash>,
     should_exit: bool,
     /// Timestamp of the last Ctrl+C press for double-press exit detection.
     pub(crate) last_interrupt_press: Option<Instant>,
@@ -333,17 +328,14 @@ pub struct Session {
     pub(crate) local_agents: Vec<LocalAgentEntry>,
     pub(crate) active_plan: Option<ActivePlanEntry>,
     local_agents_drawer_visible: bool,
-    subprocess_entries: Vec<String>,
-    subagent_preview: Option<String>,
+
     goal_tracker: Option<GoalTrackerRow>,
     task_tracker: Option<TaskTrackerRow>,
     /// Row for subagents and background commands; the app layer builds it.
     agents_stack_row: Option<StackRow>,
     painted_stack: PaintedStack,
     active_overlay: Option<ActiveOverlay>,
-    overlay_queue: VecDeque<OverlayRequest>,
-    last_overlay_list_selection: Option<InlineListSelection>,
-    last_overlay_list_was_last: bool,
+    overlay_queue: VecDeque<super::types::ModalOverlayRequest>,
     line_revision_counter: u64,
     pub(crate) transcript_presentation_revision: u64,
     /// Track the first line that needs reflow/update to avoid O(N) scans
@@ -369,11 +361,11 @@ pub struct Session {
     /// the drawer; it never feeds the turn-busy guards.
     pub(crate) background_activity_count: usize,
     /// Published by the runloop; see `InlineCommand::SetTurnActive`.
-    pub(crate) turn_active: bool,
+    turn_active: bool,
     /// Live delegated agents, a subset of `background_activity_count`.
-    pub(crate) awaited_agent_count: usize,
+    awaited_agent_count: usize,
     /// Retained finished background rows (completed/failed/stopped/exited).
-    pub(crate) background_finished_count: usize,
+    background_finished_count: usize,
     /// Absolute hit rects for clickable background-indicator spans on the
     /// input status line (activity text and the `{key} background` hint only).
     /// Clickable hints painted by the current frame.
@@ -385,7 +377,7 @@ pub struct Session {
     // --- Mouse Text Selection ---
     pub(crate) mouse_selection: MouseSelectionState,
     pub(crate) mouse_drag_target: MouseDragTarget,
-    pub(crate) drag_auto_scroll: Option<DragAutoScroll>,
+    drag_auto_scroll: Option<DragAutoScroll>,
     pub(crate) fullscreen: FullscreenSessionState,
 
     // --- Performance Caching ---
@@ -393,7 +385,7 @@ pub struct Session {
     header_block_title_cache: Option<Line<'static>>,
     header_height_cache: hashbrown::HashMap<u16, u16>,
     pub(crate) queued_inputs_preview_cache: Option<Vec<String>>,
-    subprocess_entries_preview_cache: Option<Vec<String>>,
+
     /// Fingerprint of the last `build_input_render` inputs (width, height,
     /// content_hash, cursor, compact, suggested) plus the built result.
     input_render_cache: Option<(u16, u16, u64, usize, bool, bool, input::InputRender)>,

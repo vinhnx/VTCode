@@ -78,6 +78,7 @@ impl Session {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn prepare_frame_layout(
         &mut self,
         frame: &mut Frame<'_>,

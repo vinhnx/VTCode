@@ -38,18 +38,16 @@ impl MiMoAuthMethod {
     #[must_use]
     pub fn env_key(&self) -> &'static str {
         match self {
-            Self::PayAsYouGo => MIMO_API_KEY,
             Self::TokenPlan => env_vars::MIMO_TOKEN_PLAN_KEY,
-            Self::Unknown => MIMO_API_KEY,
+            Self::PayAsYouGo | Self::Unknown => MIMO_API_KEY,
         }
     }
 
     #[must_use]
     pub fn api_base(&self) -> &'static str {
         match self {
-            Self::PayAsYouGo => urls::MIMO_API_BASE,
             Self::TokenPlan => urls::MIMO_TOKEN_PLAN_API_BASE,
-            Self::Unknown => urls::MIMO_API_BASE,
+            Self::PayAsYouGo | Self::Unknown => urls::MIMO_API_BASE,
         }
     }
 }

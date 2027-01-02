@@ -83,7 +83,7 @@ impl SnapshotManager {
     /// reading checkpoint JSON bodies. Safe to call on the per-turn hot path
     /// (`native::begin_prompt`); age-based expiry stays in
     /// [`Self::cleanup_old_snapshots`], which needs each file's `created_at`.
-    pub async fn prune_snapshot_budget(&self) -> Result<()> {
+    pub(crate) async fn prune_snapshot_budget(&self) -> Result<()> {
         if !self.enabled {
             return Ok(());
         }
@@ -124,7 +124,7 @@ impl SnapshotManager {
 
     /// Full retention: age-expire checkpoints past `max_age_days`, then apply
     /// the count budget. Age scan reads each candidate's `created_at`, so prefer
-    /// [`Self::prune_snapshot_budget`] on hot paths.
+    /// `Self::prune_snapshot_budget` on hot paths.
     pub async fn cleanup_old_snapshots(&self) -> Result<()> {
         if !self.enabled {
             return Ok(());

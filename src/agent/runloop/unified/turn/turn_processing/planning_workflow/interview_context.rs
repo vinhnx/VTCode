@@ -30,6 +30,6 @@ pub(super) fn line_has_open_decision_marker(line: &str) -> bool {
     )
 }
 
-pub(super) fn contains_any(text: &str, needles: &[&str]) -> bool {
+fn contains_any(text: &str, needles: &[&str]) -> bool {
     needles.iter().any(|needle| text.contains(needle))
 }

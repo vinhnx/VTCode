@@ -3,7 +3,6 @@ use crate::agent::runloop::mcp_events;
 use crate::agent::runloop::unified::async_mcp_manager::AsyncMcpManager;
 use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::state::CtrlCState;
-use crate::agent::runloop::unified::tool_call_safety::ToolCallSafetyValidator;
 use crate::agent::runloop::unified::tool_catalog::ToolCatalogState;
 use crate::agent::runloop::welcome::SessionBootstrap;
 use hashbrown::HashMap;
@@ -12,12 +11,12 @@ use std::sync::atomic::AtomicU64;
 use tokio::sync::{Notify, RwLock};
 use vtcode_core::acp::ToolPermissionCache;
 use vtcode_core::config::PermissionsConfig;
-use vtcode_core::core::decision_tracker::DecisionTracker;
 use vtcode_core::core::trajectory::TrajectoryLogger;
 use vtcode_core::hooks::{LifecycleHookEngine, SessionEndReason};
 use vtcode_core::llm::provider as uni;
 use vtcode_core::primary_agent::ActivePrimaryAgentState;
 use vtcode_core::tools::ApprovalRecorder;
+use vtcode_core::tools::SafetyGateway;
 use vtcode_core::tools::{ToolRegistry, ToolResultCache};
 use vtcode_core::utils::session_archive::SessionArchive;
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
@@ -33,18 +32,14 @@ pub(crate) struct ToolExecutionContext {
     pub tool_permission_cache: Arc<RwLock<ToolPermissionCache>>,
     pub permissions_state: Arc<RwLock<PermissionsConfig>>,
     pub approval_recorder: Arc<ApprovalRecorder>,
-    pub safety_validator: Arc<ToolCallSafetyValidator>,
+    pub safety_validator: Arc<SafetyGateway>,
     pub circuit_breaker: Arc<vtcode_core::tools::circuit_breaker::CircuitBreaker>,
     pub tool_health_tracker: Arc<vtcode_core::tools::health::ToolHealthTracker>,
-    pub rate_limiter: Arc<vtcode_core::tools::adaptive_rate_limiter::AdaptiveRateLimiter>,
-    pub validation_cache: Arc<vtcode_core::tools::validation_cache::ValidationCache>,
-    pub autonomous_executor: Arc<vtcode_core::tools::autonomous_executor::AutonomousExecutor>,
+    pub rate_limiter: Arc<vtcode_core::tools::rate_limiter::RateLimiter>,
 }
 
 pub(crate) struct SessionMetadataContext {
-    pub decision_ledger: Arc<RwLock<DecisionTracker>>,
     pub trajectory: TrajectoryLogger,
-    pub telemetry: Arc<vtcode_core::core::telemetry::TelemetryManager>,
     pub error_recovery: Arc<RwLock<vtcode_core::core::agent::error_recovery::ErrorRecoveryState>>,
 }
 

@@ -6,7 +6,7 @@ use crate::providers::common::{
     assistant_interleaved_history_text, collect_history_system_directives, merge_system_prompt_with_history_directives,
     normalize_reasoning_detail_objects, serialize_message_content_openai_for_role,
 };
-use crate::rig_adapter::RigProviderCapabilities;
+use crate::rig_adapter::reasoning_parameters;
 use vtcode_config::models::Provider;
 
 use super::OpenRouterProvider;
@@ -32,8 +32,7 @@ impl OpenRouterProvider {
         for msg in request.messages.iter().filter(|msg| msg.role != MessageRole::System) {
             let role = msg.role.as_openai_str();
             let content_value = assistant_interleaved_history_text(msg, resolved_model)
-                .map(Value::String)
-                .unwrap_or_else(|| serialize_message_content_openai_for_role(&msg.role, &msg.content));
+                .map_or_else(|| serialize_message_content_openai_for_role(&msg.role, &msg.content), Value::String);
 
             let mut message = json!({
                 "role": role,
@@ -75,17 +74,14 @@ impl OpenRouterProvider {
             }
 
             if msg.role == MessageRole::Tool {
-                match &msg.tool_call_id {
-                    Some(tool_call_id) => {
-                        message["tool_call_id"] = Value::String(tool_call_id.clone());
-                    }
-                    None => {
-                        let formatted_error = error_display::format_llm_error(
-                            "OpenRouter",
-                            "Tool response message missing required tool_call_id",
-                        );
-                        return Err(LLMError::InvalidRequest { message: formatted_error, metadata: None });
-                    }
+                if let Some(tool_call_id) = &msg.tool_call_id {
+                    message["tool_call_id"] = Value::String(tool_call_id.clone());
+                } else {
+                    let formatted_error = error_display::format_llm_error(
+                        "OpenRouter",
+                        "Tool response message missing required tool_call_id",
+                    );
+                    return Err(LLMError::InvalidRequest { message: formatted_error, metadata: None });
                 }
             }
 
@@ -142,9 +138,7 @@ impl OpenRouterProvider {
 
         if let Some(effort) = request.reasoning_effort {
             let supported = self.supported_reasoning_efforts(resolved_model);
-            if let Some(payload) = RigProviderCapabilities::new(Provider::OpenRouter, resolved_model)
-                .reasoning_parameters_for_supported_efforts(effort, supported)?
-            {
+            if let Some(payload) = reasoning_parameters(Provider::OpenRouter, resolved_model, effort, supported)? {
                 provider_request["reasoning"] = payload;
             }
         }
@@ -171,7 +165,7 @@ mod tests {
     #[test]
     fn normalize_reasoning_detail_for_minimax_decodes_stringified_object() {
         let parsed = normalize_reasoning_detail_object(&json!(r#"{"type":"reasoning.text","id":"r1","text":"trace"}"#));
-        assert!(parsed.as_ref().is_some_and(|value| value.is_object()));
+        assert!(parsed.as_ref().is_some_and(serde_json::Value::is_object));
         assert_eq!(parsed.expect("parsed")["type"], json!("reasoning.text"));
     }
 

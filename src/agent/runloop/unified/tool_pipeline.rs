@@ -19,7 +19,7 @@ pub(super) struct CancellationTokens {
 }
 
 impl CancellationTokens {
-    pub(super) fn new(state: &Arc<CtrlCState>, notify: &Arc<Notify>) -> Self {
+    fn new(state: &Arc<CtrlCState>, notify: &Arc<Notify>) -> Self {
         Self {
             state: Arc::clone(state),
             notify: Arc::clone(notify),
@@ -80,8 +80,7 @@ pub(crate) fn streams_pty_output(tool_name: &str, args: &Value) -> bool {
 /// rendering so the two cannot drift as legacy session aliases evolve. `UNIFIED_EXEC`
 /// is excluded here because follow-up detection needs the call's `action`, which
 /// [`is_exec_session_call`] layers on top of this set.
-pub(crate) const EXEC_SESSION_FOLLOWUP_TOOLS: &[&str] =
-    &[tools::WRITE_STDIN, tools::SEND_PTY_INPUT, tools::READ_PTY_SESSION];
+const EXEC_SESSION_FOLLOWUP_TOOLS: &[&str] = &[tools::WRITE_STDIN, tools::SEND_PTY_INPUT, tools::READ_PTY_SESSION];
 
 /// Whether a tool name addresses an already-running exec session rather than
 /// launching one.

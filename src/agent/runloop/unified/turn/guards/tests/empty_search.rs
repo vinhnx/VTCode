@@ -4,7 +4,7 @@ use super::*;
 async fn planning_empty_search_pipelines_schedule_bounded_synthesis() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut tracker = LoopTracker::new();
     let empty = ToolPipelineOutcome::from_status(ToolExecutionStatus::Success {
         output: json!({"exit_code": 0, "output": "", "total_output_bytes": 0}),
@@ -38,7 +38,7 @@ async fn planning_listing_triplet_stays_below_early_recovery() {
     // exploration and must not trip the generic fast-path. The fifth does.
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut tracker = LoopTracker::new();
     let success = ToolPipelineOutcome::from_status(ToolExecutionStatus::Success {
         output: json!({"stdout": "src\nsrc-tauri"}),
@@ -84,7 +84,7 @@ async fn planning_listing_triplet_stays_below_early_recovery() {
 #[tokio::test]
 async fn pending_verification_preserves_navigation_loop_recovery() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut tracker = LoopTracker::new();
     tracker.mark_verification_pending();
     tracker.consecutive_navigations = NAVIGATION_LOOP_THRESHOLD;

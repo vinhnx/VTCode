@@ -60,8 +60,7 @@ because the compiler cannot check them:
 - Centralize each `unsafe` FFI passage (symbol lookup, pointer decode) into one small safe wrapper with a single
   `// SAFETY:` note, so the audit surface is one place rather than scattered call sites.
 
-`crates/codegen/vtcode-skills/src/native_plugin.rs` (`NativePlugin`, `get_plugin_symbol`) and
-`crates/codegen/vtcode-bash-runner/src/process.rs` (`ProcessHandle`, `PtyHandles`) are the reference implementations of
+`crates/codegen/vtcode-bash-runner/src/process.rs` (`ProcessHandle`, `PtyHandles`) is the reference implementation of
 these rules.
 
 ## Background Task Lifecycle

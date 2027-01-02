@@ -1,5 +1,4 @@
 use serde_json::json;
-use vtcode_commons::formatting::wrap_text_words;
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_tui_runtime::utils::ansi::AnsiRenderer;
 use vtcode_ui::tui::app::{InlineCommand, InlineHandle};
@@ -256,15 +255,6 @@ fn run_summary_placeholder_detection_catches_generic_labels() {
     assert!(run_summary_is_placeholder("Ran command"));
     assert!(run_summary_is_placeholder("Ran bash"));
     assert!(!run_summary_is_placeholder("Ran cargo check -p vtcode"));
-}
-
-#[test]
-fn wrap_text_words_wraps_long_command_summary() {
-    let text = "cargo test -p vtcode run_command_preview_ build_tool_summary_formats_run_command_as_ran";
-    let wrapped = wrap_text_words(text, 62, 58);
-    assert_eq!(wrapped.len(), 2);
-    assert_eq!(wrapped[0], "cargo test -p vtcode run_command_preview_");
-    assert_eq!(wrapped[1], "build_tool_summary_formats_run_command_as_ran");
 }
 
 #[test]

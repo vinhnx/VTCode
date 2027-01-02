@@ -210,7 +210,7 @@ impl ActivityGroupSummary {
 }
 
 /// Structured payload for a file-change activity row.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub(in crate::desktop) struct DiffCard {
     pub files: Vec<DiffFile>,
     pub additions: Option<u64>,

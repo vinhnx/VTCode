@@ -1,12 +1,11 @@
 //! Output spooler accessors for ToolRegistry.
 
-use crate::tools::output_spooler::ToolOutputSpooler;
-
 use super::ToolRegistry;
 
 impl ToolRegistry {
     /// Get the output spooler for external access.
-    pub fn output_spooler(&self) -> &ToolOutputSpooler {
+    #[cfg(test)]
+    pub(crate) fn output_spooler(&self) -> &crate::tools::output_spooler::ToolOutputSpooler {
         &self.output_spooler
     }
 

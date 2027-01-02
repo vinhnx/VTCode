@@ -112,17 +112,6 @@ pub enum SubagentMcpServer {
 }
 
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentSpecFieldClass {
-    Shared,
-    PrimaryMetadata,
-    PrimaryRuntime,
-    SubagentOnly,
-    Availability,
-}
-
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct SubagentSpec {
     pub name: String,

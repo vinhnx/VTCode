@@ -19,11 +19,6 @@ impl Default for SkillMentionDetectionOptions {
     }
 }
 
-/// Detect skill mentions using default routing options.
-pub fn detect_skill_mentions(user_input: &str, available_skills: &[SkillManifest]) -> Vec<String> {
-    detect_skill_mentions_with_options(user_input, available_skills, &SkillMentionDetectionOptions::default())
-}
-
 /// Detect skill mentions using explicit routing options.
 ///
 /// Routing policy:

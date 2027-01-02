@@ -4,7 +4,6 @@ use super::*;
 fn wizard_tabbed_list_allows_tab_switching_without_completion() {
     let steps = vec![
         WizardStep {
-            multi_select: false,
             title: "Tab A".to_owned(),
             question: "Pick A".to_owned(),
             items: vec![InlineListItem {
@@ -16,16 +15,9 @@ fn wizard_tabbed_list_allows_tab_switching_without_completion() {
                 }),
                 ..base_item("A1")
             }],
-            completed: false,
-            answer: None,
-            allow_freeform: false,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+            ..WizardStep::default()
         },
         WizardStep {
-            multi_select: false,
             title: "Tab B".to_owned(),
             question: "Pick B".to_owned(),
             items: vec![InlineListItem {
@@ -37,13 +29,7 @@ fn wizard_tabbed_list_allows_tab_switching_without_completion() {
                 }),
                 ..base_item("B1")
             }],
-            completed: false,
-            answer: None,
-            allow_freeform: false,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+            ..WizardStep::default()
         },
     ];
 
@@ -62,7 +48,6 @@ fn wizard_tabbed_list_allows_tab_switching_without_completion() {
 #[test]
 fn wizard_tabbed_list_enter_submits_single_selection() {
     let steps = vec![WizardStep {
-        multi_select: false,
         title: "Tab".to_owned(),
         question: "Pick".to_owned(),
         items: vec![InlineListItem {
@@ -74,13 +59,7 @@ fn wizard_tabbed_list_enter_submits_single_selection() {
             }),
             ..base_item("Choice")
         }],
-        completed: false,
-        answer: None,
-        allow_freeform: false,
-        freeform_label: None,
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
+        ..WizardStep::default()
     }];
 
     let mut wizard = WizardModalState::new("Pick".to_owned(), steps, 0, None, WizardModalMode::TabbedList);
@@ -88,7 +67,7 @@ fn wizard_tabbed_list_enter_submits_single_selection() {
     let result = wizard.handle_key_event(&make_key(KeyCode::Enter), ModalKeyModifiers::default());
 
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => {
             assert_eq!(selections.len(), 1);
@@ -100,7 +79,6 @@ fn wizard_tabbed_list_enter_submits_single_selection() {
 #[test]
 fn wizard_tabbed_list_mouse_click_submits_on_first_click() {
     let steps = vec![WizardStep {
-        multi_select: false,
         title: "Tab".to_owned(),
         question: "Pick".to_owned(),
         items: vec![
@@ -123,20 +101,14 @@ fn wizard_tabbed_list_mouse_click_submits_on_first_click() {
                 ..base_item("Choice B")
             },
         ],
-        completed: false,
-        answer: None,
-        allow_freeform: false,
-        freeform_label: None,
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
+        ..WizardStep::default()
     }];
 
     let mut wizard = WizardModalState::new("Pick".to_owned(), steps, 0, None, WizardModalMode::TabbedList);
 
     let result = wizard.handle_mouse_click(1);
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => {
             assert_eq!(selections.len(), 1);
@@ -153,7 +125,6 @@ fn wizard_tabbed_list_mouse_click_submits_on_first_click() {
 #[test]
 fn wizard_tabbed_list_mouse_click_activates_custom_note_editor() {
     let steps = vec![WizardStep {
-        multi_select: false,
         title: "Tab".to_owned(),
         question: "Pick".to_owned(),
         items: vec![
@@ -176,13 +147,13 @@ fn wizard_tabbed_list_mouse_click_activates_custom_note_editor() {
                 ..base_item("Other")
             },
         ],
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some("Other".to_owned()),
-        freeform_placeholder: Some("Type your response...".to_owned()),
-        mask_input: false,
-        freeform_default: None,
+
+        freeform: Some(Freeform {
+            label: Some("Other".to_owned()),
+            placeholder: Some("Type your response...".to_owned()),
+            ..Freeform::default()
+        }),
+        ..WizardStep::default()
     }];
 
     let mut wizard = WizardModalState::new("Pick".to_owned(), steps, 0, None, WizardModalMode::TabbedList);
@@ -196,7 +167,6 @@ fn wizard_tabbed_list_mouse_click_activates_custom_note_editor() {
 fn wizard_multistep_ctrl_n_advances_without_completion() {
     let steps = vec![
         WizardStep {
-            multi_select: false,
             title: "Q1".to_owned(),
             question: "Pick".to_owned(),
             items: vec![InlineListItem {
@@ -208,16 +178,9 @@ fn wizard_multistep_ctrl_n_advances_without_completion() {
                 }),
                 ..base_item("Choice")
             }],
-            completed: false,
-            answer: None,
-            allow_freeform: false,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+            ..WizardStep::default()
         },
         WizardStep {
-            multi_select: false,
             title: "Q2".to_owned(),
             question: "Pick".to_owned(),
             items: vec![InlineListItem {
@@ -229,13 +192,7 @@ fn wizard_multistep_ctrl_n_advances_without_completion() {
                 }),
                 ..base_item("Choice")
             }],
-            completed: false,
-            answer: None,
-            allow_freeform: false,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+            ..WizardStep::default()
         },
     ];
 
@@ -243,7 +200,7 @@ fn wizard_multistep_ctrl_n_advances_without_completion() {
 
     let result = wizard.handle_key_event(
         &make_key_with_modifiers(KeyCode::Char('n'), KeyModifiers::CONTROL),
-        ModalKeyModifiers { control: true, alt: false, command: false },
+        ModalKeyModifiers { control: true, ..Default::default() },
     );
     assert!(matches!(result, ModalListKeyResult::Redraw));
     assert_eq!(wizard.current_step, 1);
@@ -252,7 +209,6 @@ fn wizard_multistep_ctrl_n_advances_without_completion() {
 #[test]
 fn wizard_inline_custom_note_sets_other_answer_and_submits_on_enter() {
     let steps = vec![WizardStep {
-        multi_select: false,
         title: "Q1".to_owned(),
         question: "Pick".to_owned(),
         items: vec![
@@ -275,13 +231,13 @@ fn wizard_inline_custom_note_sets_other_answer_and_submits_on_enter() {
                 ..base_item("Custom note")
             },
         ],
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some("Custom note".to_string()),
-        freeform_placeholder: Some("Type your response...".to_string()),
-        mask_input: false,
-        freeform_default: None,
+
+        freeform: Some(Freeform {
+            label: Some("Custom note".to_string()),
+            placeholder: Some("Type your response...".to_string()),
+            ..Freeform::default()
+        }),
+        ..WizardStep::default()
     }];
 
     let mut wizard = WizardModalState::new("Pick".to_owned(), steps, 0, None, WizardModalMode::MultiStep);
@@ -298,7 +254,7 @@ fn wizard_inline_custom_note_sets_other_answer_and_submits_on_enter() {
 
     let result = wizard.handle_key_event(&make_key(KeyCode::Enter), ModalKeyModifiers::default());
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => {
             assert_eq!(selections.len(), 1);
@@ -324,7 +280,7 @@ fn wizard_inline_custom_note_uses_default_on_empty_enter() {
 
     let result = wizard.handle_key_event(&make_key(KeyCode::Enter), ModalKeyModifiers::default());
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => {
             assert_eq!(selections.len(), 1);
@@ -350,7 +306,7 @@ fn wizard_inline_custom_note_accepts_empty_string_default_on_enter() {
 
     let result = wizard.handle_key_event(&make_key(KeyCode::Enter), ModalKeyModifiers::default());
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => {
             assert_eq!(selections.len(), 1);
@@ -394,7 +350,7 @@ fn wizard_inline_custom_note_typed_text_overrides_default() {
 
     let result = wizard.handle_key_event(&make_key(KeyCode::Enter), ModalKeyModifiers::default());
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => match &selections[0] {
             InlineListSelection::RequestUserInputAnswer { other, .. } => {
@@ -417,7 +373,7 @@ fn wizard_multistep_mouse_click_uses_default_submission_path() {
 
     let result = wizard.handle_mouse_click(0);
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => match &selections[0] {
             InlineListSelection::RequestUserInputAnswer { other, .. } => {
@@ -431,7 +387,6 @@ fn wizard_multistep_mouse_click_uses_default_submission_path() {
 #[test]
 fn wizard_multistep_numeric_select_submits() {
     let steps = vec![WizardStep {
-        multi_select: false,
         title: "Q1".to_owned(),
         question: "Pick".to_owned(),
         items: vec![
@@ -454,20 +409,14 @@ fn wizard_multistep_numeric_select_submits() {
                 ..base_item("Choice B")
             },
         ],
-        completed: false,
-        answer: None,
-        allow_freeform: false,
-        freeform_label: None,
-        freeform_placeholder: None,
-        mask_input: false,
-        freeform_default: None,
+        ..WizardStep::default()
     }];
 
     let mut wizard = WizardModalState::new("Pick".to_owned(), steps, 0, None, WizardModalMode::MultiStep);
 
     let result = wizard.handle_key_event(&make_key(KeyCode::Char('2')), ModalKeyModifiers::default());
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => {
             assert_eq!(selections.len(), 1);
@@ -504,13 +453,9 @@ fn wizard_multi_select_keeps_focus_independent_and_returns_checked_options_with_
             title: "Features".into(),
             question: "Choose features?".into(),
             items,
-            completed: false,
-            answer: None,
-            allow_freeform: true,
-            freeform_label: None,
-            freeform_placeholder: None,
-            mask_input: false,
-            freeform_default: None,
+
+            freeform: Some(Freeform::default()),
+            ..WizardStep::default()
         }],
         0,
         None,
@@ -529,14 +474,14 @@ fn wizard_multi_select_keeps_focus_independent_and_returns_checked_options_with_
     wizard.steps[0].notes = "Also Delta".into();
     let mut submitted = wizard.clone();
     assert!(matches!(submitted.handle_key_event(&KeyEvent::from(KeyCode::Enter), modifiers),
-    ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(answers))))
+    ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(answers))))
     if answers == vec![InlineListSelection::RequestUserInputAnswer {
         question_id: "features".into(), selected: vec!["Alpha".into(), "Gamma".into()], other: Some("Also Delta".into()),
     }]));
     wizard.handle_key_event(&KeyEvent::from(KeyCode::Down), modifiers);
     wizard.handle_key_event(&KeyEvent::from(KeyCode::Char(' ')), modifiers);
     assert!(matches!(wizard.handle_key_event(&KeyEvent::from(KeyCode::Enter), modifiers),
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(answers))))
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(answers))))
         if matches!(answers.first(), Some(InlineListSelection::RequestUserInputAnswer { selected, .. }) if selected == &["Alpha"])));
 }
 
@@ -553,7 +498,7 @@ fn wizard_multi_select_custom_note_click_opens_editor_without_toggling_choices()
     assert!(wizard.steps[0].checked_indices.is_empty());
     wizard.handle_key_event(&make_key(KeyCode::Char('Z')), ModalKeyModifiers::default());
     assert!(matches!(wizard.handle_key_event(&make_key(KeyCode::Enter), ModalKeyModifiers::default()),
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(answers))))
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(answers))))
         if matches!(answers.first(), Some(InlineListSelection::RequestUserInputAnswer { selected, other, .. }) if selected.is_empty() && other.as_deref() == Some("Z"))));
 }
 
@@ -574,13 +519,13 @@ fn freeform_answer_step(labels: &[&str], multi_select: bool) -> WizardStep {
                 ..base_item(label)
             })
             .collect(),
-        completed: false,
-        answer: None,
-        allow_freeform: true,
-        freeform_label: Some("Custom note".to_owned()),
-        freeform_placeholder: Some("Type your response...".to_owned()),
-        mask_input: false,
-        freeform_default: None,
+
+        freeform: Some(Freeform {
+            label: Some("Custom note".to_owned()),
+            placeholder: Some("Type your response...".to_owned()),
+            ..Freeform::default()
+        }),
+        ..WizardStep::default()
     }
 }
 
@@ -603,7 +548,7 @@ fn wizard_freeform_typing_starts_notes_and_submits_with_highlighted_answer() {
 
     let result = wizard.handle_key_event(&make_key(KeyCode::Enter), ModalKeyModifiers::default());
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => {
             assert_eq!(selections.len(), 1);
@@ -662,7 +607,7 @@ fn wizard_digits_submit_when_shortcuts_available_but_type_when_crowded() {
     );
     let result = wizard.handle_key_event(&make_key(KeyCode::Char('2')), ModalKeyModifiers::default());
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => match &selections[0] {
             InlineListSelection::RequestUserInputAnswer { selected, other, .. } => {
@@ -694,13 +639,13 @@ fn wizard_digits_submit_when_shortcuts_available_but_type_when_crowded() {
 #[test]
 fn wizard_typing_stays_unbound_without_freeform_or_note_support() {
     let mut strict_step = freeform_answer_step(&["Choice A", "Choice B"], false);
-    strict_step.allow_freeform = false;
+    strict_step.freeform = None;
     let mut strict = WizardModalState::new("Pick".to_owned(), vec![strict_step], 0, None, WizardModalMode::MultiStep);
     let result = strict.handle_key_event(&make_key(KeyCode::Char('x')), ModalKeyModifiers::default());
     assert!(matches!(result, ModalListKeyResult::NotHandled));
 
     let mut model_step = wizard_step_with_options(2);
-    model_step.allow_freeform = true;
+    model_step.freeform = Some(Freeform::default());
     for (index, item) in model_step.items.iter_mut().enumerate() {
         item.selection = Some(InlineListSelection::Model(index));
     }
@@ -715,11 +660,7 @@ fn wizard_search_consumes_typing_before_freeform_notes() {
         "Pick".to_owned(),
         vec![freeform_answer_step(&["Choice A", "Choice B"], false)],
         0,
-        Some(InlineListSearchConfig {
-            label: "Filter".to_owned(),
-            placeholder: None,
-            fuzzy: false,
-        }),
+        Some(InlineListSearchConfig { label: "Filter".to_owned(), ..Default::default() }),
         WizardModalMode::MultiStep,
     );
     let result = wizard.handle_key_event(&make_key(KeyCode::Char('x')), ModalKeyModifiers::default());
@@ -772,7 +713,7 @@ fn wizard_multistep_mouse_click_submits_non_selected_row_on_first_click() {
 
     let result = wizard.handle_mouse_click(2);
     match result {
-        ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(OverlaySubmission::Wizard(
+        ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(TransientSubmission::Wizard(
             selections,
         )))) => match &selections[0] {
             InlineListSelection::RequestUserInputAnswer { selected, .. } => {
@@ -840,7 +781,7 @@ fn wizard_instructions_hide_next_question_hint_for_single_step() {
     );
 
     let mut strict_step = freeform_answer_step(&["Choice A", "Choice B"], false);
-    strict_step.allow_freeform = false;
+    strict_step.freeform = None;
     let strict = WizardModalState::new("Pick".to_owned(), vec![strict_step], 0, None, WizardModalMode::MultiStep);
     assert_eq!(
         strict.instruction_lines(),

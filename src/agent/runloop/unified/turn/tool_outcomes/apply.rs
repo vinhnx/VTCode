@@ -1,16 +1,12 @@
 use anyhow::Result;
-use vtcode_core::core::agent::snapshots::SnapshotTurnContext;
-use vtcode_core::exec::events::HarnessEventKind;
 use vtcode_core::llm::provider as uni;
-use vtcode_core::types::CompactStr;
-use vtcode_core::utils::session_archive::SessionMessage;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
 use crate::agent::runloop::unified::display::reset_inline_input;
 use crate::agent::runloop::unified::turn::context::{TurnLoopResult, TurnOutcomeContext};
 use crate::agent::runloop::unified::turn::turn_loop::TurnLoopOutcome;
 
-pub(crate) async fn apply_turn_outcome(outcome: TurnLoopOutcome, ctx: TurnOutcomeContext<'_>) -> Result<()> {
+pub(crate) fn apply_turn_outcome(outcome: TurnLoopOutcome, ctx: TurnOutcomeContext<'_>) -> Result<()> {
     match outcome.result {
         TurnLoopResult::Cancelled => {
             if ctx.ctrl_c_state.is_exit_requested() {
@@ -57,52 +53,6 @@ pub(crate) async fn apply_turn_outcome(outcome: TurnLoopOutcome, ctx: TurnOutcom
             // Planning mode can remain selected while waiting for a new
             // request, but its completed turn must stop advertising live work.
             ctx.handle.set_activity_state(vtcode_commons::ui_protocol::ActivityState::Idle);
-            if let Some(manager) = ctx.checkpoint_manager {
-                let conversation_snapshot: Vec<SessionMessage> =
-                    ctx.conversation_history.iter().map(SessionMessage::from).collect();
-                let turn_number = *ctx.next_checkpoint_turn;
-                let mut turn_diagnostics = outcome.turn_diagnostics.clone();
-                turn_diagnostics.elapsed_ms = ctx.turn_elapsed.as_millis().min(u128::from(u64::MAX)) as u64;
-                let turn_context = SnapshotTurnContext {
-                    session_id: Some(CompactStr::from(ctx.session_id)),
-                    runtime_turn_id: ctx.runtime_turn_id.map(CompactStr::from),
-                    session_turn_number: Some(turn_number),
-                    turn_diagnostics: Some(turn_diagnostics),
-                    touched_files: outcome
-                        .turn_touched_files
-                        .iter()
-                        .map(|path| path.display().to_string())
-                        .collect(),
-                };
-                match manager
-                    .create_snapshot(
-                        turn_number,
-                        ctx.completed_turn_prompt.unwrap_or_default(),
-                        &conversation_snapshot,
-                        &outcome.turn_modified_files,
-                        ctx.completed_turn_prompt,
-                        ctx.completed_turn_prompt_message_index,
-                        Some(turn_context),
-                    )
-                    .await
-                {
-                    Ok(Some(meta)) => {
-                        *ctx.next_checkpoint_turn = meta.turn_number.saturating_add(1);
-                        if let Some(emitter) = ctx.harness_emitter {
-                            let _ =
-                                emitter.emit(crate::agent::runloop::unified::inline_events::harness::harness_event(
-                                    HarnessEventKind::SnapshotCreated,
-                                    Some(format!("Turn {turn_number} snapshot saved")),
-                                    None,
-                                    None,
-                                    None,
-                                ));
-                        }
-                    }
-                    Ok(None) => {}
-                    Err(err) => tracing::warn!("Failed to create checkpoint for turn {}: {}", turn_number, err),
-                }
-            }
             if ctx.show_turn_timer {
                 ctx.renderer.line(
                     MessageStyle::Info,
@@ -116,7 +66,6 @@ pub(crate) async fn apply_turn_outcome(outcome: TurnLoopOutcome, ctx: TurnOutcom
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -147,49 +96,28 @@ mod tests {
         lines
     }
 
-    #[tokio::test]
-    async fn blocked_turn_resets_interactive_input_without_ending_session() {
+    #[test]
+    fn blocked_turn_resets_interactive_input_without_ending_session() {
         let (handle, mut renderer, mut receiver) = renderer_with_channel();
         let ctrl_c_state = Arc::new(CtrlCState::new());
         let default_placeholder = None;
         let mut session_end_reason = vtcode_core::hooks::SessionEndReason::Completed;
-        let mut next_checkpoint_turn = 1usize;
         let mut conversation_history = Vec::new();
-        let outcome = TurnLoopOutcome {
-            result: TurnLoopResult::Blocked { reason: Some("blocked for test".to_owned()) },
-            turn_modified_files: BTreeSet::new(),
-            turn_touched_files: BTreeSet::new(),
-            turn_diagnostics: Default::default(),
-            pending_primary_agent: None,
-            pending_plan_execution_target: None,
-            plan_approved_execution_pending: false,
-            final_response_was_fallback: false,
-            final_model_response: None,
-            capped_model_response: None,
-            refused: false,
-        };
+        let outcome = TurnLoopOutcome::new(TurnLoopResult::Blocked { reason: Some("blocked for test".to_owned()) });
 
         apply_turn_outcome(
             outcome,
             TurnOutcomeContext {
                 conversation_history: &mut conversation_history,
-                completed_turn_prompt: None,
-                completed_turn_prompt_message_index: None,
                 renderer: &mut renderer,
                 handle: &handle,
                 ctrl_c_state: &ctrl_c_state,
                 default_placeholder: &default_placeholder,
-                checkpoint_manager: None,
-                next_checkpoint_turn: &mut next_checkpoint_turn,
                 session_end_reason: &mut session_end_reason,
                 turn_elapsed: Duration::from_secs(1),
                 show_turn_timer: true,
-                session_id: "session-test",
-                runtime_turn_id: None,
-                harness_emitter: None,
             },
         )
-        .await
         .expect("apply blocked outcome");
 
         assert!(matches!(session_end_reason, vtcode_core::hooks::SessionEndReason::Completed));
@@ -206,51 +134,30 @@ mod tests {
         assert!(saw_default_placeholder);
     }
 
-    #[tokio::test]
-    async fn completed_planning_turn_clears_activity_and_emits_worked_for_divider() {
+    #[test]
+    fn completed_planning_turn_clears_activity_and_emits_worked_for_divider() {
         let (handle, mut renderer, mut receiver) = renderer_with_channel();
         handle.set_activity_state(vtcode_commons::ui_protocol::ActivityState::Planning);
         let ctrl_c_state = Arc::new(CtrlCState::new());
         let default_placeholder = None;
         let mut session_end_reason = vtcode_core::hooks::SessionEndReason::Completed;
-        let mut next_checkpoint_turn = 1usize;
         let mut conversation_history = Vec::new();
-        let outcome = TurnLoopOutcome {
-            result: TurnLoopResult::Completed { plan_approved_execution_pending: false },
-            turn_modified_files: BTreeSet::new(),
-            turn_touched_files: BTreeSet::new(),
-            turn_diagnostics: Default::default(),
-            pending_primary_agent: None,
-            pending_plan_execution_target: None,
-            plan_approved_execution_pending: false,
-            final_response_was_fallback: false,
-            final_model_response: None,
-            capped_model_response: None,
-            refused: false,
-        };
+        let outcome = TurnLoopOutcome::new(TurnLoopResult::Completed { plan_approved_execution_pending: false });
         conversation_history.push(uni::Message::assistant("done".to_string()));
 
         apply_turn_outcome(
             outcome,
             TurnOutcomeContext {
                 conversation_history: &mut conversation_history,
-                completed_turn_prompt: None,
-                completed_turn_prompt_message_index: None,
                 renderer: &mut renderer,
                 handle: &handle,
                 ctrl_c_state: &ctrl_c_state,
                 default_placeholder: &default_placeholder,
-                checkpoint_manager: None,
-                next_checkpoint_turn: &mut next_checkpoint_turn,
                 session_end_reason: &mut session_end_reason,
                 turn_elapsed: Duration::from_secs(90),
                 show_turn_timer: true,
-                session_id: "session-test",
-                runtime_turn_id: None,
-                harness_emitter: None,
             },
         )
-        .await
         .expect("apply completed outcome");
 
         let mut activities = Vec::new();
@@ -274,51 +181,30 @@ mod tests {
         assert!(lines.iter().any(|line| line == "Worked for 1m 30s"));
     }
 
-    #[tokio::test]
-    async fn cancelled_turn_does_not_emit_worked_for_divider() {
+    #[test]
+    fn cancelled_turn_does_not_emit_worked_for_divider() {
         let (handle, mut renderer, mut receiver) = renderer_with_channel();
         let ctrl_c_state = Arc::new(CtrlCState::new());
         assert!(matches!(ctrl_c_state.register_signal(), crate::agent::runloop::unified::state::CtrlCSignal::Cancel));
         let default_placeholder = None;
         let mut session_end_reason = vtcode_core::hooks::SessionEndReason::Completed;
-        let mut next_checkpoint_turn = 1usize;
         let mut conversation_history = Vec::new();
-        let outcome = TurnLoopOutcome {
-            result: TurnLoopResult::Cancelled,
-            turn_modified_files: BTreeSet::new(),
-            turn_touched_files: BTreeSet::new(),
-            turn_diagnostics: Default::default(),
-            pending_primary_agent: None,
-            pending_plan_execution_target: None,
-            plan_approved_execution_pending: false,
-            final_response_was_fallback: false,
-            final_model_response: None,
-            capped_model_response: None,
-            refused: false,
-        };
+        let outcome = TurnLoopOutcome::new(TurnLoopResult::Cancelled);
         conversation_history.push(uni::Message::assistant("done".to_string()));
 
         apply_turn_outcome(
             outcome,
             TurnOutcomeContext {
                 conversation_history: &mut conversation_history,
-                completed_turn_prompt: None,
-                completed_turn_prompt_message_index: None,
                 renderer: &mut renderer,
                 handle: &handle,
                 ctrl_c_state: &ctrl_c_state,
                 default_placeholder: &default_placeholder,
-                checkpoint_manager: None,
-                next_checkpoint_turn: &mut next_checkpoint_turn,
                 session_end_reason: &mut session_end_reason,
                 turn_elapsed: Duration::from_secs(90),
                 show_turn_timer: true,
-                session_id: "session-test",
-                runtime_turn_id: None,
-                harness_emitter: None,
             },
         )
-        .await
         .expect("apply cancelled outcome");
 
         assert!(ctrl_c_state.is_cancel_handled());
@@ -328,50 +214,29 @@ mod tests {
         assert!(!lines.iter().any(|line| line.contains("Worked for")));
     }
 
-    #[tokio::test]
-    async fn completed_turn_skips_timer_when_disabled() {
+    #[test]
+    fn completed_turn_skips_timer_when_disabled() {
         let (handle, mut renderer, mut receiver) = renderer_with_channel();
         let ctrl_c_state = Arc::new(CtrlCState::new());
         let default_placeholder = None;
         let mut session_end_reason = vtcode_core::hooks::SessionEndReason::Completed;
-        let mut next_checkpoint_turn = 1usize;
         let mut conversation_history = Vec::new();
-        let outcome = TurnLoopOutcome {
-            result: TurnLoopResult::Completed { plan_approved_execution_pending: false },
-            turn_modified_files: BTreeSet::new(),
-            turn_touched_files: BTreeSet::new(),
-            turn_diagnostics: Default::default(),
-            pending_primary_agent: None,
-            pending_plan_execution_target: None,
-            plan_approved_execution_pending: false,
-            final_response_was_fallback: false,
-            final_model_response: None,
-            capped_model_response: None,
-            refused: false,
-        };
+        let outcome = TurnLoopOutcome::new(TurnLoopResult::Completed { plan_approved_execution_pending: false });
         conversation_history.push(uni::Message::assistant("done".to_string()));
 
         apply_turn_outcome(
             outcome,
             TurnOutcomeContext {
                 conversation_history: &mut conversation_history,
-                completed_turn_prompt: None,
-                completed_turn_prompt_message_index: None,
                 renderer: &mut renderer,
                 handle: &handle,
                 ctrl_c_state: &ctrl_c_state,
                 default_placeholder: &default_placeholder,
-                checkpoint_manager: None,
-                next_checkpoint_turn: &mut next_checkpoint_turn,
                 session_end_reason: &mut session_end_reason,
                 turn_elapsed: Duration::from_secs(90),
                 show_turn_timer: false,
-                session_id: "session-test",
-                runtime_turn_id: None,
-                harness_emitter: None,
             },
         )
-        .await
         .expect("apply completed outcome with timer disabled");
 
         let lines = drain_appended_lines(&mut receiver);

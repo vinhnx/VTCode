@@ -13,7 +13,7 @@ pub(super) async fn enrich_session_bootstrap(
     resume: Option<&ResumeSession>,
     session_primary_agent_override: Option<&str>,
 ) -> (vtcode_core::config::ToolDocumentationMode, Option<String>) {
-    let tool_documentation_mode = vt_cfg.map(|cfg| cfg.agent.tool_documentation_mode).unwrap_or_default();
+    let tool_documentation_mode = vt_cfg.map_or_default(|cfg| cfg.agent.tool_documentation_mode);
     let resumed_primary_agent = resume
         .and_then(|r| r.snapshot().metadata.primary_agent.clone())
         .or_else(|| session_primary_agent_override.map(str::to_owned));
@@ -46,7 +46,7 @@ pub(super) async fn enrich_session_bootstrap(
         }
     }
     if session_state.session_bootstrap.release_highlights.is_none() {
-        session_state.session_bootstrap.release_highlights = load_release_highlights_for_startup().await;
+        session_state.session_bootstrap.release_highlights = load_release_highlights_for_startup();
     }
     // Consent hint for entry points that bypass both wizards. Runs here
     // (post-paint hydration, where config reads are allowed) rather than on
@@ -112,7 +112,7 @@ pub(super) async fn initialize_registry_tools_and_controller(
             .await
             .context("Failed to determine workspace trust level for tool policy")?,
     };
-    apply_workspace_trust_prompt_policy(tool_registry, full_auto, workspace_trust_level).await;
+    apply_workspace_trust_prompt_policy(tool_registry, full_auto, workspace_trust_level);
 
     let subagent_controller = if resume.is_none_or(ResumeSession::is_root_thread)
         && let Some(cfg) = vt_cfg
@@ -166,13 +166,6 @@ pub(super) async fn initialize_registry_tools_and_controller(
         None
     };
 
-    let cgp_mode = if full_auto {
-        vtcode_core::tools::CgpRuntimeMode::Ci
-    } else {
-        vtcode_core::tools::CgpRuntimeMode::Interactive
-    };
-    tool_registry.enable_cgp_pipeline(cgp_mode).await;
-
     let tool_catalog = session_state.tool_catalog.clone();
     let anthropic_native_memory_enabled =
         active_anthropic_native_memory(config, vt_cfg, &*session_state.provider_client);
@@ -185,8 +178,7 @@ pub(super) async fn initialize_registry_tools_and_controller(
             tool_documentation_mode,
             deferred_tool_policy.clone(),
             anthropic_native_memory_enabled,
-        )
-        .await;
+        );
         *tools.write().await = next_tools;
     }
     tool_registry.attach_session_model_tools(tools.clone());
@@ -257,7 +249,7 @@ pub(super) async fn compose_hydrated_prompt(
                 .effective_specs()
                 .await
                 .into_iter()
-                .filter(|spec| spec.is_subagent())
+                .filter(vtcode_config::SubagentSpec::is_subagent)
                 .map(|spec| SubagentRosterEntry {
                     read_only: spec.is_read_only(),
                     name: spec.name,
@@ -312,9 +304,7 @@ pub(super) async fn apply_final_hydration_wiring(
         let mcp_config =
             session_mcp_config(Some(cfg), Some(session_state.active_primary_agent.active()), &config.workspace);
         manager.reconfigure(mcp_config).await?;
-        if let Err(err) = manager.start_initialization() {
-            warn!("MCP background initialization did not restart after session config merge: {err:#}");
-        }
+        manager.start_initialization();
     }
 
     if let Some(cfg) = vt_cfg

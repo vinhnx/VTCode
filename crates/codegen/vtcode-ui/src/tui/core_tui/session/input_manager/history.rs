@@ -34,7 +34,7 @@ impl InputHistoryEntry {
     }
 
     pub fn has_attachments(&self) -> bool {
-        self.elements.iter().any(|part| part.is_image())
+        self.elements.iter().any(ContentPart::is_image)
     }
 
     pub fn is_empty(&self) -> bool {

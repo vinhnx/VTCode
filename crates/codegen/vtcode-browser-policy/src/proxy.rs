@@ -64,7 +64,8 @@ impl EgressProxy {
 
     /// Whether the proxy still accepts connections.
     #[must_use]
-    pub fn is_running(&self) -> bool {
+    #[cfg(test)]
+    fn is_running(&self) -> bool {
         !self.server.is_finished()
     }
 }

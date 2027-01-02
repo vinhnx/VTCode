@@ -1,7 +1,5 @@
 use serde_json::{Map, Value};
 
-use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, TextualToolParser};
-
 const DSML_MARKER: &str = "DSML";
 
 #[derive(Debug, Clone, Copy)]
@@ -174,7 +172,7 @@ pub(crate) fn contains_dsml_markup(text: &str) -> bool {
 }
 
 #[cfg_attr(feature = "profiling", hotpath::measure)]
-fn parse_dsml_tool_call_raw(text: &str) -> Option<(String, Value)> {
+pub(super) fn parse_dsml_tool_call_raw(text: &str) -> Option<(String, Value)> {
     let invoke = find_dsml_tag(text, 0, "invoke", false)?;
     let name = find_dsml_attribute(invoke.attributes, "name")?.trim().to_string();
     if name.is_empty() {
@@ -220,31 +218,6 @@ pub(super) fn collect_dsml_regions(text: &str, regions: &mut Vec<(usize, usize)>
             regions.push((invoke.start, end));
         }
         search_start = end.max(invoke.end);
-    }
-}
-
-/// Parser for DeepSeek DSML v2 format tool calls.
-pub(crate) struct DsmlToolParser;
-
-impl TextualToolParser for DsmlToolParser {
-    fn name(&self) -> &'static str {
-        "dsml"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        match parse_dsml_tool_call_raw(text) {
-            Some((name, args)) => ParseResult::Success(ParsedToolCall { name, args }),
-            None => {
-                tracing::debug!(parser = "dsml", reason = "no matching DSML v2 pattern", "Rejected textual tool call");
-                ParseResult::Reject("no matching DSML v2 pattern")
-            }
-        }
-    }
-
-    fn find_consumed_spans(&self, text: &str) -> Vec<(usize, usize)> {
-        let mut regions = Vec::new();
-        collect_dsml_regions(text, &mut regions);
-        regions
     }
 }
 

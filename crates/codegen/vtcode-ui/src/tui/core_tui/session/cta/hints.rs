@@ -102,12 +102,11 @@ fn parse_key_token(token: &str) -> Option<(KeyCode, KeyModifiers)> {
     }
     let bare = modifiers.is_empty();
     let is_key = match code {
-        KeyCode::Enter | KeyCode::Tab | KeyCode::Esc | KeyCode::Backspace | KeyCode::F(_) => true,
         // `up` and `left` are also words, so bare arrows must be drawn as arrows.
         KeyCode::Up | KeyCode::Down | KeyCode::Left | KeyCode::Right => {
             !bare || !token.chars().any(char::is_alphabetic)
         }
-        KeyCode::Char(' ') => true,
+        KeyCode::Enter | KeyCode::Tab | KeyCode::Esc | KeyCode::Backspace | KeyCode::F(_) | KeyCode::Char(' ') => true,
         // `a` and `i` are also words, and digits also count things.
         KeyCode::Char(character) => !bare || !(matches!(character, 'a' | 'i') || character.is_ascii_digit()),
         _ => !bare,

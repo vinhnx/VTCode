@@ -1,14 +1,4 @@
-use super::{
-    AnsiStripStream, CAN, MAX_STRING_SEQUENCE_BYTES, SUB, parse_ansi_sequence_bytes, push_visible_byte, strip_ansi,
-    strip_ansi_ascii_only,
-};
-
-#[test]
-fn strips_esc_csi_sequences() {
-    let input = "a\x1b[31mred\x1b[0mz";
-    assert_eq!(strip_ansi(input), "aredz");
-    assert_eq!(strip_ansi_ascii_only(input), "aredz");
-}
+use super::{AnsiStripStream, CAN, MAX_STRING_SEQUENCE_BYTES, SUB, parse_ansi_sequence_bytes, strip_ansi};
 
 #[test]
 fn utf8_encoded_c1_is_not_reprocessed_as_control() {
@@ -81,7 +71,7 @@ fn ascii_only_incomplete_sequence_drops_tail() {
     // The old ASCII fast path kept the unterminated tail, which leaked raw
     // escape bytes into transcripts when a PTY chunk split a sequence.
     let input = "text\x1b[31";
-    assert_eq!(strip_ansi_ascii_only(input), "text");
+    assert_eq!(strip_ansi(input), "text");
 }
 
 #[test]
@@ -96,28 +86,6 @@ fn strips_common_progress_redraw_sequences() {
 fn strips_cursor_navigation_sequences() {
     let input = "left\x1b[1D!\nup\x1b[1Arow";
     assert_eq!(strip_ansi(input), "left!\nuprow");
-}
-
-#[test]
-fn strip_ansi_bytes_supports_raw_c1_csi() {
-    let input = [b'a', 0x9b, b'3', b'1', b'm', b'r', b'e', b'd', 0x9b, b'0', b'm', b'z'];
-    let out = super::strip_ansi_bytes(&input);
-    assert_eq!(out, b"aredz");
-}
-
-#[test]
-fn strip_ansi_bytes_supports_raw_c1_osc_and_st() {
-    let mut input = b"pre".to_vec();
-    input.extend_from_slice(&[0x9d]);
-    input.extend_from_slice(b"8;;https://example.com");
-    input.extend_from_slice(&[0x9c]);
-    input.extend_from_slice(b"link");
-    input.extend_from_slice(&[0x9d]);
-    input.extend_from_slice(b"8;;");
-    input.extend_from_slice(&[0x9c]);
-    input.extend_from_slice(b"post");
-    let out = super::strip_ansi_bytes(&input);
-    assert_eq!(out, b"prelinkpost");
 }
 
 #[test]
@@ -178,7 +146,7 @@ fn strips_mintty_overstrike_mode_sequences() {
     // private-mode forms. All are consumed like any other CSI sequence.
     let input = "a\x1b[8:7mb\x1b[28mc\x1b[?20hd\x1b[?20le";
     assert_eq!(strip_ansi(input), "abcde");
-    assert_eq!(strip_ansi_ascii_only(input), "abcde");
+    assert_eq!(strip_ansi(input), "abcde");
 }
 
 #[test]
@@ -218,9 +186,8 @@ fn legacy_strip(text: &str) -> String {
             .iter()
             .position(|&b| b == b'\x1b')
             .map_or(bytes.len(), |o| index + o);
-        for &byte in &bytes[index..next_esc] {
-            push_visible_byte(&mut output, byte);
-        }
+        let visible = |byte: &u8| matches!(byte, b'\n' | b'\r' | b'\t') || !(*byte < 32 || *byte == 127);
+        output.extend(bytes[index..next_esc].iter().copied().filter(visible));
         index = next_esc;
         if index >= bytes.len() {
             break;

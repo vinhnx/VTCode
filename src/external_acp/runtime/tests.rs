@@ -29,9 +29,9 @@ use super::session::{AgentSession, LaunchPlan, SessionOrigin, explain_agent_erro
 use super::turn::{TurnAbandoned, TurnObserver, run_turn, stop_reason_notice};
 use super::{InputAction, classify_input, restorable_session_id, session_is_finished, until_interrupted};
 use crate::external_acp::client::SessionRoots;
-use crate::external_acp::connection::RpcError;
 use crate::external_acp::preset::{PresetSpec, PresetStatus};
 use crate::external_acp::test_support::fixture_path;
+use vtcode_commons::stdio_transport::RpcError;
 
 const DEADLINE: Duration = Duration::from_secs(20);
 

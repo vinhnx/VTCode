@@ -19,26 +19,12 @@ pub enum ImageDetail {
 }
 
 impl ImageDetail {
-    pub fn as_str(&self) -> &'static str {
+    pub(crate) fn as_str(&self) -> &'static str {
         match self {
             Self::Low => "low",
             Self::High => "high",
             Self::Original => "original",
             Self::Auto => "auto",
-        }
-    }
-
-    #[allow(
-        clippy::should_implement_trait,
-        reason = "preserve the public compatibility parser API"
-    )]
-    pub fn from_str(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "low" => Some(Self::Low),
-            "high" => Some(Self::High),
-            "original" => Some(Self::Original),
-            "auto" => Some(Self::Auto),
-            _ => None,
         }
     }
 }
@@ -89,45 +75,11 @@ impl ContentPart {
         }
     }
 
-    pub fn image_with_detail(data: String, mime_type: String, detail: ImageDetail) -> Self {
-        ContentPart::Image {
-            data,
-            mime_type,
-            content_type: "image".to_owned(),
-            detail: Some(detail),
-            image_url: None,
-        }
-    }
-
-    /// Create an image part from an external URL.
-    ///
-    /// DeepSeek external URLs must be `https://`, ≤8192 chars, and ≤32MiB file.
-    /// Returns `Err` for malformed URLs (fail-closed) so callers must handle it.
-    pub fn image_from_url(url: String, detail: Option<ImageDetail>) -> Result<Self, String> {
-        let trimmed = url.trim();
-        if trimmed.is_empty() {
-            return Err("image URL must not be empty".to_owned());
-        }
-        if trimmed.len() > 8192 {
-            return Err(format!("image URL exceeds 8192 char limit (len={})", trimmed.len()));
-        }
-        if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
-            return Err(format!("image URL must be https://, got {trimmed:?}"));
-        }
-        Ok(ContentPart::Image {
-            data: String::new(),
-            mime_type: String::new(),
-            content_type: "image".to_owned(),
-            detail,
-            image_url: Some(url),
-        })
-    }
-
     /// Validate image part invariants (MIME allowlist, size, URL limits).
     ///
     /// DeepSeek supports JPEG/PNG/GIF/WebP; other types are warned but not rejected
     /// to keep the interface open for future providers.
-    pub fn validate_image(&self) -> Result<(), String> {
+    pub(crate) fn validate_image(&self) -> Result<(), String> {
         match self {
             ContentPart::Image { data, mime_type, image_url, .. } => {
                 if let Some(url) = image_url {

@@ -156,7 +156,7 @@ class ScopeTests(unittest.TestCase):
         users = subprocess.check_output(
             ["git", "grep", "-lE", "MacosSeatbelt", "--", "crates/*.rs", "src/*.rs"], cwd=ROOT, text=True
         ).splitlines()
-        self.assertIn("crates/codegen/vtcode-core/src/tools/handlers/sandboxing.rs", users)
+        self.assertIn("crates/codegen/vtcode-safety/src/sandboxing/debug.rs", users)
         for path in users:
             self.assertTrue(ci_scope.needs_mac([path]), path)
 

@@ -130,10 +130,9 @@ impl DesktopView {
         for (filter, key) in filter_options {
             let selected = draft.filter == filter;
             let disabled = match filter {
-                CustomSectionFilter::Pinned => false,
                 CustomSectionFilter::CurrentWorkspace => self.workspace.is_none(),
                 CustomSectionFilter::ActiveTags => self.preferences.workspace_tags.effective_active().is_empty(),
-                CustomSectionFilter::NeedsAttention => false,
+                CustomSectionFilter::Pinned | CustomSectionFilter::NeedsAttention => false,
             };
             let id: &'static str = match filter {
                 CustomSectionFilter::Pinned => "custom-section-filter-pinned",

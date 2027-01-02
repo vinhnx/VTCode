@@ -20,16 +20,16 @@ pub(crate) fn is_git_status(text: &str) -> bool {
 }
 
 /// Marker the runloop prepends to the right input status on blocked turns.
-pub(crate) const BLOCKED_STATUS_NEEDLE: &str = "[BLOCKED]";
+const BLOCKED_STATUS_NEEDLE: &str = "[BLOCKED]";
 
 /// Case-insensitive substring matched against the left input status.
-pub(crate) const BLOCKED_LEFT_NEEDLE: &str = "blocked";
+const BLOCKED_LEFT_NEEDLE: &str = "blocked";
 
 /// Left-status marker of the tool-free recovery pass.
-pub(crate) const TOOLS_DISABLED_NEEDLE: &str = "tools disabled";
+const TOOLS_DISABLED_NEEDLE: &str = "tools disabled";
 
 /// Left-status marker for recovery wording.
-pub(crate) const RECOVERY_NEEDLE: &str = "recovery";
+const RECOVERY_NEEDLE: &str = "recovery";
 
 /// Whether the right input status carries the blocked chip.
 pub(crate) fn right_status_is_blocked(right_status: &str) -> bool {

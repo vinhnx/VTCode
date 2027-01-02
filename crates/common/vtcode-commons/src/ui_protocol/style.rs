@@ -43,42 +43,6 @@ impl InlineTextStyle {
         self.effects |= Effects::ITALIC;
         self
     }
-
-    #[must_use]
-    pub fn underline(mut self) -> Self {
-        self.effects |= Effects::UNDERLINE;
-        self
-    }
-
-    #[must_use]
-    pub fn dim(mut self) -> Self {
-        self.effects |= Effects::DIMMED;
-        self
-    }
-
-    #[must_use]
-    pub fn to_ansi_style(&self, fallback: Option<AnsiColorEnum>) -> AnsiStyle {
-        let mut style = AnsiStyle::new();
-        if let Some(color) = self.color.or(fallback) {
-            style = style.fg_color(Some(color));
-        }
-        if let Some(bg) = self.bg_color {
-            style = style.bg_color(Some(bg));
-        }
-        if self.effects.contains(Effects::BOLD) {
-            style = style.bold();
-        }
-        if self.effects.contains(Effects::ITALIC) {
-            style = style.italic();
-        }
-        if self.effects.contains(Effects::UNDERLINE) {
-            style = style.underline();
-        }
-        if self.effects.contains(Effects::DIMMED) {
-            style = style.dimmed();
-        }
-        style
-    }
 }
 
 /// A styled text segment with shared style.
@@ -285,27 +249,11 @@ impl Default for InlineHeaderContext {
 // Conversion helpers
 // ---------------------------------------------------------------------------
 
-fn convert_ansi_color(color: AnsiColorEnum) -> Option<AnsiColorEnum> {
-    Some(match color {
-        AnsiColorEnum::Ansi(ansi) => AnsiColorEnum::Ansi(ansi),
-        AnsiColorEnum::Ansi256(value) => AnsiColorEnum::Ansi256(value),
-        AnsiColorEnum::Rgb(rgb) => AnsiColorEnum::Rgb(rgb),
-    })
-}
-
-fn convert_style_color(style: &AnsiStyle) -> Option<AnsiColorEnum> {
-    style.get_fg_color().and_then(convert_ansi_color)
-}
-
-fn convert_style_bg_color(style: &AnsiStyle) -> Option<AnsiColorEnum> {
-    style.get_bg_color().and_then(convert_ansi_color)
-}
-
 /// Convert an `anstyle::Style` to an [`InlineTextStyle`].
 pub fn convert_style(style: AnsiStyle) -> InlineTextStyle {
     InlineTextStyle {
-        color: convert_style_color(&style),
-        bg_color: convert_style_bg_color(&style),
+        color: style.get_fg_color(),
+        bg_color: style.get_bg_color(),
         effects: style.get_effects(),
         preformatted: false,
     }
@@ -324,14 +272,14 @@ pub fn theme_from_color_fields(
     warning: AnsiStyle,
 ) -> InlineTheme {
     InlineTheme {
-        foreground: convert_ansi_color(foreground),
-        background: convert_ansi_color(background),
-        primary: convert_style_color(&primary),
-        secondary: convert_style_color(&secondary),
-        tool_accent: convert_style_color(&tool),
-        tool_body: convert_style_color(&tool_detail),
-        pty_body: convert_style_color(&pty_output),
-        error: convert_style_color(&error),
-        warning: convert_style_color(&warning),
+        foreground: Some(foreground),
+        background: Some(background),
+        primary: primary.get_fg_color(),
+        secondary: secondary.get_fg_color(),
+        tool_accent: tool.get_fg_color(),
+        tool_body: tool_detail.get_fg_color(),
+        pty_body: pty_output.get_fg_color(),
+        error: error.get_fg_color(),
+        warning: warning.get_fg_color(),
     }
 }

@@ -106,7 +106,7 @@ pub(crate) fn read_private_file(path: &Path) -> Result<Option<Vec<u8>>> {
 /// Reads a rollback-only legacy credential file without weakening the policy
 /// for newly-owned credential storage. The caller must migrate the contents
 /// into a private destination before treating them as current credentials.
-pub(crate) fn read_legacy_file(path: &Path) -> Result<Option<Vec<u8>>> {
+fn read_legacy_file(path: &Path) -> Result<Option<Vec<u8>>> {
     read_file_with_policy(path, false)
 }
 

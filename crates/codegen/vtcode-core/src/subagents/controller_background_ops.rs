@@ -37,30 +37,9 @@ use vtcode_config::subagents::SUBAGENT_HARD_CONCURRENCY_LIMIT;
 use super::*;
 
 impl SubagentController {
-    fn clone_for_background_completion_monitor(&self) -> Self {
-        Self {
-            admission: Arc::clone(&self.admission),
-            matrix: Arc::clone(&self.matrix),
-            config: Arc::clone(&self.config),
-            parent_session_id: Arc::clone(&self.parent_session_id),
-            lifecycle_hooks: self.lifecycle_hooks.clone(),
-            state: Arc::clone(&self.state),
-            shutdown_requested: Arc::clone(&self.shutdown_requested),
-            closing: Arc::clone(&self.closing),
-            background_completion_channel: Arc::clone(&self.background_completion_channel),
-            finished_agents: Arc::clone(&self.finished_agents),
-            background_completion_notify: Arc::clone(&self.background_completion_notify),
-            background_completion_shutdown: self.background_completion_shutdown.clone(),
-            background_completion_monitor: Arc::clone(&self.background_completion_monitor),
-            shutdown_handles: Arc::clone(&self.shutdown_handles),
-            background_completion_owners: Arc::clone(&self.background_completion_owners),
-            background_completion_monitor_owner: false,
-        }
-    }
-
     pub(super) async fn start_background_completion_monitor(&self) {
         let mut completion_rx = self.config.exec_sessions.subscribe_completion();
-        let controller = self.clone_for_background_completion_monitor();
+        let controller = self.share(false);
         let shutdown = self.background_completion_shutdown.clone();
         let monitor = tokio::spawn(async move {
             loop {
@@ -429,7 +408,7 @@ impl SubagentController {
             return Ok(None);
         };
         let Some(snapshot) = snapshot else {
-            return Self::handle_missing_background_snapshot(record, &self.config);
+            return Ok(Self::handle_missing_background_snapshot(record, &self.config));
         };
 
         // A previous execution may finish while the stable task is restarting.
@@ -483,7 +462,7 @@ impl SubagentController {
                     );
                     return Ok(Some((record.agent_name.clone(), record.id.clone(), next_restart_attempt)));
                 }
-                Self::mark_background_record_stopped_or_error(record, &snapshot, &self.config);
+                Self::mark_background_record_stopped_or_error(record, &snapshot);
             }
         }
 
@@ -493,7 +472,7 @@ impl SubagentController {
     fn handle_missing_background_snapshot(
         record: &mut BackgroundRecord,
         config: &SubagentControllerConfig,
-    ) -> Result<Option<(String, String, u8)>> {
+    ) -> Option<(String, String, u8)> {
         if record.desired_enabled && config.vt_cfg.subagents.background.auto_restore {
             if record.restart_attempts < 1 {
                 let next_restart_attempt = record.restart_attempts.saturating_add(1);
@@ -505,7 +484,7 @@ impl SubagentController {
                     attempt = next_restart_attempt,
                     "Background subprocess is missing; scheduling restart"
                 );
-                return Ok(Some((record.agent_name.clone(), record.id.clone(), next_restart_attempt)));
+                return Some((record.agent_name.clone(), record.id.clone(), next_restart_attempt));
             }
             record.status = BackgroundSubprocessStatus::Error;
             record.error = Some("Background subprocess is not running".to_string());
@@ -514,13 +493,12 @@ impl SubagentController {
             record.status = BackgroundSubprocessStatus::Stopped;
             record.ended_at.get_or_insert(Utc::now());
         }
-        Ok(None)
+        None
     }
 
     pub(super) fn mark_background_record_stopped_or_error(
         record: &mut BackgroundRecord,
         snapshot: &crate::tools::types::VTCodeExecSession,
-        _config: &SubagentControllerConfig,
     ) {
         // Defensive: a retained `Some(0)` snapshot must never surface as
         // `Error`. This covers paths that bypass the early clean-exit return
@@ -558,7 +536,7 @@ impl SubagentController {
     /// panel. Unknown ids resolve to `Ok(None)` (fail-closed) rather than
     /// an error so the unified `agent action=wait` dispatcher can race this
     /// alongside the delegated wait without hallucinating completion.
-    pub async fn wait_for_background(
+    pub(crate) async fn wait_for_background(
         &self,
         targets: &[String],
         timeout_ms: Option<u64>,
@@ -635,105 +613,55 @@ impl SubagentController {
 
     /// Returns a thread snapshot for a tracked child subagent by its target id.
     pub async fn snapshot_for_thread(&self, target: &str) -> Result<SubagentThreadSnapshot> {
-        let (
-            id,
-            session_id,
-            parent_thread_id,
-            agent_name,
-            display_label,
-            status,
-            background,
-            created_at,
-            updated_at,
-            archive_path,
-            transcript_path,
-            effective_config,
-            thread_handle,
-            archive_metadata,
-            stored_messages,
-            recent_events,
-            task,
-        ) = {
+        let (archive_path, effective_config, thread_handle, archive_metadata, stored_messages, task) = {
             let state = self.state.read().await;
             let record = state
                 .children
                 .get(target)
                 .ok_or_else(|| anyhow!("Unknown subagent id {target}"))?;
             (
-                record.id.clone(),
-                record.session_id.clone(),
-                record.parent_thread_id.clone(),
-                record.spec.name.clone(),
-                record.display_label.clone(),
-                record.status,
-                record.background,
-                record.created_at,
-                record.updated_at,
                 record.archive_path.clone(),
-                record.transcript_path.clone(),
                 record.effective_config.clone(),
                 record.thread_handle.clone(),
                 record.archive_metadata.clone(),
                 record.stored_messages.clone(),
-                record
-                    .thread_handle
-                    .as_ref()
-                    .map(ThreadRuntimeHandle::recent_events)
-                    .unwrap_or_default(),
                 record.last_prompt.clone(),
             )
         };
+        let recent_events = thread_handle.as_ref().map_or_default(ThreadRuntimeHandle::recent_events);
 
         let effective_config = effective_config
             .ok_or_else(|| anyhow!("Subagent {target} does not have a captured runtime configuration yet"))?;
-        let snapshot = match thread_handle {
-            Some(handle) => handle.snapshot(),
-            None => {
-                let archive_listing = match archive_path.as_ref() {
-                    Some(path) if tokio::fs::metadata(path).await.is_ok() => load_session_listing(path).await.ok(),
-                    _ => None,
-                };
-                let metadata = archive_listing
-                    .as_ref()
-                    .map(|listing| listing.snapshot.metadata.clone())
-                    .or(archive_metadata)
-                    .or_else(|| {
-                        Some(crate::core::threads::build_thread_archive_metadata(
-                            &self.config.workspace_root,
-                            effective_config.agent.default_model.as_str(),
-                            effective_config.agent.provider.as_str(),
-                            effective_config.agent.theme.as_str(),
-                            effective_config.agent.reasoning_effort.as_str(),
-                        ))
-                    });
-                ThreadSnapshot {
-                    thread_id: ThreadId::new(session_id.clone()),
-                    metadata,
-                    archive_listing,
-                    messages: stored_messages,
-                    loaded_skills: Vec::new(),
-                    turn_in_flight: false,
-                }
+        let snapshot = if let Some(handle) = thread_handle {
+            handle.snapshot()
+        } else {
+            let archive_listing = match archive_path.as_ref() {
+                Some(path) if tokio::fs::metadata(path).await.is_ok() => load_session_listing(path).await.ok(),
+                _ => None,
+            };
+            let metadata = archive_listing
+                .as_ref()
+                .map(|listing| listing.snapshot.metadata.clone())
+                .or(archive_metadata)
+                .or_else(|| {
+                    Some(crate::core::threads::build_thread_archive_metadata(
+                        &self.config.workspace_root,
+                        effective_config.agent.default_model.as_str(),
+                        effective_config.agent.provider.as_str(),
+                        effective_config.agent.theme.as_str(),
+                        effective_config.agent.reasoning_effort.as_str(),
+                    ))
+                });
+            ThreadSnapshot {
+                metadata,
+                archive_listing,
+                messages: stored_messages,
+                loaded_skills: Vec::new(),
+                turn_in_flight: false,
             }
         };
 
-        Ok(SubagentThreadSnapshot {
-            id,
-            session_id,
-            parent_thread_id,
-            agent_name,
-            display_label,
-            status,
-            background,
-            created_at,
-            updated_at,
-            archive_path,
-            transcript_path,
-            effective_config,
-            snapshot,
-            recent_events,
-            task,
-        })
+        Ok(SubagentThreadSnapshot { snapshot, recent_events, task })
     }
 }
 

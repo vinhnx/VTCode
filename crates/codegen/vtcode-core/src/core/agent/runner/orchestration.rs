@@ -146,9 +146,7 @@ impl AgentRunner {
                 contract_path.display(),
                 feature_list_path.display(),
                 tracker_path.display(),
-                fallback_reason
-                    .map(|reason| format!(" Used fallbacks: planner unavailable ({reason})."))
-                    .unwrap_or_default()
+                fallback_reason.map_or_default(|reason| format!(" Used fallbacks: planner unavailable ({reason})."))
             )),
             None,
             Some(spec_path.display().to_string()),
@@ -631,7 +629,7 @@ pub(super) fn json_string_list(item: &serde_json::Value, key: &str) -> Vec<Strin
         .filter_map(serde_json::Value::as_str)
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(|value| value.to_string())
+        .map(ToString::to_string)
         .collect()
 }
 

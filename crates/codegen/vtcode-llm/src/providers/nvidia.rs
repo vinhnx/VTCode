@@ -87,7 +87,6 @@ impl_openai_compat_provider!(NvidiaProvider, NvidiaSpec, {
 #[cfg(test)]
 mod tests {
     use super::{NvidiaProvider, NvidiaSpec};
-    use crate::BackendKind;
     use crate::provider::{LLMProvider, LLMRequest, LLMStreamEvent, Message, ToolDefinition};
     use crate::providers::common::parse_response_openai_format;
     use crate::providers::openai_compat::OpenAiCompatSpec;
@@ -127,7 +126,6 @@ mod tests {
         assert_eq!(provider.core.base_url, urls::NVIDIA_API_BASE);
         assert_eq!(provider.core.api_key, "test-key");
         assert_eq!(NvidiaSpec::API_KEY_ENV, "NVIDIA_API_KEY");
-        assert_eq!(provider.backend_kind(), BackendKind::Nvidia);
 
         let overridden = NvidiaProvider::from_config(
             Some("test-key".to_string()),

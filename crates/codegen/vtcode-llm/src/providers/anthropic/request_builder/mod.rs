@@ -244,7 +244,7 @@ pub(crate) fn convert_to_anthropic_format(
                     thinking_val.as_ref().and_then(|_| {
                         ctx.anthropic_config
                             .effort
-                            .map(|effort| effort.as_str())
+                            .map(ReasoningEffortLevel::as_str)
                             .filter(|effort| effort_allowed_for_model(resolved_model, ctx.model, effort))
                             .or_else(|| default_effort_for_model(resolved_model, ctx.model))
                             .map(str::to_string)

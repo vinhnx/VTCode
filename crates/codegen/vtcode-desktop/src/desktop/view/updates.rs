@@ -351,10 +351,8 @@ impl DesktopView {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
         let status = self.app_update.update_status.as_ref();
-        let shown_version = status.map(|status| status.current_version.as_str()).unwrap_or_default();
-        let highlights: &[String] = status
-            .map(|status| status.current_release_highlights.as_slice())
-            .unwrap_or_default();
+        let shown_version = status.map_or_default(|status| status.current_version.as_str());
+        let highlights: &[String] = status.map_or_default(|status| status.current_release_highlights.as_slice());
         let release_url = status
             .and_then(|status| status.current_release_url.as_deref())
             .and_then(super::super::markdown::external_web_url)
@@ -480,7 +478,7 @@ impl DesktopView {
             return div().into_any_element();
         };
         let highlights = &status.current_release_highlights;
-        let summary = highlights.first().map(String::as_str).unwrap_or_default();
+        let summary = highlights.first().map_or_default(String::as_str);
         let more = highlights.len().saturating_sub(1);
         let title = rust_i18n::t!("app.changelog.banner_title", version = status.current_version.as_str()).to_string();
         let message = if more == 0 {

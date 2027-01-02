@@ -101,9 +101,6 @@ mod tests {
                 "cache_write_tokens_details": {"ttl_30m_tokens": u64::from(u32::MAX) + 1}
             }
         });
-        assert_eq!(
-            log_cache_write_lifetime_breakdown(&usage, true),
-            Some(CacheWriteLifetimeBreakdown { ttl_30m_tokens: None, ttl_12h_tokens: None })
-        );
+        assert_eq!(log_cache_write_lifetime_breakdown(&usage, true), Some(CacheWriteLifetimeBreakdown::default()));
     }
 }

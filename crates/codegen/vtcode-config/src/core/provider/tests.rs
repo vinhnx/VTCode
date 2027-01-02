@@ -330,9 +330,8 @@ fn hosted_shell_container_reference_requires_non_empty_container_id() {
         enabled: true,
         environment: OpenAIHostedShellEnvironment::ContainerReference,
         container_id: Some("   ".to_string()),
-        file_ids: Vec::new(),
-        skills: Vec::new(),
         network_policy: OpenAIHostedShellNetworkPolicy::default(),
+        ..Default::default()
     };
 
     assert!(!config.has_valid_reference_target());
@@ -344,13 +343,12 @@ fn hosted_shell_reports_invalid_skill_reference_mounts() {
     let config = OpenAIHostedShellConfig {
         enabled: true,
         environment: OpenAIHostedShellEnvironment::ContainerAuto,
-        container_id: None,
-        file_ids: Vec::new(),
         skills: vec![OpenAIHostedSkill::SkillReference {
             skill_id: "   ".to_string(),
             version: OpenAIHostedSkillVersion::default(),
         }],
         network_policy: OpenAIHostedShellNetworkPolicy::default(),
+        ..Default::default()
     };
 
     let message = config.first_invalid_skill_message().expect("invalid mount should be reported");
@@ -381,14 +379,11 @@ fn hosted_shell_reports_invalid_allowlist_without_domains() {
     let config = OpenAIHostedShellConfig {
         enabled: true,
         environment: OpenAIHostedShellEnvironment::ContainerAuto,
-        container_id: None,
-        file_ids: Vec::new(),
-        skills: Vec::new(),
         network_policy: OpenAIHostedShellNetworkPolicy {
             policy_type: OpenAIHostedShellNetworkPolicyType::Allowlist,
-            allowed_domains: Vec::new(),
-            domain_secrets: Vec::new(),
+            ..Default::default()
         },
+        ..Default::default()
     };
 
     let message = config
@@ -405,9 +400,6 @@ fn hosted_shell_reports_domain_secret_outside_allowlist() {
     let config = OpenAIHostedShellConfig {
         enabled: true,
         environment: OpenAIHostedShellEnvironment::ContainerAuto,
-        container_id: None,
-        file_ids: Vec::new(),
-        skills: Vec::new(),
         network_policy: OpenAIHostedShellNetworkPolicy {
             policy_type: OpenAIHostedShellNetworkPolicyType::Allowlist,
             allowed_domains: vec!["pypi.org".to_string()],
@@ -417,6 +409,7 @@ fn hosted_shell_reports_domain_secret_outside_allowlist() {
                 value: "secret".to_string(),
             }],
         },
+        ..Default::default()
     };
 
     let message = config
@@ -433,13 +426,11 @@ fn hosted_shell_ignores_network_policy_validation_for_container_reference() {
         enabled: true,
         environment: OpenAIHostedShellEnvironment::ContainerReference,
         container_id: Some("cntr_123".to_string()),
-        file_ids: Vec::new(),
-        skills: Vec::new(),
         network_policy: OpenAIHostedShellNetworkPolicy {
             policy_type: OpenAIHostedShellNetworkPolicyType::Allowlist,
-            allowed_domains: Vec::new(),
-            domain_secrets: Vec::new(),
+            ..Default::default()
         },
+        ..Default::default()
     };
 
     assert!(config.first_invalid_network_policy_message().is_none());
@@ -515,7 +506,7 @@ fn openrouter_attribution_env_layer_wins_over_file() {
     env.set_var(crate::constants::env_vars::VTCODE_OPENROUTER_ATTRIBUTION, "yes");
     assert!(disabled.is_enabled());
     env.set_var(crate::constants::env_vars::VTCODE_OPENROUTER_ATTRIBUTION, "0");
-    let enabled = OpenRouterAttributionConfig { enabled: true, referer: None, title: None };
+    let enabled = OpenRouterAttributionConfig { enabled: true, ..Default::default() };
     assert!(!enabled.is_enabled());
     // Unrecognized or blank env falls through to the file value.
     env.set_var(crate::constants::env_vars::VTCODE_OPENROUTER_ATTRIBUTION, "maybe");

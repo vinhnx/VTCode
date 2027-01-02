@@ -1,8 +1,8 @@
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use vtcode_commons::tokens::heuristic_tokens_from_byte_len;
 use vtcode_core::llm::provider::{Message, ToolDefinition, Usage};
 
-pub(super) fn prompt_cache_hit_ratio(provider: &str, usage: &Usage) -> f64 {
+fn prompt_cache_hit_ratio(provider: &str, usage: &Usage) -> f64 {
     vtcode_core::llm::usage_cost::normalized_turn_usage(provider, usage)
         .cache_hit_rate()
         .unwrap_or(0.0)
@@ -17,7 +17,7 @@ pub(super) struct ReportedCacheUsage {
 }
 
 impl ReportedCacheUsage {
-    pub(super) fn from_usage(usage: &Usage) -> Self {
+    fn from_usage(usage: &Usage) -> Self {
         let totals = usage.billable_totals();
         Self {
             read_tokens: (usage.cache_read_tokens.is_some()
@@ -41,7 +41,7 @@ pub(super) struct HistoryProjectionMetrics {
 }
 
 impl HistoryProjectionMetrics {
-    pub(super) fn between(before: &[Message], after: &[Message]) -> Self {
+    fn between(before: &[Message], after: &[Message]) -> Self {
         let mut first_changed_message_index = None;
         let mut changed_message_count = before.len().abs_diff(after.len());
         for (index, (original, projected)) in before.iter().zip(after).enumerate() {
@@ -63,7 +63,7 @@ impl HistoryProjectionMetrics {
 }
 
 pub(super) fn emit_history_projection_metrics(
-    ctx: &TurnProcessingContext<'_>,
+    ctx: &TurnContext<'_>,
     step_count: usize,
     model: &str,
     before: &[Message],
@@ -114,7 +114,7 @@ pub(super) struct ToolCatalogCacheMetrics<'a> {
     pub active_loaded_skill_names: Option<&'a [String]>,
 }
 
-pub(super) fn emit_tool_catalog_cache_metrics(ctx: &TurnProcessingContext<'_>, metrics: ToolCatalogCacheMetrics<'_>) {
+pub(super) fn emit_tool_catalog_cache_metrics(ctx: &TurnContext<'_>, metrics: ToolCatalogCacheMetrics<'_>) {
     tracing::info!(
         target: "vtcode.turn.metrics",
         metric = "tool_catalog_cache",
@@ -191,7 +191,7 @@ pub(super) fn emit_tool_catalog_cache_metrics(ctx: &TurnProcessingContext<'_>, m
     reason = "Intentional compatibility, platform, test, or API-shape suppression."
 )]
 pub(super) fn emit_llm_retry_metrics(
-    ctx: &TurnProcessingContext<'_>,
+    ctx: &TurnContext<'_>,
     step_count: usize,
     model: &str,
     planning_active: bool,
@@ -266,7 +266,7 @@ pub(super) fn emit_llm_retry_metrics(
 /// fields are recorded for shape compatibility, but cost readers must use the
 /// reported presence-bit fields, whose `None` means unmeasured, not zero.
 pub(super) fn emit_prompt_cache_metrics(
-    ctx: &TurnProcessingContext<'_>,
+    ctx: &TurnContext<'_>,
     step_count: usize,
     provider: &str,
     model: &str,
@@ -344,9 +344,7 @@ pub(super) fn estimate_tool_schema_tokens(tools: &[ToolDefinition]) -> usize {
         .iter()
         .map(|tool| {
             buf.clear();
-            serde_json::to_writer(&mut buf, tool)
-                .map(|_| heuristic_tokens_from_byte_len(buf.len()))
-                .unwrap_or(0)
+            serde_json::to_writer(&mut buf, tool).map_or(0, |_| heuristic_tokens_from_byte_len(buf.len()))
         })
         .sum()
 }
@@ -385,12 +383,12 @@ pub(super) struct TokenBudgetBreakdown<'a> {
 
 impl TokenBudgetBreakdown<'_> {
     /// Per-call harness tax before the task prompt (instructions + tool schemas).
-    pub(super) fn fixed_overhead_tokens(&self) -> usize {
+    fn fixed_overhead_tokens(&self) -> usize {
         self.system_prompt_tokens.saturating_add(self.tool_schema_tokens)
     }
 }
 
-pub(super) fn emit_token_budget_breakdown(ctx: &TurnProcessingContext<'_>, breakdown: TokenBudgetBreakdown<'_>) {
+pub(super) fn emit_token_budget_breakdown(ctx: &TurnContext<'_>, breakdown: TokenBudgetBreakdown<'_>) {
     let fixed_overhead_tokens = breakdown.fixed_overhead_tokens();
     tracing::info!(
         target: "vtcode.turn.metrics",

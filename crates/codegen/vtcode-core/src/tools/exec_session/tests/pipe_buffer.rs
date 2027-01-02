@@ -156,7 +156,7 @@ async fn pipe_output_buffer_bounds_preview_and_tracks_total_bytes() {
 
     let preview = buffer.peek_pending().await.expect("bounded preview");
     assert!(preview.len() <= super::super::PIPE_OUTPUT_HEAD_BYTES * 3);
-    let (total_bytes, truncated) = buffer.stats().await;
+    let (total_bytes, truncated) = buffer.stats();
     assert_eq!(total_bytes, chunk.len() as u64);
     assert!(truncated);
 }

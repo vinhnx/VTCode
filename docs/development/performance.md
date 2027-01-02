@@ -632,7 +632,7 @@ Cold CLI handoffs validate the workspace once in the existing background selecti
 - **Interactive first frame uses a critical/hydrate split.** `initialize_session_critical` builds the heavy session
   runtime (provider client, primary-agent discovery, lightweight tool registry, resume history, cheap bootstrap)
   **after** the typeable shell is painted. `initialize_session_ui` spawns the session; `hydrate_session_runtime` then
-  finishes tool-catalog projection, system-prompt composition, CGP wiring, subagent controller creation, trajectory,
+  finishes tool-catalog projection, system-prompt composition, subagent controller creation, trajectory,
   dynamic context, and MCP reconfigure before the interaction loop dispatches the first model turn. Opt-in phases:
   `session_setup_critical`, `session_setup_ui`, `session_setup_hydrate`, `session_setup`, `first_ui_render`.
 - **Keep update/release I/O off first paint.** The critical path consults only the in-memory preflight notice;

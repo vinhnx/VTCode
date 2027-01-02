@@ -4,10 +4,8 @@ use super::super::session::{CommandEchoState, PtySessionHandle};
 use super::PtyManager;
 use crate::tools::types::VTCodePtySession;
 use anyhow::{Context, Result, anyhow};
-use portable_pty::PtySize;
 use std::io::Write;
 use std::sync::Arc;
-use tracing::warn;
 
 impl PtyManager {
     pub fn list_sessions(&self) -> Vec<VTCodePtySession> {
@@ -76,24 +74,8 @@ impl PtyManager {
             writer.flush().context("failed to flush PTY session input")?;
         }
 
-        let written = data.len() + if append_newline { 1 } else { 0 };
+        let written = data.len() + usize::from(append_newline);
         Ok(written)
-    }
-
-    pub fn resize_session(&self, session_id: &str, size: PtySize) -> Result<VTCodePtySession> {
-        let handle = self.session_handle(session_id)?;
-
-        {
-            let master = handle.master.lock();
-            master.resize(size).context("failed to resize PTY session")?;
-        }
-
-        {
-            let mut screen_state = handle.screen_state.lock();
-            screen_state.resize(size);
-        }
-
-        Ok(handle.snapshot_metadata())
     }
 
     pub fn is_session_completed(&self, session_id: &str) -> Result<Option<i32>> {
@@ -105,7 +87,7 @@ impl PtyManager {
             .map(|opt| opt.map(exit_status_code))
     }
 
-    pub fn terminate_session(&self, session_id: &str) -> Result<()> {
+    pub(crate) fn terminate_session(&self, session_id: &str) -> Result<()> {
         let handle = self.session_handle(session_id)?;
 
         {
@@ -120,7 +102,7 @@ impl PtyManager {
         Ok(())
     }
 
-    pub fn force_terminate_session(&self, session_id: &str) -> Result<()> {
+    pub(crate) fn force_terminate_session(&self, session_id: &str) -> Result<()> {
         let handle = self.session_handle(session_id)?;
         if !handle.force_terminate() {
             return Err(anyhow!("PTY session '{session_id}' child exit was not confirmed"));
@@ -132,7 +114,7 @@ impl PtyManager {
         self.close_session_with_mode(session_id, PtyCloseMode::Graceful)
     }
 
-    pub fn close_session_with_mode(&self, session_id: &str, mode: PtyCloseMode) -> Result<VTCodePtySession> {
+    pub(crate) fn close_session_with_mode(&self, session_id: &str, mode: PtyCloseMode) -> Result<VTCodePtySession> {
         // Remove session from global map first
         let handle = {
             let mut sessions = self.inner.sessions.lock();
@@ -178,22 +160,6 @@ impl PtyManager {
 
         // Snapshot metadata acquires the PTY master plus screen and scrollback state.
         Ok(handle.snapshot_metadata())
-    }
-
-    pub fn terminate_all_sessions(&self) {
-        self.terminate_all_sessions_with_mode(PtyCloseMode::Graceful);
-    }
-
-    pub fn terminate_all_sessions_with_mode(&self, mode: PtyCloseMode) {
-        let session_ids: Vec<String> = {
-            let sessions = self.inner.sessions.lock();
-            sessions.keys().cloned().collect()
-        };
-        for id in session_ids {
-            if let Err(e) = self.close_session_with_mode(&id, mode) {
-                warn!("Failed to close PTY session {}: {}", id, e);
-            }
-        }
     }
 
     fn session_handle(&self, session_id: &str) -> Result<Arc<PtySessionHandle>> {

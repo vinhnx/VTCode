@@ -78,7 +78,7 @@ fn external_acp_antigravity_isolates_sessions_only_with_http_mcp() {
     let antigravity = PresetSpec::for_id(ExternalAcpPresetId::Antigravity);
     let with_http = args(antigravity, SpawnOptions { has_http_mcp: true, ..SpawnOptions::default() });
     assert_eq!(with_http, ["acp", "--process-per-session"]);
-    let without_http = args(antigravity, SpawnOptions { has_http_mcp: false, ..SpawnOptions::default() });
+    let without_http = args(antigravity, SpawnOptions::default());
     assert_eq!(without_http, ["acp"]);
     // Antigravity selects models through session config options, never flags.
     let with_model = args(

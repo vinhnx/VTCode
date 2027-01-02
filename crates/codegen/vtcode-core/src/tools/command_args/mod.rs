@@ -100,7 +100,7 @@ fn collect_indexed_command_parts(
 // surfaces share it; re-exported here so existing import paths keep working.
 pub use vtcode_commons::tool_intent::has_indexed_command_parts;
 
-pub fn parse_indexed_command_parts(
+pub(crate) fn parse_indexed_command_parts(
     payload: &serde_json::Map<String, Value>,
 ) -> Result<Option<Vec<String>>, &'static str> {
     let zero_based = collect_indexed_command_parts(payload, 0)?;
@@ -116,7 +116,7 @@ pub fn parse_indexed_command_parts(
     }
 }
 
-pub fn normalize_indexed_command_args(args: &Value) -> Result<Option<Value>, &'static str> {
+pub(crate) fn normalize_indexed_command_args(args: &Value) -> Result<Option<Value>, &'static str> {
     let Some(payload) = args.as_object() else {
         return Ok(None);
     };
@@ -185,7 +185,7 @@ pub fn command_text(args: &Value) -> Result<Option<String>, &'static str> {
 /// keep using [`raw_command_text`]/[`command_words`], which re-parse via
 /// `shell_words` and intentionally exclude the legacy display-only
 /// `bash_command` key that core handlers never execute.
-pub const DISPLAY_COMMAND_KEYS: &[&str] = &["command", "raw_command", "bash_command", "cmd"];
+pub(crate) const DISPLAY_COMMAND_KEYS: &[&str] = &["command", "raw_command", "bash_command", "cmd"];
 
 /// Display-only extraction of a shell command string plus the key it came from.
 ///
@@ -243,7 +243,7 @@ pub fn interactive_input_text(args: &Value) -> Option<&str> {
         .filter(|value| !value.is_empty())
 }
 
-pub fn session_id_text_from_payload(payload: &serde_json::Map<String, Value>) -> Option<&str> {
+pub(crate) fn session_id_text_from_payload(payload: &serde_json::Map<String, Value>) -> Option<&str> {
     payload
         .get("session_id")
         .or_else(|| payload.get("s"))
@@ -256,7 +256,7 @@ pub fn session_id_text(args: &Value) -> Option<&str> {
     args.as_object().and_then(session_id_text_from_payload)
 }
 
-pub fn command_session_missing_required_args(args: &Value) -> Vec<&'static str> {
+pub(crate) fn command_session_missing_required_args(args: &Value) -> Vec<&'static str> {
     if command_session_action(args).is_none() {
         return Vec::new();
     }
@@ -293,11 +293,11 @@ pub fn command_session_missing_required_args(args: &Value) -> Vec<&'static str> 
     missing
 }
 
-pub fn command_session_requires_command_safety(args: &Value) -> bool {
+pub(crate) fn command_session_requires_command_safety(args: &Value) -> bool {
     command_session_action_is(args, "run")
 }
 
-pub fn working_dir_text_from_payload(payload: &serde_json::Map<String, Value>) -> Option<&str> {
+pub(crate) fn working_dir_text_from_payload(payload: &serde_json::Map<String, Value>) -> Option<&str> {
     payload
         .get("working_dir")
         .or_else(|| payload.get("cwd"))
@@ -515,7 +515,7 @@ fn is_env_injection_key(key: &str) -> bool {
 /// executable can be classified; the values themselves must still be checked.
 /// Unset (`env -u KEY`) is not an assignment. Unknown keys stay allowed so
 /// ordinary exploration (`LANG=C rg …`) keeps working.
-pub fn environment_prefix_has_injection_keys(words: &[String]) -> bool {
+pub(crate) fn environment_prefix_has_injection_keys(words: &[String]) -> bool {
     scan_environment_prefix(words).has_injection
 }
 

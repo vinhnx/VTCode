@@ -418,12 +418,11 @@ pub(super) async fn plan_memory_operation_with_provider(
     let supplemental = supplemental_answer.unwrap_or("").trim();
     let prior_assistant_reply = prior_assistant_reply.map(str::trim).filter(|reply| !reply.is_empty());
     let prior_assistant_reply_section = prior_assistant_reply
-        .map(|reply| {
+        .map_or_default(|reply| {
             format!(
                 "\n\nImmediately preceding assistant reply (reference material approved by the current user for this save):\n---\n{reply}\n---"
             )
-        })
-        .unwrap_or_default();
+        });
     let schema = memory_operation_plan_schema();
     let llm_request = build_memory_json_request(
         provider,
@@ -564,7 +563,7 @@ fn memory_model_route_from_resolution(
     {
         0.0
     } else {
-        vt_cfg.map(|cfg| cfg.agent.small_model.temperature).unwrap_or(0.0)
+        vt_cfg.map_or(0.0, |cfg| cfg.agent.small_model.temperature)
     };
     MemoryModelRoute {
         provider_name: route.provider_name.clone(),
@@ -601,8 +600,7 @@ fn runtime_provider_name(runtime_config: &RuntimeAgentConfig) -> String {
         return runtime_config.provider.to_lowercase();
     }
     infer_provider_from_model(&runtime_config.model)
-        .map(|p| p.to_string().to_lowercase())
-        .unwrap_or_else(|| "gemini".to_string())
+        .map_or_else(|| "gemini".to_string(), |p| p.to_string().to_lowercase())
 }
 
 #[cfg(test)]
@@ -627,8 +625,7 @@ mod tests {
             let required = map
                 .get("required")
                 .and_then(Value::as_array)
-                .map(|names| names.iter().filter_map(Value::as_str).collect::<Vec<_>>())
-                .unwrap_or_default();
+                .map_or_default(|names| names.iter().filter_map(Value::as_str).collect::<Vec<_>>());
             if let Some(properties) = map.get("properties").and_then(Value::as_object) {
                 for name in properties.keys() {
                     assert!(required.contains(&name.as_str()), "{path}.{name} must be required");

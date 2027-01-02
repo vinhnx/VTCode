@@ -30,7 +30,7 @@ const MAX_PLAN_SYNTHESIS_CONDENSE_ATTEMPTS: u8 = 1;
 /// plan is what previously re-triggered the recovery loop forever.
 pub(crate) fn plan_synthesis_was_truncated(response: &uni::LLMResponse) -> bool {
     matches!(response.finish_reason, uni::FinishReason::Length)
-        && response.tool_calls.as_ref().is_none_or(|calls| calls.is_empty())
+        && response.tool_calls.as_ref().is_none_or(Vec::is_empty)
         && response.content.as_deref().is_some_and(has_unclosed_plan_block)
 }
 

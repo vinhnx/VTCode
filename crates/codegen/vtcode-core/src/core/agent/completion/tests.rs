@@ -209,6 +209,24 @@ fn tracker_final_text_requires_user_input_vocabulary() {
 }
 
 #[test]
+fn negated_approval_statements_do_not_request_user_input() {
+    for text in [
+        "These changes do not require approval.",
+        "These checks don't require permission.",
+        "These checks don\u{2019}t need permission.",
+        "No approval is required for step 2.",
+    ] {
+        assert!(!tracker_final_text_requires_user_input(text), "{text}");
+    }
+    for text in [
+        "These changes require approval.",
+        "Step 1 does not require approval. Step 2 and step 3 require approval.",
+    ] {
+        assert!(tracker_final_text_requires_user_input(text), "{text}");
+    }
+}
+
+#[test]
 fn test_completion_candidates() {
     assert!(check_completion_candidate("The task is complete"));
     assert!(check_completion_candidate("Revision 1: task is complete."));
@@ -276,7 +294,7 @@ fn structured_contract_with_none_punctuation_is_complete() {
 #[test]
 fn response_loop_ignores_current_assistant_message() {
     let repeated_response = "The task is complete";
-    let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+    let mut state = AgentSessionState::new(8, 128_000);
     state.messages_mut().push(Message::assistant(repeated_response.to_string()));
     let history = state.messages.clone();
     state.push_warning("Existing warning");
@@ -292,7 +310,7 @@ fn response_loop_ignores_current_assistant_message() {
 fn response_loop_still_detects_prior_duplicate_assistant_message() {
     let repeated_response = "The task is complete";
     for prior_position in 0..2 {
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+        let mut state = AgentSessionState::new(8, 128_000);
         for position in 0..2 {
             let text = if position == prior_position {
                 repeated_response
@@ -314,7 +332,7 @@ fn response_loop_equates_ascii_and_unicode_whitespace() {
         " \tThe\r\ntask\u{000b}is\u{000c}complete  ",
         "\u{00a0}The\u{2003}task\u{2028}is\u{3000}complete\u{0085}",
     ] {
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+        let mut state = AgentSessionState::new(8, 128_000);
         state
             .messages_mut()
             .push(Message::assistant("The\ttask  is\ncomplete".to_string()));
@@ -327,7 +345,7 @@ fn response_loop_equates_ascii_and_unicode_whitespace() {
 #[test]
 fn response_loop_equates_whitespace_only_responses() {
     let response = " \t\n\r\u{2003}\u{3000}";
-    let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+    let mut state = AgentSessionState::new(8, 128_000);
     state.messages_mut().push(Message::assistant("\n \t".to_string()));
     state.messages_mut().push(Message::assistant(response.to_string()));
 
@@ -345,7 +363,7 @@ fn response_loop_rejects_different_word_sequences_without_mutating_state() {
         "Thetask is complete",
         "The\u{200b}task is complete",
     ] {
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+        let mut state = AgentSessionState::new(8, 128_000);
         state
             .messages_mut()
             .push(Message::assistant("The task is complete".to_string()));
@@ -364,7 +382,7 @@ fn response_loop_rejects_different_word_sequences_without_mutating_state() {
 #[test]
 fn response_loop_ignores_duplicates_outside_prior_assistant_window() {
     let response = "The task is complete";
-    let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+    let mut state = AgentSessionState::new(8, 128_000);
     for text in [
         response,
         "Second older response",
@@ -385,7 +403,7 @@ fn response_loop_ignores_duplicates_outside_prior_assistant_window() {
 fn response_loop_filters_interleaved_user_and_tool_messages_before_windowing() {
     let response = "The task is complete";
     for prior_response in [response, "An unrelated prior response"] {
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+        let mut state = AgentSessionState::new(8, 128_000);
         state.messages_mut().extend([
             Message::assistant(prior_response.to_string()),
             Message::user(response.to_string()),
@@ -405,7 +423,7 @@ fn response_loop_filters_interleaved_user_and_tool_messages_before_windowing() {
 #[test]
 fn response_loop_preserves_ten_byte_cutoff() {
     for response in ["123456789", "éééé", "1234567890", "ééééé"] {
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+        let mut state = AgentSessionState::new(8, 128_000);
         state.messages_mut().push(Message::assistant(response.to_string()));
         state.messages_mut().push(Message::assistant(response.to_string()));
 
@@ -419,7 +437,7 @@ fn response_loop_preserves_ten_byte_cutoff() {
 #[test]
 fn response_loop_preserves_multipart_text_concatenation() {
     for response in ["The task is complete", "The ta sk is complete"] {
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+        let mut state = AgentSessionState::new(8, 128_000);
         state.messages_mut().push(Message::assistant_with_parts(vec![
             ContentPart::Text { text: "The ta".to_string() },
             ContentPart::Text { text: "sk\tis complete".to_string() },
@@ -436,7 +454,7 @@ fn response_loop_preserves_multipart_text_concatenation() {
 fn response_loop_preserves_warning_and_saturating_idle_counter() {
     let response = "The task is complete";
     for initial_idle_turns in [3, usize::MAX] {
-        let mut state = AgentSessionState::new("session".to_string(), 8, 128_000);
+        let mut state = AgentSessionState::new(8, 128_000);
         state.messages_mut().push(Message::assistant(response.to_string()));
         state.messages_mut().push(Message::assistant(response.to_string()));
         let history = state.messages.clone();

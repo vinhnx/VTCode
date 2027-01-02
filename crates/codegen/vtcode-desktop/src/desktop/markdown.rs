@@ -161,14 +161,13 @@ fn append_accessible_text(output: &mut String, event: &Event<'_>) {
         Event::Text(text) | Event::Code(text) | Event::InlineMath(text) | Event::DisplayMath(text) => {
             output.push_str(text);
         }
-        Event::SoftBreak | Event::HardBreak => append_separator(output, ' '),
         Event::TaskListMarker(checked) => {
             append_separator(output, ' ');
             output.push_str(if *checked { "checked " } else { "unchecked " });
         }
         Event::Start(tag) if is_block_start(tag) => append_block_separator(output),
         Event::End(tag) if is_block_end(*tag) => append_block_separator(output),
-        Event::End(TagEnd::TableCell) => append_separator(output, ' '),
+        Event::SoftBreak | Event::HardBreak | Event::End(TagEnd::TableCell) => append_separator(output, ' '),
         Event::Rule => append_block_separator(output),
         Event::FootnoteReference(reference) => {
             append_separator(output, ' ');
@@ -354,12 +353,11 @@ fn markdown_style_with_code_block(cx: &gpui_kit::App, code_block: gpui_kit::Styl
     // Borrow the base theme global instead of `Theme::global`, which clones
     // the whole token set on every call.
     let default_theme;
-    let base_theme = match cx.try_global::<gpui_kit::base::Theme>() {
-        Some(theme) => theme,
-        None => {
-            default_theme = gpui_kit::base::Theme::default();
-            &default_theme
-        }
+    let base_theme = if let Some(theme) = cx.try_global::<gpui_kit::base::Theme>() {
+        theme
+    } else {
+        default_theme = gpui_kit::base::Theme::default();
+        &default_theme
     };
     TextViewStyle::from_theme(base_theme)
         .with_code_block(code_block)
@@ -407,12 +405,11 @@ fn markdown_style_key(cx: &gpui_kit::App, capped: bool) -> MarkdownStyleKey {
     let theme = cx.theme();
     let colors = &theme.colors;
     let default_theme;
-    let base = match cx.try_global::<gpui_kit::base::Theme>() {
-        Some(theme) => theme,
-        None => {
-            default_theme = gpui_kit::base::Theme::default();
-            &default_theme
-        }
+    let base = if let Some(theme) = cx.try_global::<gpui_kit::base::Theme>() {
+        theme
+    } else {
+        default_theme = gpui_kit::base::Theme::default();
+        &default_theme
     };
     let base_colors = &base.tokens.colors;
     MarkdownStyleKey {

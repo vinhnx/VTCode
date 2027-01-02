@@ -10,7 +10,7 @@ use tokio::time;
 use super::HookCommandResult;
 #[cfg(unix)]
 use super::process_guard::HookProcessGroupGuard;
-use crate::hooks::lifecycle::interpret::HookCaptureFailure;
+use crate::hooks::lifecycle::reply::HookCaptureFailure;
 
 // Descendants can keep a pipe open after the direct hook exits.
 const HOOK_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
@@ -37,7 +37,7 @@ pub(super) async fn capture_hook_output(
         // bytes read before the deadline remain available to the interpreter.
         let drain = async {
             tokio::join!(async { stdout_result = Some(stdout_pipe.read_to_end(&mut stdout).await) }, async {
-                stderr_result = Some(stderr_pipe.read_to_end(&mut stderr).await)
+                stderr_result = Some(stderr_pipe.read_to_end(&mut stderr).await);
             },);
         };
         tokio::pin!(drain);
@@ -56,20 +56,17 @@ pub(super) async fn capture_hook_output(
             }
         };
 
-        (exit_code, timed_out) = match wait_result {
-            Ok(status) => {
-                let status = status?;
-                #[cfg(unix)]
-                group_guard.disarm();
-                (status.code(), false)
-            }
-            Err(_) => {
-                #[cfg(unix)]
-                group_guard.kill();
-                #[cfg(not(unix))]
-                let _ = child.start_kill();
-                (None, true)
-            }
+        (exit_code, timed_out) = if let Ok(status) = wait_result {
+            let status = status?;
+            #[cfg(unix)]
+            group_guard.disarm();
+            (status.code(), false)
+        } else {
+            #[cfg(unix)]
+            group_guard.kill();
+            #[cfg(not(unix))]
+            let _ = child.start_kill();
+            (None, true)
         };
 
         let reap = async {
@@ -145,18 +142,6 @@ mod tests {
         assert_eq!(result.stdout, "early");
         assert_eq!(result.stderr, "diagnostic");
         assert!(matches!(result.capture_failure, Some(HookCaptureFailure::StdoutTimeout)));
-        let mut outcome = crate::hooks::lifecycle::types::PreToolHookOutcome::default();
-        crate::hooks::lifecycle::interpret::interpret_pre_tool(
-            &crate::config::HookCommandConfig {
-                kind: Default::default(),
-                command: "fixture".into(),
-                timeout_seconds: None,
-            },
-            &result,
-            &mut outcome,
-            false,
-        );
-        assert!(matches!(outcome.decision, crate::hooks::lifecycle::types::PreToolHookDecision::Deny));
     }
 
     #[tokio::test]

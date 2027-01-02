@@ -9,12 +9,12 @@ pub mod few_shot;
 pub mod guidelines;
 pub mod harness_limits;
 pub mod output_styles;
-pub mod render;
+pub(crate) mod render;
 pub(crate) mod resource_cache;
 pub mod resources;
 pub mod runtime_contract;
 pub(crate) mod runtime_guidance;
-pub mod sections;
+pub(crate) mod sections;
 pub mod static_prompts;
 pub mod system;
 pub mod system_prompt_cache;
@@ -27,26 +27,17 @@ pub use few_shot::{
     DEFAULT_FEW_SHOT_BUDGET_TOKENS, FEW_SHOT_SECTION_HEADER, FewShotExample, FewShotStore, render_few_shot_section,
 };
 pub use guidelines::{
-    append_deferred_tools_prompt_section, append_fresh_deferred_tools_prompt_section,
-    append_fresh_runtime_tool_prompt_sections_for_model, append_runtime_tool_prompt_sections_for_model,
-    append_runtime_tool_prompt_sections_for_profile,
+    append_fresh_deferred_tools_prompt_section, append_fresh_runtime_tool_prompt_sections_for_model,
+    append_runtime_tool_prompt_sections_for_model, append_runtime_tool_prompt_sections_for_profile,
 };
 pub use harness_limits::{
     append_fresh_harness_limits_section, append_tool_wall_clock_remaining, upsert_harness_limits_section,
 };
 pub use resources::{
-    PromptTemplate, apply_system_prompt_layers, discover_prompt_templates, expand_prompt_template,
-    find_prompt_template, resolve_system_prompt_layers,
+    PromptTemplate, discover_prompt_templates, expand_prompt_template, find_prompt_template,
+    resolve_system_prompt_layers,
 };
 pub use runtime_contract::{RuntimePromptContract, append_runtime_mode_sections};
-pub use static_prompts::{
-    agent_identity_label, default_lightweight_prompt, default_system_prompt, minimal_instruction_text,
-    specialized_instruction_text, specialized_system_prompt,
-};
+pub use static_prompts::{default_lightweight_prompt, default_system_prompt, specialized_system_prompt};
 pub use system::SystemPromptReport;
-pub use system::{
-    apply_coordinator_role_guidance, apply_output_style, generate_lightweight_instruction,
-    generate_specialized_instruction, generate_system_instruction_with_context_and_report, measure_system_prompt_size,
-};
-pub use system_prompt_cache::{PROMPT_CACHE, SystemPromptCache};
-pub use temporal::generate_temporal_date_context;
+pub use system::{apply_coordinator_role_guidance, measure_system_prompt_size};

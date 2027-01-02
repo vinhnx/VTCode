@@ -498,15 +498,13 @@ fn replace_installed_bundle(
             remove_bundle(&backup, elevate).with_context(|| {
                 format!("could not clear leftover update backup at {}; remove it before retrying", backup.display())
             })?;
+        } else if validate_staged_bundle(&backup).is_ok() {
+            tracing::warn!(path = %backup.display(), "restoring desktop app left in backup by an interrupted update");
+            remove_bundle(destination, elevate)?;
+            move_bundle(&backup, destination, elevate)?;
         } else {
-            if validate_staged_bundle(&backup).is_ok() {
-                tracing::warn!(path = %backup.display(), "restoring desktop app left in backup by an interrupted update");
-                remove_bundle(destination, elevate)?;
-                move_bundle(&backup, destination, elevate)?;
-            } else {
-                // Neither copy is launchable; do not promote a broken backup.
-                remove_bundle(&backup, elevate)?;
-            }
+            // Neither copy is launchable; do not promote a broken backup.
+            remove_bundle(&backup, elevate)?;
         }
     }
 
@@ -643,7 +641,7 @@ fn validate_staged_bundle(bundle: &Path) -> Result<()> {
         DESKTOP_HELPER_RELATIVE_PATH,
     ] {
         let path = bundle.join(relative);
-        let incomplete = !path.is_file() || std::fs::metadata(&path).map(|meta| meta.len() == 0).unwrap_or(true);
+        let incomplete = !path.is_file() || std::fs::metadata(&path).map_or(true, |meta| meta.len() == 0);
         if incomplete {
             bail!("{} is not a valid app bundle (missing or empty {})", bundle.display(), relative);
         }

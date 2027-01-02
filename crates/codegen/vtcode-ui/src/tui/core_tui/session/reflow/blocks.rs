@@ -218,8 +218,7 @@ impl Session {
         let prev_is_tool = if index > 0 {
             self.lines
                 .get(index - 1)
-                .map(|prev| prev.kind == InlineMessageKind::Tool)
-                .unwrap_or(false)
+                .is_some_and(|prev| prev.kind == InlineMessageKind::Tool)
         } else {
             false
         };
@@ -471,8 +470,7 @@ impl Session {
         let prev_is_pty = index
             .checked_sub(1)
             .and_then(|prev| self.lines.get(prev))
-            .map(|prev| prev.kind == InlineMessageKind::Pty)
-            .unwrap_or(false);
+            .is_some_and(|prev| prev.kind == InlineMessageKind::Pty);
         let is_start = !prev_is_pty;
 
         // A non-blank block start proves the block has content, so the full
@@ -530,13 +528,9 @@ impl Session {
                 let fg = self.theme.foreground.map(ratatui_color_from_ansi);
                 let bg = self.theme.background.map(ratatui_color_from_ansi);
 
-                let mut bullet_style = line
-                    .segments
-                    .first()
-                    .map(|segment| {
-                        ratatui_style_from_inline(&segment.style, pty_fallback).remove_modifier(Modifier::DIM)
-                    })
-                    .unwrap_or_default();
+                let mut bullet_style = line.segments.first().map_or_default(|segment| {
+                    ratatui_style_from_inline(&segment.style, pty_fallback).remove_modifier(Modifier::DIM)
+                });
                 if bullet_style.fg.is_none() {
                     if let Some(c) = fg {
                         bullet_style = bullet_style.fg(c);

@@ -62,11 +62,11 @@ pub struct ProgressLedger {
     /// Owning session id.
     pub session_id: String,
     /// The objective the agent is pursuing.
-    pub goal: String,
+    goal: String,
     /// Tracked milestones; empty when the agent has no explicit tracker.
     milestones: Vec<Milestone>,
     /// Agent's confidence in eventual completion, `0.0..=1.0`.
-    pub confidence: f32,
+    confidence: f32,
     /// RFC3339 timestamp of the first turn where no forward progress was
     /// detected, or `None` if progress is currently being made.
     stalled_since: Option<String>,
@@ -121,12 +121,6 @@ impl ProgressLedger {
     #[must_use]
     pub fn is_complete(&self) -> bool {
         self.completion_ratio() >= 1.0
-    }
-
-    /// Whether the ledger currently reports a stall.
-    #[must_use]
-    pub fn is_stalled(&self) -> bool {
-        self.stalled_since.is_some()
     }
 
     /// Record forward progress: clears any stall marker and refreshes the
@@ -217,10 +211,17 @@ impl ProgressLedger {
         }
         out
     }
+
+    #[cfg(test)]
+    /// Whether the ledger currently reports a stall.
+    #[must_use]
+    fn is_stalled(&self) -> bool {
+        self.stalled_since.is_some()
+    }
 }
 
 mod persistence;
-pub use persistence::{load_progress, progress_path, save_progress};
+pub use persistence::{load_progress, save_progress};
 
 mod goal;
 pub use goal::{

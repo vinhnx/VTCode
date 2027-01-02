@@ -3,11 +3,10 @@
 //! Items are the fundamental unit of context in Open Responses. They represent
 //! atomic units of model output, tool invocation, or reasoning state.
 
-use serde::de::{self, MapAccess, Visitor};
+use serde::de;
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
-use std::collections::HashSet;
 
 use super::{ContentPart, ItemStatus};
 use vtcode_macros::StringNewtype;
@@ -109,114 +108,83 @@ impl Serialize for OutputItem {
     }
 }
 
+/// Every field an output item may carry, before `type` selects the variant.
+#[derive(Deserialize)]
+struct RawOutputItem {
+    #[serde(rename = "type")]
+    kind: String,
+    id: OutputItemId,
+    #[serde(default = "in_progress")]
+    status: ItemStatus,
+    #[serde(default)]
+    role: MessageRole,
+    /// Content parts of a message, or the text of a reasoning item.
+    #[serde(default)]
+    content: Value,
+    summary: Option<String>,
+    encrypted_content: Option<String>,
+    name: Option<String>,
+    #[serde(default)]
+    arguments: Value,
+    call_id: Option<String>,
+    output: Option<String>,
+    #[serde(default)]
+    data: Value,
+}
+
+fn in_progress() -> ItemStatus {
+    ItemStatus::InProgress
+}
+
 impl<'de> Deserialize<'de> for OutputItem {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        struct OutputItemVisitor;
-
-        impl<'de> Visitor<'de> for OutputItemVisitor {
-            type Value = OutputItem;
-
-            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                formatter.write_str("an output item object with a type field")
-            }
-
-            fn visit_map<M>(self, mut map: M) -> Result<Self::Value, M::Error>
-            where
-                M: MapAccess<'de>,
-            {
-                let mut type_field: Option<String> = None;
-                let mut id: Option<String> = None;
-                let mut status: Option<ItemStatus> = None;
-                let mut role: Option<MessageRole> = None;
-                let mut content: Option<Vec<ContentPart>> = None;
-                let mut summary: Option<String> = None;
-                let mut reasoning_content: Option<String> = None;
-                let mut encrypted_content: Option<String> = None;
-                let mut name: Option<String> = None;
-                let mut arguments: Option<Value> = None;
-                let mut call_id: Option<String> = None;
-                let mut output: Option<String> = None;
-                let mut data: Option<Value> = None;
-                let mut seen_keys = HashSet::new();
-
-                while let Some(key) = map.next_key::<String>()? {
-                    if !seen_keys.insert(key.clone()) {
-                        return Err(de::Error::custom(format!("duplicate OpenResponses field {key:?}")));
-                    }
-                    match key.as_str() {
-                        "type" => type_field = Some(map.next_value()?),
-                        "id" => id = Some(map.next_value()?),
-                        "status" => status = Some(map.next_value()?),
-                        "role" => role = Some(map.next_value()?),
-                        "content" => {
-                            // content can be Vec<ContentPart> or String
-                            let val: Value = map.next_value()?;
-                            if let Value::Array(_) = &val {
-                                content = Some(serde_json::from_value(val).map_err(de::Error::custom)?);
-                            } else if let Value::String(s) = val {
-                                reasoning_content = Some(s);
-                            }
-                        }
-                        "summary" => summary = Some(map.next_value()?),
-                        "encrypted_content" => encrypted_content = Some(map.next_value()?),
-                        "name" => name = Some(map.next_value()?),
-                        "arguments" => arguments = Some(map.next_value()?),
-                        "call_id" => call_id = Some(map.next_value()?),
-                        "output" => output = Some(map.next_value()?),
-                        "data" => data = Some(map.next_value()?),
-                        _ => {
-                            // Skip unknown fields
-                            let _: Value = map.next_value()?;
-                        }
-                    }
-                }
-
-                let type_str = type_field.ok_or_else(|| de::Error::missing_field("type"))?;
-                let id: OutputItemId = id.ok_or_else(|| de::Error::missing_field("id"))?.into();
-                let status = status.unwrap_or(ItemStatus::InProgress);
-
-                match type_str.as_str() {
-                    "message" => Ok(OutputItem::Message(MessageItem {
-                        id,
-                        status,
-                        role: role.unwrap_or_default(),
-                        content: content.unwrap_or_default(),
-                    })),
-                    "reasoning" => Ok(OutputItem::Reasoning(ReasoningItem {
-                        id,
-                        status,
-                        summary,
-                        content: reasoning_content,
-                        encrypted_content,
-                    })),
-                    "function_call" => Ok(OutputItem::FunctionCall(FunctionCallItem {
-                        id,
-                        status,
-                        name: name.ok_or_else(|| de::Error::missing_field("name"))?,
-                        arguments: arguments.unwrap_or(Value::Null),
-                        call_id,
-                    })),
-                    "function_call_output" => Ok(OutputItem::FunctionCallOutput(FunctionCallOutputItem {
-                        id,
-                        status,
-                        call_id,
-                        output: output.ok_or_else(|| de::Error::missing_field("output"))?,
-                    })),
-                    // Any other type is treated as a custom extension type
-                    custom_type => Ok(OutputItem::Custom(CustomItem {
-                        id,
-                        status,
-                        custom_type: custom_type.to_string(),
-                        data: data.unwrap_or(Value::Null),
-                    })),
-                }
-            }
-        }
-
-        deserializer.deserialize_map(OutputItemVisitor)
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let RawOutputItem {
+            kind,
+            id,
+            status,
+            role,
+            content,
+            summary,
+            encrypted_content,
+            name,
+            arguments,
+            call_id,
+            output,
+            data,
+        } = RawOutputItem::deserialize(deserializer)?;
+        Ok(match kind.as_str() {
+            "message" => Self::Message(MessageItem {
+                id,
+                status,
+                role,
+                content: match content {
+                    parts @ Value::Array(_) => serde_json::from_value(parts).map_err(de::Error::custom)?,
+                    _ => Vec::new(),
+                },
+            }),
+            "reasoning" => Self::Reasoning(ReasoningItem {
+                id,
+                status,
+                summary,
+                content: content.as_str().map(ToOwned::to_owned),
+                encrypted_content,
+            }),
+            "function_call" => Self::FunctionCall(FunctionCallItem {
+                id,
+                status,
+                name: name.ok_or_else(|| de::Error::missing_field("name"))?,
+                arguments,
+                call_id,
+            }),
+            "function_call_output" => Self::FunctionCallOutput(FunctionCallOutputItem {
+                id,
+                status,
+                call_id,
+                output: output.ok_or_else(|| de::Error::missing_field("output"))?,
+            }),
+            // Any other type is treated as a custom extension type
+            _ => Self::Custom(CustomItem { id, status, custom_type: kind, data }),
+        })
     }
 }
 
@@ -276,18 +244,6 @@ impl OutputItem {
         })
     }
 
-    /// Creates a new reasoning item.
-    #[cfg(test)]
-    pub(crate) fn reasoning(id: impl Into<OutputItemId>) -> Self {
-        Self::Reasoning(ReasoningItem {
-            id: id.into(),
-            status: ItemStatus::InProgress,
-            summary: None,
-            content: None,
-            encrypted_content: None,
-        })
-    }
-
     /// Creates a new function call item.
     pub fn function_call(id: impl Into<OutputItemId>, name: impl Into<String>, arguments: Value) -> Self {
         Self::FunctionCall(FunctionCallItem {
@@ -296,22 +252,6 @@ impl OutputItem {
             name: name.into(),
             arguments,
             call_id: None,
-        })
-    }
-
-    /// Creates a new completed function call output item.
-    ///
-    /// Use this when the tool execution has finished and the output is final.
-    pub fn completed_function_call_output(
-        id: impl Into<OutputItemId>,
-        call_id: Option<String>,
-        output: impl Into<String>,
-    ) -> Self {
-        Self::FunctionCallOutput(FunctionCallOutputItem {
-            id: id.into(),
-            status: ItemStatus::Completed,
-            call_id,
-            output: output.into(),
         })
     }
 }
@@ -528,7 +468,7 @@ mod tests {
             "content":[]
         }"#;
         let error = serde_json::from_str::<OutputItem>(json).expect_err("duplicate keys must be rejected");
-        assert!(error.to_string().contains("duplicate OpenResponses field"));
+        assert!(error.to_string().contains("duplicate field `id`"));
     }
 
     #[test]
@@ -539,19 +479,6 @@ mod tests {
             assert_eq!(m.status, ItemStatus::Completed);
         } else {
             panic!("Expected Message variant");
-        }
-    }
-
-    #[test]
-    fn test_completed_function_call_output_has_completed_status() {
-        let item = OutputItem::completed_function_call_output("fco_1", Some("fc_1".to_string()), "result");
-        assert_eq!(item.status(), ItemStatus::Completed);
-        if let OutputItem::FunctionCallOutput(f) = item {
-            assert_eq!(f.status, ItemStatus::Completed);
-            assert_eq!(f.call_id, Some("fc_1".to_string()));
-            assert_eq!(f.output, "result");
-        } else {
-            panic!("Expected FunctionCallOutput variant");
         }
     }
 }

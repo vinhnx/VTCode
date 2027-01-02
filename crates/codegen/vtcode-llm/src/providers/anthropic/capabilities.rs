@@ -14,16 +14,12 @@ const CLAUDE_OPUS_4_8: &str = "claude-opus-4-8";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ClaudeThinkingProfile {
-    pub supports_manual_budget: bool,
     pub adaptive_only: bool,
-    pub default_thinking_enabled: bool,
-    pub manual_interleaved_beta: bool,
-    pub supports_effort: bool,
+
     pub supports_task_budget: bool,
-    pub default_display: ThinkingDisplay,
+
     pub default_effort: &'static str,
-    pub supports_xhigh_effort: bool,
-    pub supports_max_effort: bool,
+
     /// `max_tokens` sent when the caller does not set one. It caps thinking
     /// plus response text together, so it must leave room for adaptive
     /// thinking on agentic turns while staying within the model's output limit.
@@ -50,8 +46,6 @@ const LEGACY_THINKING_DEFAULT_MAX_TOKENS: u32 = 16_000;
 /// Default `max_tokens` for unprofiled models when thinking is disabled.
 const LEGACY_DEFAULT_MAX_TOKENS: u32 = 4_096;
 
-const ANTHROPIC_EFFORTS_UP_TO_HIGH: &[&str] = &[reasoning::LOW, reasoning::MEDIUM, reasoning::HIGH];
-const ANTHROPIC_EFFORTS_UP_TO_MAX: &[&str] = &[reasoning::LOW, reasoning::MEDIUM, reasoning::HIGH, reasoning::MAX];
 const ANTHROPIC_EFFORTS_UP_TO_XHIGH_AND_MAX: &[&str] = &[
     reasoning::LOW,
     reasoning::MEDIUM,
@@ -85,16 +79,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // must be checked before their 5 counterparts.
     if matches_model(requested, models::anthropic::CLAUDE_FABLE_5_1) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: true,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: true,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::HIGH,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: true,
             supports_server_side_fallback: true,
@@ -108,16 +95,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // and server-side fallback support.
     if matches_model(requested, models::anthropic::CLAUDE_FABLE_5_2) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: true,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: true,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::HIGH,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: true,
             supports_server_side_fallback: true,
@@ -130,16 +110,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // always on (it cannot be disabled) with a `medium` default effort.
     if matches_model(requested, models::anthropic::CLAUDE_SONNET_5_6) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: true,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: true,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::MEDIUM,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: true,
             supports_server_side_fallback: true,
@@ -154,16 +127,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // parameters are rejected outright.
     if matches_model(requested, models::anthropic::CLAUDE_SONNET_5_5) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: false,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: true,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::HIGH,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: true,
             supports_server_side_fallback: true,
@@ -173,16 +139,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
 
     if matches_model(requested, models::anthropic::CLAUDE_SONNET_5) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: false,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: false,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::HIGH,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: false,
             supports_server_side_fallback: false,
@@ -196,16 +155,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // thinking block) and it has no server-side refusal fallback.
     if matches_model(requested, models::anthropic::CLAUDE_HAIKU_5_5) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: false,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: false,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::MEDIUM,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: false,
             supports_server_side_fallback: false,
@@ -215,16 +167,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
 
     if matches_model(requested, models::anthropic::CLAUDE_FABLE_5) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: true,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: true,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::HIGH,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: false,
             supports_server_side_fallback: true,
@@ -237,16 +182,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // (it cannot be disabled) with a `medium` default effort.
     if matches_model(requested, models::anthropic::CLAUDE_OPUS_5_6) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: true,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: true,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::MEDIUM,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: true,
             supports_server_side_fallback: true,
@@ -259,16 +197,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
     // (it cannot be disabled) with a `medium` default effort.
     if matches_model(requested, models::anthropic::CLAUDE_OPUS_5_5) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: true,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: true,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::MEDIUM,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: true,
             supports_server_side_fallback: true,
@@ -278,16 +209,9 @@ pub(crate) fn claude_thinking_profile(model: &str, default_model: &str) -> Optio
 
     if matches_model(requested, models::anthropic::CLAUDE_OPUS_5) {
         return Some(ClaudeThinkingProfile {
-            supports_manual_budget: false,
             adaptive_only: false,
-            default_thinking_enabled: true,
-            manual_interleaved_beta: false,
-            supports_effort: true,
             supports_task_budget: true,
-            default_display: ThinkingDisplay::Omitted,
             default_effort: reasoning::HIGH,
-            supports_xhigh_effort: true,
-            supports_max_effort: true,
             default_max_tokens: CLAUDE_5_DEFAULT_MAX_TOKENS,
             rejects_forced_tool_choice: false,
             supports_server_side_fallback: true,
@@ -348,20 +272,11 @@ pub(crate) fn supports_reasoning_effort(model: &str, default_model: &str) -> boo
 
 pub(crate) fn supports_effort(model: &str, default_model: &str) -> bool {
     let requested = resolve_model_name(model, default_model);
-    is_minimax_effort_model(requested)
-        || claude_thinking_profile(requested, default_model).is_some_and(|profile| profile.supports_effort)
+    is_minimax_effort_model(requested) || claude_thinking_profile(requested, default_model).is_some()
 }
 
 pub(crate) fn supports_task_budget(model: &str, default_model: &str) -> bool {
     claude_thinking_profile(model, default_model).is_some_and(|profile| profile.supports_task_budget)
-}
-
-pub(crate) fn supports_manual_thinking_budget(model: &str, default_model: &str) -> bool {
-    claude_thinking_profile(model, default_model).is_some_and(|profile| profile.supports_manual_budget)
-}
-
-pub(crate) fn supports_manual_interleaved_beta(model: &str, default_model: &str) -> bool {
-    claude_thinking_profile(model, default_model).is_some_and(|profile| profile.manual_interleaved_beta)
 }
 
 /// Whether the model accepts a request whose last message is an assistant
@@ -460,7 +375,7 @@ pub(crate) fn thinking_is_on(thinking: Option<&ThinkingConfig>, model: &str, def
         Some(ThinkingConfig::Disabled) | Some(ThinkingConfig::BetweenTools) => false,
         // Unknown configs are treated as thinking so callers stay conservative.
         Some(_) => true,
-        None => claude_thinking_profile(model, default_model).is_some_and(|profile| profile.default_thinking_enabled),
+        None => claude_thinking_profile(model, default_model).is_some(),
     }
 }
 
@@ -515,9 +430,7 @@ pub(crate) fn default_effort_for_model(model: &str, default_model: &str) -> Opti
     if is_minimax_effort_model(requested) {
         return Some(reasoning::MAX);
     }
-    claude_thinking_profile(requested, default_model)
-        .filter(|profile| profile.supports_effort)
-        .map(|profile| profile.default_effort)
+    claude_thinking_profile(requested, default_model).map(|profile| profile.default_effort)
 }
 
 pub(crate) fn allowed_efforts_for_model(model: &str, default_model: &str) -> Option<&'static [&'static str]> {
@@ -525,18 +438,8 @@ pub(crate) fn allowed_efforts_for_model(model: &str, default_model: &str) -> Opt
     if is_minimax_effort_model(requested) {
         return Some(MINIMAX_EFFORTS);
     }
-    let profile = claude_thinking_profile(requested, default_model)?;
-    if !profile.supports_effort {
-        return None;
-    }
-
-    if profile.supports_xhigh_effort {
-        Some(ANTHROPIC_EFFORTS_UP_TO_XHIGH_AND_MAX)
-    } else if profile.supports_max_effort {
-        Some(ANTHROPIC_EFFORTS_UP_TO_MAX)
-    } else {
-        Some(ANTHROPIC_EFFORTS_UP_TO_HIGH)
-    }
+    claude_thinking_profile(requested, default_model)?;
+    Some(ANTHROPIC_EFFORTS_UP_TO_XHIGH_AND_MAX)
 }
 
 pub(crate) fn effort_allowed_for_model(model: &str, default_model: &str, effort: &str) -> bool {
@@ -548,10 +451,6 @@ pub(crate) fn supports_compaction(model: &str) -> bool {
     is_claude_5_family(model)
 }
 
-pub(crate) fn supports_parallel_tool_config(_model: &str) -> bool {
-    true
-}
-
 pub fn effective_context_size(model: &str) -> usize {
     if supports_native_1m_context(model) {
         1_000_000
@@ -561,7 +460,7 @@ pub fn effective_context_size(model: &str) -> usize {
 }
 
 #[cfg(test)]
-pub(crate) fn rejects_sampling(model: &str, default_model: &str) -> bool {
+fn rejects_sampling(model: &str, default_model: &str) -> bool {
     is_claude_5_family(resolve_model_name(model, default_model))
 }
 
@@ -612,9 +511,12 @@ pub(crate) fn supports_vision(model: &str, default_model: &str) -> bool {
 }
 
 pub(crate) fn supported_models() -> Vec<String> {
-    let mut supported: Vec<String> = models::anthropic::SUPPORTED_MODELS.iter().map(|s| s.to_string()).collect();
+    let mut supported: Vec<String> = models::anthropic::SUPPORTED_MODELS
+        .iter()
+        .map(|item| item.to_string())
+        .collect();
 
-    supported.extend(models::minimax::SUPPORTED_MODELS.iter().map(|s| s.to_string()));
+    supported.extend(models::minimax::SUPPORTED_MODELS.iter().map(|item| item.to_string()));
 
     supported.sort();
     supported.dedup();

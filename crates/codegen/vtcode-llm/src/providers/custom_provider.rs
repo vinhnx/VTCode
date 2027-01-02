@@ -1,5 +1,4 @@
 use async_trait::async_trait;
-use vtcode_commons::llm::BackendKind;
 use vtcode_config::core::AnthropicConfig;
 use vtcode_config::core::{CustomProviderApiFormat, CustomProviderConfig, ResolvedCustomProviderProfile};
 use vtcode_config::{ModelConfig, OpenAIConfig, PromptCachingConfig, TimeoutsConfig};
@@ -156,10 +155,6 @@ impl CustomProviderBackendRouter {
 impl LLMProvider for CustomProviderBackendRouter {
     fn name(&self) -> &str {
         &self.provider_key
-    }
-
-    fn backend_kind(&self) -> BackendKind {
-        self.backend_for_model(&self.default_model).backend_kind()
     }
 
     fn supports_streaming(&self) -> bool {
@@ -486,13 +481,9 @@ mod tests {
             SamplingOverrides {
                 temperature: Some(0.0),
                 top_p: Some(0.9),
-                top_k: None,
-                presence_penalty: None,
-                frequency_penalty: None,
-                max_tokens: None,
                 reasoning_effort: Some(ReasoningEffortLevel::Low),
-                suppresses_sampling: false,
                 profile_aware: true,
+                ..Default::default()
             }
         );
         assert!(router.supports_reasoning_effort("cold-model"));
@@ -722,29 +713,11 @@ mod tests {
             display_name: "Anthropic Custom".to_string(),
             base_url: server.uri(),
             api_format: CustomProviderApiFormat::AnthropicMessages,
-            context_window: None,
-            temperature: None,
-            top_p: None,
-            top_k: None,
-            presence_penalty: None,
-            frequency_penalty: None,
-            max_tokens: None,
-            reasoning_effort: None,
-            supports_tools: None,
-            supports_reasoning: None,
-            supports_reasoning_effort: None,
-            supports_vision: None,
-            supports_structured_output: None,
-            supports_parallel_tool_calls: None,
-            supports_context_caching: None,
-            supports_responses_compaction: None,
-            supports_prompt_cache_options: None,
             supports_context_edits: Some(true),
             api_key_env: "ANTHROPIC_CUSTOM_API_KEY".to_string(),
-            auth: None,
             model: models::anthropic::DEFAULT_MODEL.to_string(),
             models: vec![models::anthropic::DEFAULT_MODEL.to_string()],
-            profiles: std::collections::BTreeMap::new(),
+            ..Default::default()
         };
 
         let router = CustomProviderBackendRouter::from_config(

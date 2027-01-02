@@ -4,7 +4,7 @@ use super::*;
 async fn planning_mode_allows_request_user_input_blocked_through_to_failure() {
     let mut backing = TestContextBacking::new().await;
     backing.tool_registry.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let args = json!({"questions": [{"id": "q1", "header": "Q1", "question": "Test?"}]});
 
     let outcome = enforce_blocked_tool_call_guard(&mut ctx, "interview_blocked", tool_names::REQUEST_USER_INPUT, &args);
@@ -30,7 +30,7 @@ async fn permanent_interview_denial_switches_to_tool_free_plan_recovery() {
         .await
         .expect("deny interview tool");
 
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let call = PreparedAssistantToolCall::new(uni::ToolCall::function(
         "interview_denied".to_string(),
         tool_names::REQUEST_USER_INPUT.to_string(),
@@ -64,7 +64,7 @@ async fn permanent_interview_denial_switches_to_tool_free_plan_recovery() {
 async fn planning_mode_non_planning_tool_blocked_calls_schedule_recovery() {
     let mut backing = TestContextBacking::new().await;
     backing.tool_registry.enable_planning();
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let args = json!({"path": "src/main.rs"});
     let max_streak = max_consecutive_blocked_tool_calls_per_turn(&ctx);
 
@@ -87,7 +87,7 @@ async fn blocked_batch_drains_responses_and_schedules_tool_free_recovery() {
         .set_tool_policy(tool_names::READ_FILE, ToolPolicy::Deny)
         .await
         .expect("deny read_file");
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.full_auto = true;
     let args_for_call = |index: usize| json!({"path": format!("src/main_{index}.rs")});
     let max_streak = max_consecutive_blocked_tool_calls_per_turn(&ctx);

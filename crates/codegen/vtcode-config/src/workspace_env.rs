@@ -48,51 +48,12 @@ pub fn remove_workspace_env_value(workspace: &Path, key: &str) -> Result<()> {
         let name = name
             .strip_prefix("export")
             .filter(|suffix| suffix.starts_with(char::is_whitespace))
-            .map(str::trim_start)
-            .unwrap_or(name);
+            .map_or(name, str::trim_start);
         name != key
     });
     if lines.len() == length {
         return Ok(());
     }
-
-    let parent = env_path.parent().unwrap_or(workspace);
-    fs::create_dir_all(parent).with_context(|| format!("Failed to create directory {}", parent.display()))?;
-
-    let temp = Builder::new()
-        .prefix(".env.")
-        .suffix(".tmp")
-        .tempfile_in(parent)
-        .with_context(|| format!("Failed to create temporary file in {}", parent.display()))?;
-
-    set_private_permissions(temp.as_file(), temp.path())?;
-
-    {
-        let mut writer = BufWriter::new(temp.as_file());
-        for line in &lines {
-            writeln!(writer, "{line}").with_context(|| format!("Failed to write .env entry for {key}"))?;
-        }
-        writer
-            .flush()
-            .with_context(|| format!("Failed to flush temporary .env for {key}"))?;
-    }
-
-    temp.as_file()
-        .sync_all()
-        .with_context(|| format!("Failed to sync temporary .env for {key}"))?;
-
-    let _persisted = temp
-        .persist(&env_path)
-        .with_context(|| format!("Failed to persist {}", env_path.display()))?;
-
-    set_private_path_permissions(&env_path)?;
-    Ok(())
-}
-
-pub fn write_workspace_env_value(workspace: &Path, key: &str, value: &str) -> Result<()> {
-    let env_path = workspace.join(".env");
-    let mut lines = read_existing_lines(&env_path)?;
-    upsert_env_line(&mut lines, key, value);
 
     let parent = env_path.parent().unwrap_or(workspace);
     fs::create_dir_all(parent).with_context(|| format!("Failed to create directory {}", parent.display()))?;
@@ -133,23 +94,7 @@ fn read_existing_lines(env_path: &Path) -> Result<Vec<String>> {
     }
 
     let contents = fs::read_to_string(env_path).with_context(|| format!("Failed to read {}", env_path.display()))?;
-    Ok(contents.lines().map(|line| line.to_string()).collect())
-}
-
-fn upsert_env_line(lines: &mut Vec<String>, key: &str, value: &str) {
-    let mut replaced = false;
-    for line in lines.iter_mut() {
-        if let Some((existing_key, _)) = line.split_once('=')
-            && existing_key.trim() == key
-        {
-            *line = format!("{key}={value}");
-            replaced = true;
-        }
-    }
-
-    if !replaced {
-        lines.push(format!("{key}={value}"));
-    }
+    Ok(contents.lines().map(|item| item.to_string()).collect())
 }
 
 #[cfg(unix)]
@@ -180,7 +125,7 @@ fn set_private_path_permissions(_path: &Path) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{read_workspace_env_value, remove_workspace_env_value, write_workspace_env_value};
+    use super::{read_workspace_env_value, remove_workspace_env_value};
     use anyhow::Result;
     use std::fs;
     use tempfile::tempdir;
@@ -203,29 +148,6 @@ mod tests {
         let value = read_workspace_env_value(dir.path(), "OPENAI_API_KEY")?;
 
         assert_eq!(value, None);
-        Ok(())
-    }
-
-    #[test]
-    fn write_adds_new_key() -> Result<()> {
-        let dir = tempdir()?;
-
-        write_workspace_env_value(dir.path(), "OPENAI_API_KEY", "sk-test")?;
-
-        let contents = fs::read_to_string(dir.path().join(".env"))?;
-        assert_eq!(contents, "OPENAI_API_KEY=sk-test\n");
-        Ok(())
-    }
-
-    #[test]
-    fn write_replaces_existing_key() -> Result<()> {
-        let dir = tempdir()?;
-        fs::write(dir.path().join(".env"), "OPENAI_API_KEY=old-value\nOTHER_KEY=value\n")?;
-
-        write_workspace_env_value(dir.path(), "OPENAI_API_KEY", "new-value")?;
-
-        let contents = fs::read_to_string(dir.path().join(".env"))?;
-        assert_eq!(contents, "OPENAI_API_KEY=new-value\nOTHER_KEY=value\n");
         Ok(())
     }
 

@@ -5,10 +5,8 @@ fn contains_command_substitution(script: &str) -> bool {
     find_command_substitution(script).is_some()
 }
 
-#[test]
-fn empty_command_is_not_safe() {
-    let registry = SafeCommandRegistry::new();
-    assert!(!is_safe_command(&registry, &[]));
+fn shell_string_might_be_dangerous(command: &str) -> bool {
+    find_dangerous_subcommand(command).is_some() || whole_line_might_be_dangerous(command)
 }
 
 #[test]

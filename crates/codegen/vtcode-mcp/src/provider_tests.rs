@@ -89,8 +89,7 @@ fn mcp_tool_call_span_defaults_stdio_transport() {
         "read_file",
         &McpTransportConfig::Stdio(McpStdioServerConfig {
             command: "rmcp-server".to_string(),
-            args: Vec::new(),
-            working_directory: None,
+            ..Default::default()
         }),
     );
 
@@ -106,8 +105,7 @@ async fn stdio_provider(name: &str) -> super::McpProvider {
         name: name.to_string(),
         transport: McpTransportConfig::Stdio(McpStdioServerConfig {
             command: "true".to_string(),
-            args: Vec::new(),
-            working_directory: None,
+            ..Default::default()
         }),
         ..McpProviderConfig::default()
     };
@@ -137,8 +135,7 @@ async fn connect_rejects_sandbox_overrides_without_session_context() {
         name: "sandboxed".to_string(),
         transport: McpTransportConfig::Stdio(McpStdioServerConfig {
             command: "true".to_string(),
-            args: Vec::new(),
-            working_directory: None,
+            ..Default::default()
         }),
         ..McpProviderConfig::default()
     };

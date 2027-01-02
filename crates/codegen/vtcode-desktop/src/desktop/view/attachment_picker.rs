@@ -49,9 +49,8 @@ pub(super) fn read_attachment(root: &Path, path: &Path) -> Result<vtcode_desktop
     // text — even when it happens to be valid UTF-8.
     let reject =
         |relative: &str| format!("\u{201c}{relative}\u{201d} must be a UTF-8 text file no larger than 64 KiB.");
-    let file = match std::fs::File::open(&resolved) {
-        Ok(file) => file,
-        Err(_) => return Err(reject(&relative)),
+    let Ok(file) = std::fs::File::open(&resolved) else {
+        return Err(reject(&relative));
     };
     if !file.metadata().is_ok_and(|metadata| metadata.is_file()) {
         return Err(reject(&relative));
@@ -65,16 +64,15 @@ pub(super) fn read_attachment(root: &Path, path: &Path) -> Result<vtcode_desktop
     if bytes.len() > MAX_ATTACHMENT_TEXT_BYTES || bytes.contains(&0_u8) {
         return Err(reject(&relative));
     }
-    let text = match String::from_utf8(bytes) {
-        Ok(text) => text,
-        Err(_) => return Err(reject(&relative)),
+    let Ok(text) = String::from_utf8(bytes) else {
+        return Err(reject(&relative));
     };
     Ok(vtcode_desktop_protocol::TurnAttachment { path: relative, text })
 }
 
 impl DesktopView {
     /// Choose files in the native picker. They attach like dropped files.
-    pub(super) fn attach_files(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn attach_files(&mut self, cx: &mut Context<Self>) {
         if self.attachment_panel.attachments_picker_open || self.session_load.session_request.is_some() {
             return;
         }

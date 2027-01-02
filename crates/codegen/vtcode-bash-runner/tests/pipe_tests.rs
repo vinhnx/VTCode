@@ -8,13 +8,24 @@
 //! across different platforms.
 
 use hashbrown::HashMap;
-use std::path::Path;
 use std::time::Duration;
 
 use vtcode_bash_runner::{
-    PipeSpawnOptions, PipeStdinMode, collect_output_until_exit, spawn_pipe_process, spawn_pipe_process_no_stdin,
-    spawn_pipe_process_with_options,
+    PipeSpawnOptions, PipeStdinMode, SpawnedProcess, collect_output_until_exit, spawn_pipe_process_with_options,
 };
+
+async fn spawn_pipe_process(
+    program: &str,
+    args: &[String],
+    env: &HashMap<String, String>,
+    stdin_mode: PipeStdinMode,
+) -> anyhow::Result<SpawnedProcess> {
+    let options = PipeSpawnOptions::new(program, ".")
+        .args(args)
+        .env(env.clone())
+        .stdin_mode(stdin_mode);
+    spawn_pipe_process_with_options(options).await
+}
 
 fn find_python() -> Option<String> {
     for candidate in ["python3", "python"] {
@@ -41,7 +52,7 @@ async fn test_pipe_process_echo() -> anyhow::Result<()> {
     let (program, args) = shell_command("echo hello");
     let env: HashMap<String, String> = std::env::vars().collect();
 
-    let spawned = spawn_pipe_process(&program, &args, Path::new("."), &env, None).await?;
+    let spawned = spawn_pipe_process(&program, &args, &env, PipeStdinMode::Piped).await?;
 
     let (output, code) = collect_output_until_exit(spawned.output_rx, spawned.exit_rx, 5_000).await;
     let text = String::from_utf8_lossy(&output);
@@ -49,24 +60,6 @@ async fn test_pipe_process_echo() -> anyhow::Result<()> {
     assert!(text.contains("hello"), "expected 'hello' in output: {text:?}");
     assert_eq!(code, 0, "expected exit code 0");
 
-    Ok(())
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn test_pipe_process_borrowed_arg0() -> anyhow::Result<()> {
-    let env = HashMap::new();
-    let args = ["-c".to_string(), "printf '%s' \"$0\"".to_string()];
-    let spawned = spawn_pipe_process("/bin/sh", &args, Path::new("."), &env, Some("borrowed-argv-zero")).await?;
-    let (output, code) = collect_output_until_exit(spawned.output_rx, spawned.exit_rx, 5_000).await;
-    assert_eq!(output, b"borrowed-argv-zero");
-    assert_eq!(code, 0);
-
-    let spawned =
-        spawn_pipe_process_no_stdin("/bin/sh", &args, Path::new("."), &env, Some("no-stdin-argv-zero")).await?;
-    let (output, code) = collect_output_until_exit(spawned.output_rx, spawned.exit_rx, 5_000).await;
-    assert_eq!(output, b"no-stdin-argv-zero");
-    assert_eq!(code, 0);
     Ok(())
 }
 
@@ -127,7 +120,7 @@ async fn test_pipe_process_round_trips_stdin() -> anyhow::Result<()> {
     ];
     let env: HashMap<String, String> = std::env::vars().collect();
 
-    let spawned = spawn_pipe_process(&python, &args, Path::new("."), &env, None).await?;
+    let spawned = spawn_pipe_process(&python, &args, &env, PipeStdinMode::Piped).await?;
     let writer = spawned.session.writer_sender();
     writer.send(b"roundtrip\n".to_vec()).await?;
 
@@ -146,7 +139,7 @@ async fn test_pipe_process_no_stdin() -> anyhow::Result<()> {
     let (program, args) = shell_command("echo no_stdin_test");
     let env: HashMap<String, String> = std::env::vars().collect();
 
-    let spawned = spawn_pipe_process_no_stdin(&program, &args, Path::new("."), &env, None).await?;
+    let spawned = spawn_pipe_process(&program, &args, &env, PipeStdinMode::Null).await?;
 
     let (output, code) = collect_output_until_exit(spawned.output_rx, spawned.exit_rx, 5_000).await;
     let text = String::from_utf8_lossy(&output);
@@ -164,7 +157,7 @@ async fn test_pipe_spawn_options() -> anyhow::Result<()> {
     let opts = PipeSpawnOptions::new(program, ".")
         .args(args)
         .stdin_mode(PipeStdinMode::Null)
-        .lossless_output(true);
+        .lossless_output();
 
     let spawned = spawn_pipe_process_with_options(opts).await?;
 
@@ -188,7 +181,7 @@ async fn test_process_handle_terminate() -> anyhow::Result<()> {
     };
 
     let env: HashMap<String, String> = std::env::vars().collect();
-    let spawned = spawn_pipe_process(&program, &args, Path::new("."), &env, None).await?;
+    let spawned = spawn_pipe_process(&program, &args, &env, PipeStdinMode::Piped).await?;
 
     // Give it a moment to start
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -211,7 +204,7 @@ async fn test_pipe_process_detaches_from_parent_session() -> anyhow::Result<()> 
 
     let env: HashMap<String, String> = std::env::vars().collect();
     let (program, args) = shell_command("echo $$; sleep 0.2");
-    let spawned = spawn_pipe_process(&program, &args, Path::new("."), &env, None).await?;
+    let spawned = spawn_pipe_process(&program, &args, &env, PipeStdinMode::Piped).await?;
 
     let mut output_rx = spawned.output_rx;
     let pid_bytes = tokio::time::timeout(Duration::from_millis(500), output_rx.recv()).await??;
@@ -262,7 +255,7 @@ async fn test_pipe_drains_stderr() -> anyhow::Result<()> {
     let args = vec!["-c".to_string(), script.to_string()];
     let env: HashMap<String, String> = std::env::vars().collect();
 
-    let spawned = spawn_pipe_process(&python, &args, Path::new("."), &env, None).await?;
+    let spawned = spawn_pipe_process(&python, &args, &env, PipeStdinMode::Piped).await?;
 
     let (output, code) = collect_output_until_exit(spawned.output_rx, spawned.exit_rx, 5_000).await;
     let text = String::from_utf8_lossy(&output);
@@ -280,7 +273,7 @@ async fn test_pipe_reliable_output_preserves_high_volume_stream() -> anyhow::Res
     let (program, args) = shell_command(script);
     let env: HashMap<String, String> = std::env::vars().collect();
     let spawned =
-        spawn_pipe_process_with_options(PipeSpawnOptions::new(program, ".").args(args).env(env).lossless_output(true))
+        spawn_pipe_process_with_options(PipeSpawnOptions::new(program, ".").args(args).env(env).lossless_output())
             .await?;
 
     let (output, code) = spawned.wait_with_output(10_000).await;
@@ -305,7 +298,7 @@ async fn test_reliable_wait_bounds_inherited_pipe_drain_after_child_exit() -> an
             .args(args)
             .env(env)
             .stdin_mode(PipeStdinMode::Null)
-            .lossless_output(true),
+            .lossless_output(),
     )
     .await?;
 
@@ -321,7 +314,7 @@ async fn test_pipe_legacy_output_receiver_does_not_wait_for_reliable_consumer() 
     let script = "i=0; while [ $i -lt 20000 ]; do printf 'line-%05d\\n' \"$i\"; i=$((i+1)); done";
     let (program, args) = shell_command(script);
     let env: HashMap<String, String> = std::env::vars().collect();
-    let spawned = spawn_pipe_process(&program, &args, Path::new("."), &env, None).await?;
+    let spawned = spawn_pipe_process(&program, &args, &env, PipeStdinMode::Piped).await?;
 
     // This intentionally leaves `reliable_output_rx` untouched. Public legacy
     // callers must still drain the child through `output_rx` and receive its
@@ -344,7 +337,7 @@ fn dropping_the_runtime_kills_an_unfinished_command_and_its_children() -> anyhow
     let runtime = tokio::runtime::Runtime::new()?;
     let (program, args) = shell_command("trap '' TERM HUP INT; echo ready; sleep 30; echo late");
     let mut spawned =
-        runtime.block_on(async { spawn_pipe_process(&program, &args, Path::new("."), &HashMap::new(), None).await })?;
+        runtime.block_on(async { spawn_pipe_process(&program, &args, &HashMap::new(), PipeStdinMode::Piped).await })?;
     let ready =
         runtime.block_on(async { tokio::time::timeout(Duration::from_secs(5), spawned.output_rx.recv()).await })?;
     assert_eq!(ready?.as_ref(), b"ready\n");

@@ -36,7 +36,7 @@ use crate::agent::runloop::unified::tool_pipeline::{
     emit_tool_start_if_needed, resolve_harness_item_identity,
     status::{ToolExecutionStatus, ToolPipelineOutcome},
 };
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 /// Common public suffixes plus RFC-reserved names, for bare-domain
 /// detection. Deliberately small: unknown suffixes escape (documented)
@@ -126,7 +126,7 @@ fn task_requests_external_address(task: &str) -> bool {
 /// and completes it exactly once for every outcome. The dispatcher itself
 /// only ever emits progress.
 pub(crate) async fn handle_computer_use_tool_call(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     args_val: &Value,
     tool_call_id: &str,
 ) -> Result<ToolPipelineOutcome> {
@@ -138,13 +138,10 @@ pub(crate) async fn handle_computer_use_tool_call(
         item_id: &harness_item_id,
         call_id: tool_call_id,
     };
-    let complete = |ctx: &TurnProcessingContext<'_>,
-                    args: &Value,
-                    status: ToolCallStatus,
-                    output: &str,
-                    previews: Vec<AppPreviewItem>| {
-        complete_outer_row(ctx.harness_emitter, &harness_item_id, tool_call_id, args, status, output, previews);
-    };
+    let complete =
+        |ctx: &TurnContext<'_>, args: &Value, status: ToolCallStatus, output: &str, previews: Vec<AppPreviewItem>| {
+            complete_outer_row(ctx.harness_emitter, &harness_item_id, tool_call_id, args, status, output, previews);
+        };
 
     let Some(task) = args_val
         .get("task")
@@ -283,7 +280,7 @@ pub(crate) async fn handle_computer_use_tool_call(
     Ok(map_computer_outcome(&outcome))
 }
 
-fn load_computer_use_config(ctx: &TurnProcessingContext<'_>) -> Result<ComputerUseConfig, String> {
+fn load_computer_use_config(ctx: &TurnContext<'_>) -> Result<ComputerUseConfig, String> {
     if let Some(config) = ctx.vt_cfg.as_ref() {
         return Ok(config.computer_use.clone());
     }
@@ -297,7 +294,7 @@ fn load_computer_use_config(ctx: &TurnProcessingContext<'_>) -> Result<ComputerU
 /// leaves the call to the isolated preview: always in the CLI, and in the app
 /// when no page is open, none was named, and a preview is configured.
 async fn run_on_open_page(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     args: &Value,
     task: &str,
     item_id: &str,
@@ -412,7 +409,7 @@ fn running_status_line(args_val: &Value) -> String {
 /// correlation), starting the invocation and its output shell when the
 /// streamer did not. Returns the harness item id progress and completion
 /// must address.
-fn correlate_outer_row(ctx: &mut TurnProcessingContext<'_>, args_val: &Value, tool_call_id: &str) -> String {
+fn correlate_outer_row(ctx: &mut TurnContext<'_>, args_val: &Value, tool_call_id: &str) -> String {
     let streamed = ctx
         .harness_state
         .take_streamed_tool_call_item_id(tool_call_id)
@@ -454,7 +451,6 @@ fn update_outer_row(emitter: Option<&HarnessEventEmitter>, harness_item_id: &str
         TOOL_NAME,
         Some(args),
         Some(tool_call_id),
-        ToolCallStatus::InProgress,
     ));
 }
 
@@ -500,7 +496,6 @@ fn failure_outcome(message: &str) -> ToolPipelineOutcome {
             TOOL_NAME,
             &anyhow!(message.to_string()),
             0,
-            false,
             false,
             Some("unified_runloop"),
         ),

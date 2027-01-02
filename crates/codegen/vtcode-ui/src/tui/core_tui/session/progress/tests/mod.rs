@@ -4,7 +4,7 @@ pub(super) use crate::tui::core_tui::widgets::TranscriptWidget;
 pub(super) use ratatui::{Terminal, backend::TestBackend};
 
 fn rendered_text(buf: &Buffer) -> String {
-    buf.content.iter().map(|cell| cell.symbol()).collect()
+    buf.content.iter().map(|item| item.symbol()).collect()
 }
 
 #[derive(Clone)]

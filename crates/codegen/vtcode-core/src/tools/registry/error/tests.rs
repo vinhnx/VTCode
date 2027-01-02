@@ -65,7 +65,7 @@ fn error_type_category_round_trip_is_identity() {
 #[test]
 fn from_anyhow_derives_error_type_from_category() {
     let err = anyhow!("provider returned 429 Too Many Requests");
-    let structured = ToolExecutionError::from_anyhow("grep_search", &err, 0, false, false, None);
+    let structured = ToolExecutionError::from_anyhow("grep_search", &err, 0, false, None);
     assert_eq!(structured.category, ErrorCategory::RateLimit);
     assert_eq!(structured.error_type, ToolErrorType::from(structured.category));
 }
@@ -74,7 +74,7 @@ fn from_anyhow_derives_error_type_from_category() {
 fn missing_exec_session_classification_survives_context_and_round_trip() {
     let source = Error::new(crate::tools::exec_session::ExecSessionNotFound { session_id: "run-missing".into() })
         .context("quoted diagnostic: permission denied in vtcode.toml");
-    let structured = ToolExecutionError::from_anyhow("write_stdin", &source, 0, false, false, Some("registry"));
+    let structured = ToolExecutionError::from_anyhow("write_stdin", &source, 0, false, Some("registry"));
     assert_eq!(structured.category, ErrorCategory::ResourceNotFound);
     assert!(structured.is_exec_session_not_found());
     assert!(!structured.retryable);
@@ -86,7 +86,7 @@ fn missing_exec_session_classification_survives_context_and_round_trip() {
     assert!(decoded.is_exec_session_not_found());
 
     let lookalike = anyhow!("exec session 'run-missing' not found: permission denied");
-    let untyped = ToolExecutionError::from_anyhow("write_stdin", &lookalike, 0, false, false, None);
+    let untyped = ToolExecutionError::from_anyhow("write_stdin", &lookalike, 0, false, None);
     assert_eq!(untyped.category, ErrorCategory::PermissionDenied);
     assert!(!untyped.is_exec_session_not_found());
 }
@@ -131,8 +131,7 @@ fn tool_call_context_marks_apply_patch_failures_as_rolled_back() {
             snippet: "fn main()".to_string(),
         }),
     });
-    let error =
-        ToolExecutionError::from_anyhow(crate::config::constants::tools::APPLY_PATCH, &source, 0, false, false, None);
+    let error = ToolExecutionError::from_anyhow(crate::config::constants::tools::APPLY_PATCH, &source, 0, false, None);
 
     assert!(!error.partial_state_possible);
     assert!(error.rollback_performed);

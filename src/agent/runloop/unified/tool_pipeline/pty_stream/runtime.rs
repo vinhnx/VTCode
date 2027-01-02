@@ -295,10 +295,8 @@ impl PtyStreamRuntime {
             }
             match callback_tx.try_send(PtyStreamMessage::Output(output.to_string())) {
                 Ok(()) => {}
-                Err(mpsc::error::TrySendError::Full(PtyStreamMessage::Output(output))) => {
-                    callback_drop_state.record(&output);
-                }
-                Err(mpsc::error::TrySendError::Closed(PtyStreamMessage::Output(output))) => {
+                Err(mpsc::error::TrySendError::Full(PtyStreamMessage::Output(output)))
+                | Err(mpsc::error::TrySendError::Closed(PtyStreamMessage::Output(output))) => {
                     callback_drop_state.record(&output);
                 }
             }

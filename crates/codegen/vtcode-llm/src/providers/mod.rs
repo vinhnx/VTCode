@@ -14,8 +14,6 @@ pub mod lmstudio;
 pub mod local_readiness;
 pub mod local_server;
 pub mod merge_gateway;
-pub mod merge_gateway_catalog;
-mod merge_gateway_contract;
 pub mod meta;
 pub mod mimo;
 pub mod minimax;
@@ -29,7 +27,6 @@ pub mod openresponses;
 pub mod openrouter;
 pub mod qwen;
 pub mod stepfun;
-pub mod tool_format;
 pub mod vercel;
 pub mod xai;
 pub mod zai;
@@ -48,9 +45,7 @@ mod stream_end_tests;
 mod test_support;
 
 // Re-export commonly used constants from vtcode-commons::tool_types
-pub use vtcode_commons::tool_types::{
-    DEFAULT_VEC_CAPACITY, ERROR_DETECTION_PATTERNS, MAX_SEARCH_RESULTS, OVERFLOW_INDICATOR_PREFIX,
-};
+pub use vtcode_commons::tool_types::{ERROR_DETECTION_PATTERNS, MAX_SEARCH_RESULTS};
 
 pub use reasoning::clean_reasoning_text;
 pub use reasoning::{ReasoningBuffer, ReasoningSegment, extract_reasoning_trace, split_reasoning_from_text};
@@ -65,10 +60,6 @@ pub use huggingface::HuggingFaceProvider;
 pub use llamacpp::LlamaCppProvider;
 pub use lmstudio::LmStudioProvider;
 pub use merge_gateway::MergeGatewayProvider;
-pub use merge_gateway_catalog::{
-    MergeCatalogAvailability, MergeCatalogFilters, MergeCatalogModel, MergeCatalogServiceTier, MergeCatalogSnapshot,
-    MergeGatewayCatalogClient,
-};
 pub use meta::MetaProvider;
 pub use mimo::MiMoProvider;
 pub use minimax::MinimaxProvider;

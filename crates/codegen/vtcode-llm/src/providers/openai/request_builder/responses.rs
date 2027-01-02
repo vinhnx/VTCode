@@ -13,23 +13,12 @@ use super::model_policy::{
     supports_persistent_reasoning, supports_text_verbosity,
 };
 
-/// The only reasoning payload persistent mode sends: the experimental
-/// deadline, with no fixed `effort` field beside it.
-fn persistent_reasoning_payload() -> Value {
-    json!({
-        "experimental": {
-            "persistent": {
-                "deadline": vtcode_config::constants::models::openai::PERSISTENT_REASONING_DEADLINE
-            }
-        }
-    })
-}
 use super::{ResponsesRequestContext, trimmed_non_empty};
 use crate::error_display;
 use crate::provider;
 use crate::providers::openai::tool_serialization;
 use crate::providers::openai::types::OpenAIResponsesPayload;
-use crate::rig_adapter::RigProviderCapabilities;
+use crate::rig_adapter::{persistent_reasoning_payload, validate_reasoning_effort};
 use hashbrown::HashSet;
 use rig::providers::openai::responses_api::{
     AdditionalParameters as RigResponsesAdditionalParameters, Include as RigResponsesInclude,
@@ -302,7 +291,7 @@ fn build_responses_request_from_history(
             openai_request["tool_choice"] = if ctx.supports_allowed_tools {
                 openai_responses_allowed_tools_choice(
                     tool_choice,
-                    openai_request["tools"].as_array().map(Vec::as_slice).unwrap_or_default(),
+                    openai_request["tools"].as_array().map_or_default(Vec::as_slice),
                 )
                 .unwrap_or_else(|| tool_choice.to_responses_format())
             } else {
@@ -363,8 +352,7 @@ fn build_responses_request_from_history(
         // with them on continuations).
         let now_unix_secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
-            .unwrap_or(0);
+            .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX));
         if request
             .persistent_deadline_unix_secs
             .is_some_and(|cutoff| now_unix_secs >= cutoff)
@@ -379,26 +367,19 @@ fn build_responses_request_from_history(
 
     if ctx.supports_reasoning_effort {
         if let Some(effort) = request.reasoning_effort {
-            // The typed adapter validates native catalog models. A custom
-            // OpenAI-compatible route can advertise effort support for a
-            // model absent from the built-in catalog; that capability was
-            // already resolved by the provider trait, so preserve its exact
-            // value instead of applying native catalog validation.
-            let payload = if ctx.is_responses_api_model {
-                RigProviderCapabilities::new(ModelProvider::OpenAI, &request.model)
-                    .reasoning_parameters_for_supported_efforts(effort, ctx.supported_reasoning_efforts)?
-            } else if effort.is_persistent() {
-                Some(persistent_reasoning_payload())
-            } else {
-                Some(json!({ "effort": effort.as_str() }))
-            };
-            if let Some(payload) = payload {
-                openai_request["reasoning"] = payload;
-            } else if effort.is_persistent() {
-                openai_request["reasoning"] = persistent_reasoning_payload();
-            } else {
-                openai_request["reasoning"] = json!({ "effort": effort.as_str() });
+            if ctx.is_responses_api_model && effort != vtcode_config::types::ReasoningEffortLevel::None {
+                validate_reasoning_effort(
+                    ModelProvider::OpenAI,
+                    &request.model,
+                    effort,
+                    ctx.supported_reasoning_efforts,
+                )?;
             }
+            openai_request["reasoning"] = if effort.is_persistent() {
+                persistent_reasoning_payload()
+            } else {
+                json!({ "effort": effort.as_str() })
+            };
         } else if openai_request.get("reasoning").is_none()
             && let Some(default_effort) = default_reasoning_effort_for_model(&request.model)
         {
@@ -417,9 +398,6 @@ fn build_responses_request_from_history(
         if let Some(reasoning_obj) = reasoning_value.as_object_mut() {
             reasoning_obj.entry("summary".to_string()).or_insert_with(|| json!("auto"));
             // Add reasoning.context for persisted reasoning (GPT-5.6+)
-            if let Some(context) = ctx.reasoning_context {
-                reasoning_obj.entry("context".to_string()).or_insert_with(|| json!(context));
-            }
         }
     }
 
@@ -470,11 +448,5 @@ fn build_responses_request_from_history(
     }
 
     // Add safety_identifier for abuse detection (hashed, not logged)
-    if let Some(safety_id) = trimmed_non_empty(ctx.safety_identifier)
-        && let Some(map) = openai_request.as_object_mut()
-    {
-        map.entry("safety_identifier".to_string()).or_insert_with(|| json!(safety_id));
-    }
-
     Ok(openai_request)
 }

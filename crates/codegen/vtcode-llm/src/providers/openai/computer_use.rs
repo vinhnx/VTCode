@@ -17,7 +17,7 @@ use crate::provider::{NativeCall, NativeCallBody};
 /// Re-exported from the owning gate table so declaration and admission cannot drift.
 pub(crate) use vtcode_computer_use::gate::OPENAI_COMPUTER_PROTOCOL as PROTOCOL;
 
-pub fn declaration() -> Value {
+pub(crate) fn declaration() -> Value {
     json!({"type": PROTOCOL})
 }
 
@@ -26,19 +26,19 @@ pub fn declaration() -> Value {
 pub struct ComputerCall<'a> {
     id: &'a str,
     item: &'a Value,
-    pub actions: Vec<Action>,
+    pub(crate) actions: Vec<Action>,
 }
 
 impl ComputerCall<'_> {
-    pub fn id(&self) -> &str {
+    pub(crate) fn id(&self) -> &str {
         self.id
     }
 
-    pub fn replay_item(&self) -> &Value {
+    pub(crate) fn replay_item(&self) -> &Value {
         self.item
     }
 
-    pub fn result(&self, screenshot: &Screenshot) -> Value {
+    fn result(&self, screenshot: &Screenshot) -> Value {
         answer_with(self.id, screenshot)
     }
 }

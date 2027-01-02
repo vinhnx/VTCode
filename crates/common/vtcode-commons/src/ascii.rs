@@ -59,7 +59,7 @@ mod tests {
     }
 
     fn naive_oracle(bytes: &[u8]) -> bool {
-        bytes.iter().all(|b| b.is_ascii())
+        bytes.iter().all(u8::is_ascii)
     }
 
     #[test]

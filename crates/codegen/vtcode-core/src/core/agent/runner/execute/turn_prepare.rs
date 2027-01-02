@@ -40,7 +40,7 @@ fn low_turns_note(turn: usize, max_turns: usize) -> Option<String> {
 /// it. An assistant message with tool calls is an in-flight call, not a reply.
 fn ends_on_assistant_reply(messages: &[Message]) -> bool {
     messages.last().is_some_and(|message| {
-        message.role == MessageRole::Assistant && message.tool_calls.as_ref().is_none_or(|calls| calls.is_empty())
+        message.role == MessageRole::Assistant && message.tool_calls.as_ref().is_none_or(Vec::is_empty)
     })
 }
 

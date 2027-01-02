@@ -59,7 +59,7 @@ fn missing_exec_session_error(session_id: &str) -> anyhow::Error {
 }
 
 /// Maximum number of live background command sessions owned by one runtime.
-pub const MAX_BACKGROUND_PROCESSES: usize = 3;
+pub(crate) const MAX_BACKGROUND_PROCESSES: usize = 3;
 
 pub use manager::ExecSessionManager;
 pub use monitor::MonitorWakeNote;

@@ -8,7 +8,7 @@ use super::helpers::*;
 #[test]
 fn busy_slash_palette_stop_submits_on_single_enter() {
     let mut session = session_with_slash_palette_commands();
-    session.handle_command(app_types::InlineCommand::SetInputStatus {
+    session.handle_command(InlineCommand::SetInputStatus {
         left: Some("Running command: cargo test".to_string()),
         right: None,
     });
@@ -26,7 +26,7 @@ fn busy_slash_palette_stop_submits_on_single_enter() {
 
     // Single-Enter ergonomics: Enter completes + submits in one keypress.
     let event = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(matches!(event, Some(app_types::InlineEvent::Interrupt)));
+    assert!(matches!(event, Some(InlineEvent::Interrupt)));
     assert!(session.slash_palette.suggestions().is_empty(), "palette should dismiss after submit");
 }
 
@@ -46,7 +46,7 @@ fn slash_palette_enter_submits_immediate_command() {
 
     // Single-Enter ergonomics: Enter completes + submits in one keypress.
     let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(matches!(submit, Some(app_types::InlineEvent::Submit(value)) if value.trim() == "/new"));
+    assert!(matches!(submit, Some(InlineEvent::Submit(value)) if value.trim() == "/new"));
     assert!(session.slash_palette.suggestions().is_empty(), "palette should dismiss after submit");
 }
 
@@ -67,7 +67,7 @@ fn slash_palette_enter_submits_arg_capable_command() {
     // Single-Enter ergonomics: Enter completes + submits in one keypress,
     // even for arg-capable commands (backend handles defaults/pickers).
     let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(matches!(submit, Some(app_types::InlineEvent::Submit(value)) if value.trim() == "/review"));
+    assert!(matches!(submit, Some(InlineEvent::Submit(value)) if value.trim() == "/review"));
     assert!(session.slash_palette.suggestions().is_empty());
 }
 
@@ -151,7 +151,7 @@ fn control_m_submits_model_command_without_clearing_draft() {
     let event = session.process_key(KeyEvent::new(KeyCode::Char('m'), KeyModifiers::CONTROL));
 
     assert!(
-        matches!(event, Some(app_types::InlineEvent::Submit(value)) if value == "/model"),
+        matches!(event, Some(InlineEvent::Submit(value)) if value == "/model"),
         "ctrl+m should open the model picker via /model"
     );
     assert_eq!(session.core.input_manager.content(), "draft prompt");
@@ -408,10 +408,7 @@ fn typed_quit_is_not_replaced_by_the_closest_command() {
     }
 
     let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(
-        matches!(&submit, Some(app_types::InlineEvent::Submit(value)) if value.trim() == "/quit"),
-        "{submit:?}"
-    );
+    assert!(matches!(&submit, Some(InlineEvent::Submit(value)) if value.trim() == "/quit"), "{submit:?}");
 }
 
 #[test]
@@ -428,10 +425,7 @@ fn typed_alias_runs_itself_and_highlights_its_command() {
     assert_eq!(session.slash_palette.selected_command().map(|command| command.name.as_str()), Some("config"));
 
     let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(
-        matches!(&submit, Some(app_types::InlineEvent::Submit(value)) if value.trim() == "/Log"),
-        "{submit:?}"
-    );
+    assert!(matches!(&submit, Some(InlineEvent::Submit(value)) if value.trim() == "/Log"), "{submit:?}");
 }
 
 #[test]
@@ -447,8 +441,5 @@ fn a_row_chosen_after_typing_an_alias_wins_over_the_alias() {
     let _ = session.process_key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
 
     let submit = session.process_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-    assert!(
-        matches!(&submit, Some(app_types::InlineEvent::Submit(value)) if value.trim() == "/login"),
-        "{submit:?}"
-    );
+    assert!(matches!(&submit, Some(InlineEvent::Submit(value)) if value.trim() == "/login"), "{submit:?}");
 }

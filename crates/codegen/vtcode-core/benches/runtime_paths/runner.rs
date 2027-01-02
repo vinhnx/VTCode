@@ -26,7 +26,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                             let mut process = spawn_process_with_options(
                                 PipeSpawnOptions::new("/bin/cat", &workspace_root)
                                     .args([fixture.to_string_lossy().into_owned()])
-                                    .lossless_output(true),
+                                    .lossless_output(),
                             )
                             .await
                             .expect("spawn pipe");
@@ -41,7 +41,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                             assert_eq!(output, payload.as_bytes());
                             black_box(output)
                         })
-                    })
+                    });
                 });
         }
         let manager = PtyManager::new(workspace_root.clone(), PtyConfig::default());
@@ -61,7 +61,6 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                             timeout: Duration::from_secs(10),
                             size: PtySize::default(),
                             max_tokens: Some(1_024),
-                            output_callback: None,
                         })
                         .await
                         .expect("PTY burst");
@@ -70,7 +69,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                     assert!(result.output.len() <= 4_096 + "\n[... truncated by max_tokens ...]".len());
                     black_box(result)
                 })
-            })
+            });
         });
     }
     group.finish();
@@ -81,7 +80,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 let mut process = spawn_process_with_options(
                     PipeSpawnOptions::new("/bin/sleep", &workspace_root)
                         .args(["30"])
-                        .lossless_output(true),
+                        .lossless_output(),
                 )
                 .await
                 .expect("spawn cancellation fixture");
@@ -99,7 +98,7 @@ pub(super) fn benchmarks(c: &mut Criterion) {
                 assert_ne!(code, 0);
                 black_box(code)
             })
-        })
+        });
     });
 
     spawn_cost_by_parent_memory(c, &runtime, &workspace_root);
@@ -116,7 +115,7 @@ fn spawn_cost_by_parent_memory(c: &mut Criterion, runtime: &Runtime, workspace_r
     for gib in [0_usize, 1] {
         grow_fragmented_heap(&mut heap, gib << 30);
         let _ = group.bench_function(BenchmarkId::new("std_posix_spawn", gib), |b| {
-            b.iter(|| black_box(std::process::Command::new("/usr/bin/true").status().expect("posix_spawn")))
+            b.iter(|| black_box(std::process::Command::new("/usr/bin/true").status().expect("posix_spawn")));
         });
         let _ = group.bench_function(BenchmarkId::new("std_fork_exec", gib), |b| {
             b.iter(|| {
@@ -126,7 +125,7 @@ fn spawn_cost_by_parent_memory(c: &mut Criterion, runtime: &Runtime, workspace_r
                         .status()
                         .expect("fork+exec"),
                 )
-            })
+            });
         });
         let _ = group.bench_function(BenchmarkId::new("pipe_session", gib), |b| {
             b.iter(|| {
@@ -136,7 +135,7 @@ fn spawn_cost_by_parent_memory(c: &mut Criterion, runtime: &Runtime, workspace_r
                         .expect("spawn pipe");
                     black_box(process.exit_rx.await.expect("exit"))
                 })
-            })
+            });
         });
     }
     group.finish();

@@ -32,7 +32,7 @@ pub fn lookup_string(args: &Value, key: &str) -> Option<String> {
 /// whitespace: trimming here (not at each caller) keeps every describer
 /// total over messy agent payloads.
 #[must_use]
-pub fn lookup_first_string(args: &Value, keys: &[&str]) -> Option<String> {
+fn lookup_first_string(args: &Value, keys: &[&str]) -> Option<String> {
     keys.iter()
         .filter_map(|key| args.get(key).and_then(Value::as_str))
         .find_map(|text| {
@@ -168,7 +168,7 @@ pub fn strip_mcp_prefix(tool_name: &str) -> &str {
 
 /// Raw content keys too verbose for a summary row (commands, file bodies).
 #[must_use]
-pub fn is_verbose_key(key: &str) -> bool {
+fn is_verbose_key(key: &str) -> bool {
     matches!(
         key,
         "command"
@@ -200,7 +200,7 @@ fn text_is_search_query(tool_name: &str, key: &str) -> bool {
 /// identity row instead. Search strings (`query`) are content, never
 /// plumbing: they hide only when the headline consumed them.
 #[must_use]
-pub fn is_noise_param(key: &str) -> bool {
+fn is_noise_param(key: &str) -> bool {
     matches!(
         key,
         // Timeouts and size limits
@@ -271,14 +271,14 @@ pub fn collect_param_details(
                 } else {
                     Cow::Borrowed(s.as_str())
                 };
-                details.push(format!("{}: {}", humanize_key(key), truncate_middle(&display, 60)))
+                details.push(format!("{}: {}", humanize_key(key), truncate_middle(&display, 60)));
             }
             Value::Bool(true) => {
                 details.push(humanize_key(key));
             }
             Value::Array(items) => {
                 let strings: Vec<String> =
-                    items.iter().filter_map(|item| item.as_str().map(|s| s.to_string())).collect();
+                    items.iter().filter_map(|item| item.as_str().map(ToString::to_string)).collect();
                 if !strings.is_empty() {
                     details.push(format!("{}: {}", humanize_key(key), summarize_list(&strings)));
                 }
@@ -317,9 +317,10 @@ pub fn exec_session_param_detail(args: &Value) -> Option<String> {
 }
 
 mod descriptors;
+pub(crate) use descriptors::summarize_list;
 pub use descriptors::{
     COMPUTER_USE_RUNNING_STATUS_PREFIX, describe_code_search, describe_computer_use, describe_fetch_action,
-    describe_grep_file, describe_list_files, status_is_computer_use_running, summarize_list,
+    describe_grep_file, describe_list_files, status_is_computer_use_running,
 };
 
 /// Exact flag tokens that introduce an inline script for a runner.
@@ -411,8 +412,8 @@ pub fn preview_full_command(command: &str) -> String {
 /// Command text for user-visible `Ran …` rows, arguments included.
 ///
 /// Reuses [`preview_full_command`] so script-runner prefixes (for example
-/// `python3 -c "`) still fold into readable content. Unlike
-/// [`compact_command_headline`], this keeps every argument of the first
+/// `python3 -c "`) still fold into readable content, and
+/// keeps every argument of the first
 /// command: users must be able to tell what was actually executed from the
 /// transcript, not only which program was launched.
 #[must_use]
@@ -481,8 +482,8 @@ fn is_script_prefix_only(first_line: &str) -> bool {
 /// Both surfaces (CLI renderer, desktop app) collapse consecutive polls and
 /// waits for one session; matching on these consts (never retyped literals)
 /// keeps the run predicate and the row titles in agreement by construction.
-pub const WAIT_FOR_COMMAND_SESSION: &str = "Wait for command session";
-pub const READ_COMMAND_SESSION: &str = "Read command session";
+pub(crate) const WAIT_FOR_COMMAND_SESSION: &str = "Wait for command session";
+pub(crate) const READ_COMMAND_SESSION: &str = "Read command session";
 
 /// Action-aware label for `command_session_internal` follow-up calls.
 ///
@@ -680,41 +681,6 @@ pub fn command_text(args: &Value) -> Option<String> {
     Some(text)
 }
 
-/// A quiet command headline that never exposes the full shell expression.
-#[must_use]
-pub fn compact_command_headline(command: &str) -> String {
-    let line = command.lines().next().unwrap_or_default().trim();
-    let words = shell_words::split(line).unwrap_or_default();
-    let program = words
-        .first()
-        .map(String::as_str)
-        .or_else(|| line.split_whitespace().next())
-        .unwrap_or("command");
-    let first_word = program;
-    let first_program = first_word.split(['|', '&', ';', '<', '>']).next().unwrap_or("command");
-    let program = first_program
-        .rsplit(['/', '\\'])
-        .next()
-        .filter(|part| !part.is_empty())
-        .unwrap_or("command");
-    if first_word.len() != first_program.len() {
-        return program.to_string();
-    }
-    let target = words
-        .iter()
-        .skip(1)
-        .take_while(|word| !word.contains(['|', '&', ';', '<', '>']))
-        .filter(|word| !word.starts_with('-'))
-        .find_map(|word| {
-            let base = word.rsplit(['/', '\\']).next()?;
-            (base.contains('.')
-                && !base.starts_with('.')
-                && !base.ends_with('.')
-                && base.chars().all(|ch| ch.is_alphanumeric() || matches!(ch, '.' | '_' | '-')))
-            .then_some(base)
-        });
-    target.map_or_else(|| program.to_string(), |target| format!("{program} {target}"))
-}
 /// otherwise input sniffing decides send vs read so pure waits never
 /// misrender as sends.
 #[must_use]
@@ -756,7 +722,7 @@ pub fn write_stdin_action_label(args: &Value) -> &'static str {
 
 /// Whether the call carries a non-empty stdin payload under the input keys.
 #[must_use]
-pub fn has_session_input(args: &Value) -> bool {
+fn has_session_input(args: &Value) -> bool {
     ["chars", "input", "text"]
         .iter()
         .any(|key| args.get(key).and_then(Value::as_str).is_some_and(|s| !s.is_empty()))

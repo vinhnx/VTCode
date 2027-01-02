@@ -91,7 +91,7 @@ impl ProcessExitState {
     /// when the OS wait itself failed; `code` is still recorded so callers can
     /// distinguish "wait failed" from "still running" via `has_exited`.
     pub(crate) fn publish(state: &StdMutex<Self>, observed: bool, code: i32) {
-        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         guard.status_recorded = true;
         guard.observed = observed;
         guard.code = Some(code);
@@ -164,19 +164,7 @@ impl ProcessHandle {
     /// so a recovered poison is not cleared here — the writer repairs it on
     /// its next `publish`.
     fn exit_state(&self) -> StdMutexGuard<'_, ProcessExitState> {
-        self.exit_state.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// Returns a channel sender for writing raw bytes to the child stdin.
-    ///
-    /// # Example
-    /// ```ignore
-    /// let writer = handle.writer_sender();
-    /// writer.send(b"input\n".to_vec()).await?;
-    /// ```
-    #[inline]
-    pub fn writer_sender(&self) -> mpsc::Sender<Vec<u8>> {
-        self.writer_tx.clone()
+        self.exit_state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// True when the wait task finished, including when waiting failed.
@@ -297,6 +285,18 @@ impl ProcessHandle {
     pub fn is_writer_closed(&self) -> bool {
         self.writer_tx.is_closed()
     }
+
+    /// Returns a channel sender for writing raw bytes to the child stdin.
+    ///
+    /// # Example
+    /// ```ignore
+    /// let writer = handle.writer_sender();
+    /// writer.send(b"input\n".to_vec()).await?;
+    /// ```
+    #[inline]
+    pub fn writer_sender(&self) -> mpsc::Sender<Vec<u8>> {
+        self.writer_tx.clone()
+    }
 }
 
 impl Drop for ProcessHandle {
@@ -340,53 +340,39 @@ impl SpawnedProcess {
     ///
     /// Returns (collected_output, exit_code).
     pub async fn wait_with_output(self, timeout_ms: u64) -> (Vec<u8>, i32) {
-        if self.reliable_output_enabled {
-            collect_reliable_output_until_exit(self.reliable_output_rx, self.exit_rx, timeout_ms).await
+        let output = if self.reliable_output_enabled {
+            OutputSource::Lossless(self.reliable_output_rx)
         } else {
-            collect_output_until_exit(self.output_rx, self.exit_rx, timeout_ms).await
-        }
+            OutputSource::Broadcast(self.output_rx)
+        };
+        collect_until_exit(output, self.exit_rx, timeout_ms).await
     }
 }
 
-/// Collect all output from the bounded process stream until exit or timeout.
-async fn collect_reliable_output_until_exit(
-    mut output_rx: mpsc::Receiver<Bytes>,
-    exit_rx: oneshot::Receiver<i32>,
-    timeout_ms: u64,
-) -> (Vec<u8>, i32) {
-    let mut collected = Vec::new();
-    let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(timeout_ms);
-    tokio::pin!(exit_rx);
+/// Where collected output comes from.
+enum OutputSource {
+    /// The bounded stream that never drops a chunk.
+    Lossless(mpsc::Receiver<Bytes>),
+    /// The broadcast stream, which drops chunks for a slow reader.
+    Broadcast(broadcast::Receiver<Bytes>),
+}
 
-    loop {
-        tokio::select! {
-            chunk = output_rx.recv() => {
-                if let Some(chunk) = chunk {
-                    collected.extend_from_slice(&chunk);
-                } else {
-                    return (collected, exit_rx.await.unwrap_or(-1));
-                }
-            }
-            res = &mut exit_rx => {
-                let code = res.unwrap_or(-1);
-                // A descendant may inherit stdout/stderr after the direct
-                // child exits. Keep the lossless path bounded just like the
-                // compatibility broadcast path instead of waiting forever
-                // for an inherited pipe descriptor to close.
-                let quiet = tokio::time::Duration::from_millis(POST_EXIT_DRAIN_QUIET_MS);
-                let max_deadline = tokio::time::Instant::now()
-                    + tokio::time::Duration::from_millis(POST_EXIT_DRAIN_MAX_MS);
-                while tokio::time::Instant::now() < max_deadline {
-                    match tokio::time::timeout(quiet, output_rx.recv()).await {
-                        Ok(Some(chunk)) => collected.extend_from_slice(&chunk),
-                        Ok(None) | Err(_) => break,
+impl OutputSource {
+    /// The next chunk, or `None` once every writer is gone.
+    async fn next(&mut self) -> Option<Bytes> {
+        match self {
+            Self::Lossless(output) => output.recv().await,
+            Self::Broadcast(output) => loop {
+                match output.recv().await {
+                    Ok(chunk) => return Some(chunk),
+                    Err(broadcast::error::RecvError::Lagged(count)) => {
+                        vtcode_commons::diagnostics::stderr(format_args!(
+                            "Warning: output stream lagged ({count} dropped)"
+                        ));
                     }
+                    Err(broadcast::error::RecvError::Closed) => return None,
                 }
-                return (collected, code);
-            }
-            _ = tokio::time::sleep_until(deadline) => {
-                return (collected, -1);
-            }
+            },
         }
     }
 }
@@ -395,46 +381,44 @@ async fn collect_reliable_output_until_exit(
 ///
 /// This is useful for tests and simple use cases where you want all output.
 pub async fn collect_output_until_exit(
-    mut output_rx: broadcast::Receiver<Bytes>,
+    output_rx: broadcast::Receiver<Bytes>,
     exit_rx: oneshot::Receiver<i32>,
     timeout_ms: u64,
 ) -> (Vec<u8>, i32) {
+    collect_until_exit(OutputSource::Broadcast(output_rx), exit_rx, timeout_ms).await
+}
+
+async fn collect_until_exit(
+    mut output: OutputSource,
+    mut exit_rx: oneshot::Receiver<i32>,
+    timeout_ms: u64,
+) -> (Vec<u8>, i32) {
     let mut collected = Vec::new();
+    let mut output_open = true;
     let deadline = tokio::time::Instant::now() + tokio::time::Duration::from_millis(timeout_ms);
-    tokio::pin!(exit_rx);
 
-    loop {
+    let code = loop {
         tokio::select! {
-            res = output_rx.recv() => {
-                if let Ok(chunk) = res {
-                    collected.extend_from_slice(&chunk);
-                }
-            }
-            res = &mut exit_rx => {
-                let code = res.unwrap_or(-1);
-                // Drain remaining output briefly after exit
-                let quiet = tokio::time::Duration::from_millis(POST_EXIT_DRAIN_QUIET_MS);
-                let max_deadline = tokio::time::Instant::now()
-                    + tokio::time::Duration::from_millis(POST_EXIT_DRAIN_MAX_MS);
+            chunk = output.next(), if output_open => match chunk {
+                Some(chunk) => collected.extend_from_slice(&chunk),
+                None => output_open = false,
+            },
+            code = &mut exit_rx => break code.unwrap_or(-1),
+            () = tokio::time::sleep_until(deadline) => return (collected, -1),
+        }
+    };
 
-                while tokio::time::Instant::now() < max_deadline {
-                    match tokio::time::timeout(quiet, output_rx.recv()).await {
-                        Ok(Ok(chunk)) => collected.extend_from_slice(&chunk),
-                        Ok(Err(broadcast::error::RecvError::Lagged(count))) => {
-                            vtcode_commons::diagnostics::stderr(format_args!("Warning: output stream lagged ({count} dropped)"));
-                            continue;
-                        }
-                        Ok(Err(broadcast::error::RecvError::Closed)) => break,
-                        Err(_) => break, // Timeout - quiet period reached
-                    }
-                }
-                return (collected, code);
-            }
-            _ = tokio::time::sleep_until(deadline) => {
-                return (collected, -1);
-            }
+    // A descendant may inherit stdout/stderr after the direct child exits, so
+    // drain only until the stream is quiet instead of waiting for it to close.
+    let quiet = tokio::time::Duration::from_millis(POST_EXIT_DRAIN_QUIET_MS);
+    let drain_end = tokio::time::Instant::now() + tokio::time::Duration::from_millis(POST_EXIT_DRAIN_MAX_MS);
+    while output_open && tokio::time::Instant::now() < drain_end {
+        match tokio::time::timeout(quiet, output.next()).await {
+            Ok(Some(chunk)) => collected.extend_from_slice(&chunk),
+            Ok(None) | Err(_) => break,
         }
     }
+    (collected, code)
 }
 
 #[cfg(test)]

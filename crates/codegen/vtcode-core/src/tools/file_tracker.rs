@@ -11,7 +11,7 @@ pub struct FileTracker {
 }
 
 impl FileTracker {
-    pub fn new(workspace_root: PathBuf) -> Self {
+    pub(crate) fn new(workspace_root: PathBuf) -> Self {
         Self {
             workspace_root,
             tracked_patterns: vec![
@@ -28,7 +28,7 @@ impl FileTracker {
     }
 
     /// Scan for newly created or modified files matching tracked patterns
-    pub async fn detect_new_files(&self, since: SystemTime) -> Result<Vec<TrackedFile>> {
+    pub(crate) async fn detect_new_files(&self, since: SystemTime) -> Result<Vec<TrackedFile>> {
         use tokio::task;
         let workspace = self.workspace_root.clone();
         let patterns = self.tracked_patterns.clone();
@@ -78,26 +78,8 @@ impl FileTracker {
         Ok(new_files)
     }
 
-    /// Generate a verification code snippet
-    pub fn generate_verification_code(&self, filename: &str) -> String {
-        format!(
-            r#"
-import os
-import sys
-
-file_path = os.path.abspath('{filename}')
-exists = os.path.exists(file_path)
-is_file = os.path.isfile(file_path) if exists else False
-size = os.path.getsize(file_path) if exists else 0
-
-print(f"FILE_VERIFICATION: {{file_path}} {{exists}} {{is_file}} {{size}}")
-sys.exit(0 if exists and is_file else 1)
-"#
-        )
-    }
-
     /// Generate a summary of tracked files
-    pub fn generate_file_summary(&self, files: &[TrackedFile]) -> String {
+    pub(crate) fn generate_file_summary(&self, files: &[TrackedFile]) -> String {
         if files.is_empty() {
             return "No generated files detected.".to_string();
         }
@@ -113,10 +95,10 @@ sys.exit(0 if exists and is_file else 1)
 /// Represents a tracked file with metadata
 #[derive(Debug, Clone, Serialize)]
 pub struct TrackedFile {
-    pub absolute_path: PathBuf,
-    pub size: u64,
+    pub(crate) absolute_path: PathBuf,
+    pub(crate) size: u64,
     #[serde(with = "system_time_serde")]
-    pub modified: SystemTime,
+    pub(crate) modified: SystemTime,
 }
 
 mod system_time_serde {
@@ -143,14 +125,6 @@ mod tests {
     async fn test_file_tracker_basic() {
         let tracker = FileTracker::new(PathBuf::from("/test"));
         assert!(!tracker.tracked_patterns.is_empty());
-    }
-
-    #[tokio::test]
-    async fn test_verification_code_generation() {
-        let tracker = FileTracker::new(PathBuf::from("/workspace"));
-        let code = tracker.generate_verification_code("test.pdf");
-        assert!(code.contains("test.pdf"));
-        assert!(code.contains("FILE_VERIFICATION"));
     }
 
     #[test]

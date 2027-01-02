@@ -41,31 +41,20 @@ fn websocket_tls_connector() -> Result<tokio_tungstenite::Connector, LLMError> {
     Ok(tokio_tungstenite::Connector::Rustls(std::sync::Arc::new(config)))
 }
 
-fn is_websocket_active_response_error(err: &LLMError) -> bool {
-    let message = match err {
-        LLMError::Provider { message, .. } | LLMError::Network { message, .. } => message,
-        LLMError::Authentication { .. } | LLMError::RateLimit { .. } | LLMError::InvalidRequest { .. } => return false,
-    };
+fn websocket_error_contains(err: &LLMError, text: &str) -> bool {
+    matches!(err, LLMError::Provider { message, .. } | LLMError::Network { message, .. } if message.contains(text))
+}
 
-    message.contains(WEBSOCKET_ACTIVE_RESPONSE_ERROR_PREFIX)
+fn is_websocket_active_response_error(err: &LLMError) -> bool {
+    websocket_error_contains(err, WEBSOCKET_ACTIVE_RESPONSE_ERROR_PREFIX)
 }
 
 fn is_websocket_connection_limit_error(err: &LLMError) -> bool {
-    let message = match err {
-        LLMError::Provider { message, .. } | LLMError::Network { message, .. } => message,
-        LLMError::Authentication { .. } | LLMError::RateLimit { .. } | LLMError::InvalidRequest { .. } => return false,
-    };
-
-    message.contains(WEBSOCKET_CONNECTION_LIMIT_REACHED_CODE)
+    websocket_error_contains(err, WEBSOCKET_CONNECTION_LIMIT_REACHED_CODE)
 }
 
 fn is_websocket_previous_response_not_found_error(err: &LLMError) -> bool {
-    let message = match err {
-        LLMError::Provider { message, .. } | LLMError::Network { message, .. } => message,
-        LLMError::Authentication { .. } | LLMError::RateLimit { .. } | LLMError::InvalidRequest { .. } => return false,
-    };
-
-    message.contains(PREVIOUS_RESPONSE_NOT_FOUND_CODE)
+    websocket_error_contains(err, PREVIOUS_RESPONSE_NOT_FOUND_CODE)
 }
 
 fn is_websocket_reconnect_error(err: &LLMError) -> bool {

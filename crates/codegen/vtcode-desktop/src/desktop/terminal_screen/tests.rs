@@ -416,7 +416,7 @@ fn select_all_ends_at_the_last_row_with_text() {
     assert_eq!((range.start.row.0, range.end.row.0), (0, 2));
     let mut empty = TerminalScreen::new(8, 5, 10);
     empty.select_all();
-    assert_eq!(empty.selected_text().map(|text| text.trim().to_owned()).unwrap_or_default(), "");
+    assert_eq!(empty.selected_text().map_or_default(|text| text.trim().to_owned()), "");
 }
 
 #[test]

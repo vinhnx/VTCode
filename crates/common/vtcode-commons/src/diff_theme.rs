@@ -45,7 +45,7 @@ pub fn configured_diff_palette() -> DiffPalette {
 
 impl DiffPalette {
     /// Parse a palette name; `None` for a missing or unknown value.
-    pub fn from_env_value(value: Option<&str>) -> Option<Self> {
+    fn from_env_value(value: Option<&str>) -> Option<Self> {
         match value?.trim().to_ascii_lowercase().as_str() {
             "default" => Some(Self::Default),
             "colorblind-dark" => Some(Self::ColorblindDark),
@@ -306,13 +306,12 @@ fn is_windows_terminal(term_program: Option<&str>) -> bool {
 
 fn capability_color(rgb: (u8, u8, u8), theme: DiffTheme, level: DiffColorLevel) -> Color {
     match level {
-        DiffColorLevel::TrueColor => Color::Rgb(anstyle::RgbColor(rgb.0, rgb.1, rgb.2)),
         DiffColorLevel::Ansi256 => {
             Color::Ansi256(anstyle::Ansi256Color(rgb_to_ansi256_for_theme(rgb.0, rgb.1, rgb.2, theme.is_light())))
         }
         // ANSI16 callers use these colors only as a foreground fallback. The
         // renderer still suppresses all backgrounds at this capability level.
-        DiffColorLevel::Ansi16 => Color::Rgb(anstyle::RgbColor(rgb.0, rgb.1, rgb.2)),
+        DiffColorLevel::TrueColor | DiffColorLevel::Ansi16 => Color::Rgb(anstyle::RgbColor(rgb.0, rgb.1, rgb.2)),
     }
 }
 
@@ -397,7 +396,7 @@ pub fn diff_add_fg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 }
 
 /// Foreground color for an addition in the selected diff palette.
-pub fn diff_add_fg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
+pub(crate) fn diff_add_fg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette.is_colorblind_on(theme) {
         return colorblind_dark_fg((81, 184, 224), 74, AnsiColor::BrightBlue, level);
     }
@@ -419,7 +418,7 @@ pub fn diff_del_fg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 }
 
 /// Foreground color for a deletion in the selected diff palette.
-pub fn diff_del_fg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
+pub(crate) fn diff_del_fg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette.is_colorblind_on(theme) {
         return colorblind_dark_fg((255, 120, 120), 210, AnsiColor::BrightYellow, level);
     }
@@ -482,7 +481,7 @@ pub fn diff_add_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 }
 
 /// Addition row background in the selected diff palette.
-pub fn diff_add_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
+pub(crate) fn diff_add_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette.is_colorblind_on(theme) {
         return indexed_color((0, 27, 41), 17, level);
     }
@@ -498,7 +497,7 @@ pub fn diff_del_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 }
 
 /// Deletion row background in the selected diff palette.
-pub fn diff_del_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
+pub(crate) fn diff_del_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette.is_colorblind_on(theme) {
         return indexed_color((61, 1, 0), 52, level);
     }
@@ -517,7 +516,7 @@ pub fn diff_add_word_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 }
 
 /// Stronger addition-token background in the selected diff palette.
-pub fn diff_add_word_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
+pub(crate) fn diff_add_word_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette.is_colorblind_on(theme) {
         return indexed_color((0, 62, 92), 18, level);
     }
@@ -537,7 +536,7 @@ pub fn diff_del_word_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
 }
 
 /// Stronger deletion-token background in the selected diff palette.
-pub fn diff_del_word_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
+pub(crate) fn diff_del_word_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, palette: DiffPalette) -> Color {
     if palette.is_colorblind_on(theme) {
         return indexed_color((110, 14, 12), 88, level);
     }
@@ -545,32 +544,6 @@ pub fn diff_del_word_bg_with_palette(theme: DiffTheme, level: DiffColorLevel, pa
         DiffTheme::Dark => capability_color((140, 52, 58), theme, level),
         DiffTheme::Light => capability_color((255, 186, 186), theme, level),
     }
-}
-
-/// Get background color for hunk header (`@@ -old +new @@`) lines.
-///
-/// Neutral blue-grey tint (not red/green) so hunk separators stay visually
-/// distinct from add/del content while still painting full-width.
-pub fn diff_hunk_bg(theme: DiffTheme, level: DiffColorLevel) -> Color {
-    match theme {
-        DiffTheme::Dark => capability_color((30, 45, 62), theme, level),
-        DiffTheme::Light => capability_color((221, 235, 244), theme, level),
-    }
-}
-
-/// Legacy light-theme gutter foreground retained for compatibility.
-pub fn diff_gutter_fg_light(_level: DiffColorLevel) -> Color {
-    Color::Ansi(AnsiColor::Black)
-}
-
-/// Get gutter background color for addition lines in light theme.
-pub fn diff_gutter_bg_add_light(_level: DiffColorLevel) -> Color {
-    Color::Ansi(AnsiColor::BrightGreen)
-}
-
-/// Get gutter background color for deletion lines in light theme.
-pub fn diff_gutter_bg_del_light(_level: DiffColorLevel) -> Color {
-    Color::Ansi(AnsiColor::BrightRed)
 }
 
 #[cfg(test)]

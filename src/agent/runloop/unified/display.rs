@@ -166,9 +166,7 @@ fn highlight_shell_command(command: &str) -> String {
 }
 
 fn is_valid_bash_grammar(command: &str) -> bool {
-    parse_shell_commands_tree_sitter(command)
-        .map(|commands| !commands.is_empty())
-        .unwrap_or(false)
+    parse_shell_commands_tree_sitter(command).is_ok_and(|commands| !commands.is_empty())
 }
 
 /// Text around a command that is not part of it.
@@ -178,11 +176,7 @@ fn quiet(text: &str) -> String {
 
 fn highlight_shell_user_input(message: &str) -> Option<String> {
     let leading_ws_len = message.chars().take_while(|ch| ch.is_whitespace()).count();
-    let leading_ws_bytes = message
-        .char_indices()
-        .nth(leading_ws_len)
-        .map(|(idx, _)| idx)
-        .unwrap_or(message.len());
+    let leading_ws_bytes = message.char_indices().nth(leading_ws_len).map_or(message.len(), |(idx, _)| idx);
     let trimmed = &message[leading_ws_bytes..];
 
     if let Some(rest) = trimmed.strip_prefix('!') {

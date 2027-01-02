@@ -71,10 +71,7 @@ impl PermissionOverlay {
                 footer_hint: Some(OVERLAY_FOOTER_HINT.to_string()),
                 items,
                 selected,
-                search: None,
-                hotkeys: Vec::new(),
-                status: None,
-                plan_markdown: None,
+                ..Default::default()
             },
             choices,
         }

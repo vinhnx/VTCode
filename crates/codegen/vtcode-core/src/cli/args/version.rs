@@ -53,9 +53,8 @@ pub fn long_version(git_info: &str) -> String {
     ]
     .iter()
     .map(|name| {
-        let value = env::var_os(name)
-            .map(|value| value.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "<not set>".to_string());
+        let value =
+            env::var_os(name).map_or_else(|| "<not set>".to_string(), |value| value.to_string_lossy().into_owned());
         format!("  {name}={value}")
     })
     .collect::<Vec<_>>()

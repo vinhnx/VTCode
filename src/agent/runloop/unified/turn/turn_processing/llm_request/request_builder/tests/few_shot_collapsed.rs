@@ -4,7 +4,7 @@ use super::*;
 async fn few_shot_context_is_persisted_once_and_replayed_append_only() {
     let mut backing = TestTurnProcessingBacking::new().await;
     write_patch_edit_few_shot_example(backing.workspace_path());
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.working_history
         .push(uni::Message::user("please patch and edit the parser".to_string()));
 
@@ -68,10 +68,9 @@ async fn collapsed_output_notice_is_append_only_across_tool_rounds() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let mut config = VTCodeConfig::default();
     config.agent.provider = "anthropic".to_string();
-    let config = Box::leak(Box::new(config));
 
-    let mut ctx = backing.turn_processing_context();
-    ctx.vt_cfg = Some(config);
+    let mut ctx = backing.turn_context();
+    *ctx.vt_cfg = Some(config.clone());
     ctx.working_history.push(uni::Message::user("run the checks".to_string()));
     exec_round(&mut ctx, "toolu_1");
 

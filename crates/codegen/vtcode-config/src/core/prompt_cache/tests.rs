@@ -1,6 +1,6 @@
 use super::*;
-use assert_fs::TempDir;
 use std::fs;
+use std::path::PathBuf;
 
 /// Walk up from `CARGO_MANIFEST_DIR` to the directory whose `Cargo.toml`
 /// contains `[workspace]`. Hardcoding `parent()` breaks when crates are
@@ -34,32 +34,6 @@ fn prompt_caching_defaults_align_with_constants() {
     assert!(cfg.providers.moonshot.enabled);
     assert_eq!(cfg.providers.openai.prompt_cache_retention, None);
     assert_eq!(cfg.providers.openai.stable_prefix_ttl, None);
-}
-
-#[test]
-fn resolve_cache_dir_expands_home() {
-    let cfg = PromptCachingConfig {
-        cache_dir: "~/.custom/cache".to_string(),
-        ..PromptCachingConfig::default()
-    };
-    let resolved = cfg.resolve_cache_dir(None);
-    if let Some(home) = dirs::home_dir() {
-        assert!(resolved.starts_with(home));
-    } else {
-        assert_eq!(resolved, PathBuf::from(".custom/cache"));
-    }
-}
-
-#[test]
-fn resolve_cache_dir_uses_workspace_when_relative() {
-    let temp = TempDir::new().unwrap();
-    let workspace = temp.path();
-    let cfg = PromptCachingConfig {
-        cache_dir: "relative/cache".to_string(),
-        ..PromptCachingConfig::default()
-    };
-    let resolved = cfg.resolve_cache_dir(Some(workspace));
-    assert_eq!(resolved, workspace.join("relative/cache"));
 }
 
 #[test]
@@ -133,40 +107,6 @@ prompt_cache_key_mode = "off"
 }
 
 #[test]
-fn build_openai_prompt_cache_key_uses_trimmed_lineage_id() {
-    let key = build_openai_prompt_cache_key(true, &OpenAIPromptCacheKeyMode::Session, Some(" lineage-abc "));
-
-    assert_eq!(key.as_deref(), Some("vtcode:openai:lineage-abc"));
-}
-
-#[test]
-fn map_prompt_cache_key_namespaces_providers() {
-    assert_eq!(
-        map_prompt_cache_key_for_provider("merge-gateway", "vtcode:openai:abc".to_string()),
-        "vtcode:merge:abc"
-    );
-    assert_eq!(map_prompt_cache_key_for_provider("openai", "vtcode:openai:abc".to_string()), "vtcode:openai:abc");
-    assert_eq!(
-        map_prompt_cache_key_for_provider("openrouter", "vtcode:openai:abc".to_string()),
-        "vtcode:openrouter:abc"
-    );
-    assert_eq!(map_prompt_cache_key_for_provider("xai", "vtcode:openai:abc".to_string()), "vtcode:xai:abc");
-}
-
-#[test]
-fn session_affinity_key_gate_covers_sticky_routing_providers() {
-    assert!(session_affinity_key_enabled("openrouter", true, false));
-    assert!(session_affinity_key_enabled("xai", true, false));
-    assert!(session_affinity_key_enabled("openai", true, true));
-    assert!(!session_affinity_key_enabled("openai", true, false));
-    assert!(!session_affinity_key_enabled("openrouter", false, true));
-    assert!(!session_affinity_key_enabled("anthropic", true, true));
-    assert!(session_affinity_provider("openrouter"));
-    assert!(session_affinity_provider("xai"));
-    assert!(!session_affinity_provider("anthropic"));
-}
-
-#[test]
 fn build_session_affinity_prompt_cache_key_namespaces_providers() {
     let mode = OpenAIPromptCacheKeyMode::Session;
     assert_eq!(
@@ -199,13 +139,6 @@ fn build_session_affinity_prompt_cache_key_namespaces_providers() {
     assert_eq!(build_session_affinity_prompt_cache_key("openrouter", false, &mode, Some("lineage-1")), None);
     assert_eq!(build_session_affinity_prompt_cache_key("openrouter", true, &mode, Some("  ")), None);
     assert_eq!(build_session_affinity_prompt_cache_key("anthropic", true, &mode, Some("lineage-1")), None);
-}
-
-#[test]
-fn build_openai_prompt_cache_key_honors_disabled_or_off_mode() {
-    assert_eq!(build_openai_prompt_cache_key(false, &OpenAIPromptCacheKeyMode::Session, Some("id")), None);
-    assert_eq!(build_openai_prompt_cache_key(true, &OpenAIPromptCacheKeyMode::Off, Some("id")), None);
-    assert_eq!(build_openai_prompt_cache_key(true, &OpenAIPromptCacheKeyMode::Session, Some("  ")), None);
 }
 
 #[test]
@@ -263,31 +196,22 @@ fn prompt_shaping_defaults_on_for_providers_without_settings_block() {
 #[test]
 fn gap_threshold_uses_provider_defaults() {
     let cfg = PromptCachingConfig::default();
-    assert_eq!(cfg.gap_threshold_secs("anthropic"), Some(prompt_cache::ANTHROPIC_CACHE_GAP_WARNING_SECONDS));
-    assert_eq!(cfg.gap_threshold_secs("minimax"), Some(prompt_cache::ANTHROPIC_CACHE_GAP_WARNING_SECONDS));
-    assert_eq!(cfg.gap_threshold_secs("openai"), Some(prompt_cache::OPENAI_CACHE_GAP_WARNING_SECONDS));
-    assert_eq!(cfg.gap_threshold_secs("gemini"), Some(prompt_cache::DEFAULT_CACHE_GAP_WARNING_SECONDS));
-}
-
-#[test]
-fn gap_threshold_uses_model_ttl_and_ignores_legacy_retention_for_modern_models() {
-    let mut cfg = PromptCachingConfig::default();
-    for retention in [
-        None,
-        Some(PromptCacheRetention::H24),
-        Some(PromptCacheRetention::InMemory),
-    ] {
-        cfg.providers.openai.prompt_cache_retention = retention;
-        for model in ["gpt-5.6-sol", "gpt-6-luna", "gpt-6.1-sol"] {
-            assert_eq!(cfg.gap_threshold_secs_for_model("openai", model), Some(1800), "{model}");
-        }
-    }
-    assert_eq!(cfg.gap_threshold_secs_for_model("openai", "gpt-5.1-mini"), Some(600));
-    assert_eq!(cfg.gap_threshold_secs_for_model("merge-gateway", "gpt-6-luna"), Some(300));
-    cfg.gap_warning_threshold_secs = Some(77);
-    assert_eq!(cfg.gap_threshold_secs_for_model("openai", "gpt-6-luna"), Some(77));
-    cfg.enabled = false;
-    assert_eq!(cfg.gap_threshold_secs_for_model("openai", "gpt-6-luna"), None);
+    assert_eq!(
+        cfg.gap_threshold_secs_for_route("anthropic", "", None),
+        Some(prompt_cache::ANTHROPIC_CACHE_GAP_WARNING_SECONDS)
+    );
+    assert_eq!(
+        cfg.gap_threshold_secs_for_route("minimax", "", None),
+        Some(prompt_cache::ANTHROPIC_CACHE_GAP_WARNING_SECONDS)
+    );
+    assert_eq!(
+        cfg.gap_threshold_secs_for_route("openai", "", None),
+        Some(prompt_cache::OPENAI_CACHE_GAP_WARNING_SECONDS)
+    );
+    assert_eq!(
+        cfg.gap_threshold_secs_for_route("gemini", "", None),
+        Some(prompt_cache::DEFAULT_CACHE_GAP_WARNING_SECONDS)
+    );
 }
 
 #[test]
@@ -314,38 +238,15 @@ fn explicit_cache_models_reject_migration_aliases_and_auxiliary_mode_is_opt_in()
 #[test]
 fn gap_threshold_respects_disable_switches() {
     let cfg = PromptCachingConfig { gap_warning_enabled: false, ..Default::default() };
-    assert_eq!(cfg.gap_threshold_secs("anthropic"), None);
+    assert_eq!(cfg.gap_threshold_secs_for_route("anthropic", "", None), None);
 
     let mut cfg = PromptCachingConfig::default();
     cfg.providers.anthropic.enabled = false;
-    assert_eq!(cfg.gap_threshold_secs("anthropic"), None);
-    assert_eq!(cfg.gap_threshold_secs("minimax"), None);
+    assert_eq!(cfg.gap_threshold_secs_for_route("anthropic", "", None), None);
+    assert_eq!(cfg.gap_threshold_secs_for_route("minimax", "", None), None);
 
     let cfg = PromptCachingConfig { enabled: false, ..Default::default() };
-    assert_eq!(cfg.gap_threshold_secs("openai"), None);
-}
-
-#[test]
-fn gap_threshold_treats_extended_retention_as_an_advisory_not_a_guarantee() {
-    let mut cfg = PromptCachingConfig::default();
-    cfg.providers.openai.prompt_cache_retention = Some(PromptCacheRetention::H24);
-    assert_eq!(cfg.gap_threshold_secs("openai"), Some(1800));
-    cfg.gap_warning_threshold_secs = Some(42);
-    assert_eq!(cfg.gap_threshold_secs("openai"), Some(42));
-    cfg.gap_warning_threshold_secs = None;
-
-    cfg.providers.openai.prompt_cache_retention = Some(PromptCacheRetention::InMemory);
-    assert_eq!(cfg.gap_threshold_secs("openai"), Some(prompt_cache::OPENAI_CACHE_GAP_WARNING_SECONDS));
-}
-
-#[test]
-fn gap_threshold_honors_explicit_override() {
-    let cfg = PromptCachingConfig {
-        gap_warning_threshold_secs: Some(42),
-        ..Default::default()
-    };
-    assert_eq!(cfg.gap_threshold_secs("anthropic"), Some(42));
-    assert_eq!(cfg.gap_threshold_secs("openai"), Some(42));
+    assert_eq!(cfg.gap_threshold_secs_for_route("openai", "", None), None);
 }
 
 #[test]
@@ -434,8 +335,6 @@ fn long_lineage_keys_fit_the_openai_limit_for_every_namespace() {
         assert!(key.starts_with(prefix), "{provider} lost its namespace: {key}");
         assert_eq!(key, session_key(provider, CHILD_LINEAGE), "key must be stable across requests");
     }
-    let direct = build_openai_prompt_cache_key(true, &OpenAIPromptCacheKeyMode::Session, Some(CHILD_LINEAGE));
-    assert_eq!(direct, Some(session_key("openai", CHILD_LINEAGE)));
 }
 
 #[test]
@@ -457,9 +356,11 @@ fn only_keys_over_the_limit_are_hashed() {
 }
 
 #[test]
-fn remapping_to_a_longer_namespace_stays_bounded() {
-    let key = format!("vtcode:openai:{}", "a".repeat(50));
-    let mapped = map_prompt_cache_key_for_provider("openrouter", key);
-    assert!(mapped.starts_with("vtcode:openrouter:"));
-    assert!(mapped.len() <= 64, "{mapped}");
+fn session_affinity_key_gate_covers_sticky_routing_providers() {
+    assert!(session_affinity_key_enabled("openrouter", true, false));
+    assert!(session_affinity_key_enabled("xai", true, false));
+    assert!(session_affinity_key_enabled("openai", true, true));
+    assert!(!session_affinity_key_enabled("openai", true, false));
+    assert!(!session_affinity_key_enabled("openrouter", false, true));
+    assert!(!session_affinity_key_enabled("anthropic", true, true));
 }

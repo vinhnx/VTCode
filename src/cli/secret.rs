@@ -12,7 +12,7 @@ use vtcode_core::cli::args::{MigrateArgs, SecretSubcommand};
 
 use crate::agent::secret_store::{SecretTarget, StoredKey, group_by_env_key, migrate_workspace_key, source_label};
 
-pub async fn handle_secret_command(
+pub fn handle_secret_command(
     command: SecretSubcommand,
     config: &VTCodeConfig,
     workspace: &Path,
@@ -25,13 +25,13 @@ pub async fn handle_secret_command(
         }
         SecretSubcommand::Add { provider_name, key_name } => {
             let target = SecretTarget::resolve_name(Some(config), &provider_name, key_name.as_deref())?;
-            handle_add(target, workspace, storage_mode).await
+            handle_add(target, workspace, storage_mode)
         }
         SecretSubcommand::Delete { provider_name, key_name } => {
             let target = SecretTarget::resolve_name(Some(config), &provider_name, key_name.as_deref())?;
-            handle_delete(target, workspace, storage_mode).await
+            handle_delete(target, workspace, storage_mode)
         }
-        SecretSubcommand::Migrate(args) => handle_migrate(args, config, workspace, storage_mode).await,
+        SecretSubcommand::Migrate(args) => handle_migrate(args, config, workspace, storage_mode),
     }
 }
 
@@ -81,7 +81,7 @@ fn render_secret_status_table(
     Ok(())
 }
 
-async fn handle_add(target: SecretTarget, workspace: &Path, storage_mode: AuthCredentialsStoreMode) -> Result<()> {
+fn handle_add(target: SecretTarget, workspace: &Path, storage_mode: AuthCredentialsStoreMode) -> Result<()> {
     if !target.takes_static_key() {
         println!("{} does not use a static API key. Use its configured authentication flow instead.", target.label);
         return Ok(());
@@ -130,7 +130,7 @@ async fn handle_add(target: SecretTarget, workspace: &Path, storage_mode: AuthCr
     Ok(())
 }
 
-async fn handle_delete(target: SecretTarget, workspace: &Path, storage_mode: AuthCredentialsStoreMode) -> Result<()> {
+fn handle_delete(target: SecretTarget, workspace: &Path, storage_mode: AuthCredentialsStoreMode) -> Result<()> {
     if !target.takes_static_key() {
         println!("{} does not use a static API key. Use its configured authentication flow instead.", target.label);
         return Ok(());
@@ -177,7 +177,7 @@ async fn handle_delete(target: SecretTarget, workspace: &Path, storage_mode: Aut
     Ok(())
 }
 
-async fn handle_migrate(
+fn handle_migrate(
     args: MigrateArgs,
     config: &VTCodeConfig,
     workspace: &Path,

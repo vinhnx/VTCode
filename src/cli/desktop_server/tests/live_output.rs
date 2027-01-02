@@ -125,7 +125,7 @@ fn live_output_read_pages_only_current_completed_events() {
             emit(&context, "current", generation, vec![completed("live", Some(spool_path))]).await;
             context.state.lock().await.runtime_generation = Some(uuid::Uuid::new_v4());
             assert!(read(&context, "current", "live", 0).await.is_err());
-        })
+        });
     });
 }
 
@@ -189,7 +189,7 @@ fn live_output_read_rejects_unsafe_and_missing_spools_and_preserves_restored() {
             if let Ok((page, _)) = handle_request(&context, &request).await {
                 assert_eq!(page["text"], "restored");
             }
-        })
+        });
     });
 }
 
@@ -236,6 +236,6 @@ fn installing_another_session_discards_live_output_references() {
             emit(&context, "old", generation, vec![completed("output", Some(path))]).await;
             assert!(read(&context, "new", "output", 0).await.is_err());
             runtime_task.abort();
-        })
+        });
     });
 }

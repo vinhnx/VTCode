@@ -196,8 +196,8 @@ impl Session {
         layout
     }
 
-    /// Shared by the core and application mouse paths. Only an unmodified
-    /// left press can navigate; overlays retain ownership of their input.
+    /// Only an unmodified left press can navigate; overlays retain ownership
+    /// of their input.
     pub(crate) fn handle_sticky_prompt_click(&mut self, event: MouseEvent) -> bool {
         if event.kind != MouseEventKind::Down(MouseButton::Left)
             || event.modifiers != KeyModifiers::empty()

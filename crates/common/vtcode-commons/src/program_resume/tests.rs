@@ -5,7 +5,7 @@ const SPEC_PID: u32 = 74877;
 const SPEC_TIME: u64 = 1795543200;
 
 fn argv(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|part| part.to_string()).collect()
+    parts.iter().map(ToString::to_string).collect()
 }
 
 #[test]

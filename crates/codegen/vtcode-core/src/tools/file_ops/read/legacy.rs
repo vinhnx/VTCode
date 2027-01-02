@@ -100,7 +100,7 @@ impl FileOpsTool {
         // bounded in memory (the excessive tail is scanned and discarded, never
         // materialized). `size_lines` stays accurate because every line is still
         // counted.
-        let cap = crate::tools::read_limits::absolute_line_cap();
+        let cap = crate::tools::read_limits::read_limit_lines();
         let (capped_content, total_lines, is_truncated, line_truncated) = read_bounded_text(file_path, cap).await?;
 
         let metadata = json!({
@@ -126,7 +126,7 @@ impl FileOpsTool {
         const TOKENS_PER_LINE: usize = 15;
 
         let token_limit_lines = input.max_tokens.map(|max_tokens| (max_tokens / TOKENS_PER_LINE).max(1));
-        let absolute_line_cap = crate::tools::read_limits::absolute_line_cap();
+        let absolute_line_cap = crate::tools::read_limits::read_limit_lines();
         let requested_max_lines = input.max_lines.unwrap_or(absolute_line_cap);
         let max_lines = token_limit_lines
             .map_or(requested_max_lines, |token_limit| requested_max_lines.min(token_limit))
@@ -235,7 +235,7 @@ impl FileOpsTool {
             "chunk_lines": input.chunk_lines,
         });
 
-        self.log_chunking_operation(file_path, true, Some(total_lines)).await?;
+        self.log_chunking_operation(file_path, Some(total_lines))?;
 
         Ok((final_content, metadata, true))
     }

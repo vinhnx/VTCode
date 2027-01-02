@@ -6,10 +6,12 @@ mod state;
 mod store;
 mod transport;
 
-pub use catalog::{PodCatalog, PodProfile};
-pub use manager::{
-    KnownModelsReport, PodListEntry, PodManager, PodStartRequest, PodStartResult, PodStatusDetail, PodStatusReport,
-};
-pub use state::{PodGpu, PodHealth, PodState, PodsState, RunningModel};
-pub use store::PodsStore;
-pub use transport::{CommandOutput, PodTransport, SshTransport};
+pub(crate) use manager::KnownModelsReport;
+pub(crate) use manager::PodManager;
+pub(crate) use manager::PodStartRequest;
+pub(crate) use manager::PodStartResult;
+pub(crate) use manager::PodStatusDetail;
+pub(crate) use manager::PodStatusReport;
+pub(crate) use state::PodGpu;
+pub(crate) use state::PodHealth;
+pub(crate) use state::PodState;

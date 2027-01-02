@@ -16,7 +16,7 @@ use crate::tools::registry::ToolRegistry;
 /// implementation of the pack set: an alias, schema, or description present
 /// only in the mirror would pass here while never reaching the model.
 fn shipped_registrations(plan_state: Option<&PlanningWorkflowState>) -> Vec<ToolRegistration> {
-    use crate::tools::registry::distributed::ToolConfigSnapshot;
+    use crate::tools::registry::builtin_tools::ToolConfigSnapshot;
     use crate::tools::registry::inventory::ToolInventory;
 
     let temp = tempfile::tempdir().expect("workspace tempdir");
@@ -25,32 +25,26 @@ fn shipped_registrations(plan_state: Option<&PlanningWorkflowState>) -> Vec<Tool
         std::sync::Arc::new(crate::tools::edited_file_monitor::EditedFileMonitor::new()),
     );
     let owned_state;
-    let plan_state = match plan_state {
-        Some(state) => state,
-        None => {
-            owned_state = PlanningWorkflowState::new(temp.path().to_path_buf());
-            &owned_state
-        }
+    let plan_state = if let Some(state) = plan_state {
+        state
+    } else {
+        owned_state = PlanningWorkflowState::new(temp.path().to_path_buf());
+        &owned_state
     };
-    futures::executor::block_on(super::super::pack::register_builtin_packs(
-        &inventory,
-        plan_state,
-        &ToolConfigSnapshot::default(),
-    ));
+    super::super::builtin_tools::register_builtin_tools(&inventory, plan_state, &ToolConfigSnapshot::default());
     inventory.registrations_snapshot()
 }
 
 #[test]
-fn tool_backed_builtins_register_native_cgp_factories() {
+fn tool_backed_builtins_are_registered() {
     let plan_state = PlanningWorkflowState::new(PathBuf::from("/workspace"));
     let registrations = shipped_registrations(Some(&plan_state));
 
     for tool_name in [tools::REQUEST_USER_INPUT, tools::START_PLANNING, tools::TASK_TRACKER] {
-        let registration = registrations
-            .iter()
-            .find(|registration| registration.name() == tool_name)
-            .expect("builtin registration should exist");
-        assert!(registration.native_cgp_factory().is_some(), "expected native CGP factory for {tool_name}");
+        assert!(
+            registrations.iter().any(|registration| registration.name() == tool_name),
+            "expected builtin registration for {tool_name}"
+        );
     }
 
     assert!(
@@ -71,22 +65,16 @@ fn task_tracker_builtin_registration_matches_workflow_metadata() {
         .into_iter()
         .find(|registration| registration.name() == tools::TASK_TRACKER)
         .expect("standard task_tracker registration should exist");
-    assert_eq!(standard.metadata().description(), Some(task_tracker_description_for_workflow(false)));
-    assert_eq!(
-        standard.metadata().parameter_schema().expect("standard schema")["properties"]["index"]["minimum"],
-        0
-    );
+    assert_eq!(standard.description(), Some(task_tracker_description_for_workflow(false)));
+    assert_eq!(standard.parameter_schema().expect("standard schema")["properties"]["index"]["minimum"], 0);
 
     plan_state.enable();
     let planning = shipped_registrations(Some(&plan_state))
         .into_iter()
         .find(|registration| registration.name() == tools::TASK_TRACKER)
         .expect("planning task_tracker registration should exist");
-    assert_eq!(planning.metadata().description(), Some(task_tracker_description_for_workflow(true)));
-    assert_eq!(
-        planning.metadata().parameter_schema().expect("planning schema")["properties"]["index"]["minimum"],
-        1
-    );
+    assert_eq!(planning.description(), Some(task_tracker_description_for_workflow(true)));
+    assert_eq!(planning.parameter_schema().expect("planning schema")["properties"]["index"]["minimum"], 1);
 }
 
 #[test]
@@ -100,7 +88,7 @@ fn codex_baseline_builtins_are_canonical_public_tools() {
             .find(|registration| registration.name() == tool_name)
             .expect("canonical public registration should exist");
         assert!(registration.expose_in_llm(), "{tool_name} should be public");
-        assert!(registration.metadata().aliases().is_empty(), "{tool_name} should not rely on aliases");
+        assert!(registration.aliases().is_empty(), "{tool_name} should not rely on aliases");
     }
 
     let code_search = registrations
@@ -108,8 +96,8 @@ fn codex_baseline_builtins_are_canonical_public_tools() {
         .find(|registration| registration.name() == tools::CODE_SEARCH)
         .expect("advanced public code_search registration should exist");
     assert!(code_search.expose_in_llm(), "code_search should be public");
-    assert!(code_search.metadata().aliases().is_empty(), "code_search should not rely on aliases");
-    let schema = code_search.metadata().parameter_schema().expect("code_search schema");
+    assert!(code_search.aliases().is_empty(), "code_search should not rely on aliases");
+    let schema = code_search.parameter_schema().expect("code_search schema");
     assert_eq!(schema["required"], json!(["query"]));
     let mut property_names = schema["properties"]
         .as_object()
@@ -138,13 +126,13 @@ fn computer_use_registers_public_prompt_gated_and_fail_closed() {
         .find(|registration| registration.name() == tools::COMPUTER_USE)
         .expect("computer_use registration should exist");
     assert!(computer_use.expose_in_llm(), "computer_use should be public");
-    assert!(computer_use.metadata().aliases().is_empty(), "computer_use should not rely on aliases");
+    assert!(computer_use.aliases().is_empty(), "computer_use should not rely on aliases");
     assert_eq!(
         computer_use.default_permission(),
         Some(crate::tool_policy::ToolPolicy::Prompt),
         "computer control must prompt, never auto-approve"
     );
-    let schema = computer_use.metadata().parameter_schema().expect("computer_use schema");
+    let schema = computer_use.parameter_schema().expect("computer_use schema");
     assert_eq!(schema["required"], json!(["task"]));
     assert!(schema["properties"]["task"].is_object(), "task must be a schema property");
 }
@@ -156,7 +144,7 @@ fn web_search_schema_requires_canonical_query() {
         .iter()
         .find(|registration| registration.name() == tools::WEB_SEARCH)
         .expect("web_search registration should exist");
-    let schema = web_search.metadata().parameter_schema().expect("web_search schema");
+    let schema = web_search.parameter_schema().expect("web_search schema");
 
     assert_eq!(schema["required"], json!(["query"]));
     assert_eq!(schema["additionalProperties"], json!(false));
@@ -183,7 +171,6 @@ fn multi_agent_builtins_expose_updated_descriptions() {
         .expect("agent registration should exist");
     assert!(
         agent
-            .metadata()
             .description()
             .expect("agent description")
             .contains("delegated child agents")
@@ -196,7 +183,7 @@ fn multi_agent_builtins_expose_updated_descriptions() {
         tools::WAIT_AGENT,
         tools::CLOSE_AGENT,
     ] {
-        assert!(agent.metadata().aliases().iter().any(|candidate| candidate == alias));
+        assert!(agent.aliases().iter().any(|candidate| candidate == alias));
     }
 }
 
@@ -207,7 +194,7 @@ fn web_fetch_builtin_description_guides_agents_to_try_llms_txt_first() {
         .iter()
         .find(|registration| registration.name() == tools::WEB_FETCH)
         .expect("web_fetch registration should exist");
-    let description = web_fetch.metadata().description().expect("web_fetch description");
+    let description = web_fetch.description().expect("web_fetch description");
 
     assert!(description.contains("/llms.txt"));
     assert!(description.contains("abc.com"));
@@ -222,7 +209,7 @@ fn web_fetch_builtin_description_matches_preview_and_temp_file_result() {
         .iter()
         .find(|registration| registration.name() == tools::WEB_FETCH)
         .expect("web_fetch registration should exist");
-    let description = web_fetch.metadata().description().expect("web_fetch description");
+    let description = web_fetch.description().expect("web_fetch description");
 
     // The default mode returns a preview plus a temp_file path; it does
     // not produce an analyzed summary.
@@ -240,7 +227,7 @@ fn web_fetch_schema_rejects_unknown_output_modes() {
         .iter()
         .find(|registration| registration.name() == tools::WEB_FETCH)
         .expect("web_fetch registration should exist");
-    let schema = web_fetch.metadata().parameter_schema().expect("web_fetch schema");
+    let schema = web_fetch.parameter_schema().expect("web_fetch schema");
 
     // The schema has a single output mode, so `format` is not a property:
     // `additionalProperties: false` rejects it rather than silently ignoring it.
@@ -282,7 +269,7 @@ async fn tool_descriptions_satisfy_documented_contract() {
     use crate::tools::handlers::{SessionSurface, SessionToolsConfig, ToolModelCapabilities};
     use std::sync::Arc;
 
-    use crate::tools::registry::distributed::ToolConfigSnapshot;
+    use crate::tools::registry::builtin_tools::ToolConfigSnapshot;
     use crate::tools::registry::inventory::ToolInventory;
 
     // Read the descriptions the shipped packs register. The test mirror also
@@ -295,7 +282,7 @@ async fn tool_descriptions_satisfy_documented_contract() {
         temp.path().to_path_buf(),
         Arc::new(crate::tools::edited_file_monitor::EditedFileMonitor::new()),
     );
-    super::super::pack::register_builtin_packs(&inventory, &plan_state, &ToolConfigSnapshot::default()).await;
+    super::super::builtin_tools::register_builtin_tools(&inventory, &plan_state, &ToolConfigSnapshot::default());
     let registrations = inventory.registrations_snapshot();
 
     let verb_cues = [
@@ -382,21 +369,19 @@ async fn tool_descriptions_satisfy_documented_contract() {
     // missing cue. Read through `ToolRegistry` so the projection the model
     // receives is the one asserted.
     let registry = ToolRegistry::new_for_schema(temp.path().to_path_buf()).await;
-    let progressive_entries = registry
-        .schema_entries(SessionToolsConfig::full_public(
-            SessionSurface::Interactive,
-            CapabilityLevel::CodeSearch,
-            ToolDocumentationMode::Progressive,
-            ToolModelCapabilities::default(),
-        ))
-        .await;
+    let progressive_entries = registry.schema_entries(SessionToolsConfig::full_public(
+        SessionSurface::Interactive,
+        CapabilityLevel::CodeSearch,
+        ToolDocumentationMode::Progressive,
+        ToolModelCapabilities::default(),
+    ));
     assert!(!progressive_entries.is_empty(), "Progressive catalog must expose builtin tools");
 
     for registration in &registrations {
         if !registration.expose_in_llm() {
             continue;
         }
-        let Some(source_description) = registration.metadata().description() else {
+        let Some(source_description) = registration.description() else {
             continue;
         };
         let tool_name = registration.name();
@@ -485,13 +470,7 @@ async fn default_config_exposed_tool_count_within_cap() {
                         ToolModelCapabilities::default(),
                     )
                 };
-                let tools = registry.model_tools(config.clone()).await;
-                let declarations = registry.function_declarations(config).await;
-                assert_eq!(
-                    tools.len(),
-                    declarations.len(),
-                    "{surface:?} planning={planning_active}: model_tools and function_declarations must agree"
-                );
+                let tools = registry.model_tools(config);
                 worst = worst.max(tools.len());
             }
         }
@@ -522,12 +501,7 @@ async fn public_decision_is_available_in_interactive_and_headless_planning_and_e
                 ToolModelCapabilities::default(),
             )
             .with_planning_active(planning);
-            let names: Vec<String> = registry
-                .schema_entries(config)
-                .await
-                .into_iter()
-                .map(|entry| entry.name)
-                .collect();
+            let names: Vec<String> = registry.schema_entries(config).into_iter().map(|entry| entry.name).collect();
             assert!(
                 names.iter().any(|name| name == tools::RECORD_DECISION),
                 "decision missing on {surface:?}, planning={planning}; got {names:?}"
@@ -541,7 +515,6 @@ async fn public_decision_is_available_in_interactive_and_headless_planning_and_e
 async fn model_tool_catalog_baseline_by_mode() {
     use crate::config::ToolDocumentationMode;
     use crate::tools::handlers::{SessionSurface, SessionToolsConfig, ToolModelCapabilities};
-    use vtcode_llm::providers::tool_format::{ProviderFamily, ProviderToolFormatter, formatter};
 
     let workspace = tempfile::tempdir().expect("workspace");
     let registry = ToolRegistry::new_for_schema(workspace.path().to_path_buf()).await;
@@ -558,7 +531,7 @@ async fn model_tool_catalog_baseline_by_mode() {
                 ToolModelCapabilities::default(),
             )
             .with_planning_active(planning);
-            let entries = registry.schema_entries(config.clone()).await;
+            let entries = registry.schema_entries(config.clone());
             assert!(!entries.is_empty(), "catalog must not be empty");
             assert!(entries.iter().any(|entry| entry.name == tools::EXEC_COMMAND));
             assert_eq!(entries.iter().any(|entry| entry.name == tools::APPLY_PATCH), !planning);
@@ -572,7 +545,7 @@ async fn model_tool_catalog_baseline_by_mode() {
                 );
             }
             let bytes = serde_json::to_vec(&entries).expect("serialize catalog").len();
-            let model_tools = registry.model_tools(config).await;
+            let model_tools = registry.model_tools(config);
             let model_bytes = serde_json::to_vec(&model_tools).expect("serialize model tools").len();
             eprintln!(
                 "{mode:?} planning={planning}: {} entries, {bytes} bytes; {} model tools, {model_bytes} bytes",
@@ -582,27 +555,6 @@ async fn model_tool_catalog_baseline_by_mode() {
             for entry in &entries {
                 let size = serde_json::to_vec(entry).expect("serialize entry").len();
                 eprintln!("  {} {size}", entry.name);
-            }
-            for family in [
-                ProviderFamily::OpenAIChat,
-                ProviderFamily::OpenAIResponses,
-                ProviderFamily::Anthropic,
-                ProviderFamily::Gemini,
-            ] {
-                let formatted = formatter(family)
-                    .format_tools(&model_tools, "offline-fixture")
-                    .expect("format tools")
-                    .expect("nonempty provider tools");
-                let json = serde_json::to_vec(&formatted).expect("serialize provider tools");
-                assert!(String::from_utf8_lossy(&json).contains(tools::EXEC_COMMAND));
-                eprintln!("  {family:?} formatted: {} bytes", json.len());
-                // Context-pressure accounting measures pre-format definitions, so
-                // formatted wire bytes must track the internal JSON within 2x.
-                assert!(
-                    json.len() * 2 >= model_bytes && json.len() <= model_bytes * 2,
-                    "{family:?} formatted bytes {} diverged from internal {model_bytes}",
-                    json.len()
-                );
             }
         }
     }
@@ -638,12 +590,7 @@ async fn model_surface_inventory_by_surface() {
                 ToolModelCapabilities::default(),
             )
             .with_planning_active(planning);
-            let mut names: Vec<_> = registry
-                .schema_entries(config)
-                .await
-                .iter()
-                .map(|entry| entry.name.clone())
-                .collect();
+            let mut names: Vec<_> = registry.schema_entries(config).iter().map(|entry| entry.name.clone()).collect();
             names.sort();
             eprintln!("{surface:?} planning={planning}: {}", names.join(", "));
             for absent in [tools::GREP_FILE, tools::READ_FILE, tools::LIST_FILES] {
@@ -694,7 +641,7 @@ async fn decision_tool_hosted_deferral_and_minimal_description() {
             ToolModelCapabilities::default(),
         )
         .with_planning_active(planning);
-        let entries = registry.schema_entries(config.clone()).await;
+        let entries = registry.schema_entries(config.clone());
         let decision = entries
             .iter()
             .find(|entry| entry.name == tools::RECORD_DECISION)
@@ -708,7 +655,7 @@ async fn decision_tool_hosted_deferral_and_minimal_description() {
             (DeferredToolPolicy::openai_hosted(Vec::new()), true),
             (DeferredToolPolicy::openai_hosted(vec![tools::RECORD_DECISION.to_string()]), false),
         ] {
-            let definitions = registry.model_tools(config.clone().with_deferred_tool_policy(policy)).await;
+            let definitions = registry.model_tools(config.clone().with_deferred_tool_policy(policy));
             let decision = definitions
                 .iter()
                 .find(|tool| tool.function_name() == tools::RECORD_DECISION)
@@ -754,7 +701,7 @@ async fn emitted_model_tool_schema_fits_within_first_request_budget() {
         ToolModelCapabilities::default(),
     );
 
-    let schema_entries = registry.schema_entries(config).await;
+    let schema_entries = registry.schema_entries(config);
     let total_tokens: usize = schema_entries
         .iter()
         .map(|entry| {
@@ -763,7 +710,7 @@ async fn emitted_model_tool_schema_fits_within_first_request_budget() {
                 description: &entry.description,
                 parameters: &entry.parameters,
             };
-            serde_json::to_string(&estimate).map(|s| s.len() / 4).unwrap_or(0)
+            serde_json::to_string(&estimate).map_or(0, |s| s.len() / 4)
         })
         .sum();
 
@@ -821,7 +768,6 @@ async fn emitted_model_tool_schema_fits_within_first_request_budget() {
 async fn first_request_total_token_budget_within_limit() {
     use crate::config::ToolDocumentationMode;
     use crate::config::types::SystemPromptMode;
-    use crate::prompts::system::static_profile_prompt;
     use crate::tools::handlers::{SessionSurface, SessionToolsConfig, ToolModelCapabilities};
     use serde::Serialize;
 
@@ -846,7 +792,7 @@ async fn first_request_total_token_budget_within_limit() {
         ToolModelCapabilities::default(),
     );
 
-    let schema_entries = registry.schema_entries(config).await;
+    let schema_entries = registry.schema_entries(config);
     let tool_schema_tokens: usize = schema_entries
         .iter()
         .map(|entry| {
@@ -855,12 +801,12 @@ async fn first_request_total_token_budget_within_limit() {
                 description: &entry.description,
                 parameters: &entry.parameters,
             };
-            serde_json::to_string(&estimate).map(|s| s.len() / 4).unwrap_or(0)
+            serde_json::to_string(&estimate).map_or(0, |s| s.len() / 4)
         })
         .sum();
 
     // Measure the configured default profile (Minimal after lean-defaults).
-    let system_prompt = static_profile_prompt(SystemPromptMode::default());
+    let system_prompt = crate::prompts::static_prompts::static_profile_prompt(SystemPromptMode::default());
     let system_prompt_tokens = system_prompt.len() / 4;
 
     let instruction_appendix_tokens = 250;
@@ -885,7 +831,7 @@ async fn first_request_total_token_budget_within_limit() {
 
     // Explicit Default-mode profile must also stay inside the no-MCP
     // ceiling when selected (S2-prompt).
-    let default_prompt = static_profile_prompt(SystemPromptMode::Default);
+    let default_prompt = crate::prompts::static_prompts::static_profile_prompt(SystemPromptMode::Default);
     let total_default_mode =
         default_prompt.len() / 4 + tool_schema_tokens + instruction_appendix_tokens + welcome_addendum_tokens;
     assert!(
@@ -934,7 +880,7 @@ async fn system_prompt_and_tools_prefix_is_byte_stable_across_rebuilds() {
             ToolModelCapabilities::default(),
         );
 
-        let schema_entries = registry.schema_entries(config).await;
+        let schema_entries = registry.schema_entries(config);
         for entry in &schema_entries {
             let estimate = ToolSchemaEstimate {
                 name: &entry.name,

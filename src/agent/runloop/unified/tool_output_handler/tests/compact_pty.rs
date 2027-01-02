@@ -118,7 +118,6 @@ fn compact_pty_failure_reuses_live_header_instead_of_duplicating_it() {
             &anyhow::anyhow!("command failed"),
             0,
             false,
-            false,
             Some("test"),
         ),
     };

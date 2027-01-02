@@ -6,22 +6,19 @@ use anyhow::Result;
 use vtcode_commons::RejectedCredentialSource;
 use vtcode_config::api_keys::{CredentialSource, DiscoveredProvider};
 use vtcode_core::core::agent::error_recovery::ErrorType;
-use vtcode_core::llm::provider as uni;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
-use super::context::TurnLoopContext;
 use super::post_tool_recovery::{PostToolFailureAction, PostToolRecoveryContext, dispatch_post_tool_failure};
 use super::responses::provider_stop_outcome;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 use crate::agent::runloop::unified::turn::context::TurnHandlerOutcome;
 use crate::agent::runloop::unified::turn::context::TurnLoopResult;
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
 use crate::agent::runloop::unified::turn::turn_helpers::{display_error, error_message_for_user};
 
 /// Handle a `handle_turn_processing_result` failure: record diagnostics,
 /// reset terminal state, offer post-tool recovery, else propagate the error.
 pub(super) async fn handle_result_handler_error(
-    ctx: &mut TurnLoopContext<'_>,
-    working_history: &mut Vec<uni::Message>,
+    ctx: &mut TurnContext<'_>,
     err: anyhow::Error,
     step_count: usize,
     turn_history_start_len: usize,
@@ -42,7 +39,7 @@ pub(super) async fn handle_result_handler_error(
 
     match dispatch_post_tool_failure(PostToolRecoveryContext {
         renderer: &mut *ctx.renderer,
-        working_history: &mut *working_history,
+        working_history: &mut *ctx.working_history,
         harness_state: &mut *ctx.harness_state,
         harness_emitter: ctx.harness_emitter,
         plan_session: planning.then_some(&mut *ctx.plan_session),
@@ -67,7 +64,7 @@ pub(super) async fn handle_result_handler_error(
 /// Handle a `process_llm_response` failure: record diagnostics, restore UI
 /// state, offer post-tool recovery, else propagate the error.
 pub(super) async fn handle_response_parse_error(
-    turn_processing_ctx: &mut TurnProcessingContext<'_>,
+    turn_processing_ctx: &mut TurnContext<'_>,
     err: anyhow::Error,
     step_count: usize,
     turn_history_start_len: usize,
@@ -140,7 +137,7 @@ fn rejected_credential_source(detail: Option<&DiscoveredProvider>) -> Option<Rej
 /// Handle an `execute_llm_request` failure: Ctrl-C stops, unsupported knobs,
 /// planning recovery, post-tool recovery, error display, else abort the turn.
 pub(super) async fn handle_llm_request_error(
-    turn_processing_ctx: &mut TurnProcessingContext<'_>,
+    turn_processing_ctx: &mut TurnContext<'_>,
     err: &anyhow::Error,
     step_count: usize,
     turn_history_start_len: usize,
@@ -160,9 +157,7 @@ pub(super) async fn handle_llm_request_error(
         return Ok(ControlFlow::Break(TurnLoopResult::Blocked { reason: Some(err.to_string()) }));
     }
     // Record the error in the recovery state for diagnostics
-    turn_processing_ctx
-        .record_recovery_error("llm_request", err, ErrorType::Other)
-        .await;
+    turn_processing_ctx.record_recovery_error("llm_request", err).await;
 
     // execute_llm_request already performs retry/backoff for retryable provider errors.
     // Avoid a second retry layer here, which can consume turn budget and cause timeouts.
@@ -225,34 +220,36 @@ pub(super) async fn handle_llm_request_error(
                 .config
                 .provider
                 .parse::<vtcode_core::config::models::Provider>()
-                .map(|p| {
-                    let storage_mode = turn_processing_ctx
-                        .vt_cfg
-                        .map(|cfg| cfg.agent.credential_storage_mode)
-                        .unwrap_or_default();
-                    let detail = vtcode_config::api_keys::provider_credential_detail_in_workspace_with_mode(
-                        p,
-                        Some(&turn_processing_ctx.config.workspace),
-                        storage_mode,
-                    );
-                    let rejected_source = rejected_credential_source(detail.as_ref());
-                    (
-                        p.label().to_string(),
-                        p.as_ref().to_string(),
-                        p.uses_managed_auth(),
-                        detail.is_some(),
-                        rejected_source,
-                    )
-                })
-                .unwrap_or_else(|_| {
-                    (
-                        turn_processing_ctx.config.provider.clone(),
-                        turn_processing_ctx.config.provider.clone(),
-                        false,
-                        false,
-                        None,
-                    )
-                });
+                .map_or_else(
+                    |_| {
+                        (
+                            turn_processing_ctx.config.provider.clone(),
+                            turn_processing_ctx.config.provider.clone(),
+                            false,
+                            false,
+                            None,
+                        )
+                    },
+                    |p| {
+                        let storage_mode = turn_processing_ctx
+                            .vt_cfg
+                            .as_ref()
+                            .map_or_else(Default::default, |cfg| cfg.agent.credential_storage_mode);
+                        let detail = vtcode_config::api_keys::provider_credential_detail_in_workspace_with_mode(
+                            p,
+                            Some(&turn_processing_ctx.config.workspace),
+                            storage_mode,
+                        );
+                        let rejected_source = rejected_credential_source(detail.as_ref());
+                        (
+                            p.label().to_string(),
+                            p.as_ref().to_string(),
+                            p.uses_managed_auth(),
+                            detail.is_some(),
+                            rejected_source,
+                        )
+                    },
+                );
             let guidance = err_cat.auth_recovery_guidance(
                 &provider_label,
                 &provider_key,
@@ -325,10 +322,10 @@ mod tests {
             let mapped = rejected_credential_source(Some(&detail(provider, source))).expect("mapped");
             match (source, mapped) {
                 (CredentialSource::Env, RejectedCredentialSource::Environment { env_var }) => {
-                    assert_eq!(env_var, None)
+                    assert_eq!(env_var, None);
                 }
                 (CredentialSource::Workspace, RejectedCredentialSource::WorkspaceDotEnv { env_var }) => {
-                    assert_eq!(env_var, None)
+                    assert_eq!(env_var, None);
                 }
                 (source, mapped) => panic!("wrong mapping for {source:?}: {mapped:?}"),
             }

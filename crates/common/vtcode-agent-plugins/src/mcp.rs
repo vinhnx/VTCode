@@ -35,7 +35,6 @@ pub struct HttpServerConfig {
 #[derive(Debug, Clone)]
 pub struct SseServerConfig {
     pub url: String,
-    pub headers: HashMap<String, String>,
 }
 
 impl McpConfig {
@@ -215,7 +214,7 @@ fn parse_server_config(name: &str, value: &serde_json::Value) -> Result<ServerCo
                 .unwrap_or_default();
             validate_headers(&headers, name)?;
 
-            Ok(ServerConfig::Sse(SseServerConfig { url, headers }))
+            Ok(ServerConfig::Sse(SseServerConfig { url }))
         }
         _ => Err(ServerConfigError::WrongType(format!("server '{}' has unsupported type: {}", name, type_val))),
     }
@@ -281,9 +280,9 @@ fn is_valid_header_value(value: &str) -> bool {
 }
 
 fn expect_string_array(value: &serde_json::Value, context: &str) -> Result<Vec<String>, ServerConfigError> {
-    value
-        .as_array()
-        .map(|arr| {
+    value.as_array().map_or_else(
+        || Err(ServerConfigError::WrongType(format!("{context} must be an array"))),
+        |arr| {
             arr.iter()
                 .map(|v| {
                     v.as_str()
@@ -291,14 +290,14 @@ fn expect_string_array(value: &serde_json::Value, context: &str) -> Result<Vec<S
                         .ok_or_else(|| ServerConfigError::WrongType(format!("{context} must contain only strings")))
                 })
                 .collect::<Result<Vec<_>, _>>()
-        })
-        .unwrap_or_else(|| Err(ServerConfigError::WrongType(format!("{context} must be an array"))))
+        },
+    )
 }
 
 fn expect_string_map(value: &serde_json::Value, context: &str) -> Result<HashMap<String, String>, ServerConfigError> {
-    value
-        .as_object()
-        .map(|obj| {
+    value.as_object().map_or_else(
+        || Err(ServerConfigError::WrongType(format!("{context} must be an object"))),
+        |obj| {
             obj.iter()
                 .map(|(k, v)| {
                     v.as_str()
@@ -306,6 +305,6 @@ fn expect_string_map(value: &serde_json::Value, context: &str) -> Result<HashMap
                         .ok_or_else(|| ServerConfigError::WrongType(format!("{context}.{k} must be a string")))
                 })
                 .collect::<Result<HashMap<_, _>, _>>()
-        })
-        .unwrap_or_else(|| Err(ServerConfigError::WrongType(format!("{context} must be an object"))))
+        },
+    )
 }

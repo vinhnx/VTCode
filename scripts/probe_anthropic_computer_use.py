@@ -14,9 +14,8 @@ Example (direct Anthropic; key must already be exported in this shell):
     python3 scripts/probe_anthropic_computer_use.py \\
         https://api.anthropic.com/v1/messages claude-sonnet-5 ANTHROPIC_API_KEY /tmp/shot.b64
 
-On success the observed (provider, model, endpoint, protocol) tuple is the
-candidate for `VERIFIED_MATRIX` in crates/codegen/vtcode-computer-use/src/gate.rs;
-record the probe date beside the entry. The merge gateway mistranslates
+On success, record the provider, model, endpoint, and probe date in
+docs/development/computer-use-quick-reference.md. The merge gateway mistranslates
 provider-native tool declarations, so probe direct provider endpoints only.
 """
 

@@ -190,22 +190,10 @@ async fn approval_input_without_plan_synthesizes_before_approval() {
 
         async fn generate(&self, request: uni::LLMRequest) -> Result<uni::LLMResponse, uni::LLMError> {
             self.calls.fetch_add(1, Ordering::SeqCst);
-            Ok(uni::LLMResponse {
-                content: Some(
+            Ok(uni::LLMResponse { content: Some(
                     "<proposed_plan>\nSummary: optimize one startup subsystem.\n1. Measure -> src/main.rs -> verify: cargo check --locked\nValidation: run the focused startup test.\nAssumptions: preserve public APIs.\n</proposed_plan>"
                         .to_string(),
-                ),
-                model: request.model,
-                tool_calls: None,
-                usage: None,
-                finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
-            })
+                ), model: request.model, finish_reason: uni::FinishReason::Stop, ..Default::default() })
         }
 
         fn supported_models(&self) -> Vec<String> {
@@ -223,7 +211,7 @@ async fn approval_input_without_plan_synthesizes_before_approval() {
     backing.set_provider(Box::new(PlanProvider { calls: calls.clone() }));
 
     let mut history = vec![uni::Message::user("yes".to_string())];
-    run_turn_loop(&mut history, backing.turn_loop_context())
+    run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("missing-plan approval should continue to synthesis");
 
@@ -263,15 +251,8 @@ async fn single_tool_free_text_answer_completes_without_fallback() {
             Ok(uni::LLMResponse {
                 content: Some(body.to_string()),
                 model: request.model,
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -292,7 +273,7 @@ async fn single_tool_free_text_answer_completes_without_fallback() {
         uni::Message::assistant("GOAL ACHIEVED: an earlier objective shipped".to_string()),
         uni::Message::user("tell me about this project".to_string()),
     ];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("single text answer should complete");
 
@@ -339,14 +320,14 @@ async fn ensure_completed_reuses_found_final_without_requiring_prior_render() {
             .with_phase(Some(uni::AssistantPhase::FinalAnswer)),
     ];
     let history_len_before = history.len();
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut history);
     assert!(!ctx.harness_state.final_response_rendered());
     assert!(!ctx.harness_state.final_response_was_fallback());
 
-    let was_fallback = ensure_completed_turn_response(&mut ctx, &mut history, 0).expect("publish must succeed");
+    let was_fallback = ensure_completed_turn_response(&mut ctx, 0).expect("publish must succeed");
 
     assert!(!was_fallback, "found model answer must not be labeled fallback");
-    assert_eq!(history.len(), history_len_before, "must not inject a second fallback answer");
+    assert_eq!(ctx.working_history.len(), history_len_before, "must not inject a second fallback answer");
     assert!(!ctx.harness_state.final_response_was_fallback());
     assert!(ctx.harness_state.final_response_rendered());
     assert!(ctx.harness_state.final_response_event_emitted());
@@ -358,9 +339,9 @@ async fn ensure_completed_synthesizes_fallback_when_no_final_exists() {
     // helper must synthesize COMPLETED_TURN_FALLBACK_RESPONSE and report fallback.
     let mut backing = TestTurnProcessingBacking::new().await;
     let mut history = vec![uni::Message::user("do work".to_string())];
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut history);
 
-    let was_fallback = ensure_completed_turn_response(&mut ctx, &mut history, 0).expect("fallback must succeed");
+    let was_fallback = ensure_completed_turn_response(&mut ctx, 0).expect("fallback must succeed");
 
     assert!(was_fallback, "missing final must be reported as fallback");
     assert!(ctx.harness_state.final_response_was_fallback());
@@ -382,9 +363,9 @@ async fn ensure_completed_synthesizes_planning_fallback_when_planning_active() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.activate_planning_for_test();
     let mut history = vec![uni::Message::user("plan the fix".to_string())];
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut history);
 
-    let was_fallback = ensure_completed_turn_response(&mut ctx, &mut history, 0).expect("fallback must succeed");
+    let was_fallback = ensure_completed_turn_response(&mut ctx, 0).expect("fallback must succeed");
 
     assert!(was_fallback, "missing final must be reported as fallback");
     assert!(ctx.harness_state.final_response_was_fallback());
@@ -417,10 +398,10 @@ async fn ensure_completed_preserves_explicit_recovery_flag() {
         uni::Message::assistant("recovery synthesis output".to_string())
             .with_phase(Some(uni::AssistantPhase::FinalAnswer)),
     ];
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut history);
     ctx.harness_state.mark_final_response_fallback();
 
-    let was_fallback = ensure_completed_turn_response(&mut ctx, &mut history, 0).expect("publish must succeed");
+    let was_fallback = ensure_completed_turn_response(&mut ctx, 0).expect("publish must succeed");
 
     assert!(was_fallback, "explicit recovery flag must survive even with a found final");
 }
@@ -453,15 +434,8 @@ async fn plan_mode_auto_continue_directive_reaches_provider_without_early_exit()
             Ok(uni::LLMResponse {
                 content: Some(format!("<proposed_plan>\n{STREAMED_VALID_PLAN}\n</proposed_plan>")),
                 model: request.model,
-                tool_calls: None,
-                usage: None,
                 finish_reason: uni::FinishReason::Stop,
-                reasoning: None,
-                reasoning_details: None,
-                organization_id: None,
-                request_id: None,
-                tool_references: Vec::new(),
-                compaction: None,
+                ..Default::default()
             })
         }
 
@@ -484,7 +458,7 @@ async fn plan_mode_auto_continue_directive_reaches_provider_without_early_exit()
     // The seeded message must be neutral: a bare `continue` is an exit alias
     // and would end the turn before the directive is ever consumed.
     let mut history = vec![uni::Message::user("please research the current work".to_string())];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context())
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history))
         .await
         .expect("an auto-continue directive must not break the turn before a provider request");
 
@@ -601,20 +575,14 @@ async fn session_shaped_external_limit_local_check_and_awaited_timer_finish_once
             } else {
                 uni::FinishReason::Stop
             };
-            Ok(uni::LLMResponse {
-                content: call.is_none().then(||"Updated README; local check passed. Remote image rendering remains unverified because the host rate-limited requests.".into()),
-                tool_calls:call.map(|(name,args)|vec![uni::ToolCall::function(format!("script-{index}"),name.into(),args.to_string())]),
-                model:request.model,usage:None,finish_reason,
-                reasoning:None,reasoning_details:None,organization_id:None,request_id:None,
-                tool_references:vec![],compaction:None,
-            })
+            Ok(uni::LLMResponse { content: call.is_none().then(||"Updated README; local check passed. Remote image rendering remains unverified because the host rate-limited requests.".into()), tool_calls:call.map(|(name,args)|vec![uni::ToolCall::function(format!("script-{index}"),name.into(),args.to_string())]), model:request.model, finish_reason, ..Default::default() })
         }
     }
 
     let requests = Arc::new(AtomicUsize::new(0));
     let fetches = Arc::new(AtomicUsize::new(0));
     let mut backing = TestTurnProcessingBacking::new().await;
-    let registry = backing.turn_processing_context().tool_registry.clone();
+    let registry = backing.turn_context().tool_registry.clone();
     fs::write(registry.workspace_root().join("README.md"), "# Before\n").unwrap();
     let checker = registry.workspace_root().join("verify.sh");
     fs::write(&checker, "#!/bin/sh\nprintf 'checked\\n' >> checks.log\n").unwrap();
@@ -646,7 +614,7 @@ async fn session_shaped_external_limit_local_check_and_awaited_timer_finish_once
     let mut history = vec![uni::Message::user(
         "Update README heading and run ./verify.sh. Report unavailable remote evidence and finish.".into(),
     )];
-    let outcome = run_turn_loop(&mut history, backing.turn_loop_context()).await.unwrap();
+    let outcome = run_turn_loop(backing.turn_context_with(&mut history)).await.unwrap();
     assert!(matches!(outcome.result, TurnLoopResult::Completed { .. }), "{:?}", outcome.result);
     assert_eq!(requests.load(Ordering::SeqCst), 7);
     assert_eq!(fetches.load(Ordering::SeqCst), 1);

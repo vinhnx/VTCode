@@ -10,16 +10,16 @@ use crate::startup::StartupContext;
 
 pub(crate) async fn handle_schedule_command(startup: &StartupContext, command: ScheduleSubcommand) -> Result<()> {
     match command {
-        ScheduleSubcommand::Create(args) => handle_create(startup, args).await,
-        ScheduleSubcommand::List => handle_list(startup).await,
-        ScheduleSubcommand::Delete { id } => handle_delete(startup, &id).await,
+        ScheduleSubcommand::Create(args) => handle_create(startup, args),
+        ScheduleSubcommand::List => handle_list(startup),
+        ScheduleSubcommand::Delete { id } => handle_delete(startup, &id),
         ScheduleSubcommand::Serve => handle_serve(startup).await,
-        ScheduleSubcommand::InstallService => handle_install_service(startup).await,
-        ScheduleSubcommand::UninstallService => handle_uninstall_service().await,
+        ScheduleSubcommand::InstallService => handle_install_service(startup),
+        ScheduleSubcommand::UninstallService => handle_uninstall_service(),
     }
 }
 
-async fn handle_create(startup: &StartupContext, args: ScheduleCreateArgs) -> Result<()> {
+fn handle_create(startup: &StartupContext, args: ScheduleCreateArgs) -> Result<()> {
     ensure_scheduler_enabled(startup)?;
     let store = DurableTaskStore::new_default()?;
     let input = schedule_create_input(args);
@@ -41,7 +41,7 @@ async fn handle_create(startup: &StartupContext, args: ScheduleCreateArgs) -> Re
     Ok(())
 }
 
-async fn handle_list(startup: &StartupContext) -> Result<()> {
+fn handle_list(startup: &StartupContext) -> Result<()> {
     ensure_scheduler_enabled(startup)?;
     let store = DurableTaskStore::new_default()?;
     let tasks = store.list()?;
@@ -53,10 +53,10 @@ async fn handle_list(startup: &StartupContext) -> Result<()> {
     let now = chrono::Utc::now();
     let mut has_overdue_tasks = false;
     for task in tasks {
-        let next_run = task
-            .next_run_at
-            .map(|value| value.with_timezone(&Local).format("%Y-%m-%d %H:%M:%S").to_string())
-            .unwrap_or_else(|| "none".to_string());
+        let next_run = task.next_run_at.map_or_else(
+            || "none".to_string(),
+            |value| value.with_timezone(&Local).format("%Y-%m-%d %H:%M:%S").to_string(),
+        );
         let is_overdue = durable_task_is_overdue(task.next_run_at, task.last_run_at, task.last_status.is_some(), now);
         let last_status = if is_overdue {
             has_overdue_tasks = true;
@@ -73,7 +73,7 @@ async fn handle_list(startup: &StartupContext) -> Result<()> {
     Ok(())
 }
 
-async fn handle_delete(startup: &StartupContext, id: &str) -> Result<()> {
+fn handle_delete(startup: &StartupContext, id: &str) -> Result<()> {
     ensure_scheduler_enabled(startup)?;
     let store = DurableTaskStore::new_default()?;
     let Some(task) = store.delete(id)? else {
@@ -94,7 +94,7 @@ async fn handle_serve(startup: &StartupContext) -> Result<()> {
     daemon.serve_forever().await
 }
 
-async fn handle_install_service(startup: &StartupContext) -> Result<()> {
+fn handle_install_service(startup: &StartupContext) -> Result<()> {
     ensure_scheduler_enabled(startup)?;
     let executable = std::env::current_exe()?;
     let plan = install_service_file(&executable)?;
@@ -120,7 +120,7 @@ async fn handle_install_service(startup: &StartupContext) -> Result<()> {
     Ok(())
 }
 
-async fn handle_uninstall_service() -> Result<()> {
+fn handle_uninstall_service() -> Result<()> {
     if let Some((manager, path, removed)) = uninstall_service_file()? {
         if removed {
             println!("Removed scheduler service file at {}", path.display());

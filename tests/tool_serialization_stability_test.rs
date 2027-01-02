@@ -114,7 +114,10 @@ fn canonicalize_json(value: &Value) -> Result<String> {
 /// Records the current serialization format of all tools
 fn snapshot_current_tool_schemas() -> Result<BTreeMap<String, Value>> {
     use tempfile::TempDir;
+    use vtcode_core::config::ToolDocumentationMode;
+    use vtcode_core::config::types::CapabilityLevel;
     use vtcode_core::tools::ToolRegistry;
+    use vtcode_core::tools::handlers::{SessionSurface, SessionToolsConfig, ToolModelCapabilities};
 
     let temp_dir = TempDir::new().context("Failed to create temporary directory for tool registry")?;
 
@@ -124,113 +127,20 @@ fn snapshot_current_tool_schemas() -> Result<BTreeMap<String, Value>> {
     let schemas = runtime.block_on(async {
         let registry = ToolRegistry::new(temp_dir.path().to_path_buf()).await;
 
-        let mut schemas = BTreeMap::new();
-
-        // Iterate through registered tools in the registry
-        let tool_names = registry.available_tools().await;
-
-        for tool_name in tool_names {
-            if let Some(schema) = registry.get_tool_schema(&tool_name).await {
-                let _previous = schemas.insert(tool_name, schema);
-            }
-        }
-
-        // If no tools were found in the registry, fall back to current public schemas.
-        if schemas.is_empty() {
-            let _previous = schemas.insert(
-                "exec_command".to_string(),
-                json!({
-                    "name": "exec_command",
-                    "description": "Execute a shell command",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "cmd": {
-                                "type": "string",
-                                "description": "Shell command to run"
-                            },
-                        },
-                        "required": ["cmd"]
-                    }
-                }),
-            );
-
-            let _previous = schemas.insert(
-                "write_stdin".to_string(),
-                json!({
-                    "name": "write_stdin",
-                    "description": "Send input to an active command session",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "session_id": {
-                                "type": "string",
-                                "description": "Session id"
-                            },
-                            "chars": {
-                                "type": "string",
-                                "description": "Input bytes"
-                            }
-                        },
-                        "required": ["session_id", "chars"]
-                    }
-                }),
-            );
-
-            let _previous = schemas.insert(
-                "apply_patch".to_string(),
-                json!({
-                    "name": "apply_patch",
-                    "description": "Apply a VT Code patch",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "input": {
-                                "type": "string",
-                                "description": "Patch body"
-                            }
-                        },
-                        "required": ["input"]
-                    }
-                }),
-            );
-
-            let _previous = schemas.insert(
-                "code_search".to_string(),
-                json!({
-                    "name": "code_search",
-                    "description": "Search workspace code with one literal query",
-                    "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "query": {
-                                "type": "string",
-                                "description": "Literal search query"
-                            },
-                            "path": { "type": "string" },
-                            "file_types": {
-                                "type": "array",
-                                "items": { "type": "string" }
-                            },
-                            "result_types": {
-                                "type": "array",
-                                "items": {
-                                    "type": "string",
-                                    "enum": ["definition", "usage", "text", "path"]
-                                }
-                            },
-                            "max_results": {
-                                "type": "integer",
-                                "minimum": 1,
-                                "maximum": 100
-                            }
-                        },
-                        "required": ["query"],
-                        "additionalProperties": false
-                    }
-                }),
-            );
-        }
+        let entries = registry.schema_entries(SessionToolsConfig::full_public(
+            SessionSurface::Interactive,
+            CapabilityLevel::CodeSearch,
+            ToolDocumentationMode::Full,
+            ToolModelCapabilities::default(),
+        ));
+        let schemas: BTreeMap<String, Value> = entries
+            .into_iter()
+            .map(|entry| {
+                let schema =
+                    json!({"name": entry.name, "description": entry.description, "parameters": entry.parameters});
+                (entry.name, schema)
+            })
+            .collect();
 
         Result::<_, anyhow::Error>::Ok(schemas)
     })?;

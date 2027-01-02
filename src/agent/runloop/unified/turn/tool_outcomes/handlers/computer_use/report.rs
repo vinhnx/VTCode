@@ -444,7 +444,7 @@ mod tests {
         let results = NativeTurnResults::OpenAi(vec![]);
         let status = |kinds: &[&str]| {
             let mut summary = summary(None);
-            summary.action_kinds = kinds.iter().map(|kind| kind.to_string()).collect();
+            summary.action_kinds = kinds.iter().map(|item| item.to_string()).collect();
             task_status_line(&summary, &results)
         };
         assert!(status(&["screenshot"]).starts_with("Task status: not performed"));

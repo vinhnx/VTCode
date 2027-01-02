@@ -324,19 +324,6 @@ impl Task {
         }
     }
 
-    /// Create a new task with a specific ID
-    pub fn with_id(id: impl Into<String>) -> Self {
-        Self {
-            id: id.into(),
-            context_id: None,
-            status: TaskStatus::default(),
-            artifacts: Vec::new(),
-            history: Vec::new(),
-            metadata: None,
-            kind: "task".to_string(),
-        }
-    }
-
     /// Set the context ID
     pub(crate) fn with_context_id(mut self, context_id: impl Into<String>) -> Self {
         self.context_id = Some(context_id.into());
@@ -387,6 +374,20 @@ impl Task {
             Some(msg) => TaskStatus::with_message(state, msg),
             None => TaskStatus::new(state),
         };
+    }
+
+    #[cfg(test)]
+    /// Create a new task with a specific ID
+    pub(crate) fn with_id(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            context_id: None,
+            status: TaskStatus::default(),
+            artifacts: Vec::new(),
+            history: Vec::new(),
+            metadata: None,
+            kind: "task".to_string(),
+        }
     }
 }
 

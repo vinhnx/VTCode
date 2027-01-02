@@ -52,10 +52,7 @@ pub fn build_walker_single_threaded(root: &Path) -> WalkBuilder {
 /// spawning a full core-count pool oversubscribes the machine.
 #[must_use]
 pub fn default_parallel_threads() -> usize {
-    std::thread::available_parallelism()
-        .map(|count| count.get())
-        .unwrap_or(1)
-        .min(8)
+    std::thread::available_parallelism().map_or(1, |item| item.get()).min(8)
 }
 
 /// Apply standard walker defaults to an existing [`WalkBuilder`].

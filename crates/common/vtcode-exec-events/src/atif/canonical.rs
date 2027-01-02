@@ -519,15 +519,18 @@ fn classify(bare: &str, args: Option<&Value>, exit_code: Option<i32>) -> Option<
         // Unified `cron`: create | list | delete (inferred from shape when
         // `action` is omitted: prompt→create, id→delete, else list).
         "cron" => {
-            let effective = arg_str(args, &["action"]).map(str::to_ascii_lowercase).unwrap_or_else(|| {
-                if arg_str(args, &["prompt"]).is_some() {
-                    "create".to_string()
-                } else if args.is_some_and(|value| value.get("id").is_some()) {
-                    "delete".to_string()
-                } else {
-                    "list".to_string()
-                }
-            });
+            let effective = arg_str(args, &["action"]).map_or_else(
+                || {
+                    if arg_str(args, &["prompt"]).is_some() {
+                        "create".to_string()
+                    } else if args.is_some_and(|value| value.get("id").is_some()) {
+                        "delete".to_string()
+                    } else {
+                        "list".to_string()
+                    }
+                },
+                str::to_ascii_lowercase,
+            );
             if effective != "create" {
                 return None;
             }

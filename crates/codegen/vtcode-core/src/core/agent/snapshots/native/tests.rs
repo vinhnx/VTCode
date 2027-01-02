@@ -280,18 +280,16 @@ async fn native_history_restores_prompt_prefix_binary_assets_and_nested_redo() -
 
 fn live_recovery_files(workspace: &Path) -> Vec<PathBuf> {
     let storage = workspace.join(".vtcode").join("checkpoints");
-    fs::read_dir(&storage)
-        .map(|entries| {
-            entries
-                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-                .filter(|path| {
-                    path.file_name()
-                        .and_then(|name| name.to_str())
-                        .is_some_and(|name| name.starts_with("turn_recovery_") && name.ends_with(".json"))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    fs::read_dir(&storage).map_or_default(|entries| {
+        entries
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("turn_recovery_") && name.ends_with(".json"))
+            })
+            .collect()
+    })
 }
 
 #[tokio::test]

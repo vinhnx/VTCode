@@ -5,33 +5,33 @@
 //! pickers use the cancel hint, filter-aware lists append [`FILTER`].
 
 /// Move selection.
-pub const NAVIGATE: &str = "↑↓ select";
+const NAVIGATE: &str = "↑↓ select";
 /// Commit the highlighted row.
-pub const APPLY: &str = "Enter apply";
+const APPLY: &str = "Enter apply";
 /// Change a setting value without cycling the row.
-pub const ADJUST: &str = "←→ value";
+const ADJUST: &str = "←→ value";
 /// Type-to-filter affordance (when the list has a search field).
-pub const FILTER: &str = "type to filter";
+const FILTER: &str = "type to filter";
 /// Nested view: leave this level (root Esc closes).
-pub const BACK: &str = "Esc back";
+const BACK: &str = "Esc back";
 /// Vim-style movement used by standalone ratatui pickers.
-pub const MOVE_VIM: &str = "↑↓/jk move";
+const MOVE_VIM: &str = "↑↓/jk move";
 /// Jump to first/last row.
-pub const ENDS: &str = "Home/End";
+const ENDS: &str = "Home/End";
 /// Confirm in standalone pickers.
-pub const CONFIRM: &str = "Enter confirm";
+const CONFIRM: &str = "Enter confirm";
 /// Standalone picker Esc: clear filter, then cancel.
-pub const CLEAR_OR_CANCEL: &str = "Esc clear/cancel";
+const CLEAR_OR_CANCEL: &str = "Esc clear/cancel";
 
 const SEP: &str = " · ";
 
 /// Footer for shared list modals with a search field (settings, model picker).
-pub fn list_hint() -> String {
+pub(crate) fn list_hint() -> String {
     [NAVIGATE, APPLY, ADJUST, FILTER, BACK].join(SEP)
 }
 
 /// Footer for standalone choice pickers (`run_interactive_selection`).
-pub fn choice_hint() -> String {
+pub(crate) fn choice_hint() -> String {
     [MOVE_VIM, ENDS, CONFIRM, CLEAR_OR_CANCEL].join(SEP)
 }
 

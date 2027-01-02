@@ -1,6 +1,7 @@
 //! Chat-width settings row: the layout picker that caps the conversation column.
 
 use super::*;
+use gpui_kit::component::select::SelectState;
 
 impl DesktopView {
     pub(super) fn set_chat_width(&mut self, width: preferences::ChatWidth, cx: &mut Context<Self>) {
@@ -19,8 +20,12 @@ impl DesktopView {
         preferences: &preferences::Preferences,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (Entity<preferences::ChatWidthSelectState>, Subscription) {
-        let select = cx.new(|cx| preferences::ChatWidthOption::select_state(preferences.chat_width(), window, cx));
+    ) -> (Entity<ChoiceSelectState<preferences::ChatWidth>>, Subscription) {
+        let select = cx.new(|cx| {
+            let widths = &preferences::ChatWidth::ALL;
+            SelectState::new(choice_options(widths), choice_index(widths, preferences.chat_width()), window, cx)
+                .searchable(false)
+        });
         let subscription = cx.subscribe_in(&select, window, |view, _, event, _, cx| {
             if let SelectEvent::Confirm(Some(width)) = event {
                 view.set_chat_width(*width, cx);
@@ -32,7 +37,7 @@ impl DesktopView {
 
 /// The "Chat width" row for the Appearance → Layout group.
 pub(super) fn render_chat_width_row(
-    select: &Entity<preferences::ChatWidthSelectState>,
+    select: &Entity<ChoiceSelectState<preferences::ChatWidth>>,
     colors: &gpui_kit::component::theme::ThemeColor,
 ) -> impl IntoElement {
     settings_row(

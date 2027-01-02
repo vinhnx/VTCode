@@ -7,6 +7,7 @@ use anyhow::Context;
 use async_stream::stream;
 use async_trait::async_trait;
 use parking_lot::Mutex;
+use vtcode_commons::stdio_transport::RpcError;
 use vtcode_config::auth::CopilotAuthConfig;
 use vtcode_config::constants::models::copilot as copilot_models;
 use vtcode_config::models::supported_models_for_provider;
@@ -63,7 +64,7 @@ impl CopilotProvider {
     ) -> Result<Arc<CopilotAcpClient>, LLMError> {
         let tools_disabled = matches!(request.tool_choice, Some(crate::provider::ToolChoice::None));
         let tool_signature = copilot_tool_signature(tools, tools_disabled);
-        if let Some(client) = self.cached_client(model, &tool_signature).await {
+        if let Some(client) = self.cached_client(model, &tool_signature) {
             return Ok(client);
         }
 
@@ -101,7 +102,7 @@ impl CopilotProvider {
         Ok(created)
     }
 
-    async fn cached_client(&self, model: &ResolvedCopilotModel, tool_signature: &str) -> Option<Arc<CopilotAcpClient>> {
+    fn cached_client(&self, model: &ResolvedCopilotModel, tool_signature: &str) -> Option<Arc<CopilotAcpClient>> {
         let client = self.client.lock();
         client
             .as_ref()
@@ -128,16 +129,19 @@ impl CopilotProvider {
             request.model.trim()
         };
 
-        let raw_model = normalize_copilot_model_id(requested).ok_or_else(|| {
-            invalid_request(&format!(
+        if requested.is_empty() || requested.contains(char::is_whitespace) {
+            return Err(invalid_request(&format!(
                 "Unsupported GitHub Copilot model: {requested}. Choose `copilot-auto` or a live GitHub Copilot model id from the picker."
-            ))
-        })?;
+            )));
+        }
 
-        Ok(ResolvedCopilotModel { request_model: requested.to_string(), raw_model })
+        Ok(ResolvedCopilotModel {
+            request_model: requested.to_string(),
+            raw_model: copilot_model_override(requested).map(ToString::to_string),
+        })
     }
 
-    fn build_transcript(&self, request: &LLMRequest) -> Result<String, LLMError> {
+    fn build_transcript(&self, request: &LLMRequest) -> String {
         let mut transcript = String::new();
 
         if let Some(system_prompt) = request.system_prompt.as_ref() {
@@ -154,14 +158,10 @@ impl CopilotProvider {
             append_block(&mut transcript, label, &render_message_for_copilot(message));
         }
 
-        Ok(transcript)
+        transcript
     }
 
-    async fn stream_from_session(
-        &self,
-        model: ResolvedCopilotModel,
-        prompt_session: PromptSession,
-    ) -> Result<LLMStream, LLMError> {
+    fn stream_from_session(&self, model: ResolvedCopilotModel, prompt_session: PromptSession) -> LLMStream {
         struct PromptCancellationGuard {
             cancel_handle: Option<PromptSessionCancelHandle>,
         }
@@ -237,16 +237,10 @@ impl CopilotProvider {
                                 | CopilotRuntimeRequest::TerminalOutput(_)
                                 | CopilotRuntimeRequest::TerminalRelease(_)
                                 | CopilotRuntimeRequest::TerminalKill(_)
-                                | CopilotRuntimeRequest::TerminalWaitForExit(_) => {
+                                | CopilotRuntimeRequest::TerminalWaitForExit(_) | CopilotRuntimeRequest::ObservedToolCall(_) | CopilotRuntimeRequest::CompatibilityNotice(_) => {
                                     continue;
                                 }
-                                CopilotRuntimeRequest::ObservedToolCall(_) => {
-                                    continue;
-                                }
-                                CopilotRuntimeRequest::CompatibilityNotice(_) => {
-                                    continue;
-                                }
-                            };
+                                };
                             if let Err(err) = response {
                                 yield Err(map_copilot_error(err));
                                 break;
@@ -306,7 +300,7 @@ impl CopilotProvider {
             }
         };
 
-        Ok(Box::pin(stream))
+        Box::pin(stream)
     }
 
     async fn start_prompt_session_impl(
@@ -316,9 +310,9 @@ impl CopilotProvider {
     ) -> Result<PromptSession, LLMError> {
         self.validate_request(&request)?;
         let model = self.resolve_model(&request)?;
-        let transcript = self.build_transcript(&request)?;
+        let transcript = self.build_transcript(&request);
         let client = self.client(&model, &request, copilot_request_tools(&request, tools)).await?;
-        client.start_prompt(transcript).await.map_err(map_copilot_error)
+        client.start_prompt(transcript).map_err(map_copilot_error)
     }
 }
 
@@ -364,8 +358,7 @@ impl LLMProvider for CopilotProvider {
             match event? {
                 LLMStreamEvent::Token { delta } => content.push_str(&delta),
                 LLMStreamEvent::Reasoning { delta } => reasoning.push_str(&delta),
-                LLMStreamEvent::ReasoningSignature { .. } => {}
-                LLMStreamEvent::ReasoningStage { .. } => {}
+                LLMStreamEvent::ReasoningSignature { .. } | LLMStreamEvent::ReasoningStage { .. } => {}
                 LLMStreamEvent::Completed { response } => {
                     completed = Some(*response);
                     break;
@@ -385,10 +378,10 @@ impl LLMProvider for CopilotProvider {
     async fn stream(&self, request: LLMRequest) -> Result<LLMStream, LLMError> {
         self.validate_request(&request)?;
         let model = self.resolve_model(&request)?;
-        let transcript = self.build_transcript(&request)?;
+        let transcript = self.build_transcript(&request);
         let client = self.client(&model, &request, &[]).await?;
-        let prompt_session = client.start_prompt(transcript).await.map_err(map_copilot_error)?;
-        self.stream_from_session(model, prompt_session).await
+        let prompt_session = client.start_prompt(transcript).map_err(map_copilot_error)?;
+        Ok(self.stream_from_session(model, prompt_session))
     }
 
     fn start_copilot_prompt_session<'a>(
@@ -400,14 +393,15 @@ impl LLMProvider for CopilotProvider {
     }
 
     fn supported_models(&self) -> Vec<String> {
-        supported_models_for_provider(COPILOT_PROVIDER_KEY)
-            .map(|models| models.iter().map(|model| (*model).to_string()).collect())
-            .unwrap_or_else(|| {
+        supported_models_for_provider(COPILOT_PROVIDER_KEY).map_or_else(
+            || {
                 copilot_models::SUPPORTED_MODELS
                     .iter()
                     .map(|model| (*model).to_string())
                     .collect()
-            })
+            },
+            |models| models.iter().map(|model| (*model).to_string()).collect(),
+        )
     }
 
     fn validate_request(&self, request: &LLMRequest) -> Result<(), LLMError> {
@@ -451,8 +445,7 @@ fn render_message_for_copilot(message: &Message) -> String {
             let (tool_name, args) = call
                 .function
                 .as_ref()
-                .map(|function| (function.name.as_str(), function.arguments.trim()))
-                .unwrap_or((call.call_type.as_str(), ""));
+                .map_or((call.call_type.as_str(), ""), |function| (function.name.as_str(), function.arguments.trim()));
             if args.is_empty() {
                 let _ = write!(tool_history, "\n- {tool_name} id={}", call.id);
             } else {
@@ -509,16 +502,21 @@ fn invalid_request(message: &str) -> LLMError {
     LLMError::InvalidRequest { message: message.to_string(), metadata: None }
 }
 
+/// JSON-RPC code of the Copilot CLI for "sign in first".
+const UNAUTHENTICATED: i32 = -32001;
+
 fn map_copilot_error(error: anyhow::Error) -> LLMError {
-    let message = error.to_string();
-    if message.contains("rpc error -32001") || message.contains("Authentication required") {
+    let unauthenticated = error
+        .chain()
+        .any(|cause| cause.downcast_ref::<RpcError>().and_then(RpcError::code) == Some(UNAUTHENTICATED));
+    if unauthenticated || format!("{error:#}").contains("Authentication required") {
         return LLMError::Authentication {
             message: "GitHub Copilot authentication is required. Run `vtcode login copilot`.".to_string(),
             metadata: None,
         };
     }
 
-    LLMError::Provider { message, metadata: None }
+    LLMError::Provider { message: error.to_string(), metadata: None }
 }
 
 fn map_stop_reason(stop_reason: &str) -> crate::provider::FinishReason {
@@ -551,28 +549,25 @@ fn copilot_tool_signature(tools: &[ToolDefinition], tools_disabled: bool) -> Str
     format!("{}:{}", if tools_disabled { "none" } else { "enabled" }, signature_parts.join("|"))
 }
 
-fn normalize_copilot_model_id(model: &str) -> Option<Option<String>> {
-    let trimmed = model.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-
-    match trimmed {
-        copilot_models::AUTO => Some(None),
-        copilot_models::GPT_5_CODEX => Some(Some("gpt-5.2-codex".to_string())),
-        copilot_models::GPT_5_1_CODEX_MAX => Some(Some("gpt-5.1-codex-max".to_string())),
-        copilot_models::GPT_5_4 => Some(Some("gpt-5.4".to_string())),
-        copilot_models::GPT_5_4_MINI => Some(Some("gpt-5.4-mini".to_string())),
-        copilot_models::CLAUDE_SONNET_4_6 => Some(Some("claude-sonnet-4.6".to_string())),
-        _ if trimmed.contains(char::is_whitespace) => None,
-        _ => Some(Some(trimmed.to_string())),
+/// The `--model` override for a Copilot session: `None` lets Copilot choose.
+fn copilot_model_override(model: &str) -> Option<&str> {
+    match model {
+        copilot_models::AUTO => None,
+        copilot_models::GPT_5_CODEX => Some("gpt-5.2-codex"),
+        copilot_models::GPT_5_1_CODEX_MAX => Some("gpt-5.1-codex-max"),
+        copilot_models::GPT_5_4 => Some("gpt-5.4"),
+        copilot_models::GPT_5_4_MINI => Some("gpt-5.4-mini"),
+        copilot_models::CLAUDE_SONNET_4_6 => Some("claude-sonnet-4.6"),
+        raw => Some(raw),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::CopilotProvider;
-    use super::{copilot_request_tools, copilot_tool_signature, normalize_copilot_model_id};
+    use super::{
+        LLMError, RpcError, copilot_model_override, copilot_request_tools, copilot_tool_signature, map_copilot_error,
+    };
     use crate::provider::{ContentPart, LLMProvider, LLMRequest, Message, ToolCall, ToolDefinition};
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -580,6 +575,21 @@ mod tests {
 
     fn provider() -> CopilotProvider {
         CopilotProvider::from_config(None, None, Some(PathBuf::from("/tmp")))
+    }
+
+    #[test]
+    fn sign_in_errors_are_recognized_by_code_and_by_text_under_context() {
+        let remote = |code, message: &str| {
+            anyhow::Error::from(RpcError::Remote { code, message: message.into() }).context("copilot prompt failed")
+        };
+        for (error, sign_in) in [
+            (remote(-32001, "denied"), true),
+            (remote(-32000, "Authentication required"), true),
+            (remote(-32000, "overloaded"), false),
+        ] {
+            let mapped = map_copilot_error(error);
+            assert_eq!(matches!(mapped, LLMError::Authentication { .. }), sign_in, "{mapped}");
+        }
     }
 
     #[test]
@@ -621,7 +631,7 @@ mod tests {
             ..Default::default()
         };
 
-        let transcript = provider.build_transcript(&request).expect("transcript should build");
+        let transcript = provider.build_transcript(&request);
 
         assert_eq!(
             transcript,
@@ -631,15 +641,20 @@ mod tests {
 
     #[test]
     fn curated_model_mapping_uses_auto_as_empty_override() {
-        assert_eq!(normalize_copilot_model_id(copilot_models::AUTO), Some(None));
-        assert_eq!(normalize_copilot_model_id(copilot_models::GPT_5_4), Some(Some("gpt-5.4".to_string())));
-        assert_eq!(normalize_copilot_model_id(copilot_models::GPT_5_4_MINI), Some(Some("gpt-5.4-mini".to_string())));
+        assert_eq!(copilot_model_override(copilot_models::AUTO), None);
+        assert_eq!(copilot_model_override(copilot_models::GPT_5_4), Some("gpt-5.4"));
+        assert_eq!(copilot_model_override(copilot_models::GPT_5_4_MINI), Some("gpt-5.4-mini"));
     }
 
     #[test]
-    fn normalize_copilot_model_id_accepts_raw_model_ids() {
-        assert_eq!(normalize_copilot_model_id("gpt-5-codex"), Some(Some("gpt-5-codex".to_string())));
-        assert_eq!(normalize_copilot_model_id("gpt 5.3"), None);
+    fn resolve_model_accepts_raw_model_ids_without_whitespace() {
+        let resolve = |model: &str| {
+            provider()
+                .resolve_model(&LLMRequest { model: model.into(), ..Default::default() })
+                .map(|model| model.raw_model)
+        };
+        assert_eq!(resolve("gpt-5-codex").unwrap().as_deref(), Some("gpt-5-codex"));
+        assert!(resolve("gpt 5.3").is_err());
     }
 
     #[test]
@@ -681,9 +696,7 @@ mod tests {
             ..Default::default()
         };
 
-        let transcript = provider
-            .build_transcript(&request)
-            .expect("transcript should flatten Copilot-incompatible history");
+        let transcript = provider.build_transcript(&request);
 
         assert!(transcript.contains("Assistant:\nRunning checks."));
         assert!(transcript.contains("[VT Code tool call history]"));

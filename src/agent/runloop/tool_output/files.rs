@@ -21,16 +21,16 @@ fn get_string<'a>(val: &'a Value, key: &str) -> Option<&'a str> {
 
 /// Helper to extract optional boolean from JSON value
 fn get_bool(val: &Value, key: &str) -> bool {
-    val.get(key).and_then(|v| v.as_bool()).unwrap_or(false)
+    val.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// Helper to extract optional u64 from JSON value
 fn get_u64(val: &Value, key: &str) -> Option<u64> {
-    val.get(key).and_then(|v| v.as_u64())
+    val.get(key).and_then(Value::as_u64)
 }
 
 fn compact_file_glance_enabled(renderer: &AnsiRenderer) -> bool {
-    renderer.supports_inline_ui() && renderer.is_compact_display()
+    renderer.is_compact_display()
 }
 
 fn render_file_heading(renderer: &mut AnsiRenderer, heading: &str) -> Result<()> {
@@ -387,7 +387,7 @@ fn render_diff_preview_entries(
     Ok(())
 }
 
-pub(crate) fn render_list_dir_output(renderer: &mut AnsiRenderer, val: &Value, _ls_styles: &LsStyles) -> Result<()> {
+pub(crate) fn render_list_dir_output(renderer: &mut AnsiRenderer, val: &Value) -> Result<()> {
     // Get pagination info first
     let count = get_u64(val, "count").unwrap_or(0);
     let total = get_u64(val, "total").unwrap_or(0);
@@ -399,7 +399,7 @@ pub(crate) fn render_list_dir_output(renderer: &mut AnsiRenderer, val: &Value, _
     if let Some(path) = get_string(val, "path") {
         let display_path = if path.is_empty() { "/" } else { path };
         renderer
-            .line(MessageStyle::ToolDetail, &format!("{}{}", display_path, if !path.is_empty() { "/" } else { "" }))?;
+            .line(MessageStyle::ToolDetail, &format!("{}{}", display_path, if path.is_empty() { "" } else { "/" }))?;
     }
 
     // Show summary as a tree detail so list/read/edit summaries share one
@@ -463,12 +463,10 @@ pub(crate) fn render_list_dir_output(renderer: &mut AnsiRenderer, val: &Value, _
                     files.sort_by(|a, b| {
                         let ext_a = std::path::Path::new(&a.0)
                             .extension()
-                            .map(|e| e.to_string_lossy().to_lowercase())
-                            .unwrap_or_default();
+                            .map_or_default(|e| e.to_string_lossy().to_lowercase());
                         let ext_b = std::path::Path::new(&b.0)
                             .extension()
-                            .map(|e| e.to_string_lossy().to_lowercase())
-                            .unwrap_or_default();
+                            .map_or_default(|e| e.to_string_lossy().to_lowercase());
 
                         ext_a.cmp(&ext_b).then(a.0.to_lowercase().cmp(&b.0.to_lowercase()))
                     });
@@ -558,15 +556,11 @@ pub(crate) fn render_read_file_output(renderer: &mut AnsiRenderer, val: &Value) 
                 if item.get("error").is_some() {
                     renderer.line(MessageStyle::ToolError, &format!("  ✗ {short}"))?;
                 } else {
-                    let lines_info = item
-                        .get("ranges")
-                        .and_then(Value::as_array)
-                        .map(|ranges| {
-                            let total_lines: u64 =
-                                ranges.iter().filter_map(|r| r.get("lines_read").and_then(Value::as_u64)).sum();
-                            format!(" ({total_lines} lines)")
-                        })
-                        .unwrap_or_default();
+                    let lines_info = item.get("ranges").and_then(Value::as_array).map_or_default(|ranges| {
+                        let total_lines: u64 =
+                            ranges.iter().filter_map(|r| r.get("lines_read").and_then(Value::as_u64)).sum();
+                        format!(" ({total_lines} lines)")
+                    });
                     renderer.line(MessageStyle::ToolDetail, &format!("  ✓ {short}{lines_info}"))?;
                 }
             }
@@ -654,7 +648,7 @@ fn render_diff_content(
     )
 }
 
-pub(super) fn colorize_diff_summary_line(line: &str, _supports_color: bool) -> Option<String> {
+pub(super) fn colorize_diff_summary_line(line: &str) -> Option<String> {
     let trimmed = line.trim_start();
     let is_summary = trimmed.contains(" file changed")
         || trimmed.contains(" files changed")

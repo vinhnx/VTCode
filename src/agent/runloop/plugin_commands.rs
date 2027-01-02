@@ -8,9 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use vtcode_agent_plugins::{FileSystemPluginInstaller, FileSystemPluginLoader, PluginInstaller, PluginLoader};
-
-use super::plugin_commands_parser::parse_plugin_command as parse_plugin_command_impl;
+use vtcode_agent_plugins::{LoadedPlugin, install_plugin, remove_plugin, user_plugin_root};
 
 /// Plugin-related command actions.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,14 +68,10 @@ pub(crate) struct InstalledPluginEntry {
     pub(crate) name: String,
     pub(crate) version: Option<String>,
     pub(crate) description: String,
-    pub(crate) root: PathBuf,
+    root: PathBuf,
     pub(crate) scope: PluginScope,
     pub(crate) skill_count: usize,
     pub(crate) mcp_server_count: usize,
-}
-
-pub(crate) fn parse_plugin_command(input: &str) -> Result<Option<PluginCommandAction>> {
-    parse_plugin_command_impl(input)
 }
 
 /// Execute a plugin command in text mode, returning an outcome to display.
@@ -116,16 +110,13 @@ pub(crate) async fn handle_plugin_command(
             // `install` runs `git clone` (a blocking subprocess) and recursive
             // filesystem copies; run it off the async executor. See `# Blocking`
             // docs in `src/agent/runloop/git.rs`.
-            let result = tokio::task::spawn_blocking(move || {
-                let installer = FileSystemPluginInstaller::new();
-                installer.install(&source, name)
-            })
+            let result = tokio::task::spawn_blocking(move || install_plugin(&user_plugin_root()?, &source, name))
             .await
             .context("plugin install task panicked")?;
             match result {
                 Ok(installed) => {
                     let skill_count = installed.loaded.skills.len();
-                    let mcp_count = installed.loaded.mcp.as_ref().map(|m| m.servers.len()).unwrap_or(0);
+                    let mcp_count = installed.loaded.mcp.as_ref().map_or(0, |m| m.servers.len());
                     let message = format!(
                         "Installed plugin '{}' to {}.\nValidated: {} skill(s), {} MCP server(s).\n\
                          Plugin skills load at the next session start; use '/plugin refresh' to re-discover MCP providers.",
@@ -142,10 +133,7 @@ pub(crate) async fn handle_plugin_command(
         PluginCommandAction::Remove { name } => {
             let result = tokio::task::spawn_blocking({
                 let name = name.clone();
-                move || {
-                    let installer = FileSystemPluginInstaller::new();
-                    installer.remove(&name)
-                }
+                move || remove_plugin(&user_plugin_root()?, &name)
             })
             .await
             .context("plugin remove task panicked")?;
@@ -158,16 +146,13 @@ pub(crate) async fn handle_plugin_command(
         }
         PluginCommandAction::Validate { path } => {
             let path_for_msg = path.clone();
-            let result = tokio::task::spawn_blocking(move || {
-                let loader = FileSystemPluginLoader::new();
-                loader.load(&path)
-            })
+            let result = tokio::task::spawn_blocking(move || LoadedPlugin::load_from_dir(&path))
             .await
             .context("plugin validate task panicked")?;
             match result {
                 Ok(loaded) => {
                     let skill_count = loaded.skills.len();
-                    let mcp_count = loaded.mcp.as_ref().map(|m| m.servers.len()).unwrap_or(0);
+                    let mcp_count = loaded.mcp.as_ref().map_or(0, |m| m.servers.len());
                     Ok(PluginCommandOutcome::Handled {
                         message: format!(
                             "Valid plugin '{}': {} skill(s), {} MCP server(s).",
@@ -209,7 +194,7 @@ pub(crate) fn discover_installed_plugins(workspace: &Path) -> Vec<InstalledPlugi
 /// # Blocking
 /// Performs recursive `read_dir` and manifest loads. Must not be called on a
 /// Tokio worker thread — wrap in `spawn_blocking`.
-pub(crate) fn discover_installed_plugins_from_roots(roots: Vec<PathBuf>) -> Vec<InstalledPluginEntry> {
+fn discover_installed_plugins_from_roots(roots: Vec<PathBuf>) -> Vec<InstalledPluginEntry> {
     let mut entries = Vec::new();
     for (index, root) in roots.into_iter().enumerate() {
         let scope = if index == 0 {
@@ -230,13 +215,12 @@ fn collect_plugins_from_root(root: &Path, scope: PluginScope, out: &mut Vec<Inst
     let Ok(dir_entries) = std::fs::read_dir(root) else {
         return;
     };
-    let loader = FileSystemPluginLoader::new();
     for entry in dir_entries.flatten() {
         let path = entry.path();
         if !path.is_dir() || !path.join("plugin.json").is_file() {
             continue;
         }
-        let Ok(loaded) = loader.load(&path) else {
+        let Ok(loaded) = LoadedPlugin::load_from_dir(&path) else {
             continue;
         };
         out.push(InstalledPluginEntry {
@@ -246,7 +230,7 @@ fn collect_plugins_from_root(root: &Path, scope: PluginScope, out: &mut Vec<Inst
             root: path,
             scope,
             skill_count: loaded.skills.len(),
-            mcp_server_count: loaded.mcp.as_ref().map(|m| m.servers.len()).unwrap_or(0),
+            mcp_server_count: loaded.mcp.as_ref().map_or(0, |m| m.servers.len()),
         });
     }
 }

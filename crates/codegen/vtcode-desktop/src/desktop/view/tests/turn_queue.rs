@@ -877,7 +877,7 @@ fn paused_queue_resumes_from_the_panel_and_queues_the_next_prompt(cx: &mut TestA
     let methods: Vec<_> = std::iter::from_fn(|| requests.try_recv().ok())
         .filter_map(|command| match command {
             BackendCommand::Request { method, .. } => Some(method),
-            _ => None,
+            BackendCommand::Stop => None,
         })
         .collect();
     assert_eq!(

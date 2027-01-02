@@ -1,9 +1,4 @@
-#![expect(
-    clippy::string_slice,
-    clippy::let_underscore_must_use,
-    unused_results,
-    reason = "Markdown extraction uses validated ASCII fences and best-effort lock/storage cleanup."
-)]
+#![expect(unused_results, reason = "Lock and storage cleanup is best effort.")]
 
 //! Markdown-backed storage utilities extracted from VT Code.
 //!
@@ -13,8 +8,7 @@
 //! markdown storage abstraction so command-line tools can persist
 //! human-readable state without requiring a database.
 
-use std::fs::{self, OpenOptions};
-use std::io::Read;
+use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -22,10 +16,7 @@ use fs2::FileExt;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use crate::atomic_write::{
-    canonical_existing_storage_dir, canonical_storage_dir, contained_existing_record_path, contained_record_path,
-    reject_symlink_destination, validate_record_key, write_atomic,
-};
+use crate::atomic_write::{canonical_storage_dir, contained_record_path, reject_symlink_destination, write_atomic};
 
 /// Simple markdown storage manager
 #[derive(Clone)]
@@ -61,63 +52,6 @@ impl MarkdownStorage {
         contained_record_path(&self.storage_dir, key, "md")
     }
 
-    /// Resolve `key` without creating anything, for read and delete paths.
-    fn existing_storage_path(&self, key: &str) -> Result<PathBuf> {
-        contained_existing_record_path(&self.storage_dir, key, "md")
-    }
-
-    /// Load data from markdown
-    pub fn load<T: for<'de> Deserialize<'de>>(&self, key: &str) -> Result<T> {
-        let file_path = self.existing_storage_path(key)?;
-        let content = read_with_shared_lock(&file_path)?;
-        self.deserialize_from_markdown(&content)
-    }
-
-    /// List all stored items
-    pub fn list(&self) -> Result<Vec<String>> {
-        let mut items = Vec::new();
-
-        let dir = canonical_existing_storage_dir(&self.storage_dir)?;
-        for entry in fs::read_dir(&dir)? {
-            let entry = entry?;
-            if let Some(name) = entry.path().file_stem().and_then(|file_name| file_name.to_str()) {
-                items.push(name.to_string());
-            }
-        }
-
-        Ok(items)
-    }
-
-    /// Delete stored item
-    pub fn delete(&self, key: &str) -> Result<()> {
-        validate_record_key(key)?;
-        if !self.storage_dir.join(format!("{key}.md")).exists() {
-            return Ok(());
-        }
-        let file_path = self.existing_storage_path(key)?;
-        if file_path.exists() {
-            // Try to obtain an exclusive lock before removing the file so
-            // concurrent readers or writers can finish gracefully.
-            if let Ok(file) = OpenOptions::new().read(true).write(true).open(&file_path) {
-                let _ = file.lock_exclusive();
-                // Explicit drop to release the lock prior to removal.
-                drop(file);
-            }
-
-            // Removing a file that was concurrently deleted is not an error -
-            // treat it as best-effort cleanup.
-            match fs::remove_file(&file_path) {
-                Ok(_) => {}
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-                Err(err) => {
-                    return Err(err)
-                        .with_context(|| format!("Failed to delete markdown file at {}", file_path.display()));
-                }
-            }
-        }
-        Ok(())
-    }
-
     fn serialize_to_markdown<T: Serialize>(&self, data: &T, title: &str) -> Result<String> {
         let json = serde_json::to_string_pretty(data)?;
         let yaml = serde_saphyr::to_string(data)?;
@@ -141,33 +75,6 @@ impl MarkdownStorage {
         );
 
         Ok(markdown)
-    }
-
-    fn deserialize_from_markdown<T: for<'de> Deserialize<'de>>(&self, content: &str) -> Result<T> {
-        if let Some(json_block) = self.extract_code_block(content, "json") {
-            return serde_json::from_str(json_block).context("Failed to parse JSON from markdown");
-        }
-
-        if let Some(yaml_block) = self.extract_code_block(content, "yaml") {
-            return serde_saphyr::from_str(yaml_block).context("Failed to parse YAML from markdown");
-        }
-
-        Err(anyhow::anyhow!("No valid JSON or YAML found in markdown"))
-    }
-
-    fn extract_code_block<'a>(&self, content: &'a str, language: &str) -> Option<&'a str> {
-        let start_pattern = format!("```{language}");
-        let end_pattern = "```";
-
-        if let Some(start_idx) = content.find(&start_pattern) {
-            let code_start = start_idx + start_pattern.len();
-            if let Some(end_idx) = content[code_start..].find(end_pattern) {
-                let code_end = code_start + end_idx;
-                return Some(content[code_start..code_end].trim());
-            }
-        }
-
-        None
     }
 
     fn format_raw_data<T: Serialize>(&self, data: &T) -> String {
@@ -228,55 +135,6 @@ fn write_with_lock(path: &Path, data: &[u8]) -> Result<()> {
     result
 }
 
-fn read_with_shared_lock(path: &Path) -> Result<String> {
-    reject_symlink_destination(path)?;
-    let mut file = OpenOptions::new()
-        .read(true)
-        .open(path)
-        .with_context(|| format!("Failed to open file at {}", path.display()))?;
-
-    FileExt::lock_shared(&file).with_context(|| format!("Failed to acquire shared lock for {}", path.display()))?;
-
-    let mut content = String::new();
-    file.read_to_string(&mut content)
-        .with_context(|| format!("Failed to read file content from {} while holding shared lock", path.display()))?;
-
-    FileExt::unlock(&file).with_context(|| format!("Failed to release shared lock for {}", path.display()))?;
-
-    Ok(content)
-}
-
-/// Simple key-value storage using markdown
-pub struct SimpleKVStorage {
-    storage: MarkdownStorage,
-}
-
-impl SimpleKVStorage {
-    pub fn new(storage_dir: PathBuf) -> Self {
-        Self { storage: MarkdownStorage::new(storage_dir) }
-    }
-
-    pub fn init(&self) -> Result<()> {
-        self.storage.init()
-    }
-
-    pub fn put(&self, key: &str, value: &str) -> Result<()> {
-        let data = IndexMap::from([("value".to_string(), value.to_string())]);
-        self.storage.store(key, &data, &format!("Key-Value: {key}"))
-    }
-
-    pub fn get(&self, key: &str) -> Result<String> {
-        let data: IndexMap<String, String> = self.storage.load(key)?;
-        data.get("value")
-            .cloned()
-            .ok_or_else(|| anyhow::anyhow!("Value not found for key: {key}"))
-    }
-
-    pub fn delete(&self, key: &str) -> Result<()> {
-        self.storage.delete(key)
-    }
-}
-
 /// Simple project metadata storage
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectData {
@@ -318,10 +176,6 @@ impl ProjectStorage {
         self.storage
             .store(&project.name, project, &format!("Project: {}", project.name))
     }
-
-    pub fn list_projects(&self) -> Result<Vec<String>> {
-        self.storage.list()
-    }
 }
 
 /// Simple project manager that orchestrates project metadata persistence.
@@ -353,15 +207,10 @@ impl SimpleProjectManager {
     /// Create a new project
     pub fn create_project(&self, name: &str, description: Option<&str>) -> Result<()> {
         let mut project = ProjectData::new(name);
-        project.description = description.map(|s| s.to_string());
+        project.description = description.map(ToString::to_string);
 
         self.storage.save_project(&project)?;
         Ok(())
-    }
-
-    /// List all projects
-    pub fn list_projects(&self) -> Result<Vec<String>> {
-        self.storage.list_projects()
     }
 
     /// Update project metadata
@@ -385,62 +234,45 @@ impl SimpleProjectManager {
     }
 }
 
-/// Simple cache using file system
-pub struct SimpleCache {
-    cache_dir: PathBuf,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
 
-impl SimpleCache {
-    /// Create a new simple cache
-    pub fn new(cache_dir: PathBuf) -> Self {
-        Self { cache_dir }
-    }
-
-    /// Initialize cache directory
-    pub fn init(&self) -> Result<()> {
-        canonical_storage_dir(&self.cache_dir)?;
+    #[test]
+    fn project_names_cannot_escape_the_store() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let projects = SimpleProjectManager::new(temp.path().to_path_buf());
+        projects.init()?;
+        for name in ["../evil", "..", ".", "", "a/b", "/abs", "a\0b"] {
+            assert!(projects.create_project(name, None).is_err(), "{name:?}");
+        }
+        assert!(!temp.path().join("evil.md").exists());
+        assert!(!temp.path().join(".vtcode").join("evil.md").exists());
+        projects.create_project("demo", None)?;
         Ok(())
     }
 
-    /// Store data in cache
-    pub fn store(&self, key: &str, data: &str) -> Result<()> {
-        let file_path = contained_record_path(&self.cache_dir, key, "txt")?;
-        write_with_lock(&file_path, data.as_bytes())
-    }
+    #[cfg(unix)]
+    #[test]
+    fn records_are_not_written_through_symlinks() -> Result<()> {
+        use std::os::unix::fs::symlink;
 
-    /// Load data from cache
-    pub fn load(&self, key: &str) -> Result<String> {
-        let file_path = contained_existing_record_path(&self.cache_dir, key, "txt")?;
-        read_with_shared_lock(&file_path).map_err(|err| {
-            if err
-                .downcast_ref::<std::io::Error>()
-                .is_some_and(|io_err| io_err.kind() == std::io::ErrorKind::NotFound)
-            {
-                anyhow::anyhow!("Cache key '{key}' not found")
-            } else {
-                err
-            }
-        })
-    }
+        let temp = tempfile::tempdir()?;
+        let victim = temp.path().join("victim.txt");
+        fs::write(&victim, "untouched")?;
+        let store = MarkdownStorage::new(temp.path().join("store"));
+        store.init()?;
+        symlink(&victim, temp.path().join("store").join("linked.md"))?;
+        assert!(store.store("linked", &"overwrite", "Title").is_err());
+        assert_eq!(fs::read_to_string(&victim)?, "untouched");
 
-    /// Check if cache entry exists
-    pub fn exists(&self, key: &str) -> bool {
-        if validate_record_key(key).is_err() {
-            return false;
-        }
-        self.cache_dir.join(format!("{key}.txt")).exists()
-    }
-
-    /// List cache entries
-    pub fn list(&self) -> Result<Vec<String>> {
-        let mut entries = Vec::new();
-        let dir = canonical_existing_storage_dir(&self.cache_dir)?;
-        for entry in fs::read_dir(&dir)? {
-            let entry = entry?;
-            if let Some(name) = entry.path().file_stem().and_then(|file_name| file_name.to_str()) {
-                entries.push(name.to_string());
-            }
-        }
-        Ok(entries)
+        let elsewhere = temp.path().join("elsewhere");
+        fs::create_dir(&elsewhere)?;
+        symlink(&elsewhere, temp.path().join("linked-root"))?;
+        let escaped = MarkdownStorage::new(temp.path().join("linked-root"));
+        assert!(escaped.store("hello", &"world", "Title").is_err());
+        assert!(fs::read_dir(&elsewhere)?.next().is_none());
+        Ok(())
     }
 }

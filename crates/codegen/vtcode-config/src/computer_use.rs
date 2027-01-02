@@ -59,7 +59,7 @@ impl Default for ComputerUseConfig {
 
 impl ComputerUseConfig {
     /// Validate shapes and bounds without touching the filesystem.
-    pub fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         // Image pinning mirrors the container launcher
         // (`vtcode_computer_use::browser::container`), which re-validates at
         // launch and stays authoritative; this fails fast on config errors.

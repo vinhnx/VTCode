@@ -1,7 +1,6 @@
 use super::FileOpsTool;
 use super::walk_entry::walk_entries;
 use crate::tools::file_ops::path_policy::PathSuggestionKind;
-use crate::tools::traits::FileTool;
 use crate::tools::types::ListInput;
 use anyhow::{Result, anyhow};
 use hashbrown::HashMap;
@@ -32,11 +31,11 @@ pub(super) async fn execute_tree_view(tool: &FileOpsTool, input: &ListInput) -> 
     let search_path = tool.normalize_list_path(input).await?;
 
     if !fs::try_exists(&search_path).await.unwrap_or(false) {
-        let suggestion = tool.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any).await;
+        let suggestion = tool.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any);
         return Err(anyhow!("Path '{}' does not exist{}", input.path, suggestion,));
     }
 
-    if tool.should_exclude(&search_path).await {
+    if tool.should_exclude(&search_path) {
         return Err(anyhow!("Path '{}' is excluded by .vtcodegitignore", input.path));
     }
 
@@ -55,7 +54,7 @@ pub(super) async fn execute_tree_view(tool: &FileOpsTool, input: &ListInput) -> 
         let is_dir = entry.is_dir;
         // The walker's own type is already in hand, so the ignore matcher does
         // not need to stat again to learn `is_dir`.
-        if tool.should_exclude_with_file_type(&path, entry.file_type).await {
+        if tool.should_exclude_with_file_type(&path, entry.file_type) {
             continue;
         }
 
@@ -197,7 +196,7 @@ mod tests {
 
     fn test_tool() -> FileOpsTool {
         let root = PathBuf::from("/workspace");
-        FileOpsTool::new(root, Arc::new(GrepSearchManager::new(PathBuf::from("/workspace"))))
+        FileOpsTool::new(root, Arc::new(GrepSearchManager::default()))
     }
 
     fn flat_dir_entries(count: usize) -> HashMap<String, Vec<TreeChild>> {
@@ -218,10 +217,7 @@ mod tests {
         std::fs::write(workspace.path().join("src/lib.rs"), "x").unwrap();
         std::fs::write(workspace.path().join("src/nested/deep.rs"), "x").unwrap();
 
-        let tool = FileOpsTool::new(
-            workspace.path().to_path_buf(),
-            Arc::new(GrepSearchManager::new(workspace.path().to_path_buf())),
-        );
+        let tool = FileOpsTool::new(workspace.path().to_path_buf(), Arc::new(GrepSearchManager::default()));
         let tree = execute_tree_view(
             &tool,
             &ListInput {

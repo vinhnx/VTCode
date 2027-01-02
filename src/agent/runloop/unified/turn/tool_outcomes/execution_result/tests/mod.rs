@@ -88,7 +88,7 @@ fn build_error_content_includes_fallback_args() {
     assert_eq!(payload.get("fallback_tool").and_then(|v| v.as_str()), Some(tool_names::READ_PTY_SESSION));
     assert_eq!(payload.get("fallback_tool_args"), Some(&serde_json::json!({"session_id":"run-1"})));
     assert_eq!(payload.get("error_class").and_then(|v| v.as_str()), Some("execution_failure"));
-    assert_eq!(payload.get("is_recoverable").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(payload.get("is_recoverable").and_then(serde_json::Value::as_bool), Some(true));
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn build_error_content_truncates_large_errors() {
     let large_error = format!("Tool failed: {}", "x".repeat(700));
     let payload = build_error_content(large_error, None, None, "execution");
 
-    assert_eq!(payload.get("error_truncated").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(payload.get("error_truncated").and_then(serde_json::Value::as_bool), Some(true));
     let rendered = payload.get("error").and_then(|v| v.as_str()).expect("error field");
     assert!(rendered.contains("[truncated]"));
 }
@@ -106,7 +106,7 @@ fn build_error_content_marks_policy_denials_non_recoverable() {
     let payload = build_error_content("tool permission denied by policy".to_string(), None, None, "execution");
 
     assert_eq!(payload.get("error_class").and_then(|v| v.as_str()), Some("policy_blocked"));
-    assert_eq!(payload.get("is_recoverable").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(payload.get("is_recoverable").and_then(serde_json::Value::as_bool), Some(false));
     let next_action = payload.get("next_action").and_then(|v| v.as_str()).expect("next action");
     assert!(next_action.contains("do not produce the same result with a shell command"), "{next_action}");
 
@@ -125,7 +125,7 @@ fn build_error_content_compacts_large_fallback_args() {
     );
 
     assert!(payload.get("fallback_tool_args").is_none());
-    assert_eq!(payload.get("fallback_tool_args_truncated").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(payload.get("fallback_tool_args_truncated").and_then(serde_json::Value::as_bool), Some(true));
     assert!(payload.get("fallback_tool_args_preview").and_then(|v| v.as_str()).is_some());
     assert_eq!(
         payload.get("next_action").and_then(|v| v.as_str()),
@@ -144,7 +144,7 @@ fn build_error_content_keeps_structured_fallback_fields_only() {
 
     assert_eq!(payload.get("fallback_tool"), Some(&serde_json::json!(tool_names::CODE_SEARCH)));
     assert_eq!(payload.get("fallback_tool_args"), Some(&serde_json::json!({"query":"Widget","path":"."})));
-    assert_eq!(payload.get("is_recoverable").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(payload.get("is_recoverable").and_then(serde_json::Value::as_bool), Some(true));
     assert_eq!(
         payload.get("next_action").and_then(|v| v.as_str()),
         Some("Try an alternative tool or narrower scope.")
@@ -168,14 +168,14 @@ fn build_structured_error_content_preserves_retry_and_partial_state_fields() {
 
     let payload = build_structured_error_content(&error, None, None, "execution");
 
-    assert_eq!(payload.get("partial_state_possible").and_then(|value| value.as_bool()), Some(true));
-    assert_eq!(payload.get("retry_delay_ms").and_then(|value| value.as_u64()), Some(750));
+    assert_eq!(payload.get("partial_state_possible").and_then(serde_json::Value::as_bool), Some(true));
+    assert_eq!(payload.get("retry_delay_ms").and_then(serde_json::Value::as_u64), Some(750));
     assert_eq!(payload.get("next_action").and_then(|value| value.as_str()), Some("Retry with smaller scope."));
     assert_eq!(
         payload
             .get("error")
             .and_then(|value| value.get("partial_state_possible"))
-            .and_then(|value| value.as_bool()),
+            .and_then(serde_json::Value::as_bool),
         Some(true)
     );
 }

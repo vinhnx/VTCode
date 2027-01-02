@@ -157,11 +157,9 @@ pub mod audit;
 pub mod auth; // OAuth PKCE authentication for providers
 pub mod cache; // Unified caching system
 pub mod cli;
-pub mod code;
 pub mod command_safety; // Command safety detection (Codex patterns)
 pub mod commands;
 pub mod compaction;
-pub mod components; // Context-Generic Programming (CGP) substrate for composable tool runtimes
 pub mod config;
 pub mod constants;
 pub mod context; // Vibe coding support: entity resolution, workspace state, conversation memory
@@ -174,10 +172,6 @@ pub mod diagnostics;
 pub mod dotfile_protection; // Comprehensive dotfile protection system
 pub mod error; // Structured error handling
 pub mod exec;
-pub mod exec_policy; // Codex-style execution policy management
-/// Backward-compatible alias: command-level validation now lives in `exec_policy::command_validation`.
-pub use components::{check_components, delegate_and_check_components, delegate_components};
-pub use exec_policy::command_validation as execpolicy;
 pub mod gemini; // Compatibility facade; canonical internal import path is llm/providers/gemini::wire
 pub mod git; // Git worktree management for loop isolation
 pub mod git_info; // Git repository information collection
@@ -186,14 +180,9 @@ pub mod http_client;
 mod id_newtype;
 pub mod instructions;
 pub mod llm;
-pub mod loop_memory; // Loop memory store for durable loop-engineering state
-pub mod loop_state; // Loop run state persistence for loop-engineering workflows
-pub mod marketplace;
+pub(crate) mod loop_state; // Loop run state persistence for loop-engineering workflows
 pub mod mcp;
-pub mod memory; // Memory monitoring and pressure detection
-pub mod metrics;
 pub mod models;
-pub mod models_manager; // Models discovery, caching, and selection (Codex patterns)
 pub mod notifications;
 // open_responses module moved to vtcode-llm; re-exported for backward compatibility
 pub mod open_responses {
@@ -210,75 +199,52 @@ pub mod prompts;
 pub mod retry;
 mod retry_after;
 pub mod review;
-pub mod safety;
 pub mod sandboxing; // Codex-style sandbox policy and execution environment
 pub mod scheduler;
-pub mod security;
 pub mod session;
 pub mod shutdown;
 pub mod skills;
 pub mod subagents;
-pub mod telemetry;
 pub mod tool_policy;
 pub mod tools;
-pub mod trace; // Agent Trace specification for AI code attribution
 pub mod turn_metadata; // Turn metadata for LLM requests (git context)
 pub mod types;
 pub mod utils;
 mod zsh_exec_bridge;
 
 // Re-export common error macros and constants
+pub use vtcode_commons::ctx_err;
 pub use vtcode_commons::errors::*;
-pub use vtcode_commons::{ctx_err, file_err};
 
 // New MCP enhancement modules
 // Re-exports for convenience
 pub use cli::args::{Cli, Commands};
-pub use code::code_completion::{CompletionEngine, CompletionSuggestion};
-pub use commands::stats::handle_stats_command;
-pub use config::types::{
-    AnalysisDepth, CapabilityLevel, OutputFormat, PerformanceMetrics, ReasoningEffortLevel, SessionInfo,
-};
+pub use config::types::{AnalysisDepth, CapabilityLevel, OutputFormat, ReasoningEffortLevel};
 pub use config::{
     AgentClientProtocolConfig, AgentClientProtocolTransport, AgentClientProtocolZedConfig,
     AgentClientProtocolZedToolsConfig, AgentConfig, PluginRuntimeConfig, PluginTrustLevel, ToolProfile, VTCodeConfig,
     WorkspaceTrustLevel,
 };
-pub use core::agent::core::Agent;
 pub use core::agent::runner::AgentRunner;
 pub use core::agent::task::{
     ContextItem as RunnerContextItem, Task as RunnerTask, TaskOutcome as RunnerTaskOutcome,
     TaskResults as RunnerTaskResults,
 };
-pub use core::memory_pool::MemoryPool;
-pub use core::performance_profiler::{BenchmarkResults, BenchmarkUtils, PerformanceProfiler};
 pub use core::threads::{
     SubmissionId, ThreadBootstrap, ThreadEventRecord, ThreadId, ThreadManager, ThreadRuntimeHandle, ThreadSnapshot,
     build_thread_archive_metadata, loaded_skills_from_session_listing, messages_from_session_listing,
 };
 pub use primary_agent::{
     ActivePrimaryAgent, ActivePrimaryAgentSpecIdentity, ActivePrimaryAgentState, PrimaryAgentResolutionError,
-    active_primary_agent_permissions, apply_primary_agent_prompt_context, apply_primary_agent_tool_policy,
-    build_primary_agent_hook_config, build_primary_agent_runtime_config, evaluate_active_primary_agent_permissions,
-    resolve_primary_agent,
+    apply_primary_agent_prompt_context, apply_primary_agent_tool_policy, build_primary_agent_hook_config,
+    build_primary_agent_runtime_config,
 };
 pub use subagents::{
-    SendInputRequest as SubagentSendInputRequest, SpawnAgentRequest as SubagentSpawnRequest,
-    SpawnBackgroundSubprocessRequest as SubagentSpawnBackgroundSubprocessRequest, SubagentController,
-    SubagentControllerConfig, SubagentInputItem, SubagentStatus, SubagentStatusEntry, VerificationResult,
+    SendInputRequest as SubagentSendInputRequest, SpawnAgentRequest as SubagentSpawnRequest, SubagentController,
+    SubagentControllerConfig, SubagentInputItem, SubagentStatus, SubagentStatusEntry,
 };
-pub use vtcode_bash_runner::BashRunner;
 
-pub use core::prompt_caching::{CacheStats, PromptCache, PromptCacheConfig};
-pub use core::timeout_detector::TimeoutDetector;
-pub use diagnostics::{
-    DiagnosticReport, HealthSample, LabeledAction, PredictiveMonitor, RecoveryAction, RecoveryPlaybook,
-};
-pub use dotfile_protection::{
-    AccessType as DotfileAccessType, AuditEntry as DotfileAuditEntry, AuditLog as DotfileAuditLog,
-    AuditOutcome as DotfileAuditOutcome, BackupManager as DotfileBackupManager, DotfileBackup, DotfileGuardian,
-    ProtectionDecision, ProtectionViolation, get_global_guardian, init_global_guardian,
-};
+pub use dotfile_protection::init_global_guardian;
 pub use error::{
     ConfigGuidance, ErrorCategory as VtCodeErrorCategory, ErrorCode as VtCodeErrorCode, MisconfigurationKind,
     Result as VtCodeResult, VtCodeError,
@@ -291,57 +257,39 @@ pub use exec::events::{
     ThreadItem, ThreadItemDetails, ThreadStartedEvent, ToolCallStatus, ToolInvocationItem, ToolOutputItem,
     TurnCompletedEvent, TurnFailedEvent, TurnStartedEvent, Usage, VersionedThreadEvent, WebSearchItem,
 };
-pub use exec::{CodeExecutor, ExecutionConfig, ExecutionResult, Language};
 pub use llm::providers::gemini::wire::{Content, FunctionDeclaration, Part};
 pub use llm::{AnyClient, make_client};
 pub use mcp::{
     tool_discovery::{DetailLevel, ToolDiscovery, ToolDiscoveryResult},
     validate_mcp_config,
 };
-pub use memory::{MemoryMonitor, MemoryPressure, MemoryReport, RssCheckpoint};
-pub use models_manager::{
-    ModelFamily, ModelPreset, ModelsCache, ModelsManager, builtin_model_presets, model_family::find_family_for_model,
-};
 pub use notifications::{
-    NotificationConfig, NotificationEvent, NotificationManager, apply_global_notification_config,
-    apply_global_notification_config_from_vtcode, get_global_notification_manager, init_global_notification_manager,
-    init_global_notification_manager_with_config, notify_tool_failure, notify_tool_success, send_global_notification,
+    NotificationEvent, apply_global_notification_config_from_vtcode, init_global_notification_manager,
+    notify_tool_failure, notify_tool_success, send_global_notification,
 };
-pub use pods::*;
 pub use prompts::SystemPromptReport;
-pub use prompts::{generate_lightweight_instruction, generate_specialized_instruction, measure_system_prompt_size};
+pub use prompts::measure_system_prompt_size;
 pub use retry::{RetryDecision, RetryPolicy, RetryPolicyCoreExt};
-pub use security::{IntegrityTag, PayloadEnvelope, ZeroTrustContext};
-pub use telemetry::{TelemetryEvent, TelemetryPipeline};
 pub use zsh_exec_bridge::maybe_run_zsh_exec_wrapper_mode;
 
 // Open Responses specification types (canonical module lives in vtcode-llm)
 pub use open_responses::{
     ContentPart, CustomItem, FunctionCallItem, FunctionCallOutputItem, IncompleteDetails, IncompleteReason,
     InputTokensDetails, ItemStatus, MessageItem, MessageRole, OpenResponseError, OpenResponseErrorCode,
-    OpenResponseErrorType, OpenResponsesCallback, OpenResponsesIntegration, OpenResponsesProvider, OpenUsage,
-    OutputItem, OutputItemId, OutputTokensDetails, ReasoningItem as OpenReasoningItem, Response as OpenResponse,
-    ResponseBuilder, ResponseId, ResponseStatus, ResponseStreamEvent, StreamEventEmitter, ToOpenResponse,
-    VecStreamEmitter, generate_item_id, generate_response_id,
+    OpenResponseErrorType, OpenResponsesIntegration, OpenUsage, OutputItem, OutputItemId, OutputTokensDetails,
+    ReasoningItem as OpenReasoningItem, Response as OpenResponse, ResponseBuilder, ResponseId, ResponseStatus,
+    ResponseStreamEvent, VecStreamEmitter, generate_item_id, generate_response_id,
 };
 
 pub use tool_policy::{ToolPolicy, ToolPolicyManager};
 
 // Codex-style execution policy and sandboxing
-pub use exec_policy::{
-    AskForApproval, Decision, ExecApprovalRequirement, ExecPolicyAmendment, ExecPolicyManager, Policy,
-    PolicyEvaluation, PolicyParser, PrefixRule, RuleMatch, SharedExecPolicyManager,
-};
 pub use sandboxing::{
-    CommandSpec as SandboxCommandSpec, ExecEnv as SandboxExecEnv, ExecExpiration,
-    SandboxManager as CodexSandboxManager, SandboxPermissions as CodexSandboxPermissions,
-    SandboxPolicy as CodexSandboxPolicy, SandboxType, WritableRoot,
+    CommandSpec as SandboxCommandSpec, ExecEnv as SandboxExecEnv, SandboxManager as CodexSandboxManager,
+    SandboxPermissions as CodexSandboxPermissions, SandboxPolicy as CodexSandboxPolicy, SandboxType, WritableRoot,
 };
 
 pub use tools::grep_file::GrepSearchManager;
-pub use tools::registry::{
-    McpBridge, PtySessionControl, ToolCatalog, ToolGroup, ToolMetrics, ToolResilience, ToolSecurity, tool_groups,
-};
 pub use tools::{ToolRegistration, ToolRegistry};
 pub use utils::dot_config::{
     CacheConfig, DotConfig, DotManager, LifecycleHookApprovalRecord, ProviderConfigs, UiConfig, UserPreferences,
@@ -350,17 +298,8 @@ pub use utils::dot_config::{
     save_user_config, update_lifecycle_hook_approval, update_model_preference, update_theme_preference,
     update_workspace_trust, update_workspace_trust_key, workspace_trust_entries,
 };
-pub use utils::vtcodegitignore::initialize_vtcode_gitignore;
 pub use vtcode_indexer::SimpleIndexer;
-pub use vtcode_indexer::markdown_store::{
-    MarkdownStorage, ProjectData, ProjectStorage, SimpleCache, SimpleKVStorage, SimpleProjectManager,
-};
-
-#[cfg(test)]
-mod memory_tests;
-
-#[cfg(test)]
-mod memory_integration_tests;
+pub use vtcode_indexer::markdown_store::{MarkdownStorage, ProjectData, ProjectStorage, SimpleProjectManager};
 
 #[cfg(test)]
 mod config_verification_tests;
@@ -386,12 +325,6 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::env::set_current_dir(&self.previous);
         }
-    }
-
-    #[tokio::test]
-    async fn test_library_exports() {
-        // Test that all public exports are accessible
-        let _cache = PromptCache::new().await;
     }
 
     #[test]

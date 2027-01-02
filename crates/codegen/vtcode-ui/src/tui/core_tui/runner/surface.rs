@@ -1,6 +1,5 @@
 use std::io;
 
-use anyhow::Result;
 use ratatui::crossterm::terminal;
 use terminal_size::{Height, Width, terminal_size};
 
@@ -14,7 +13,7 @@ pub(super) struct TerminalSurface {
 }
 
 impl TerminalSurface {
-    pub(super) fn detect(preference: UiSurfacePreference, inline_rows: u16) -> Result<Self> {
+    pub(super) fn detect(preference: UiSurfacePreference, inline_rows: u16) -> TerminalSurface {
         use crate::tui::utils::tty::TtyExt;
 
         let fallback_rows = inline_rows.max(1);
@@ -54,19 +53,18 @@ impl TerminalSurface {
         }
 
         let use_alternate = match preference {
-            UiSurfacePreference::Alternate => stderr_is_terminal,
             UiSurfacePreference::Inline => false,
-            UiSurfacePreference::Auto => stderr_is_terminal,
+            UiSurfacePreference::Alternate | UiSurfacePreference::Auto => stderr_is_terminal,
         };
 
         if use_alternate && !stderr_is_terminal {
             tracing::debug!("alternate surface requested but stderr is not a tty");
         }
 
-        Ok(Self {
+        Self {
             rows: resolved_rows,
             alternate: use_alternate && stderr_is_terminal,
-        })
+        }
     }
 
     pub(super) fn rows(&self) -> u16 {

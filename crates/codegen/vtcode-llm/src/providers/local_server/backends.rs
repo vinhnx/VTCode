@@ -34,15 +34,13 @@ pub(super) async fn probe_ollama(config: &LocalServerConfig) -> LocalServerStatu
         vtcode_commons::http_body::API_BODY_LIMIT_BYTES,
     )
     .await
-    .map(|r| r.models.into_iter().map(|m| m.name).collect())
-    .unwrap_or_default();
+    .map_or_default(|r| r.models.into_iter().map(|m| m.name).collect());
 
     // Check /api/ps for running models
     let ps_url = format!("{}/api/ps", base.trim_end_matches('/'));
     let running_models = parse_json_opt::<OllamaPsResponse>(config.authorize(client.get(&ps_url)).send().await.ok())
         .await
-        .map(|r| r.models.into_iter().map(|m| m.name).collect())
-        .unwrap_or_default();
+        .map_or_default(|r| r.models.into_iter().map(|m| m.name).collect());
 
     // Check /api/version
     let version_url = format!("{}/api/version", base.trim_end_matches('/'));
@@ -130,8 +128,7 @@ async fn probe_llamacpp_at(config: &LocalServerConfig) -> LocalServerStatus {
         }
         Ok(response) => parse_json_opt::<LlamaCppModelsResponse>(Some(response))
             .await
-            .map(|r| r.data.into_iter().map(|m| m.id).collect())
-            .unwrap_or_default(),
+            .map_or_default(|r| r.data.into_iter().map(|m| m.id).collect()),
         Err(error) => {
             return LocalServerStatus::not_running(config, error.to_string());
         }
@@ -243,12 +240,8 @@ pub(super) async fn start_llamacpp() -> Result<String> {
     let model_path = std::env::var(env_vars::LLAMACPP_MODEL_PATH)
         .ok()
         .filter(|v| !v.trim().is_empty());
-    let model_path = match model_path {
-        Some(path) => path,
-        None => anyhow::bail!(
-            "Set {}=/path/to/model.gguf to enable auto-start for llama.cpp",
-            env_vars::LLAMACPP_MODEL_PATH
-        ),
+    let Some(model_path) = model_path else {
+        anyhow::bail!("Set {}=/path/to/model.gguf to enable auto-start for llama.cpp", env_vars::LLAMACPP_MODEL_PATH)
     };
 
     let binary = caps.binary_path.unwrap_or_else(|| "llama-server".to_string());
@@ -285,19 +278,20 @@ pub(super) async fn start_llamacpp() -> Result<String> {
 // ---------------------------------------------------------------------------
 
 pub(super) async fn stop_ollama() -> Result<String> {
-    if let Some(mut child) = take_managed_child(LocalProvider::Ollama) {
+    stop_managed(LocalProvider::Ollama, "Ollama", "Ollama server").await
+}
+
+/// Stop a server that VT Code started. One that runs on its own is left alone.
+async fn stop_managed(provider: LocalProvider, name: &str, server: &str) -> Result<String> {
+    if let Some(mut child) = take_managed_child(provider) {
         child.kill().await.ok();
-        return Ok("Ollama server stopped.".to_string());
+        return Ok(format!("{server} stopped."));
     }
-
-    // No managed process; check if it's running externally
-    let status = probe(LocalProvider::Ollama).await;
-    if !status.running {
-        return Ok("Ollama is not running.".to_string());
+    if !probe(provider).await.running {
+        return Ok(format!("{server} is not running."));
     }
-
     anyhow::bail!(
-        "Ollama is running but was not started by VT Code.\n\
+        "{name} is running but was not started by VT Code.\n\
          Stop it manually or kill the process."
     )
 }
@@ -330,22 +324,7 @@ pub(super) async fn stop_lmstudio() -> Result<String> {
 }
 
 pub(super) async fn stop_llamacpp() -> Result<String> {
-    // Try our own managed child first
-    if let Some(mut child) = take_managed_child(LocalProvider::LlamaCpp) {
-        child.kill().await.ok();
-        return Ok("llama.cpp server stopped.".to_string());
-    }
-
-    // Check if running externally
-    let status = probe(LocalProvider::LlamaCpp).await;
-    if !status.running {
-        return Ok("llama.cpp server is not running.".to_string());
-    }
-
-    anyhow::bail!(
-        "llama.cpp is running but was not started by VT Code.\n\
-         Stop it manually or kill the process."
-    )
+    stop_managed(LocalProvider::LlamaCpp, "llama.cpp", "llama.cpp server").await
 }
 
 // ---------------------------------------------------------------------------
@@ -354,30 +333,18 @@ pub(super) async fn stop_llamacpp() -> Result<String> {
 
 pub(super) fn caps_ollama() -> LocalServerCapabilities {
     let (found, path) = find_binary("ollama");
-    LocalServerCapabilities {
-        can_start: found,
-        can_stop: is_managed_running(LocalProvider::Ollama),
-        binary_found: found,
-        binary_name: "ollama",
-        binary_path: path,
-    }
+    LocalServerCapabilities { binary_found: found, binary_path: path }
 }
 
 pub(super) fn caps_lmstudio() -> LocalServerCapabilities {
     // Try `lms` on PATH, then fallback to ~/.lmstudio/bin/lms
     let (found, path) = find_binary("lms");
-    let (found, path) = if !found {
-        find_lms_fallback().unwrap_or((false, None))
-    } else {
+    let (found, path) = if found {
         (found, path)
+    } else {
+        find_lms_fallback().unwrap_or((false, None))
     };
-    LocalServerCapabilities {
-        can_start: found,
-        can_stop: found,
-        binary_found: found,
-        binary_name: "lms",
-        binary_path: path,
-    }
+    LocalServerCapabilities { binary_found: found, binary_path: path }
 }
 
 pub(super) fn caps_llamacpp() -> LocalServerCapabilities {
@@ -392,15 +359,5 @@ pub(super) fn caps_llamacpp() -> LocalServerCapabilities {
         find_binary("llama-server")
     };
 
-    LocalServerCapabilities {
-        can_start: found
-            && std::env::var(env_vars::LLAMACPP_MODEL_PATH)
-                .ok()
-                .filter(|v| !v.trim().is_empty())
-                .is_some(),
-        can_stop: is_managed_running(LocalProvider::LlamaCpp),
-        binary_found: found,
-        binary_name: "llama-server",
-        binary_path: path,
-    }
+    LocalServerCapabilities { binary_found: found, binary_path: path }
 }

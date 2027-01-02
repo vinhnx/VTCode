@@ -18,7 +18,7 @@ async fn incident_plan_handoff_executes_bare_verifier_and_publishes_once() {
     backing.activate_planning_for_test();
     let plan = "## Summary\nUpdate the README locally.\n## Implementation Steps\n1. Update documentation -> files: [README.md] -> verify: [`./verify.sh`]\n## Test Cases and Validation\n- The local verifier exits 0 when README contains the new text.\n## Assumptions and Defaults\n- No network access is needed.";
     let registry = {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         let registry = ctx.tool_registry.clone();
         let root = registry.workspace_root();
         std::fs::write(root.join("README.md"), "old\n").unwrap();
@@ -107,7 +107,7 @@ async fn incident_plan_handoff_executes_bare_verifier_and_publishes_once() {
     assert!(registry.completion_verifier_passed("./verify.sh"));
     assert!(!registry.completion_verification_pending());
     assert_eq!(std::fs::read_to_string(registry.workspace_root().join("verifier-runs")).unwrap(), "run\n");
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     let calls: Vec<_> = ctx
         .working_history
         .iter()
@@ -124,7 +124,7 @@ async fn incident_plan_handoff_executes_bare_verifier_and_publishes_once() {
         1
     );
     assert_eq!(backing.rendered_inline_output().matches("Still working.").count(), 1);
-    let emitter = backing.turn_processing_context().harness_emitter.cloned().unwrap();
+    let emitter = backing.turn_context().harness_emitter.cloned().unwrap();
     emitter.finish().await.unwrap();
     let events = std::fs::read_to_string(events_path).unwrap();
     let messages: Vec<_> = events
@@ -149,7 +149,7 @@ async fn tracker_polling_runs_missing_verifier_then_can_complete_without_more_li
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         ctx.tool_registry.allow_all_tools().await.unwrap();
         ctx.tool_registry
             .execute_tool(
@@ -165,14 +165,14 @@ async fn tracker_polling_runs_missing_verifier_then_can_complete_without_more_li
     for step in 1..=2 {
         let outcome = drive_tracker_poll(&mut backing, &mut tracker, &mut modified, step).await;
         assert!(matches!(outcome, TurnHandlerOutcome::Continue));
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(ctx.tool_registry.completion_verification_pending());
     }
     assert!(matches!(
         drive_pending_texts(&mut backing, &mut tracker, &mut modified, 1).await,
         TurnHandlerOutcome::Continue
     ));
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     assert!(ctx.working_history.iter().any(|m| {
         m.role == uni::MessageRole::Tool
             && m.tool_call_id
@@ -204,7 +204,7 @@ async fn tracker_polling_stops_when_verification_is_disabled_or_correction_is_ig
         let mut tracker = LoopTracker::new();
         let mut modified = BTreeSet::new();
         {
-            let ctx = backing.turn_processing_context();
+            let ctx = backing.turn_context();
             ctx.tool_registry.allow_all_tools().await.unwrap();
             ctx.tool_registry
                 .execute_tool(
@@ -228,7 +228,7 @@ async fn tracker_polling_stops_when_verification_is_disabled_or_correction_is_ig
                 assert!(matches!(outcome, TurnHandlerOutcome::Break(TurnLoopResult::Blocked { .. })));
             }
         }
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(!ctx.working_history.iter().any(|m| {
             m.tool_call_id
                 .as_deref()
@@ -244,7 +244,7 @@ async fn unrelated_passing_verifiers_cannot_starve_the_required_check() {
     let mut tracker = LoopTracker::new();
     let mut modified = BTreeSet::new();
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         ctx.tool_registry.allow_all_tools().await.unwrap();
         ctx.tool_registry
             .execute_tool(
@@ -259,7 +259,7 @@ async fn unrelated_passing_verifiers_cannot_starve_the_required_check() {
     }
     for step in 1..=6 {
         let outcome = {
-            let mut ctx = backing.turn_processing_context();
+            let mut ctx = backing.turn_context();
             let call = PreparedAssistantToolCall::new(uni::ToolCall::function(
                 format!("unrelated-{step}"),
                 tools::EXEC_COMMAND.into(),
@@ -283,14 +283,14 @@ async fn unrelated_passing_verifiers_cannot_starve_the_required_check() {
             .unwrap()
         };
         assert!(matches!(outcome, TurnHandlerOutcome::Continue));
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         assert!(ctx.tool_registry.completion_verification_pending());
     }
     assert!(matches!(
         drive_pending_texts(&mut backing, &mut tracker, &mut modified, 1).await,
         TurnHandlerOutcome::Continue
     ));
-    let ctx = backing.turn_processing_context();
+    let ctx = backing.turn_context();
     assert!(ctx.tool_registry.completion_verifier_passed("rustc --help"));
     assert_eq!(
         ctx.working_history
@@ -315,7 +315,7 @@ async fn visible_findings_before_a_command_stay_in_history() {
         let mut backing = TestTurnProcessingBacking::new().await;
         let mut tracker = LoopTracker::new();
         let mut modified = BTreeSet::new();
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         handle_turn_processing_result(HandleTurnProcessingResultParams {
             ctx: &mut ctx,
             processing_result: TurnProcessingResult::ToolCalls {
@@ -337,7 +337,7 @@ async fn visible_findings_before_a_command_stay_in_history() {
         .await
         .unwrap();
 
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         let message = ctx
             .working_history
             .iter()
@@ -389,7 +389,7 @@ fn appends_tool_call_message_when_no_assistant_message_was_added() {
 #[tokio::test]
 async fn recovery_tool_calls_break_turn_as_blocked() {
     let mut backing = TestTurnProcessingBacking::new().await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.activate_recovery("loop detector");
     assert!(ctx.consume_recovery_pass());
 

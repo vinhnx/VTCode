@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use anyhow::Result;
 use vtcode_config::OpenAIServiceTier;
 use vtcode_core::config::models::Provider;
@@ -31,7 +29,7 @@ pub(crate) fn render_reasoning_inline(
     renderer: &mut AnsiRenderer,
     selection: &SelectionDetail,
     current: ReasoningEffortLevel,
-) -> Result<()> {
+) {
     let mut items = Vec::new();
     items.push(back_to_model_list_row());
     items.push(vtcode_ui::design::list::current_choice(
@@ -88,89 +86,9 @@ pub(crate) fn render_reasoning_inline(
         None,
         Some(MODEL_PICKER_FOLLOW_UP_HINT.to_string()),
     );
-    Ok(())
 }
 
-pub(crate) fn prompt_reasoning_plain(
-    renderer: &mut AnsiRenderer,
-    selection: &SelectionDetail,
-    current: ReasoningEffortLevel,
-) -> Result<()> {
-    let is_responses_flagship = selection.reasoning_effort_levels().contains(&ReasoningEffortLevel::None);
-    let effort_choices = selection
-        .reasoning_effort_levels()
-        .into_iter()
-        .map(reasoning_level_input)
-        .collect::<Vec<_>>()
-        .join("/");
-    let effort_choices = if effort_choices.is_empty() {
-        "skip".to_string()
-    } else {
-        effort_choices
-    };
-
-    if selection.reasoning_optional {
-        renderer.line(
-            MessageStyle::Info,
-            &format!(
-                "Step 2 – reasoning effort (current: {current}). Choose {effort_choices} or type 'skip' if the model does not expose configurable reasoning."
-            ),
-        )?;
-    } else if let Some(alternative) = selection.reasoning_off_model.as_ref() {
-        let gpt5_hint = if is_responses_flagship {
-            " For GPT-5.x, 'none' provides lowest latency."
-        } else {
-            ""
-        };
-        renderer.line(
-            MessageStyle::Info,
-            &format!(
-                "Step 2 – select reasoning effort for {} ({}{}). Type 'skip' to keep {} or 'off' to use {} ({}).{}",
-                selection.model_display,
-                effort_choices,
-                "",
-                alternative.display_name(),
-                alternative.as_str(),
-                alternative.display_name(),
-                gpt5_hint
-            ),
-        )?;
-    } else {
-        let gpt5_hint = if is_responses_flagship {
-            " For GPT-5.x, 'none' provides lowest latency."
-        } else {
-            ""
-        };
-        renderer.line(
-            MessageStyle::Info,
-            &format!(
-                "Step 2 – select reasoning effort for {} ({}{}). Type 'skip' to keep {}. Current: {}.{}",
-                selection.model_display, effort_choices, "", current, current, gpt5_hint
-            ),
-        )?;
-    }
-    Ok(())
-}
-
-fn reasoning_level_input(level: ReasoningEffortLevel) -> &'static str {
-    match level {
-        ReasoningEffortLevel::None => "none",
-        ReasoningEffortLevel::Minimal => "minimal",
-        ReasoningEffortLevel::Low => "low",
-        ReasoningEffortLevel::Medium => "medium",
-        ReasoningEffortLevel::High => "high",
-        ReasoningEffortLevel::XHigh => "xhigh",
-        ReasoningEffortLevel::Max => "max",
-        ReasoningEffortLevel::Persistent => "persistent",
-        ReasoningEffortLevel::Unknown => "unknown",
-    }
-}
-
-pub(crate) fn prompt_api_key_plain(
-    renderer: &mut AnsiRenderer,
-    selection: &SelectionDetail,
-    _workspace: Option<&Path>,
-) -> Result<()> {
+pub(crate) fn prompt_api_key_plain(renderer: &mut AnsiRenderer, selection: &SelectionDetail) -> Result<()> {
     if matches!(selection.provider_enum, Some(Provider::OpenAI)) {
         renderer.line(
             MessageStyle::Info,
@@ -205,7 +123,7 @@ pub(crate) fn render_service_tier_inline(
     renderer: &mut AnsiRenderer,
     selection: &SelectionDetail,
     current: Option<OpenAIServiceTier>,
-) -> Result<()> {
+) {
     fn to_choice(tier: Option<OpenAIServiceTier>) -> OpenAIServiceTierChoice {
         match tier {
             Some(OpenAIServiceTier::Flex) => OpenAIServiceTierChoice::Flex,
@@ -243,7 +161,6 @@ pub(crate) fn render_service_tier_inline(
         None,
         Some(MODEL_PICKER_FOLLOW_UP_HINT.to_string()),
     );
-    Ok(())
 }
 
 pub(crate) fn prompt_service_tier_plain(
@@ -280,11 +197,7 @@ pub(crate) fn prompt_service_tier_plain(
     Ok(())
 }
 
-pub(crate) fn show_secure_api_modal(
-    renderer: &mut AnsiRenderer,
-    selection: &SelectionDetail,
-    _workspace: Option<&Path>,
-) {
+pub(crate) fn show_secure_api_modal(renderer: &mut AnsiRenderer, selection: &SelectionDetail) {
     let lines = vec![
         "## Provider".to_string(),
         format!("Bring your own key (BYOK) for {}.", selection.provider_label),
@@ -325,7 +238,7 @@ pub(crate) fn prompt_custom_model_entry(renderer: &mut AnsiRenderer) -> Result<(
     Ok(())
 }
 
-pub(crate) fn render_mimo_auth_method_inline(renderer: &mut AnsiRenderer) -> Result<()> {
+pub(crate) fn render_mimo_auth_method_inline(renderer: &mut AnsiRenderer) {
     let items = vec![
         vtcode_ui::design::list::action(
             "Pay-as-you-go",
@@ -356,28 +269,13 @@ pub(crate) fn render_mimo_auth_method_inline(renderer: &mut AnsiRenderer) -> Res
         None,
         None,
     );
-    Ok(())
-}
-
-pub(crate) fn prompt_mimo_auth_method_plain(renderer: &mut AnsiRenderer) -> Result<()> {
-    renderer.line(
-        MessageStyle::Info,
-        "MiMo auth method - choose 'pay-as-you-go' or 'token-plan'. Type 'skip' for default (pay-as-you-go).",
-    )?;
-    renderer.line(MessageStyle::Info, "Pay-as-you-go: standard API access with sk- key.")?;
-    renderer.line(MessageStyle::Info, "Token Plan: subscription-based access with tp- key. Includes more models.")?;
-    renderer.line(
-        MessageStyle::Info,
-        "Note: Token Plan defaults to Europe cluster (token-plan-ams). Set MIMO_TOKEN_PLAN_BASE_URL to use China (token-plan-cn) or Singapore (token-plan-sgp).",
-    )?;
-    Ok(())
 }
 
 pub(crate) const DECISIONS_PROBE_ENABLE_ACTION: &str = "decisions-probe:enable";
 pub(crate) const DECISIONS_PROBE_DISABLE_ACTION: &str = "decisions-probe:disable";
 pub(crate) const DECISIONS_PROBE_SKIP_ACTION: &str = "decisions-probe:skip";
 
-pub(crate) fn render_decisions_probe_inline(renderer: &mut AnsiRenderer, selection: &SelectionDetail) -> Result<()> {
+pub(crate) fn render_decisions_probe_inline(renderer: &mut AnsiRenderer, selection: &SelectionDetail) {
     let items = vec![
         back_to_model_list_row(),
         vtcode_ui::design::list::current_choice(
@@ -408,20 +306,4 @@ pub(crate) fn render_decisions_probe_inline(renderer: &mut AnsiRenderer, selecti
         None,
         Some(MODEL_PICKER_FOLLOW_UP_HINT.to_string()),
     );
-    Ok(())
-}
-
-pub(crate) fn prompt_decisions_probe_plain(renderer: &mut AnsiRenderer, selection: &SelectionDetail) -> Result<()> {
-    renderer.line(
-        MessageStyle::Info,
-        &format!(
-            "Decisions probe for {} ({}): type 'yes' to enable, 'no' to keep disabled, or 'skip' to leave unchanged.",
-            selection.model_display, selection.model_id
-        ),
-    )?;
-    renderer.line(
-        MessageStyle::Info,
-        "Experimental, default-off. OpenAI API-key at the standard endpoint only; billed to your OpenAI API account. See docs/guides/decisions-probe.md.",
-    )?;
-    Ok(())
 }

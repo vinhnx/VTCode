@@ -76,18 +76,18 @@ pub(crate) fn parse_chat_response(
             })
         });
 
-    let finish_reason = choice
-        .get("finish_reason")
-        .and_then(|fr| fr.as_str())
-        .map(|fr| match fr {
-            "stop" => provider::FinishReason::Stop,
-            "length" => provider::FinishReason::Length,
-            "tool_calls" => provider::FinishReason::ToolCalls,
-            "content_filter" => provider::FinishReason::ContentFilter,
-            "refusal" => provider::FinishReason::Refusal,
-            other => provider::FinishReason::Error(other.to_string()),
-        })
-        .unwrap_or(provider::FinishReason::Stop);
+    let finish_reason =
+        choice
+            .get("finish_reason")
+            .and_then(|fr| fr.as_str())
+            .map_or(provider::FinishReason::Stop, |fr| match fr {
+                "stop" => provider::FinishReason::Stop,
+                "length" => provider::FinishReason::Length,
+                "tool_calls" => provider::FinishReason::ToolCalls,
+                "content_filter" => provider::FinishReason::ContentFilter,
+                "refusal" => provider::FinishReason::Refusal,
+                other => provider::FinishReason::Error(other.to_string()),
+            });
 
     Ok(provider::LLMResponse {
         content,
@@ -98,7 +98,7 @@ pub(crate) fn parse_chat_response(
                 usage_value
                     .get("prompt_tokens_details")
                     .and_then(|details| details.get("cached_tokens"))
-                    .and_then(|value| value.as_u64())
+                    .and_then(Value::as_u64)
                     .map(|value| value as u32)
             } else {
                 None
@@ -109,17 +109,17 @@ pub(crate) fn parse_chat_response(
             provider::Usage {
                 prompt_tokens: usage_value
                     .get("prompt_tokens")
-                    .and_then(|pt| pt.as_u64())
+                    .and_then(Value::as_u64)
                     .and_then(|v| u32::try_from(v).ok())
                     .unwrap_or(0),
                 completion_tokens: usage_value
                     .get("completion_tokens")
-                    .and_then(|ct| ct.as_u64())
+                    .and_then(Value::as_u64)
                     .and_then(|v| u32::try_from(v).ok())
                     .unwrap_or(0),
                 total_tokens: usage_value
                     .get("total_tokens")
-                    .and_then(|tt| tt.as_u64())
+                    .and_then(Value::as_u64)
                     .and_then(|v| u32::try_from(v).ok())
                     .unwrap_or(0),
                 cached_prompt_tokens,
@@ -130,11 +130,7 @@ pub(crate) fn parse_chat_response(
         }),
         finish_reason,
         reasoning,
-        reasoning_details: None,
-        tool_references: Vec::new(),
-        request_id: None,
-        organization_id: None,
-        compaction: None,
+        ..Default::default()
     })
 }
 

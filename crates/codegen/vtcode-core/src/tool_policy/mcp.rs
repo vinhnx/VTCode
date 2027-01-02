@@ -9,10 +9,10 @@ use crate::utils::tool_name_parsing::parse_canonical_mcp_tool_name;
 pub struct McpPolicyStore {
     /// Active MCP allow list configuration
     #[serde(default = "default_secure_mcp_allowlist")]
-    pub allowlist: McpAllowListConfig,
+    pub(crate) allowlist: McpAllowListConfig,
     /// Provider-specific tool policies (allow/prompt/deny)
     #[serde(default)]
-    pub providers: IndexMap<String, McpProviderPolicy>,
+    pub(crate) providers: IndexMap<String, McpProviderPolicy>,
 }
 
 impl Default for McpPolicyStore {
@@ -28,7 +28,7 @@ impl Default for McpPolicyStore {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct McpProviderPolicy {
     #[serde(default)]
-    pub tools: IndexMap<String, ToolPolicy>,
+    pub(crate) tools: IndexMap<String, ToolPolicy>,
 }
 
 fn default_secure_mcp_allowlist() -> McpAllowListConfig {

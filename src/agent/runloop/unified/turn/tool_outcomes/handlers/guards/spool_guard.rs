@@ -22,7 +22,7 @@ use super::common::push_guard_failure_messages;
 use crate::agent::runloop::unified::tool_reads::{
     read_spool_head_for_error_check, spool_content_looks_like_error, spool_page_source_path,
 };
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 const SPOOL_CHUNK_GREP_PATTERN: &str = "warning|error|TODO";
 const SPOOL_CHUNK_INLINE_MAX_BYTES: usize = 32 * 1024;
@@ -103,8 +103,9 @@ fn derive_spool_fallback(path: &str) -> Option<(String, Value)> {
 }
 
 /// Get the max sequential spool chunk reads per turn from config.
-fn max_sequential_spool_chunk_reads_per_turn(ctx: &TurnProcessingContext<'_>) -> usize {
+fn max_sequential_spool_chunk_reads_per_turn(ctx: &TurnContext<'_>) -> usize {
     ctx.vt_cfg
+        .as_ref()
         .map(|cfg| cfg.tools.max_sequential_spool_chunk_reads)
         .filter(|value| *value > 0)
         .unwrap_or(DEFAULT_MAX_SEQUENTIAL_SPOOL_CHUNK_READS_PER_TURN)
@@ -112,17 +113,15 @@ fn max_sequential_spool_chunk_reads_per_turn(ctx: &TurnProcessingContext<'_>) ->
 
 /// Build fallback args for spool chunk guard.
 fn spool_chunk_guard_fallback_args(path: &str) -> Value {
-    derive_spool_fallback(path)
-        .map(|(_, args)| args)
-        .unwrap_or_else(|| public_spool_grep_args(path, SPOOL_CHUNK_GREP_PATTERN))
+    derive_spool_fallback(path).map_or_else(|| public_spool_grep_args(path, SPOOL_CHUNK_GREP_PATTERN), |(_, args)| args)
 }
 
 /// Build fallback tool for spool chunk guard.
-fn spool_chunk_guard_fallback_tool(path: &str) -> Option<String> {
+fn spool_chunk_guard_fallback_tool(path: &str) -> String {
     if let Some((tool, _)) = derive_spool_fallback(path) {
-        Some(tool)
+        tool
     } else {
-        Some(tool_names::EXEC_COMMAND.to_string())
+        tool_names::EXEC_COMMAND.to_string()
     }
 }
 
@@ -137,7 +136,7 @@ async fn build_spool_chunk_guard_error_content(workspace: &Path, path: &str, max
         format!(
             "Spool chunk reads exceeded per-turn cap ({max_reads_per_turn}). Use targeted extraction before reading more from '{path}'."
         ),
-        fallback_tool.clone(),
+        Some(fallback_tool.clone()),
         Some(fallback_args),
         "spool_chunk_guard",
     );
@@ -168,9 +167,7 @@ async fn build_spool_chunk_guard_error_content(workspace: &Path, path: &str, max
                 ),
             );
         }
-        if let Some(tool) = fallback_tool {
-            obj.insert(FALLBACK_TOOL_KEY.to_string(), Value::String(tool));
-        }
+        obj.insert(FALLBACK_TOOL_KEY.to_string(), Value::String(fallback_tool));
     }
 
     payload.to_string()
@@ -197,7 +194,7 @@ fn build_previous_turn_error_spool_content(spool_path: &str, head: &str) -> Stri
 /// Returns `Some(ValidationResult)` when the guard trips,
 /// or `None` when the guard passes.
 pub(crate) async fn enforce_spool_chunk_read_guard(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     args: &Value,

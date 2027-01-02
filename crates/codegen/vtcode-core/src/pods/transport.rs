@@ -7,9 +7,9 @@ use tokio::process::Command;
 /// Captured command output from a pod transport.
 #[derive(Debug, Clone, Default)]
 pub struct CommandOutput {
-    pub success: bool,
-    pub stdout: String,
-    pub stderr: String,
+    pub(crate) success: bool,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
 }
 
 #[async_trait]

@@ -173,7 +173,7 @@ impl LocalAgentsState {
         self.live_delegated_count() > 0
     }
 
-    pub(super) fn live_delegated_count(&self) -> usize {
+    fn live_delegated_count(&self) -> usize {
         self.entries
             .iter()
             .filter(|entry| entry.kind == LocalAgentKind::Delegated && entry.is_loading())
@@ -186,7 +186,7 @@ impl LocalAgentsState {
     }
 
     /// Terminal rows (completed / failed / stopped / exited) not yet dismissed.
-    pub(super) fn finished_count(&self) -> usize {
+    fn finished_count(&self) -> usize {
         self.current_entries().filter(|entry| entry.is_finished()).count()
     }
 
@@ -500,7 +500,7 @@ impl AppSession {
                 .open_selected_background_row()
                 .map_or(LocalAgentsKeyResult::Handled, LocalAgentsKeyResult::Emit),
             KeyCode::Esc => {
-                let stop_stream = self.close_local_agents_drawer(true);
+                let stop_stream = self.close_local_agents_drawer();
                 self.mark_dirty();
                 stop_stream.map_or(LocalAgentsKeyResult::Handled, LocalAgentsKeyResult::Emit)
             }

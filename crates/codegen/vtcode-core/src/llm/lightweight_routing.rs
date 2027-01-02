@@ -160,8 +160,7 @@ pub fn resolve_lightweight_route(
 pub fn main_model_route(runtime_config: &RuntimeAgentConfig) -> ModelRoute {
     let provider_name = if runtime_config.provider.trim().is_empty() {
         infer_provider_from_model(&runtime_config.model)
-            .map(|provider| provider.to_string().to_lowercase())
-            .unwrap_or_else(|| "gemini".to_string())
+            .map_or_else(|| "gemini".to_string(), |provider| provider.to_string().to_lowercase())
     } else {
         runtime_config.provider.to_lowercase()
     };
@@ -188,9 +187,7 @@ pub fn auto_lightweight_model(provider_name: &str, active_model: &str) -> String
     }
 
     if trimmed_model.is_empty() {
-        return provider_default_lightweight_model(provider)
-            .map(str::to_string)
-            .unwrap_or_default();
+        return provider_default_lightweight_model(provider).map_or_default(str::to_string);
     }
 
     // An unmapped model may be a user-managed endpoint. Never replace it with
@@ -217,10 +214,7 @@ pub fn lightweight_model_choices(provider_name: &str, active_model: &str) -> Vec
         && let Some(models) = model_helpers::supported_for(provider.as_ref())
     {
         for model in models {
-            let include = model
-                .parse::<ModelId>()
-                .map(|model_id| model_id.is_efficient_variant())
-                .unwrap_or(false)
+            let include = model.parse::<ModelId>().is_ok_and(|model_id| model_id.is_efficient_variant())
                 || model.eq_ignore_ascii_case(active_model.trim());
             if include {
                 choices.push((*model).to_string());
@@ -275,7 +269,7 @@ pub fn resolve_api_key_for_model_route(route: &ModelRoute, runtime_config: &Runt
 }
 
 /// Resolve a lightweight route key using the configured secure-storage mode.
-pub fn resolve_api_key_for_model_route_with_mode(
+pub(crate) fn resolve_api_key_for_model_route_with_mode(
     route: &ModelRoute,
     runtime_config: &RuntimeAgentConfig,
     storage_mode: AuthCredentialsStoreMode,
@@ -337,8 +331,7 @@ fn route_for_candidate(
         .is_some_and(|provider| provider.effective_models().iter().any(|model| model == candidate_model));
 
     if infer_provider_from_model(candidate_model)
-        .map(|provider| !provider.as_ref().eq_ignore_ascii_case(main_provider))
-        .unwrap_or(false)
+        .is_some_and(|provider| !provider.as_ref().eq_ignore_ascii_case(main_provider))
         && !is_declared_custom_model
     {
         return None;
@@ -377,7 +370,7 @@ fn catalog_lightweight_model(provider: Provider, active_model: &str) -> Option<S
         && let Some(target) = entry.lightweight_model
         && !target.trim().is_empty()
     {
-        return Some(normalize_catalog_target(provider, target));
+        return Some(normalize_catalog_target(target));
     }
 
     if let Ok(model_id) = active_model.parse::<ModelId>() {
@@ -395,7 +388,7 @@ fn catalog_lightweight_model(provider: Provider, active_model: &str) -> Option<S
     None
 }
 
-fn normalize_catalog_target(_provider: Provider, target: &str) -> String {
+fn normalize_catalog_target(target: &str) -> String {
     target.trim().to_string()
 }
 

@@ -74,7 +74,7 @@ impl SandboxManager {
         proxy: Option<&ProxyEndpoints>,
     ) -> Result<ExecEnv, SandboxTransformError> {
         // Determine the sandbox type based on policy and platform
-        let sandbox_type = self.determine_sandbox_type(policy)?;
+        let sandbox_type = self.determine_sandbox_type(policy);
 
         // A restrictive sandbox must not inherit secrets or dynamic-loader
         // controls, including values supplied by a caller through `spec.env`.
@@ -95,9 +95,7 @@ impl SandboxManager {
                 args: spec.args,
                 cwd: spec.cwd,
                 env: spec.env,
-                expiration: spec.expiration,
                 sandbox_active: false,
-                sandbox_type: SandboxType::None,
             });
         }
 
@@ -110,7 +108,7 @@ impl SandboxManager {
         let mut exec_env = match sandbox_type {
             SandboxType::MacosSeatbelt => self.transform_seatbelt(spec, policy, sandbox_cwd, proxy),
             SandboxType::LinuxLandlock => self.transform_landlock(spec, policy, sandbox_cwd, linux_launcher),
-            SandboxType::WindowsRestrictedToken => self.transform_windows(spec, policy, sandbox_cwd),
+            SandboxType::WindowsRestrictedToken => self.transform_windows(),
             SandboxType::WindowsMxc => self.transform_mxc(spec, policy, sandbox_cwd),
             SandboxType::None => {
                 return Err(SandboxTransformError::InvalidPolicy("Cannot transform with SandboxType::None".into()));
@@ -127,19 +125,19 @@ impl SandboxManager {
 
     /// Whether a command under `policy` runs in Microsoft MXC.
     pub fn uses_windows_mxc(&self, policy: &SandboxPolicy) -> bool {
-        matches!(self.determine_sandbox_type(policy), Ok(SandboxType::WindowsMxc))
+        self.determine_sandbox_type(policy) == SandboxType::WindowsMxc
     }
 
     /// Determine the appropriate sandbox type for the given policy.
-    fn determine_sandbox_type(&self, policy: &SandboxPolicy) -> Result<SandboxType, SandboxTransformError> {
+    fn determine_sandbox_type(&self, policy: &SandboxPolicy) -> SandboxType {
         match policy {
-            SandboxPolicy::DangerFullAccess | SandboxPolicy::ExternalSandbox { .. } => Ok(SandboxType::None),
-            SandboxPolicy::ReadOnly { .. } | SandboxPolicy::WorkspaceWrite { .. } => {
-                if self.windows_mxc && cfg!(windows) {
-                    return Ok(SandboxType::WindowsMxc);
-                }
-                Ok(SandboxType::platform_default())
+            SandboxPolicy::DangerFullAccess | SandboxPolicy::ExternalSandbox { .. } => SandboxType::None,
+            SandboxPolicy::ReadOnly { .. } | SandboxPolicy::WorkspaceWrite { .. }
+                if self.windows_mxc && cfg!(windows) =>
+            {
+                SandboxType::WindowsMxc
             }
+            SandboxPolicy::ReadOnly { .. } | SandboxPolicy::WorkspaceWrite { .. } => SandboxType::platform_default(),
         }
     }
 
@@ -165,9 +163,7 @@ impl SandboxManager {
             args,
             cwd: spec.cwd,
             env: spec.env,
-            expiration: spec.expiration,
             sandbox_active: true,
-            sandbox_type: SandboxType::MacosSeatbelt,
         })
     }
 
@@ -354,9 +350,7 @@ impl SandboxManager {
             args,
             cwd: spec.cwd,
             env: spec.env,
-            expiration: spec.expiration,
             sandbox_active: true,
-            sandbox_type: SandboxType::LinuxLandlock,
         })
     }
 
@@ -367,12 +361,7 @@ impl SandboxManager {
     /// instead of silently running unsandboxed. The `is_available()` check in
     /// `transform()` normally catches this first, but this guard ensures
     /// fail-closed behavior even if the availability check is bypassed.
-    fn transform_windows(
-        &self,
-        _spec: CommandSpec,
-        _policy: &SandboxPolicy,
-        _sandbox_cwd: &Path,
-    ) -> Result<ExecEnv, SandboxTransformError> {
+    fn transform_windows(&self) -> Result<ExecEnv, SandboxTransformError> {
         Err(SandboxTransformError::UnavailableSandboxType(SandboxType::WindowsRestrictedToken))
     }
 
@@ -402,9 +391,7 @@ impl SandboxManager {
             args,
             cwd: spec.cwd,
             env: spec.env,
-            expiration: spec.expiration,
             sandbox_active: true,
-            sandbox_type: SandboxType::WindowsMxc,
         })
     }
 
@@ -438,7 +425,7 @@ mod tests {
         let env = manager.transform(spec, &policy, Path::new("/tmp"), None).unwrap();
 
         assert!(!env.sandbox_active);
-        assert_eq!(env.sandbox_type, SandboxType::None);
+        assert!(!env.sandbox_active);
     }
 
     #[test]
@@ -447,11 +434,11 @@ mod tests {
 
         // Full access = no sandbox
         let result = manager.determine_sandbox_type(&SandboxPolicy::DangerFullAccess);
-        assert_eq!(result.unwrap(), SandboxType::None);
+        assert_eq!(result, SandboxType::None);
 
         // Read-only = platform default
         let result = manager.determine_sandbox_type(&SandboxPolicy::read_only());
-        assert_eq!(result.unwrap(), SandboxType::platform_default());
+        assert_eq!(result, SandboxType::platform_default());
     }
 
     #[cfg(target_os = "macos")]
@@ -565,8 +552,7 @@ mod tests {
     #[test]
     fn transform_windows_fails_closed() {
         let manager = SandboxManager::new();
-        let spec = CommandSpec::new("echo").with_args(vec!["hello"]);
-        let result = manager.transform_windows(spec, &SandboxPolicy::read_only(), Path::new("/tmp"));
+        let result = manager.transform_windows();
 
         assert!(matches!(
             result,
@@ -577,7 +563,7 @@ mod tests {
     #[test]
     fn mxc_is_used_only_when_configured_and_only_on_windows() {
         let policy = SandboxPolicy::read_only();
-        let default = SandboxManager::new().determine_sandbox_type(&policy).unwrap();
+        let default = SandboxManager::new().determine_sandbox_type(&policy);
         assert_eq!(default, SandboxType::platform_default());
         assert_ne!(default, SandboxType::WindowsMxc);
 
@@ -587,8 +573,8 @@ mod tests {
         } else {
             default
         };
-        assert_eq!(configured.determine_sandbox_type(&policy).unwrap(), expected);
-        assert_eq!(configured.determine_sandbox_type(&SandboxPolicy::full_access()).unwrap(), SandboxType::None);
+        assert_eq!(configured.determine_sandbox_type(&policy), expected);
+        assert_eq!(configured.determine_sandbox_type(&SandboxPolicy::full_access()), SandboxType::None);
     }
 
     #[test]

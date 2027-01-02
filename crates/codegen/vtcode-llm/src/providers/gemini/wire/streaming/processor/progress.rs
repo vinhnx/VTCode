@@ -28,14 +28,14 @@ impl StreamingProcessor {
     }
 
     /// Report progress when timeout/error occurs
-    pub(super) fn report_progress_at_timeout(&self, _elapsed: Duration) {
+    pub(super) fn report_progress_at_timeout(&self) {
         if let Some(ref callback) = self.progress_callback {
             callback(1.0); // Report as complete/failed
         }
     }
 
     /// Report immediate progress (e.g., after first chunk)
-    pub(super) fn report_progress(&self, _event_time: Instant, _start_time: Instant) {
+    pub(super) fn report_progress(&self) {
         if let Some(ref callback) = self.progress_callback {
             callback(0.1); // Report early progress
         }

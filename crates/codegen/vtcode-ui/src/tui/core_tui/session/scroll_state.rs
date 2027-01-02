@@ -1,6 +1,5 @@
 use super::transcript::TranscriptScrollAnchor;
 use super::*;
-use crate::tui::core_tui::types::{EventCallbackRef, deliver_event};
 
 /// Snapshot of the viewed content taken before a transcript mutation so
 /// the exact view can be re-pinned afterwards, independent of how many
@@ -260,16 +259,5 @@ impl Session {
         }
         self.scroll_manager.set_offset(growth);
         self.sync_follow_state();
-    }
-
-    /// Emit an inline event through the channel and callback
-    #[inline]
-    pub(crate) fn emit_inline_event(
-        &self,
-        event: &InlineEvent,
-        events: &UnboundedSender<InlineEvent>,
-        callback: Option<EventCallbackRef<'_, InlineEvent>>,
-    ) {
-        deliver_event(event, events, callback);
     }
 }

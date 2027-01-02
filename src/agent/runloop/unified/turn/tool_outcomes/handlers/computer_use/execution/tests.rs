@@ -18,7 +18,7 @@ struct ScriptedProvider {
     name: &'static str,
     computer_use: bool,
     decisions: bool,
-    native: fn() -> Result<NativeResponse, LLMError>,
+    native: fn() -> NativeResponse,
     choice: Option<&'static str>,
     generate_calls: Mutex<usize>,
     decisions_calls: Mutex<usize>,
@@ -26,8 +26,8 @@ struct ScriptedProvider {
 }
 
 impl ScriptedProvider {
-    fn canned() -> Result<NativeResponse, LLMError> {
-        Ok(NativeResponse {
+    fn canned() -> NativeResponse {
+        NativeResponse {
             content: Some("acting now".to_string()),
             reasoning: None,
             model: "test-model".to_string(),
@@ -46,7 +46,7 @@ impl ScriptedProvider {
             assistant_blocks: Vec::new(),
             request_id: None,
             organization_id: None,
-        })
+        }
     }
 }
 
@@ -84,7 +84,7 @@ impl LLMProvider for ScriptedProvider {
         _history: &[NativeExchange],
     ) -> Result<NativeResponse, LLMError> {
         *self.generate_calls.lock().unwrap() += 1;
-        (self.native)()
+        Ok((self.native)())
     }
 
     async fn generate(&self, _request: LLMRequest) -> Result<LLMResponse, LLMError> {
@@ -206,11 +206,11 @@ async fn computer_use_turn_refuses_without_config_capability_or_target() {
 
 #[tokio::test]
 async fn computer_use_turn_returns_ordinaries_when_no_natives() {
-    fn text_only() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn text_only() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls.clear();
         response.tool_calls = vec![ToolCall::function("call_1".into(), "shell".into(), "{}".into())];
-        Ok(response)
+        response
     }
 
     let stop = CtrlCState::new();
@@ -239,10 +239,10 @@ async fn computer_use_turn_returns_ordinaries_when_no_natives() {
 
 #[tokio::test]
 async fn computer_use_turn_enforces_budget_before_review_and_approval() {
-    fn two_actions() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn two_actions() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![anthropic_click(1, "c1", 19, 3), anthropic_click(3, "c2", 7, 27)];
-        Ok(response)
+        response
     }
 
     let stop = CtrlCState::new();
@@ -273,10 +273,10 @@ async fn computer_use_turn_enforces_budget_before_review_and_approval() {
 
 #[tokio::test]
 async fn computer_use_turn_review_halt_skips_approval_and_launch() {
-    fn one_action() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn one_action() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![anthropic_click(2, "c1", 19, 3)];
-        Ok(response)
+        response
     }
 
     let temp = tempfile::tempdir().unwrap();
@@ -334,10 +334,10 @@ async fn computer_use_review_judges_the_requested_task_not_model_prose() {
     // The safety reviewer detects drift from the user's request. Feeding it
     // the acting model's own prose ("acting now") would let a model describe
     // benign intent while proposing drifted actions.
-    fn one_action() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn one_action() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![anthropic_click(2, "c1", 19, 3)];
-        Ok(response)
+        response
     }
     let requested = "read the order number from the confirmation page";
     let request = LLMRequest {
@@ -389,10 +389,10 @@ async fn computer_use_review_judges_the_requested_task_not_model_prose() {
 
 #[tokio::test]
 async fn computer_use_turn_unreviewed_batch_halts_before_approval() {
-    fn one_action() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn one_action() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![anthropic_click(2, "c1", 19, 3)];
-        Ok(response)
+        response
     }
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("events.jsonl");
@@ -435,10 +435,10 @@ async fn computer_use_turn_unreviewed_batch_halts_before_approval() {
 
 #[tokio::test]
 async fn computer_use_turn_denied_approval_skips_launch() {
-    fn one_action() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn one_action() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![anthropic_click(2, "c1", 19, 3)];
-        Ok(response)
+        response
     }
 
     let stop = CtrlCState::new();
@@ -462,8 +462,8 @@ async fn computer_use_turn_denied_approval_skips_launch() {
 
 #[tokio::test]
 async fn computer_use_turn_rejects_mixed_providers() {
-    fn mixed() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn mixed() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![
             anthropic_click(2, "c1", 19, 3),
             NativeCall {
@@ -476,7 +476,7 @@ async fn computer_use_turn_rejects_mixed_providers() {
                 },
             },
         ];
-        Ok(response)
+        response
     }
 
     let stop = CtrlCState::new();
@@ -527,10 +527,10 @@ async fn computer_use_turn_cancel_before_generate_skips_provider() {
 
 #[tokio::test]
 async fn computer_use_turn_denied_during_stop_reports_cancelled() {
-    fn one_action() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn one_action() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![anthropic_click(2, "c1", 19, 3)];
-        Ok(response)
+        response
     }
 
     let stop = CtrlCState::new();
@@ -557,10 +557,10 @@ async fn computer_use_turn_denied_during_stop_reports_cancelled() {
 
 #[tokio::test]
 async fn computer_use_turn_launch_failure_emits_redacted_events() {
-    fn one_action() -> Result<NativeResponse, LLMError> {
-        let mut response = ScriptedProvider::canned().unwrap();
+    fn one_action() -> NativeResponse {
+        let mut response = ScriptedProvider::canned();
         response.native_calls = vec![anthropic_click(2, "c1", 19, 3)];
-        Ok(response)
+        response
     }
 
     let temp = tempfile::tempdir().unwrap();

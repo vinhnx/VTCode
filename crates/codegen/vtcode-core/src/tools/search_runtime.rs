@@ -24,12 +24,12 @@ pub enum SearchToolReadiness {
 
 impl SearchToolReadiness {
     #[must_use]
-    pub fn is_ready(self) -> bool {
+    pub(crate) fn is_ready(self) -> bool {
         matches!(self, Self::Ready)
     }
 
     #[must_use]
-    pub fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Ready => "ready",
             Self::Missing => "missing",
@@ -42,9 +42,9 @@ impl SearchToolReadiness {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchToolBundleStatus {
     /// The native content-search backend.
-    pub content_search: SearchToolReadiness,
+    pub(crate) content_search: SearchToolReadiness,
     /// The native declaration-search backend.
-    pub declaration_search: SearchToolReadiness,
+    pub(crate) declaration_search: SearchToolReadiness,
 }
 
 impl SearchToolBundleStatus {

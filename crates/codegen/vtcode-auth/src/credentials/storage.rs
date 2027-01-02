@@ -61,7 +61,7 @@ impl CredentialStorage {
     /// Unlike [`Self::store_with_mode`], this method never falls back or writes
     /// a backup to another backend. It takes an already-resolved backend so no
     /// `Auto` case can reach it.
-    pub(crate) fn store_exact_with_mode(&self, value: &str, mode: ResolvedStoreMode) -> Result<()> {
+    fn store_exact_with_mode(&self, value: &str, mode: ResolvedStoreMode) -> Result<()> {
         match mode {
             ResolvedStoreMode::Keyring => self.store_keyring(value),
             ResolvedStoreMode::File => self.store_file(value),

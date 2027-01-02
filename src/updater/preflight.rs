@@ -32,7 +32,7 @@ fn set_preflight_notice(notice: Option<StartupUpdateNotice>) {
 }
 
 pub(crate) fn get_preflight_notice() -> Option<StartupUpdateNotice> {
-    PREFLIGHT_NOTICE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    PREFLIGHT_NOTICE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
 }
 
 /// The release the preflight fetched, as `(version, release_notes)`.
@@ -40,7 +40,10 @@ pub(crate) fn get_preflight_notice() -> Option<StartupUpdateNotice> {
 /// Like [`get_preflight_notice`], this is a same-process snapshot: `None`
 /// means the spawned check has not completed (or did not run), never an error.
 pub(crate) fn get_preflight_latest_release() -> Option<(Version, String)> {
-    PREFLIGHT_LATEST_RELEASE.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    PREFLIGHT_LATEST_RELEASE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
 }
 
 fn set_preflight_latest_release(version: Version, release_notes: String) {
@@ -53,7 +56,7 @@ fn set_preflight_latest_release(version: Version, release_notes: String) {
 /// previous value for restoration, mirroring the cache-dir override.
 #[cfg(test)]
 pub(crate) fn set_preflight_latest_release_for_tests(release: Option<(Version, String)>) -> Option<(Version, String)> {
-    let mut guard = PREFLIGHT_LATEST_RELEASE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = PREFLIGHT_LATEST_RELEASE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     std::mem::replace(&mut *guard, release)
 }
 

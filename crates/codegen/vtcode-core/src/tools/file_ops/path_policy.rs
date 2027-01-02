@@ -1,10 +1,10 @@
 use super::FileOpsTool;
-use crate::tools::jaro_winkler_similarity;
 use anyhow::{Context, Result, anyhow};
 use ignore::DirEntry;
 use std::cmp::Ordering;
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use strsim::jaro_winkler;
 use vtcode_commons::walk::{build_default_walker, is_excluded_dir};
 use vtcode_commons::workspace_relative_display;
 
@@ -39,11 +39,11 @@ fn suggestion_score(requested_path: &str, candidate_path: &str) -> f32 {
     let requested_name = suggestion_basename(requested_path);
     let candidate_name = suggestion_basename(candidate_path);
 
-    let full_score = jaro_winkler_similarity(requested_path, candidate_path);
+    let full_score = jaro_winkler(requested_path, candidate_path) as f32;
     let name_score = if requested_name.is_empty() || candidate_name.is_empty() {
         0.0
     } else {
-        jaro_winkler_similarity(requested_name, candidate_name)
+        jaro_winkler(requested_name, candidate_name) as f32
     };
 
     let mut score = full_score.max(name_score * 0.85);
@@ -184,12 +184,8 @@ impl FileOpsTool {
         Ok(paths)
     }
 
-    pub(super) async fn missing_path_suggestion_suffix(
-        &self,
-        requested_path: &str,
-        kind: PathSuggestionKind,
-    ) -> String {
-        let suggestions = self.suggest_workspace_paths(requested_path, kind).await;
+    pub(super) fn missing_path_suggestion_suffix(&self, requested_path: &str, kind: PathSuggestionKind) -> String {
+        let suggestions = self.suggest_workspace_paths(requested_path, kind);
         if suggestions.is_empty() {
             String::new()
         } else {
@@ -197,7 +193,7 @@ impl FileOpsTool {
         }
     }
 
-    async fn suggest_workspace_paths(&self, requested_path: &str, kind: PathSuggestionKind) -> Vec<String> {
+    fn suggest_workspace_paths(&self, requested_path: &str, kind: PathSuggestionKind) -> Vec<String> {
         let requested_path = normalize_path_for_suggestion(requested_path);
         if requested_path.is_empty() || requested_path == "." {
             return Vec::new();
@@ -274,7 +270,7 @@ mod tests {
     use tempfile::TempDir;
 
     fn make_tool(workspace: &TempDir) -> FileOpsTool {
-        let grep_manager = Arc::new(GrepSearchManager::new(workspace.path().to_path_buf()));
+        let grep_manager = Arc::new(GrepSearchManager::default());
         FileOpsTool::new(workspace.path().to_path_buf(), grep_manager)
     }
 

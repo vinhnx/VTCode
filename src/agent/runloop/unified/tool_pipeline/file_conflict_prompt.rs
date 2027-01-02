@@ -126,7 +126,9 @@ where
                     true,
                 ));
             }
-            OverlayWaitOutcome::Submitted(ConflictResolution::Abort) => {
+            OverlayWaitOutcome::Submitted(ConflictResolution::Abort)
+            | OverlayWaitOutcome::Cancelled
+            | OverlayWaitOutcome::Deferred => {
                 return Ok(aborted_conflict_status(&conflict));
             }
             OverlayWaitOutcome::Submitted(ConflictResolution::Proceed) => {
@@ -158,9 +160,6 @@ where
                 )
                 .await;
             }
-            OverlayWaitOutcome::Cancelled | OverlayWaitOutcome::Deferred => {
-                return Ok(aborted_conflict_status(&conflict));
-            }
             OverlayWaitOutcome::Interrupted | OverlayWaitOutcome::Exit => {
                 return Ok(ToolExecutionStatus::Cancelled);
             }
@@ -175,7 +174,7 @@ impl PendingFileConflict {
             obj.insert("resolution".to_string(), json!(resolution));
             obj.insert("message".to_string(), json!(message));
             obj.insert("emit_hitl_notification".to_string(), Value::Bool(false));
-            obj.insert("disk_content".to_string(), disk_content.map(Value::String).unwrap_or(Value::Null));
+            obj.insert("disk_content".to_string(), disk_content.map_or(Value::Null, Value::String));
         }
         output
     }
@@ -227,13 +226,9 @@ where
         TransientRequest::List(ListOverlayRequest {
             title: "File Changed On Disk".to_string(),
             lines,
-            footer_hint: None,
             items: conflict_resolution_items(can_show_diff),
             selected: Some(InlineListSelection::FileConflictReload),
-            search: None,
-            hotkeys: Vec::new(),
-            status: None,
-            plan_markdown: None,
+            ..Default::default()
         }),
         ctrl_c_state,
         ctrl_c_notify,

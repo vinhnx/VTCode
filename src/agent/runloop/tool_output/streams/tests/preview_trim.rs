@@ -75,13 +75,6 @@ fn exec_session_hidden_lines_advertise_expand() {
     assert!(notice.contains("\u{1b}["), "underline SGR expected in: {notice:?}");
 }
 #[test]
-fn exec_session_expand_notice_plain_without_underline() {
-    // CLI sinks have no hit regions; raw SGR would leak into plain output.
-    let notice = hidden_lines_notice_with(2, HiddenLinesNoticeKind::ExecSessionExpand, false);
-    assert_eq!(notice, "… +2 lines · click to expand");
-    assert!(!notice.contains('\u{1b}'), "no SGR expected in: {notice:?}");
-}
-#[test]
 fn is_exec_session_tool_covers_session_readers_only() {
     assert!(is_exec_session_tool(Some(tool_names::WRITE_STDIN)));
     assert!(is_exec_session_tool(Some(tool_names::SEND_PTY_INPUT)));

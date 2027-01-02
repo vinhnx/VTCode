@@ -3,17 +3,14 @@
 use super::*;
 use vtcode_core::tools::recovery_guidance::{FAILURE_KIND_KEY, IS_RECOVERABLE_KEY, NEXT_ACTION_KEY, RETRYABLE_KEY};
 
-pub(super) fn preview_spool_path(object: Option<&serde_json::Map<String, serde_json::Value>>) -> Option<String> {
+fn preview_spool_path(object: Option<&serde_json::Map<String, serde_json::Value>>) -> Option<String> {
     object
         .and_then(|value| value.get("spool_path"))
         .and_then(serde_json::Value::as_str)
         .map(|path| bounded_diagnosis_preview(path, TOOL_PREVIEW_METADATA_STRING_LIMIT))
 }
 
-pub(super) fn preview_byte_count(
-    object: Option<&serde_json::Map<String, serde_json::Value>>,
-    fallback_len: usize,
-) -> u64 {
+fn preview_byte_count(object: Option<&serde_json::Map<String, serde_json::Value>>, fallback_len: usize) -> u64 {
     object
         .and_then(|value| {
             [
@@ -31,7 +28,7 @@ pub(super) fn preview_byte_count(
         .unwrap_or_else(|| u64::try_from(fallback_len).unwrap_or(u64::MAX))
 }
 
-pub(super) fn preview_completion_state(object: Option<&serde_json::Map<String, serde_json::Value>>) -> &'static str {
+fn preview_completion_state(object: Option<&serde_json::Map<String, serde_json::Value>>) -> &'static str {
     let Some(value) = object else {
         return "unknown";
     };
@@ -215,14 +212,11 @@ fn bounded_denial_diagnostic(value: &serde_json::Value) -> Option<serde_json::Va
     (!bounded.is_empty()).then_some(serde_json::Value::Object(bounded))
 }
 
-pub(super) fn bounded_tool_failure_metadata(value: &serde_json::Value) -> Option<serde_json::Value> {
+fn bounded_tool_failure_metadata(value: &serde_json::Value) -> Option<serde_json::Value> {
     bounded_tool_failure_metadata_at_depth(value, TOOL_PREVIEW_METADATA_MAX_DEPTH)
 }
 
-pub(super) fn bounded_tool_failure_metadata_at_depth(
-    value: &serde_json::Value,
-    depth: usize,
-) -> Option<serde_json::Value> {
+fn bounded_tool_failure_metadata_at_depth(value: &serde_json::Value, depth: usize) -> Option<serde_json::Value> {
     if depth == 0 {
         return None;
     }
@@ -276,11 +270,11 @@ pub(super) fn bounded_tool_failure_metadata_at_depth(
     }
 }
 
-pub(super) fn bounded_preview_string(value: &str, limit: usize) -> String {
+fn bounded_preview_string(value: &str, limit: usize) -> String {
     vtcode_commons::formatting::truncate_byte_budget(value, limit, "…")
 }
 
-pub(super) fn bounded_diagnosis_preview(value: &str, limit: usize) -> String {
+fn bounded_diagnosis_preview(value: &str, limit: usize) -> String {
     let ansi_free = vtcode_commons::ansi::strip_ansi(value);
     let sanitized = vtcode_commons::sanitizer::sanitize_provider_diagnostic(ansi_free.as_bytes());
     bounded_preview_string(sanitized.trim(), limit)

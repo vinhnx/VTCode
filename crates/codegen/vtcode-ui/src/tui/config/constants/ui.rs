@@ -1,5 +1,5 @@
 // Shared config defaults retain their existing TUI import paths.
-pub use vtcode_config::constants::ui::{DEFAULT_INLINE_VIEWPORT_ROWS, MODAL_INSTRUCTIONS_BULLET, MODAL_MIN_HEIGHT};
+pub use vtcode_config::constants::ui::{DEFAULT_INLINE_VIEWPORT_ROWS, MODAL_INSTRUCTIONS_BULLET};
 
 pub const DEFAULT_REASONING_VISIBLE: bool = vtcode_config::constants::ui::DEFAULT_REASONING_VISIBLE;
 pub const INLINE_HEADER_HEIGHT: u16 = 3;

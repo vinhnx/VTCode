@@ -2,7 +2,6 @@
 //! clickable transcript rows.
 
 use super::*;
-use crate::tui::core_tui::runner::TuiSessionDriver;
 use crate::tui::core_tui::session::MouseDragTarget;
 use crate::tui::core_tui::session::action::Action;
 use crate::tui::core_tui::session::cta::{CtaActivation, CtaCommand};
@@ -110,7 +109,7 @@ impl Session {
             }
             CtaCommand::BackgroundOrDrawer | CtaCommand::ToggleLocalAgents => {
                 if self.local_agents_visible() {
-                    return self.close_local_agents_drawer(true);
+                    return self.close_local_agents_drawer();
                 }
                 self.ensure_inline_lists_visible_for_trigger();
                 self.open_local_agents_drawer(false);
@@ -161,7 +160,7 @@ impl Session {
             CtaCommand::Goal(argument) => {
                 let command = format!("/goal {argument}").into();
                 // Only the live channel is read while a turn runs.
-                Some(if TuiSessionDriver::is_running_activity(self) {
+                Some(if self.is_running_activity() {
                     InlineEvent::GoalCommand(command)
                 } else {
                     InlineEvent::Submit(command)

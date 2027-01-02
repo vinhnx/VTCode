@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use vtcode_core::config::LifecycleHooksConfig;
 use vtcode_core::config::ToolPolicy;
-use vtcode_core::config::api_keys::{ApiKeySources, get_api_key_with_mode};
+use vtcode_core::config::api_keys::get_api_key_with_mode;
 use vtcode_core::config::loader::{ConfigManager, VTCodeConfig};
 use vtcode_core::config::types::AgentConfig as CoreAgentConfig;
 use vtcode_tui_runtime::utils::ansi::{AnsiRenderer, MessageStyle};
@@ -296,8 +296,8 @@ pub(crate) async fn run_checkup_diagnostics(
     let api_key_result = if let Some(guidance) = managed_auth_guidance(provider_for_api_check) {
         DoctorCheckOutcome::Pass(guidance)
     } else if provider_requires_api_key(provider_for_api_check) {
-        let storage_mode = vt_cfg.map(|cfg| cfg.agent.credential_storage_mode).unwrap_or_default();
-        match get_api_key_with_mode(provider_for_api_check, &ApiKeySources::default(), storage_mode) {
+        let storage_mode = vt_cfg.map_or_default(|cfg| cfg.agent.credential_storage_mode);
+        match get_api_key_with_mode(provider_for_api_check, storage_mode) {
             Ok(_) => DoctorCheckOutcome::Pass(format!("API key configured for '{provider_for_api_check}'")),
             Err(err) => {
                 let detail = err.to_string();
@@ -409,7 +409,7 @@ pub(crate) async fn run_checkup_diagnostics(
     renderer.line(MessageStyle::Info, "")?;
     renderer.line(MessageStyle::Status, "═══════════════════════════════════════════════════════════════")?;
 
-    render_checkup_optimizations(renderer, vt_cfg, config)?;
+    render_checkup_optimizations(renderer, vt_cfg)?;
 
     renderer.line(MessageStyle::Info, "")?;
     renderer.line(MessageStyle::Status, "[Summary]")?;
@@ -466,11 +466,7 @@ pub(crate) async fn run_checkup_diagnostics(
 /// pre-approved read-only commands, keeping skills/MCPs and AGENTS.md lean).
 /// They are surfaced as tips rather than pass/fail checks because `/doctor`
 /// confirms with the user before making any change.
-fn render_checkup_optimizations(
-    renderer: &mut AnsiRenderer,
-    vt_cfg: Option<&VTCodeConfig>,
-    _config: &CoreAgentConfig,
-) -> Result<()> {
+fn render_checkup_optimizations(renderer: &mut AnsiRenderer, vt_cfg: Option<&VTCodeConfig>) -> Result<()> {
     renderer.line(MessageStyle::Status, "[Optimization Suggestions]")?;
 
     if let Some(cfg) = vt_cfg {
@@ -547,14 +543,7 @@ fn render_setup_repair_section(renderer: &mut AnsiRenderer, workspace: &std::pat
             renderer.line(MessageStyle::Info, &format!("    {line}"))?;
         }
     }
-    if renderer.supports_inline_ui() {
-        renderer.line(MessageStyle::Info, "Run `/doctor` (no flags) to apply these from the repairs menu.")?;
-    } else {
-        renderer.line(
-            MessageStyle::Info,
-            "Headless session: apply these from a terminal with `/doctor`, or fix manually.",
-        )?;
-    }
+    renderer.line(MessageStyle::Info, "Run `/doctor` (no flags) to apply these from the repairs menu.")?;
     Ok(())
 }
 
@@ -667,8 +656,7 @@ fn api_key_env_hint(provider: &str) -> String {
         "moonshot" => "MOONSHOT_API_KEY".to_string(),
         "minimax" => "MINIMAX_API_KEY".to_string(),
         "huggingface" => "HF_TOKEN".to_string(),
-        "ollama" => "OLLAMA_API_KEY".to_string(),
-        "ollama-cloud" => "OLLAMA_API_KEY".to_string(),
+        "ollama" | "ollama-cloud" => "OLLAMA_API_KEY".to_string(),
         "lmstudio" => "LMSTUDIO_API_KEY".to_string(),
         "llamacpp" => "LLAMACPP_API_KEY".to_string(),
         other => format!("{}_API_KEY", other.to_ascii_uppercase()),
@@ -683,7 +671,7 @@ fn detect_command_version(command: &str, args: &[&str]) -> std::result::Result<S
             if output.status.success() {
                 let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
                 let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-                let version_text = if !stdout.is_empty() { stdout } else { stderr };
+                let version_text = if stdout.is_empty() { stderr } else { stdout };
                 if version_text.is_empty() {
                     Err(format!("{} {} returned no version output", command, args.join(" ")))
                 } else {
@@ -691,10 +679,10 @@ fn detect_command_version(command: &str, args: &[&str]) -> std::result::Result<S
                 }
             } else {
                 let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-                let reason = if !stderr.is_empty() {
-                    stderr
-                } else {
+                let reason = if stderr.is_empty() {
                     output.status.to_string()
+                } else {
+                    stderr
                 };
                 Err(format!("{} {} exited with error: {}", command, args.join(" "), reason))
             }

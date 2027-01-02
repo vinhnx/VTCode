@@ -42,18 +42,3 @@ fn prompt_cache_gap_route_fallback_preserves_model_baselines() {
     cfg.providers.openai.enabled = false;
     assert_eq!(cfg.gap_threshold_secs_for_route("openai", "gpt-6-luna", None), None);
 }
-
-#[test]
-fn prompt_cache_ttl_gap_thresholds_follow_effective_route() {
-    let mut cfg = PromptCachingConfig::default();
-    for (ttl, seconds) in [(PromptCacheTtl::M30, 1_800), (PromptCacheTtl::H12, 43_200)] {
-        cfg.providers.openai.prompt_cache_ttl = Some(ttl);
-        assert_eq!(cfg.gap_threshold_secs_for_model("openai", "gpt-6-luna"), Some(seconds));
-        assert_eq!(cfg.gap_threshold_secs_for_route("custom", "opaque-model", Some(ttl)), Some(seconds));
-    }
-    assert_eq!(cfg.gap_threshold_secs_for_route("custom", "opaque-model", None), None);
-    cfg.gap_warning_threshold_secs = Some(77);
-    assert_eq!(cfg.gap_threshold_secs_for_route("custom", "opaque-model", Some(PromptCacheTtl::H12)), Some(77));
-    cfg.providers.openai.enabled = false;
-    assert_eq!(cfg.gap_threshold_secs_for_route("custom", "opaque-model", Some(PromptCacheTtl::H12)), None);
-}

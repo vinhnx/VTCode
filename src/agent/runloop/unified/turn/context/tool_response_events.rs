@@ -1,4 +1,4 @@
-use super::TurnProcessingContext;
+use super::TurnContext;
 use vtcode_core::core::agent::events::{ToolOutputPayload, tool_output_payload_from_value};
 use vtcode_core::exec::events::ToolCallStatus;
 use vtcode_core::tools::result_facts::ToolResultFacts;
@@ -9,7 +9,7 @@ struct ToolCallCompletion {
     output: ToolOutputPayload,
 }
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     /// Emit the harness item events that make a rejected/blocked tool call
     /// visible in the session log as a completed `tool_output` item carrying
     /// the rejection text.

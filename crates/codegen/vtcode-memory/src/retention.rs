@@ -1,7 +1,6 @@
 //! Retention and garbage-collection for the unified session store.
 
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::error::SessionStoreError;
 use crate::query::SessionSummary;
@@ -172,9 +171,8 @@ fn session_lock_state(session_dir: &Path) -> SessionLockState {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return SessionLockState::Inactive,
         _ => return SessionLockState::Unknown,
     }
-    let file = match std::fs::OpenOptions::new().read(true).write(true).open(&lock_path) {
-        Ok(file) => file,
-        Err(_) => return SessionLockState::Unknown,
+    let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open(&lock_path) else {
+        return SessionLockState::Unknown;
     };
     match file.try_lock().map_err(std::io::Error::from) {
         Ok(()) => SessionLockState::Inactive,
@@ -196,7 +194,7 @@ pub fn retention_pinned_session_ids(workspace: &Path) -> Vec<String> {
     };
     entries
         .flatten()
-        .filter(|entry| entry.file_type().map(|file_type| file_type.is_dir()).unwrap_or(false))
+        .filter(|entry| entry.file_type().is_ok_and(|file_type| file_type.is_dir()))
         .filter(|entry| session_retention_pinned(&entry.path()))
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect()
@@ -300,10 +298,7 @@ pub fn mark_abandoned_active_sessions(
     let mut marked = 0usize;
     for entry in entries.flatten() {
         let path = entry.path();
-        let file_type = match entry.file_type() {
-            Ok(file_type) => file_type,
-            Err(_) => continue,
-        };
+        let Ok(file_type) = entry.file_type() else { continue };
         // Same symlink-safe enumeration as `retention_candidates`: never
         // rewrite a manifest through a planted symlink.
         if !file_type.is_dir() || file_type.is_symlink() {
@@ -412,25 +407,31 @@ fn remove_session(root: &Path, dir: &Path) -> Result<(), SessionStoreError> {
     Ok(())
 }
 
-fn age_cutoff(max_age_days: u64) -> SystemTime {
-    let seconds = max_age_days.saturating_mul(24 * 3600);
-    SystemTime::now() - Duration::from_secs(seconds)
+/// Unix time in seconds before which a session is too old. It saturates, so a
+/// very large limit keeps every session.
+fn age_cutoff(max_age_days: u64) -> i64 {
+    chrono::Utc::now()
+        .timestamp()
+        .saturating_sub_unsigned(max_age_days.saturating_mul(24 * 3600))
 }
 
-fn older_than(rfc3339: &str, cutoff: SystemTime) -> bool {
-    let Ok(dt) = chrono::DateTime::parse_from_rfc3339(rfc3339) else {
-        return false;
-    };
-    let cutoff_secs = cutoff
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(i64::MAX);
-    dt.timestamp() < cutoff_secs
+fn older_than(rfc3339: &str, cutoff: i64) -> bool {
+    chrono::DateTime::parse_from_rfc3339(rfc3339).is_ok_and(|updated_at| updated_at.timestamp() < cutoff)
 }
 
 #[cfg(test)]
 mod candidate_tests {
     use super::*;
+
+    #[test]
+    fn age_limit_beyond_the_unix_epoch_keeps_every_session() {
+        for days in [36_500, u64::MAX] {
+            assert!(!older_than("2020-01-01T00:00:00Z", age_cutoff(days)), "{days} days");
+        }
+        assert!(older_than("2020-01-01T00:00:00Z", age_cutoff(1)));
+        let now = chrono::Utc::now().to_rfc3339();
+        assert!(!older_than(&now, age_cutoff(1)));
+    }
 
     #[test]
     fn stale_candidate_is_rechecked_before_removal() {

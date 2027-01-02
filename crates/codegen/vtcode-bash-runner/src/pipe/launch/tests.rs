@@ -15,7 +15,6 @@ fn prepared(
 ) -> PreparedLaunch {
     PreparedLaunch {
         program: program.into(),
-        argv0: program.into(),
         args: args.iter().map(OsString::from).collect(),
         env: env
             .iter()
@@ -71,7 +70,7 @@ async fn relative_program_uses_child_cwd_argv0_and_exact_env() {
     symlink("/bin/sh", dir.path().join("bin/vt-sh")).unwrap();
     assert!(std::env::var_os("HOME").is_some(), "HOME must exist in the parent to prove it is not inherited");
 
-    let mut launch_spec = prepared(
+    let launch_spec = prepared(
         "./bin/vt-sh",
         &[
             "-c",
@@ -81,11 +80,10 @@ async fn relative_program_uses_child_cwd_argv0_and_exact_env() {
         &[("ONLY", "kept"), ("PATH", "/usr/bin:/bin")],
         PipeStdinMode::Null,
     );
-    launch_spec.argv0 = "custom-argv0".into();
     let mut launched = launch(&launch_spec).unwrap();
     assert!(matches!(launched.child, PipeChild::Native(_)));
 
-    let expected = format!("custom-argv0|{}|kept|unset", vtcode_commons::canonicalize(dir.path()).unwrap().display());
+    let expected = format!("./bin/vt-sh|{}|kept|unset", vtcode_commons::canonicalize(dir.path()).unwrap().display());
     assert_eq!(stdout_of(&mut launched).await, expected);
 }
 

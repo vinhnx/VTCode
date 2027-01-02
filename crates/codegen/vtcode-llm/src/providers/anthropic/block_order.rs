@@ -27,7 +27,7 @@ use crate::provider::{Message, MessageContent};
 use crate::providers::anthropic_types::{AnthropicContentBlock, AnthropicStreamDelta, AnthropicStreamEvent};
 use crate::providers::common::normalize_reasoning_detail_object;
 
-pub(crate) const BLOCK_ORDER_DETAIL_TYPE: &str = "anthropic_block_order";
+const BLOCK_ORDER_DETAIL_TYPE: &str = "anthropic_block_order";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum BlockSlot {

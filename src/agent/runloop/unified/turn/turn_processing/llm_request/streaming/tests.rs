@@ -17,15 +17,8 @@ fn completed_response(content: &str) -> LLMStreamEvent {
         response: Box::new(LLMResponse {
             content: Some(content.into()),
             model: "mock-model".into(),
-            tool_calls: None,
-            usage: None,
             finish_reason: FinishReason::Stop,
-            reasoning: None,
-            reasoning_details: None,
-            organization_id: None,
-            request_id: None,
-            tool_references: vec![],
-            compaction: None,
+            ..Default::default()
         }),
     }
 }

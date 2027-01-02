@@ -105,7 +105,7 @@ mod tests {
 
         match wrapped {
             RuntimeToolExecution::Completed(ToolExecutionStatus::Success { output: observed, .. }) => {
-                assert_eq!(observed, output)
+                assert_eq!(observed, output);
             }
             other => panic!("unexpected runtime execution: {other:?}"),
         }
@@ -127,7 +127,7 @@ mod tests {
 
         match wrapped {
             RuntimeToolExecution::Completed(ToolExecutionStatus::Success { output: observed, .. }) => {
-                assert_eq!(observed, output)
+                assert_eq!(observed, output);
             }
             other => panic!("unexpected runtime execution: {other:?}"),
         }
@@ -153,7 +153,7 @@ mod tests {
                 assert_eq!(conflict.disk_content.as_deref(), Some("external\n"));
                 assert_eq!(conflict.intended_content.as_deref(), Some("agent\n"));
             }
-            other => panic!("unexpected runtime execution: {other:?}"),
+            other @ RuntimeToolExecution::Completed(_) => panic!("unexpected runtime execution: {other:?}"),
         }
     }
 }

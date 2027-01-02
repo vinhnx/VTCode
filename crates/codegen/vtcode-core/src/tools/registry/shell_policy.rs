@@ -17,7 +17,7 @@ pub struct ShellPolicyChecker {
 }
 
 impl ShellPolicyChecker {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self { cache: None, commands_config: None }
     }
 }
@@ -29,16 +29,16 @@ impl Default for ShellPolicyChecker {
 }
 
 impl ShellPolicyChecker {
-    pub fn set_commands_config(&mut self, commands_config: &crate::config::CommandsConfig) {
+    pub(crate) fn set_commands_config(&mut self, commands_config: &crate::config::CommandsConfig) {
         self.commands_config = Some(commands_config.clone());
         self.reset_cache();
     }
 
-    pub fn commands_config(&self) -> Option<&crate::config::CommandsConfig> {
+    pub(crate) fn commands_config(&self) -> Option<&crate::config::CommandsConfig> {
         self.commands_config.as_ref()
     }
 
-    pub fn check_command(
+    pub(crate) fn check_command(
         &mut self,
         command: &str,
         agent_type: &str,
@@ -125,7 +125,7 @@ impl ShellPolicyChecker {
         Ok(())
     }
 
-    pub fn reset_cache(&mut self) {
+    pub(crate) fn reset_cache(&mut self) {
         self.cache = None;
     }
 }

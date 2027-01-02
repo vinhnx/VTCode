@@ -70,8 +70,8 @@ impl ChoiceDecisionRequest {
 /// A probability for one supplied category.
 #[derive(Debug, Clone, Deserialize)]
 pub struct DecisionProbability {
-    pub value: CompactStr,
-    pub probability: f64,
+    value: CompactStr,
+    probability: f64,
 }
 
 /// A validated choice answer. Confidence is retained without a threshold.

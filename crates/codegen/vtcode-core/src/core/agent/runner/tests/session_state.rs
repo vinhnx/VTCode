@@ -25,7 +25,7 @@ fn record_turn_duration_records_once() {
 
 #[test]
 fn finalize_outcome_marks_success() {
-    let mut state = AgentSessionState::new("test".to_string(), 10, 10000);
+    let mut state = AgentSessionState::new(10, 10000);
     state.is_completed = true;
     state.stats.turns_executed = 2;
 
@@ -36,7 +36,7 @@ fn finalize_outcome_marks_success() {
 
 #[test]
 fn finalize_outcome_turn_limit() {
-    let mut state = AgentSessionState::new("test".to_string(), 6, 10000);
+    let mut state = AgentSessionState::new(6, 10000);
     state.stats.turns_executed = 6;
 
     state.finalize_outcome(6);
@@ -46,7 +46,7 @@ fn finalize_outcome_turn_limit() {
 
 #[test]
 fn into_results_computes_metrics() {
-    let mut state = AgentSessionState::new("test".to_string(), 5, 10000);
+    let mut state = AgentSessionState::new(5, 10000);
     state.turn_durations_ms = vec![100, 200, 300];
     state.turn_total_ms = 600;
     state.turn_max_ms = 300;

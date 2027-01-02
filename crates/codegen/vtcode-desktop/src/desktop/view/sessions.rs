@@ -628,57 +628,54 @@ impl DesktopView {
     /// Apply a `session/list` page, replacing the cached rows. Titles the
     /// archive has not persisted yet survive from the previous page.
     pub(super) fn apply_session_list(&mut self, result: Value, cx: &mut Context<Self>) {
-        match serde_json::from_value::<Vec<SessionSummary>>(result) {
-            Ok(mut refreshed) => {
-                let mut session_ids = HashSet::with_capacity(refreshed.len());
-                let has_invalid_session_id = refreshed.iter().any(|session| {
-                    session.session_id.trim().is_empty() || !session_ids.insert(session.session_id.as_str())
-                });
-                if has_invalid_session_id {
-                    self.session_list.session_list_failed = true;
-                    self.fail_pending_navigation();
-                    self.error = Some(rust_i18n::t!("app.service.invalid_session_list").to_string());
-                } else {
-                    self.session_list.session_list_received = true;
-                    // Keep a locally derived title when the archive has
-                    // not persisted its own preview yet.
-                    for session in &mut refreshed {
-                        if session.title.as_deref().is_none_or(str::is_empty) {
-                            session.title = self
-                                .session_list
-                                .sessions
-                                .iter()
-                                .find(|existing| existing.session_id == session.session_id)
-                                .and_then(|existing| existing.title.clone());
-                        }
-                    }
-                    // A new parked thread is not in the archive that this
-                    // service reads until its first turn is saved.
-                    let parked: Vec<SessionSummary> = std::mem::take(&mut self.session_list.sessions)
-                        .into_iter()
-                        .filter(|known| {
-                            self.is_session_parked(&known.session_id)
-                                && !refreshed.iter().any(|listed| listed.session_id == known.session_id)
-                        })
-                        .collect();
-                    let received = refreshed.len();
-                    drop(refreshed.splice(0..0, parked));
-                    self.session_list.sessions = refreshed;
-                    // An exact-limit hit below the maximum may hide older
-                    // threads. An exact multiple costs one empty refetch;
-                    // over-limit answers (older servers ignore the limit)
-                    // read as complete.
-                    self.session_list.session_list_has_older = received == self.session_list.session_list_limit
-                        && self.session_list.session_list_limit < protocol::MAX_SESSION_LIST_LIMIT;
-                    self.prune_tabs();
-                    self.continue_pending_workspace_navigation(cx);
-                }
-            }
-            Err(_) => {
+        if let Ok(mut refreshed) = serde_json::from_value::<Vec<SessionSummary>>(result) {
+            let mut session_ids = HashSet::with_capacity(refreshed.len());
+            let has_invalid_session_id = refreshed.iter().any(|session| {
+                session.session_id.trim().is_empty() || !session_ids.insert(session.session_id.as_str())
+            });
+            if has_invalid_session_id {
                 self.session_list.session_list_failed = true;
                 self.fail_pending_navigation();
                 self.error = Some(rust_i18n::t!("app.service.invalid_session_list").to_string());
+            } else {
+                self.session_list.session_list_received = true;
+                // Keep a locally derived title when the archive has
+                // not persisted its own preview yet.
+                for session in &mut refreshed {
+                    if session.title.as_deref().is_none_or(str::is_empty) {
+                        session.title = self
+                            .session_list
+                            .sessions
+                            .iter()
+                            .find(|existing| existing.session_id == session.session_id)
+                            .and_then(|existing| existing.title.clone());
+                    }
+                }
+                // A new parked thread is not in the archive that this
+                // service reads until its first turn is saved.
+                let parked: Vec<SessionSummary> = std::mem::take(&mut self.session_list.sessions)
+                    .into_iter()
+                    .filter(|known| {
+                        self.is_session_parked(&known.session_id)
+                            && !refreshed.iter().any(|listed| listed.session_id == known.session_id)
+                    })
+                    .collect();
+                let received = refreshed.len();
+                drop(refreshed.splice(0..0, parked));
+                self.session_list.sessions = refreshed;
+                // An exact-limit hit below the maximum may hide older
+                // threads. An exact multiple costs one empty refetch;
+                // over-limit answers (older servers ignore the limit)
+                // read as complete.
+                self.session_list.session_list_has_older = received == self.session_list.session_list_limit
+                    && self.session_list.session_list_limit < protocol::MAX_SESSION_LIST_LIMIT;
+                self.prune_tabs();
+                self.continue_pending_workspace_navigation(cx);
             }
+        } else {
+            self.session_list.session_list_failed = true;
+            self.fail_pending_navigation();
+            self.error = Some(rust_i18n::t!("app.service.invalid_session_list").to_string());
         }
     }
 

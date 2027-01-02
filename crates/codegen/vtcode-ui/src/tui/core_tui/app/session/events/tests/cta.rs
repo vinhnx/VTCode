@@ -5,7 +5,6 @@ use super::*;
 use crate::tui::core_tui::app::types::{
     DiffOverlayRequest, DiffPreviewMode, EventDisposition, InlineListItem, InlineListSelection, ListOverlayRequest,
 };
-use crate::tui::core_tui::runner::TuiSessionDriver;
 use crate::tui::core_tui::session::cta::CtaCommand;
 use crate::tui::core_tui::types::{GoalTrackerRow, GoalTrackerTone, LocalAgentStatus, TaskTrackerRow, TaskTrackerTone};
 use crossterm::event::MouseButton;
@@ -496,7 +495,7 @@ fn task_row_toggles_the_task_panel_and_the_panel_closes_itself() {
 fn header_agents_hint_toggles_the_drawer() {
     let mut session = build_session();
     open_drawer(&mut session);
-    session.close_local_agents_drawer(true);
+    session.close_local_agents_drawer();
     let terminal = draw(&mut session);
     let rendered = rendered_buffer_text(&terminal);
     let (row, column) = rendered
@@ -515,18 +514,13 @@ fn modal_footer_hint_cancels_the_list() {
     let mut session = build_session();
     session.show_transient(TransientRequest::List(ListOverlayRequest {
         title: "Pick".to_string(),
-        lines: Vec::new(),
         footer_hint: Some("Enter to choose, Esc to reject".to_string()),
         items: vec![InlineListItem {
             title: "Option A".to_string(),
             selection: Some(InlineListSelection::SlashCommand("a".to_string())),
             ..Default::default()
         }],
-        selected: None,
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     }));
     let terminal = draw(&mut session);
     let at = locate(&terminal, "Esc to reject");
@@ -616,7 +610,6 @@ fn clear_screen_in_help_waits_for_the_release() {
 fn show_command_approval(session: &mut Session) {
     session.show_transient(TransientRequest::List(ListOverlayRequest {
         title: "Run this command?".to_string(),
-        lines: Vec::new(),
         footer_hint: Some("Enter to select, Esc to deny".to_string()),
         items: vec![InlineListItem {
             title: "Approve once".to_string(),
@@ -624,10 +617,7 @@ fn show_command_approval(session: &mut Session) {
             ..Default::default()
         }],
         selected: Some(InlineListSelection::SlashCommand("approve".to_string())),
-        search: None,
-        hotkeys: Vec::new(),
-        status: None,
-        plan_markdown: None,
+        ..Default::default()
     }));
 }
 

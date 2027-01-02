@@ -42,13 +42,13 @@ impl fmt::Debug for PkceChallenge {
 
 impl PkceChallenge {
     /// Create a new PKCE challenge from a code verifier.
-    fn from_verifier(code_verifier: String) -> Result<Self> {
-        let code_challenge = compute_s256_challenge(&code_verifier)?;
-        Ok(Self {
+    fn from_verifier(code_verifier: String) -> PkceChallenge {
+        let code_challenge = compute_s256_challenge(&code_verifier);
+        Self {
             code_verifier,
             code_challenge,
             code_challenge_method: "S256".to_string(),
-        })
+        }
     }
 }
 
@@ -67,7 +67,7 @@ impl PkceChallenge {
 /// ```
 pub fn generate_pkce_challenge() -> Result<PkceChallenge> {
     let code_verifier = generate_code_verifier()?;
-    PkceChallenge::from_verifier(code_verifier)
+    Ok(PkceChallenge::from_verifier(code_verifier))
 }
 
 /// Generate a cryptographically random code verifier per RFC 7636 §4.1.
@@ -100,12 +100,12 @@ fn generate_code_verifier() -> Result<String> {
 /// Compute S256 code challenge from a code verifier.
 ///
 /// S256 = BASE64URL(SHA256(code_verifier))
-fn compute_s256_challenge(code_verifier: &str) -> Result<String> {
+fn compute_s256_challenge(code_verifier: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(code_verifier.as_bytes());
     let hash = hasher.finalize();
 
-    Ok(URL_SAFE_NO_PAD.encode(hash))
+    URL_SAFE_NO_PAD.encode(hash)
 }
 
 #[cfg(test)]
@@ -135,8 +135,8 @@ mod tests {
     fn test_deterministic_challenge() {
         // Same verifier should produce same challenge
         let verifier = "test_verifier_string_for_deterministic_test";
-        let challenge1 = PkceChallenge::from_verifier(verifier.to_string()).unwrap();
-        let challenge2 = PkceChallenge::from_verifier(verifier.to_string()).unwrap();
+        let challenge1 = PkceChallenge::from_verifier(verifier.to_string());
+        let challenge2 = PkceChallenge::from_verifier(verifier.to_string());
 
         assert_eq!(challenge1.code_challenge, challenge2.code_challenge);
     }

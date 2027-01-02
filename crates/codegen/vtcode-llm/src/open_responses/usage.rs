@@ -18,7 +18,7 @@ pub struct OpenUsage {
     output_tokens: u64,
 
     /// Total number of tokens used (input + output).
-    pub(crate) total_tokens: u64,
+    total_tokens: u64,
 
     /// Detailed breakdown of input token usage.
     #[serde(
@@ -102,34 +102,12 @@ impl OpenUsage {
         }
     }
 
-    /// Creates usage from VT Code's internal LLM usage type.
-    pub(crate) fn from_llm_usage(usage: &crate::provider::Usage) -> Self {
-        let mut details = InputTokensDetails::default();
-        let cached = usage.cache_read_tokens_or_fallback();
-        if cached > 0 {
-            details.cached_tokens = Some(cached as u64);
-        }
-
-        Self {
-            input_tokens: usage.prompt_tokens as u64,
-            output_tokens: usage.completion_tokens as u64,
-            total_tokens: usage.total_tokens as u64,
-            input_tokens_details: if details.cached_tokens.is_some() {
-                Some(Box::new(details))
-            } else {
-                None
-            },
-            output_tokens_details: None,
-        }
-    }
-
     /// Creates usage from VT Code's exec events usage type.
     pub(crate) fn from_exec_usage(usage: &vtcode_exec_events::Usage) -> Self {
         let input_details = if usage.cached_input_tokens > 0 {
             Some(Box::new(InputTokensDetails {
                 cached_tokens: Some(usage.cached_input_tokens),
-                audio_tokens: None,
-                text_tokens: None,
+                ..Default::default()
             }))
         } else {
             None
@@ -190,23 +168,6 @@ mod tests {
         assert_eq!(usage.output_tokens, 200);
         assert_eq!(usage.total_tokens, 1200);
         assert_eq!(usage.input_tokens_details.unwrap().cached_tokens, Some(500));
-    }
-
-    #[test]
-    fn test_from_llm_usage_falls_back_to_cached_prompt_tokens() {
-        let usage = OpenUsage::from_llm_usage(&crate::provider::Usage {
-            prompt_tokens: 1000,
-            completion_tokens: 250,
-            total_tokens: 1250,
-            cached_prompt_tokens: Some(400),
-            cache_creation_tokens: None,
-            cache_read_tokens: None,
-            iterations: None,
-        });
-
-        assert_eq!(usage.input_tokens, 1000);
-        assert_eq!(usage.output_tokens, 250);
-        assert_eq!(usage.input_tokens_details.and_then(|details| details.cached_tokens), Some(400));
     }
 
     #[test]

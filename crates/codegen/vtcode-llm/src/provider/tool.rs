@@ -22,7 +22,7 @@ pub struct ToolNamespace {
 
 /// Universal tool definition that matches OpenAI/Anthropic/Gemini specifications
 /// Based on official API documentation from Context7
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ToolDefinition {
     /// The type of tool: "function", "apply_patch" (GPT-5.1), "shell" (GPT-5.1), or "custom" (GPT-5 freeform)
     /// Also supports provider-native and hosted tool types like:
@@ -197,12 +197,6 @@ impl ToolDefinition {
         tool
     }
 
-    /// Set whether the tool should be considered strict (Anthropic structured tool use)
-    pub fn with_strict(mut self, strict: bool) -> Self {
-        self.strict = Some(strict);
-        self
-    }
-
     /// Restrict which Anthropic callers can invoke this tool programmatically.
     #[cfg(test)]
     pub(crate) fn with_allowed_callers(mut self, allowed_callers: Vec<String>) -> Self {
@@ -218,8 +212,8 @@ impl ToolDefinition {
     }
 
     /// Set whether the tool should be deferred (Anthropic tool search)
-    pub fn with_defer_loading(mut self, defer: bool) -> Self {
-        self.defer_loading = Some(defer);
+    pub fn with_defer_loading(mut self) -> Self {
+        self.defer_loading = Some(true);
         self
     }
 
@@ -235,10 +229,11 @@ impl ToolDefinition {
     /// Supports regex and bm25 search algorithms
     pub fn tool_search(algorithm: ToolSearchAlgorithm) -> Self {
         let (tool_type, name) = match algorithm {
-            ToolSearchAlgorithm::Regex => ("tool_search_tool_regex_20251119", "tool_search_tool_regex"),
             ToolSearchAlgorithm::Bm25 => ("tool_search_tool_bm25_20251119", "tool_search_tool_bm25"),
             // Unknown algorithms default to regex
-            ToolSearchAlgorithm::Unknown => ("tool_search_tool_regex_20251119", "tool_search_tool_regex"),
+            ToolSearchAlgorithm::Regex | ToolSearchAlgorithm::Unknown => {
+                ("tool_search_tool_regex_20251119", "tool_search_tool_regex")
+            }
         };
 
         let mut tool = Self::empty(tool_type);
@@ -284,7 +279,8 @@ impl ToolDefinition {
 
     /// Create a new grammar tool definition for context-free grammar constraints (GPT-5 specific)
     /// Ensures model output matches predefined syntax
-    pub fn grammar(syntax: String, definition: String) -> Self {
+    #[cfg(test)]
+    pub(crate) fn grammar(syntax: String, definition: String) -> Self {
         let mut tool = Self::empty("grammar");
         tool.grammar = Some(GrammarDefinition { syntax, definition });
         tool
@@ -349,7 +345,6 @@ impl ToolDefinition {
     /// Validate that this tool definition is properly formed
     pub fn validate(&self) -> Result<(), String> {
         match self.tool_type.as_str() {
-            "function" => self.validate_function(),
             "apply_patch" => self.validate_apply_patch(),
             "shell" => self.validate_shell(),
             "custom" => self.validate_custom(),
@@ -359,7 +354,9 @@ impl ToolDefinition {
                 self.validate_hosted_tool_config()
             }
             "tool_search" => Ok(()),
-            "tool_search_tool_regex_20251119" | "tool_search_tool_bm25_20251119" => self.validate_function(),
+            "function" | "tool_search_tool_regex_20251119" | "tool_search_tool_bm25_20251119" => {
+                self.validate_function()
+            }
             other if other.starts_with("web_search_") => self.validate_anthropic_web_search(),
             other if other.starts_with("code_execution_") => Ok(()),
             other if other.starts_with("memory_") => Ok(()),
@@ -496,6 +493,12 @@ impl ToolDefinition {
             None if required => Err(format!("{} tool missing web_search configuration", self.tool_type)),
             None => Ok(None),
         }
+    }
+
+    /// Set whether the tool should be considered strict (Anthropic structured tool use)
+    pub fn with_strict(mut self, strict: bool) -> Self {
+        self.strict = Some(strict);
+        self
     }
 }
 

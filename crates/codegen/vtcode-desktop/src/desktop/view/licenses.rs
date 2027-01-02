@@ -522,18 +522,16 @@ impl DesktopView {
                                             .label(rust_i18n::t!("app.licenses.open_in_editor").to_string())
                                             .small()
                                             .on_click(cx.listener(|view, _, window, cx| {
-                                                view.open_license_in_editor(window, cx)
+                                                view.open_license_in_editor(window, cx);
                                             })),
                                     )
                                     .child(
                                         desktop_secondary_button("close-license-viewer")
                                             .label(rust_i18n::t!("app.licenses.close").to_string())
                                             .small()
-                                            .on_click(
-                                                cx.listener(|view, _, window, cx| {
-                                                    view.close_license_viewer(window, cx)
-                                                }),
-                                            ),
+                                            .on_click(cx.listener(|view, _, window, cx| {
+                                                view.close_license_viewer(window, cx);
+                                            })),
                                     ),
                             ),
                     )

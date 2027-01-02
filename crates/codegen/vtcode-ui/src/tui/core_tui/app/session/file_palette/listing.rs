@@ -135,7 +135,7 @@ pub(super) fn rebuild_dir_listing(palette: &mut FilePalette) {
 
     let mut listing: Vec<FileEntry> = Vec::with_capacity(children.len() + 1);
     if cur != root {
-        let parent_path = cur.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| root.clone());
+        let parent_path = cur.parent().map_or_else(|| root.clone(), Path::to_path_buf);
         let relative_path = make_relative(&root, &parent_path.display().to_string());
         listing.push(FileEntry::new(parent_path.display().to_string(), "..".to_string(), relative_path, true, true));
     }

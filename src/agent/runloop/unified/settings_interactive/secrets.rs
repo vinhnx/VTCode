@@ -4,7 +4,9 @@ use vtcode_auth::AuthCredentialsStoreMode;
 use vtcode_commons::ui_protocol::{InlineStatus, InlineTone};
 use vtcode_config::VTCodeConfig;
 use vtcode_core::{config::types::AgentConfig, llm::provider::LLMProvider};
-use vtcode_ui::tui::app::{InlineListItem, InlineListSelection, WizardModalMode, WizardOverlayRequest, WizardStep};
+use vtcode_ui::tui::app::{
+    Freeform, InlineListItem, InlineListSelection, WizardModalMode, WizardOverlayRequest, WizardStep,
+};
 
 use super::{ACTION_PREFIX_OPEN, SettingsPaletteState};
 use crate::agent::runloop::ui_list;
@@ -58,7 +60,6 @@ impl PendingSecretOperation {
         WizardOverlayRequest {
             title: title.to_owned(),
             steps: vec![WizardStep {
-                multi_select: false,
                 title: label.to_owned(),
                 question,
                 items: vec![ui_list::choice(
@@ -70,13 +71,14 @@ impl PendingSecretOperation {
                         other: Some(String::new()),
                     }),
                 )],
-                completed: false,
-                answer: None,
-                allow_freeform: true,
-                freeform_label: Some(label.to_owned()),
-                freeform_placeholder: Some(placeholder.to_owned()),
-                mask_input: true,
-                freeform_default: Some(String::new()),
+
+                freeform: Some(Freeform {
+                    label: Some(label.to_owned()),
+                    placeholder: Some(placeholder.to_owned()),
+                    default: Some(String::new()),
+                    mask: true,
+                }),
+                ..WizardStep::default()
             }],
             current_step: 0,
             search: None,

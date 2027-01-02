@@ -151,8 +151,7 @@ impl RuntimeAdapter for FilesystemWorkspace {
         let spec = CommandSpec::new(executable)
             .with_args(arguments.iter().cloned())
             .with_cwd(self.root.as_ref().to_path_buf())
-            .with_env(environment)
-            .with_expiration(ExecExpiration::Timeout(CHECK_TIMEOUT));
+            .with_env(environment);
         let linux_launcher = LinuxSandboxLauncher::resolve();
         let check_policy = check_sandbox_policy(self.root.as_ref())
             .map_err(|error| WebmcpError::Adapter(format!("failed to build WebMCP check sandbox: {error}")))?;

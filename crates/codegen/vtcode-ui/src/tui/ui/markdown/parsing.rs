@@ -5,11 +5,9 @@ use super::links::{
 use super::tables::{TableBuffer, render_table};
 use super::{LIST_INDENT_WIDTH, MarkdownLine};
 use crate::tui::ui::theme::ThemeStyles;
-use crate::tui::utils::transcript::{
-    has_explicit_path_syntax, quoted_path_ranges, token_ranges, trim_transcript_token_bounds,
-};
+use crate::tui::utils::transcript::{detect_link_matches, has_explicit_path_syntax};
 use anstyle::Style;
-use pulldown_cmark::{CodeBlockKind, HeadingLevel, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Tag, TagEnd};
 use std::cmp::max;
 use vtcode_commons::parse_editor_target;
 
@@ -19,13 +17,6 @@ const COMMON_FILE_EXTENSIONS: &[&str] = &[
     "sass", "less", "xml", "ini", "cfg", "conf", "env", "lock", "txt",
 ];
 const COMMON_FILE_NAMES: &[&str] = &["Makefile", "Dockerfile"];
-
-#[derive(Clone, Debug)]
-struct FileLinkMatch {
-    start: usize,
-    end: usize,
-    target: String,
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct ListState {
@@ -120,9 +111,8 @@ impl MarkdownContext<'_> {
 
 pub(crate) fn handle_start_tag(tag: &Tag<'_>, ctx: &mut MarkdownContext<'_>) {
     match tag {
-        Tag::Paragraph => {}
-        Tag::Heading { level, .. } => {
-            let style = heading_style(*level, ctx.theme_styles, ctx.base_style);
+        Tag::Heading { .. } => {
+            let style = heading_style(ctx.theme_styles, ctx.base_style);
             ctx.style_stack.push(style);
             ctx.ensure_prefix();
         }
@@ -138,9 +128,7 @@ pub(crate) fn handle_start_tag(tag: &Tag<'_>, ctx: &mut MarkdownContext<'_>) {
             // where the current line is always already flushed.
             ctx.flush_line();
             let depth = ctx.list_stack.len();
-            let kind = start
-                .map(|v| ListKind::Ordered { next: max(1, v as usize) })
-                .unwrap_or(ListKind::Unordered);
+            let kind = start.map_or(ListKind::Unordered, |v| ListKind::Ordered { next: max(1, v as usize) });
             ctx.list_stack.push(ListState { kind, depth, continuation: String::new() });
             ctx.refresh_list_continuation_prefix();
         }
@@ -169,14 +157,13 @@ pub(crate) fn handle_start_tag(tag: &Tag<'_>, ctx: &mut MarkdownContext<'_>) {
                 ctx.refresh_list_continuation_prefix();
             }
         }
-        Tag::Emphasis => ctx.push_style(Style::italic),
+        Tag::Emphasis | Tag::Superscript | Tag::Subscript => ctx.push_style(Style::italic),
         Tag::Strong => {
             let theme_styles = ctx.theme_styles;
             let base_style = ctx.base_style;
             ctx.push_style(|style| strong_style(style, theme_styles, base_style));
         }
         Tag::Strikethrough => ctx.push_style(Style::strikethrough),
-        Tag::Superscript | Tag::Subscript => ctx.push_style(Style::italic),
         Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. } => {
             let show_destination = should_render_link_destination(dest_url);
             let label_start_segment_idx = ctx.current_line.segments.len();
@@ -194,7 +181,7 @@ pub(crate) fn handle_start_tag(tag: &Tag<'_>, ctx: &mut MarkdownContext<'_>) {
                     .split_whitespace()
                     .next()
                     .filter(|lang| !lang.is_empty())
-                    .map(|lang| lang.to_string()),
+                    .map(ToString::to_string),
                 CodeBlockKind::Indented => None,
             };
             *ctx.code_block = Some(CodeBlockState { language, buffer: String::new() });
@@ -226,7 +213,8 @@ pub(crate) fn handle_start_tag(tag: &Tag<'_>, ctx: &mut MarkdownContext<'_>) {
                 ctx.current_line.segments.clear();
             }
         }
-        Tag::FootnoteDefinition(_)
+        Tag::Paragraph
+        | Tag::FootnoteDefinition(_)
         | Tag::HtmlBlock
         | Tag::MetadataBlock(_)
         | Tag::DefinitionList
@@ -303,7 +291,13 @@ pub(crate) fn handle_end_tag(tag: TagEnd, ctx: &mut MarkdownContext<'_>) {
             }
             ctx.pop_style();
         }
-        TagEnd::CodeBlock => {}
+        TagEnd::CodeBlock
+        | TagEnd::FootnoteDefinition
+        | TagEnd::HtmlBlock
+        | TagEnd::MetadataBlock(_)
+        | TagEnd::DefinitionList
+        | TagEnd::DefinitionListTitle
+        | TagEnd::DefinitionListDefinition => {}
         TagEnd::Table => {
             if let Some(mut table) = ctx.active_table.take() {
                 if !table.current_row.is_empty() {
@@ -341,12 +335,6 @@ pub(crate) fn handle_end_tag(tag: TagEnd, ctx: &mut MarkdownContext<'_>) {
                 table.in_head = false;
             }
         }
-        TagEnd::FootnoteDefinition
-        | TagEnd::HtmlBlock
-        | TagEnd::MetadataBlock(_)
-        | TagEnd::DefinitionList
-        | TagEnd::DefinitionListTitle
-        | TagEnd::DefinitionListDefinition => {}
     }
 }
 
@@ -381,61 +369,13 @@ pub(crate) fn append_text(text: &str, ctx: &mut MarkdownContext<'_>) {
     }
 }
 
-fn detect_file_link_matches(text: &str) -> Vec<FileLinkMatch> {
-    let mut matches = Vec::new();
-
-    for quoted in quoted_path_ranges(text) {
-        if let Some(link_match) = build_file_link_match(text, quoted.start, quoted.end) {
-            matches.push(link_match);
-        }
-    }
-
-    for token in token_ranges(text) {
-        if matches
-            .iter()
-            .any(|existing| token.start < existing.end && token.end > existing.start)
-        {
-            continue;
-        }
-
-        if let Some(link_match) = build_file_link_match(text, token.start, token.end) {
-            matches.push(link_match);
-        }
-    }
-
-    matches.sort_by_key(|link_match| link_match.start);
-    matches.dedup_by(|left, right| left.start == right.start && left.end == right.end);
-
-    matches
-}
-
-fn build_file_link_match(text: &str, token_start: usize, token_end: usize) -> Option<FileLinkMatch> {
-    let token = &text[token_start..token_end];
-    let (trimmed_start, trimmed_end) = trim_transcript_token_bounds(token);
-    if trimmed_start >= trimmed_end {
-        return None;
-    }
-
-    let start = token_start + trimmed_start;
-    let end = token_start + trimmed_end;
-    let candidate = text[start..end].trim();
-    if candidate.is_empty() {
-        return None;
-    }
-
+fn file_link_target(candidate: &str) -> Option<String> {
+    let candidate = candidate.trim();
     if !may_be_file_link(candidate) {
         return None;
     }
-
     let parsed = parse_editor_target(candidate)?;
-    let stripped = parsed.path().to_string_lossy();
-    if stripped.is_empty() || !looks_like_markdown_path(&stripped) {
-        return None;
-    }
-
-    let target = parsed.canonical_string();
-
-    Some(FileLinkMatch { start, end, target })
+    looks_like_markdown_path(&parsed.path().to_string_lossy()).then(|| parsed.canonical_string())
 }
 
 /// Cheap reject for prose words, which are nearly every token.
@@ -499,7 +439,7 @@ fn append_text_segment(segment: &str, ctx: &mut MarkdownContext<'_>, style: Styl
         return;
     }
 
-    let matches = detect_file_link_matches(segment);
+    let matches = detect_link_matches(segment, file_link_target);
     if matches.is_empty() {
         ctx.current_line.push_segment_with_link(style, segment, None::<String>);
         return;
@@ -556,14 +496,14 @@ pub(crate) fn push_blank_line(lines: &mut Vec<MarkdownLine>) {
     if lines.is_empty() {
         return;
     }
-    if lines.last().is_some_and(|line| line.is_empty()) {
+    if lines.last().is_some_and(MarkdownLine::is_empty) {
         return;
     }
     lines.push(MarkdownLine::default());
 }
 
 pub(crate) fn trim_trailing_blank_lines(lines: &mut Vec<MarkdownLine>) {
-    while lines.last().is_some_and(|line| line.is_empty()) {
+    while lines.last().is_some_and(MarkdownLine::is_empty) {
         lines.pop();
     }
 }
@@ -624,7 +564,7 @@ fn ensure_prefix(
     }
 }
 
-fn heading_style(_level: HeadingLevel, theme_styles: &ThemeStyles, base_style: Style) -> Style {
+fn heading_style(theme_styles: &ThemeStyles, base_style: Style) -> Style {
     markdown_bold_accent_style(base_style.bold(), theme_styles, base_style)
 }
 

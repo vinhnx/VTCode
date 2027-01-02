@@ -17,12 +17,7 @@ async fn matching_ask_rule_prompts_user() {
     let flow = ensure_tool_permission(
         PermissionsContextBuilder::new(&registry, &mut renderer, &handle, &mut session, &ctrl_c_state, &ctrl_c_notify)
             .with_permissions_config(&permissions)
-            .with_approval_policy(AskForApproval::Reject(RejectConfig {
-                sandbox_approval: true,
-                rules: true,
-                request_permissions: true,
-                mcp_elicitations: true,
-            }))
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_FILE,
@@ -66,7 +61,7 @@ async fn matching_deny_rule_denies_without_classifier_review() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -112,7 +107,7 @@ async fn full_auto_active_agent_ask_routes_to_auto_review_without_prompt() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -156,7 +151,7 @@ async fn full_auto_reviewer_error_blocks_without_prompt_fallback() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(reject_all_approvals())
+            .with_approval_prompts(ApprovalPrompts::Refuse)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -206,7 +201,7 @@ async fn full_auto_allowlist_does_not_bypass_tool_policy_deny() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,
@@ -255,7 +250,7 @@ async fn full_auto_allowlist_does_not_bypass_explicit_deny_rule() {
                 working_history: &history,
             })
             .with_session_stats(&mut session_stats)
-            .with_approval_policy(AskForApproval::OnRequest)
+            .with_approval_prompts(ApprovalPrompts::Ask)
             .with_skip_confirmations(false)
             .build(),
         tools::UNIFIED_EXEC,

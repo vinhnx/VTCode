@@ -315,7 +315,7 @@ fn extract_turn_config_honors_request_user_input_setting_in_planning_workflow() 
     let mut cfg = VTCodeConfig::default();
     cfg.chat.ask_questions.enabled = false;
 
-    let turn_cfg = extract_turn_config(Some(&cfg), true, true);
+    let turn_cfg = extract_turn_config(Some(&cfg));
     assert!(!turn_cfg.request_user_input_enabled);
 }
 
@@ -325,23 +325,23 @@ async fn planning_steering_resets_draft_rank_only_for_user_input() {
     backing.activate_planning_for_test();
     let events_path = backing.enable_harness_emitter();
     {
-        let ctx = backing.turn_loop_context();
+        let ctx = backing.turn_context();
         ctx.plan_session.recovery.best_draft = Some("previous draft".to_owned());
         ctx.plan_session.recovery.best_draft_defects = Some(0);
     }
     let mut history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     backing.queue_synthetic_follow_up_input_for_test("synthetic continuation");
-    handle_steering_messages(&mut backing.turn_loop_context(), &mut history, &mut result)
+    handle_steering_messages(&mut backing.turn_context_with(&mut history), &mut result)
         .await
         .expect("synthetic steering");
-    assert_eq!(backing.turn_loop_context().plan_session.recovery.best_draft_defects, Some(0));
+    assert_eq!(backing.turn_context().plan_session.recovery.best_draft_defects, Some(0));
 
     backing.queue_follow_up_input_for_test("Plan a different task");
-    handle_steering_messages(&mut backing.turn_loop_context(), &mut history, &mut result)
+    handle_steering_messages(&mut backing.turn_context_with(&mut history), &mut result)
         .await
         .expect("user steering");
-    let recovery = &backing.turn_loop_context().plan_session.recovery;
+    let recovery = &backing.turn_context().plan_session.recovery;
     assert!(recovery.best_draft_defects.is_none());
     assert_eq!(recovery.best_draft.as_deref(), Some("previous draft"));
     let events = tokio::fs::read_to_string(events_path).await.expect("steering checkpoint");
@@ -364,10 +364,8 @@ async fn steering_follow_up_inputs_apply_mid_turn_in_order() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let handled = {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
-            .await
-            .expect("handle steering")
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result).await.expect("handle steering")
     };
 
     assert!(!handled);
@@ -416,7 +414,7 @@ async fn mid_block_admission_defers_pause_and_applies_follow_up_at_boundary() {
     sender.send(SteeringMessage::Resume).expect("queue resume");
 
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         ctx.runtime_steering.pump_steering_while_blocked().await;
     }
     assert!(matches!(receipt.await.expect("receipt"), SteerOutcome::Accepted { .. }));
@@ -425,8 +423,8 @@ async fn mid_block_admission_defers_pause_and_applies_follow_up_at_boundary() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let interrupted = {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result)
             .await
             .expect("handle deferred steering")
     };
@@ -447,15 +445,15 @@ async fn mid_block_stop_is_replayed_at_boundary() {
     backing.set_steering_receiver(receiver);
     sender.send(SteeringMessage::SteerStop).expect("queue stop");
     {
-        let ctx = backing.turn_processing_context();
+        let ctx = backing.turn_context();
         ctx.runtime_steering.pump_steering_while_blocked().await;
     }
 
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let interrupted = {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result)
             .await
             .expect("handle deferred stop")
     };
@@ -480,10 +478,8 @@ async fn mid_turn_goal_activation_is_revalidated_after_control_commands() {
         let mut working_history = Vec::new();
         let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
         {
-            let mut ctx = backing.turn_loop_context();
-            handle_steering_messages(&mut ctx, &mut working_history, &mut result)
-                .await
-                .expect("handle steering");
+            let mut ctx = backing.turn_context_with(&mut working_history);
+            handle_steering_messages(&mut ctx, &mut result).await.expect("handle steering");
         }
 
         let steered: Vec<_> = working_history
@@ -512,7 +508,7 @@ async fn final_goal_validation_waits_for_contention_before_closing_admission() {
     let tracker = backing.goal_tracker().clone().lock_owned().await;
 
     let admitted = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let (admitted, ()) = tokio::join!(ctx.finalize_steering_before_completion(), async {
             tokio::task::yield_now().await;
             drop(tracker);
@@ -536,10 +532,8 @@ async fn mid_turn_current_goal_activation_is_delivered() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
-            .await
-            .expect("handle steering");
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result).await.expect("handle steering");
     }
     assert!(working_history.iter().any(|message| message.content.as_text() == prompt));
 }
@@ -558,8 +552,8 @@ async fn mid_turn_follow_up_provenance_comes_from_the_queued_intent() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result)
             .await
             .expect("handle queued follow-ups");
     }
@@ -585,10 +579,8 @@ async fn leftover_steering_intent_applies_without_channel_messages() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let handled = {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
-            .await
-            .expect("handle steering")
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result).await.expect("handle steering")
     };
 
     assert!(!handled);
@@ -606,7 +598,7 @@ async fn later_pause_in_the_same_batch_keeps_steering_paused() {
     let mut backing = TestTurnProcessingBacking::new().await;
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     backing.set_steering_receiver(receiver);
-    let ctx = backing.turn_loop_context();
+    let ctx = backing.turn_context();
     let mut receiver = ctx.runtime_steering.take_receiver().expect("steering receiver");
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let mut accepted = Vec::new();
@@ -646,8 +638,8 @@ async fn paused_steering_accepts_follow_up_before_resume() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let handled = {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result)
             .await
             .expect("handle paused steering")
     };
@@ -674,10 +666,8 @@ async fn mid_turn_steer_receipt_is_accepted_and_reaches_model_history() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let handled = {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
-            .await
-            .expect("handle steering")
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result).await.expect("handle steering")
     };
 
     assert!(!handled);
@@ -706,7 +696,7 @@ async fn applied_mid_turn_steer_retires_its_pending_row() {
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     let (mut steer, receipt) = FollowUpSteer::channel("change of plan".to_string());
     let seq = {
-        let ctx = backing.turn_loop_context();
+        let ctx = backing.turn_context();
         ctx.ctrl_c_state
             .register_pending_steer(receipt, "change of plan".to_string().into())
     };
@@ -716,15 +706,13 @@ async fn applied_mid_turn_steer_retires_its_pending_row() {
 
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut working_history);
     assert_eq!(
         ctx.ctrl_c_state.pending_steer_snapshots().len(),
         1,
         "the steer row stays visible until the boundary applies it"
     );
-    let handled = handle_steering_messages(&mut ctx, &mut working_history, &mut result)
-        .await
-        .expect("handle steering");
+    let handled = handle_steering_messages(&mut ctx, &mut result).await.expect("handle steering");
     assert!(!handled);
     assert!(
         ctx.ctrl_c_state.pending_steer_snapshots().is_empty(),
@@ -758,11 +746,9 @@ async fn applied_steer_is_recorded_as_a_steer_interjection() {
 
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
-    let mut ctx = backing.turn_loop_context();
+    let mut ctx = backing.turn_context_with(&mut working_history);
     let emitter = ctx.harness_emitter.cloned().expect("emitter");
-    handle_steering_messages(&mut ctx, &mut working_history, &mut result)
-        .await
-        .expect("handle steering");
+    handle_steering_messages(&mut ctx, &mut result).await.expect("handle steering");
     assert!(ctx.runtime_steering.take_receiver().is_some(), "later steers still need the channel");
     emitter.finish().await.expect("flush events");
 
@@ -789,10 +775,8 @@ async fn steering_stop_rejects_queued_receipts_with_cancellation_precedence() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let handled = {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
-            .await
-            .expect("handle steering")
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result).await.expect("handle steering")
     };
 
     assert!(handled, "a stop signal interrupts the turn");
@@ -818,8 +802,8 @@ async fn paused_steering_keeps_follow_up_after_resume_in_same_batch() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let handled = {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result)
             .await
             .expect("handle paused steering batch")
     };
@@ -847,8 +831,8 @@ async fn steering_stop_beats_queued_follow_up() {
     let mut working_history = Vec::new();
     let mut result = TurnLoopResult::Completed { plan_approved_execution_pending: false };
     let handled = {
-        let mut ctx = backing.turn_loop_context();
-        handle_steering_messages(&mut ctx, &mut working_history, &mut result)
+        let mut ctx = backing.turn_context_with(&mut working_history);
+        handle_steering_messages(&mut ctx, &mut result)
             .await
             .expect("handle stop steering")
     };

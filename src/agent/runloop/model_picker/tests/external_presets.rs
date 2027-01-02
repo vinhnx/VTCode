@@ -74,12 +74,10 @@ fn step_one_inline_lists_external_presets_after_native_models() {
             external_presets: &external_presets,
             provider_order,
         },
-        ReasoningEffortLevel::Medium,
         None,
         "openai",
         "gpt-5.6-sol",
-    )
-    .expect("step one renders");
+    );
 
     let mut items = None;
     let mut seen = Vec::new();

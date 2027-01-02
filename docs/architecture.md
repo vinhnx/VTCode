@@ -8,11 +8,9 @@ as MCP, skills, plugin manifests, and `[[custom_providers]]` so third-party inte
 impls in the core workspace. This is deliberate: Rust coherence and orphan-rule constraints make public trait APIs a
 poor default extension boundary for an ecosystem-style project.
 
-For internal composition, prefer explicit provider selection over "clever" trait resolution when a boundary starts
-depending on many overlapping impls, associated types, or context-specific behavior. In practice, VT Code treats
-`HasComponent<Name>::Provider` as an elaborated dictionary: the context chooses the provider once, and blanket consumer
-traits delegate through that explicit selection. See `crates/codegen/vtcode-core/src/components.rs` and
-`crates/codegen/vtcode-core/src/llm/cgp.rs`.
+For internal composition, prefer explicit selection over trait resolution. Built-in providers are one constant table in
+`crates/codegen/vtcode-core/src/llm/factory/mod.rs`, and tool dispatch is the `ToolHandler` enum in
+`crates/codegen/vtcode-core/src/tools/registry/registration.rs`.
 
 ## Model + Harness
 

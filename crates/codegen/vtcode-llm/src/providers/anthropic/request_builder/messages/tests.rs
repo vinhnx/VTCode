@@ -326,7 +326,6 @@ fn build_messages_rejects_misplaced_signed_compaction_block() {
 fn content_blocks_from_message_content_maps_file_id_to_container_upload() {
     let blocks = content_blocks_from_message_content(
         &MessageContent::Parts(vec![ContentPart::file_from_id("file_abc123".to_string())]),
-        None,
         true,
     );
 
@@ -340,7 +339,6 @@ fn content_blocks_from_message_content_maps_file_id_to_container_upload() {
 fn content_blocks_from_message_content_keeps_file_id_as_fallback_without_code_execution() {
     let blocks = content_blocks_from_message_content(
         &MessageContent::Parts(vec![ContentPart::file_from_id("file_abc123".to_string())]),
-        None,
         false,
     );
 

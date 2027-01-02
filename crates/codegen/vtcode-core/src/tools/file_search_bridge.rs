@@ -13,29 +13,9 @@ use std::num::NonZero;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use vtcode_indexer::file_search::{
-    FileMatch, FileSearchResults, MatchType, file_name_from_path, run as file_search_run, run_bounded_no_follow,
-};
+use vtcode_indexer::file_search::{MatchType, run_bounded_no_follow};
 
 pub use vtcode_indexer::file_search::MatchType as FileMatchType;
-
-/// Maximum number of paths returned by the file-search bridge.
-///
-/// The bridge is used by request-facing integrations, so keeping the limit
-/// bounded also bounds the per-worker fuzzy-search heaps and owned path text.
-pub const MAX_FILE_SEARCH_RESULTS: usize = 1_000;
-
-/// Normalize an externally supplied result limit before it reaches the
-/// parallel indexer.
-pub const fn effective_max_results(requested: usize) -> usize {
-    if requested == 0 {
-        1
-    } else if requested > MAX_FILE_SEARCH_RESULTS {
-        MAX_FILE_SEARCH_RESULTS
-    } else {
-        requested
-    }
-}
 
 /// Configuration for file search operations
 #[derive(Debug, Clone)]
@@ -48,8 +28,7 @@ pub struct FileSearchConfig {
     pub exclude_patterns: Vec<String>,
     /// Maximum number of results
     pub max_results: usize,
-    /// Number of worker threads
-    pub num_threads: usize,
+
     /// Whether to respect .gitignore files
     pub respect_gitignore: bool,
     /// Whether to compute character indices for highlighting
@@ -64,63 +43,10 @@ impl FileSearchConfig {
             search_dir,
             exclude_patterns: vec![],
             max_results: 100,
-            num_threads: num_cpus::get(),
             respect_gitignore: true,
             compute_indices: false,
         }
     }
-
-    /// Add an exclusion pattern
-    pub fn exclude(mut self, pattern: impl Into<String>) -> Self {
-        self.exclude_patterns.push(pattern.into());
-        self
-    }
-
-    /// Set maximum number of results
-    pub fn with_limit(mut self, limit: usize) -> Self {
-        self.max_results = effective_max_results(limit);
-        self
-    }
-
-    /// Set number of threads
-    pub fn with_threads(mut self, threads: usize) -> Self {
-        self.num_threads = threads.max(1);
-        self
-    }
-
-    /// Enable/disable .gitignore support
-    pub fn respect_gitignore(mut self, respect: bool) -> Self {
-        self.respect_gitignore = respect;
-        self
-    }
-}
-
-/// Search for files matching a pattern
-///
-/// # Arguments
-///
-/// * `config` - File search configuration
-/// * `cancel_flag` - Optional cancellation flag for early termination
-///
-/// # Returns
-///
-/// FileSearchResults containing matched files
-pub fn search_files(config: FileSearchConfig, cancel_flag: Option<Arc<AtomicBool>>) -> Result<FileSearchResults> {
-    let cancel = cancel_flag.unwrap_or_else(|| Arc::new(AtomicBool::new(false)));
-
-    let limit = NonZero::new(effective_max_results(config.max_results)).unwrap_or(NonZero::<usize>::MIN);
-    let threads = NonZero::new(config.num_threads).unwrap_or(NonZero::<usize>::MIN);
-
-    file_search_run(vtcode_indexer::file_search::FileSearchConfig {
-        pattern_text: config.pattern,
-        limit,
-        search_directory: config.search_dir,
-        exclude: config.exclude_patterns,
-        threads,
-        cancel_flag: cancel,
-        compute_indices: config.compute_indices,
-        respect_gitignore: config.respect_gitignore,
-    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,38 +82,6 @@ pub(crate) fn search_paths_bounded_no_follow(
         .collect();
 
     Ok(BoundedPathSearch { paths, truncated })
-}
-
-/// Get filename from a file match
-///
-/// Convenience wrapper around `file_name_from_path`
-pub fn match_filename(file_match: &FileMatch) -> String {
-    file_name_from_path(&file_match.path)
-}
-
-/// Keep only file matches, dropping directory entries.
-pub fn file_matches_only(matches: Vec<FileMatch>) -> Vec<FileMatch> {
-    matches
-        .into_iter()
-        .filter(|m| matches!(m.match_type, MatchType::File))
-        .collect()
-}
-
-/// Filter file matches by file extension
-///
-/// # Arguments
-///
-/// * `matches` - Vector of file matches
-/// * `extensions` - File extensions to keep (e.g., ["rs", "toml"])
-pub fn filter_by_extension(matches: Vec<FileMatch>, extensions: &[&str]) -> Vec<FileMatch> {
-    matches
-        .into_iter()
-        .filter(|m| {
-            extensions
-                .iter()
-                .any(|ext| m.path.ends_with(&format!(".{ext}")) || m.path.ends_with(ext))
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -240,85 +134,5 @@ mod tests {
 
         assert_eq!(outcome.paths.len(), 1);
         assert!(outcome.paths[0].ends_with("TargetWidget.rs"));
-    }
-
-    #[test]
-    fn test_file_search_config_builder() {
-        let config = FileSearchConfig::new("test".to_string(), PathBuf::from("."))
-            .exclude("target/**")
-            .with_limit(50)
-            .with_threads(4);
-
-        assert_eq!(config.pattern, "test");
-        assert_eq!(config.max_results, 50);
-        assert_eq!(config.num_threads, 4);
-        assert_eq!(config.exclude_patterns.len(), 1);
-    }
-
-    #[test]
-    fn test_match_filename() {
-        let file_match = FileMatch {
-            score: 100,
-            path: "src/utils/helper.rs".to_string(),
-            match_type: MatchType::File,
-            indices: None,
-        };
-
-        assert_eq!(match_filename(&file_match), "helper.rs");
-    }
-
-    #[test]
-    fn test_filter_by_extension() {
-        let matches = vec![
-            FileMatch {
-                score: 100,
-                path: "src/main.rs".to_string(),
-                match_type: MatchType::File,
-                indices: None,
-            },
-            FileMatch {
-                score: 90,
-                path: "src/config.toml".to_string(),
-                match_type: MatchType::File,
-                indices: None,
-            },
-            FileMatch {
-                score: 80,
-                path: "src/data.json".to_string(),
-                match_type: MatchType::File,
-                indices: None,
-            },
-        ];
-
-        let filtered = filter_by_extension(matches, &["rs", "toml"]);
-        assert_eq!(filtered.len(), 2);
-        assert!(
-            filtered
-                .iter()
-                .all(|m| { m.path.ends_with(".rs") || m.path.ends_with(".toml") })
-        );
-    }
-
-    #[test]
-    fn test_file_matches_only_filters_directories() {
-        let matches = vec![
-            FileMatch {
-                score: 100,
-                path: "src".to_string(),
-                match_type: MatchType::Directory,
-                indices: None,
-            },
-            FileMatch {
-                score: 90,
-                path: "src/main.rs".to_string(),
-                match_type: MatchType::File,
-                indices: None,
-            },
-        ];
-
-        let filtered = file_matches_only(matches);
-
-        assert_eq!(filtered.len(), 1);
-        assert!(matches!(filtered[0].match_type, MatchType::File));
     }
 }

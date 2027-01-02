@@ -19,7 +19,7 @@ pub(super) struct ContinuationComputation {
     pub(super) directive: &'static str,
 }
 
-impl TurnProcessingContext<'_> {
+impl TurnContext<'_> {
     /// Compute whether this text response continues the turn, applying the
     /// tracker override and the navigation/relaxed-counter side effects.
     pub(super) async fn compute_text_continuation(
@@ -38,7 +38,9 @@ impl TurnProcessingContext<'_> {
             && !self.harness_state.turn_refused()
             && self.session_stats.preflight_recovery.is_clear()
             && crate::agent::runloop::unified::stop_requests::stop_outcome(self.ctrl_c_state).is_none()
-            && crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_auto_continue_enabled(self.vt_cfg);
+            && crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_auto_continue_enabled(
+                self.vt_cfg.as_ref(),
+            );
         let continuation_decision = if prepared.tool_free_recovery_pass && !navigation_resume_allowed {
             // Non-navigation recovery remains terminal. Only typed navigation
             // synthesis can spend the request's single execution allowance.
@@ -111,8 +113,9 @@ impl TurnProcessingContext<'_> {
             && prepared.proposed_plan.is_none()
             && !self.is_planning_active()
             && tracker_adoption_allowed
-            && crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_auto_continue_enabled(self.vt_cfg)
-        {
+            && crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_auto_continue_enabled(
+                self.vt_cfg.as_ref(),
+            ) {
             crate::agent::runloop::unified::turn::tool_outcomes::helpers::probe_tracker_incomplete(self.tool_registry)
                 .await
         } else {
@@ -125,7 +128,9 @@ impl TurnProcessingContext<'_> {
             && prepared.proposed_plan.is_none()
             && !self.is_planning_active()
             && tracker_adoption_allowed
-            && crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_auto_continue_enabled(self.vt_cfg)
+            && crate::agent::runloop::unified::turn::tool_outcomes::helpers::tracker_auto_continue_enabled(
+                self.vt_cfg.as_ref(),
+            )
             && tracker_incomplete
         {
             apply_tracker_continuation_override(

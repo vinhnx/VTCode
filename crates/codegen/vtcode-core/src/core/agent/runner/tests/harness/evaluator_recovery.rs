@@ -54,7 +54,6 @@ async fn evaluator_length_recovery_retries_only_the_tool_free_response_once() {
 /// What a reasoning model returns when thinking uses the whole output limit.
 fn reasoning_only_cut_off() -> LLMResponse {
     LLMResponse {
-        content: None,
         reasoning: Some("Weighing the contract again".into()),
         finish_reason: FinishReason::Length,
         ..Default::default()

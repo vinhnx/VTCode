@@ -1,6 +1,17 @@
 use super::*;
 
-impl TurnProcessingContext<'_> {
+/// Who decides on a ready plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlanApprovalRoute {
+    /// Ask the user now.
+    Ask,
+    /// Leave the plan for the user's next message.
+    Hold,
+    /// The policy approves it.
+    Automatic,
+}
+
+impl TurnContext<'_> {
     /// Persist and route a completed plan through the approval handoff.
     /// Every branch returns a terminal outcome for the enclosing turn.
     pub(crate) async fn handle_plan_approval_handoff(
@@ -117,39 +128,30 @@ impl TurnProcessingContext<'_> {
         let explicit_approval_required = planning_active
             && (self.plan_session.recovery.research_closed || self.plan_session.requires_explicit_plan_approval());
         let require_confirmation =
-            explicit_approval_required || self.vt_cfg.map(|cfg| cfg.agent.require_plan_confirmation).unwrap_or(true);
-        let supports_inline = self.renderer.supports_inline_ui();
-        tracing::info!(
-            target: "vtcode.planning_workflow",
-            plan_ready = true,
-            require_confirmation,
-            supports_inline_ui = supports_inline,
-            "plan approval overlay condition check"
-        );
+            explicit_approval_required || self.vt_cfg.as_ref().is_none_or(|cfg| cfg.agent.require_plan_confirmation);
+        let ask_user =
+            require_confirmation && (explicit_approval_required || !(self.skip_confirmations || self.full_auto));
         let approval_route = if approved_execution_revision && self.plan_session.allow_automatic_plan_revision() {
             PlanApprovalRoute::Automatic
         } else {
             self.plan_session.reset_automatic_plan_revisions();
-            let route = plan_approval_route(
-                require_confirmation,
-                supports_inline,
-                self.skip_confirmations && !explicit_approval_required,
-                self.full_auto && !explicit_approval_required,
-            );
-            // Too many revisions in a row: no policy may approve this one, or
-            // an unattended run would plan forever instead of implementing.
-            if approved_execution_revision && route == PlanApprovalRoute::Automatic {
-                PlanApprovalRoute::Headless
+            if ask_user {
+                PlanApprovalRoute::Ask
+            } else if approved_execution_revision {
+                // Too many revisions in a row: no policy may approve this one, or
+                // an unattended run would plan forever instead of implementing.
+                PlanApprovalRoute::Hold
             } else {
-                route
+                PlanApprovalRoute::Automatic
             }
         };
         tracing::info!(
             target: "vtcode.planning_workflow",
+            require_confirmation,
             ?approval_route,
             "plan approval route selected"
         );
-        if approval_route == PlanApprovalRoute::Inline {
+        if approval_route == PlanApprovalRoute::Ask {
             use crate::agent::runloop::unified::planning_workflow::{
                 PlanApprovalRequestContext, PlanApprovalTelemetryContext, execute_plan_approval,
             };
@@ -161,7 +163,7 @@ impl TurnProcessingContext<'_> {
             }
             // Resolve owned copies before the mutable `tool_registry`
             // borrow for the approval call begins.
-            let approval_editor = self.vt_cfg.map(|cfg| cfg.tools.editor.clone()).unwrap_or_default();
+            let approval_editor = self.vt_cfg.as_ref().map_or_default(|cfg| cfg.tools.editor.clone());
             let approval_workspace_root = self.tool_registry.workspace_root().clone();
             let outcome = execute_plan_approval(
                 self.tool_registry,
@@ -176,7 +178,7 @@ impl TurnProcessingContext<'_> {
                     full_auto: self.full_auto && !explicit_approval_required,
                     context_usage_percent: self.context_manager.context_usage_percent(
                         vtcode_core::compaction::effective_context_budget(
-                            self.vt_cfg,
+                            self.vt_cfg.as_ref(),
                             &**self.provider_client,
                             &resolve_effective_request_model(&self.config.model, self.active_primary_agent.active()),
                         ),
@@ -230,7 +232,7 @@ impl TurnProcessingContext<'_> {
         for warning in display_warnings {
             self.renderer.line(MessageStyle::Warning, &warning)?;
         }
-        if approval_route == PlanApprovalRoute::Headless {
+        if approval_route == PlanApprovalRoute::Hold {
             self.session_stats.set_plan_left_for_user(true);
             self.handle_assistant_response(
                 PLAN_APPROVAL_WAITING_NOTICE.to_string(),

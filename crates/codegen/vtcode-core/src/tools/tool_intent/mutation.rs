@@ -88,9 +88,7 @@ pub fn is_docs_only_write(name: &str, args: &serde_json::Value) -> bool {
         return false;
     }
     if name == tool_names::UNIFIED_FILE
-        && file_operation_action(args)
-            .map(|action| action.eq_ignore_ascii_case("read"))
-            .unwrap_or(false)
+        && file_operation_action(args).is_some_and(|action| action.eq_ignore_ascii_case("read"))
     {
         return false;
     }

@@ -1,6 +1,7 @@
 use super::AgentRunner;
 use crate::config::constants::tools;
 use crate::core::agent::harness_kernel::PreparedToolCall;
+use crate::core::agent::harness_kernel::tool_enabled_for_mode;
 use crate::core::agent::session::AgentSessionState;
 use crate::permissions::{
     PermissionRequest, ResolvedPermissionDecision, build_advertised_permission_requests, build_permission_request,
@@ -158,10 +159,7 @@ impl AgentRunner {
     /// (see `build_exposed_tool_snapshot`): advertisement only, never
     /// execution admission, which must keep honoring the allowlist.
     pub(super) async fn tool_exposed_inner(&self, tool_name: &str, honor_full_auto_deny: bool) -> bool {
-        if !self
-            .features()
-            .allows_tool_name(tool_name, self.tool_registry.is_planning_active(), false)
-        {
+        if !tool_enabled_for_mode(tool_name, self.tool_registry.is_planning_active(), false) {
             return false;
         }
 
@@ -270,7 +268,7 @@ impl AgentRunner {
         }
 
         let mut policy = ExecutionPolicySnapshot::default()
-            .with_prevalidated(prepared.already_preflighted)
+            .with_prevalidated(true)
             .with_max_retries(self.config().agent.harness.max_tool_retries as usize);
         policy.retry_jitter = 0.15;
 
@@ -347,6 +345,7 @@ impl AgentRunner {
         }
     }
 
+    #[cfg(test)]
     /// Internal tool execution, skipping validation.
     /// Use when `is_valid_tool` has already been called by the caller.
     #[cfg_attr(
@@ -362,7 +361,7 @@ impl AgentRunner {
         args: &Value,
     ) -> std::result::Result<Value, Box<ToolExecutionError>> {
         let prepared = self.tool_registry.admit_public_tool_call(tool_name, args).map_err(|error| {
-            ToolExecutionError::from_anyhow(tool_name, &error, 0, false, false, Some("agent_runner"))
+            ToolExecutionError::from_anyhow(tool_name, &error, 0, false, Some("agent_runner"))
                 .with_tool_call_context(tool_name, args)
         })?;
         self.execute_prepared_tool_internal(&prepared).await.result.map_err(Box::new)

@@ -8,34 +8,26 @@ use vtcode_core::exec::events::VersionedThreadEvent;
 use vtcode_core::utils::file_utils::write_file_with_context_sync;
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
 
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use crate::agent::runloop::slash_commands::{LogFormat, LogScope};
 
 const MAX_EVENTS_IN_MODAL: usize = 2000;
 const MAX_FIELD_DISPLAY_LEN: usize = 200;
 
 pub(crate) async fn handle_show_log_viewer(
-    ctx: SlashCommandContext<'_>,
+    s: &mut Session<'_>,
     format: LogFormat,
     scope: LogScope,
     save: bool,
 ) -> Result<SlashCommandControl> {
-    if !ctx.renderer.supports_inline_ui() {
-        ctx.renderer.line(
-            MessageStyle::Error,
-            "Log viewer requires inline UI mode. Run vtcode in a terminal to browse logs.",
-        )?;
-        return Ok(SlashCommandControl::Continue);
-    }
-
     let entries = match scope {
-        LogScope::Thread => read_from_memory(ctx.thread_handle)?,
+        LogScope::Thread => read_from_memory(&s.thread_handle),
         LogScope::All => {
             // The memory read is non-blocking; the disk scan does
             // `std::fs::read_dir` + per-file reads, so run it off the async
             // executor. See `# Blocking` docs in `src/agent/runloop/git.rs`.
-            let mut all_entries = read_from_memory(ctx.thread_handle)?;
-            let workspace = ctx.config.workspace.clone();
+            let mut all_entries = read_from_memory(&s.thread_handle);
+            let workspace = s.config.workspace.clone();
             let disk_entries = tokio::task::spawn_blocking(move || collect_disk_entries(&workspace))
                 .await
                 .context("log disk scan task panicked")?;
@@ -51,7 +43,7 @@ pub(crate) async fn handle_show_log_viewer(
     };
 
     if entries.is_empty() {
-        ctx.renderer.line(MessageStyle::Info, "No events recorded yet.")?;
+        s.renderer.line(MessageStyle::Info, "No events recorded yet.")?;
         return Ok(SlashCommandControl::Continue);
     }
 
@@ -61,8 +53,8 @@ pub(crate) async fn handle_show_log_viewer(
     };
 
     if save {
-        let path = save_log_file(&ctx.config.workspace, &formatted, format)?;
-        ctx.renderer
+        let path = save_log_file(&s.config.workspace, &formatted, format)?;
+        s.renderer
             .line(MessageStyle::Info, &format!("Session log saved to: {}", path.display()))?;
         return Ok(SlashCommandControl::Continue);
     }
@@ -96,7 +88,7 @@ pub(crate) async fn handle_show_log_viewer(
         }
     };
 
-    ctx.handle
+    s.handle
         .show_modal(format!("Session Log — {} events", entries.len()), vec![display_lines], None);
 
     Ok(SlashCommandControl::Continue)
@@ -108,14 +100,14 @@ struct LogEntry {
     detail: String,
 }
 
-fn read_from_memory(thread_handle: &vtcode_core::core::threads::ThreadRuntimeHandle) -> Result<Vec<LogEntry>> {
+fn read_from_memory(thread_handle: &vtcode_core::core::threads::ThreadRuntimeHandle) -> Vec<LogEntry> {
     let records: Vec<ThreadEventRecord> = thread_handle.replay_recent();
     let mut entries = Vec::with_capacity(records.len());
     for record in records {
         let (event_type, detail) = describe_event(&record.event);
         entries.push(LogEntry { seq: record.sequence as usize, event_type, detail });
     }
-    Ok(entries)
+    entries
 }
 
 /// Scan on-disk session event logs for entries. Silently skips missing or
@@ -131,7 +123,7 @@ fn collect_disk_entries(workspace: &std::path::Path) -> Vec<LogEntry> {
     let Ok(read_dir) = std::fs::read_dir(&sessions_root) else {
         return entries;
     };
-    for entry in read_dir.filter_map(|entry| entry.ok()) {
+    for entry in read_dir.filter_map(|item| item.ok()) {
         let path = entry.path().join("events.jsonl");
         if !path.exists() {
             continue;
@@ -203,8 +195,7 @@ fn describe_event(event: &vtcode_core::exec::events::ThreadEvent) -> (&'static s
                 e.trigger, e.plan_preserved, e.previous_context_usage_percent, e.tool_budget_reset
             ),
         ),
-        Event::TurnStarted(_) => (event.wire_name(), String::new()),
-        Event::TurnCompleted(_) => (event.wire_name(), String::new()),
+        Event::TurnStarted(_) | Event::TurnCompleted(_) | Event::Unknown => (event.wire_name(), String::new()),
         Event::TurnFailed(e) => (event.wire_name(), truncate(&e.message, MAX_FIELD_DISPLAY_LEN).to_string()),
         Event::TurnBlocked(e) => (
             event.wire_name(),
@@ -263,7 +254,6 @@ fn describe_event(event: &vtcode_core::exec::events::ThreadEvent) -> (&'static s
                 None => "cleared".to_string(),
             },
         ),
-        Event::Unknown => (event.wire_name(), String::new()),
     }
 }
 
@@ -315,7 +305,7 @@ fn truncate(s: &str, max: usize) -> &str {
     if len <= max {
         s
     } else {
-        s.split_at(s.char_indices().nth(max).map(|(i, _)| i).unwrap_or(s.len())).0
+        s.split_at(s.char_indices().nth(max).map_or(s.len(), |(i, _)| i)).0
     }
 }
 

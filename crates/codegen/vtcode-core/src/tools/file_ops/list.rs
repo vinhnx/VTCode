@@ -1,8 +1,6 @@
 use super::FileOpsTool;
 use super::path_policy::PathSuggestionKind;
-use crate::config::constants::tools;
 use crate::tools::builder::ToolResponseBuilder;
-use crate::tools::traits::FileTool;
 use crate::tools::types::ListInput;
 use crate::types::CompactStr;
 use anyhow::{Context, Result, anyhow};
@@ -70,7 +68,7 @@ pub(super) struct ListNameMatcher<'a> {
 }
 
 impl<'a> ListNameMatcher<'a> {
-    pub(super) fn new(input: &'a ListInput) -> Self {
+    fn new(input: &'a ListInput) -> Self {
         let pattern = input.name_pattern.as_deref().unwrap_or("*");
         let case_sensitive = input.case_sensitive.unwrap_or(true);
         let lowered_pattern = if !case_sensitive && pattern != "*" {
@@ -114,7 +112,7 @@ pub(super) fn list_entry_matches(
 }
 
 impl FileOpsTool {
-    pub(super) async fn normalize_list_path(&self, input: &ListInput) -> Result<std::path::PathBuf> {
+    async fn normalize_list_path(&self, input: &ListInput) -> Result<std::path::PathBuf> {
         self.normalize_and_validate_candidate(Path::new(&input.path), &input.path).await
     }
 
@@ -175,7 +173,7 @@ impl FileOpsTool {
         let base = self.normalize_list_path(input).await?;
         let list_glob = compile_list_glob(input)?;
 
-        if self.should_exclude(&base).await {
+        if self.should_exclude(&base) {
             return Err(anyhow!("Path '{}' is excluded by .vtcodegitignore", input.path));
         }
 
@@ -196,7 +194,7 @@ impl FileOpsTool {
             .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|elapsed| self.directory_cache_key(input, elapsed.as_nanos()));
         if let Some(cache_key) = &cache_key
-            && let Some(cached_result) = FILE_CACHE.get_directory(cache_key).await
+            && let Some(cached_result) = FILE_CACHE.get_directory(cache_key)
         {
             return Ok(cached_result);
         }
@@ -233,7 +231,7 @@ impl FileOpsTool {
             })?;
 
             // Copy the ignore state up front so no async lock is held during directory IO.
-            let gitignore = crate::utils::vtcodegitignore::snapshot_global_vtcode_gitignore().await;
+            let gitignore = crate::utils::vtcodegitignore::snapshot_global_vtcode_gitignore();
 
             while let Some(entry) = entries
                 .next_entry()
@@ -276,7 +274,7 @@ impl FileOpsTool {
                 is_dir = base_is_dir,
                 "Path does not exist or is neither file nor directory"
             );
-            let suggestion = self.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any).await;
+            let suggestion = self.missing_path_suggestion_suffix(&input.path, PathSuggestionKind::Any);
             return Err(anyhow!("Path '{}' does not exist{}", input.path, suggestion,));
         }
 
@@ -302,8 +300,7 @@ impl FileOpsTool {
         let concise = input
             .response_format
             .as_deref()
-            .map(|s| s.eq_ignore_ascii_case("concise"))
-            .unwrap_or(true);
+            .is_none_or(|s| s.eq_ignore_ascii_case("concise"));
 
         // Implement AGENTS.md pattern for context optimization: show summary with sample
         let guidance = if has_overflow {
@@ -350,8 +347,7 @@ impl FileOpsTool {
             None
         };
 
-        let mut builder = ToolResponseBuilder::new(tools::LIST_FILES)
-            .success()
+        let mut builder = ToolResponseBuilder::default()
             .field("items", json!(page_items))
             .field("count", json!(page_items.len()))
             .field("total", json!(capped_total))
@@ -377,7 +373,7 @@ impl FileOpsTool {
 
         // Cache the result for directories (TTL is 5 minutes in FILE_CACHE)
         if let Some(cache_key) = cache_key {
-            FILE_CACHE.put_directory(cache_key, out.clone()).await;
+            FILE_CACHE.put_directory(cache_key, out.clone());
         }
 
         Ok(out)
@@ -446,8 +442,7 @@ impl FileOpsTool {
         let concise = input
             .response_format
             .as_deref()
-            .map(|s| s.eq_ignore_ascii_case("concise"))
-            .unwrap_or(true);
+            .is_none_or(|s| s.eq_ignore_ascii_case("concise"));
         if concise {
             for obj in page_items.iter_mut() {
                 if let Some(map) = obj.as_object_mut() {

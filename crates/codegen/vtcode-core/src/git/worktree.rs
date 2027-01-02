@@ -51,7 +51,7 @@ pub struct WorktreeInfo {
     /// The worktree name (directory name under `.vtcode/worktrees/`).
     pub name: String,
     /// Absolute path to the worktree working directory.
-    pub path: PathBuf,
+    pub(crate) path: PathBuf,
     /// The HEAD commit hash of the worktree.
     pub head: Option<String>,
     /// Whether the worktree has uncommitted changes.
@@ -73,17 +73,12 @@ impl WorktreeManager {
         Self { workspace_root: workspace_root.into() }
     }
 
-    /// The directory where worktrees are stored.
-    pub fn worktrees_dir(&self) -> PathBuf {
-        self.workspace_root.join(".vtcode").join(WORKTREES_DIR_NAME)
-    }
-
     /// Create a new worktree with the given name. Returns the path to the
     /// new worktree's working directory.
     ///
     /// The worktree is created under `.vtcode/worktrees/{name}/` on a new
     /// branch named `loop/{name}`.
-    pub fn create(&self, name: &str) -> Result<PathBuf> {
+    pub(crate) fn create(&self, name: &str) -> Result<PathBuf> {
         let (_lock, workspace_root) = self.acquire_operation_lock()?;
         self.create_locked(&workspace_root, name)
     }
@@ -470,17 +465,6 @@ impl WorktreeManager {
             }),
         }
     }
-
-    /// Remove all worktrees managed by this instance.
-    pub fn remove_all(&self) -> Result<usize> {
-        let (_lock, workspace_root) = self.acquire_operation_lock()?;
-        let worktrees = self.list_locked(&workspace_root)?;
-        let count = worktrees.len();
-        for wt in &worktrees {
-            self.remove_locked(&workspace_root, &wt.name, false)?;
-        }
-        Ok(count)
-    }
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -531,12 +515,6 @@ mod tests {
     fn sanitize_worktree_name_empty_after_sanitize() {
         assert_eq!(sanitize_worktree_name("///"), "");
         assert_eq!(sanitize_worktree_name(""), "");
-    }
-
-    #[test]
-    fn worktree_manager_worktrees_dir() {
-        let mgr = WorktreeManager::new("/tmp/workspace");
-        assert_eq!(mgr.worktrees_dir(), PathBuf::from("/tmp/workspace/.vtcode/worktrees"));
     }
 
     // Integration tests below exercise the real `git worktree` CLI against a
@@ -695,19 +673,6 @@ mod tests {
         let repo = init_temp_git_repo();
         let mgr = manager_for(&repo);
         assert!(mgr.remove("does-not-exist").is_err(), "removing a non-existent worktree must error");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn remove_all_clears_every_managed_worktree() {
-        let repo = init_temp_git_repo();
-        let mgr = manager_for(&repo);
-        mgr.create("loop-x").expect("create x");
-        mgr.create("loop-y").expect("create y");
-
-        let removed = mgr.remove_all().expect("remove_all");
-        assert_eq!(removed, 2);
-        assert!(mgr.list().expect("list").is_empty());
     }
 
     #[cfg(unix)]

@@ -73,11 +73,94 @@ impl DesktopView {
                     colors,
                     switch_action(&view, Self::set_diff_change_background),
                 ))
-                .child(Self::render_indicator_options_content(props.diff.change_indicator(), colors, view.clone()))
-                .child(Self::render_separator_options_content(props.diff.hunk_separator(), colors, view.clone()))
-                .child(Self::render_hover_options_content(props.diff.hover_highlight(), colors, view.clone()))
-                .child(Self::render_context_options_content(props.diff.context_lines(), colors, view.clone()))
-                .child(Self::render_inline_options_content(props.diff.inline_unit(), colors, view)),
+                .child(Self::diff_options_row(
+                    "diff-indicator-options",
+                    "app.settings.diff.indicator.label",
+                    "app.settings.diff.indicator.description",
+                    colors,
+                    &view,
+                    props.diff.change_indicator(),
+                    [
+                        ("diff-indicator-signs", "app.settings.diff.indicator.signs", DiffChangeIndicator::Signs),
+                        ("diff-indicator-bars", "app.settings.diff.indicator.bars", DiffChangeIndicator::Bars),
+                        ("diff-indicator-none", "app.settings.diff.indicator.none", DiffChangeIndicator::None),
+                    ],
+                    Self::set_diff_change_indicator,
+                ))
+                .child(Self::diff_options_row(
+                    "diff-separator-options",
+                    "app.settings.diff.separator.label",
+                    "app.settings.diff.separator.description",
+                    colors,
+                    &view,
+                    props.diff.hunk_separator(),
+                    [
+                        (
+                            "diff-separator-metadata",
+                            "app.settings.diff.separator.metadata",
+                            DiffHunkSeparator::Metadata,
+                        ),
+                        (
+                            "diff-separator-lineinfo",
+                            "app.settings.diff.separator.line_info",
+                            DiffHunkSeparator::LineInfo,
+                        ),
+                        ("diff-separator-simple", "app.settings.diff.separator.simple", DiffHunkSeparator::Simple),
+                    ],
+                    Self::set_diff_hunk_separator,
+                ))
+                .child(Self::diff_options_row(
+                    "diff-hover-options",
+                    "app.settings.diff.hover.label",
+                    "app.settings.diff.hover.description",
+                    colors,
+                    &view,
+                    props.diff.hover_highlight(),
+                    [
+                        ("diff-hover-none", "app.settings.diff.hover.none", DiffHoverHighlight::None),
+                        ("diff-hover-line", "app.settings.diff.hover.line", DiffHoverHighlight::Line),
+                        (
+                            "diff-hover-linenumber",
+                            "app.settings.diff.hover.line_number",
+                            DiffHoverHighlight::LineNumber,
+                        ),
+                        ("diff-hover-both", "app.settings.diff.hover.both", DiffHoverHighlight::Both),
+                    ],
+                    Self::set_diff_hover_highlight,
+                ))
+                .child(Self::diff_options_row(
+                    "diff-context-options",
+                    "app.settings.diff.context.label",
+                    "app.settings.diff.context.description",
+                    colors,
+                    &view,
+                    props.diff.context_lines(),
+                    [
+                        ("diff-context-3", "app.settings.diff.context.depth_3", Some(3)),
+                        ("diff-context-5", "app.settings.diff.context.depth_5", Some(5)),
+                        ("diff-context-10", "app.settings.diff.context.depth_10", Some(10)),
+                        ("diff-context-unfolded", "app.settings.diff.context.unfolded", None),
+                    ],
+                    Self::set_diff_context_lines,
+                ))
+                .child(Self::diff_options_row(
+                    "diff-inline-options",
+                    "app.settings.diff.inline.label",
+                    "app.settings.diff.inline.description",
+                    colors,
+                    &view,
+                    props.diff.inline_unit(),
+                    [
+                        ("diff-inline-words", "app.settings.diff.inline.words", Some(DiffInlineUnit::Word)),
+                        (
+                            "diff-inline-characters",
+                            "app.settings.diff.inline.characters",
+                            Some(DiffInlineUnit::Character),
+                        ),
+                        ("diff-inline-lines", "app.settings.diff.inline.lines", None),
+                    ],
+                    Self::set_diff_inline_unit,
+                )),
         )
     }
 
@@ -110,12 +193,15 @@ impl DesktopView {
 
     /// One exclusive-choice row: title and description stacked left, the
     /// labeled option group right (dropping below the text when narrow).
-    fn diff_options_row(
+    fn diff_options_row<Value: std::marker::Copy + PartialEq + 'static, const N: usize>(
         group_id: &'static str,
         label_key: &'static str,
         description_key: &'static str,
         colors: &gpui_kit::component::theme::ThemeColor,
-        options: Vec<impl IntoElement>,
+        view: &Entity<Self>,
+        current: Value,
+        options: [(&'static str, &'static str, Value); N],
+        select: fn(&mut Self, Value, &mut Context<Self>),
     ) -> impl IntoElement {
         let label = rust_i18n::t!(label_key).to_string();
         let mut group = div()
@@ -132,157 +218,17 @@ impl DesktopView {
             .p_1()
             .rounded_xl()
             .bg(colors.background);
-        for option in options {
-            group = group.child(option);
+        for (id, key, value) in options {
+            group = group.child(Self::diff_option_button(
+                id,
+                rust_i18n::t!(key).to_string(),
+                current == value,
+                colors,
+                view.clone(),
+                move |view, cx| select(view, value, cx),
+            ));
         }
         settings_row(label, rust_i18n::t!(description_key).to_string(), group, colors)
-    }
-
-    fn render_indicator_options_content(
-        current: DiffChangeIndicator,
-        colors: &gpui_kit::component::theme::ThemeColor,
-        view: Entity<Self>,
-    ) -> impl IntoElement {
-        let mut buttons = Vec::new();
-        for (id, key, value) in [
-            ("diff-indicator-signs", "app.settings.diff.indicator.signs", DiffChangeIndicator::Signs),
-            ("diff-indicator-bars", "app.settings.diff.indicator.bars", DiffChangeIndicator::Bars),
-            ("diff-indicator-none", "app.settings.diff.indicator.none", DiffChangeIndicator::None),
-        ] {
-            buttons.push(Self::diff_option_button(
-                id,
-                rust_i18n::t!(key).to_string(),
-                current == value,
-                colors,
-                view.clone(),
-                move |view, cx| view.set_diff_change_indicator(value, cx),
-            ));
-        }
-        Self::diff_options_row(
-            "diff-indicator-options",
-            "app.settings.diff.indicator.label",
-            "app.settings.diff.indicator.description",
-            colors,
-            buttons,
-        )
-    }
-
-    fn render_separator_options_content(
-        current: DiffHunkSeparator,
-        colors: &gpui_kit::component::theme::ThemeColor,
-        view: Entity<Self>,
-    ) -> impl IntoElement {
-        let mut buttons = Vec::new();
-        for (id, key, value) in [
-            ("diff-separator-metadata", "app.settings.diff.separator.metadata", DiffHunkSeparator::Metadata),
-            ("diff-separator-lineinfo", "app.settings.diff.separator.line_info", DiffHunkSeparator::LineInfo),
-            ("diff-separator-simple", "app.settings.diff.separator.simple", DiffHunkSeparator::Simple),
-        ] {
-            buttons.push(Self::diff_option_button(
-                id,
-                rust_i18n::t!(key).to_string(),
-                current == value,
-                colors,
-                view.clone(),
-                move |view, cx| view.set_diff_hunk_separator(value, cx),
-            ));
-        }
-        Self::diff_options_row(
-            "diff-separator-options",
-            "app.settings.diff.separator.label",
-            "app.settings.diff.separator.description",
-            colors,
-            buttons,
-        )
-    }
-
-    fn render_hover_options_content(
-        current: DiffHoverHighlight,
-        colors: &gpui_kit::component::theme::ThemeColor,
-        view: Entity<Self>,
-    ) -> impl IntoElement {
-        let mut buttons = Vec::new();
-        for (id, key, value) in [
-            ("diff-hover-none", "app.settings.diff.hover.none", DiffHoverHighlight::None),
-            ("diff-hover-line", "app.settings.diff.hover.line", DiffHoverHighlight::Line),
-            ("diff-hover-linenumber", "app.settings.diff.hover.line_number", DiffHoverHighlight::LineNumber),
-            ("diff-hover-both", "app.settings.diff.hover.both", DiffHoverHighlight::Both),
-        ] {
-            buttons.push(Self::diff_option_button(
-                id,
-                rust_i18n::t!(key).to_string(),
-                current == value,
-                colors,
-                view.clone(),
-                move |view, cx| view.set_diff_hover_highlight(value, cx),
-            ));
-        }
-        Self::diff_options_row(
-            "diff-hover-options",
-            "app.settings.diff.hover.label",
-            "app.settings.diff.hover.description",
-            colors,
-            buttons,
-        )
-    }
-
-    fn render_context_options_content(
-        current: Option<usize>,
-        colors: &gpui_kit::component::theme::ThemeColor,
-        view: Entity<Self>,
-    ) -> impl IntoElement {
-        let mut buttons = Vec::new();
-        for (id, key, value) in [
-            ("diff-context-3", "app.settings.diff.context.depth_3", Some(3)),
-            ("diff-context-5", "app.settings.diff.context.depth_5", Some(5)),
-            ("diff-context-10", "app.settings.diff.context.depth_10", Some(10)),
-            ("diff-context-unfolded", "app.settings.diff.context.unfolded", None),
-        ] {
-            buttons.push(Self::diff_option_button(
-                id,
-                rust_i18n::t!(key).to_string(),
-                current == value,
-                colors,
-                view.clone(),
-                move |view, cx| view.set_diff_context_lines(value, cx),
-            ));
-        }
-        Self::diff_options_row(
-            "diff-context-options",
-            "app.settings.diff.context.label",
-            "app.settings.diff.context.description",
-            colors,
-            buttons,
-        )
-    }
-
-    fn render_inline_options_content(
-        current: Option<DiffInlineUnit>,
-        colors: &gpui_kit::component::theme::ThemeColor,
-        view: Entity<Self>,
-    ) -> impl IntoElement {
-        let mut buttons = Vec::new();
-        for (id, key, value) in [
-            ("diff-inline-words", "app.settings.diff.inline.words", Some(DiffInlineUnit::Word)),
-            ("diff-inline-characters", "app.settings.diff.inline.characters", Some(DiffInlineUnit::Character)),
-            ("diff-inline-lines", "app.settings.diff.inline.lines", None),
-        ] {
-            buttons.push(Self::diff_option_button(
-                id,
-                rust_i18n::t!(key).to_string(),
-                current == value,
-                colors,
-                view.clone(),
-                move |view, cx| view.set_diff_inline_unit(value, cx),
-            ));
-        }
-        Self::diff_options_row(
-            "diff-inline-options",
-            "app.settings.diff.inline.label",
-            "app.settings.diff.inline.description",
-            colors,
-            buttons,
-        )
     }
 
     pub(super) fn set_diff_soft_wrap(&mut self, enabled: bool, cx: &mut Context<Self>) {

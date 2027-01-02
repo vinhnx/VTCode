@@ -442,7 +442,7 @@ fn tool_titles_stay_dim_for_every_state() {
             ActivityState::Interrupted,
             ActivityState::Other,
         ] {
-            let tone = DesktopView::tool_row_title_color(state, colors);
+            let tone = DesktopView::tool_row_title_color(colors);
             assert_eq!(tone, super::super::themes::muted_text(&colors), "{} dims {state:?} tool titles", palette.id);
             let ratio = super::super::themes::contrast_ratio(tone, colors.popover);
             assert!(ratio >= 4.5, "{}: {state:?} tool title unreadable ({ratio:.2})", palette.id);

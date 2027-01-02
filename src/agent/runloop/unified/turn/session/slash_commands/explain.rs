@@ -1,5 +1,5 @@
 //! Deterministic explanation command and private offline exports.
-use super::{SlashCommandContext, SlashCommandControl};
+use super::{Session, SlashCommandControl};
 use anyhow::{Context, Result, bail};
 use vtcode_memory::explanation::{ExplanationScope, render_diagram, render_html_with_workspace, render_summary};
 use vtcode_tui_runtime::utils::ansi::MessageStyle;
@@ -49,33 +49,32 @@ fn diagram_markdown(text: &str) -> String {
     format!("{fence}text\n{text}\n{fence}")
 }
 
-pub(super) async fn handle_explain(ctx: SlashCommandContext<'_>, args: &str) -> Result<SlashCommandControl> {
+pub(super) async fn handle_explain(s: &mut Session<'_>, args: &str) -> Result<SlashCommandControl> {
     let options = match parse(args) {
         Ok(o) => o,
         Err(e) => {
-            ctx.renderer.line(MessageStyle::Error, &e.to_string())?;
+            s.renderer.line(MessageStyle::Error, &e.to_string())?;
             return Ok(SlashCommandControl::Continue);
         }
     };
-    let Some(emitter) = ctx.harness_emitter else {
-        ctx.renderer
+    let Some(emitter) = s.harness_emitter.as_ref() else {
+        s.renderer
             .line(MessageStyle::Error, "Canonical evidence is unavailable for this session.")?;
         return Ok(SlashCommandControl::Continue);
     };
     let model = match emitter.explanation(options.scope).await {
         Ok(m) => m,
         Err(e) => {
-            ctx.renderer
-                .line(MessageStyle::Error, &format!("Explanation unavailable: {e}"))?;
+            s.renderer.line(MessageStyle::Error, &format!("Explanation unavailable: {e}"))?;
             return Ok(SlashCommandControl::Continue);
         }
     };
     if options.web
-        && let Some(bridge) = ctx.webmcp_bridge.as_ref()
+        && let Some(bridge) = s.webmcp_bridge.as_ref()
     {
         let url = format!("{}/#explanation", bridge.pairing_origin().trim_end_matches('/'));
         if let Err(error) = webbrowser::open(&url) {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Warning, &format!("Browser opening failed: {error}. Open {url}"))?;
         }
     } else if options.export || options.web {
@@ -83,29 +82,23 @@ pub(super) async fn handle_explain(ctx: SlashCommandContext<'_>, args: &str) -> 
         let mut report_model = model.clone();
         let mut bytes = 0usize;
         for reference in model.evidence_references() {
-            let mut page = match emitter.evidence(reference, 0).await {
-                Ok(page) => page,
-                Err(_) => {
-                    report_model
-                        .completeness
-                        .warnings
-                        .push("Some canonical evidence expired or could not be read during export".into());
-                    continue;
-                }
+            let Ok(mut page) = emitter.evidence(reference, 0).await else {
+                report_model
+                    .completeness
+                    .warnings
+                    .push("Some canonical evidence expired or could not be read during export".into());
+                continue;
             };
             while let Some(offset) = page.next_offset {
                 if bytes.saturating_add(page.text.len()) >= 16 * 1024 * 1024 {
                     break;
                 }
-                let next = match emitter.evidence(page.reference.clone(), offset).await {
-                    Ok(page) => page,
-                    Err(_) => {
-                        report_model
-                            .completeness
-                            .warnings
-                            .push("An exported evidence record is incomplete".into());
-                        break;
-                    }
+                let Ok(next) = emitter.evidence(page.reference.clone(), offset).await else {
+                    report_model
+                        .completeness
+                        .warnings
+                        .push("An exported evidence record is incomplete".into());
+                    break;
                 };
                 page.text.push_str(&next.text);
                 page.next_offset = next.next_offset;
@@ -120,10 +113,10 @@ pub(super) async fn handle_explain(ctx: SlashCommandContext<'_>, args: &str) -> 
                 break;
             }
         }
-        let workspace = vtcode_core::git::capture_workspace_diff(&ctx.config.workspace).await;
+        let workspace = vtcode_core::git::capture_workspace_diff(&s.config.workspace).await;
         let html = render_html_with_workspace(&report_model, &evidence, Some(&workspace));
         let directory =
-            vtcode_memory::session_directory(&ctx.config.workspace, &model.session_id).join("derived/explain");
+            vtcode_memory::session_directory(&s.config.workspace, &model.session_id).join("derived/explain");
         let path = directory.join(format!("explanation-{}.html", uuid::Uuid::new_v4()));
         let artifact = path.clone();
         tokio::task::spawn_blocking(move || -> Result<()> {
@@ -133,17 +126,17 @@ pub(super) async fn handle_explain(ctx: SlashCommandContext<'_>, args: &str) -> 
         })
         .await
         .context("explanation export task failed")??;
-        ctx.renderer
+        s.renderer
             .line(MessageStyle::Info, &format!("Explanation report: {}", path.display()))?;
         if options.web
             && let Err(error) = webbrowser::open(&path.to_string_lossy())
         {
-            ctx.renderer
+            s.renderer
                 .line(MessageStyle::Warning, &format!("Browser opening failed: {error}; report remains available."))?;
         }
     } else if options.details {
         let mut text = vtcode_memory::explanation::render_details(&model);
-        let workspace = vtcode_core::git::capture_workspace_diff(&ctx.config.workspace).await;
+        let workspace = vtcode_core::git::capture_workspace_diff(&s.config.workspace).await;
         text.push_str(&format!(
             "\n\nCurrent workspace state\nCaptured at {}. {}\n",
             workspace.captured_at, workspace.note
@@ -154,8 +147,8 @@ pub(super) async fn handle_explain(ctx: SlashCommandContext<'_>, args: &str) -> 
         if workspace.truncated {
             text.push_str("\nCurrent diff truncated at the snapshot limit.\n");
         }
-        if !ctx.handle.review_evidence(text.lines().map(str::to_owned).collect()) {
-            ctx.renderer
+        if !s.handle.review_evidence(text.lines().map(str::to_owned).collect()) {
+            s.renderer
                 .line(MessageStyle::Warning, "Transcript Review is unavailable; use /explain --export html.")?;
         }
     } else {
@@ -164,7 +157,7 @@ pub(super) async fn handle_explain(ctx: SlashCommandContext<'_>, args: &str) -> 
         } else {
             render_summary(&model)
         };
-        ctx.renderer.render_markdown_output(MessageStyle::Response, &text)?;
+        s.renderer.render_markdown_output(MessageStyle::Response, &text)?;
     }
     Ok(SlashCommandControl::Continue)
 }

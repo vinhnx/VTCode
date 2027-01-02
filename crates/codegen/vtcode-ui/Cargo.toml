@@ -51,7 +51,7 @@ unicode-segmentation = "1.13"
 unicode-width    = { workspace = true }
 uuid             = { workspace = true, features = ["v4"] }
 vtcode-commons   = { workspace = true }
-vtcode-diff      = { workspace = true, features = ["serde", "ratatui"] }
+vtcode-diff      = { workspace = true, features = ["serde"] }
 vtcode-config    = { workspace = true }
 hotpath          = { workspace = true, optional = true }
 

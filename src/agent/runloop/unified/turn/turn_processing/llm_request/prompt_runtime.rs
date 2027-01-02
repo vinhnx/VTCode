@@ -13,10 +13,10 @@ use vtcode_core::prompts::PromptContext;
 use vtcode_core::subagents::load_primary_memory_appendix_async;
 
 use super::snapshot::TurnRequestSnapshot;
-use crate::agent::runloop::unified::turn::context::TurnProcessingContext;
+use crate::agent::runloop::unified::turn::context::TurnContext;
 
 pub(super) async fn render_primary_agent_runtime_context(
-    ctx: &TurnProcessingContext<'_>,
+    ctx: &TurnContext<'_>,
     turn_snapshot: &TurnRequestSnapshot,
     tool_snapshot: &SessionToolCatalogSnapshot,
     agent: &ActivePrimaryAgent,
@@ -80,10 +80,7 @@ pub(super) async fn render_primary_agent_runtime_context(
     buf
 }
 
-async fn active_primary_agent_memory_appendix(
-    ctx: &TurnProcessingContext<'_>,
-    agent: &ActivePrimaryAgent,
-) -> Option<String> {
+async fn active_primary_agent_memory_appendix(ctx: &TurnContext<'_>, agent: &ActivePrimaryAgent) -> Option<String> {
     match load_primary_memory_appendix_async(ctx.config.workspace.as_path(), agent.identity.name.as_str(), agent.memory)
         .await
     {
@@ -115,8 +112,7 @@ fn render_tool_names(tool_snapshot: &SessionToolCatalogSnapshot) -> String {
         .map(|tool| {
             tool.function
                 .as_ref()
-                .map(|function| function.name.as_str())
-                .unwrap_or(tool.tool_type.as_str())
+                .map_or(tool.tool_type.as_str(), |function| function.name.as_str())
         })
         .collect();
     names.sort_unstable();

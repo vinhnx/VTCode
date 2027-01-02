@@ -1,4 +1,8 @@
 use super::*;
+use crate::subagents::MAX_SUBAGENT_COLOR_BYTES;
+use crate::subagents::MAX_SUBAGENT_ENTRIES;
+use crate::subagents::MAX_SUBAGENT_PREVIEW_BYTES;
+use crate::subagents::MAX_SUBAGENT_SUMMARY_BYTES;
 use serde_json::json;
 
 fn summary(id: &str, preview: String) -> SubagentSummary {

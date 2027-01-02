@@ -1,4 +1,5 @@
 use super::*;
+use crate::tui::core_tui::app::session::AppSession;
 use crate::tui::core_tui::types::{GoalTrackerTone, TaskTrackerTone};
 use crate::tui::queue::{QueueEntryKind, QueueEntrySnapshot};
 
@@ -69,8 +70,8 @@ fn a_row_never_exceeds_its_width() {
     }
 }
 
-fn full_stack() -> Session {
-    let mut session = Session::new(InlineTheme::default(), None, 24);
+fn full_stack() -> AppSession {
+    let mut session = AppSession::new(InlineTheme::default(), None, 24);
     session.set_goal_tracker(Some(GoalTrackerRow {
         tone: GoalTrackerTone::Active,
         status: "Pursuing".into(),
@@ -98,7 +99,7 @@ fn full_stack() -> Session {
     session
 }
 
-fn screen(session: &mut Session, width: u16, height: u16) -> Vec<String> {
+fn screen(session: &mut AppSession, width: u16, height: u16) -> Vec<String> {
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
     terminal.draw(|frame| session.render(frame)).unwrap();
     let buffer = terminal.backend().buffer();
@@ -149,11 +150,12 @@ fn a_short_terminal_gives_up_agents_then_tasks() {
 #[test]
 fn mouse_only_actions_need_mouse_capture() {
     let mut session = full_stack();
+    session.fullscreen.interaction.mouse_capture = false;
     let rows = screen(&mut session, 100, 24).join("\n");
     assert!(!rows.contains("pause") && !rows.contains("clear"), "{rows}");
     assert!(rows.contains("Alt+Q") || rows.contains("⌥"), "keys stay: {rows}");
 
-    session.cta.set_enabled(true);
+    session.fullscreen.interaction.mouse_capture = true;
     let rows = screen(&mut session, 100, 24).join("\n");
     assert!(rows.contains("pause") && rows.contains("clear"), "{rows}");
 }

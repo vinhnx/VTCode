@@ -43,7 +43,7 @@ async fn audit_public_catalog_is_runtime_driven() {
     let temp = TempDir::new().expect("tempdir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
 
-    let public_names = registry.available_tools().await;
+    let public_names = registry.available_tools();
     let schema_names: Vec<_> = registry
         .schema_entries(SessionToolsConfig::full_public(
             SessionSurface::Interactive,
@@ -51,7 +51,6 @@ async fn audit_public_catalog_is_runtime_driven() {
             ToolDocumentationMode::Full,
             ToolModelCapabilities::default(),
         ))
-        .await
         .into_iter()
         .map(|entry| entry.name)
         .collect();
@@ -79,7 +78,6 @@ async fn audit_code_search_is_advanced_only() {
             )
             .with_tool_profile(ToolProfile::AdvancedVtCode),
         )
-        .await
         .into_iter()
         .map(|entry| entry.name)
         .collect();
@@ -92,7 +90,7 @@ async fn audit_public_catalog_hides_legacy_aliases() {
     let temp = TempDir::new().expect("tempdir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
 
-    let public_names = registry.available_tools().await;
+    let public_names = registry.available_tools();
 
     for legacy_name in [
         tools::READ_FILE,
@@ -118,9 +116,7 @@ async fn audit_acp_subset_comes_from_same_catalog() {
     let temp = TempDir::new().expect("tempdir");
     let registry = ToolRegistry::new(temp.path().to_path_buf()).await;
 
-    let acp_names = registry
-        .public_tool_names(SessionSurface::Acp, CapabilityLevel::CodeSearch)
-        .await;
+    let acp_names = registry.public_tool_names(SessionSurface::Acp, CapabilityLevel::CodeSearch);
 
     assert_same_tool_set(&acp_names, &default_acp_tool_names());
     assert!(!acp_names.contains(&tools::CODE_SEARCH.to_string()));

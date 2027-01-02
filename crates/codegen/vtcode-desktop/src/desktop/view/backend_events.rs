@@ -108,15 +108,12 @@ impl DesktopView {
     /// The oldest waiting event: what arrived while the thread was parked
     /// comes before what its service sends now.
     fn next_event(&mut self) -> Result<BackendEvent, TryRecvError> {
-        match self.lanes.replay.pop_front() {
-            Some(received) => {
-                self.lanes.replay_clock = Some(received.at);
-                Ok(received.event)
-            }
-            None => {
-                self.lanes.replay_clock = None;
-                self.event_rx.try_recv()
-            }
+        if let Some(received) = self.lanes.replay.pop_front() {
+            self.lanes.replay_clock = Some(received.at);
+            Ok(received.event)
+        } else {
+            self.lanes.replay_clock = None;
+            self.event_rx.try_recv()
         }
     }
 

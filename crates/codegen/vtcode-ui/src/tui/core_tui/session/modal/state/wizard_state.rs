@@ -67,15 +67,11 @@ impl WizardModalState {
                     title: step.title,
                     question: step.question,
                     list: ModalListState::new(step.items, step.answer.clone()),
-                    completed: step.completed,
+                    completed: false,
                     answer: step.answer,
                     notes,
                     notes_active,
-                    allow_freeform: step.allow_freeform,
-                    freeform_label: step.freeform_label,
-                    freeform_placeholder: step.freeform_placeholder,
-                    mask_input: step.mask_input,
-                    freeform_default: step.freeform_default,
+                    freeform: step.freeform,
                 }
             })
             .collect();
@@ -102,13 +98,13 @@ impl WizardModalState {
         };
         if !step.notes_active
             && Self::step_selected_custom_note_item_index(step).is_none()
-            && !(step.allow_freeform && Self::step_supports_notes(step))
+            && !(step.freeform.is_some() && Self::step_supports_notes(step))
         {
             return false;
         }
         step.notes_active = true;
         // Sensitive input keeps pasted whitespace intact for literal validation.
-        if step.mask_input {
+        if step.is_masked() {
             step.notes.push_str(content);
         } else {
             step.notes.extend(content.chars().filter(|ch| !matches!(ch, '\n' | '\r')));
@@ -141,8 +137,8 @@ impl WizardModalState {
                     }
                     return ModalListKeyResult::HandledNoRedraw;
                 }
-                KeyCode::Esc if step.mask_input => {
-                    return ModalListKeyResult::Cancel(InlineEvent::Overlay(OverlayEvent::Cancelled));
+                KeyCode::Esc if step.is_masked() => {
+                    return ModalListKeyResult::Cancel(InlineEvent::Transient(TransientEvent::Cancelled));
                 }
                 KeyCode::Tab | KeyCode::Esc => {
                     if !step.multi_select && !step.notes.is_empty() {
@@ -167,7 +163,7 @@ impl WizardModalState {
             && !step.notes_active
             && self.search.is_none()
             && (Self::step_selected_custom_note_item_index(step).is_some()
-                || (step.allow_freeform && Self::step_supports_notes(step)))
+                || (step.freeform.is_some() && Self::step_supports_notes(step)))
         {
             match key.code {
                 KeyCode::Char(ch)
@@ -299,7 +295,7 @@ impl WizardModalState {
             KeyCode::Enter => self.submit_current_selection(),
             KeyCode::Char(' ') if self.search.is_none() => self.toggle_current_option(),
             // Escape or Ctrl+C: cancel wizard
-            KeyCode::Esc => ModalListKeyResult::Cancel(InlineEvent::Overlay(OverlayEvent::Cancelled)),
+            KeyCode::Esc => ModalListKeyResult::Cancel(InlineEvent::Transient(TransientEvent::Cancelled)),
             KeyCode::Char('c') | KeyCode::Char('C') if modifiers.control => {
                 ModalListKeyResult::Cancel(InlineEvent::Interrupt)
             }
@@ -326,7 +322,8 @@ impl WizardModalState {
                         }
                         KeyCode::Tab => {
                             if self.search.is_none()
-                                && (step.allow_freeform || Self::step_selected_custom_note_item_index(step).is_some())
+                                && (step.freeform.is_some()
+                                    || Self::step_selected_custom_note_item_index(step).is_some())
                             {
                                 step.notes_active.toggle();
                                 ModalListKeyResult::Redraw
@@ -457,7 +454,7 @@ impl WizardModalState {
     }
 
     /// Get current selection from the active step
-    pub(super) fn current_selection(&self) -> Option<InlineListSelection> {
+    fn current_selection(&self) -> Option<InlineListSelection> {
         if let Some(step) = self.steps.get(self.current_step)
             && step.multi_select
         {
@@ -568,29 +565,13 @@ impl WizardModalState {
         )
     }
 
-    pub fn notes_line(&self) -> Option<String> {
-        let step = self.steps.get(self.current_step)?;
-        if step.notes_active || !step.notes.is_empty() {
-            let label = step.freeform_label.as_deref().unwrap_or("›");
-            if step.notes.is_empty()
-                && let Some(placeholder) = step.freeform_placeholder.as_ref()
-            {
-                return Some(format!("{label} {placeholder}"));
-            }
-            Some(format!("{} {}", label, step.display_notes()))
-        } else {
-            None
-        }
-    }
-
     pub(crate) fn notes_active(&self) -> bool {
         self.steps.get(self.current_step).is_some_and(|step| step.notes_active)
     }
 
     pub(crate) fn instruction_lines(&self) -> Vec<String> {
-        let step = match self.steps.get(self.current_step) {
-            Some(s) => s,
-            None => return Vec::new(),
+        let Some(step) = self.steps.get(self.current_step) else {
+            return Vec::new();
         };
         if step.multi_select && !step.notes_active {
             let mut lines = vec!["space to toggle | enter to continue | type to add notes | esc to cancel".to_string()];
@@ -619,7 +600,7 @@ impl WizardModalState {
                 } else {
                     "type custom note | enter to continue".to_string()
                 });
-            } else if step.allow_freeform && self.current_step_supports_notes() {
+            } else if step.freeform.is_some() && self.current_step_supports_notes() {
                 lines.push("type to add notes | enter to submit answer".to_string());
             } else {
                 lines.push("enter to submit answer".to_string());
@@ -669,17 +650,17 @@ impl WizardModalState {
         };
 
         match self.mode {
-            WizardModalMode::TabbedList => ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(
-                OverlaySubmission::Wizard(vec![selection]),
-            ))),
+            WizardModalMode::TabbedList => ModalListKeyResult::Submit(InlineEvent::Transient(
+                TransientEvent::Submitted(TransientSubmission::Wizard(vec![selection])),
+            )),
             WizardModalMode::MultiStep => {
                 self.complete_current_step(selection);
                 if self.current_step < self.steps.len().saturating_sub(1) {
                     self.current_step += 1;
                     ModalListKeyResult::Redraw
                 } else {
-                    ModalListKeyResult::Submit(InlineEvent::Overlay(OverlayEvent::Submitted(
-                        OverlaySubmission::Wizard(self.collect_answers()),
+                    ModalListKeyResult::Submit(InlineEvent::Transient(TransientEvent::Submitted(
+                        TransientSubmission::Wizard(self.collect_answers()),
                     )))
                 }
             }
@@ -689,15 +670,30 @@ impl WizardModalState {
 
 impl WizardStepState {
     pub(in super::super) fn display_notes(&self) -> std::borrow::Cow<'_, str> {
-        if self.mask_input {
+        if self.is_masked() {
             "•".repeat(self.notes.chars().count()).into()
         } else {
             self.notes.as_str().into()
         }
     }
 
+    pub(in super::super) fn is_masked(&self) -> bool {
+        self.freeform.as_ref().is_some_and(|freeform| freeform.mask)
+    }
+
+    pub(in super::super) fn freeform_label(&self) -> &str {
+        self.freeform
+            .as_ref()
+            .and_then(|freeform| freeform.label.as_deref())
+            .unwrap_or("Custom note")
+    }
+
+    pub(in super::super) fn freeform_placeholder(&self) -> Option<&str> {
+        self.freeform.as_ref().and_then(|freeform| freeform.placeholder.as_deref())
+    }
+
     fn has_freeform_default(&self) -> bool {
-        self.freeform_default.is_some()
+        self.freeform.as_ref().is_some_and(|freeform| freeform.default.is_some())
     }
 
     fn submitted_freeform_value(&self) -> Option<String> {
@@ -706,6 +702,6 @@ impl WizardStepState {
             return Some(notes.to_string());
         }
 
-        self.freeform_default.clone()
+        self.freeform.as_ref().and_then(|freeform| freeform.default.clone())
     }
 }

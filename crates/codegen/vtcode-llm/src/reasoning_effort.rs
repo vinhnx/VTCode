@@ -20,8 +20,8 @@ impl ReasoningEffortMapping {
 /// A pre-request block, distinct from a retryable transport failure.
 #[derive(Debug)]
 pub struct ReasoningEffortUnsupported {
-    pub requested: ReasoningEffortLevel,
-    pub supported: compact_str::CompactString,
+    requested: ReasoningEffortLevel,
+    supported: compact_str::CompactString,
 }
 
 impl std::fmt::Display for ReasoningEffortUnsupported {
@@ -63,8 +63,7 @@ fn warn_effort_resolution_once(
     let first = WARNED
         .get_or_init(|| Mutex::new(HashSet::new()))
         .lock()
-        .map(|mut warned| warned.insert(key))
-        .unwrap_or(false);
+        .is_ok_and(|mut warned| warned.insert(key));
     if first {
         tracing::warn!(
             provider,
@@ -135,36 +134,33 @@ impl ReasoningEffortMapper {
         allow_downgrade: bool,
     ) -> Option<ReasoningEffortMapping> {
         let supported = Self::supported_levels(provider, model);
-        match Self::map(requested, supported, allow_downgrade) {
-            Ok(mapping) => {
-                if mapping.degraded() {
-                    warn_effort_resolution_once(
-                        provider.name(),
-                        model,
-                        requested,
-                        Some(mapping.effective),
-                        "Configured reasoning effort is unsupported on this route; using the closest supported level",
-                    );
-                }
-                Some(mapping)
-            }
-            Err(_) => {
+        if let Ok(mapping) = Self::map(requested, supported, allow_downgrade) {
+            if mapping.degraded() {
                 warn_effort_resolution_once(
                     provider.name(),
                     model,
                     requested,
-                    None,
-                    "Configured reasoning effort is unsupported on this route; omitting it for this request",
+                    Some(mapping.effective),
+                    "Configured reasoning effort is unsupported on this route; using the closest supported level",
                 );
-                None
             }
+            Some(mapping)
+        } else {
+            warn_effort_resolution_once(
+                provider.name(),
+                model,
+                requested,
+                None,
+                "Configured reasoning effort is unsupported on this route; omitting it for this request",
+            );
+            None
         }
     }
 
     /// Route-free variant for callers that already hold the supported levels.
     #[must_use]
     #[cfg(test)]
-    pub(crate) fn map_or_omit(
+    fn map_or_omit(
         requested: ReasoningEffortLevel,
         supported: &[&str],
         allow_downgrade: bool,
@@ -182,7 +178,7 @@ impl ReasoningEffortMapper {
         }
     }
 
-    pub fn map(
+    pub(crate) fn map(
         requested: ReasoningEffortLevel,
         supported: &[&str],
         allow_downgrade: bool,

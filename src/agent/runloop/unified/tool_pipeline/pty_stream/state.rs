@@ -182,10 +182,9 @@ impl PtyStreamState {
         Self {
             pty_config,
             workspace_root: workspace_root.map(Path::to_path_buf),
-            command_header: command_prompt
-                .as_deref()
-                .map(|command| format_command_header_lines(command, workspace_root, false, RAN_COMMAND_FIRST_WIDTH))
-                .unwrap_or_default(),
+            command_header: command_prompt.as_deref().map_or_default(|command| {
+                format_command_header_lines(command, workspace_root, false, RAN_COMMAND_FIRST_WIDTH)
+            }),
             command_prompt,
             suppress_output_rows: false,
             line_count: 0,
@@ -291,13 +290,9 @@ impl PtyStreamState {
     /// Output is still buffered so the status line keeps updating.
     pub(super) fn set_compact_command_header(&mut self, compact: bool, header_max_len: usize) {
         self.suppress_output_rows = compact;
-        self.command_header = self
-            .command_prompt
-            .as_deref()
-            .map(|command| {
-                format_command_header_lines(command, self.workspace_root.as_deref(), compact, header_max_len)
-            })
-            .unwrap_or_default();
+        self.command_header = self.command_prompt.as_deref().map_or_default(|command| {
+            format_command_header_lines(command, self.workspace_root.as_deref(), compact, header_max_len)
+        });
     }
 
     /// Show `count` after the compact header, which shrinks to `header_max_len`

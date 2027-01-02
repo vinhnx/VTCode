@@ -4,7 +4,7 @@ use super::*;
 async fn workspace_active_tools_heading_survives_runtime_request_assembly() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.add_tool_definition(named_tool("exec_command")).await;
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     ctx.context_manager
         .set_base_system_prompt("Workspace\n## Active Tools\nKeep workspace guidance.".to_string());
     ctx.working_history.push(uni::Message::user("hello".to_string()));
@@ -29,7 +29,7 @@ async fn active_primary_agent_deny_list_applies_after_allow_list() {
     backing.select_primary_agent_from_specs(&[spec], "planner");
 
     let built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
@@ -48,7 +48,7 @@ async fn unconstrained_primary_agent_falls_back_to_baseline_tools() {
     backing.add_tool_definition(named_tool("apply_patch")).await;
 
     let built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
@@ -67,7 +67,7 @@ async fn active_primary_agent_runtime_state_ignores_openai_response_chain() {
 
     let prior_messages = vec![uni::Message::user("hello".to_string())];
     let built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.extend(prior_messages.clone());
         ctx.working_history.push(uni::Message::user("continue".to_string()));
         ctx.session_stats
@@ -101,14 +101,13 @@ async fn active_primary_agent_runtime_state_keeps_stable_prompt_cache_friendly()
     let mut cfg = VTCodeConfig::default();
     cfg.agent.include_temporal_context = true;
     cfg.prompt_cache.cache_friendly_prompt_shaping = true;
-    let cfg = Box::leak(Box::new(cfg));
     let first = test_primary_agent_spec("planner", "Planner instructions.");
     let second = test_primary_agent_spec("reviewer", "Reviewer instructions.");
 
     backing.select_primary_agent_from_specs(std::slice::from_ref(&first), "planner");
     let first_built = {
-        let mut ctx = backing.turn_processing_context();
-        ctx.vt_cfg = Some(cfg);
+        let mut ctx = backing.turn_context();
+        *ctx.vt_cfg = Some(cfg.clone());
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
@@ -118,8 +117,8 @@ async fn active_primary_agent_runtime_state_keeps_stable_prompt_cache_friendly()
 
     backing.select_primary_agent_from_specs(std::slice::from_ref(&second), "reviewer");
     let second_built = {
-        let mut ctx = backing.turn_processing_context();
-        ctx.vt_cfg = Some(cfg);
+        let mut ctx = backing.turn_context();
+        *ctx.vt_cfg = Some(cfg.clone());
         ctx.working_history.clear();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
@@ -149,7 +148,7 @@ async fn active_primary_agent_skills_are_request_scoped_on_switch() {
 
     backing.select_primary_agent_from_specs(std::slice::from_ref(&first), "planner");
     let first_built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
         build_turn_request(&mut ctx, 1, "noop-model", &snapshot, Some(320), None, false)
@@ -159,7 +158,7 @@ async fn active_primary_agent_skills_are_request_scoped_on_switch() {
 
     backing.select_primary_agent_from_specs(std::slice::from_ref(&second), "reviewer");
     let second_built = {
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         ctx.working_history.clear();
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let snapshot = capture_turn_request_snapshot(&mut ctx, "noop-model", false);
@@ -190,10 +189,9 @@ async fn primary_agent_model_and_reasoning_feed_request_metadata() {
 
     let mut cfg = VTCodeConfig::default();
     cfg.agent.reasoning_effort = ReasoningEffortLevel::Medium;
-    let cfg = Box::leak(Box::new(cfg));
     let built = {
-        let mut ctx = backing.turn_processing_context();
-        ctx.vt_cfg = Some(cfg);
+        let mut ctx = backing.turn_context();
+        *ctx.vt_cfg = Some(cfg.clone());
         ctx.working_history.push(uni::Message::user("hello".to_string()));
         let mut snapshot = capture_turn_request_snapshot(&mut ctx, "base-model", false);
         assert_eq!(snapshot.active_model, "overlay-model");

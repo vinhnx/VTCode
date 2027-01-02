@@ -1,13 +1,13 @@
 use anyhow::Result;
 use serde_json::Value;
 
-use crate::agent::runloop::unified::turn::context::{TurnHandlerOutcome, TurnLoopResult, TurnProcessingContext};
+use crate::agent::runloop::unified::turn::context::{TurnContext, TurnHandlerOutcome, TurnLoopResult};
 
 use super::ValidationResult;
 use super::fallbacks::build_validation_error_content_with_fallback;
 
 fn circuit_breaker_default_blocked(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     fallback_tool: Option<String>,
@@ -28,23 +28,22 @@ fn circuit_breaker_default_blocked(
     ValidationResult::Blocked
 }
 
-pub(super) async fn apply_recovery_action(
-    ctx: &mut TurnProcessingContext<'_>,
+pub(super) fn apply_recovery_action(
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     action: crate::agent::runloop::unified::turn::recovery_flow::RecoveryAction,
-) -> Result<Option<ValidationResult>> {
+) -> Option<ValidationResult> {
     use crate::agent::runloop::unified::turn::recovery_flow::RecoveryAction;
 
     match action {
         RecoveryAction::ResetAllCircuits => {
             ctx.circuit_breaker.reset_all();
-            ctx.error_recovery.write().await.clear_circuit_events();
             tracing::info!("Recovery: user chose Reset All & Retry");
-            Ok(None)
+            None
         }
         RecoveryAction::Continue => {
             tracing::info!(action = ?action, "Recovery: user chose to continue");
-            Ok(None)
+            None
         }
         RecoveryAction::SkipStep => {
             tracing::info!("Recovery: user chose Skip This Step");
@@ -57,18 +56,18 @@ pub(super) async fn apply_recovery_action(
                 })
                 .to_string(),
             );
-            Ok(Some(ValidationResult::Handled))
+            Some(ValidationResult::Handled)
         }
         RecoveryAction::SaveAndExit => {
             tracing::info!("Recovery: user chose Save & Exit");
-            Ok(Some(ValidationResult::Outcome(TurnHandlerOutcome::Break(TurnLoopResult::Exit))))
+            Some(ValidationResult::Outcome(TurnHandlerOutcome::Break(TurnLoopResult::Exit)))
         }
     }
 }
 
 /// Attempt interactive recovery when a circuit breaker blocks a tool.
 pub(crate) async fn try_interactive_circuit_recovery(
-    ctx: &mut TurnProcessingContext<'_>,
+    ctx: &mut TurnContext<'_>,
     tool_call_id: &str,
     canonical_tool_name: &str,
     fallback_tool: Option<String>,
@@ -87,9 +86,9 @@ pub(crate) async fn try_interactive_circuit_recovery(
     }
 
     let prompt_args = {
-        let open_circuits = ctx.circuit_breaker.get_open_circuits();
-        let diagnostics = ctx.error_recovery.read().await.get_diagnostics(&open_circuits, 10);
-        recovery_flow::build_recovery_prompt_from_diagnostics(&diagnostics).build()
+        let open_circuits = ctx.circuit_breaker.open_circuits();
+        let recovery = ctx.error_recovery.read().await;
+        recovery_flow::build_recovery_prompt(&open_circuits, &recovery.recent_errors).build()
     };
     ctx.error_recovery.write().await.mark_prompt_shown();
 
@@ -114,5 +113,5 @@ pub(crate) async fn try_interactive_circuit_recovery(
         )));
     };
 
-    apply_recovery_action(ctx, tool_call_id, action).await
+    Ok(apply_recovery_action(ctx, tool_call_id, action))
 }

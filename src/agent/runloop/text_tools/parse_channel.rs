@@ -3,7 +3,6 @@ use vtcode_core::config::constants::tools;
 
 use crate::agent::runloop::text_tools::canonical::{apply_exec_command_defaults, exec_command_defaults_for_name};
 use crate::agent::runloop::text_tools::parse_args::parse_textual_arguments;
-use crate::agent::runloop::text_tools::parser::{ParseResult, ParsedToolCall, TextualToolParser};
 
 pub(super) fn parse_channel_tool_call(text: &str) -> Option<(String, Value)> {
     // Harmony format: <|start|>{header}<|message|>{content}<|end|>
@@ -146,7 +145,7 @@ fn normalize_harmony_command_value(command: &Value) -> Result<Value, String> {
                 })
                 .collect::<Result<Vec<_>, _>>()?;
 
-            if command.first().map(|part| part.trim().is_empty()).unwrap_or(true) {
+            if command.first().is_none_or(|part| part.trim().is_empty()) {
                 Err("command executable cannot be empty".to_string())
             } else {
                 Ok(serde_json::json!(command))
@@ -172,34 +171,5 @@ pub(super) fn collect_channel_regions(text: &str, regions: &mut Vec<(usize, usiz
             regions.push((start, end));
         }
         search_start = end.max(start + "<|start|>".len());
-    }
-}
-
-/// Parser for Harmony/GPT-OSS channel format tool calls.
-pub(crate) struct ChannelToolParser;
-
-impl TextualToolParser for ChannelToolParser {
-    fn name(&self) -> &'static str {
-        "channel"
-    }
-
-    fn try_parse(&self, text: &str) -> ParseResult {
-        match parse_channel_tool_call(text) {
-            Some((name, args)) => ParseResult::Success(ParsedToolCall { name, args }),
-            None => {
-                tracing::debug!(
-                    parser = "channel",
-                    reason = "no matching <|start|> pattern",
-                    "Rejected textual tool call"
-                );
-                ParseResult::Reject("no matching <|start|> pattern")
-            }
-        }
-    }
-
-    fn find_consumed_spans(&self, text: &str) -> Vec<(usize, usize)> {
-        let mut regions = Vec::new();
-        collect_channel_regions(text, &mut regions);
-        regions
     }
 }

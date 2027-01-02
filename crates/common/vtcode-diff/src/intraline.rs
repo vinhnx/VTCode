@@ -4,85 +4,8 @@ use std::time::{Duration, Instant};
 
 use similar::{ChangeTag, TextDiff};
 
-use super::types::{Chunk, DiffDisplayKind, DiffDisplayLine, WordChangedRanges, default_inline_timeout};
+use super::types::{DiffDisplayKind, DiffDisplayLine, WordChangedRanges, default_inline_timeout};
 
-/// Computes a character-level diff with adjacent chunks coalesced.
-///
-/// # Contract
-///
-/// - Requires: `old` and `new` are valid UTF-8 `&str` (enforced by the type).
-/// - Ensures: every returned [`Chunk`] borrows a char-boundary slice of its
-///   side, and concatenating Equal+Delete reconstructs `old` while
-///   Equal+Insert reconstructs `new`.
-/// - Termination: iterates `similar` changes once (variant: remaining changes).
-#[must_use]
-pub fn compute_diff_chunks<'a>(old: &'a str, new: &'a str) -> Vec<Chunk<'a>> {
-    if old == new {
-        return (!old.is_empty()).then_some(Chunk::Equal(old)).into_iter().collect();
-    }
-    let diff = TextDiff::configure()
-        .algorithm(similar::Algorithm::Myers)
-        .timeout(Duration::from_millis(200))
-        .diff_chars(old, new);
-    let mut chunks = Vec::new();
-    let mut old_offset = 0usize;
-    let mut new_offset = 0usize;
-    let mut run: Option<(ChangeTag, usize, usize)> = None;
-
-    for change in diff.iter_all_changes() {
-        let value = change.value();
-        let byte_len = value.len();
-        let (start, end) = match change.tag() {
-            ChangeTag::Equal | ChangeTag::Delete => (old_offset, old_offset.saturating_add(byte_len)),
-            ChangeTag::Insert => (new_offset, new_offset.saturating_add(byte_len)),
-        };
-        if let Some((tag, run_start, run_end)) = run {
-            if tag == change.tag() && run_end == start {
-                run = Some((tag, run_start, end));
-            } else {
-                push_chunk(&mut chunks, tag, run_start, run_end, old, new);
-                run = Some((change.tag(), start, end));
-            }
-        } else {
-            run = Some((change.tag(), start, end));
-        }
-        match change.tag() {
-            ChangeTag::Equal => {
-                old_offset = old_offset.saturating_add(byte_len);
-                new_offset = new_offset.saturating_add(byte_len);
-            }
-            ChangeTag::Delete => old_offset = old_offset.saturating_add(byte_len),
-            ChangeTag::Insert => new_offset = new_offset.saturating_add(byte_len),
-        }
-    }
-    if let Some((tag, start, end)) = run {
-        push_chunk(&mut chunks, tag, start, end, old, new);
-    }
-    chunks
-}
-
-fn push_chunk<'a>(chunks: &mut Vec<Chunk<'a>>, tag: ChangeTag, start: usize, end: usize, old: &'a str, new: &'a str) {
-    // Invariant (Creusot requires): `start..end` must be a char-boundary
-    // slice of the selected side. Offsets are built by summing `value.len()`
-    // partitions of `old`/`new`, so contiguity holds; debug-assert it so a
-    // violated invariant crashes loud in release (debug-assertions stay on).
-    debug_assert!(start <= end, "chunk range must not be inverted");
-    let chunk = match tag {
-        ChangeTag::Equal => {
-            debug_assert!(old.is_char_boundary(start) && old.is_char_boundary(end));
-            Chunk::Equal(&old[start..end])
-        }
-        ChangeTag::Delete => {
-            debug_assert!(old.is_char_boundary(start) && old.is_char_boundary(end));
-            Chunk::Delete(&old[start..end])
-        }
-        ChangeTag::Insert => {
-            debug_assert!(new.is_char_boundary(start) && new.is_char_boundary(end));
-            Chunk::Insert(&new[start..end])
-        }
-    };
-    chunks.push(chunk);
-}
 /// Adds byte-safe intraline ranges to consecutive deletion/addition groups.
 pub fn annotate_word_level_diffs(lines: &mut [DiffDisplayLine]) {
     annotate_word_level_diffs_with_timeout(lines, default_inline_timeout());

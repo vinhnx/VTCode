@@ -77,19 +77,16 @@ fn collapsed_output_notice_is_provider_neutral_for_collapsed_tool_turns() {
     let history = vec![uni::Message::tool_response("toolu_1".to_string(), "output".to_string())];
 
     assert!(super::super::should_add_collapsed_tool_output_notice(
-        true,
         ToolDisplayMode::Compact,
         Some(ToolOutputMode::Full),
         &history,
     ));
     assert!(super::super::should_add_collapsed_tool_output_notice(
-        false,
         ToolDisplayMode::Expanded,
         Some(ToolOutputMode::Compact),
         &history,
     ));
     assert!(!super::super::should_add_collapsed_tool_output_notice(
-        true,
         ToolDisplayMode::Expanded,
         Some(ToolOutputMode::Full),
         &history,
@@ -100,13 +97,11 @@ fn collapsed_output_notice_is_provider_neutral_for_collapsed_tool_turns() {
         "exec_command".to_string(),
     )];
     assert!(super::super::should_add_collapsed_tool_output_notice(
-        true,
         ToolDisplayMode::Expanded,
         Some(ToolOutputMode::Full),
         &command_history,
     ));
     assert!(super::super::should_add_collapsed_tool_output_notice(
-        true,
         ToolDisplayMode::Compact,
         Some(ToolOutputMode::Compact),
         &history,
@@ -117,7 +112,6 @@ fn collapsed_output_notice_is_provider_neutral_for_collapsed_tool_turns() {
         uni::Message::system("auto-permission review warning".to_string()),
     ];
     assert!(super::super::should_add_collapsed_tool_output_notice(
-        true,
         ToolDisplayMode::Expanded,
         Some(ToolOutputMode::Compact),
         &history_with_system_directive,

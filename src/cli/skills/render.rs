@@ -112,9 +112,10 @@ pub(super) fn print_skill_ready(name: &str) {
 pub(super) fn print_skill_config(workspace: &Path) {
     println!("Skill Configuration\n");
     println!("Workspace: {}", workspace.display());
-    let system_root = vtcode_commons::VtCodePaths::resolve()
-        .map(|paths| paths.data_dir().join("skills").join(".system").display().to_string())
-        .unwrap_or_else(|_| "<vtcode-data-dir>/skills/.system".to_string());
+    let system_root = vtcode_commons::VtCodePaths::resolve().map_or_else(
+        |_| "<vtcode-data-dir>/skills/.system".to_string(),
+        |paths| paths.data_dir().join("skills").join(".system").display().to_string(),
+    );
     println!("\nSkill Search Paths (by precedence):");
     println!("  • $CWD/.agents/skills/ ... repo-root/.agents/skills");
     println!("  • ~/.agents/skills/");

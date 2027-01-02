@@ -342,9 +342,9 @@ fn similarity_score(input: &str, candidate: &str) -> f64 {
 
     // Typos, including swapped letters such as `modles`. Weaker matches share
     // letters only by chance.
-    const TYPO_FLOOR: f32 = 0.85;
-    let typo = vtcode_core::tools::improvement_algorithms::jaro_winkler_similarity(&input_lower, &cand_lower);
-    if typo >= TYPO_FLOOR { f64::from(typo) * 0.9 } else { 0.0 }
+    const TYPO_FLOOR: f64 = 0.85;
+    let typo = vtcode_core::tools::jaro_winkler(&input_lower, &cand_lower);
+    if typo >= TYPO_FLOOR { typo * 0.9 } else { 0.0 }
 }
 
 /// Return up to `n` suggestions for `input` from `candidates`, scored above

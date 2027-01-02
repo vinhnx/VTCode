@@ -163,11 +163,11 @@ fn picked_files_attach_like_dropped_ones(cx: &mut TestAppContext) {
         picked.push(path);
     }
     let (window, view) = open_desktop(cx);
-    cx.update_window(window, |_, window, cx| {
+    cx.update_window(window, |_, _, cx| {
         view.update(cx, |view, cx| {
             view.workspace = Some(workspace.path().to_path_buf());
             assert!(view.can_reload_cli_settings());
-            view.attach_files(window, cx);
+            view.attach_files(cx);
             assert!(!view.can_reload_cli_settings(), "a reload would discard the pick");
         });
     })

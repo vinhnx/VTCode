@@ -95,7 +95,7 @@ impl AppSession {
         let event = self.core.edit_queued_input(index);
         self.update_input_triggers();
         self.sync_queue_panel();
-        event.map(Into::into)
+        event
     }
 
     fn delete_queued_at(&mut self, index: usize) -> Option<InlineEvent> {
@@ -106,7 +106,7 @@ impl AppSession {
             self.select_queued_index(index.min(self.core.queued_inputs.len().saturating_sub(1)));
         }
         self.sync_queue_panel();
-        event.map(Into::into)
+        event
     }
 
     pub(super) fn clear_queue(&mut self) -> Option<InlineEvent> {

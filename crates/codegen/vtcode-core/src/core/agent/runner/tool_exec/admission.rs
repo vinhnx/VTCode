@@ -5,7 +5,7 @@ use super::super::tool_args::LoopCheck;
 use super::super::tool_rejection::{reject_denied_tool, reject_invalid_args, reject_policy_denied, reject_unexecuted};
 use super::super::tool_types::{PreparedRunnerToolBatch, PreparedRunnerToolCall, RunnerCallAdmission};
 use crate::core::agent::events::ExecEventRecorder;
-use crate::core::agent::harness_kernel::PreparedToolBatch;
+use crate::core::agent::harness_kernel::plan_batch_layout;
 use crate::core::agent::runtime::AgentRuntime;
 use crate::llm::provider::ToolCall;
 use crate::tools::error_messages::agent_execution;
@@ -17,7 +17,7 @@ pub(super) fn align_prepared_batches(
     max_parallel: usize,
 ) -> Vec<PreparedRunnerToolBatch> {
     let mut semantic_calls = std::collections::HashSet::new();
-    let layout = PreparedToolBatch::plan_layout_with_limit(
+    let layout = plan_batch_layout(
         calls.iter().map(|call| {
             let semantic_key = format!("{}:{}", call.prepared.canonical_name, call.prepared.effective_args);
             call.prepared.can_parallelize() && semantic_calls.insert(semantic_key)
@@ -55,7 +55,6 @@ impl AgentRunner {
                     agent_prefix,
                     &requested_name,
                     call.id.as_str(),
-                    None,
                     &err,
                     is_gemini,
                     "Invalid tool arguments",
@@ -93,7 +92,6 @@ impl AgentRunner {
                         agent_prefix,
                         &requested_name,
                         call.id.as_str(),
-                        None,
                         &err,
                         is_gemini,
                         self.quiet,
@@ -105,7 +103,6 @@ impl AgentRunner {
                         agent_prefix,
                         &requested_name,
                         call.id.as_str(),
-                        None,
                         &err,
                         is_gemini,
                         "Tool admission failed",

@@ -21,9 +21,6 @@ pub use vtcode_commons::tty::TtyExt;
 pub(crate) use vtcode_commons::tty::TtyCapabilities;
 
 #[cfg(test)]
-use vtcode_commons::tty::is_interactive_session;
-
-#[cfg(test)]
 mod tests {
     use std::io;
     use std::io::IsTerminal;
@@ -51,11 +48,5 @@ mod tests {
         // In a test environment, this might be None
         // Just verify the method works
         let _ = caps.is_some() || caps.is_none();
-    }
-
-    #[test]
-    fn test_interactive_session() {
-        // Test interactive session detection
-        let _ = is_interactive_session();
     }
 }

@@ -71,13 +71,14 @@ pub(super) fn build_model_options_with_overrides(
     let mut options = Vec::with_capacity(models.len());
     for model in models {
         let provider = match &model {
-            ModelId::Custom(provider_key, _) => match Provider::from_str(provider_key) {
-                Ok(parsed) => parsed,
-                Err(_) => {
+            ModelId::Custom(provider_key, _) => {
+                if let Ok(parsed) = Provider::from_str(provider_key) {
+                    parsed
+                } else {
                     warn!("Unknown provider key '{}' in provider_overrides; defaulting to OpenAI", provider_key);
                     Provider::OpenAI
                 }
-            },
+            }
             _ => model.provider(),
         };
         if should_filter_model(provider, &model) {
@@ -128,10 +129,10 @@ pub(super) fn build_filtered_options(vt_cfg: Option<&VTCodeConfig>) -> Cow<'stat
     let Some(cfg) = vt_cfg else {
         return Cow::Borrowed(MODEL_OPTIONS.as_slice());
     };
-    let opts: Cow<'static, [ModelOption]> = if !cfg.provider_overrides.is_empty() {
-        build_model_options_with_overrides(&cfg.provider_overrides)
-    } else {
+    let opts: Cow<'static, [ModelOption]> = if cfg.provider_overrides.is_empty() {
         Cow::Borrowed(MODEL_OPTIONS.as_slice())
+    } else {
+        build_model_options_with_overrides(&cfg.provider_overrides)
     };
     let opts = apply_persisted_api_key_env(opts, cfg);
     filter_options_by_whitelist(opts, &cfg.providers_whitelist)

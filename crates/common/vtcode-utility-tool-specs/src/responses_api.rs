@@ -12,13 +12,13 @@ pub struct ResponsesApiTool {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FreeformTool {
-    pub name: String,
-    pub description: String,
-    pub format: FreeformToolFormat,
+    name: String,
+    description: String,
+    format: FreeformToolFormat,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FreeformToolFormat {
-    pub lark_grammar: Option<String>,
-    pub examples: Vec<String>,
+    lark_grammar: Option<String>,
+    examples: Vec<String>,
 }

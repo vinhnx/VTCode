@@ -40,15 +40,6 @@ const TEXT_VERBOSITY_MODELS: &[&str] = &[
 
 const LOW_VERBOSITY_MODELS: &[&str] = &[openai_models::GPT, openai_models::GPT_5_6, openai_models::GPT_5_6_SOL];
 
-const PHASE_REPLAY_MODELS: &[&str] = &[
-    openai_models::GPT,
-    openai_models::GPT_6_ASTRA,
-    openai_models::GPT_6_SOL,
-    openai_models::GPT_6_LUNA,
-    openai_models::GPT_5_6_SOL,
-    openai_models::GPT_5_CODEX,
-];
-
 const GATED_SAMPLING_MODELS: &[&str] = &[openai_models::GPT, openai_models::GPT_5_6, openai_models::GPT_5_6_SOL];
 
 const SAMPLING_DISABLED_MODELS: &[&str] = &[
@@ -86,14 +77,6 @@ pub(super) fn is_gpt6_model(model: &str) -> bool {
     )
 }
 
-pub(super) fn is_openai_gpt_responses_model(model: &str) -> bool {
-    openai_models::RESPONSES_API_MODELS.contains(&model)
-}
-
-pub(super) fn supports_assistant_phase_replay(model: &str) -> bool {
-    PHASE_REPLAY_MODELS.contains(&model)
-}
-
 pub(super) fn default_reasoning_effort_for_model(model: &str) -> Option<ReasoningEffortLevel> {
     if NONE_REASONING_EFFORT_MODELS.contains(&model) {
         Some(ReasoningEffortLevel::None)
@@ -129,8 +112,7 @@ pub(super) fn default_text_verbosity_for_model(model: &str) -> Option<VerbosityL
 
 pub(super) fn allows_sampling_parameters(model: &str, reasoning_effort: Option<ReasoningEffortLevel>) -> bool {
     let supports_sampling = vtcode_config::models::model_catalog_entry("openai", model)
-        .map(|entry| entry.supports_sampling)
-        .unwrap_or_else(|| !SAMPLING_DISABLED_MODELS.contains(&model));
+        .map_or_else(|| !SAMPLING_DISABLED_MODELS.contains(&model), |entry| entry.supports_sampling);
     if !supports_sampling {
         false
     } else if GATED_SAMPLING_MODELS.contains(&model) {

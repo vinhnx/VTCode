@@ -17,7 +17,7 @@ fn tool_free_violation_preserves_voided_prose_for_salvage() {
     let prose = "## Summary\nRefine the README overview.";
     let response = tool_free_violated_response(Some(prose));
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, false, false, None, None).unwrap();
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, false, false, None).unwrap();
     let TurnProcessingResult::Empty { facts } = result else {
         panic!("violated tool-free response must classify as empty, got text or tool calls");
     };
@@ -29,7 +29,7 @@ fn tool_free_violation_preserves_voided_prose_for_salvage() {
 fn tool_free_violation_without_prose_carries_no_salvage() {
     let response = tool_free_violated_response(None);
     let mut renderer = AnsiRenderer::stdout();
-    let result = process_llm_response(&response, &mut renderer, 0, true, false, false, false, None, None).unwrap();
+    let result = process_llm_response(&response, &mut renderer, 0, true, false, false, false, None).unwrap();
     let TurnProcessingResult::Empty { facts } = result else {
         panic!("content-free violation must classify as empty");
     };

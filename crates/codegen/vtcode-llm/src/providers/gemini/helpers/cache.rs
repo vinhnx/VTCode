@@ -11,7 +11,7 @@ impl GeminiProvider {
     /// Some models reject explicit `cachedContents` entirely (Gemini 4 Argon
     /// supports implicit caching only — creation fails and body references
     /// error), so the shared lifecycle is additionally gated per model.
-    pub(crate) fn explicit_cache_active(&self, model: &str) -> bool {
+    fn explicit_cache_active(&self, model: &str) -> bool {
         if models::google::IMPLICIT_CACHING_ONLY_MODELS.contains(&model) {
             return false;
         }

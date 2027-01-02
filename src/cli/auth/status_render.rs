@@ -19,13 +19,7 @@ pub(super) fn render_openrouter_auth_status(status: AuthStatus, storage_mode: Au
             }
         }
         AuthStatus::NotAuthenticated => {
-            if vtcode_core::config::api_keys::get_api_key_with_mode(
-                OPENROUTER_PROVIDER,
-                &ApiKeySources::default(),
-                storage_mode,
-            )
-            .is_ok()
-            {
+            if vtcode_core::config::api_keys::get_api_key_with_mode(OPENROUTER_PROVIDER, storage_mode).is_ok() {
                 println!("OpenRouter: using configured API key");
             } else {
                 println!("OpenRouter: not authenticated");
@@ -35,12 +29,8 @@ pub(super) fn render_openrouter_auth_status(status: AuthStatus, storage_mode: Au
 }
 
 pub(super) fn render_openai_auth_status(vt_cfg: Option<&VTCodeConfig>) {
-    let api_key_configured = vtcode_core::config::api_keys::get_api_key_with_mode(
-        OPENAI_PROVIDER,
-        &ApiKeySources::default(),
-        credential_storage_mode(vt_cfg),
-    )
-    .is_ok();
+    let api_key_configured =
+        vtcode_core::config::api_keys::get_api_key_with_mode(OPENAI_PROVIDER, credential_storage_mode(vt_cfg)).is_ok();
     if api_key_configured {
         println!("OpenAI: using configured API key");
     } else {
@@ -57,7 +47,7 @@ pub(super) fn render_openai_auth_status(vt_cfg: Option<&VTCodeConfig>) {
 pub(super) fn render_copilot_auth_status(status: CopilotAuthStatus) {
     match status.kind {
         CopilotAuthStatusKind::Authenticated => {
-            println!("GitHub Copilot: authenticated (managed auth via Copilot CLI)")
+            println!("GitHub Copilot: authenticated (managed auth via Copilot CLI)");
         }
         CopilotAuthStatusKind::Unauthenticated => println!("GitHub Copilot: not authenticated"),
         CopilotAuthStatusKind::ServerUnavailable => println!("GitHub Copilot: CLI unavailable"),
@@ -75,11 +65,11 @@ pub(super) fn render_copilot_auth_status(status: CopilotAuthStatus) {
     }
 }
 
-pub(super) fn print_copilot_auth_event(event: CopilotAuthEvent) -> Result<()> {
+pub(super) fn print_copilot_auth_event(event: CopilotAuthEvent) {
     match event {
         CopilotAuthEvent::VerificationCode { url, user_code } => {
             println!("GitHub device code (copy this): {user_code}");
-            vtcode_commons::ansi_codes::notify_attention(true, Some(&format!("GitHub device code: {user_code}")));
+            vtcode_commons::ansi_codes::notify_attention(Some(&format!("GitHub device code: {user_code}")));
             println!("Open this URL to continue:");
             println!("{url}");
         }
@@ -90,11 +80,9 @@ pub(super) fn print_copilot_auth_event(event: CopilotAuthEvent) -> Result<()> {
             }
         }
         CopilotAuthEvent::Failure { message } => {
-            tracing::error!("GitHub Copilot auth failed: {message}")
+            tracing::error!("GitHub Copilot auth failed: {message}");
         }
     }
-
-    Ok(())
 }
 
 pub(super) fn now_secs() -> u64 {

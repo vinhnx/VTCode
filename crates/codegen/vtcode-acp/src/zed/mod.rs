@@ -206,8 +206,7 @@ mod tests {
         assert!(items.iter().any(|item| {
             item.get("path")
                 .and_then(Value::as_str)
-                .map(|path| path.contains("inner.txt"))
-                .unwrap_or(false)
+                .is_some_and(|path| path.contains("inner.txt"))
         }));
     }
 
@@ -328,7 +327,6 @@ mod tests {
                 SESSION_CONFIG_PRIMARY_AGENT_ID,
                 "build",
             ))
-            .await
             .unwrap();
 
         let session = agent.session_handle(&session_id).unwrap();
@@ -357,7 +355,6 @@ mod tests {
                     SESSION_CONFIG_PRIMARY_AGENT_ID,
                     primary_agent,
                 ))
-                .await
                 .unwrap();
 
             let session = agent.session_handle(&session_id).unwrap();
@@ -374,13 +371,11 @@ mod tests {
         let session = agent.session_handle(&session_id).unwrap();
         session.data.lock().unwrap().primary_agent = "build".to_string();
 
-        let result = agent
-            .set_session_config_option(SetSessionConfigOptionRequest::new(
-                session_id.clone(),
-                SESSION_CONFIG_PRIMARY_AGENT_ID,
-                "research",
-            ))
-            .await;
+        let result = agent.set_session_config_option(SetSessionConfigOptionRequest::new(
+            session_id.clone(),
+            SESSION_CONFIG_PRIMARY_AGENT_ID,
+            "research",
+        ));
 
         let error = result.expect_err("unknown primary agent should be rejected");
         let error = format!("{error:?}");
@@ -459,7 +454,6 @@ Project build prompt."#,
                 SESSION_CONFIG_PRIMARY_AGENT_ID,
                 "project-builder",
             ))
-            .await
             .unwrap();
 
         assert_eq!(session.data.lock().unwrap().primary_agent, "build");
@@ -478,7 +472,6 @@ Project build prompt."#,
                 SESSION_CONFIG_THOUGHT_LEVEL_ID,
                 "xhigh",
             ))
-            .await
             .unwrap();
 
         let session = agent.session_handle(&session_id).unwrap();
@@ -507,7 +500,6 @@ Project build prompt."#,
                 SESSION_CONFIG_PROVIDER_ID,
                 "anthropic",
             ))
-            .await
             .unwrap();
 
         let session = agent.session_handle(&session_id).unwrap();
@@ -545,7 +537,6 @@ Project build prompt."#,
                 SESSION_CONFIG_MODEL_ID,
                 "gpt-5.6-luna",
             ))
-            .await
             .unwrap();
 
         let session = agent.session_handle(&session_id).unwrap();

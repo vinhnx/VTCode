@@ -17,7 +17,7 @@ pub struct SessionToolCatalogSnapshot {
     pub snapshot: Option<Arc<Vec<ToolDefinition>>>,
     pub active_tool_names: Arc<Vec<String>>,
     pub cache_hit: bool,
-    pub tool_catalog_hash: Option<u64>,
+    pub(crate) tool_catalog_hash: Option<u64>,
 }
 
 impl SessionToolCatalogSnapshot {
@@ -41,7 +41,7 @@ impl SessionToolCatalogSnapshot {
         )
     }
 
-    pub fn with_active_tool_names(
+    pub(crate) fn with_active_tool_names(
         version: u64,
         epoch: u64,
         planning_active: bool,
@@ -79,8 +79,8 @@ impl SessionToolCatalogSnapshot {
     }
 
     #[must_use]
-    pub fn with_cache_hit(mut self, cache_hit: bool) -> Self {
-        self.cache_hit = cache_hit;
+    pub(crate) fn with_cache_hit(mut self) -> Self {
+        self.cache_hit = true;
         self
     }
 }

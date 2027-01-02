@@ -1,4 +1,5 @@
 use super::*;
+use crate::llm::lightweight_routing::resolve_api_key_for_model_route;
 
 #[test]
 fn cleanup_status_flags_legacy_prompt_lines() {

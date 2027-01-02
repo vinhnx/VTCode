@@ -30,7 +30,7 @@ pub(crate) fn agent_palette_panel_layout(session: &Session) -> Option<ListPanelL
     } else {
         (1, 0)
     };
-    let search_rows = if palette.has_agents() { 1 } else { 0 };
+    let search_rows = u16::from(palette.has_agents());
     let leading_rows = fixed_section_rows(1, info_rows, search_rows);
     let list_rows = if palette.has_agents() {
         let mut rows = palette.current_page_items().len().max(1);
@@ -186,7 +186,7 @@ pub(crate) fn file_palette_panel_layout(session: &Session) -> Option<ListPanelLa
         (1, 0)
     };
     let has_files = palette.has_files();
-    let search_rows = if has_files { 1 } else { 0 };
+    let search_rows = u16::from(has_files);
     let leading_rows = fixed_section_rows_with_divider(1, info_rows, search_rows, true);
     let list_rows: u16 = if has_files {
         palette.total_items().min(ui::INLINE_LIST_MAX_ROWS) as u16
@@ -271,8 +271,7 @@ pub fn render_file_palette(session: &mut Session, frame: &mut Frame<'_>, area: R
             } else {
                 palette
                     .style_for_entry(entry)
-                    .map(crate::tui::core_tui::style::ratatui_style_from_ansi)
-                    .unwrap_or(muted_style)
+                    .map_or(muted_style, crate::tui::core_tui::style::ratatui_style_from_ansi)
             };
 
             // Glyph communicates row kind at a glance: `↑` ascends, `▸` opens a

@@ -284,10 +284,10 @@ impl DesktopView {
             )
             .on_action(cx.listener(|view, _: &OpenSettings, window, cx| view.toggle_settings(window, cx)))
             .on_action(cx.listener(|view, _: &FirstSettingsTab, window, cx| {
-                view.select_settings_page_from_keyboard(0, window, cx)
+                view.select_settings_page_from_keyboard(0, window, cx);
             }))
             .on_action(cx.listener(|view, _: &LastSettingsTab, window, cx| {
-                view.select_settings_page_from_keyboard(SettingsTab::PAGE_COUNT - 1, window, cx)
+                view.select_settings_page_from_keyboard(SettingsTab::PAGE_COUNT - 1, window, cx);
             }))
     }
 
@@ -335,7 +335,7 @@ impl DesktopView {
                             row.desktop_selected(active, &colors)
                         }
                     })
-                    .when(active, |row| row.font_medium())
+                    .when(active, |item| item.font_medium())
                     .text_sm()
                     .px_2()
                     .rounded_lg()
@@ -436,8 +436,7 @@ impl DesktopView {
         let colors = cx.theme().colors;
         let label = SettingsPage::ALL
             .get(self.settings_page_index())
-            .map(|page| page.label())
-            .unwrap_or_default();
+            .map_or_default(|page| page.label());
         let title = div()
             .id("settings-page-title")
             .test_support()

@@ -191,7 +191,7 @@ mod tests {
             let encoded = serde_json::to_value(&state).unwrap();
             let decoded: UpdateInstallState = serde_json::from_value(encoded.clone()).unwrap();
             assert_eq!(decoded, state);
-            assert!(encoded.get("phase").is_some_and(|phase| phase.is_string()), "{encoded}");
+            assert!(encoded.get("phase").is_some_and(serde_json::Value::is_string), "{encoded}");
         }
 
         // An ad hoc-signed bundle needs its approval flag to survive the wire.

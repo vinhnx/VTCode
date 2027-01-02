@@ -285,7 +285,7 @@ fn adapt_policy_payload(provider_name: &str, payload: Value) -> Result<Responses
     match policy {
         ResponsesStreamEventPolicy::VtcodeOverlayConversion => adapt_overlay_conversion(provider_name, &payload),
         ResponsesStreamEventPolicy::DocumentedStatusMarkerNoop => Ok(ResponsesStreamEvent::Unknown),
-        ResponsesStreamEventPolicy::DocumentedValueBearingRigGap => adapt_value_bearing_rig_gap(payload),
+        ResponsesStreamEventPolicy::DocumentedValueBearingRigGap => Ok(adapt_value_bearing_rig_gap(payload)),
         ResponsesStreamEventPolicy::Unsupported => {
             // Unknown event types are skipped, not fatal: providers add
             // stream events (e.g. `response.metadata`) without client
@@ -307,7 +307,7 @@ fn adapt_policy_payload(provider_name: &str, payload: Value) -> Result<Responses
     }
 }
 
-fn adapt_value_bearing_rig_gap(payload: Value) -> Result<ResponsesStreamEvent, LLMError> {
+fn adapt_value_bearing_rig_gap(payload: Value) -> ResponsesStreamEvent {
     let event_type = payload.get("type").and_then(Value::as_str).unwrap_or_default();
 
     match event_type {
@@ -328,7 +328,7 @@ fn adapt_value_bearing_rig_gap(payload: Value) -> Result<ResponsesStreamEvent, L
             // value-bearing payloads distinct from status no-ops and retain
             // reconciliation fields here; downstream processors intentionally
             // ignore this internal event.
-            Ok(ResponsesStreamEvent::ProviderValueBearingRigGap {
+            ResponsesStreamEvent::ProviderValueBearingRigGap {
                 event_type: event_type.to_string(),
                 item_id: payload.get("item_id").and_then(Value::as_str).map(ToOwned::to_owned),
                 call_id: payload.get("call_id").and_then(Value::as_str).map(ToOwned::to_owned),
@@ -338,9 +338,9 @@ fn adapt_value_bearing_rig_gap(payload: Value) -> Result<ResponsesStreamEvent, L
                     .and_then(|value| usize::try_from(value).ok()),
                 sequence_number: payload.get("sequence_number").and_then(Value::as_u64),
                 payload,
-            })
+            }
         }
-        _ => Ok(ResponsesStreamEvent::Unknown),
+        _ => ResponsesStreamEvent::Unknown,
     }
 }
 

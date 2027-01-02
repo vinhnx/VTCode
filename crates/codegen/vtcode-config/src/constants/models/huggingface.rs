@@ -1,5 +1,5 @@
 pub const DEFAULT_MODEL: &str = OPENAI_GPT_OSS_120B;
-pub const META_MUSE_SPARK_OPEN_BASETEN: &str = "meta-models/Muse-Spark-Open-816B-A42B:baseten";
+pub(crate) const META_MUSE_SPARK_OPEN_BASETEN: &str = "meta-models/Muse-Spark-Open-816B-A42B:baseten";
 pub const SUPPORTED_MODELS: &[&str] = &[
     OPENAI_GPT_OSS_120B,
     DEEPSEEK_R1,
@@ -25,9 +25,9 @@ const DEEPSEEK_R1: &str = "deepseek-ai/DeepSeek-R1";
 pub(crate) const OPENAI_GPT_OSS_20B: &str = "openai/gpt-oss-20b";
 pub(crate) const OPENAI_GPT_OSS_20B_MODEL_ID: &str = "openai/gpt-oss-20b:huggingface";
 
-pub const ZAI_GLM_5_3_FLASH_TOGETHER: &str = "zai-org/GLM-5.3-Flash:together";
+pub(crate) const ZAI_GLM_5_3_FLASH_TOGETHER: &str = "zai-org/GLM-5.3-Flash:together";
 pub const ZAI_GLM_5_3_TOGETHER: &str = "zai-org/GLM-5.3:together";
-pub const KIMI_K3_TOGETHER: &str = "moonshotai/Kimi-K3:together";
+pub(crate) const KIMI_K3_TOGETHER: &str = "moonshotai/Kimi-K3:together";
 
 // DeepInfra inference provider models
 

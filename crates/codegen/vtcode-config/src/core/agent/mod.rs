@@ -22,7 +22,6 @@ mod onboarding;
 mod open_responses;
 mod prompt_suggestions;
 mod small_model;
-mod vibe_coding;
 
 pub use approval::{AsyncApprovalConfig, ConfidenceEscalationConfig, SkepticPanelConfig};
 pub use circuit_breaker::CircuitBreakerConfig;
@@ -37,7 +36,6 @@ pub use onboarding::AgentOnboardingConfig;
 pub use open_responses::OpenResponsesConfig;
 pub use prompt_suggestions::AgentPromptSuggestionsConfig;
 pub use small_model::AgentSmallModelConfig;
-pub use vibe_coding::AgentVibeCodingConfig;
 
 /// Agent-wide configuration
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -232,10 +230,6 @@ pub struct AgentConfig {
     #[serde(default)]
     pub checkpointing: AgentCheckpointingConfig,
 
-    /// Vibe coding configuration for lazy or vague request support
-    #[serde(default)]
-    pub vibe_coding: AgentVibeCodingConfig,
-
     /// Maximum number of retries for one model request (default: 2)
     /// When a request fails due to retryable errors (timeout, network, 503, etc.),
     /// it is sent again up to this many times with exponential backoff. The
@@ -314,14 +308,6 @@ pub enum ContinuationPolicy {
 }
 
 impl ContinuationPolicy {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Off => "off",
-            Self::ExecOnly => "exec_only",
-            Self::All => "all",
-        }
-    }
-
     fn parse(value: &str) -> Option<Self> {
         let normalized = value.trim();
         if normalized.eq_ignore_ascii_case("off") {
@@ -415,13 +401,6 @@ pub enum HarnessOrchestrationMode {
 }
 
 impl HarnessOrchestrationMode {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Single => "single",
-            Self::PlanBuildEvaluate => "plan_build_evaluate",
-        }
-    }
-
     fn parse(value: &str) -> Option<Self> {
         let normalized = value.trim();
         if normalized.eq_ignore_ascii_case("single") {
@@ -490,7 +469,6 @@ impl Default for AgentConfig {
             custom_api_keys: BTreeMap::new(),
             credential_storage_mode: crate::auth::AuthCredentialsStoreMode::default(),
             checkpointing: AgentCheckpointingConfig::default(),
-            vibe_coding: AgentVibeCodingConfig::default(),
             max_task_retries: default_max_task_retries(),
             harness: AgentHarnessConfig::default(),
             codex_app_server: AgentCodexAppServerConfig::default(),
@@ -565,8 +543,7 @@ fn default_model() -> String {
     // the curated constant remains as the fallback (and the anti-rot tripwire
     // in `model_id::table::tests` keeps the two in lockstep).
     ModelId::latest_flagship(Provider::Anthropic)
-        .map(|model| model.as_str().into_owned())
-        .unwrap_or_else(|| defaults::DEFAULT_MODEL.into())
+        .map_or_else(|| defaults::DEFAULT_MODEL.into(), |model| model.as_str().into_owned())
 }
 
 #[inline]
@@ -726,6 +703,7 @@ const fn default_checkpointing_max_snapshots() -> usize {
 }
 
 #[inline]
+#[expect(clippy::unnecessary_wraps, reason = "serde default of an optional setting")]
 const fn default_checkpointing_max_age_days() -> Option<u64> {
     Some(DEFAULT_MAX_AGE_DAYS)
 }

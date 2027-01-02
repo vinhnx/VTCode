@@ -23,7 +23,7 @@ fn extract_command(args: &Value) -> Option<(String, &'static str)> {
 /// viewport-aware wrapping); only compact/collapsed surfaces (`$` detail
 /// lines, viewer headers, `• Ran N commands` rows) head-truncate here:
 /// 70 chars for expanded non-run summaries, 120 chars for compact previews.
-pub(super) const SUMMARY_PREVIEW_LEN: usize = 70;
+const SUMMARY_PREVIEW_LEN: usize = 70;
 pub(super) const COMPACT_PREVIEW_LEN: usize = 120;
 
 pub(super) fn describe_shell_command(args: &Value) -> Option<(String, HashSet<String>)> {

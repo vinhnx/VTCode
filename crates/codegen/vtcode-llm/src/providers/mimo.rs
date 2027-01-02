@@ -78,10 +78,6 @@ impl OpenAiCompatSpec for MimoSpec {
         }
     }
 
-    fn api_key_env(core: &OpenAiCompatCore<Self>) -> &'static str {
-        auth_method(core).env_key()
-    }
-
     fn listed_models(core: &OpenAiCompatCore<Self>) -> &'static [&'static str] {
         match auth_method(core) {
             MiMoAuthMethod::PayAsYouGo | MiMoAuthMethod::Unknown => models::mimo::PAYG_MODELS,
@@ -224,7 +220,10 @@ mod tests {
         let payg = MiMoProvider::from_config(Some("sk-test-key".to_string()), None, None, None, None, None, None);
         assert_eq!(
             payg.supported_models(),
-            models::mimo::PAYG_MODELS.iter().map(|m| m.to_string()).collect::<Vec<_>>()
+            models::mimo::PAYG_MODELS
+                .iter()
+                .map(|item| item.to_string())
+                .collect::<Vec<_>>()
         );
 
         let token_plan = MiMoProvider::from_config(Some("tp-test-key".to_string()), None, None, None, None, None, None);
@@ -232,7 +231,7 @@ mod tests {
             token_plan.supported_models(),
             models::mimo::TOKEN_PLAN_MODELS
                 .iter()
-                .map(|m| m.to_string())
+                .map(|item| item.to_string())
                 .collect::<Vec<_>>()
         );
     }

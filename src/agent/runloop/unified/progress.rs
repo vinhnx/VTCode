@@ -66,7 +66,7 @@ impl ProgressState {
     }
 
     /// Mark the operation as complete
-    pub async fn complete(&self) {
+    pub fn complete(&self) {
         self.is_complete.store(true, Ordering::SeqCst);
         self.current.store(self.total.load(Ordering::SeqCst), Ordering::SeqCst);
     }
@@ -126,8 +126,8 @@ impl ProgressReporter {
     }
 
     /// Mark the operation as complete
-    pub async fn complete(&self) {
-        self.state.complete().await;
+    pub fn complete(&self) {
+        self.state.complete();
     }
 
     /// Get the current progress as a percentage (0-100)
@@ -180,7 +180,7 @@ pub(crate) struct ProgressInfo {
 impl ProgressInfo {
     /// Format the ETA as a human-readable string
     pub fn eta_formatted(&self) -> String {
-        self.eta.map(format_eta).unwrap_or_else(|| "Calculating...".to_string())
+        self.eta.map_or_else(|| "Calculating...".to_string(), format_eta)
     }
 }
 
@@ -290,7 +290,7 @@ mod tests {
         let progress = ProgressReporter::new();
         progress.set_total(100).await;
         progress.set_progress(100).await;
-        progress.complete().await;
+        progress.complete();
 
         let info = progress.progress_info().await;
         assert!(info.is_complete);

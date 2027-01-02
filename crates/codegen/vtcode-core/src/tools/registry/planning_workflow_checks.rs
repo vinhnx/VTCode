@@ -27,14 +27,14 @@ impl ToolRegistry {
     /// Check if a tool is mutating (modifies files or environment).
     ///
     /// Returns true if the tool is mutating or unknown (conservative default).
-    pub fn is_mutating_tool(&self, name: &str) -> bool {
+    pub(crate) fn is_mutating_tool(&self, name: &str) -> bool {
         let resolved_name = self
             .resolve_public_tool_name_sync(name)
             .ok()
             .unwrap_or_else(|| name.to_string());
 
         if let Some(reg) = self.inventory.get_registration(&resolved_name) {
-            if let Some(behavior) = reg.metadata().behavior() {
+            if let Some(behavior) = reg.behavior() {
                 return !matches!(behavior.mutation_model, crate::tools::tool_intent::ToolMutationModel::ReadOnly);
             }
 

@@ -21,7 +21,7 @@ fn record_distinct_inspection(tracker: &mut LoopTracker, index: usize) {
 async fn approved_execution_bounds_distinct_inspections_and_recurrent_stall() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_approved_plan_execution_for_test(true);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut tracker = LoopTracker::new();
     for index in 0..NAVIGATION_LOOP_THRESHOLD - 1 {
         record_distinct_inspection(&mut tracker, index);
@@ -49,7 +49,7 @@ async fn diverse_research_without_approved_execution_remains_available() {
         if planning {
             backing.activate_planning_for_test();
         }
-        let mut ctx = backing.turn_processing_context();
+        let mut ctx = backing.turn_context();
         let mut tracker = LoopTracker::new();
         for index in 0..NAVIGATION_LOOP_THRESHOLD + 2 {
             record_distinct_inspection(&mut tracker, index);
@@ -64,7 +64,7 @@ async fn diverse_research_without_approved_execution_remains_available() {
 async fn approved_execution_edit_resets_inspection_window() {
     let mut backing = TestTurnProcessingBacking::new().await;
     backing.set_approved_plan_execution_for_test(true);
-    let mut ctx = backing.turn_processing_context();
+    let mut ctx = backing.turn_context();
     let mut tracker = LoopTracker::new();
     for index in 0..NAVIGATION_LOOP_THRESHOLD - 1 {
         record_distinct_inspection(&mut tracker, index);

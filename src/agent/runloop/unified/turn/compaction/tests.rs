@@ -1,12 +1,10 @@
 use super::{
-    CompactionContext, CompactionState, DEDUPED_FILE_READ_NOTE, GroundedFactRecord,
-    SESSION_MEMORY_ENVELOPE_SCHEMA_VERSION, SessionMemoryEnvelope, SessionMemoryEnvelopeUpdate,
+    CompactionContext, CompactionOutcome, CompactionRequest, CompactionState, DEDUPED_FILE_READ_NOTE,
+    GroundedFactRecord, SESSION_MEMORY_ENVELOPE_SCHEMA_VERSION, SessionMemoryEnvelope, SessionMemoryEnvelopeUpdate,
     build_recovery_context_previews_with_workspace, build_server_compaction_context_management,
-    build_summarized_fork_history, compact_history_for_recovery_in_place, compact_history_from_index_in_place,
-    compact_history_in_place, compact_history_in_place_with_events, compact_history_on_model_switch_in_place,
-    dedup_latest_facts, dedup_repeated_file_reads_for_local_compaction, effective_compaction_threshold,
-    inject_latest_memory_envelope, latest_memory_envelope_path_for_session, manual_compact_history_in_place,
-    maybe_auto_compact_history, refresh_session_memory_envelope, resolve_compaction_threshold,
+    build_summarized_fork_history, compact_history, dedup_latest_facts, dedup_repeated_file_reads_for_local_compaction,
+    effective_compaction_threshold, inject_latest_memory_envelope, latest_memory_envelope_path_for_session,
+    refresh_session_memory_envelope, resolve_compaction_threshold,
 };
 use crate::agent::runloop::unified::context_manager::ContextManager;
 use crate::agent::runloop::unified::inline_events::harness::HarnessEventEmitter;
@@ -15,6 +13,7 @@ use async_trait::async_trait;
 use hashbrown::HashMap;
 use serde_json::json;
 use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 use tempfile::tempdir;
 use tokio::sync::RwLock;
@@ -24,6 +23,7 @@ use vtcode_core::compaction::effective_session_context_budget;
 use vtcode_core::compaction::memory_envelope::DEFAULT_OUTPUT_RESERVE_TOKENS;
 use vtcode_core::config::constants::tools as tool_names;
 use vtcode_core::config::loader::VTCodeConfig;
+use vtcode_core::exec::events::CompactionTrigger;
 use vtcode_core::llm::provider::{
     LLMError, LLMProvider, LLMRequest, LLMResponse, Message, MessageRole, ResponsesCompactionOptions, ToolCall,
 };
@@ -474,15 +474,45 @@ fn assistant_with_tool_call(tool_call: ToolCall) -> Message {
     message
 }
 
+fn request_for(trigger: CompactionTrigger) -> CompactionRequest {
+    match trigger {
+        CompactionTrigger::Manual | CompactionTrigger::Unknown => CompactionRequest::Manual {
+            options: ManualCompactionOptions::default(),
+            native_only: false,
+        },
+        CompactionTrigger::ModelSwitch => CompactionRequest::ModelSwitch,
+        CompactionTrigger::Recovery => CompactionRequest::Recovery { preserve_from_index: usize::MAX },
+        CompactionTrigger::Auto => CompactionRequest::Auto,
+    }
+}
+
+async fn compact_history_in_place(
+    provider: &dyn LLMProvider,
+    model: &str,
+    session_id: &str,
+    workspace_root: &Path,
+    vt_cfg: Option<&VTCodeConfig>,
+    history: &mut Vec<Message>,
+    session_stats: &mut SessionStats,
+    context_manager: &mut ContextManager,
+) -> anyhow::Result<Option<CompactionOutcome>> {
+    compact_history(
+        CompactionContext::new(provider, model, session_id, session_id, workspace_root, vt_cfg, None, None),
+        CompactionState::new(history, session_stats, context_manager),
+        request_for(CompactionTrigger::Manual),
+    )
+    .await
+}
+
 fn test_context_manager() -> ContextManager {
     ContextManager::new("You are VT Code.".to_string(), (), Arc::new(RwLock::new(HashMap::new())), None)
 }
 
-pub mod auto;
-pub mod compact;
-pub mod dedup;
-pub mod envelope;
-pub mod fork;
-pub mod persist;
-pub mod previews;
-pub mod thresholds;
+pub(crate) mod auto;
+pub(crate) mod compact;
+pub(crate) mod dedup;
+pub(crate) mod envelope;
+pub(crate) mod fork;
+pub(crate) mod persist;
+pub(crate) mod previews;
+pub(crate) mod thresholds;

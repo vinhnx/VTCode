@@ -6,7 +6,6 @@ pub(super) use tempfile::TempDir;
 pub(super) use tokio::sync::{RwLock, mpsc::unbounded_channel};
 pub(super) use vtcode_core::acp::ToolPermissionCache;
 pub(super) use vtcode_core::config::loader::VTCodeConfig;
-pub(super) use vtcode_core::core::decision_tracker::DecisionTracker;
 pub(super) use vtcode_core::core::trajectory::TrajectoryLogger;
 pub(super) use vtcode_core::tools::ApprovalRecorder;
 pub(super) use vtcode_core::tools::registry::{ToolExecutionError, ToolRegistry};

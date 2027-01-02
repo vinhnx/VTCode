@@ -27,6 +27,7 @@ fn normalized_stream_rejects_exhausted_tool_call_index() {
     assert!(error.to_string().contains("TestProvider"));
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "stands in for the fallible provider parser")]
 fn parse_response(value: Value) -> Result<LLMResponse, crate::provider::LLMError> {
     let content = value
         .get("output")
@@ -331,9 +332,8 @@ fn tool_call_deltas_emit_start_and_finish_with_assembled_tool_call() {
 
     processor.aggregator.mark_ended();
     let finished = processor.finish().expect("finish should succeed");
-    let response = match finished.as_slice() {
-        [NormalizedStreamEvent::Done { response }] => response,
-        _ => panic!("expected done event"),
+    let [NormalizedStreamEvent::Done { response }] = finished.as_slice() else {
+        panic!("expected done event")
     };
     let tool_calls = response.tool_calls.as_ref().expect("tool call should be assembled");
     assert_eq!(
@@ -467,9 +467,8 @@ fn tool_call_deltas_use_provider_call_id_when_item_id_differs() {
 
     processor.aggregator.mark_ended();
     let finished = processor.finish().expect("finish should succeed");
-    let response = match finished.as_slice() {
-        [NormalizedStreamEvent::Done { response }] => response,
-        _ => panic!("expected done event"),
+    let [NormalizedStreamEvent::Done { response }] = finished.as_slice() else {
+        panic!("expected done event")
     };
     let tool_calls = response.tool_calls.as_ref().expect("tool call should be assembled");
     assert_eq!(
@@ -550,9 +549,8 @@ fn custom_tool_input_stream_events_wait_for_completed_response_replay() {
     assert!(completed_events.is_empty());
 
     let finished = processor.finish().expect("finish should succeed");
-    let response = match finished.as_slice() {
-        [NormalizedStreamEvent::Done { response }] => response,
-        _ => panic!("expected final done event"),
+    let [NormalizedStreamEvent::Done { response }] = finished.as_slice() else {
+        panic!("expected final done event")
     };
     let tool_calls = response
         .tool_calls

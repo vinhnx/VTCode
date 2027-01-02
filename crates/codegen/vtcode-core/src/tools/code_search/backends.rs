@@ -121,7 +121,7 @@ pub fn classify_literal_candidates(
             continue;
         }
         let can_classify_usage = usage_enabled
-            && language.is_some_and(|language| language.supports_usage_classification())
+            && language.is_some_and(CodeLanguage::supports_usage_classification)
             && inventory.map_or(outline_stream_complete, |inventory| inventory.complete);
         let is_usage = if can_classify_usage {
             // A usage is an exact identifier occurrence in code. The

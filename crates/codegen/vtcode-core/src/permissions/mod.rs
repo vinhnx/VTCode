@@ -41,13 +41,14 @@ pub enum ResolvedPermissionDecision {
 pub struct PermissionRuleMatches {
     pub deny: bool,
     pub ask: bool,
-    pub auto: bool,
+    pub(crate) auto: bool,
     pub allow: bool,
 }
 
 impl PermissionRuleMatches {
     /// Converts these matches into a single [`PermissionRuleDecision`] using deny > ask > auto > allow precedence.
-    pub const fn decision(self) -> PermissionRuleDecision {
+    #[cfg(test)]
+    pub(crate) const fn decision(self) -> PermissionRuleDecision {
         if self.deny {
             PermissionRuleDecision::Deny
         } else if self.ask {
@@ -86,7 +87,7 @@ pub enum PermissionRequestKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionRequest {
     /// Exact (normalized) tool name that originated this request.
-    pub exact_tool_name: String,
+    pub(crate) exact_tool_name: String,
     /// Categorized operation kind for rule matching.
     pub kind: PermissionRequestKind,
     /// Whether this request mutates a file via a builtin file tool.
@@ -327,6 +328,9 @@ enum CompiledPermissionRule {
     ExactTool(String),
 }
 
+/// Builds the rule of one path tool; `None` covers every path.
+type PathRule = fn(Option<PathRuleMatcher>) -> CompiledPermissionRule;
+
 impl CompiledPermissionRule {
     fn compile(raw: &str, workspace_root: &Path, current_dir: &Path) -> Option<Self> {
         let rule = normalize_permission_rule(raw);
@@ -335,38 +339,25 @@ impl CompiledPermissionRule {
             return None;
         }
 
-        if rule.eq_ignore_ascii_case("bash") || rule.eq_ignore_ascii_case("bash(*)") {
+        if rule.eq_ignore_ascii_case("bash") {
             return Some(Self::Bash(None));
         }
         if let Some(specifier) = parse_tool_specifier(rule, "bash") {
-            return compile_bash_rule(specifier).map(Self::Bash);
+            return match specifier {
+                "" | "*" => Some(Self::Bash(None)),
+                pattern => Pattern::new(pattern).ok().map(|pattern| Self::Bash(Some(pattern))),
+            };
         }
 
-        if rule.eq_ignore_ascii_case("read") || rule.eq_ignore_ascii_case("read(*)") {
-            return Some(Self::Read(None));
-        }
-        if let Some(specifier) = parse_tool_specifier(rule, "read") {
-            return PathRuleMatcher::compile(specifier, workspace_root, current_dir)
-                .map(Some)
-                .map(Self::Read);
-        }
-
-        if rule.eq_ignore_ascii_case("edit") || rule.eq_ignore_ascii_case("edit(*)") {
-            return Some(Self::Edit(None));
-        }
-        if let Some(specifier) = parse_tool_specifier(rule, "edit") {
-            return PathRuleMatcher::compile(specifier, workspace_root, current_dir)
-                .map(Some)
-                .map(Self::Edit);
-        }
-
-        if rule.eq_ignore_ascii_case("write") || rule.eq_ignore_ascii_case("write(*)") {
-            return Some(Self::Write(None));
-        }
-        if let Some(specifier) = parse_tool_specifier(rule, "write") {
-            return PathRuleMatcher::compile(specifier, workspace_root, current_dir)
-                .map(Some)
-                .map(Self::Write);
+        let path_rules: [(&str, PathRule); 3] = [("read", Self::Read), ("edit", Self::Edit), ("write", Self::Write)];
+        for (tool, build) in path_rules {
+            if rule.eq_ignore_ascii_case(tool) || rule.eq_ignore_ascii_case(&format!("{tool}(*)")) {
+                return Some(build(None));
+            }
+            if let Some(specifier) = parse_tool_specifier(rule, tool) {
+                return PathRuleMatcher::compile(specifier, workspace_root, current_dir)
+                    .map(|matcher| build(Some(matcher)));
+            }
         }
 
         if rule.eq_ignore_ascii_case("webfetch") || rule.eq_ignore_ascii_case("webfetch(*)") {
@@ -404,55 +395,35 @@ impl CompiledPermissionRule {
     }
 
     fn matches(&self, request: &PermissionRequest) -> bool {
-        match self {
-            Self::Bash(pattern) => match &request.kind {
-                PermissionRequestKind::Bash { command } => {
-                    pattern.as_ref().is_none_or(|pattern| pattern.matches(command))
-                }
-                _ => false,
-            },
-            Self::Read(matcher) => match &request.kind {
-                PermissionRequestKind::Read { paths } => matcher
-                    .as_ref()
-                    .is_none_or(|matcher| paths.iter().any(|path| matcher.matches(path))),
-                _ => false,
-            },
-            Self::Edit(matcher) => match &request.kind {
-                PermissionRequestKind::Edit { paths } => matcher
-                    .as_ref()
-                    .is_none_or(|matcher| paths.iter().any(|path| matcher.matches(path))),
-                _ => false,
-            },
-            Self::Write(matcher) => match &request.kind {
-                PermissionRequestKind::Write { paths } => matcher
-                    .as_ref()
-                    .is_none_or(|matcher| paths.iter().any(|path| matcher.matches(path))),
-                _ => false,
-            },
-            Self::WebFetchAll => matches!(request.kind, PermissionRequestKind::WebFetch { .. }),
-            Self::WebFetchDomain(domain) => match &request.kind {
-                PermissionRequestKind::WebFetch { domains } => {
-                    domains.iter().any(|candidate| domain_matches_allowed(candidate, domain))
-                }
-                _ => false,
-            },
-            Self::McpServer(server) | Self::McpWildcard(server) => match &request.kind {
-                PermissionRequestKind::Mcp { server: candidate, tool } => {
-                    candidate == server
-                        || (tool.is_empty()
-                            && candidate
-                                .strip_prefix(server.as_str())
-                                .is_some_and(|rest| rest.starts_with('_')))
-                }
-                _ => false,
-            },
-            Self::McpTool { server, tool } => match &request.kind {
-                PermissionRequestKind::Mcp { server: candidate_server, tool: candidate_tool } => {
-                    candidate_server == server && candidate_tool == tool
-                }
-                _ => false,
-            },
-            Self::ExactTool(tool_name) => request.exact_tool_name == *tool_name,
+        match (self, &request.kind) {
+            (Self::Bash(pattern), PermissionRequestKind::Bash { command }) => {
+                pattern.as_ref().is_none_or(|pattern| pattern.matches(command))
+            }
+            (Self::Read(matcher), PermissionRequestKind::Read { paths })
+            | (Self::Edit(matcher), PermissionRequestKind::Edit { paths })
+            | (Self::Write(matcher), PermissionRequestKind::Write { paths }) => matcher
+                .as_ref()
+                .is_none_or(|matcher| paths.iter().any(|path| matcher.matches(path))),
+            (Self::WebFetchAll, PermissionRequestKind::WebFetch { .. }) => true,
+            (Self::WebFetchDomain(domain), PermissionRequestKind::WebFetch { domains }) => {
+                domains.iter().any(|candidate| domain_matches_allowed(candidate, domain))
+            }
+            (
+                Self::McpServer(server) | Self::McpWildcard(server),
+                PermissionRequestKind::Mcp { server: candidate, tool },
+            ) => {
+                candidate == server
+                    || (tool.is_empty()
+                        && candidate
+                            .strip_prefix(server.as_str())
+                            .is_some_and(|rest| rest.starts_with('_')))
+            }
+            (
+                Self::McpTool { server, tool },
+                PermissionRequestKind::Mcp { server: candidate, tool: candidate_tool },
+            ) => candidate == server && candidate_tool == tool,
+            (Self::ExactTool(tool_name), _) => request.exact_tool_name == *tool_name,
+            _ => false,
         }
     }
 }
@@ -465,13 +436,6 @@ fn parse_tool_specifier<'a>(rule: &'a str, tool_name: &str) -> Option<&'a str> {
     }
     let prefix = &rule[..open];
     prefix.eq_ignore_ascii_case(tool_name).then_some(rule[open + 1..close].trim())
-}
-
-fn compile_bash_rule(specifier: &str) -> Option<Option<Pattern>> {
-    if specifier.is_empty() || specifier == "*" {
-        return Some(None);
-    }
-    Pattern::new(specifier).ok().map(Some)
 }
 
 #[derive(Debug)]
@@ -537,7 +501,7 @@ fn build_request_kind(
         return PermissionRequestKind::Bash { command };
     }
 
-    if is_web_fetch_request(normalized_tool_name, args) {
+    if is_web_fetch_request(normalized_tool_name) {
         let domains = extract_web_domains(args);
         return PermissionRequestKind::WebFetch { domains };
     }
@@ -562,16 +526,13 @@ fn advertised_permission_args(normalized_tool_name: &str) -> Vec<Value> {
             vec![json!({ "path": "." })]
         }
         tools::CODE_SEARCH => vec![json!({ "query": "probe", "path": "." })],
-        tools::WRITE_FILE | tools::CREATE_FILE | tools::DELETE_FILE => {
+        tools::WRITE_FILE | tools::CREATE_FILE | tools::DELETE_FILE | tools::EDIT_FILE | tools::SEARCH_REPLACE => {
             vec![json!({ "path": "advertised-permission-probe.txt" })]
         }
         tools::MOVE_FILE | tools::COPY_FILE => vec![json!({
             "path": "advertised-permission-probe.txt",
             "destination": "advertised-permission-probe-copy.txt"
         })],
-        tools::EDIT_FILE | tools::SEARCH_REPLACE => {
-            vec![json!({ "path": "advertised-permission-probe.txt" })]
-        }
         tools::APPLY_PATCH => vec![json!({
             "patch": "*** Begin Patch\n*** Update File: advertised-permission-probe.txt\n@@\n-old\n+new\n*** End Patch\n"
         })],
@@ -611,7 +572,7 @@ fn parse_qualified_mcp_tool_name(normalized_tool_name: &str) -> Option<(&str, &s
     Some((server, tool))
 }
 
-fn is_web_fetch_request(normalized_tool_name: &str, _args: &Value) -> bool {
+fn is_web_fetch_request(normalized_tool_name: &str) -> bool {
     normalized_tool_name == tools::WEB_FETCH || normalized_tool_name == tools::FETCH_URL
 }
 
@@ -702,9 +663,8 @@ fn extract_url_domain(url: &str) -> Option<String> {
 }
 
 fn protected_write_paths(workspace_root: &Path, kind: &PermissionRequestKind) -> Vec<PathBuf> {
-    let paths = match kind {
-        PermissionRequestKind::Edit { paths } | PermissionRequestKind::Write { paths } => paths,
-        _ => return Vec::new(),
+    let (PermissionRequestKind::Edit { paths } | PermissionRequestKind::Write { paths }) = kind else {
+        return Vec::new();
     };
 
     paths

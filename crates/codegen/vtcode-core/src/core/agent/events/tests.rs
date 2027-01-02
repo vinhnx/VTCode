@@ -400,15 +400,7 @@ fn compact_boundary_reports_the_installed_segment_identity() {
     let next = previous.begin_segment("segment-2");
     let mut recorder = make_recorder();
 
-    recorder.compact_boundary(
-        CompactionTrigger::Auto,
-        CompactionMode::Local,
-        20,
-        8,
-        None,
-        Some(&previous),
-        Some(&next),
-    );
+    recorder.compact_boundary(CompactionMode::Local, 20, 8, None, Some(&previous), Some(&next));
 
     let events = recorder.into_events();
     let Some(ThreadEvent::ThreadCompactBoundary(boundary)) = events.last() else {
@@ -603,16 +595,6 @@ fn closed_session_store_channel_is_observable() {
 }
 
 #[test]
-fn streaming_events_flush_on_completion() {
-    let mut recorder = make_recorder();
-    recorder.turn_started();
-    assert!(recorder.agent_message_stream_update("partial"));
-    recorder.agent_message_stream_complete();
-    let events = recorder.into_events();
-    assert!(events.iter().any(|event| matches!(event, ThreadEvent::ItemCompleted(_))));
-}
-
-#[test]
 fn thread_failure_emits_terminal_lifecycle_events() {
     let mut recorder = make_recorder();
     recorder.turn_started();
@@ -742,7 +724,6 @@ fn tool_output_finished_forwards_app_previews_to_recorded_item() {
         ToolCallStatus::Completed,
         Some(0),
         "done",
-        None,
         vec![AppPreviewItem {
             uri: "ui://demo/app.html".to_string(),
             mime_type: Some("text/html;profile=mcp-app".to_string()),
@@ -755,7 +736,7 @@ fn tool_output_finished_forwards_app_previews_to_recorded_item() {
         }],
     );
     // Failure-path completions carry no previews; the field must stay empty, not absent.
-    recorder.tool_output_finished("call_2", None, ToolCallStatus::Failed, None, "boom", None, Vec::new());
+    recorder.tool_output_finished("call_2", None, ToolCallStatus::Failed, None, "boom", Vec::new());
 
     let outputs: Vec<_> = recorder
         .take_events()

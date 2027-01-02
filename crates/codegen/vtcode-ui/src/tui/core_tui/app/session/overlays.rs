@@ -41,7 +41,7 @@ impl AppSession {
     pub(super) fn show_transient_surface(&mut self, surface: TransientSurface) -> bool {
         // A task or goal update must not take a transcript away from its reader.
         if self.background_viewer.is_some() && surface.focus_policy() == TransientFocusPolicy::Passive {
-            self.transient_host.show_beneath(surface, TransientSurface::LocalAgents);
+            self.transient_host.show_beneath(surface);
             return false;
         }
         let change = self.transient_host.show(surface);
@@ -160,7 +160,7 @@ impl AppSession {
         self.core.wizard_overlay_mut()
     }
 
-    pub(super) fn close_overlay(&mut self) {
+    pub(crate) fn close_overlay(&mut self) {
         if !self.has_active_overlay() {
             return;
         }
@@ -258,13 +258,7 @@ impl AppSession {
 
         let mut state = match request.unified.as_deref() {
             Some(unified) => DiffPreviewState::from_unified(request.file_path, unified, request.mode),
-            None => DiffPreviewState::new_with_mode(
-                request.file_path,
-                request.before,
-                request.after,
-                request.hunks,
-                request.mode,
-            ),
+            None => DiffPreviewState::new_with_mode(request.file_path, request.before, request.after, request.mode),
         };
         state.focus_hunk(request.current_hunk);
         self.diff_preview_state = Some(state);

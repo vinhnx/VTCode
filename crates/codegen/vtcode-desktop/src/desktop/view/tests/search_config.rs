@@ -152,10 +152,7 @@ fn settings_search_filters_categories_and_cli_config_paths(cx: &mut TestAppConte
                         group_description: None,
                         editable: true,
                     }],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.open_settings(window, cx);
         });
@@ -243,10 +240,7 @@ fn cli_config_browser_uses_its_own_search_and_returns_to_settings(cx: &mut TestA
                         group_description: None,
                         editable: true,
                     }],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             let mut owned = view.config_page.cli_config_settings.as_deref().unwrap().clone();
             let mut reference = owned.settings[0].clone();
@@ -333,10 +327,9 @@ fn cli_config_page_keeps_header_fixed_while_catalog_scrolls_in_short_windows(cx:
             view.config_page.cli_config_settings =
                 Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
                     settings,
-                    target_versions: Vec::new(),
                     omitted_sensitive: 1,
                     omitted_large: 1,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.config_page.config_page_open = true;
             view.open_settings(window, cx);
@@ -399,10 +392,7 @@ fn config_rail_sits_beside_content_when_wide_and_above_when_narrow(cx: &mut Test
             view.config_page.cli_config_settings =
                 Some(std::rc::Rc::new(vtcode_desktop_protocol::ConfigSettingsSnapshot {
                     settings,
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.config_page.config_page_open = true;
             view.open_settings(window, cx);
@@ -445,10 +435,7 @@ fn config_boolean_switch_writes_the_toggled_value_in_both_directions(cx: &mut Te
                         config_page_setting("agent.verbose", json!(true), "Model & Provider"),
                         config_page_setting("agent.quiet", json!(false), "Model & Provider"),
                     ],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.config_page.config_page_group = Some("Model & Provider".into());
             view.config_page.config_page_open = true;
@@ -506,10 +493,8 @@ fn config_page_footer_shows_reset_hint_and_write_notice(cx: &mut TestAppContext)
                         json!("model-a"),
                         "Model & Provider",
                     )],
-                    target_versions: Vec::new(),
                     omitted_sensitive: 1,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.config_page.config_write_notice = Some("Saved agent.default_model to workspace configuration.".into());
             view.config_page.config_page_open = true;
@@ -567,10 +552,7 @@ fn config_target_switch_flips_selected_accessibility_state(cx: &mut TestAppConte
                         json!("model-a"),
                         "Model & Provider",
                     )],
-                    target_versions: Vec::new(),
-                    omitted_sensitive: 0,
-                    omitted_large: 0,
-                    omitted_limit: 0,
+                    ..Default::default()
                 }));
             view.config_page.config_page_open = true;
             view.open_settings(window, cx);

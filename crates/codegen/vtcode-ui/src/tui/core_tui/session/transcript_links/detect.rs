@@ -12,7 +12,7 @@ pub(crate) fn detect_rendered_transcript_links(
     let text = transcript_line_text(line);
     detect_transcript_link_matches(&text, workspace_root)
         .into_iter()
-        .filter_map(|DetectedLinkMatch { start, end, target }| {
+        .filter_map(|LinkMatch { start, end, target }| {
             let width = display_width(&text[start..end]);
             if width == 0 {
                 return None;
@@ -30,31 +30,11 @@ pub(crate) fn detect_rendered_transcript_links(
 }
 
 pub(super) fn detect_transcript_link_matches(text: &str, workspace_root: Option<&Path>) -> Vec<DetectedLinkMatch> {
-    let mut matches = Vec::new();
-
-    for quoted in quoted_path_ranges(text) {
-        if let Some(link_match) = build_transcript_link_match(text, quoted.start, quoted.end, workspace_root) {
-            matches.push(link_match);
-        }
-    }
-
-    for token in token_ranges(text) {
-        if matches
-            .iter()
-            .any(|existing| token.start < existing.end && token.end > existing.start)
-        {
-            continue;
-        }
-
-        if let Some(link_match) = build_transcript_link_match(text, token.start, token.end, workspace_root) {
-            matches.push(link_match);
-        }
-    }
-
-    matches.sort_by_key(|link_match| link_match.start);
-    matches.dedup_by(|left, right| left.start == right.start && left.end == right.end);
-
-    matches
+    detect_link_matches(text, |candidate| {
+        resolve_transcript_url(candidate)
+            .map(TranscriptLinkTarget::Url)
+            .or_else(|| resolve_transcript_file_target(candidate, workspace_root).map(TranscriptLinkTarget::File))
+    })
 }
 
 pub(super) fn transcript_link_target_string(target: &TranscriptLinkTarget) -> String {
@@ -62,28 +42,6 @@ pub(super) fn transcript_link_target_string(target: &TranscriptLinkTarget) -> St
         TranscriptLinkTarget::File(target) => target.canonical_string(),
         TranscriptLinkTarget::Url(url) => url.clone(),
     }
-}
-
-fn build_transcript_link_match(
-    text: &str,
-    token_start: usize,
-    token_end: usize,
-    workspace_root: Option<&Path>,
-) -> Option<DetectedLinkMatch> {
-    let token = &text[token_start..token_end];
-    let (trimmed_start, trimmed_end) = trim_transcript_token_bounds(token);
-    if trimmed_start >= trimmed_end {
-        return None;
-    }
-
-    let start = token_start + trimmed_start;
-    let end = token_start + trimmed_end;
-    let candidate = &text[start..end];
-    let target = resolve_transcript_url(candidate)
-        .map(TranscriptLinkTarget::Url)
-        .or_else(|| resolve_transcript_file_target(candidate, workspace_root).map(TranscriptLinkTarget::File))?;
-
-    Some(DetectedLinkMatch { start, end, target })
 }
 
 pub(super) fn resolve_transcript_file_target(token: &str, workspace_root: Option<&Path>) -> Option<EditorTarget> {

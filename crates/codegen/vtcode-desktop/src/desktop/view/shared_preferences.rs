@@ -228,9 +228,10 @@ impl DesktopView {
         }
         let message = match shortcuts::bindings(&preferences.shortcuts, cx) {
             Err(error) => error,
-            Ok(_) => match preferences.try_save() {
-                Err(error) => error,
-                Ok(()) => {
+            Ok(_) => {
+                if let Err(error) = preferences.try_save() {
+                    error
+                } else {
                     bootstrap::reinstall_shortcuts(
                         cx,
                         &self.preferences.shortcuts,
@@ -250,7 +251,7 @@ impl DesktopView {
                             .to_string()
                     }
                 }
-            },
+            }
         };
         self.shortcut_editor.shortcut_message = Some(message);
         cx.notify();
