@@ -174,8 +174,7 @@ fn count_substring_matches(text: &str, lowered_query: &str) -> usize {
 ///
 /// The serialized shape is compatible with the legacy
 /// `SessionMemoryEnvelope` layout (`grounded_facts: [{fact: …}]`) so
-/// `query_facts`, `search_memory`, and the legacy migration importer all read
-/// the same file format.
+/// `query_facts` and the legacy migration importer read the same file format.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct SessionMemoryView {
     /// Short session summary (may be empty when unknown).
@@ -188,7 +187,7 @@ pub struct SessionMemoryView {
 /// `<session>/derived/memory.json` (atomic, private permissions).
 ///
 /// This is the live producer for the per-session memory file: cross-session
-/// queries (`query_facts`, `search_memory`) and the batch memory pipeline
+/// queries (`query_facts`) and the batch memory pipeline
 /// observe sessions through it. Fails when the session directory cannot be
 /// created or the file cannot be written; it never mutates `events.jsonl`.
 pub fn write_session_memory_view(

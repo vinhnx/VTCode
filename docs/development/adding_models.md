@@ -27,7 +27,8 @@ A built-in model needs its metadata and one row. Paths are relative to `crates/c
    display name, description, generation, and flags. Copy a neighbouring entry. `build.rs` writes the row and the
    constant.
 2. Add the variant name to the `openrouter` list at the top of the `catalog!` call in `src/models/model_id/table.rs`.
-3. Make the same change in `build_data/openrouter_models.json`, which builds from a published crate use.
+3. Copy the whole `openrouter` section to `build_data/openrouter_models.json`, which builds from a published crate
+   use. A test fails when the two differ.
 
 ## Mirror native models
 

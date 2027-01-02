@@ -209,6 +209,24 @@ fn tracker_final_text_requires_user_input_vocabulary() {
 }
 
 #[test]
+fn negated_approval_statements_do_not_request_user_input() {
+    for text in [
+        "These changes do not require approval.",
+        "These checks don't require permission.",
+        "These checks don\u{2019}t need permission.",
+        "No approval is required for step 2.",
+    ] {
+        assert!(!tracker_final_text_requires_user_input(text), "{text}");
+    }
+    for text in [
+        "These changes require approval.",
+        "Step 1 does not require approval. Step 2 and step 3 require approval.",
+    ] {
+        assert!(tracker_final_text_requires_user_input(text), "{text}");
+    }
+}
+
+#[test]
 fn test_completion_candidates() {
     assert!(check_completion_candidate("The task is complete"));
     assert!(check_completion_candidate("Revision 1: task is complete."));

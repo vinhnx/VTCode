@@ -179,12 +179,21 @@ pub fn tracker_final_text_requires_user_input(text: &str) -> bool {
         "do you want me to",
     ];
     const CLAUSE_START: &[&str] = &["could you ", "can you ", "shall i ", "should i "];
-    if STRONG.iter().any(|p| lower.contains(p)) {
+    if STRONG.iter().any(|phrase| states_phrase(&lower, phrase)) {
         return true;
     }
     CLAUSE_START
         .iter()
         .any(|p| lower.trim_start().starts_with(p) || lower.contains(&format!("\n{p}")))
+}
+
+/// Whether `text` contains `phrase` without a negation directly before it, so
+/// "does not require approval" is not read as a request for approval.
+fn states_phrase(text: &str, phrase: &str) -> bool {
+    text.match_indices(phrase).any(|(start, _)| {
+        let previous = text[..start].split_whitespace().next_back().unwrap_or_default();
+        !matches!(previous, "no" | "not" | "never") && !previous.ends_with("n't") && !previous.ends_with("n\u{2019}t")
+    })
 }
 
 /// Phrases that mean the reply itself reports unfinished work.

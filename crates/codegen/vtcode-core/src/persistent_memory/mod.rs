@@ -394,7 +394,7 @@ pub async fn finalize_persistent_memory(
     }
 
     // Live producer for the per-session derived memory view: without this,
-    // cross-session queries (`vtcode_memory::query_facts` / `search_memory`)
+    // cross-session queries (`vtcode_memory::query_facts`)
     // only ever observe legacy-migrated sessions. Cheap file I/O — run before
     // the LLM-backed global persist so it completes even when finalization is
     // cut short.

@@ -743,6 +743,20 @@ fn every_openrouter_variant_has_a_generated_row() {
     }
 }
 
+/// A published crate builds its OpenRouter rows from the embedded copy, so a
+/// stale copy would leave variants without an id.
+#[test]
+fn embedded_openrouter_metadata_matches_docs() {
+    let docs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../docs/models.json");
+    let docs: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(docs).unwrap()).unwrap();
+    let embedded: serde_json::Value =
+        serde_json::from_str(include_str!("../../build_data/openrouter_models.json")).unwrap();
+    assert!(
+        embedded == docs["openrouter"],
+        "copy the `openrouter` section of docs/models.json to build_data/openrouter_models.json"
+    );
+}
+
 #[test]
 fn test_all_models_have_non_empty_metadata_and_parse() {
     for model in ModelId::all_models() {
