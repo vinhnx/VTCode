@@ -121,8 +121,12 @@ impl CopilotAcpClient {
         let client = self.clone();
         let session_id = self.session_id()?;
         let completion = tokio::spawn(async move {
+            // The reply marks the end of the turn, which may take longer than any
+            // request deadline; cancelling or losing the process ends the wait.
             let result = client
-                .call(
+                .inner
+                .transport
+                .call_with_timeout(
                     "session/prompt",
                     json!({
                         "sessionId": session_id,
@@ -133,6 +137,7 @@ impl CopilotAcpClient {
                             }
                         ]
                     }),
+                    None,
                 )
                 .await
                 .context("copilot acp session/prompt");

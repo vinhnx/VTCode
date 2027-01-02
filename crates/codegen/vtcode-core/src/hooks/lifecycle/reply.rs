@@ -81,7 +81,7 @@ pub(super) fn read_reply(
     }
 
     let mut reply = HookReply::default();
-    let failed = !matches!(result.exit_code, None | Some(0));
+    let failed = result.exit_code != Some(0);
     match result.exit_code {
         Some(2) if event.exit_two_refuses() => {
             if stderr.is_empty() {
@@ -93,7 +93,9 @@ pub(super) fn read_reply(
                 reply.verdict = HookVerdict::Refused(Some(stderr.to_owned()));
             }
         }
-        Some(code) if failed => {
+        exit_code if failed && result.capture_failure.is_none() => {
+            let status = exit_code
+                .map_or_else(|| "was terminated by a signal".to_owned(), |code| format!("exited with status {code}"));
             let detail = if stderr.is_empty() {
                 String::new()
             } else {
@@ -101,7 +103,7 @@ pub(super) fn read_reply(
             };
             messages.push(HookMessage {
                 level,
-                text: format!("Hook `{command}` exited with status {code}{detail}"),
+                text: format!("Hook `{command}` {status}{detail}"),
             });
         }
         _ if !stderr.is_empty() => {
@@ -120,7 +122,7 @@ pub(super) fn read_reply(
         return reply;
     }
     // A failing process is not a trusted source for input rewrites or decisions.
-    if failed && event == HookEvent::PreToolUse {
+    if failed && matches!(event, HookEvent::PreToolUse | HookEvent::PermissionRequest) {
         return reply;
     }
 
@@ -171,7 +173,11 @@ fn read_json(
     }
 
     let refusal = match event {
-        HookEvent::UserPromptSubmit => block(&json).or_else(|| halt(&json)),
+        // Either field refuses, so a reason in one makes up for the other.
+        HookEvent::UserPromptSubmit => block(&json)
+            .filter(|(_, reason)| reason.is_some())
+            .or_else(|| halt(&json))
+            .or_else(|| block(&json)),
         HookEvent::PreToolUse => halt(&json),
         HookEvent::PostToolUse => block(&json),
         HookEvent::Stop => block(&json)

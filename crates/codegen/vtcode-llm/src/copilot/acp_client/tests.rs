@@ -16,19 +16,13 @@ fn connected_inner(active_prompt: Option<ActivePrompt>) -> (Arc<CopilotAcpClient
         session_id: StdMutex::new(None),
         compatibility_state: StdMutex::new(CopilotAcpCompatibilityState::FullTools),
     });
-    (
-        inner,
-        SentMessages {
-            lines: BufReader::new(sent).lines(),
-            _replies: replies,
-        },
-    )
+    (inner, SentMessages { lines: BufReader::new(sent).lines(), replies })
 }
 
 struct SentMessages {
     lines: Lines<BufReader<DuplexStream>>,
-    /// Keeps the connection open: the peer never replies, but it is alive.
-    _replies: DuplexStream,
+    /// Keeps the connection open while the peer does not reply.
+    replies: DuplexStream,
 }
 
 impl SentMessages {
@@ -62,6 +56,25 @@ async fn clearing_poisoned_active_prompt_state_recovers_and_discards_stale_sende
     // sender is discarded and the poison is cleared so later calls recover.
     assert!(!inner.active_prompt.is_poisoned());
     assert!(inner.active_prompt.lock().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn prompt_outlives_the_request_deadline() {
+    let (inner, mut sent) = connected_inner(None);
+    *inner.session_id.lock().unwrap() = Some("session".into());
+    let session = CopilotAcpClient { inner }.start_prompt("hello".into()).unwrap();
+    let request = sent.next().await;
+    assert_eq!(request["method"], "session/prompt");
+
+    // Longer than the one-second deadline of the test transport.
+    tokio::time::sleep(Duration::from_millis(1_200)).await;
+    let reply = format!("{}\n", json!({ "id": request["id"], "result": { "stopReason": "done" } }));
+    tokio::io::AsyncWriteExt::write_all(&mut sent.replies, reply.as_bytes())
+        .await
+        .unwrap();
+
+    let completion = session.completion.await.unwrap().expect("the turn must not time out");
+    assert_eq!(completion.stop_reason, "done");
 }
 
 #[tokio::test]

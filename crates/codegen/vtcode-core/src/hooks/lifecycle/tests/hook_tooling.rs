@@ -314,6 +314,62 @@ async fn pre_tool_use_timeout_denies() {
 }
 
 #[tokio::test]
+async fn allow_after_an_incomplete_hook_does_not_approve() {
+    let temp_dir = create_test_workspace();
+    let decide = |decision: &str| format!(r#"printf '{{"hookSpecificOutput":{{"permissionDecision":"{decision}"}}}}'"#);
+    let engine = engine_with(temp_dir.path(), |hooks| {
+        hooks.pre_tool_use = vec![
+            hook(None, &decide("ask"), None),
+            hook(None, "sleep 2", Some(1)),
+            hook(None, &decide("allow"), None),
+        ];
+    });
+
+    let outcome = engine.run_pre_tool_use("TestTool", None, None).await;
+
+    assert!(matches!(outcome.decision, PreToolHookDecision::Deny));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn hook_killed_by_a_signal_cannot_approve() {
+    let temp_dir = create_test_workspace();
+    let engine = engine_with(temp_dir.path(), |hooks| {
+        hooks.pre_tool_use = vec![hook(
+            None,
+            r#"printf '{"hookSpecificOutput":{"permissionDecision":"allow"}}'; kill -9 $$"#,
+            None,
+        )];
+    });
+
+    let outcome = engine.run_pre_tool_use("TestTool", None, None).await;
+
+    assert!(matches!(outcome.decision, PreToolHookDecision::Continue));
+    assert!(
+        outcome
+            .messages
+            .iter()
+            .any(|message| message.text.contains("terminated by a signal"))
+    );
+}
+
+#[tokio::test]
+async fn prompt_halt_reason_makes_up_for_a_block_without_one() {
+    let temp_dir = create_test_workspace();
+    let engine = engine_with(temp_dir.path(), |hooks| {
+        hooks.user_prompt_submit = vec![hook(
+            None,
+            r#"printf '{"decision":"block","continue":false,"stopReason":"checks failed"}'"#,
+            None,
+        )];
+    });
+
+    let outcome = engine.run_user_prompt_submit("turn-1", "prompt").await;
+
+    assert_eq!(outcome.block_reason.as_deref(), Some("checks failed"));
+}
+
+#[tokio::test]
 async fn test_hook_with_timeout() {
     let temp_dir = create_test_workspace();
     let workspace = temp_dir.path();
@@ -403,6 +459,34 @@ async fn test_permission_request_hook_parses_decision_and_updates() {
     assert!(matches!(decision.scope, PermissionDecisionScope::Session));
     assert_eq!(decision.updated_input, Some(json!({"command": "echo approved"})));
     assert_eq!(decision.permission_updates.len(), 1);
+}
+
+async fn permission_reply(command: &str) -> PermissionRequestHookOutcome {
+    let temp_dir = create_test_workspace();
+    let workspace = temp_dir.path();
+    let engine = engine_with(workspace, |hooks| hooks.permission_request = vec![hook(None, command, None)]);
+    let request = permissions::build_permission_request(workspace, workspace, "command_session", None);
+    engine.run_permission_request("command_session", None, &request, &[]).await
+}
+
+#[tokio::test]
+async fn failed_permission_hook_cannot_approve() {
+    let allow = r#"printf '{"hookSpecificOutput":{"decision":{"behavior":"allow"}}}'"#;
+    assert!(permission_reply(allow).await.decision.is_some());
+    assert!(permission_reply(&format!("{allow}; exit 1")).await.decision.is_none());
+}
+
+#[tokio::test]
+async fn unsupported_permission_update_does_not_widen_the_approval() {
+    for (update, permanent) in [(r#""setMode":"plan""#, false), (r#""addRules":["bash(ls)"]"#, true)] {
+        let outcome = permission_reply(&format!(
+            r#"printf '{{"hookSpecificOutput":{{"decision":{{"behavior":"allow"}},"updatedPermissions":[{{"destination":"projectSettings",{update}}}]}}}}'"#
+        ))
+        .await;
+        let scope = outcome.decision.expect("hook decision").scope;
+        assert_eq!(matches!(scope, PermissionDecisionScope::Permanent), permanent, "{update}");
+        assert_eq!(matches!(scope, PermissionDecisionScope::Once), !permanent, "{update}");
+    }
 }
 
 #[tokio::test]

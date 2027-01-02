@@ -199,7 +199,6 @@ impl LifecycleHookEngine {
             match verdict {
                 HookVerdict::Accepted => {}
                 HookVerdict::Refused(_) => outcome.decision = PreToolHookDecision::Deny,
-                HookVerdict::Incomplete if matches!(outcome.decision, PreToolHookDecision::Ask) => {}
                 HookVerdict::Incomplete => {
                     outcome.decision = PreToolHookDecision::Deny;
                     outcome.messages.push(HookMessage::error(format!(

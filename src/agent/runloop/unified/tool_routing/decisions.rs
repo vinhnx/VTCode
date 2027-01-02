@@ -610,7 +610,7 @@ pub(super) async fn resolve_auto_permission(
                 "auto permission review blocked tool"
             );
 
-            if fallback && !fallback_was_active {
+            if allow_prompt_fallback && fallback && !fallback_was_active {
                 renderer.line(
                     MessageStyle::Info,
                     "Auto permission review fell back to manual prompts after repeated classifier denials.",

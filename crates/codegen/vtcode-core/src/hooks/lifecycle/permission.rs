@@ -26,7 +26,12 @@ pub(super) fn read_permission_decision(
     };
 
     let permission_updates = parse_permission_updates(specific.get("updatedPermissions"));
-    let updates = |destination| permission_updates.iter().any(|update| update.destination == destination);
+    // An update that is going to be ignored must not widen the approval.
+    let updates = |destination| {
+        permission_updates.iter().any(|update| {
+            update.destination == destination && !matches!(update.kind, PermissionUpdateKind::Unsupported(_))
+        })
+    };
     let scope = if updates(PermissionUpdateDestination::ProjectSettings) {
         PermissionDecisionScope::Permanent
     } else if updates(PermissionUpdateDestination::Session) {

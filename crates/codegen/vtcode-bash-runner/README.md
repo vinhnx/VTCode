@@ -25,7 +25,7 @@ where the platform allows it, and killed as a whole process group.
 | `spawn_pipe_process_with_options`              | Start the child and return a `SpawnedProcess`          |
 | `ProcessHandle`, `SpawnedProcess`              | Input, output streams, exit status, and termination    |
 | `collect_output_until_exit`                    | Collect output within a bounded wait                   |
-| `graceful_kill_process_group`                  | Signal the group, wait, then kill                      |
+| `graceful_kill_process_group_default`          | Signal the group, wait, then kill                      |
 
 ## API reference
 
