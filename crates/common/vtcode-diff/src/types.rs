@@ -72,7 +72,7 @@ impl Default for DiffOptions<'_> {
 ///   empty-side hunks such as `@@ -0,0 +1 @@`).
 /// - Ensures (hunk invariant): `lines` contains exactly `old_lines`
 ///   old-side entries (Context + Deletion) and exactly `new_lines` new-side
-///   entries (Context + Addition). See [`DiffHunk::counts_match`].
+///   entries (Context + Addition). See `DiffHunk::counts_match`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DiffHunk {

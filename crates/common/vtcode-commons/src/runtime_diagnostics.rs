@@ -89,8 +89,8 @@ fn total_busy(_metrics: &tokio::runtime::RuntimeMetrics) -> Duration {
 
 /// Log one snapshot at `DEBUG` level; no-op unless diagnostics are enabled.
 ///
-/// Callers should gate periodic reporting on [`runtime_diagnostics_enabled`]
-/// to keep the hot path free when observability is off.
+/// Use [`spawn_periodic_reporter`] for periodic reporting: it starts no task
+/// when diagnostics are off.
 pub fn log_snapshot(handle: &Handle, context: &str) {
     if !runtime_diagnostics_enabled() {
         return;
@@ -114,7 +114,7 @@ const REPORT_INTERVAL: Duration = Duration::from_secs(60);
 /// Spawn a low-frequency reporter for long-lived processes.
 ///
 /// The reporter ticks every 60s and logs via [`log_snapshot`]. Only spawns when
-/// [`runtime_diagnostics_enabled`] is true, otherwise returns `None`. Dropping
+/// runtime diagnostics are enabled, otherwise returns `None`. Dropping
 /// the returned handle detaches the task; it is cancelled when the runtime
 /// drops.
 pub fn spawn_periodic_reporter(handle: &Handle) -> Option<tokio::task::JoinHandle<()>> {

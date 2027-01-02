@@ -68,7 +68,7 @@ pub(crate) const SUBAGENT_NAVIGATION_HARD_STOP_STREAK: usize = 5;
 
 /// Prefix of every message returned by [`LoopDetector::record_call`] when the
 /// call reached a hard limit (the caller then sees
-/// [`LoopDetector::is_hard_limit_exceeded`] for that tool). Callers end the run
+/// `LoopDetector::is_hard_limit_exceeded` for that tool). Callers end the run
 /// or force a tool-free synthesis pass, so each message states what is blocked
 /// and what to do with the results already gathered.
 pub const HARD_STOP_PREFIX: &str = "Loop limit reached:";

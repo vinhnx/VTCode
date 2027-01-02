@@ -281,7 +281,7 @@ pub const RAN_COMMAND_CONTINUATION_WIDTH: usize = 58;
 /// Word-wrap a shell `command` into lines, allowing `first_width` chars on
 /// the first line and `continuation_width` chars on subsequent lines.
 ///
-/// Unlike [`wrap_text_words`], breaks happen only at unquoted whitespace, so
+/// Breaks happen only at unquoted whitespace, so
 /// quoted patterns containing spaces (e.g. `grep -rn "a b|c" docs`) stay on
 /// one line when they fit instead of splitting mid-quote and reading as
 /// broken shell. Words longer than the active width are hard-split at the

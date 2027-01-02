@@ -253,7 +253,7 @@ mod capability_tests {
 /// `std::collections::hash_map::DefaultHasher` uses per-process random keys,
 /// so hashes differ across restarts. Cache and harness keys must be comparable
 /// across processes, hence this deterministic alternative shared by
-/// [`hash_value`], [`hash_json_value`], and execution-cache builders.
+/// [`hash_value`], `hash_json_value`, and execution-cache builders.
 #[derive(Debug, Clone)]
 pub struct StableHasher {
     hash: u64,

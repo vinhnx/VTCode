@@ -253,7 +253,7 @@ mod tests {
 
 /// Default fraction of the budget at which the harness warns before hard
 /// exhaustion. Mirrors `agent.harness.budget_warning_threshold`'s default so a
-/// [`SessionBudget`] built without an explicit threshold behaves like the
+/// session budget built without an explicit threshold behaves like the
 /// harness default.
 pub const DEFAULT_BUDGET_WARNING_RATIO: f64 = 0.75;
 

@@ -414,7 +414,7 @@ pub fn load_primary_memory_appendix(
     load_primary_memory_appendix_cached(agent_memory_dir(workspace_root, agent_name, scope)?.join("MEMORY.md"))
 }
 
-/// Async variant of [`load_primary_memory_appendix`] for prompt assembly.
+/// Load the primary memory appendix for prompt assembly.
 /// Cache misses, metadata scans, and memory parsing run on Tokio's blocking
 /// pool so an interactive request never monopolizes a runtime worker with
 /// synchronous filesystem work.

@@ -35,7 +35,7 @@ impl Default for EvalRunOptions {
 ///
 /// Implementations own the full "execute this task" semantics — running the
 /// agent and applying any environment verification (probes). Keeping this
-/// behind a trait decouples the orchestration in [`run_suite`] from the
+/// behind a trait decouples the orchestration in [`run_suite_with_options`] from the
 /// concrete runner, which makes the harness independently testable.
 #[async_trait]
 pub trait EvalExecutor: Send + Sync {

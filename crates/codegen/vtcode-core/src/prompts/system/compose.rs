@@ -89,7 +89,7 @@ async fn compose_system_instruction_with_identity(
 /// Measure the system prompt size without applying budget trimming or warnings.
 ///
 /// This is used at startup to warn about potential token budget overruns
-/// before the first request is made. Unlike [`compose_system_instruction_with_report`],
+/// before the first request is made. Unlike `compose_system_instruction_with_report`,
 /// this function does not apply `agent.trim_system_prompt` and does not emit
 /// budget-exceeded warnings.
 pub async fn measure_system_prompt_size(

@@ -124,7 +124,7 @@ impl SnapshotManager {
 
     /// Full retention: age-expire checkpoints past `max_age_days`, then apply
     /// the count budget. Age scan reads each candidate's `created_at`, so prefer
-    /// [`Self::prune_snapshot_budget`] on hot paths.
+    /// `Self::prune_snapshot_budget` on hot paths.
     pub async fn cleanup_old_snapshots(&self) -> Result<()> {
         if !self.enabled {
             return Ok(());

@@ -27,6 +27,7 @@ use tokio::time::timeout;
 
 use crate::line_framing::{MAX_JSON_RPC_MESSAGE_BYTES, read_bounded_line, try_send_jsonrpc_frame};
 use crate::sanitizer::{PROVIDER_DIAGNOSTIC_MAX_BYTES, sanitize_provider_diagnostic};
+use crate::task_guard::TaskGuard;
 
 const WRITE_CHANNEL_CAPACITY: usize = 64;
 
@@ -64,15 +65,16 @@ pub enum VersionField {
     Omitted,
 }
 
-/// Calls that wait for a response, by `id`. `None` once the child's output has
-/// ended: no response can arrive any more.
+/// Calls that wait for a response, by `id`. `None` once the connection has
+/// failed in either direction: no response can be expected any more.
 type PendingCalls = Arc<Mutex<Option<HashMap<i64, oneshot::Sender<Result<Value, RpcError>>>>>>;
 
 /// Receives every incoming message that is not a response. The reader logs an
 /// error that it returns.
 type NotificationHandler = Box<dyn Fn(Value) -> anyhow::Result<()> + Send + Sync>;
 
-/// JSON-RPC connection to one child process. Dropping it kills the child.
+/// JSON-RPC connection to one child process. Dropping it kills the child and
+/// stops the reader and writer tasks.
 pub struct StdioTransport {
     write_tx: mpsc::Sender<String>,
     pending: PendingCalls,
@@ -81,18 +83,22 @@ pub struct StdioTransport {
     child: Option<Child>,
     rpc_timeout: Duration,
     version_field: VersionField,
+    _tasks: [TaskGuard; 2],
 }
 
 impl StdioTransport {
     /// Connect to a child whose three standard streams are piped.
     ///
     /// # Errors
-    /// Fails when one of the streams is not piped.
+    /// Fails when one of the streams is not piped. The child is killed.
     pub fn from_child(mut child: Child, rpc_timeout: Duration, version_field: VersionField) -> Result<Self, RpcError> {
-        let not_piped = |stream: &str| RpcError::Transport(format!("child {stream} was not piped"));
-        let stdin = child.stdin.take().ok_or_else(|| not_piped("stdin"))?;
-        let stdout = child.stdout.take().ok_or_else(|| not_piped("stdout"))?;
-        let stderr = child.stderr.take().ok_or_else(|| not_piped("stderr"))?;
+        let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
+        else {
+            drop(child.start_kill());
+            return Err(RpcError::Transport("child stdin, stdout and stderr must all be piped".to_string()));
+        };
+        // Detached so that the last diagnostics of a killed child are still
+        // logged; it ends when stderr closes.
         drop(tokio::spawn(log_stderr(stderr)));
         let mut transport = Self::new(stdin, stdout, rpc_timeout, version_field);
         transport.child = Some(child);
@@ -110,8 +116,8 @@ impl StdioTransport {
         let (write_tx, write_rx) = mpsc::channel(WRITE_CHANNEL_CAPACITY);
         let pending: PendingCalls = Arc::new(Mutex::new(Some(HashMap::new())));
         let notification_handler = Arc::new(OnceLock::new());
-        drop(tokio::spawn(write_messages(write_rx, output)));
-        drop(tokio::spawn(read_messages(input, Arc::clone(&pending), Arc::clone(&notification_handler))));
+        let writer = tokio::spawn(write_messages(write_rx, output, Arc::clone(&pending)));
+        let reader = tokio::spawn(read_messages(input, Arc::clone(&pending), Arc::clone(&notification_handler)));
         Self {
             write_tx,
             pending,
@@ -120,6 +126,10 @@ impl StdioTransport {
             child: None,
             rpc_timeout,
             version_field,
+            _tasks: [
+                TaskGuard::with_label(writer, "stdio-transport-writer"),
+                TaskGuard::with_label(reader, "stdio-transport-reader"),
+            ],
         }
     }
 
@@ -229,6 +239,14 @@ fn take_call(pending: &PendingCalls, id: i64) -> Option<oneshot::Sender<Result<V
     pending.lock().unwrap_or_else(PoisonError::into_inner).as_mut()?.remove(&id)
 }
 
+/// Fail every waiting call, and every later one.
+fn close(pending: &PendingCalls, reason: &str) {
+    let callers = pending.lock().unwrap_or_else(PoisonError::into_inner).take();
+    for caller in callers.into_iter().flat_map(HashMap::into_values) {
+        drop(caller.send(Err(RpcError::Transport(reason.to_string()))));
+    }
+}
+
 /// Removes a call from the pending table however its wait ends.
 struct PendingCall<'a> {
     pending: &'a PendingCalls,
@@ -241,11 +259,16 @@ impl Drop for PendingCall<'_> {
     }
 }
 
-async fn write_messages(mut messages: mpsc::Receiver<String>, mut output: impl AsyncWrite + Unpin) {
+async fn write_messages(
+    mut messages: mpsc::Receiver<String>,
+    mut output: impl AsyncWrite + Unpin,
+    pending: PendingCalls,
+) {
     while let Some(mut message) = messages.recv().await {
         message.push('\n');
         if output.write_all(message.as_bytes()).await.is_err() || output.flush().await.is_err() {
             tracing::warn!(target: "vtcode.stdio_transport", "stdin write failed; writer task exiting");
+            close(&pending, "stdio transport stdin write failed");
             break;
         }
     }
@@ -314,10 +337,7 @@ async fn read_messages(
         }
     };
 
-    let callers = pending.lock().unwrap_or_else(PoisonError::into_inner).take();
-    for caller in callers.into_iter().flat_map(HashMap::into_values) {
-        drop(caller.send(Err(RpcError::Transport(close_reason.to_string()))));
-    }
+    close(&pending, close_reason);
 }
 
 /// The `id` of a response to one of our calls, which all have numeric ids.
@@ -481,6 +501,44 @@ mod tests {
         // A later call cannot be answered, so it must not wait.
         let late = transport.call_with_timeout("session/prompt", Value::Null, None).await;
         assert!(matches!(late, Err(RpcError::Transport(message)) if message.contains("closed")));
+    }
+
+    #[tokio::test]
+    async fn failed_write_fails_a_waiting_call_while_the_output_stays_open() {
+        let (transport, peer) = connect(LONG, VersionField::Sent);
+        let Peer { input, output: _still_open } = peer;
+        drop(input);
+        let call = transport.call_with_timeout("session/prompt", Value::Null, None);
+        let error = timeout(LONG, call).await.expect("the call must not wait forever").unwrap_err();
+        assert_eq!(error, RpcError::Transport("stdio transport stdin write failed".into()));
+    }
+
+    #[tokio::test]
+    async fn dropping_the_transport_closes_both_streams_of_a_running_peer() {
+        let (transport, Peer { mut input, mut output }) = connect(LONG, VersionField::Sent);
+        drop(transport);
+        assert_eq!(timeout(LONG, input.next_line()).await.expect("writer must stop").unwrap(), None);
+        let reader_stopped = async { while output.write_all(b"\n").await.is_ok() {} };
+        timeout(LONG, reader_stopped).await.expect("reader must stop");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn child_without_piped_streams_is_killed() {
+        let (mut alive, stdout) = tokio::net::UnixStream::pair().unwrap();
+        let child = tokio::process::Command::new("sleep")
+            .arg("60")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::os::fd::OwnedFd::from(stdout.into_std().unwrap()))
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let error = StdioTransport::from_child(child, LONG, VersionField::Sent).unwrap_err();
+        assert!(error.to_string().contains("must all be piped"), "{error}");
+        // The stream closes only when the child that holds its other end exits.
+        let mut byte = [0];
+        let read = timeout(LONG, tokio::io::AsyncReadExt::read(&mut alive, &mut byte));
+        assert_eq!(read.await.expect("child must exit").unwrap(), 0);
     }
 
     #[tokio::test]

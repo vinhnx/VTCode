@@ -1,7 +1,7 @@
 //! Monotonic progress monitoring for long-horizon sessions.
 //!
 //! Agent capability is only useful if the agent *keeps getting closer to
-//! completion over time*. [`ProgressMonitor`] externalizes that invariant into
+//! completion over time*. `ProgressMonitor` externalizes that invariant into
 //! a durable [`ProgressLedger`] persisted via `vtcode-memory`, so the
 //! harness can:
 //!
@@ -22,7 +22,7 @@ use tracing::warn;
 use crate::core::agent::harness_artifacts::PROGRESS_SUMMARY_PATH;
 use vtcode_memory::progress::{Milestone, MilestoneStatus, ProgressLedger, load_progress, save_progress};
 
-/// Guard-rail interface isolating the [`ProgressMonitor`] from persistence IO.
+/// Guard-rail interface isolating the `ProgressMonitor` from persistence IO.
 ///
 /// The monitor owns *only* the progress domain logic; every side effect
 /// (ledger persistence, memory checkpointing) is delegated through this trait.
@@ -34,7 +34,7 @@ pub trait ProgressLedgerSink: Send + Sync {
     /// concern (typically logged, not propagated).
     fn persist(&self, ledger: &ProgressLedger);
 
-    /// Flush a human-readable checkpoint (e.g. [`PROGRESS_SUMMARY_PATH`]).
+    /// Flush a human-readable checkpoint (e.g. `PROGRESS_SUMMARY_PATH`).
     /// Default: no-op, so sinks that do not support checkpoints opt out cleanly.
     fn checkpoint(&self, _ledger: &ProgressLedger) {}
 }

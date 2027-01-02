@@ -1,7 +1,7 @@
 //! Worktree reconciliation: diff, verify, merge.
 //!
 //! After a worktree-isolated subagent finishes, the `WorktreeReconciler`
-//! captures the branch diff, asks [`verify_diff`]
+//! captures the branch diff, asks `verify_diff`
 //! to approve or reject it, and merges approved changes back into the main
 //! branch.
 

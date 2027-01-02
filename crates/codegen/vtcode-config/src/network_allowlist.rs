@@ -14,9 +14,8 @@
 //! the public-content categories into one deduped `Vec<String>`, which the
 //! `WebFetchConfig` defaults consume.
 //!
-//! The allowlist also supports a `verify = true` flag per entry. Entries
-//! with that flag are surfaced via [`NetworkAllowlist::unverified_entries`]
-//! so a startup hook can warn the operator before they're used.
+//! An entry may carry `verify = true`, which marks a domain that nobody has
+//! confirmed yet. The flag documents the entry; nothing blocks on it.
 
 use serde::{Deserialize, Serialize};
 
@@ -132,8 +131,7 @@ pub struct AllowlistEntry {
     /// Free-form notes.
     #[serde(default)]
     notes: Option<String>,
-    /// When `true`, surface the entry via `unverified_entries` so callers
-    /// can warn or block until the operator confirms.
+    /// Marks a domain that nobody has confirmed yet.
     #[serde(default)]
     verify: bool,
 }

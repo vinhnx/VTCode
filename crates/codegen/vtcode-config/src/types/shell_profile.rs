@@ -23,8 +23,8 @@ pub enum ShellPromptProfile {
     UnixLike,
     /// Use native PowerShell syntax in prompt examples.
     ///
-    /// The canonical wire value is `powershell` (matching `Self::as_str`,
-    /// [`Self::allowed_values`], and the docs); `snake_case` would otherwise
+    /// The canonical wire value is `powershell` (matching `Self::as_str`
+    /// and the docs); `snake_case` would otherwise
     /// render it as the drifting `power_shell`.
     #[serde(rename = "powershell")]
     PowerShell,

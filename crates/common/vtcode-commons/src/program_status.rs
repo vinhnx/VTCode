@@ -131,7 +131,7 @@ fn vte_version_allows_unknown_osc(raw: Option<&str>) -> bool {
     }
 }
 
-/// Live gate combining [`vte_version_allows_unknown_osc`] with the process environment.
+/// Live gate combining `vte_version_allows_unknown_osc` with the process environment.
 pub fn vte_allows_unknown_osc() -> bool {
     vte_version_allows_unknown_osc(std::env::var("VTE_VERSION").ok().as_deref())
 }
@@ -187,7 +187,7 @@ fn should_emit_iterm21337(iterm_session: bool, tmux_session: bool, screen_sessio
     iterm_session && !tmux_session && !screen_session
 }
 
-/// Live gate combining [`should_emit_iterm21337`] with `ITERM_SESSION_ID` /
+/// Live gate combining `should_emit_iterm21337` with `ITERM_SESSION_ID` /
 /// `TMUX` / `STY` detection.
 pub fn should_emit_iterm21337_now() -> bool {
     should_emit_iterm21337(
@@ -256,10 +256,10 @@ fn should_emit_conemu94(windows_terminal: bool, conemu: bool, ghostty_supported:
     windows_terminal || conemu || ghostty_supported
 }
 
-/// Live gate combining [`should_emit_conemu94`] with process-environment
+/// Live gate combining `should_emit_conemu94` with process-environment
 /// detection: `WT_SESSION`/`WT_PROFILE_ID` (Windows Terminal), `ConEmuPID`
 /// (ConEmu), or exactly `TERM_PROGRAM=ghostty` with
-/// [`ghostty_version_allows_conemu94`].
+/// `ghostty_version_allows_conemu94`.
 pub fn should_emit_conemu94_now() -> bool {
     let windows_terminal = std::env::var("WT_SESSION").is_ok() || std::env::var("WT_PROFILE_ID").is_ok();
     let conemu = std::env::var("ConEmuPID").is_ok();

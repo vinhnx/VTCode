@@ -513,10 +513,9 @@ pub fn create_default_client_without_redirects() -> Result<Client, reqwest::Erro
 
 /// Create an origin-bound streaming HTTP client.
 ///
-/// Same credential-replay rationale as [`create_origin_bound_client_with_timeouts`]:
-/// streaming LLM responses carry API-key headers on the initiating request, so cross-origin
-/// redirects stop instead of replaying them. No whole-request timeout by design (see
-/// [`create_streaming_client`]); the connect phase stays bounded.
+/// Streaming LLM responses carry API-key headers on the initiating request, so cross-origin
+/// redirects stop instead of replaying them. There is no whole-request timeout, because it would
+/// cut off a healthy long stream; the connect phase stays bounded.
 pub fn create_origin_bound_streaming_client() -> Client {
     let connect = http_timeouts().connect;
     let build = |builder: ClientBuilder| {
@@ -562,7 +561,7 @@ pub fn apply_connect_timeout(builder: ClientBuilder) -> ClientBuilder {
 /// Transport failures (connect errors, timeouts) are retried; builder errors
 /// fail fast because retrying a malformed request can never succeed.
 /// Responses with a retryable status (429/500/502/503/504 per
-/// [`RetryPolicy::classify_status`]) are retried while attempts remain;
+/// `RetryPolicy::classify_status`) are retried while attempts remain;
 /// otherwise the final response is returned for the caller to handle.
 ///
 /// This is the shared helper for idempotent background fetches (release

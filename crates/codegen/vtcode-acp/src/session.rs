@@ -233,7 +233,7 @@ pub struct ToolCallRecord {
 ///
 /// When the ACP agent needs the client to run a tool on its behalf it emits a
 /// `server/request` SSE event containing this payload. The client must execute
-/// the tool and reply with [`ToolExecutionResult`] via `client/response`.
+/// the tool and reply with the result via `client/response`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolExecutionRequest {
     /// Unique request identifier used to correlate the response.

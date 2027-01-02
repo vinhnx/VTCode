@@ -76,7 +76,7 @@ impl RuntimeSteering {
     }
 
     /// Declare that cancellation outranks any pending steer until the next
-    /// [`Self::open_admission`].
+    /// `Self::open_admission`.
     pub fn set_cancellation_precedence(&mut self) {
         self.cancellation_precedence = true;
     }

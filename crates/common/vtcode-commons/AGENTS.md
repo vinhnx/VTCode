@@ -33,6 +33,6 @@
 - `ArcSwap` globals (`vtcodegitignore`, `HttpTimeouts`) use whole-value swaps, and clients built before an install keep their old timeouts.
 - `ui_protocol::SessionSurface` defaults to `Inline`, so alternate-screen detection must request `Auto`/`Alternate`.
 - `runtime_diagnostics` exposes only stable Tokio metrics, since the rest need `--cfg tokio_unstable`.
-- `diff` and `diff_preview` are compatibility re-exports, so new diff consumers use `vtcode-diff` directly.
+- Diff computation and preview rows live in `vtcode-diff`, not here; `diff_theme` holds only the palette.
 
 Details: [maintainer notes](../../../docs/development/maintainer-notes/vtcode-commons.md) — read relevant sections before editing.

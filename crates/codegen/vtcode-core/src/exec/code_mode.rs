@@ -33,7 +33,7 @@ use crate::mcp::{McpToolExecutor, McpToolInfo};
 pub const CODE_MODE_ENV_VAR: &str = "VTCODE_EXPERIMENTAL_CODE_MODE";
 
 /// Reads the process environment directly. Prefer the registry-cached
-/// [`crate::tools::registry::ToolRegistry::is_code_mode_enabled`] at runtime;
+/// `crate::tools::registry::ToolRegistry::is_code_mode_enabled` at runtime;
 /// this helper exists for startup resolution and tests.
 pub fn env_flag_enabled() -> bool {
     parse_code_mode_flag(std::env::var(CODE_MODE_ENV_VAR).ok().as_deref())

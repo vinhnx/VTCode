@@ -12,9 +12,8 @@
 //! `Retry-After` extraction) live in `vtcode-core::retry` as an extension
 //! trait over this policy.
 //!
-//! Wire-level HTTP clients that only need "should I retry this call?" use
-//! [`RetryPolicy::classify_anyhow`] / [`RetryPolicy::classify_status`];
-//! richer loops use [`RetryPolicy::decision_for_category`].
+//! Retry loops ask [`RetryPolicy::decision_for_category`] whether and when to
+//! try again.
 
 use std::time::Duration;
 
@@ -116,7 +115,7 @@ impl RetryPolicy {
 
     /// Classify an HTTP status code for retry eligibility.
     ///
-    /// Attempt-agnostic, like [`Self::classify_anyhow`].
+    /// Attempt-agnostic: the caller counts attempts.
     pub(crate) fn classify_status(&self, status: u16) -> RetryDecision {
         let category = match status {
             429 => ErrorCategory::RateLimit,

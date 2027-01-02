@@ -1,7 +1,7 @@
 //! Worktree diff verification policies.
 //!
 //! After a worktree-isolated subagent commits its changes, the
-//! [`WorktreeReconciler`](crate::git::WorktreeReconciler) asks [`verify_diff`]
+//! [`WorktreeReconciler`](crate::git::WorktreeReconciler) asks `verify_diff`
 //! whether the resulting diff is safe to merge back into the main branch. This
 //! module is the *only* place that encodes merge-approval policy for the git
 //! isolation layer.

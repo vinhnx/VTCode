@@ -193,7 +193,7 @@ pub const LIFECYCLE_CLEANUP_TOOLS: &[&str] = &[WAIT_AGENT, CLOSE_AGENT];
 const ALWAYS_AVAILABLE_WORKFLOW_TOOLS: &[&str] = &[TASK_TRACKER, START_PLANNING, REQUEST_USER_INPUT, MATRIX, AGENT];
 
 /// Returns `true` for workflow-coordination tools that bypass the full-auto
-/// allow-list (see [`ALWAYS_AVAILABLE_WORKFLOW_TOOLS`]).
+/// allow-list (see `ALWAYS_AVAILABLE_WORKFLOW_TOOLS`).
 #[inline]
 pub fn is_workflow_coordination_tool(canonical_name: &str) -> bool {
     ALWAYS_AVAILABLE_WORKFLOW_TOOLS.contains(&canonical_name)

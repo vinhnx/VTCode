@@ -107,7 +107,7 @@ pub struct SystemPromptReport {
     /// unless `agent.trim_system_prompt` is enabled and trimming occurred.
     pub trimmed_sections: Vec<&'static str>,
     /// `estimate_token_count` of the user/workspace prompt-layer text spliced
-    /// into the prompt (see [`crate::prompts::resources::SystemPromptLayers::applied_text`]),
+    /// into the prompt (see `crate::prompts::resources::SystemPromptLayers::applied_text`),
     /// measured before trimming. Layers are never trimmed, so this figure stays
     /// valid after trimming; the built-in share is `token_estimate - layer_token_estimate`
     /// modulo estimator rounding. Zero when the prompt was assembled outside
@@ -127,8 +127,8 @@ impl SystemPromptReport {
     /// Useful when a system prompt was assembled or overridden outside the
     /// normal section-based pipeline (e.g. downstream embedders calling
     /// `AgentRunner::set_system_prompt`, or appendix text appended after
-    /// [`crate::prompts::system::compose_system_instruction_with_report`] already measured the
-    /// sectioned prompt).
+    /// the sectioned prompt was
+    /// already measured).
     #[must_use]
     pub fn measure(text: &str, max_tokens: u64) -> Self {
         let token_estimate = estimate_token_count(text);

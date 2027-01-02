@@ -42,7 +42,7 @@ pub fn normalize_query(query: &str) -> String {
 /// A reusable fuzzy query that parses the search pattern and allocates its
 /// `Matcher` and scratch buffer exactly once, then scores many candidates.
 ///
-/// The one-shot helpers [`fuzzy_score`] and [`fuzzy_match`] rebuild all of
+/// The one-shot helper [`fuzzy_match`] rebuilds all of
 /// this state on every call. When scoring a collection (command palettes,
 /// history pickers, file lists) prefer building a single `FuzzyQuery` before
 /// the loop and reusing it per candidate to avoid the per-item pattern parse

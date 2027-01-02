@@ -134,7 +134,7 @@ impl ToolDiscovery {
     /// Default discovery result cap (see [`Self::search_tools_with_limit`]).
     const DEFAULT_SEARCH_LIMIT: usize = 5;
 
-    /// Search with the default cap of [`Self::DEFAULT_SEARCH_LIMIT`] items.
+    /// Search with the default cap of `Self::DEFAULT_SEARCH_LIMIT` items.
     pub async fn search_tools(&self, keyword: &str, detail_level: DetailLevel) -> Result<Vec<ToolDiscoveryResult>> {
         self.search_tools_with_limit(keyword, detail_level, Self::DEFAULT_SEARCH_LIMIT)
             .await

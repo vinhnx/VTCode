@@ -64,7 +64,7 @@ pub(super) fn sanitize_relative_path(path: &Path) -> Option<PathBuf> {
 /// One workspace path a checkpoint could not snapshot.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SnapshotSkippedPath {
-    /// Workspace-relative path with forward slashes (matches [`FileSnapshot::path`]).
+    /// Workspace-relative path with forward slashes (matches `FileSnapshot::path`).
     pub path: String,
     /// Human reason phrase; free text so old readers never choke on new reasons.
     pub reason: String,

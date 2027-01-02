@@ -100,7 +100,7 @@ impl VTCodeGitignore {
         self.should_exclude_with_is_dir(file_path, file_path.is_dir())
     }
 
-    /// Same as [`Self::should_exclude`] using a file type the caller already has.
+    /// Same as `Self::should_exclude` using a file type the caller already has.
     ///
     /// Traversal code holds each entry's `FileType` from `readdir`, so calling
     /// `is_dir()` again costs one `stat` per entry for a fact already in hand.

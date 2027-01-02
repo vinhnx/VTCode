@@ -171,8 +171,7 @@ impl AsyncLineWriter {
 
     /// Flush pending writes and report whether the batch reached the file.
     ///
-    /// [`Self::flush`] remains the compatibility API for best-effort callers;
-    /// this companion method lets lifecycle code and diagnostics distinguish a
+    /// The result lets lifecycle code and diagnostics distinguish a
     /// successful drain from a closed actor or failed file write.
     pub async fn flush_result(&self) -> std::io::Result<()> {
         let (tx, rx) = oneshot::channel();

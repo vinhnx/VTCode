@@ -35,8 +35,8 @@ they reinforce the long-horizon progress invariant. It complements [`docs/archit
    allow-lists (`tool_policy.rs`, `permissions.rs`) bound what the environment will permit.
 
 3. **Changing environment.** The sandbox (`vtcode-bash-runner`, `vtcode-safety`) defines where code runs and what it can
-   touch, and `crates/common/vtcode-commons/src/workspace_snapshot.rs` provides cheap environment-delta detection
-   (added/changed/removed files per turn) so the harness can re-ground stale assumptions.
+   touch, and `crates/codegen/vtcode-core/src/tools/edited_file_monitor/` detects when a file that the agent works on
+   changed on disk, so the harness can re-ground stale assumptions.
 
 ## The progress invariant
 

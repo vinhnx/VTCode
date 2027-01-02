@@ -1106,9 +1106,9 @@ below based on the topic area.
 
 - **File**: `docs/modules/vtcode_commons_reference.md`
   - **Content**: Reference Implementations for `vtcode-commons`
-  - **Topics**: Workspace Paths, Telemetry, Error Reporting, Putting It Together
+  - **Topics**: Workspace Paths
   - **User Questions**: "What can you tell me about Reference Implementations for `vtcode-commons`?", "How does
-    Workspace Paths work?", "How does Telemetry work?"
+    Workspace Paths work?"
 
 - **File**: `docs/modules/vtcode_tools_policy.md`
   - **Content**: Tool Policy

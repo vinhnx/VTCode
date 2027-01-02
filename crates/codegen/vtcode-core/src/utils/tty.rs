@@ -2,7 +2,7 @@
 //!
 //! The canonical [`TtyExt`] trait lives in [`vtcode_commons::tty`] and is
 //! re-exported here so existing `vtcode_core::utils::tty::*` import paths
-//! keep resolving. [`TtyCapabilities`] and [`is_interactive_session`] are re-exported from the
+//! keep resolving. [`TtyCapabilities`] is re-exported from the
 //! same module. Terminal sizing lives with the renderer in `vtcode-tui-runtime`.
 //!
 //! # Example

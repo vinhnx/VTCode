@@ -58,22 +58,6 @@
 //! let bold_text = vtcode_core::utils::ansi::bold("Important message");
 //! let red_error = colorize("Error occurred", Color::Red);
 //! ```
-//!
-//! ### Git Integration
-//! ```rust,ignore
-//! use vtcode_core::utils::vtcodegitignore::initialize_vtcode_gitignore;
-//!
-//! #[tokio::main]
-//! async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     let workspace = std::env::current_dir()?;
-//!
-//!     // Initialize .vtcodegitignore
-//!     initialize_vtcode_gitignore(&workspace).await?;
-//!
-//!     println!("Git integration initialized");
-//!     Ok(())
-//! }
-//! ```
 
 pub mod ansi_capabilities;
 pub mod ansi_codes;

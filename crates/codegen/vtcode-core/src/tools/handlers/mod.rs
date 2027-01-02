@@ -20,7 +20,7 @@
 //!
 //! ## Handlers
 //!
-//! - [`compact`]: Tool description compaction
+//! - `compact`: Tool description compaction
 //! - [`planning_workflow`]: Plan approval artifacts and workflow state
 //! - [`planning_task_tracker`], [`task_tracker`], [`task_tracking`]: Task trackers
 //! - [`read_file`]: File reading with line ranges

@@ -31,7 +31,7 @@ use std::time::SystemTime;
 
 /// Immutable point-in-time view of the planning workflow state.
 ///
-/// Returned by [`PlanningWorkflowState::snapshot`] so callers that decide on
+/// Returned by `PlanningWorkflowState::snapshot` so callers that decide on
 /// the flag and the pointer together never observe a torn combination.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanningSnapshot {

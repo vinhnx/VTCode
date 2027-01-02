@@ -14,19 +14,15 @@
 //! use vtcode_commons::TaskGuard;
 //!
 //! let guard = TaskGuard::with_label(tokio::spawn(async {}), "file-palette");
-//! // Dropping `guard` aborts the task; `guard.disarm()` releases the handle.
+//! // Dropping `guard` aborts the task.
 //! ```
-//!
-//! Detached use remains possible via `disarm()` plus an explicit
-//! documented-detached comment at the call site (see "Task Extent, Error
-//! Propagation, and Cancel-Safety" in `docs/guides/async-architecture.md`).
 
 use tokio::task::JoinHandle;
 
 /// RAII owner for a spawned tokio task.
 ///
-/// Dropping the guard aborts the task. Await or release the handle with
-/// [`Self::disarm`] when the task must outlive the current scope.
+/// Dropping the guard aborts the task. Keep the plain `JoinHandle` instead when
+/// the task must outlive the current scope.
 #[must_use = "TaskGuard aborts the task when dropped; bind it to a local"]
 pub struct TaskGuard {
     handle: Option<JoinHandle<()>>,
@@ -45,9 +41,6 @@ impl TaskGuard {
     }
 
     /// Whether the owned task has finished.
-    ///
-    /// Returns `false` once the guard is disarmed (no handle held), since the
-    /// task is no longer owned by this guard.
     fn is_finished(&self) -> bool {
         self.handle.as_ref().is_some_and(JoinHandle::is_finished)
     }

@@ -112,7 +112,7 @@ impl VtCodePaths {
         Self::from_environment_os(&std::env::vars_os().collect())
     }
 
-    /// Alias for [`Self::from_env`], useful during startup resolution.
+    /// Alias for `Self::from_env`, useful during startup resolution.
     pub fn resolve() -> Result<Self> {
         Self::from_env()
     }

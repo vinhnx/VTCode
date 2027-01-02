@@ -257,7 +257,8 @@ pub(crate) const CLEARED_TOOL_INPUT_PLACEHOLDER: &str = "{\"cleared\":\"tool_inp
 // to emit synthetic arguments that cannot pass the tool's declared schema.
 const RETAINED_TOOL_INPUT_BYTES: usize = 1024;
 
-/// Whether request assembly should apply local [`clear_old_tool_results`].
+/// Whether request assembly should apply local
+/// [`clear_old_tool_results_with_recent_batches`].
 ///
 /// Local clearing and Anthropic `clear_tool_uses` are mutually exclusive:
 /// native edits already reclaim tool bodies on the wire, so applying both

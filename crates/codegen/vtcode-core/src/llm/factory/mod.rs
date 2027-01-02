@@ -183,7 +183,7 @@ impl LLMFactory {
 /// Attempts, in order:
 /// 1. Parse the override if provided.
 /// 2. Parse the model into a [`vtcode_config::models::ModelId`] and return its provider.
-/// 3. Fall back to heuristic detection via [`LLMFactory::provider_from_model`].
+/// 3. Fall back to heuristic detection from the model name.
 pub fn infer_provider(override_provider: Option<&str>, model: &str) -> Option<Provider> {
     ModelResolver::resolve_provider(override_provider, model, &[])
 }

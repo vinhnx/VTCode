@@ -106,7 +106,6 @@ pub mod verification_signal;
 pub mod vtcode_paths;
 pub mod vtcodegitignore;
 pub mod walk;
-pub mod workspace_snapshot;
 pub use colors::{blend_colors, style};
 pub use editor::{
     EditorPoint, EditorTarget, normalize_editor_hash_fragment, parse_editor_target, resolve_editor_path,

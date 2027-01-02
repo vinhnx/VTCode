@@ -303,7 +303,7 @@ pub fn run(config: FileSearchConfig) -> anyhow::Result<FileSearchResults> {
 ///
 /// This focused route is intended for request-scoped code search. It traverses
 /// eligible paths in deterministic order and stops at the candidate cap. It
-/// deliberately avoids the persistent [`FileIndexCache`].
+/// deliberately keeps no persistent index.
 pub fn run_bounded_no_follow(config: FileSearchConfig) -> anyhow::Result<FileSearchResults> {
     run_bounded_no_follow_with_visit(config, |_| {})
 }

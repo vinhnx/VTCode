@@ -51,7 +51,7 @@ pub(crate) const MAX_TASK_RETRIES: u32 = 5;
 
 /// The backoff for resending work that failed on a transient provider error.
 ///
-/// `max_retries` is `agent.max_task_retries`, clamped to [`MAX_TASK_RETRIES`].
+/// `max_retries` is `agent.max_task_retries`, clamped to `MAX_TASK_RETRIES`.
 /// Every surface without its own request loop uses this one curve.
 pub fn task_retry_policy(max_retries: u32) -> RetryPolicy {
     RetryPolicy::from_retries(max_retries.min(MAX_TASK_RETRIES), Duration::from_secs(2), Duration::from_secs(30), 2.0)
