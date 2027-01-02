@@ -28,7 +28,7 @@ jobs:
           toolchain: 1.100.1
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
+        uses: Swatinem/rust-cache@40880b8e0c0c94957362ab1608d2c2b424e2f026 # v2
         with:
           key: desktop-macos
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -45,7 +45,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install nextest
-        uses: taiki-e/install-action@v2.90.13
+        uses: taiki-e/install-action@v2.91.8
         with:
           # Pinned to the repo requirement: unpinned `nextest` resolves via the
           # action's own (stale) manifest — 0.9.132 — below nextest.toml's floor.
@@ -53,7 +53,7 @@ jobs:
 
       # The smoke tests shell out to rg.
       - name: Install ripgrep
-        uses: taiki-e/install-action@v2.90.13
+        uses: taiki-e/install-action@v2.91.8
         with:
           tool: ripgrep@15.2.0
 
