@@ -1,7 +1,6 @@
 //! Retention and garbage-collection for the unified session store.
 
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::error::SessionStoreError;
 use crate::query::SessionSummary;
@@ -408,22 +407,31 @@ fn remove_session(root: &Path, dir: &Path) -> Result<(), SessionStoreError> {
     Ok(())
 }
 
-fn age_cutoff(max_age_days: u64) -> SystemTime {
-    let seconds = max_age_days.saturating_mul(24 * 3600);
-    SystemTime::now() - Duration::from_secs(seconds)
+/// Unix time in seconds before which a session is too old. It saturates, so a
+/// very large limit keeps every session.
+fn age_cutoff(max_age_days: u64) -> i64 {
+    chrono::Utc::now()
+        .timestamp()
+        .saturating_sub_unsigned(max_age_days.saturating_mul(24 * 3600))
 }
 
-fn older_than(rfc3339: &str, cutoff: SystemTime) -> bool {
-    let Ok(dt) = chrono::DateTime::parse_from_rfc3339(rfc3339) else {
-        return false;
-    };
-    let cutoff_secs = cutoff.duration_since(UNIX_EPOCH).map_or(i64::MAX, |d| d.as_secs() as i64);
-    dt.timestamp() < cutoff_secs
+fn older_than(rfc3339: &str, cutoff: i64) -> bool {
+    chrono::DateTime::parse_from_rfc3339(rfc3339).is_ok_and(|updated_at| updated_at.timestamp() < cutoff)
 }
 
 #[cfg(test)]
 mod candidate_tests {
     use super::*;
+
+    #[test]
+    fn age_limit_beyond_the_unix_epoch_keeps_every_session() {
+        for days in [36_500, u64::MAX] {
+            assert!(!older_than("2020-01-01T00:00:00Z", age_cutoff(days)), "{days} days");
+        }
+        assert!(older_than("2020-01-01T00:00:00Z", age_cutoff(1)));
+        let now = chrono::Utc::now().to_rfc3339();
+        assert!(!older_than(&now, age_cutoff(1)));
+    }
 
     #[test]
     fn stale_candidate_is_rechecked_before_removal() {
